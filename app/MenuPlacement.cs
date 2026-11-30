@@ -66,6 +66,18 @@ namespace CapriDesktop
 
         internal void TraceFront(ToolStripDropDown strip)
         {
+            // What opened it, so a menu nobody remembers opening can be traced: the buttons and keys down, the pointer, and
+            // the window in front.
+            strip.Opening += delegate
+            {
+                Point at = Cursor.Position;
+                Brain.Log("menu trace", -1, "her menu opening, buttons " + Control.MouseButtons + ", keys " + Control.ModifierKeys + ", pointer " + at.X + "," + at.Y + ", in front " + WindowNamed(Native.GetForegroundWindow()));
+            };
+            strip.ItemClicked += delegate(object sender, ToolStripItemClickedEventArgs e)
+            {
+                Point at = Cursor.Position;
+                Brain.Log("menu trace", -1, "her menu's " + e.ClickedItem.Text + " clicked, buttons " + Control.MouseButtons + ", pointer " + at.X + "," + at.Y);
+            };
             strip.Opened += delegate
             {
                 if (menuFrontHook != IntPtr.Zero) return;

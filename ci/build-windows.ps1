@@ -1,4 +1,4 @@
-﻿param([string]$OutputDirectory, [switch]$SmokeTest, [int]$SmokeSeconds = 60, [switch]$Store, [switch]$Checks)
+﻿param([string]$OutputDirectory, [switch]$SmokeTest, [int]$SmokeSeconds = 60, [switch]$Store, [switch]$Checks, [switch]$Split)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -52,6 +52,9 @@ $resources += ('/resource:' + (Join-Path $root 'assets\fonts\CapriMainframe-Bold
 $resources += ('/resource:' + (Join-Path $root 'assets\cursor.png') + ',Capri.Cursor.png')
 $resources += ('/resource:' + (Join-Path $root 'assets\words\common-words.txt') + ',Capri.CommonWords.txt')
 $resources += ('/resource:' + (Join-Path $root 'assets\mod-fixes.json') + ',Capri.ModFixes.json')
+# The defaults lock's list rides in the test build only, for SmokeDefaultsLock to hold a new install's settings to.
+$defaultsList = Join-Path $root 'ci\defaults.txt'
+if ($Checks -and (Test-Path -LiteralPath $defaultsList)) { $resources += ('/resource:' + $defaultsList + ',Capri.Defaults.txt') }
 # Capri Camera, her own camera device (Lachu), built with Visual Studio's C++ tools when they are here.
 # Built once into out\camera and again only when its sources change, so most builds skip the C++ step.
 $camera = Join-Path $root 'out\camera'
@@ -185,6 +188,7 @@ $sources = @(
     'Computer',
     'Conversation',
     'ConvoBrain',
+    'DefaultsLock',
     'Dictation',
     'Doomscroll',
     'DoomscrollSettings',
@@ -194,6 +198,7 @@ $sources = @(
     'Emotes',
     'Engine',
     'EngineTune',
+    'EntryShim',
     'ErrorChecks',
     'EverydayJobs',
     'Extended',
@@ -408,6 +413,7 @@ $sources = @(
     'SmokeRun',
     'Smooth',
     'SoundsLike',
+    'SpacingSurvey',
     'SpoutSender',
     'Stamps',
     'StarterPlugins',
@@ -493,6 +499,28 @@ if ($Store) {
     Write-Output "Built $app for the Microsoft Store"
     Write-Output ("Hash     " + (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant())
     return
+}
+# -Split: the same sources again as CapriCore.dll, beside her native starter as Capri.exe, in split\. The starter is
+# built only when its source is newer than the last one, so its hash holds from build to build.
+if ($Split) {
+    $splitOut = Join-Path $out 'split'
+    New-Item -ItemType Directory -Path $splitOut -Force | Out-Null
+    $core = Join-Path $splitOut 'CapriCore.dll'
+    $library = @($shared | ForEach-Object { if ($_ -eq '/target:winexe') { '/target:library' } else { $_ } })
+    $coreArguments = @($library + $stable + $references + $resources + @('/unsafe+', ('/out:' + $core)) + $sources + $local)
+    [IO.File]::WriteAllLines($response, [string[]]($coreArguments | ForEach-Object { '"' + $_ + '"' }), (New-Object Text.UTF8Encoding $false))
+    & $compiler ('@' + $response)
+    $coreFailed = $LASTEXITCODE -ne 0
+    Remove-Item -LiteralPath $response -Force -ErrorAction SilentlyContinue
+    if ($coreFailed) { throw 'CapriCore.dll compilation failed.' }
+    $starter = Join-Path $root 'out\starter\Capri.exe'
+    $starterNewest = (Get-ChildItem -LiteralPath (Join-Path $root 'native\starter') -File | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum
+    if (-not (Test-Path -LiteralPath $starter) -or (Get-Item -LiteralPath $starter).LastWriteTimeUtc -lt $starterNewest) {
+        & cmd.exe /c ('"' + (Join-Path $root 'ci\build-starter.cmd') + '"') | Out-Null
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $starter)) { throw 'Her starter could not be built; it needs Visual Studio''s C++ tools.' }
+    }
+    Copy-Item -LiteralPath $starter -Destination (Join-Path $splitOut 'Capri.exe') -Force
+    Write-Output ("Split    " + $splitOut + ": Capri.exe " + (Get-FileHash -LiteralPath $starter -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant() + ", CapriCore.dll " + (Get-FileHash -LiteralPath $core -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant())
 }
 Copy-Item -LiteralPath $app -Destination $setup -Force
 # What was built, so the thing on disk can be told apart from the thing that was built. The same source and

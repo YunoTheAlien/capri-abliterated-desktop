@@ -1432,7 +1432,7 @@ namespace CapriDesktop
             return a > b;
         }
 
-        // No forced door intros until the new intro is done. A start plays only an intro picked in Toggles > Intros, Door 2's
+        // D-001: no forced door intros until the new intro is done. A start plays only an intro picked in Toggles > Intros, Door 2's
         // first start included.
         internal ICapriIntro StartIntro { get { return Intro; } }
 #endif

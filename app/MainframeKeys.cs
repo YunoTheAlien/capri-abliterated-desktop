@@ -341,6 +341,71 @@ namespace CapriDesktop
     internal sealed partial class Mainframe
     {
 #if CHECKS
+        // No label or key on her main page or Settings has text taller than itself, at 100 and 150%: a row cut off at its
+        // foot reads as a broken window.
+        internal void SmokeTextFits(List<string> checks)
+        {
+            List<string> found = new List<string>();
+            bool settingsWas = paged;
+            int checkedCount = 0;
+            try
+            {
+                foreach (int percent in new[] { 100, 150 })
+                {
+                    LayoutScale(96 * percent / 100, 100);
+                    foreach (bool settings in new[] { false, true })
+                    {
+                        ShowSettings(settings);
+                        Action<Control> walk = null;
+                        walk = delegate(Control parent)
+                        {
+                            foreach (Control one in parent.Controls)
+                            {
+                                if (one.Visible && (one is Label || one is Key) && !string.IsNullOrEmpty(one.Text) && one.Text.IndexOf('\n') < 0)
+                                {
+                                    Label label = one as Label;
+                                    if (label == null || !label.AutoSize)
+                                    {
+                                        int tall = TextRenderer.MeasureText(one.Text, one.Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Height;
+                                        checkedCount++;
+                                        if (tall > one.ClientSize.Height + 1 && found.Count < 12)
+                                            found.Add((settings ? "Settings" : "main") + " " + percent + "%: " + one.GetType().Name + " \"" + one.Text + "\" " + tall + " px in " + one.ClientSize.Height);
+                                    }
+                                }
+                                walk(one);
+                            }
+                        };
+                        walk(this);
+                    }
+                }
+            }
+            finally { LayoutScale(0, 0); ShowSettings(settingsWas); }
+            if (found.Count > 0) throw new Exception("Text taller than its label or key: " + string.Join("; ", found.ToArray()));
+            checks.Add("PASS no label or key on her main page or Settings has text taller than itself at 100 and 150% (" + checkedCount + " looked at)");
+        }
+
+        // Local servers was moved off her BRAIN panel; it is reached through SETUP's Provider key, so no row or key of the
+        // Mainframe carries its name.
+        internal void SmokeLocalServersPlace(List<string> checks)
+        {
+            List<string> found = new List<string>();
+            Action<Control> walk = null;
+            walk = delegate(Control parent)
+            {
+                foreach (Control one in parent.Controls)
+                {
+                    if ((one.Text ?? "").StartsWith("Local server", StringComparison.OrdinalIgnoreCase) || (one.AccessibleName ?? "").StartsWith("Local server", StringComparison.OrdinalIgnoreCase))
+                        found.Add(one.GetType().Name + " \"" + one.Text + "\"");
+                    walk(one);
+                }
+            };
+            walk(this);
+            if (found.Count > 0) throw new Exception("Local servers is back on the Mainframe: " + string.Join(", ", found.ToArray()));
+            checks.Add("PASS Local servers isn't a row or key anywhere on the Mainframe: SETUP's Provider key reaches it");
+        }
+#endif
+
+#if CHECKS
         // Every key on every page of hers, by its name, for the check that none goes missing when a page is moved.
         internal List<string> KeyNames()
         {

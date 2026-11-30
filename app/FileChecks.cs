@@ -69,6 +69,45 @@ namespace CapriDesktop
             if (panel.Guarding) panel.GuardDiscard();
         }
 
+        // Growth, Extras and Mix opened and closed quickly ten times each with her bubble up: nothing after a close may reach
+        // a window already let go (a survey caught her bubble's handle being made again after it was disposed).
+        private void SmokeBubbleWindows(List<string> checks)
+        {
+            List<string> faults = new List<string>();
+            ThreadExceptionEventHandler caught = delegate(object sender, ThreadExceptionEventArgs e) { faults.Add(e.Exception.GetType().Name + " " + e.Exception.Message + " at " + e.Exception.StackTrace); };
+            Application.ThreadException += caught;
+            int closed = 0;
+            try
+            {
+                Answer(++asking, "Hi! This is a line in my bubble while her windows open and close.", TalkState.Talking, true);
+                foreach (KeyValuePair<string, Action> window in new[]
+                {
+                    new KeyValuePair<string, Action>("Growth", delegate { mainframe.OpenGrowth(); }),
+                    new KeyValuePair<string, Action>("Extras", delegate { mainframe.ShowExtras(); }),
+                    new KeyValuePair<string, Action>("Mix", delegate { mainframe.ShowMixWindow(); }),
+                })
+                    for (int time = 0; time < 10; time++)
+                    {
+                        HashSet<Form> had = new HashSet<Form>();
+                        foreach (Form one in Application.OpenForms) had.Add(one);
+                        try
+                        {
+                            window.Value();
+                            for (int i = 0; i < 2 + time % 3; i++) Application.DoEvents();
+                            List<Form> opened = new List<Form>();
+                            foreach (Form one in Application.OpenForms) if (!had.Contains(one)) opened.Add(one);
+                            foreach (Form one in opened) if (!(one is Overlay)) one.Close();
+                            for (int i = 0; i < 6; i++) Application.DoEvents();
+                            closed++;
+                        }
+                        catch (Exception error) { faults.Add(window.Key + ": " + error.GetType().Name + " " + error.Message + " at " + error.StackTrace); }
+                    }
+            }
+            finally { Application.ThreadException -= caught; CloseTalk(); }
+            if (faults.Count > 0) throw new Exception("Opening and closing her windows reached something already let go: " + faults[0]);
+            checks.Add("PASS Growth, Extras and Mix opened and closed " + closed + " times with her bubble up, and nothing reached a window already let go");
+        }
+
         // Closed while it is still laying its page out, five times at 100 and 150%: its text box, going after the page, used to lay
         // the page out again on a surface already let go and take her down with it.
         private void SmokeEditorClose(List<string> checks)

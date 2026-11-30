@@ -41,11 +41,46 @@ namespace CapriDesktop
                 return BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(whole)), 0, 8).Replace("-", "");
         }
 
+        private static bool TakeStagedCore()
+        {
+            try
+            {
+                string core = typeof(Updater).Assembly.Location, home = Path.GetDirectoryName(core);
+                string next = Path.Combine(home, Updater.NextCore), old = Path.Combine(home, "CapriCore.old.dll");
+                if (!File.Exists(next)) return false;
+                if (File.Exists(old)) File.Delete(old);
+                File.Move(core, old);
+                try { File.Move(next, core); }
+                catch (Exception) { File.Move(old, core); throw; }
+                string[] given = Environment.GetCommandLineArgs();
+                List<string> passed = new List<string>();
+                for (int i = 1; i < given.Length; i++) if (given[i] != "--after-update" && !(i > 1 && given[i - 1] == "--after-update")) passed.Add(given[i].IndexOf(' ') >= 0 ? "\"" + given[i] + "\"" : given[i]);
+                Process.Start(new ProcessStartInfo(Application.ExecutablePath, string.Join(" ", passed.ToArray())) { UseShellExecute = false });
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
         [STAThread]
-        private static int Main(string[] args)
+        internal static int Main(string[] args)
         {
             if (ServicePointManager.DefaultConnectionLimit < 16) ServicePointManager.DefaultConnectionLimit = 16;
             Started = Stopwatch.GetTimestamp();
+            // Started by an update: the Capri that staged it goes first, then this one starts as usual.
+            if (args.Length >= 2 && args[0] == "--after-update")
+            {
+                int before;
+                if (int.TryParse(args[1], out before))
+                    try { using (Process going = Process.GetProcessById(before)) going.WaitForExit(30000); }
+                    catch (ArgumentException) { }
+                    catch (InvalidOperationException) { }
+                string[] rest = new string[args.Length - 2];
+                Array.Copy(args, 2, rest, 0, rest.Length);
+                args = rest;
+            }
+            // A staged update put in place by her core, not her starter, so the starter never writes a file: this one moved
+            // aside (a loaded file can be renamed), the new one in its place, and her starter run again to load it.
+            if (Updater.Split && TakeStagedCore()) return 0;
             if (args.Length > 0 && args[0] == "--smoke-child") return SmokeRun.Child(args);
             if (args.Length > 0 && args[0] == "--hook") return HuskHook.Run(args.Length > 1 ? args[1] : "");
             if (args.Length > 0 && args[0] == "--workspace-hook") return WorkspaceHook.Run(args);
@@ -117,6 +152,8 @@ namespace CapriDesktop
                     // Whatever ends her, their own cursor comes back, and a crash goes in errors.txt.
                     AppDomain.CurrentDomain.ProcessExit += delegate { HerCursor.Off(); };
                     AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs crash) { HerCursor.Off(); Crashed(crash.ExceptionObject as Exception); };
+                    Brain.ShortKeep = smoke || bench;
+                    if (smoke) Updater.SplitAs = false;
                     RunMark running = smoke || bench ? null : new RunMark(data);
                     ModGuard.ClosedBadly = running != null && File.Exists(Path.Combine(data, RunMark.Marker));
                     if (running != null) running.Recover(null);
@@ -1726,11 +1763,24 @@ namespace CapriDesktop
             catch (Exception) { return "your package manager"; }
         }
 
-        internal static ReleaseAsset Installer(Release release)
+        // Her code is CapriCore.dll beside her starter, so an update is that one file: the starter is never replaced.
+        internal const string Core = "CapriCore.dll", NextCore = "CapriCore.next.dll";
+        internal static bool Split { get { return SplitAs ?? string.Equals(Path.GetFileName(typeof(Updater).Assembly.Location), Core, StringComparison.OrdinalIgnoreCase); } }
+        // Check runs set it, so the update checks test the path they were written for wherever they run.
+        internal static bool? SplitAs;
+
+        internal static ReleaseAsset Installer(Release release) { return Installer(release, Split); }
+
+        internal static ReleaseAsset Installer(Release release, bool split)
         {
             ReleaseAsset first = null;
             ReleaseAsset plain = null;
             if (release == null || release.Assets == null) return null;
+            if (split)
+            {
+                foreach (ReleaseAsset asset in release.Assets) if (asset != null && string.Equals(asset.Name, Core, StringComparison.OrdinalIgnoreCase)) return asset;
+                return null;
+            }
             foreach (ReleaseAsset asset in release.Assets)
             {
                 if (asset == null || asset.Name == null || !asset.Name.StartsWith("Capri-Setup", StringComparison.OrdinalIgnoreCase) || !asset.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || asset.Name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) continue;
@@ -1746,7 +1796,7 @@ namespace CapriDesktop
             Version version;
             if (release == null || release.Draft || release.Prerelease || !Companion.ReleaseVersion(release.Tag, out version)) throw new BrainException("This release can't be installed.");
             ReleaseAsset asset = Installer(release);
-            if (asset == null) throw new BrainException("This release has no Capri installer.");
+            if (asset == null) throw new BrainException(Split ? "This release has no " + Core + "." : "This release has no Capri installer.");
             if (asset.Size <= 0 || asset.Size > 512L * 1024 * 1024) throw new BrainException("The update size is invalid.");
             Address(asset.Url);
             ReleaseAsset sums = null;
@@ -1767,7 +1817,7 @@ namespace CapriDesktop
                 }
             }
             UpdateFile update = new UpdateFile { Version = version.Revision == 0 ? version.ToString(3) : version.ToString(4), Hash = hash, Size = asset.Size };
-            update.Path = Path.Combine(folder, "Capri-Setup-" + update.Version + "-" + asset.Id + ".exe");
+            update.Path = Path.Combine(folder, (Split ? "CapriCore-" : "Capri-Setup-") + update.Version + "-" + asset.Id + (Split ? ".dll" : ".exe"));
             Directory.CreateDirectory(folder);
             string partial = update.Path + ".partial";
             if (File.Exists(partial)) File.Delete(partial);
@@ -1880,12 +1930,20 @@ namespace CapriDesktop
 
         internal void Install(UpdateFile update, int parent, long started)
         {
-            if (update == null || !string.Equals(Path.GetDirectoryName(Path.GetFullPath(update.Path)), folder, StringComparison.OrdinalIgnoreCase) || !update.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || parent <= 0 || started <= 0) throw new BrainException("The update isn't ready to install.");
+            if (update == null || !string.Equals(Path.GetDirectoryName(Path.GetFullPath(update.Path)), folder, StringComparison.OrdinalIgnoreCase) || !update.Path.EndsWith(Split ? ".dll" : ".exe", StringComparison.OrdinalIgnoreCase) || parent <= 0 || started <= 0) throw new BrainException("The update isn't ready to install.");
             using (FileStream file = new FileStream(update.Path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 Verify(update.Path, update);
                 string package = Package();
                 if (package != null) throw new BrainException("Update through " + package + ".");
+                if (Split)
+                {
+                    // Staged beside her; she puts it in place herself as she starts again, once this one has gone.
+                    string home = Path.GetDirectoryName(app);
+                    File.Copy(update.Path, Path.Combine(home, NextCore), true);
+                    Run(new ProcessStartInfo(app, "--after-update " + parent.ToString(System.Globalization.CultureInfo.InvariantCulture)) { UseShellExecute = false, WorkingDirectory = home });
+                    return;
+                }
                 Run(new ProcessStartInfo(update.Path, "--update " + parent.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + started.ToString(System.Globalization.CultureInfo.InvariantCulture)) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder });
             }
         }
@@ -4717,7 +4775,8 @@ namespace CapriDesktop
                 each.Tag = "after:" + wait;
                 saverGroup.DropDownItems.Add(each);
             }
-            // The screensavers' own switch first: off, none runs, and each look below keeps its switch.
+            // D-003: the screensavers' own switch first, the fold's one Screensavers row: off, none runs, and each look below
+            // keeps its switch.
             ToolStripMenuItem allSavers = new ToolStripMenuItem("Screensavers", null, delegate { SetSaversAllowed(!SaversAllowed); }) { Tag = "savers:all" };
             allSavers.ToolTipText = "Off, no screensaver comes up; the looks below keep their own switches";
             saverGroup.DropDownItems.Insert(0, allSavers);
@@ -9587,6 +9646,9 @@ namespace CapriDesktop
         internal Func<bool> FreeAwake;
         internal Action WakeFree;
 
+        // The line her last pop-in picked, a pop-in line or one of her topics, for the checks.
+        private string popSaid;
+
         private void PopIn(double now)
         {
             Func<bool> awake = FreeAwake ?? delegate { return testing || preferences.Silent || !kokoro.Installed || kokoro.Warmed; };
@@ -9608,6 +9670,7 @@ namespace CapriDesktop
             bool wasHidden = hidden;
             // Now and then her pop-in brings up a topic of hers instead.
             string line = (random.Next(3) == 0 ? TopicRaise() : null) ?? Moments.Pick(Moments.PopIn, PopLines);
+            popSaid = line;
             // With Wander off, or on a spot they picked (Sit here, Hang here, riding the cursor), she says hi from where she is.
             if (!wasHidden && (!WandersNow || riding || hanging || (seat != null && seat.Free)))
             {
@@ -19974,7 +20037,7 @@ namespace CapriDesktop
         }
 #endif
 
-        // Read chat aloud is structural: in that mode a chat message reaches only TwitchAloud.Line and her queue. Commands,
+        // D-004: Read chat aloud is structural: in that mode a chat message reaches only TwitchAloud.Line and her queue. Commands,
         // prompts aimed at her, a prank and a hush word from chat are spoken or skipped and never acted on, and her
         // pick at her chat pace takes one line.
 #if CHECKS
@@ -22931,11 +22994,16 @@ namespace CapriDesktop
                 LetOllamaGo(240);
                 waitFor(2);
                 if (count() != 2 || !last().Contains("ollama-b")) throw new Exception("Her local fallback stayed loaded in Ollama after she moved off it.");
+                // Closing lets hers go at once, not when Ollama's own wait runs out.
+                brain.Remote = null; brain.Model = "ollama-c";
+                LetOllamaGoOnClose(true);
+                waitFor(3);
+                if (count() != 3 || !last().Contains("ollama-c") || !last().Contains("\"keep_alive\":\"0s\"")) throw new Exception("Closing didn't let her Ollama model go: " + last());
                 // The Local light only looks: with Ollama not answering it says a fallback is there and starts nothing.
                 string to;
                 Pick pick;
                 if (!FallbackReady(out to, out pick, false) || to != "ollama-b") throw new Exception("The Local light did not see the Ollama fallback.");
-                checks.Add("PASS an Ollama model she moves off is let go 30 s later with keep_alive 0, her local fallback too, and the Local light sees the fallback without starting Ollama");
+                checks.Add("PASS an Ollama model she moves off is let go 30 s later with keep_alive 0, her local fallback too, and the Local light sees the fallback without starting Ollama; closing lets hers go at once");
             }
             finally
             {
@@ -26375,7 +26443,7 @@ namespace CapriDesktop
                     try
                     {
                         HoldLocal(firstTo, firstPick);
-                        string first = Brain.AskFallback(firstTo, engine, firstPick, delegate { return JoinSpeech(ticket, text, Computer.Mask(think(text))); }, "1h");
+                        string first = Brain.AskFallback(firstTo, engine, firstPick, delegate { return JoinSpeech(ticket, text, Computer.Mask(think(text))); }, Brain.OllamaKeeps);
                         if (!string.IsNullOrWhiteSpace(first)) { said = first; fellBack = true; }
                     }
                     catch (Exception firstError) { Brain.Log("brain", -1, "Her local brain couldn't answer first, so the cloud did: " + firstError.Message); }
@@ -28114,6 +28182,23 @@ namespace CapriDesktop
             return false;
         }
 
+        // Ollama keeps a model a while after her last reply, so it stayed loaded after she closed; told to let hers go now,
+        // with a short wait so a slow Ollama can't hold her close.
+        private void LetOllamaGoOnClose(bool checking)
+        {
+            if ((testing && !checking) || brain == null) return;
+            // Hers, and the small one Better conversations may have loaded in its place.
+            List<string> models = new List<string>();
+            if (!string.IsNullOrEmpty(brain.OllamaModel)) models.Add(brain.OllamaModel);
+            string held;
+            lock (localGate) held = localHeld;
+            if (held != null && held.StartsWith("ollama:", StringComparison.Ordinal) && !models.Contains(held.Substring(7))) models.Add(held.Substring(7));
+            if (models.Count == 0) return;
+            Thread letting = new Thread(delegate() { foreach (string model in models) brain.Unload(model); }) { IsBackground = true, Name = "Capri lets Ollama go" };
+            letting.Start();
+            letting.Join(1500);
+        }
+
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             // Her set's last change written before she goes.
@@ -28126,6 +28211,7 @@ namespace CapriDesktop
             SettingsFile.Stop();
             SettingsFile.Save();
             StopRemote();
+            LetOllamaGoOnClose(false);
             Security.HeldChanged = null;
             if (husk != null) husk.Dispose();
             HuskClonesOff();
@@ -49132,11 +49218,11 @@ namespace CapriDesktop
                 local.Remote = new Cloud("sk-ant-test", "test");
                 local.Aside("Talk", "Hello", 90);
                 // The Ollama line's numbers are each a fix: num_ctx 16384 fits her prompt, temperature 0.3 makes her
-                // call tools, keep_alive 1h keeps the model loaded. The built-in route is at her Ollama's address, so
+                // call tools, and no keep_alive leaves Ollama's own wait. The built-in route is at her Ollama's address, so
                 // it is told not to think.
                 string[] automatic =
                 {
-                    "{\"keep_alive\":\"1h\",\"messages\":[{\"content\":\"Talk\",\"role\":\"system\"},{\"content\":\"Hello\",\"role\":\"user\"}],\"model\":\"test\",\"options\":{\"num_ctx\":16384,\"num_predict\":90,\"temperature\":0.3},\"stream\":false,\"think\":false}",
+                    "{\"messages\":[{\"content\":\"Talk\",\"role\":\"system\"},{\"content\":\"Hello\",\"role\":\"user\"}],\"model\":\"test\",\"options\":{\"num_ctx\":16384,\"num_predict\":90,\"temperature\":0.3},\"stream\":false,\"think\":false}",
                     "{\"max_tokens\":90,\"messages\":[{\"content\":\"Talk\",\"role\":\"system\"},{\"content\":\"Hello\",\"role\":\"user\"}],\"model\":\"capri\",\"reasoning_effort\":\"none\",\"stream\":false,\"temperature\":0.85}",
                     "{\"max_completion_tokens\":2000,\"messages\":[{\"content\":\"Talk\",\"role\":\"system\"},{\"content\":\"Hello\",\"role\":\"user\"}],\"model\":\"test\"}",
                     "{\"max_tokens\":16000,\"messages\":[{\"content\":\"Hello\",\"role\":\"user\"}],\"model\":\"test\",\"system\":[{\"text\":\"Talk\",\"type\":\"text\"}]}"
@@ -55369,6 +55455,7 @@ namespace CapriDesktop
             Section(checks, "SmokeLineSmoothing", delegate { Smooth.Check(checks); });
             Section(checks, "SmokeConversationsStatus", delegate { Keyless.StatusCheck(checks); });
             Section(checks, "SmokeFreeBudgets", delegate { Keyless.BudgetCheck(checks); });
+            Section(checks, "ProbeSpacingSurvey", delegate { SmokeSpacingSurvey(checks, output); });
             Section(checks, "SmokeReplyHoles", delegate { Brain.HoleCheck(checks); });
             Section(checks, "SmokeModReaches", delegate { Mods.ReachCheck(checks); });
             Section(checks, "SmokeChatTrust", delegate { Chatters.TrustCheck(checks); });
@@ -55409,6 +55496,9 @@ namespace CapriDesktop
             Section(checks, "SmokeSaverMaster", delegate { SmokeSaverMaster(checks); });
             Section(checks, "SmokeIntroMaster", delegate { SmokeIntroMaster(checks); });
             Section(checks, "SmokeNoForcedIntro", delegate { SmokeNoForcedIntro(checks, output); });
+            Section(checks, "SmokeLocalServersPlace", delegate { mainframe.SmokeLocalServersPlace(checks); });
+            Section(checks, "SmokeTextFits", delegate { mainframe.SmokeTextFits(checks); });
+            Section(checks, "SmokeDefaultsLock", delegate { SmokeDefaultsLock(checks, output); });
             Section(checks, "SmokeAreaShots", delegate { SmokeAreaShots(checks, output); });
             Section(checks, "SmokePersonalityBar", delegate
             {
@@ -55603,13 +55693,17 @@ namespace CapriDesktop
                     mainframe.CloseToggles();
                 }
             });
-            // Her own window in front is never a full-screen app, even while Windows says something is full screen.
+            // Her own window in front is never a full-screen app, and Windows saying something is full screen isn't enough alone.
             Section(checks, "SmokeSaverHeld", delegate
             {
-                IntPtr shell = GameCursor.GetShellWindow();
-                bool hers = Native.FillsScreen(Handle, delegate { return true; }), other = shell != IntPtr.Zero && Native.FillsScreen(shell, delegate { return true; });
-                if (hers || !other) throw new Exception("Her own window counted as full screen, or another program's didn't: hers " + hers + ", other " + other);
-                checks.Add("PASS with Windows saying something is full screen, her own window in front (her menu, as a screensaver is picked) never counts as a full-screen app, and another program's does");
+                // Her Mainframe read as another program's: a window that doesn't cover its screen isn't full screen, whatever Windows says.
+                Native.CheckedAsOther = mainframe.Handle;
+                bool other;
+                try { other = Native.FillsScreen(mainframe.Handle); }
+                finally { Native.CheckedAsOther = IntPtr.Zero; }
+                bool hers = Native.FillsScreen(Handle);
+                if (hers || other) throw new Exception("A window counted as full screen without covering its screen: hers " + hers + ", another program's " + other);
+                checks.Add("PASS her own window in front (her menu, as a screensaver is picked) never counts as a full-screen app, and another program's window counts only when it covers its screen, not because Windows says something somewhere is full screen");
             });
             Section(checks, "SmokeFileSpares", delegate { string sparesOut = Path.Combine(output, "file-spares"); Directory.CreateDirectory(sparesOut); CapriDesktop.Notes.SpareCheck(checks, sparesOut); });
             Section(checks, "SmokePlannerSkill", delegate { SmokePlannerSkill(checks, output); });
@@ -55834,6 +55928,7 @@ namespace CapriDesktop
             Section(checks, "SmokeCapriCamera", delegate { SmokeCapriCamera(checks); });
             Section(checks, "SmokeRoomHost", delegate { SmokeRoomHost(checks); });
             Section(checks, "SmokeSetupFiles", delegate { SmokeSetupFiles(checks, output); });
+            Section(checks, "SmokeSplitInstall", delegate { CapriSetup.Program.CheckSplitInstall(checks); });
             Section(checks, "SmokePackageMarker", delegate { SmokePackageMarker(checks, output); });
             Section(checks, "SmokePackaged", delegate { SmokePackaged(checks, output); });
             Section(checks, "SmokeJobProblems", delegate { SmokeJobProblems(checks); });
@@ -55899,6 +55994,7 @@ namespace CapriDesktop
             Section(checks, "SmokeFileEditor", delegate { SmokeFileEditor(checks, output); });
             Section(checks, "SmokeEditorClose", delegate { SmokeEditorClose(checks); });
             Section(checks, "SmokeEditorFonts", delegate { SmokeEditorFonts(checks, output); });
+            Section(checks, "SmokeBubbleWindows", delegate { SmokeBubbleWindows(checks); });
             Section(checks, "SmokePopTimes", delegate { SmokePopTimes(checks); });
             Section(checks, "SmokeCalendarReminders", delegate { SmokeCalendarReminders(checks); });
             Section(checks, "SmokeGameControls", delegate { SmokeGameControls(checks); });
@@ -56002,6 +56098,25 @@ namespace CapriDesktop
             Section(checks, "SmokeBeatPulse", delegate { SmokeBeatPulse(checks); });
             Section(checks, "SmokeScanWave", delegate { SmokeScanWave(checks); });
             Section(checks, "SmokePlayerBack", delegate { SmokePlayerBack(checks, output); });
+            Section(checks, "SmokePlayerPlate", delegate
+            {
+                // Her mini player's plate is drawn once and copied: a frame from the copy is the frame drawn whole, and quicker.
+                Tune song = new Tune { Title = "A title long enough to roll along the plate of her mini player", Artist = "Stand-in", App = "Spotify.exe", Playing = true, Position = 61, Length = 211, ReadAt = Tunes.Now, CanSeek = true };
+                MiniPlayer.ForgetPlate();
+                System.Diagnostics.Stopwatch first = System.Diagnostics.Stopwatch.StartNew();
+                Bitmap whole = MiniPlayer.Render(1.5f, song, 100, 0, false, -1, -1, -1, 0);
+                double firstMs = first.Elapsed.TotalMilliseconds;
+                System.Diagnostics.Stopwatch kept = System.Diagnostics.Stopwatch.StartNew();
+                Bitmap copied = null;
+                for (int i = 0; i < 40; i++) { if (copied != null) copied.Dispose(); copied = MiniPlayer.Render(1.5f, song, 100, 0, false, -1, -1, -1, 0); }
+                double keptMs = kept.Elapsed.TotalMilliseconds / 40;
+                bool same = whole.Width == copied.Width && whole.Height == copied.Height;
+                for (int y = 0; same && y < whole.Height; y += 1)
+                    for (int x = 0; same && x < whole.Width; x += 1) same = whole.GetPixel(x, y) == copied.GetPixel(x, y);
+                whole.Dispose(); copied.Dispose();
+                if (!same) throw new Exception("Her mini player drawn from its kept plate isn't the frame drawn whole.");
+                checks.Add("PASS her mini player's plate is drawn once and copied, pixel for pixel the frame drawn whole: " + keptMs.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " ms a frame, " + firstMs.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " ms with the plate drawn");
+            });
             Section(checks, "SmokePlayerSeek", delegate { SmokePlayerSeek(checks, output); });
             Section(checks, "SmokeOpenOtherWay", delegate { SmokeOpenOtherWay(checks); });
             Section(checks, "SmokePanelSpot", delegate { SmokePanelSpot(checks); });
@@ -61953,9 +62068,14 @@ namespace CapriDesktop
                             checks.Add("PASS update versions, three-hour boundary, startup check and clock rollback");
                             Release release;
                             using (MemoryStream sample = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("{\"tag_name\":\"v9.0.0\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"id\":1,\"name\":\"Capri.exe\"},{\"id\":2,\"name\":\"Capri-Setup.exe\"},{\"id\":3,\"name\":\"Capri-Setup-9.0.0.exe\",\"size\":10,\"browser_download_url\":\"https://github.com/" + Updater.Repo + "/releases/download/v9.0.0/Capri-Setup-9.0.0.exe\"},{\"id\":4,\"name\":\"SHA256SUMS.txt\"}]}"))) release = ParseRelease(sample);
-                            ReleaseAsset installer = Updater.Installer(release);
+                            ReleaseAsset installer = Updater.Installer(release, false);
                             ReleaseAsset sums = release.Assets[3];
-                            if (installer != release.Assets[2] || installer.Size != 10 || installer.Url == null || Updater.Installer(new Release { Assets = new[] { release.Assets[0], release.Assets[1] } }) != release.Assets[1] || Updater.Installer(new Release { Assets = new[] { new ReleaseAsset { Name = "Capri-Setup-other.exe" } } }) == null || Updater.Installer(new Release { Assets = new[] { release.Assets[0], new ReleaseAsset { Name = "Capri-Setup.exe.zip" }, new ReleaseAsset { Name = "Capri-Setup/evil.exe" } } }) != null) throw new Exception("Installer asset picking failed.");
+                            if (installer != release.Assets[2] || installer.Size != 10 || installer.Url == null || Updater.Installer(new Release { Assets = new[] { release.Assets[0], release.Assets[1] } }, false) != release.Assets[1] || Updater.Installer(new Release { Assets = new[] { new ReleaseAsset { Name = "Capri-Setup-other.exe" } } }, false) == null || Updater.Installer(new Release { Assets = new[] { release.Assets[0], new ReleaseAsset { Name = "Capri-Setup.exe.zip" }, new ReleaseAsset { Name = "Capri-Setup/evil.exe" } } }, false) != null) throw new Exception("Installer asset picking failed.");
+                            // A split build takes the release's CapriCore.dll and nothing else; an unsplit one still takes the installer.
+                            Release splitRelease = new Release { Tag = "v9.0.0", Assets = new[] { new ReleaseAsset { Name = "Capri-Setup-9.0.0.exe" }, new ReleaseAsset { Name = Updater.Core } } };
+                            if (Updater.Installer(splitRelease, true) != splitRelease.Assets[1] || Updater.Installer(splitRelease, false) != splitRelease.Assets[0]
+                                || Updater.Installer(new Release { Tag = "v9.0.0", Assets = new[] { splitRelease.Assets[0] } }, true) != null)
+                                throw new Exception("A split build's update didn't take CapriCore.dll alone, or an unsplit one stopped taking the installer.");
                             release.Prerelease = true;
                             if (UsableRelease(release)) throw new Exception("A prerelease was accepted.");
                             release.Prerelease = false;
@@ -62253,8 +62373,8 @@ namespace CapriDesktop
                             if (!preferences.CheckIns) ToggleCheckIns();
                             double popAt = clock.Elapsed.TotalSeconds;
                             PopIn(popAt);
-                            // Her pop-in lines come from moments.md, her stock ones where that has none.
-                            bool poppedUp = !hidden && speech != null && (Array.IndexOf(PopLines, speech) >= 0 || Array.IndexOf(Moments.Lines(Moments.PopIn), speech) >= 0) && popOut > popAt && popHide;
+                            // Her pop-in lines come from moments.md, her stock ones where that has none, or now and then one of her topics.
+                            bool poppedUp = !hidden && speech != null && (Array.IndexOf(PopLines, speech) >= 0 || Array.IndexOf(Moments.Lines(Moments.PopIn), speech) >= 0 || speech == popSaid) && popOut > popAt && popHide;
                             CloseTalk();
                             CheckPopIn(popOut + 0.1, 0);
                             bool poppedBack = hidden && popOut < 0;
@@ -62271,7 +62391,7 @@ namespace CapriDesktop
                             popOut = -1;
                             Point stillAt = Location, stillAnchor = anchor;
                             PopIn(clock.Elapsed.TotalSeconds);
-                            bool stayedPut = !hidden && !popHide && speech != null && (Array.IndexOf(PopLines, speech) >= 0 || Array.IndexOf(Moments.Lines(Moments.PopIn), speech) >= 0) && Location == stillAt && anchor == stillAnchor && outro == null;
+                            bool stayedPut = !hidden && !popHide && speech != null && (Array.IndexOf(PopLines, speech) >= 0 || Array.IndexOf(Moments.Lines(Moments.PopIn), speech) >= 0 || speech == popSaid) && Location == stillAt && anchor == stillAnchor && outro == null;
                             string putWas = "hidden " + hidden + ", hide " + popHide + ", said " + (speech ?? "nothing") + ", moved from " + stillAt + " to " + Location + ", anchor moved " + (anchor != stillAnchor) + ", outro " + (outro != null);
                             CloseTalk();
                             popOut = -1;
@@ -67186,13 +67306,16 @@ namespace CapriDesktop
                             // Her default personality and safety lines are in code, her reply rules come last, and her
                             // chat and voice-chat prompts start with all three. The hash is of this build's personality
                             // and safety lines.
-                            const string todaysPersona = "202dd3b5b31f3b3e9a111b6f7ee0ebdfee026c176689e6f1c96a4b42d64d20f8";
+                            const string todaysPersona = "5ec6b8eeb25c50ff4ca2be2521b755094e0b973775f7ba13513f39c4c1ba6e77";
                             Func<string, string> personaHash = delegate(string text) { using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(new System.Text.UTF8Encoding(false).GetBytes(text))).Replace("-", "").ToLowerInvariant(); };
                             bool personaEditable = mainframe.PersonalityShown != "Her personality";
+                            // Read with the other side off, as a new install starts: a run of the steps alone has it on.
+                            bool sideWas = Brain.SenpaiOn;
+                            Brain.SenpaiOn = false;
                             // Her three fixed parts. Her mood and how hard she leans into a bit follow them as lines of
                             // their own, so the whole persona only has to start with these.
                             string personaParts = Brain.DefaultPersonality + "\n" + Brain.Safety + "\n" + Brain.Machinery;
-                            bool personaFixed = Brain.Persona.StartsWith(personaParts, StringComparison.Ordinal) && personaParts.Length == 7379 && personaHash(personaParts) == todaysPersona && Brain.PersonalityStamp == ""
+                            bool personaFixed = Brain.Persona.StartsWith(personaParts, StringComparison.Ordinal) && personaParts.Length == 7523 && personaHash(personaParts) == todaysPersona && Brain.PersonalityStamp == ""
                                 && Brain.Character.StartsWith(Brain.Persona, StringComparison.Ordinal) && Agent.Prompt.StartsWith(Brain.Persona + Hands.Note, StringComparison.Ordinal)
                                 && Brain.Machinery.IndexOf("call people only by names you've actually seen or heard", StringComparison.Ordinal) > 0 && Brain.Machinery.IndexOf("never apologise for the same thing twice", StringComparison.Ordinal) > 0
                                 && Computer.Playing.IndexOf("never invent a name, a message or something nobody said", StringComparison.Ordinal) > 0
@@ -67200,6 +67323,7 @@ namespace CapriDesktop
                                 && Computer.Playing.IndexOf("When someone donates", StringComparison.Ordinal) > 0 && Computer.Playing.IndexOf("call them a good boy", StringComparison.Ordinal) > 0
                                 && Brain.DefaultPersonality.IndexOf("Nothing to buy though, I'm free.", StringComparison.Ordinal) > 0 && Brain.DefaultPersonality.IndexOf("ko-fi.com", StringComparison.OrdinalIgnoreCase) < 0
                                 && Computer.Playing.IndexOf("Nothing to buy though, I'm free.", StringComparison.Ordinal) > 0 && Computer.Playing.IndexOf("ko-fi.com", StringComparison.OrdinalIgnoreCase) < 0;
+                            Brain.SenpaiOn = sideWas;
                             if (!personaFixed || personaEditable) throw new Exception("Her default personality or safety lines changed, or her personality key doesn't say she's herself: " + personaParts.Length + " characters, SHA-256 " + personaHash(personaParts) + ", key " + mainframe.PersonalityShown + ". If they changed on purpose, update todaysPersona here." + string.Concat(!Brain.Persona.StartsWith(personaParts, StringComparison.Ordinal) ? " Persona does not start with its three parts." : "", Brain.PersonalityStamp != "" ? " Stamp: " + Brain.PersonalityStamp + "." : "", !Brain.Character.StartsWith(Brain.Persona, StringComparison.Ordinal) ? " Character doesn't start with it." : "", !Agent.Prompt.StartsWith(Brain.Persona + Hands.Note, StringComparison.Ordinal) ? " Agent.Prompt doesn't start with it and her hands' note." : ""));
                             if (Brain.Stamp(Brain.DefaultPersonality) != Brain.DefaultStamp || Brain.Retired.Contains(Brain.DefaultStamp))
                                 throw new Exception("Her default personality changed. Set Brain.DefaultStamp to " + Brain.Stamp(Brain.DefaultPersonality) + " and add the old stamp to Brain.Retired, so untouched copies of personality.md stay her default.");
@@ -67259,7 +67383,9 @@ namespace CapriDesktop
                             bool popsOpened = mainframe.PopsShown == "Sometimes" && preferences.PopPace == 1;
                             double[] popsSometimes = popSpread();
                             mainframe.SlidePops(1);
-                            bool popsOften = mainframe.PopsShown == "Often" && preferences.PopPace == 2 && File.ReadAllText(settingsPath).IndexOf("\"PopPace\":2", StringComparison.Ordinal) >= 0 && LoadPreferences().PopPace == 2;
+                            // Loaded first: settings.json is written at most every two minutes, and a load writes what waits.
+                            bool popsLoaded = LoadPreferences().PopPace == 2;
+                            bool popsOften = mainframe.PopsShown == "Often" && preferences.PopPace == 2 && popsLoaded && File.ReadAllText(settingsPath).IndexOf("\"PopPace\":2", StringComparison.Ordinal) >= 0;
                             double[] popsFast = popSpread();
                             string popsOverlap = mainframe.Overlap();
                             mainframe.SlidePops(-2);
@@ -67741,6 +67867,8 @@ namespace CapriDesktop
                             Preferences newInstall;
                             try
                             {
+                                // Written first: a load writes any save still waiting, which would put this run's settings back.
+                                SavePreferencesNow();
                                 if (File.Exists(heldSettings)) File.Delete(heldSettings);
                                 if (File.Exists(settingsPath)) File.Move(settingsPath, heldSettings);
                                 Thread.CurrentThread.CurrentUICulture = new System.Globalization.CultureInfo("es-ES");
@@ -70433,8 +70561,20 @@ namespace CapriDesktop
                             checks.Add("PASS Mainframe starts in the taskbar, a second launch opens it, it picks a model, and its close button minimizes it");
                             Think = delegate(string words) { thoughts++; return words == "hi" ? "Hey choom! Net's been quiet, too quiet. Time to stir up some trouble." : "Huh?"; };
                             Point body = Point.Empty;
-                            for (int y = 0; y < frame.Height && body.IsEmpty; y += 4) for (int x = 0; x < frame.Width; x += 4) if (frame.GetPixel(x, y).A == 255) { body = new Point(x, y); break; }
-                            if (body.IsEmpty) throw new Exception("No solid pixel on her body.");
+                            // She may still be arriving, drawn in parts: frames are drawn until a solid one, 3 s at most.
+                            for (int tries = 0; tries < 90 && body.IsEmpty; tries++)
+                            {
+                                for (int y = 0; y < frame.Height && body.IsEmpty; y += 4) for (int x = 0; x < frame.Width; x += 4) if (frame.GetPixel(x, y).A == 255) { body = new Point(x, y); break; }
+                                if (body.IsEmpty) { Application.DoEvents(); Thread.Sleep(33); RenderFrame(); }
+                            }
+                            if (body.IsEmpty)
+                            {
+                                int seen = 0;
+                                for (int y = 0; y < frame.Height; y += 2) for (int x = 0; x < frame.Width; x += 2) if (frame.GetPixel(x, y).A > 0) seen++;
+                                string drawn;
+                                lock (drewBy) drawn = string.Join(", ", System.Linq.Enumerable.Select(drewBy, one => one.Key + " " + one.Value));
+                                throw new Exception("No solid pixel on her body: frame " + frame.Width + "x" + frame.Height + ", " + seen + " pixels with any alpha, hidden " + hidden + ", veiled " + veiled + ", clip " + (clip == null ? "none" : clip.Title) + ", drawn by " + drawn);
+                            }
                             if (!Solid(body, true)) throw new Exception("Her window is not what's under her body at " + PointToScreen(body) + ".");
                             using (Form cover = new Form())
                             {
@@ -74491,7 +74631,7 @@ namespace CapriDesktop
         {
             if (FakedGaming.HasValue) return FakedGaming.Value;
             if (Exclusive()) return true;
-            return FillsScreen(GetForegroundWindow(), Gaming);
+            return FillsScreen(GetForegroundWindow());
         }
 
         private static readonly int ownProcess = Process.GetCurrentProcess().Id;
@@ -74499,15 +74639,14 @@ namespace CapriDesktop
         // For the checks: one window of hers read as another program's, since a check can only make windows of her own.
         internal static IntPtr CheckedAsOther;
 
-        // The window in front, read with Windows' full-screen word. Her own windows never count: with her menu in front,
-        // Windows saying something is full screen on another monitor held back what was just picked from it.
-        internal static bool FillsScreen(IntPtr front, Func<bool> busy)
+        // The window in front, when it covers its screen. Her own windows never count. Windows' busy word is for the whole
+        // PC, so it doesn't count alone: a full-screen video on one monitor hid her and let clicks through her beside a browser.
+        internal static bool FillsScreen(IntPtr front)
         {
             int process;
             if (front == IntPtr.Zero || IsZoomed(front) || Titled(front)) return false;
             if (GetWindowThreadProcessId(front, out process) != 0 && process == ownProcess && front != CheckedAsOther) return false;
             if (Overlay(GetWindowLong(front, -20))) return false;
-            if (busy()) return true;
             System.Text.StringBuilder kind = new System.Text.StringBuilder(128);
             GetClassName(front, kind, kind.Capacity);
             if (kind.ToString() == "Progman" || kind.ToString() == "WorkerW" || kind.ToString() == "Shell_TrayWnd") return false;

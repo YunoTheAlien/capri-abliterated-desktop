@@ -139,8 +139,8 @@ namespace CapriDesktop
         [DataMember(Name = "messages")] public ChatMessage[] Messages;
         [DataMember(Name = "stream")] public bool Stream;
         [DataMember(Name = "think", EmitDefaultValue = false)] public bool? Think;
-        // An hour, so the model stays loaded between her replies.
-        [DataMember(Name = "keep_alive")] public string KeepAlive = "1h";
+        // Left out, so Ollama's own wait or their OLLAMA_KEEP_ALIVE decides; an hour held the model long after her last reply.
+        [DataMember(Name = "keep_alive", EmitDefaultValue = false)] public string KeepAlive;
         [DataMember(Name = "options", EmitDefaultValue = false)] public ChatOptions Options;
     }
 
@@ -727,6 +727,9 @@ namespace CapriDesktop
     internal sealed class Brain
     {
         internal static string Ollama = "http://127.0.0.1:11434";
+        internal const string OllamaHere = "http://127.0.0.1:11434";
+        // Set for bench and check runs, which reach the PC's own Ollama.
+        internal static bool ShortKeep;
         internal static string OpenAi = "https://api.openai.com";
         internal static string Anthropic = "https://api.anthropic.com";
         // Where Capri codes go: a server of ours, none yet. Empty, a code is said to be unavailable and nothing is sent.
@@ -4920,7 +4923,7 @@ namespace CapriDesktop
             ChatRequest asking = new ChatRequest { Model = model, Messages = messages.ToArray(), Think = false, Options = new ChatOptions { Limit = ReplyLimit(thinker == thinking ? limit + 2048 : limit, job || routing), Context = Window, Gpu = ollamaCpu == model ? (int?)0 : OllamaLayers(model, GpuLimit) } };
             // A fallback answer keeps its model only a couple of minutes: a fallback is a net, not a brain to keep loaded.
             // Local priority asks it first every time, so it keeps the usual hour.
-            if (FallingBack) asking.KeepAlive = fallbackKeep ?? FallbackKeep;
+            if (FallingBack) asking.KeepAlive = fallbackKeep == OllamaKeeps ? null : fallbackKeep ?? FallbackKeep;
             asking.Stream = Streams(routing, job);
             Engine.Sampling held = Engine.SamplingFor(model);
             if (held != null) { asking.Options.RepeatPenalty = held.RepeatPenalty; asking.Options.RepeatWindow = held.RepeatWindow; }
@@ -5471,6 +5474,9 @@ namespace CapriDesktop
         // How long Ollama keeps a model after a fallback answer.
         internal const string FallbackKeep = "2m";
 
+        // Passed as a keep: send none, and Ollama keeps the model its own while.
+        internal const string OllamaKeeps = "";
+
         // The Ollama model this brain uses, or null when it is a cloud, her own engine or a local server.
         internal string OllamaModel { get { return Remote == null && Local == null && Server == null ? Model : null; } }
 
@@ -5482,8 +5488,7 @@ namespace CapriDesktop
             catch (WebException) { } catch (BrainException) { } catch (IOException) { } catch (SerializationException) { }
         }
 
-        // Tells Ollama to let a model go now. She asks it to keep each model an hour between replies, so one she had
-        // moved off stayed loaded that long, beside the cloud brain she had moved to.
+        // Tells Ollama to let a model go now, so one she moved off isn't held beside the brain she moved to.
         internal void Unload(string model)
         {
             if (string.IsNullOrEmpty(model)) return;
@@ -6307,6 +6312,9 @@ namespace CapriDesktop
             request.Method = "POST";
             request.ContentType = "application/json";
             if (sign != null) sign(request);
+            // A bench or check run reaches this PC's own Ollama too, and is ended, not closed: a minute, not her hour.
+            ChatRequest chat = body as ChatRequest;
+            if (chat != null && ShortKeep && chat.KeepAlive == null && url.StartsWith(OllamaHere, StringComparison.OrdinalIgnoreCase)) chat.KeepAlive = "1m";
             // A string body is JSON built by hand, like her hands' Claude turns with their screenshots.
             byte[] payload = body is string ? Encoding.UTF8.GetBytes((string)body) : Json(body);
             CloudRequest extended = body as CloudRequest;

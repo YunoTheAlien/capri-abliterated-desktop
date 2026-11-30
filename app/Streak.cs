@@ -156,7 +156,7 @@ namespace CapriDesktop
                 foreach (double gap in new[] { 0.0, 0.8, 1.6 }) if (!StreakClick(t + gap)) HighFive(t + gap);
                 // Counted as praise: her warmth moves, or her love language's zone took the praise to nothing.
                 string praise = Acts.Last ?? "";
-                bool praised = praise.StartsWith("praised", StringComparison.Ordinal) && praise.IndexOf("limited out", StringComparison.Ordinal) < 0;
+                bool praised = praise.StartsWith("praised", StringComparison.Ordinal) && (praise.IndexOf("limited out", StringComparison.Ordinal) < 0 || praise.IndexOf(", hated ", StringComparison.Ordinal) >= 0);
                 bool slow = !StreakOn && (Mood.Keep().Warmth != slowFrom.Warmth || praised);
                 t += 10;
                 string[] moods = { "", "Moody", "Playful" };

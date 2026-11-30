@@ -1148,7 +1148,7 @@ namespace CapriDesktop
             followUps = (Toggle)replyRows["Follow-up messages"];
             followUps.AccessibleName = "Follow-up messages. Sometimes she adds a second thought after her answer. Your typing or speech drops it";
             int afterFollowUps = Controls.Count;
-            // The custom model, from BrainModelTree, goes to SETUP with FALLBACK's rows, at the foot of BRAIN there. Local servers
+            // D-002: the custom model, from BrainModelTree, goes to SETUP with FALLBACK's rows, at the foot of BRAIN there. Local servers
             // is SETUP's Provider key: the one address book, LM Studio and the rest at their usual addresses.
             int fallbackFrom = Controls.Count;
             Dictionary<string, Control> modelRows = HerPanel(BrainModelTree, c, 330, small, false);

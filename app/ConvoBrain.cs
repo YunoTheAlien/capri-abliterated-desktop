@@ -85,7 +85,7 @@ namespace CapriDesktop
                 string to;
                 Pick pick;
                 if (!toothpickIn || !ConversationReady(out to, out pick)) return ask();
-                return Brain.AskFallback(to, engine, pick, ask, "1h");
+                return Brain.AskFallback(to, engine, pick, ask, Brain.OllamaKeeps);
             };
         }
 
@@ -111,7 +111,7 @@ namespace CapriDesktop
             if (main == Brain.BuiltIn) { if (to != Brain.BuiltIn && engine.Running) engine.Stop(); }
             else brain.Unload(main);
             HoldLocal(to, pick);
-            if (to != Brain.BuiltIn) brain.Preload(to, "1h");
+            if (to != Brain.BuiltIn) brain.Preload(to, null);
             Brain.Log("brain", -1, "Idle: her main brain let go and " + ConvoName + " loaded for idle work and light chat.");
         }
 
@@ -151,9 +151,9 @@ namespace CapriDesktop
             try
             {
                 HoldLocal(to, pick);
-                string route = Brain.AskFallback(to, engine, pick, delegate { return brain.Route(text); }, "1h");
+                string route = Brain.AskFallback(to, engine, pick, delegate { return brain.Route(text); }, Brain.OllamaKeeps);
                 if (route != "chat") { Brain.Log("brain", -1, "The conversation brain sent \"" + Clipped(text, 60) + "\" to her main brain (" + (route ?? "no answer") + ")."); return null; }
-                string said = Brain.AskFallback(to, engine, pick, answer, "1h");
+                string said = Brain.AskFallback(to, engine, pick, answer, Brain.OllamaKeeps);
                 if (string.IsNullOrWhiteSpace(said)) return null;
                 // Her note's time read back is no answer: her main brain takes it.
                 if (Brain.ReadsTime(said) && !Brain.AsksTime(text)) { brain.TakeBack(said); Brain.Log("brain", -1, "The conversation brain read the time out instead of answering, so her main brain did."); return null; }
@@ -350,7 +350,7 @@ namespace CapriDesktop
                 localHeld = null;
                 idle();
                 SwapIn();
-                if (!toothpickIn || !letGo(sent(0), main) || sent(1).IndexOf("\"keep_alive\":\"1h\"", StringComparison.Ordinal) < 0 || sent(1).IndexOf(ConvoOllama, StringComparison.Ordinal) < 0)
+                if (!toothpickIn || !letGo(sent(0), main) || sent(1).IndexOf("\"keep_alive\"", StringComparison.Ordinal) >= 0 || sent(1).IndexOf(ConvoOllama, StringComparison.Ordinal) < 0)
                     wrong.Add("idle didn't let the main brain go and load the toothpick: " + Clipped(sent(0), 100) + " / " + Clipped(sent(1), 100));
                 string chat = ToothpickAnswer("nice evening", false, answer);
                 if (chat != "Mm, cosy." || !toothpickIn) wrong.Add("light chat wasn't the toothpick's: " + chat);

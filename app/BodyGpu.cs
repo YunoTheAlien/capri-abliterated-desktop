@@ -18,6 +18,8 @@ namespace CapriDesktop
 
         // For the checks: acts as a PC whose Direct3D won't start.
         internal static bool Refused;
+        // A sharper copy of her art when she is drawn smaller: -0.25 came nearest her CPU drawing at sizes 140 to 241.
+        internal static float LodBias = -0.25f;
 
         private const string Shader =
             "cbuffer Quad : register(b0) { float4 pos[4]; float4 uv[4]; float4 tint; };\n" +
@@ -40,7 +42,7 @@ namespace CapriDesktop
             finally { Marshal.Release(code); Marshal.Release(pcode); }
             BufferDesc buffer = new BufferDesc { ByteWidth = 144, Usage = Dynamic, BindFlags = BindConstant, CpuAccess = CpuWrite };
             Check(Method<CreateBufferFn>(device, 3)(device, ref buffer, IntPtr.Zero, out constants));
-            SamplerDesc sample = new SamplerDesc { Filter = Linear, AddressU = Clamp, AddressV = Clamp, AddressW = Clamp, MaxAnisotropy = 1, Comparison = Never, MaxLod = float.MaxValue };
+            SamplerDesc sample = new SamplerDesc { Filter = Linear, AddressU = Clamp, AddressV = Clamp, AddressW = Clamp, MaxAnisotropy = 1, Comparison = Never, MaxLod = float.MaxValue, LodBias = LodBias };
             Check(Method<CreateSamplerFn>(device, 23)(device, ref sample, out sampler));
             // Her strips are premultiplied, so a layer goes over what is under it as one, its edges faded by its alpha.
             BlendDesc mix = new BlendDesc { Target0 = new TargetBlend { Enable = 1, Source = One, Dest = InverseSourceAlpha, Op = Add, SourceAlpha = One, DestAlpha = InverseSourceAlpha, OpAlpha = Add, Mask = 0x0F } };
@@ -316,6 +318,53 @@ namespace CapriDesktop
     internal sealed partial class Companion
     {
 #if CHECKS
+        // At her smallest size: how far the card's frame is from her CPU drawing, colour and all, at a few sampler biases.
+        private string GpuAtSmallest(int size)
+        {
+            Clip shown = idle;
+            Bitmap art = shown.Strip;
+            int width = art.Width / shown.Count;
+            float tall = size * shown.Height, wide = tall * width / art.Height;
+            RectangleF box = new RectangleF(-wide / 2f + shown.ShiftX * size, -tall / 2f + shown.ShiftY * size, wide, tall);
+            Size canvas = Size;
+            List<string> said = new List<string>();
+            float biasWas = BodyGpu.LodBias;
+            try
+            {
+                foreach (float bias in new[] { 0f, -0.25f, -0.5f, -0.75f })
+                {
+                    BodyGpu.LodBias = bias;
+                    using (BodyGpu gpu = new BodyGpu())
+                    using (Native.Surface cpuSurface = new Native.Surface(canvas.Width, canvas.Height))
+                    using (Native.Surface gpuSurface = new Native.Surface(canvas.Width, canvas.Height))
+                    {
+                        gpu.Canvas(canvas.Width, canvas.Height);
+                        cpuSurface.ClearBody();
+                        bodySampler.Copy(cpuSurface, art, 0, width, box, new PointF(canvas.Width / 2f, canvas.Height / 2f), 0.6f, 0.4f, false);
+                        gpu.Clear();
+                        gpu.Cell(art, 0, width, box, false, 0.6f, 0.4f, 1);
+                        gpu.ReadInto(gpuSurface.Pixels, canvas.Width * 4);
+                        // All of her, and her solid inside alone: GetPixel takes the alpha back out, so a faint edge's rounding reads large.
+                        long sum = 0, counted = 0, solidSum = 0, solid = 0;
+                        for (int y = 0; y < canvas.Height; y++)
+                            for (int x = 0; x < canvas.Width; x++)
+                            {
+                                Color a = cpuSurface.Image.GetPixel(x, y), b = gpuSurface.Image.GetPixel(x, y);
+                                if (a.A == 0 && b.A == 0) continue;
+                                int off = (Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) + Math.Abs(a.A - b.A)) / 4;
+                                sum += off;
+                                counted++;
+                                if (a.A > 200 && b.A > 200) { solidSum += off; solid++; }
+                            }
+                        System.Globalization.CultureInfo plain = System.Globalization.CultureInfo.InvariantCulture;
+                        said.Add(bias.ToString("0.00", plain) + ": " + (counted == 0 ? "nothing" : ((double)sum / counted).ToString("0.00", plain) + ", solid " + (solid == 0 ? "none" : ((double)solidSum / solid).ToString("0.00", plain))));
+                    }
+                }
+            }
+            finally { BodyGpu.LodBias = biasWas; }
+            return "at size " + size + ", mean off her CPU drawing over her by sampler bias " + string.Join(", ", said.ToArray());
+        }
+
         // Her body drawn by the graphics card matches her CPU sampler, upright and turned, facing either way: under 2 levels
         // a pixel on average and at most 4% of her far off (bicubic against the card's filter at her finest edges).
         private void SmokeBodyGpu(System.Collections.Generic.List<string> checks, string output)
@@ -413,6 +462,7 @@ namespace CapriDesktop
                     each = timed.Elapsed.TotalMilliseconds / 100;
                 }
                 if (wrong.Count > 0) throw new Exception("Her body on the graphics card didn't match her CPU drawing: " + string.Join("; ", wrong.ToArray()));
+                foreach (int size in new[] { MinSize, 200, 241, MaxSize }) checks.Add("INFO " + GpuAtSmallest(size));
                 checks.Add("PASS her body on the graphics card matches her CPU drawing (" + string.Join("; ", said.ToArray()) + "), and a frame drawn there and copied into hers takes " + each.ToString("0.000") + " ms");
             }
         }

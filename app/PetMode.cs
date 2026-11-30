@@ -135,7 +135,9 @@ namespace CapriDesktop
                 if (WanderHeld(clock.Elapsed.TotalSeconds, 0) != "Tamagotchi mode" && WanderHeld(clock.Elapsed.TotalSeconds, 0) == null) wrong.Add("she could wander off in Tamagotchi mode");
                 string rings = mainframe.PetRingsShown;
                 if (rings.IndexOf("social 10 low", StringComparison.Ordinal) < 0 || rings.IndexOf("energy 70,", StringComparison.Ordinal) < 0) wrong.Add("rings read " + rings);
-                if (mainframe.NeedTip("social").IndexOf("praised", StringComparison.Ordinal) < 0) wrong.Add("social's tip: " + mainframe.NeedTip("social"));
+                // Praise leads it unless she rolled words of affirmation as hated (1 in 10), which leaves it worth nothing.
+                string socialTip = mainframe.NeedTip("social");
+                if (socialTip.Length == 0 || (Worth("praised") > 0 && socialTip.IndexOf("praised", StringComparison.Ordinal) < 0)) wrong.Add("social's tip: " + socialTip);
                 Remark("", "Hello from the well.", true);
                 settle();
                 if (box.Visible || !mainframe.PetBubbleShown) wrong.Add("her bubble wasn't drawn in the well: desktop bubble " + box.Visible + ", in the well " + mainframe.PetBubbleShown);

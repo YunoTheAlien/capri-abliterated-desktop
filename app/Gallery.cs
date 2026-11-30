@@ -105,6 +105,8 @@ namespace CapriDesktop
             if (window is Form && window.Visible)
             {
                 using (Bitmap cut = WindowPicture.Cut(window)) cut.Save(path, ImageFormat.Png);
+                Action<string, Control, string> look = Inspect;
+                if (look != null) look(Path.GetFileNameWithoutExtension(path), window, path);
                 return;
             }
             using (Bitmap picture = new Bitmap(Math.Max(1, window.Width), Math.Max(1, window.Height)))
@@ -179,6 +181,8 @@ namespace CapriDesktop
                         DrawToBitmap(picture, new Rectangle(Point.Empty, picture.Size));
                         DrawRims(picture);
                         using (Bitmap cut = Outlined(picture, this)) cut.Save(Path.Combine(to, name + at + ".png"), ImageFormat.Png);
+                    Action<string, Control, string> lookPage = Companion.Inspect;
+                    if (lookPage != null) lookPage(name + at, this, Path.Combine(to, name + at + ".png"));
                     }
                     foreach (KeyValuePair<Control, string> entry in live) entry.Key.Text = entry.Value;
                     said.Add(name + at + ": " + (scrolled ? "scrolled, not measured" : (paged ? TextFits() ?? Overlap() ?? Outside() : Overlap()) ?? "fits, nothing overlaps"));
