@@ -147,6 +147,10 @@ namespace CapriDesktop
                     string name = TimerName(seen.Key);
                     foreach (string kind in kinds) if (name.Contains("+" + kind + ".") || name.Contains("+" + kind + "+")) wrong.Add("a closed " + kind + "'s timer still ticks: " + name);
                 }
+                // Directory work still on its way lands first (its reply holds its window until then), up to 30 s.
+                Stopwatch landing = Stopwatch.StartNew();
+                while (System.Threading.Volatile.Read(ref ModSheet.DirectoryWork) > 0 && landing.ElapsedMilliseconds < 30000) Idle(100);
+                Idle(200);
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 GC.Collect();

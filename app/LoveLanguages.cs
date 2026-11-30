@@ -21,7 +21,56 @@ namespace CapriDesktop
         };
 
         // Kept beside her topics under these keys: her picks in order, and the ones added by hand.
-        internal const string Key = "love:", ByHand = "lovehand:";
+        internal const string Key = "love:", ByHand = "lovehand:", NotKey = "lovenot:";
+
+        // The rest of the five, rolled once and then fixed: mild, -25% to +25%, now and then one hated (-70% or lower).
+        // They never grow or fade; set by hand they go to any zone.
+        internal static string[] NotWanted(string personality)
+        {
+            if (string.IsNullOrEmpty(personality)) return new string[0];
+            Hers(personality);
+            return Topics.Saved(NotKey + personality) ?? new string[0];
+        }
+
+        private static void RollNot(string personality, string[] hers)
+        {
+            List<string> not = new List<string>();
+            bool hated = Dice.Next(10) == 0;
+            for (int i = 0; i < Five.GetLength(0); i++)
+            {
+                string one = Five[i, 0];
+                if (Array.IndexOf(hers, one) >= 0) continue;
+                not.Add(one);
+                Fields.Set(Fields.Love, personality, one, hated ? -(Fields.StrongZone + Dice.Next(31)) : Dice.Next(-Fields.MildZone, Fields.MildZone + 1));
+                hated = false;
+            }
+            Topics.Save(NotKey + personality, not.ToArray());
+        }
+
+        // Into the ones she doesn't want, at the % given made negative, and out of hers.
+        internal static void NotWant(string personality, string name, double level)
+        {
+            string one = Match(name);
+            if (one == null || string.IsNullOrEmpty(personality)) return;
+            Remove(personality, one);
+            List<string> not = new List<string>(NotWanted(personality));
+            if (!not.Contains(one)) { not.Add(one); Topics.Save(NotKey + personality, not.ToArray()); }
+            Fields.Set(Fields.Love, personality, one, -Math.Max(1, Math.Abs(level)));
+        }
+
+        internal static void Want(string personality, string name)
+        {
+            List<string> not = new List<string>(NotWanted(personality));
+            if (not.RemoveAll(t => string.Equals(t, name, StringComparison.OrdinalIgnoreCase)) > 0) Topics.Save(NotKey + personality, not.ToArray());
+        }
+
+        // Her % for a language as this personality, or 0 when it's neither hers nor one she doesn't want.
+        internal static double Level(string personality, string name)
+        {
+            if (string.IsNullOrEmpty(personality) || string.IsNullOrEmpty(name)) return 0;
+            if (Array.IndexOf(NotWanted(personality), name) < 0 && Array.IndexOf(Hers(personality), name) < 0) return 0;
+            return Fields.Level(Fields.Love, personality, name, 0);
+        }
 
         // How much each leans to each, by the order of Five; a mood's lean adds to her personality's.
         private static readonly Dictionary<string, int[]> leans = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase)
@@ -73,9 +122,13 @@ namespace CapriDesktop
         {
             if (string.IsNullOrEmpty(personality)) return new string[0];
             string[] kept = Topics.Saved(Key + personality);
-            if (kept != null && kept.Length > 0) return kept;
-            kept = Roll(personality, null, new List<string>());
-            Topics.Save(Key + personality, kept);
+            if (kept == null || kept.Length == 0)
+            {
+                kept = Roll(personality, null, new List<string>());
+                Topics.Save(Key + personality, kept);
+            }
+            // The ones she doesn't want, rolled once, an install from before them included.
+            if (Topics.Saved(NotKey + personality) == null) RollNot(personality, kept);
             return kept;
         }
 
@@ -85,6 +138,7 @@ namespace CapriDesktop
             if (string.IsNullOrEmpty(personality)) return new string[0];
             string[] picked = Roll(personality, mood, new List<string>(Topics.Saved(ByHand + personality) ?? new string[0]));
             Topics.Save(Key + personality, picked);
+            RollNot(personality, picked);
             return picked;
         }
 
@@ -93,6 +147,9 @@ namespace CapriDesktop
             string one = Match(name);
             if (one == null || string.IsNullOrEmpty(personality)) return;
             List<string> mine = new List<string>(Hers(personality));
+            Want(personality, one);
+            // Added by hand she likes it: at least 60%, wherever it was rolled.
+            Fields.In(Fields.Love, personality, one, 60);
             if (!mine.Contains(one)) { mine.Add(one); Topics.Save(Key + personality, mine.ToArray()); }
             List<string> hand = new List<string>(Topics.Saved(ByHand + personality) ?? new string[0]);
             if (!hand.Contains(one)) { hand.Add(one); Topics.Save(ByHand + personality, hand.ToArray()); }
@@ -143,7 +200,16 @@ namespace CapriDesktop
             if (hers.Length == 0) return "";
             List<string> said = new List<string>();
             foreach (string one in hers) said.Add(one.ToLowerInvariant() + " (" + Gloss(one) + ")");
-            return "\nYour love languages, strongest first: " + string.Join(", ", said.ToArray()) + ". Show care that way when it fits, and feel it most when they do.";
+            string note = "\nYour love languages, strongest first: " + string.Join(", ", said.ToArray()) + ". Show care that way when it fits, and feel it most when they do.";
+            List<string> dislike = new List<string>(), hate = new List<string>();
+            foreach (string one in NotWanted(personality))
+            {
+                int zone = Fields.Zone(Fields.Level(Fields.Love, personality, one, 0));
+                if (zone < 0) (zone == -2 ? hate : dislike).Add(one.ToLowerInvariant() + " (" + Gloss(one) + ")");
+            }
+            if (dislike.Count > 0) note += " You don't like " + string.Join(", ", dislike.ToArray()) + ".";
+            if (hate.Count > 0) note += " You hate " + string.Join(", ", hate.ToArray()) + ": say so if they try it.";
+            return note;
         }
 
 #if CHECKS
@@ -177,6 +243,34 @@ namespace CapriDesktop
                 if (!stays || service * 10 < tries * 6 || !hand || !gone || !unknown || !noted)
                     throw new Exception("Her love languages went wrong: " + string.Join(", ", first) + ", kept " + stays + ", acts of service in " + service + " of " + tries + ", hand-added kept " + hand + ", unlisted and typed " + unknown + ", note " + noted);
                 checks.Add("PASS her love languages: " + first.Length + " kept as picked (" + string.Join(", ", first) + "), a caregiver's lean to acts of service in " + service + " of " + tries + " rerolls, hand-added kept through a reroll and gone once removed, typed words found, her turn note names them");
+                // The ones she doesn't want: never among hers, rolled in the mild zone or rarely hated, fixed once rolled; set
+                // under nought by hand one moves over, and back over nought it's hers again; the tiers cut 1, 2 and 3.
+                int mildOnes = 0, hatedOnes = 0, rolls = 0, over = 0, under = 0;
+                bool apart = true;
+                for (int i = 0; i < 300; i++)
+                {
+                    string who = "Stand-in " + i;
+                    string[] likes = Hers(who), nots = NotWanted(who);
+                    foreach (string one in nots)
+                    {
+                        rolls++;
+                        if (Array.IndexOf(likes, one) >= 0) apart = false;
+                        double at = Fields.Level(Fields.Love, who, one, 0);
+                        if (Fields.Zone(at) == 0) { mildOnes++; if (at > 0) over++; if (at < 0) under++; }
+                        else if (Fields.Zone(at) == -2) hatedOnes++;
+                        else apart = false;
+                    }
+                }
+                string[] notsFirst = NotWanted("Caregiver"), notsAgain = NotWanted("Caregiver");
+                bool fixedOnce = string.Join("|", notsFirst) == string.Join("|", notsAgain);
+                NotWant("Caregiver", "Words of affirmation", -40);
+                bool movedOver = Array.IndexOf(NotWanted("Caregiver"), "Words of affirmation") >= 0 && Array.IndexOf(Hers("Caregiver"), "Words of affirmation") < 0 && Level("Caregiver", "Words of affirmation") == -40;
+                Add("Caregiver", "Words of affirmation");
+                bool back = Array.IndexOf(NotWanted("Caregiver"), "Words of affirmation") < 0 && Array.IndexOf(Hers("Caregiver"), "Words of affirmation") >= 0;
+                bool tiers = Fields.Zone(-100) == -2 && Fields.Zone(-70) == -2 && Fields.Zone(-69) == -1 && Fields.Zone(-26) == -1 && Fields.Zone(-25) == 0 && Fields.Zone(25) == 0 && Fields.Zone(26) == 1 && Fields.Zone(69) == 1 && Fields.Zone(70) == 2 && Fields.Zone(100) == 2;
+                if (!apart || rolls == 0 || hatedOnes == 0 || hatedOnes * 5 > rolls || over * 3 < mildOnes || under * 3 < mildOnes || !fixedOnce || !movedOver || !back || !tiers)
+                    throw new Exception("The love languages she doesn't want went wrong: apart and in their zones " + apart + ", " + mildOnes + " mild (" + over + " over nought, " + under + " under) and " + hatedOnes + " hated of " + rolls + ", fixed " + fixedOnce + ", set under nought moved over " + movedOver + ", back over nought hers again " + back + ", zones " + tiers);
+                checks.Add("PASS the love languages she doesn't want: " + rolls + " rolled over 300 personalities, " + mildOnes + " in the mild zone (-25% to +25%: " + over + " over nought, " + under + " under) and " + hatedOnes + " hated (-70% or lower), never one of hers, fixed once rolled; set to -40% by hand one moves over, added back it's hers; an act in one lands 1, 2 or 3 lower by its zone");
             }
             finally { Topics.Saved = savedWas; Topics.Save = saveWas; Dice = diceWas; }
         }

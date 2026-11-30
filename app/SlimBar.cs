@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
@@ -304,7 +305,8 @@ namespace CapriDesktop
 
         // The wheel glides: each notch adds to where it is heading and it eases there over a few frames, instead of
         // Windows' own jump of a whole notch at once. With Windows' animations off it jumps as before.
-        private readonly Clock.Frames glide = new Clock.Frames("slim bar glide") { Interval = 15 };
+        private readonly Clock.Frames glide = new Clock.Frames("slim bar glide") { Interval = Clock.PanelMs };
+        private readonly Stopwatch glided = Stopwatch.StartNew();
         private int heading = -1;
 
         // Whether a glide is still easing to where it was sent.
@@ -329,6 +331,7 @@ namespace CapriDesktop
             {
                 glide.Tick -= Glided;
                 glide.Tick += Glided;
+                glided.Restart();
                 glide.Start();
             }
         }
@@ -344,8 +347,10 @@ namespace CapriDesktop
             }
             else
             {
-                // A third of the way each frame: quick at first, settling softly.
-                int step = gap / 3;
+                // A third of the way each 15 ms, by the time passed, so it keeps its pace at any frame rate: quick at first, settling softly.
+                double ms = Math.Max(1, glided.Elapsed.TotalMilliseconds);
+                glided.Restart();
+                int step = (int)(gap * (1 - Math.Pow(2.0 / 3.0, ms / 15.0)));
                 if (step == 0) step = Math.Sign(gap);
                 AutoScrollPosition = new Point(-AutoScrollPosition.X, now + step);
             }
@@ -364,9 +369,12 @@ namespace CapriDesktop
                 holder.Controls.Add(list);
                 holder.Show();
                 List<int> seen = new List<int>();
+                bool fine = false;
+                Stopwatch took = new Stopwatch();
                 Func<int, int, List<int>> go = delegate(int pixels, int want)
                 {
                     List<int> stops = new List<int>();
+                    took.Restart();
                     list.GlideBy(pixels);
                     DateTime until = DateTime.UtcNow.AddSeconds(2);
                     while (DateTime.UtcNow < until && (list.glide.Enabled || -list.AutoScrollPosition.Y != want))
@@ -374,19 +382,26 @@ namespace CapriDesktop
                         Application.DoEvents();
                         int at = -list.AutoScrollPosition.Y;
                         if (stops.Count == 0 || stops[stops.Count - 1] != at) stops.Add(at);
-                        System.Threading.Thread.Sleep(4);
+                        fine |= Clock.Fine;
+                        System.Threading.Thread.Sleep(1);
                     }
+                    took.Stop();
                     return stops;
                 };
                 List<int> down = go(360, 360);
                 if (-list.AutoScrollPosition.Y != 360) throw new Exception("A glide of 360 ended at " + (-list.AutoScrollPosition.Y) + ".");
                 if (down.Count < 4 || down[0] >= 360) throw new Exception("The wheel jumped rather than glided: " + string.Join(", ", down.ConvertAll(x => x.ToString()).ToArray()));
+                // Its pace by the time passed, as before at about 64 frames a second (a third of the way each 15 ms), now drawn at up to 120.
+                double ms = took.Elapsed.TotalMilliseconds, rate = down.Count * 1000.0 / Math.Max(1, ms);
+                if (!fine) throw new Exception("The clock didn't hold 1 ms waits while her list glided, so it can't draw at 120 a second.");
+                if (ms < 120 || ms > 500) throw new Exception("A glide of 360 px took " + ms.ToString("0") + " ms, not about the 230 it took at 64 frames a second.");
+                if (rate < 80) throw new Exception("A glide of 360 px drew " + rate.ToString("0") + " frames a second, under 80.");
                 int reach = list.DisplayRectangle.Height - list.ClientSize.Height;
                 go(100000, reach);
                 if (-list.AutoScrollPosition.Y != reach) throw new Exception("A glide past the end stopped at " + (-list.AutoScrollPosition.Y) + ", not the end " + reach + ".");
                 go(-100000, 0);
                 if (-list.AutoScrollPosition.Y != 0) throw new Exception("A glide past the top stopped at " + (-list.AutoScrollPosition.Y) + ".");
-                checks.Add("PASS her lists glide on the wheel: " + down.Count + " frames to 360 px, and they stop exactly at the end and the top");
+                checks.Add("PASS her lists glide on the wheel: " + down.Count + " frames to 360 px in " + ms.ToString("0") + " ms (" + rate.ToString("0") + " a second, the clock on 1 ms waits while it moved), and they stop exactly at the end and the top");
             }
         }
 #endif

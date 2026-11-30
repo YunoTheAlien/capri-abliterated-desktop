@@ -461,11 +461,14 @@ namespace CapriDesktop
             List<Topic> named = Named(said, All());
             foreach (Topic one in named)
             {
-                bool own = Array.Exists(hers, h => string.Equals(h, one.Name, StringComparison.OrdinalIgnoreCase));
-                // Talked about: counted for theirs, and for hers when it is one of hers.
+                bool own = Array.Exists(hers, h => string.Equals(h, one.Name, StringComparison.OrdinalIgnoreCase)), hated = !own && IsDisliked(one.Name);
+                // Its zone for her: a dislike's from its %, one of hers liked or loved, anything else mild.
+                int zone = hated ? Math.Min(-1, Fields.Zone(Fields.Level(Fields.Topic, Shared, one.Name, -40))) : own ? Math.Max(1, Fields.Zone(Fields.Level(Fields.Topic, Shared, one.Name, 50))) : 0;
+                // Talked about: counted for theirs, and for hers when it is one of hers; one she dislikes softens a little each time.
                 Fields.Did(Fields.Topic, Fields.Yours, one.Name, 2);
-                if (own) Fields.Did(Fields.Topic, Shared, one.Name, 2);
-                note.Append("\nThey mentioned ").Append(one.Name).Append(own ? ", one of your interests: be keen about it." : ": not your thing, but show polite interest.");
+                if (own) { Fields.Did(Fields.Topic, Shared, one.Name, 2); try { HerTopicNamed(one.Name); } catch (Exception caughtOne) { Brain.Caught(caughtOne); } }
+                if (hated) Fields.Did(Fields.Topic, Shared, one.Name, 1);
+                note.Append("\nThey mentioned ").Append(one.Name).Append(TopicZones[zone + 2]);
                 string[] facts = Facts(one.Name);
                 if (facts.Length > 0) note.Append(" What you know about it: ").Append(string.Join(" ", facts, 0, Math.Min(3, facts.Length)));
                 LearnWhenThin(one.Name);
@@ -489,13 +492,16 @@ namespace CapriDesktop
                 kept = Pick(all, Personalities.TopicLeans(personality) ?? Lean(Leans, personality), 6 + dice.Next(5), dice);
                 if (kept.Length > 0) Save(Shared, kept);
             }
-            hers.AddRange(kept);
+            // Her dislikes rolled once if she has none yet, as an install from before them; never among hers.
+            if (Saved(DislikeKey + Shared) == null) RollDislikes(all, new HashSet<string>(kept, StringComparer.OrdinalIgnoreCase), Personalities.TopicLeans(personality) ?? Lean(Leans, personality), new Random());
+            string[] bad = Disliked();
+            foreach (string one in kept) if (!Array.Exists(bad, d => string.Equals(d, one, StringComparison.OrdinalIgnoreCase))) hers.Add(one);
             Dictionary<string, int> moodLean = string.IsNullOrEmpty(mood) ? null : Dynamics.TopicLeans(mood) ?? (MoodLeans.ContainsKey(mood) ? MoodLeans[mood] : null);
             if (moodLean != null)
             {
                 // The same two all day: seeded by the date and the mood.
                 Random today = new Random((DateTime.Today.ToString("yyyyMMdd") + mood).GetHashCode());
-                foreach (string one in Pick(all.FindAll(t => !hers.Contains(t.Name)), moodLean, 2, today)) hers.Add(one);
+                foreach (string one in Pick(all.FindAll(t => !hers.Contains(t.Name) && !Array.Exists(bad, d => string.Equals(d, t.Name, StringComparison.OrdinalIgnoreCase))), moodLean, 2, today)) hers.Add(one);
             }
             return hers.ToArray();
         }
@@ -511,11 +517,68 @@ namespace CapriDesktop
             Random dice = new Random();
             foreach (string one in Pick(All().FindAll(t => !kept.Exists(k => string.Equals(k, t.Name, StringComparison.OrdinalIgnoreCase))), lean, 6 + dice.Next(5), dice)) kept.Add(one);
             Save(Shared, kept.ToArray());
+            RollDislikes(All(), new HashSet<string>(kept, StringComparer.OrdinalIgnoreCase), lean, dice);
             return kept.ToArray();
         }
 
         // Topics added by hand, kept apart so a reroll leaves them.
         internal const string ByHand = "hand:";
+
+        // Her dislikes: topics she'd rather not talk about, kept apart from hers, each under nought in her fields
+        // (-40% to -90% when rolled), so they read as easily as her likes. One to three, from topics she doesn't lean to.
+        internal const string DislikeKey = "dislike:";
+
+        internal static string[] Disliked() { return Saved(DislikeKey + Shared) ?? new string[0]; }
+
+        // Told each time one of her own topics is named in their line, for a ramble about it.
+        internal static Action<string> HerTopicNamed = delegate { };
+
+        // How a topic named in their line sits with her, by its zone: hated, disliked, mild, liked, loved.
+        private static readonly string[] TopicZones =
+        {
+            ", which you hate: say so plainly, in character, and don't dwell on it.",
+            ", which you dislike: say so briefly, in character, and steer off it.",
+            ": not your thing, but show polite interest.",
+            ", one of your interests: be keen about it.",
+            ", one of your favourite things: light up about it.",
+        };
+
+        internal static bool IsDisliked(string name) { return Array.Exists(Disliked(), d => string.Equals(d, name, StringComparison.OrdinalIgnoreCase)); }
+
+        // Into her dislikes at the % given (made negative), and out of her topics.
+        internal static void Dislike(string name, double level)
+        {
+            List<string> bad = new List<string>(Disliked());
+            if (!bad.Exists(d => string.Equals(d, name, StringComparison.OrdinalIgnoreCase))) bad.Add(name);
+            Save(DislikeKey + Shared, bad.ToArray());
+            foreach (string list in new[] { Shared, ByHand + Shared })
+            {
+                List<string> kept = new List<string>(Saved(list) ?? new string[0]);
+                if (kept.RemoveAll(t => string.Equals(t, name, StringComparison.OrdinalIgnoreCase)) > 0) Save(list, kept.ToArray());
+            }
+            Fields.Set(Fields.Topic, Shared, name, -Math.Max(1, Math.Abs(level)));
+        }
+
+        internal static void Undislike(string name)
+        {
+            List<string> bad = new List<string>(Disliked());
+            if (bad.RemoveAll(d => string.Equals(d, name, StringComparison.OrdinalIgnoreCase)) > 0) Save(DislikeKey + Shared, bad.ToArray());
+        }
+
+        // A few she dislikes, from the topics she isn't into and doesn't lean to, each at -40% to -90%.
+        private static void RollDislikes(List<Topic> all, ICollection<string> hers, Dictionary<string, int> lean, Random dice)
+        {
+            List<Topic> cold = all.FindAll(t => !hers.Contains(t.Name) && !(lean != null && lean.ContainsKey(t.Heading) && lean[t.Heading] > 0));
+            List<string> bad = new List<string>();
+            for (int many = 1 + dice.Next(3); many > 0 && cold.Count > 0; many--)
+            {
+                Topic one = cold[dice.Next(cold.Count)];
+                cold.Remove(one);
+                bad.Add(one.Name);
+                Fields.Set(Fields.Topic, Shared, one.Name, -(40 + dice.Next(51)));
+            }
+            Save(DislikeKey + Shared, bad.ToArray());
+        }
         // Her topics are one set whoever she is, kept under this name; a personality only leans what is picked.
         internal const string Shared = "~her";
 
@@ -605,6 +668,22 @@ namespace CapriDesktop
                 if (!stays || !mood || leaning * 2 < picks)
                     throw new Exception("Her own topics went wrong: " + first.Length + " picked, kept " + stays + ", a mood's two for the day " + mood + ", leaning " + leaning + " of " + picks);
                 checks.Add("PASS her topics: " + all.Count + " under " + headings.Count + " headings, none twice, no link, read at the last colon; her own 6 to 10 kept as picked (" + string.Join(", ", first) + "), a mood's two the same all day, " + leaning + " of " + picks + " picks from the headings she leans to");
+                // Her dislikes: one to three rolled with her topics, -40% to -90%, never among hers; named as a dislike when they
+                // bring one up; one of hers set under nought moves over to them.
+                string[] bad = Disliked();
+                bool rolled = bad.Length >= 1 && bad.Length <= 3 && !Array.Exists(bad, b => Array.Exists(first, f => string.Equals(f, b, StringComparison.OrdinalIgnoreCase)))
+                    && Array.TrueForAll(bad, b => Fields.Level(Fields.Topic, Shared, b, 0) <= -40 && Fields.Level(Fields.Topic, Shared, b, 0) >= -90);
+                string told = bad.Length == 0 ? "" : Note("I watched some " + bad[0] + " stuff last night", "Her own", null);
+                string moved = first[0];
+                Dislike(moved, -60);
+                bool over = IsDisliked(moved) && !Array.Exists(Hers("Her own", null), h => h == moved) && Fields.Level(Fields.Topic, Shared, moved, 0) == -60;
+                Undislike(moved);
+                bool toldZone = told.IndexOf("which you dislike", StringComparison.Ordinal) >= 0 || told.IndexOf("which you hate", StringComparison.Ordinal) >= 0;
+                Fields.Set(Fields.Topic, Shared, first[1], 90);
+                bool loved = Note("I was reading about " + first[1] + " today", "Her own", null).IndexOf("favourite things", StringComparison.Ordinal) >= 0;
+                if (!rolled || !toldZone || !over || !loved)
+                    throw new Exception("Her dislikes went wrong: rolled " + rolled + " (" + string.Join(", ", bad) + "), told when named " + toldZone + ", one of hers moved over at -60% " + over + ", one at 90% told as a favourite " + loved);
+                checks.Add("PASS her dislikes: " + bad.Length + " rolled with her topics (" + string.Join(", ", bad) + "), each -40% to -90% and never among hers; one named in their line is told to her as disliked or hated by its zone, one of hers at 90% as a favourite; one of hers set to -60% moves over to them");
                 // Theirs: a name heard on three days is flagged, once a day counts, only the name is kept; her turn note.
                 List<string> rows = new List<string>();
                 Func<List<string>> theirsWas = Theirs;

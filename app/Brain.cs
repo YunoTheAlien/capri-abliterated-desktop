@@ -1935,10 +1935,14 @@ namespace CapriDesktop
                 sightings.Add(new Sighting { At = SimTime.Now.ToString("o", System.Globalization.CultureInfo.InvariantCulture), Saw = text, Said = string.IsNullOrEmpty(said) ? null : said, Asked = asked });
                 if (sightings.Count > 30) sightings.RemoveRange(0, sightings.Count - 30);
             }
-            Transcribe(null, (watched ? "She watched with you: " : asked ? "She looked at your screen: " : "She glanced at your screen: ") + text.TrimEnd('.') + (string.IsNullOrEmpty(said) && !asked && !watched ? ". She stayed quiet." : "."), asked || watched || FoldsGlances);
-            // What she said about a glance goes under it, since a glance doesn't pass through her chat.
-            if (!asked && !watched && !string.IsNullOrEmpty(said)) Transcribe("Capri", said, FoldsGlances);
-            lock (gate) Save();
+            // Written by the log's writer (her chat saved on her window once held it 320 ms); the sighting is kept above.
+            WriteLater(delegate
+            {
+                Transcribe(null, (watched ? "She watched with you: " : asked ? "She looked at your screen: " : "She glanced at your screen: ") + text.TrimEnd('.') + (string.IsNullOrEmpty(said) && !asked && !watched ? ". She stayed quiet." : "."), asked || watched || FoldsGlances);
+                // What she said about a glance goes under it, since a glance doesn't pass through her chat.
+                if (!asked && !watched && !string.IsNullOrEmpty(said)) Transcribe("Capri", said, FoldsGlances);
+                lock (gate) Save();
+            });
         }
 
         internal static void Unsee() { lock (seeing) sightings.Clear(); }
@@ -3555,7 +3559,7 @@ namespace CapriDesktop
                 {
                     Check(ticket);
                     history.Add(new ChatMessage("user", text));
-                    history.Add(new ChatMessage("assistant", answer));
+                    history.Add(new ChatMessage("assistant", Untagged(answer)));
                     Kept();
                 }
                 Logged(text, answer);
@@ -3978,7 +3982,7 @@ namespace CapriDesktop
             {
                 Check(ticket);
                 history.Add(new ChatMessage("user", text));
-                history.Add(new ChatMessage("assistant", said));
+                history.Add(new ChatMessage("assistant", Untagged(said)));
                 Kept();
             }
             string cuedRaw = Unhurt(Thoughtless(raw ?? ""));
@@ -4545,7 +4549,7 @@ namespace CapriDesktop
             lock (gate)
             {
                 history.Add(new ChatMessage("user", asked) { Typed = typed });
-                history.Add(new ChatMessage("assistant", said));
+                history.Add(new ChatMessage("assistant", Untagged(said)));
                 Kept();
             }
             Logged(asked, said);
@@ -4583,7 +4587,7 @@ namespace CapriDesktop
 
         internal void Followed(string said)
         {
-            lock (gate) { history.Add(new ChatMessage("assistant", said)); Kept(); }
+            lock (gate) { history.Add(new ChatMessage("assistant", Untagged(said))); Kept(); }
             Transcribe("Capri", said);
         }
 
@@ -4594,7 +4598,7 @@ namespace CapriDesktop
             // A meme line's mark is for picking how it is said; her chat and her brain get the words alone.
             said = Voice.Uncued(Voice.Unsilenced(Sayings.Unmeme(said ?? ""))).Trim();
             if (said.Length == 0) return;
-            lock (gate) { history.Add(new ChatMessage("assistant", said)); Kept(); }
+            lock (gate) { history.Add(new ChatMessage("assistant", Untagged(said))); Kept(); }
             Transcribe("Capri", said);
         }
 
@@ -6211,11 +6215,16 @@ namespace CapriDesktop
             return text.Trim();
         }
 
+        // What goes back in her chat: a text face stays, its silent tags (kept for her voice to skip it) don't.
+        private static string Untagged(string text) { return text == null ? null : Regex.Replace(text, @"\*\*/?silent\*\*", "", RegexOptions.IgnoreCase).Trim(); }
+
         // Spoken leaves out the calls a brain wrote as text, for what she shows and says. Checks on whether a reply had anything in
         // it at all keep them, since her hands still run them.
         private static string Clean(string text, bool spoken)
         {
             if (text == null) return "";
+            // A scene she has brought to its end: the mark comes out and the scene ends, before cues are cut.
+            if (spoken) text = Scenes.Finished(text);
             text = Visible(text);
             // Her words a brain wrapped as JSON, as she says them.
             if (spoken) text = Glances.Unwrapped(text);
@@ -6786,6 +6795,91 @@ namespace CapriDesktop
             finally { inCaught = false; }
         }
 
+        // Her daily log's lines waiting for the writer, in order, a path and its text each.
+        private static readonly List<KeyValuePair<string, string>> logQueue = new List<KeyValuePair<string, string>>();
+        private static readonly object logWriting = new object();
+        private static int logWriter;
+
+        // Checks read her log straight back, so theirs is written at once.
+        internal static bool LogInline;
+
+        private static void Queue(string path, string text)
+        {
+            lock (logQueue) logQueue.Add(new KeyValuePair<string, string>(path, text));
+            if (!LogInline) Wake();
+        }
+
+        // Other writes that needn't hold her window, run by the same writer in the order they came.
+        private static readonly List<Action> laterWrites = new List<Action>();
+
+        internal static void WriteLater(Action write)
+        {
+            if (LogInline) { write(); return; }
+            lock (logQueue) laterWrites.Add(write);
+            Wake();
+        }
+
+        // Kept apart from the log's own flush: a crash line flushes that at once from wherever it was logged.
+        private static readonly object laterWriting = new object();
+
+        internal static void FlushWrites()
+        {
+            lock (laterWriting)
+                while (true)
+                {
+                    List<Action> writes;
+                    lock (logQueue)
+                    {
+                        if (laterWrites.Count == 0) return;
+                        writes = new List<Action>(laterWrites);
+                        laterWrites.Clear();
+                    }
+                    foreach (Action write in writes)
+                        try { write(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                }
+        }
+
+        private static void Wake()
+        {
+            if (System.Threading.Interlocked.CompareExchange(ref logWriter, 1, 0) != 0) return;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { FlushWrites(); FlushLog(); }
+                finally { System.Threading.Interlocked.Exchange(ref logWriter, 0); }
+                bool more;
+                lock (logQueue) more = logQueue.Count > 0 || laterWrites.Count > 0;
+                if (more) Wake();
+            });
+        }
+
+        // Everything waiting written, a file at a time in the order it came; also as she closes.
+        internal static void FlushLog()
+        {
+            lock (logWriting)
+            {
+                while (true)
+                {
+                    List<KeyValuePair<string, string>> taken;
+                    lock (logQueue)
+                    {
+                        if (logQueue.Count == 0) return;
+                        taken = new List<KeyValuePair<string, string>>(logQueue);
+                        logQueue.Clear();
+                    }
+                    int at = 0;
+                    while (at < taken.Count)
+                    {
+                        string path = taken[at].Key;
+                        StringBuilder run = new StringBuilder();
+                        while (at < taken.Count && taken[at].Key == path) { run.Append(taken[at].Value); at++; }
+                        try { File.AppendAllText(path, run.ToString()); }
+                        catch (IOException) { }
+                        catch (UnauthorizedAccessException) { }
+                    }
+                }
+            }
+        }
+
         internal static bool LogAt(string path, string url, long took, string what)
         {
             if (path == null) return false;
@@ -6804,7 +6898,12 @@ namespace CapriDesktop
                     if (daily && cleanedLogs.Contains(path))
                     {
                         int most = place == "closed" ? 2400 : place == "frozen" ? 1000 : 300;
-                        File.AppendAllText(path, (line.Length > most ? line.Substring(0, most) : line) + Environment.NewLine);
+                        string kept = (line.Length > most ? line.Substring(0, most) : line) + Environment.NewLine;
+                        // A crash, a freeze, a quit or her close goes down at once, after what waits; anything else is queued for the
+                        // writer, so a line logged never waits on the disk where it was logged.
+                        bool now = place == "crash" || place == "frozen" || place == "closed" || place == "quit" || LogInline;
+                        Queue(path, kept);
+                        if (now) FlushLog();
                         if (place == "crash") { try { Broke(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
                         return true;
                     }

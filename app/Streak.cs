@@ -154,7 +154,10 @@ namespace CapriDesktop
                 Mood.Feel(10, 0);
                 Mood.Kept slowFrom = Mood.Keep();
                 foreach (double gap in new[] { 0.0, 0.8, 1.6 }) if (!StreakClick(t + gap)) HighFive(t + gap);
-                bool slow = !StreakOn && Mood.Keep().Warmth != slowFrom.Warmth;
+                // Counted as praise: her warmth moves, or her love language's zone took the praise to nothing.
+                string praise = Acts.Last ?? "";
+                bool praised = praise.StartsWith("praised", StringComparison.Ordinal) && praise.IndexOf("limited out", StringComparison.Ordinal) < 0;
+                bool slow = !StreakOn && (Mood.Keep().Warmth != slowFrom.Warmth || praised);
                 t += 10;
                 string[] moods = { "", "Moody", "Playful" };
                 int[] reach = { 10, 25, 40 };
@@ -189,7 +192,7 @@ namespace CapriDesktop
                 streakEndedAt = clock.Elapsed.TotalSeconds - CallbackAfter - 1;
                 string called = StreakCallback(brainTicket, "Anyway, hi."), again = StreakCallback(brainTicket, "Anyway, hi.");
                 if (!slow || called == "Anyway, hi." || again != "Anyway, hi.")
-                    throw new Exception("Slow clicks weren't ordinary acts, or the callback didn't come once: slow " + slow + ", " + called + " / " + again);
+                    throw new Exception("Slow clicks weren't ordinary acts, or the callback didn't come once: slow " + slow + " (" + praise + "), " + called + " / " + again);
                 checks.Add("PASS counter run: three Ctrl clicks within 1.5 s start it and slower ones stay ordinary acts; three runs in a row, in her own mood, Moody and Playful, each held her mood, tallies and place, showed only on the screen (" + seen + "), ended 2 s after the last click as if none of it happened, kept the best as a high score, and left one callback for a later reply");
             }
             finally

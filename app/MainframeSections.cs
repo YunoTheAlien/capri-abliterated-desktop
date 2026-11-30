@@ -14,6 +14,11 @@ namespace CapriDesktop
         {
             private bool sectionsShown;
             private SectionList sectionList;
+            // The list in a box of its own, framed and with her slim bar as the left column is, so a long one scrolls inside the
+            // window and Add stays under it; it ran off the bottom, Add with it.
+            private ScrollPanel sectionBox;
+            private SlimBar sectionBar;
+            internal Rectangle SectionBoxBounds { get { return sectionBox == null || sectionBox.IsDisposed ? Rectangle.Empty : sectionBox.Bounds; } }
             // The row picked on the Sections side, kept across the side being made again after a move.
             private string sectionPicked;
 
@@ -37,17 +42,29 @@ namespace CapriDesktop
                 Controls.Add(heading);
                 side.Add(heading);
                 y += 32;
-                sectionList = new SectionList(Frame.capri, Zoom) { Font = Font, Location = new Point(Z(SideLeft), Z(y)) };
-                sectionList.Width = Z(wide);
+                // The frame from SideLeft to the heading's right edge, Add pinned under it at the window's bottom margin.
+                int addAt = Tall - 28 - 26, boxTop = y + 4, boxTall = addAt - 12 - boxTop;
+                sectionBox = new ScrollPanel { BackColor = Ground, Bounds = Box(SideLeft + 4, boxTop, wide - 16, boxTall) };
+                sectionBar = new SlimBar();
+                sectionBar.Bounds = new Rectangle(sectionBox.Right + Z(3), sectionBox.Top + Z(2), Z(SlimBar.Thin), sectionBox.Height - Z(4));
+                sectionBar.BackColor = Ground;
+                sectionBox.Scrolled += delegate { sectionBar.Invalidate(); };
+                sectionList = new SectionList(Frame.capri, Zoom) { Font = Font, Location = Point.Empty };
+                sectionList.Width = sectionBox.ClientSize.Width;
                 sectionList.Fill();
                 sectionList.Renaming += Rename;
                 sectionList.Picked = sectionPicked;
                 sectionList.PickedChanged += delegate { sectionPicked = sectionList.Picked; };
                 bool focused = sectionPicked != null;
-                Controls.Add(sectionList);
+                sectionBox.Controls.Add(sectionList);
+                Controls.Add(sectionBox);
+                sectionBar.Watch(sectionBox);
+                Controls.Add(sectionBar);
+                side.Add(sectionBar);
+                side.Add(sectionBox);
+                Invalidate();
                 if (focused) BeginInvoke((Action)delegate { if (sectionList != null && !sectionList.IsDisposed) sectionList.Focus(); });
-                side.Add(sectionList);
-                Key add = new Key { Text = "Add", Font = Font, Bounds = new Rectangle(Z(SideLeft), sectionList.Bottom + Z(8), Z(80), Z(26)) };
+                Key add = new Key { Text = "Add", Font = Font, Bounds = Box(SideLeft, addAt, 80, 26) };
                 add.AccessibleName = "Add a section";
                 add.Click += delegate
                 {
@@ -65,7 +82,14 @@ namespace CapriDesktop
             private void Rename(string id, Rectangle row)
             {
                 string was = Frame.capri.SectionName(id);
-                TextBox box = new TextBox { Text = was, Font = Font, BorderStyle = BorderStyle.None, BackColor = Neon.Field, ForeColor = Cyan, Bounds = new Rectangle(sectionList.Left + row.Left + Z(20), sectionList.Top + row.Top + Z(4), Z(180), row.Height - Z(6)), MaxLength = 24 };
+                // A row out of the box's view, as a new one at the end of a long list, is scrolled in first.
+                if (sectionBox != null && !sectionBox.IsDisposed)
+                {
+                    int seen = -sectionBox.AutoScrollPosition.Y;
+                    if (row.Top < seen || row.Bottom > seen + sectionBox.ClientSize.Height) sectionBox.AutoScrollPosition = new Point(0, Math.Max(0, row.Bottom - sectionBox.ClientSize.Height));
+                }
+                Point onSheet = PointToClient(sectionList.PointToScreen(row.Location));
+                TextBox box = new TextBox { Text = was, Font = Font, BorderStyle = BorderStyle.None, BackColor = Neon.Field, ForeColor = Cyan, Bounds = new Rectangle(onSheet.X + Z(20), onSheet.Y + Z(4), Z(180), row.Height - Z(6)), MaxLength = 24 };
                 box.AccessibleName = "Section name";
                 bool done = false;
                 Action keep = delegate

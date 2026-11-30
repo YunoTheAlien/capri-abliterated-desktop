@@ -48,7 +48,7 @@ namespace CapriDesktop
                     string[] p = line.Split('|');
                     double level;
                     if (p.Length < 4 || !double.TryParse(p[3], NumberStyles.Float, CultureInfo.InvariantCulture, out level)) continue;
-                    Row row = new Row { Kind = p[0], Whose = p[1], Name = p[2], Level = Math.Max(0, Math.Min(Most, level)), Out = p.Length > 5 && p[5] == "out" };
+                    Row row = new Row { Kind = p[0], Whose = p[1], Name = p[2], Level = Math.Max(Least(p[0]), Math.Min(Most, level)), Out = p.Length > 5 && p[5] == "out" };
                     if (p.Length > 6) int.TryParse(p[6], out row.Last);
                     row.Hand = p.Length > 7 && p[7] == "hand";
                     if (p.Length > 4)
@@ -81,6 +81,20 @@ namespace CapriDesktop
             }
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
         }
+
+        // Five zones from hated to loved for her topics and love languages: hated -70% and under, disliked -26% to -69%,
+        // mild -25% to +25% (either way, she doesn't care much), liked 26% to 69%, loved 70% and up. Not her set, which is
+        // on or off and how far in.
+        internal const int MildZone = 25, StrongZone = 70;
+        internal static readonly string[] ZoneNames = { "hated", "disliked", "mild", "liked", "loved" };
+        // The ones of her list on the other side that her set pulled in (the chain's step 6), each at a %.
+        internal const string Into = "into";
+
+        // -2 hated, -1 disliked, 0 mild, 1 liked, 2 loved.
+        internal static int Zone(double level) { return level <= -StrongZone ? -2 : level < -MildZone ? -1 : level <= MildZone ? 0 : level < StrongZone ? 1 : 2; }
+
+        // The lowest a field goes: a topic or love language down to -100, one she dislikes; the rest to nought.
+        private static double Least(string kind) { return kind == Topic || kind == Love ? -Most : 0; }
 
         private static Row Find(string kind, string whose, string name, double start, bool make)
         {
@@ -158,8 +172,9 @@ namespace CapriDesktop
                 if (fellOn == today) return;
                 fellOn = today;
                 bool moved = false;
+                // Her love languages stay as they were rolled or set; only theirs and the rest fade.
                 foreach (Row one in rows.Values)
-                    if (!one.Out && one.Last > 0 && today - one.Last >= Week && one.Level > Floor) { one.Level = Math.Max(Floor, one.Level - Most / 21); moved = true; }
+                    if (!one.Out && !(one.Kind == Love && one.Whose != Yours) && one.Last > 0 && today - one.Last >= Week && one.Level > Floor) { one.Level = Math.Max(Floor, one.Level - Most / 21); moved = true; }
                 try { if (mark != null) File.WriteAllText(mark, today.ToString(CultureInfo.InvariantCulture)); }
                 catch (Exception caughtOne) { Brain.Caught(caughtOne); }
                 if (moved) Save();
@@ -189,7 +204,7 @@ namespace CapriDesktop
                 Load();
                 Row row = Find(kind, whose, name, level, true);
                 row.Out = false;
-                row.Level = Math.Max(0, Math.Min(Most, level));
+                row.Level = Math.Max(Least(kind), Math.Min(Most, level));
                 Save();
             }
         }

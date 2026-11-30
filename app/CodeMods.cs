@@ -640,6 +640,8 @@ namespace CapriDesktop
         internal Func<string, ICapriHost> HostFor;
         // Told what a mod is just before it starts, so its host knows where its switches and sliders go.
         internal Action<ICapriHost, ICapriMod> Starting;
+        // On her window's thread once a mod is running, however it started, so what it adds shows without a click.
+        internal Action Started;
 
         internal int Running { get { return running.Count; } }
 
@@ -1611,6 +1613,8 @@ namespace CapriDesktop
             running[id] = made;
             hosts[id] = host;
             Brain.Log("mods", -1, "Started " + id + " (" + made.GetType().Name + (made is ICapriIntro ? ", an intro" : "") + ").");
+            Action started = Started;
+            if (started != null) started();
         }
 
         private void StopOne(string id)

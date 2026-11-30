@@ -34,10 +34,26 @@ namespace CapriDesktop
             if (packaged) return "I came from the Microsoft Store, so I'm uninstalled from Windows' Installed apps.";
             string here = Path.GetFullPath(folder).TrimEnd('\\'), home = Path.GetFullPath(install).TrimEnd('\\');
             string program = Path.Combine(here, "Uninstall.exe");
-            if (!string.Equals(here, home, StringComparison.OrdinalIgnoreCase) || !File.Exists(Path.Combine(here, ".capri-install")) || !File.Exists(program))
+            // Her install by either path: a link to it (LOCALAPPDATA's to her folder) is the same Capri.exe.
+            bool same = string.Equals(here, home, StringComparison.OrdinalIgnoreCase) || Startup.SameFile(Path.Combine(here, "Capri.exe"), Path.Combine(home, "Capri.exe"));
+            if (!same || !File.Exists(Path.Combine(here, ".capri-install")) || !File.Exists(program))
                 return "I'm not running from my install, so there's no uninstaller of mine here to open.";
             uninstaller = program;
             return null;
+        }
+
+        // From Settings' Danger Zone, once confirmed there: her uninstaller's own window, or why there's none to open.
+        internal void UninstallFromSettings()
+        {
+            string uninstaller;
+            string cannot = UninstallerFor(Path.GetDirectoryName(Application.ExecutablePath), CapriSetup.Program.InstallPath, Packaged.Is, out uninstaller);
+            if (cannot != null) { Remark("", cannot, true); return; }
+            try
+            {
+                LaunchUninstaller(uninstaller, "--uninstall");
+                Brain.Log("uninstall", -1, "From the Danger Zone: opened " + uninstaller + ", which removes nothing until its Uninstall button.");
+            }
+            catch (Exception error) { Remark("", "I couldn't open my uninstaller: " + error.Message, true); }
         }
 
         private void AskUninstall(string uninstaller)

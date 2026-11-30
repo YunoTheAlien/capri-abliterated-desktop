@@ -122,6 +122,10 @@ namespace CapriDesktop
                 Dynamics.Held = heldWas;
                 personalitySheet.ShowPart(false);
                 if (personalitySheet.TopicsShown || personalitySheet.Rows.IndexOf("Flirt", StringComparison.OrdinalIgnoreCase) < 0) wrong.Add("Personality settings didn't come back: " + personalitySheet.Rows);
+                // Every personality's scene runtime tops out at six minutes.
+                foreach (string named in Personalities.Names)
+                    if (named != Personalities.Stock && named != Personalities.Dynamic && personalitySheet.TopOf(named, Scenes.RuntimeKey) != "6")
+                        wrong.Add(named + "'s runtime minutes go to " + personalitySheet.TopOf(named, Scenes.RuntimeKey) + ", not 6");
                 personalitySheet.Pick("Caregiver");
                 Application.DoEvents();
                 if (personalitySheet.Rows.IndexOf("Pet names", StringComparison.OrdinalIgnoreCase) >= 0 || personalitySheet.Rows.IndexOf("Her character", StringComparison.OrdinalIgnoreCase) >= 0)

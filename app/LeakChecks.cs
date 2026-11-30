@@ -665,7 +665,7 @@ namespace CapriDesktop
                         }
                 if (Codex.Write(pack) > 0)
                 {
-                    Dictionary<string, string> sections = Codex.Unsealed(File.ReadAllBytes(pack));
+                    Dictionary<string, string> sections = Codex.Unpack(File.ReadAllBytes(pack));
                     if (sections != null) foreach (string text in sections.Values) GatherMarked(senpai, text, "senpai");
                     foreach (string one in plain.Keys) senpai.Remove(one);
                 }

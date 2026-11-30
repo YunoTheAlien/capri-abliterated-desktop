@@ -64,7 +64,7 @@ namespace CapriDesktop
         internal static volatile bool Gentle;
         // In ms: her WASAPI mic's and her beat listener's sleep between looks, and how often an open mic's route is checked.
         internal static int MicPollMs { get { return Gentle ? 30 : 15; } }
-        internal static int BeatPollMs { get { return Gentle ? 30 : 5; } }
+        internal static int BeatPollMs { get { return Gentle ? 30 : 10; } }
         internal static int RouteMs { get { return Gentle ? 6000 : 2000; } }
         private IntPtr device;
         private IntPtr[] headers;

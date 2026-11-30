@@ -140,11 +140,15 @@ namespace CapriDesktop
         internal const double BadWeighs = 1.5, MostHit = 15;
         private static readonly string[] OnlyByTime = { "ignored", "called on" };
 
+        private static bool IsGift(string act) { Acts.Act listed = Acts.Find(act); return listed != null && string.Equals(listed.Kind, "gift", StringComparison.OrdinalIgnoreCase); }
+
         internal static void Took(string act, int worth)
         {
             if (!Running()) return;
             string need = NeedOf(act);
-            if (worth < 0 && Array.IndexOf(OnlyByTime, act) < 0)
+            // Care is never mistreatment: food, a wash or a gift she doesn't much want fills less, never drains a ring.
+            bool care = need == "fullness" || need == "cleanliness" || IsGift(act);
+            if (worth < 0 && Array.IndexOf(OnlyByTime, act) < 0 && !care)
             {
                 double hit = Math.Min(MostHit, -worth * Rate("needs gain") * BadWeighs);
                 bool social = need == "social";
@@ -152,10 +156,14 @@ namespace CapriDesktop
                 Move(social ? "comfort" : "social", -hit / 2);
             }
             if (need == null) return;
-            // Eating fills her and a wash cleans her whatever she thinks of it; liking it fills more.
-            if (need == "fullness" || need == "cleanliness") { Move(need, Math.Max(1, worth) * Rate("needs gain") * Times(need)); return; }
+            // Eating fills her, a wash cleans her and a gift comforts her whatever she thinks of it; liking it fills more.
+            if (care) { Move(need, Math.Max(1, worth) * Rate("needs gain") * Times(need)); return; }
             if (worth > 0) Move(need, worth * Rate("needs gain") * Times(need));
+            // A touch she likes is stimulating too, at half.
+            if (worth > 0 && IsTouch(act)) Move("stimulation", worth * Rate("needs gain") * Times("stimulation") / 2);
         }
+
+        private static bool IsTouch(string act) { Acts.Act listed = Acts.Find(act); return listed != null && string.Equals(listed.Kind, "touch", StringComparison.OrdinalIgnoreCase); }
 
         // Something that isn't an act raised a need: a game, a story, music.
         internal static void Raise(string need, int worth)
@@ -242,7 +250,7 @@ namespace CapriDesktop
             List<KeyValuePair<string, int>> acts = new List<KeyValuePair<string, int>>();
             foreach (string act in Acts.Names())
             {
-                if (NeedOf(act) != need) continue;
+                if (NeedOf(act) != need && !(need == "stimulation" && IsTouch(act))) continue;
                 int worth = 0;
                 try { worth = Worth(act); }
                 catch (Exception caughtOne) { Brain.Caught(caughtOne); }

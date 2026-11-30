@@ -82,11 +82,11 @@ namespace CapriDesktop
             {
                 BuildSettings();
                 Words("", 28, 238, 824, 18, Small(), Faint);
-                // The one search sits over the first list, and the three lists' titles line up under it.
-                search.Bounds = Box(28, 260, 252, 26);
-                Words("Apps she has seen", 28, 292, 252, 18, Type(10f * Zoom, true), Rose);
-                Words("Added", AddedAt, 292, 220, 18, Type(10f * Zoom, true), Rose);
-                Words("What it slows", SlowsAt, 292, 264, 18, Type(10f * Zoom, true), Rose);
+                // The one search sits over the first list, and the three lists' titles line up under it, each edge to edge with its list's frame.
+                search.Bounds = Box(28 - Rim, 260, SeenWide + Rim * 4, 26);
+                Words("Apps she has seen", 28 - Rim, 292, SeenWide + Rim * 4, 18, Type(10f * Zoom, true), Rose);
+                Words("Added", AddedAt - Rim, 292, AddedWide + Rim * 4, 18, Type(10f * Zoom, true), Rose);
+                Words("What it slows", SlowsAt - Rim, 292, SlowsWide + Rim * 4, 18, Type(10f * Zoom, true), Rose);
                 search.Box.Font = Type(9.5f * Zoom);
                 search.Cue = "Search";
                 search.Box.AccessibleName = "Search the apps she has seen and the Added apps";
@@ -103,9 +103,9 @@ namespace CapriDesktop
                 offKey.AccessibleName = "Take the picked app off";
                 allOffKey = Make("<<", 292, 486, 40, 28, delegate { TakeAll(); });
                 allOffKey.AccessibleName = "Take every app off";
-                browseKey = Make("Browse for an .exe", 28, 664, 252, 26, delegate { Browse(); });
+                browseKey = Make("Browse for an .exe", 28 - Rim, 664, SeenWide + Rim * 4, 26, delegate { Browse(); });
                 browseKey.AccessibleName = "Browse for a program to add, kept by its name";
-                notice = Words("", 28, 700, 824, 36, Small(), Cyan);
+                notice = Words("", 28 - Rim, 700, SlowsAt + SlowsWide + Rim * 4 - 28, 36, Small(), Cyan);
                 holdMenu = owner.Dropdown();
                 holdMenu.AccessibleName = "What While working does";
                 noticeTimer.Interval = 8000;
@@ -172,7 +172,8 @@ namespace CapriDesktop
                 Words(name, x, y + 6, 150, 20, Type(9.5f * Zoom), Rose);
                 Slider slider = new Slider(steps);
                 slider.Font = Type(9.5f * Zoom);
-                slider.Bounds = Box(x + 156, y + 3, 172, 22);
+                // Under the OFF and ON of the switches above it, start to end.
+                slider.Bounds = Box(x + SwitchWide - Toggle.Full, y + 3, Toggle.Full, 22);
                 slider.AccessibleName = spoken;
                 Controls.Add(slider);
                 return slider;
@@ -183,10 +184,21 @@ namespace CapriDesktop
                 Toggle toggle = new Toggle();
                 toggle.Text = name;
                 toggle.Font = Type(9.5f * Zoom);
-                toggle.Bounds = Box(x, y + 3, 382, 22);
+                toggle.Bounds = Box(x, y + 3, SwitchWide, 22);
                 toggle.CheckedChanged += changed;
                 Controls.Add(toggle);
                 return toggle;
+            }
+
+            private const int SwitchWide = 382, Rim = 4;
+
+            // Each list framed, as her other windows frame theirs.
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                using (Pen edge = new Pen(Neon.Edge))
+                    foreach (ScrollPanel box in new[] { seen, added, slows })
+                        if (box != null && box.Visible) e.Graphics.DrawRectangle(edge, box.Left - Z(Rim), box.Top - Z(Rim), box.Width + Z(Rim * 4), box.Height + Z(Rim * 2));
             }
 
             private ScrollPanel List(int x, int y, int wide, int tall, SlimBar bar)
@@ -755,13 +767,24 @@ namespace CapriDesktop
                 int add;
                 petStandIn = new StandInPet();
                 preferences.FedAt = SimTime.UtcNow.AddHours(-4).Ticks;
-                string extended = Hunger("snack", out add);
-                SetWorkHold(Working.Pet, Working.Hold.Leave);
-                string left = Hunger("snack", out add);
-                SetWorkHold(Working.Pet, Working.Hold.Pause);
-                string paused = Hunger("snack", out add);
-                if (!held || extended != null || left != "peckish" || paused != null)
-                    throw new Exception("A row's Pause or Leave didn't hold, or her hunger didn't follow the Tamagotchi row: " + held + ", " + extended + ", " + left + ", " + paused);
+                // The row by the clock alone, her rings left out; with them, a full fullness ring means no hunger at all.
+                Func<bool> ringsWas = CapriDesktop.PetStats.Running;
+                string extended, left, paused, fullRing;
+                try
+                {
+                    CapriDesktop.PetStats.Running = delegate { return false; };
+                    extended = Hunger("snack", out add);
+                    SetWorkHold(Working.Pet, Working.Hold.Leave);
+                    left = Hunger("snack", out add);
+                    CapriDesktop.PetStats.Running = delegate { return true; };
+                    fullRing = CapriDesktop.PetStats.Low("fullness") ? "low" : Hunger("snack", out add);
+                    CapriDesktop.PetStats.Running = delegate { return false; };
+                    SetWorkHold(Working.Pet, Working.Hold.Pause);
+                    paused = Hunger("snack", out add);
+                }
+                finally { CapriDesktop.PetStats.Running = ringsWas; }
+                if (!held || extended != null || left != "peckish" || paused != null || fullRing != null)
+                    throw new Exception("A row's Pause or Leave didn't hold, or her hunger didn't follow the Tamagotchi row, or a full ring still said hungry: " + held + ", " + extended + ", " + left + ", " + paused + ", full ring " + fullRing);
                 SetWhileWorking(Working.Never);
                 front(play);
                 double before = clock(Working.CheckIns);

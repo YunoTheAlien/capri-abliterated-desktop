@@ -18,10 +18,12 @@ namespace CapriDesktop
         internal const double Joins = 8, OwnGrowth = 0.25, NamedGrowth = 1, StartLevel = 4;
         private static readonly object gate = new object();
         private static string parsedFrom;
-        private static string title, note, yours, switcher, begs;
+        private static string title, note, yours, switcher, begs, intoTitle;
         // From the side's data: how she is with one past each mark, and the moods she can be all in.
         private static readonly SortedDictionary<double, string> tiers = new SortedDictionary<double, string>();
         private static readonly List<string> fits = new List<string>();
+        // From the side's data: what she says asking for one she is all in on, a list for each.
+        private static readonly Dictionary<string, List<string>> pleads = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         private static readonly List<string> items = new List<string>();
         private static readonly Dictionary<string, Dictionary<string, double>> near = new Dictionary<string, Dictionary<string, double>>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, Dictionary<string, double>> leans = new Dictionary<string, Dictionary<string, double>>(StringComparer.OrdinalIgnoreCase);
@@ -29,6 +31,12 @@ namespace CapriDesktop
         private static readonly Dictionary<string, Dictionary<string, double>> opposite = new Dictionary<string, Dictionary<string, double>>(StringComparer.OrdinalIgnoreCase);
         private static readonly List<KeyValuePair<string, Regex>> theirs = new List<KeyValuePair<string, Regex>>();
         private static readonly Dictionary<string, List<string>> does = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        // From the side's data: the ones that are a role, how far in each personality leans, and what each sets an act's like to.
+        private static readonly List<string> roles = new List<string>();
+        private static readonly Dictionary<string, double> depth = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, Dictionary<string, double>> likes = new Dictionary<string, Dictionary<string, double>>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, Dictionary<string, double>> pulls = new Dictionary<string, Dictionary<string, double>>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, List<string>> petnames = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         // Theirs, kept beside hers under this name, whoever she is.
         internal const string Yours = "~you";
         internal const int Week = 7;
@@ -43,13 +51,19 @@ namespace CapriDesktop
             string text = SenpaiSet ?? "";
             if (text == parsedFrom) return;
             parsedFrom = text;
-            title = note = yours = switcher = begs = null;
+            title = note = yours = switcher = begs = intoTitle = null;
             tiers.Clear();
             fits.Clear();
+            pleads.Clear();
             items.Clear();
             near.Clear();
             leans.Clear();
             turns.Clear();
+            roles.Clear();
+            depth.Clear();
+            likes.Clear();
+            pulls.Clear();
+            petnames.Clear();
             opposite.Clear();
             theirs.Clear();
             does.Clear();
@@ -63,11 +77,28 @@ namespace CapriDesktop
                 else if (p.Length == 4 && p[0] == "near" && double.TryParse(p[3], NumberStyles.Float, CultureInfo.InvariantCulture, out w)) { Link(near, p[1], p[2], w); Link(near, p[2], p[1], w); }
                 else if (p.Length == 4 && p[0] == "lean" && double.TryParse(p[3], NumberStyles.Float, CultureInfo.InvariantCulture, out w)) Link(leans, p[1], p[2], w);
                 else if (p.Length == 4 && p[0] == "turns" && double.TryParse(p[3], NumberStyles.Float, CultureInfo.InvariantCulture, out w)) Link(turns, p[2], p[1], w);
+                else if (p.Length == 2 && p[0] == "role" && p[1].Trim().Length > 0) roles.Add(p[1].Trim());
+                else if (p.Length == 2 && p[0] == "intotitle") intoTitle = p[1].Trim();
+                else if (p.Length == 3 && p[0] == "depth" && double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out w)) depth[p[1].Trim()] = w;
+                else if (p.Length == 4 && p[0] == "likes" && double.TryParse(p[3], NumberStyles.Float, CultureInfo.InvariantCulture, out w)) Link(likes, p[2], p[1], w);
+                else if (p.Length == 4 && p[0] == "pulls" && double.TryParse(p[3], NumberStyles.Float, CultureInfo.InvariantCulture, out w)) Link(pulls, p[1], p[2], w);
+                else if (p.Length == 3 && p[0] == "petname" && p[2].Trim().Length > 0)
+                {
+                    List<string> into;
+                    if (!petnames.TryGetValue(p[1].Trim(), out into)) petnames[p[1].Trim()] = into = new List<string>();
+                    into.Add(p[2].Trim());
+                }
                 else if (p.Length == 3 && p[0] == "opposite") { Link(opposite, p[1], p[2], 1); Link(opposite, p[2], p[1], 1); }
                 else if (p.Length == 2 && p[0] == "switch") switcher = p[1].Trim();
                 else if (p.Length == 3 && p[0] == "tier" && double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out w)) tiers[w] = p[2].Trim();
                 else if (p.Length == 2 && p[0] == "begs") begs = p[1].Trim();
                 else if (p.Length == 2 && p[0] == "fits") fits.Add(p[1].Trim());
+                else if (p.Length == 3 && p[0] == "plead" && p[2].Trim().Length > 0)
+                {
+                    List<string> into;
+                    if (!pleads.TryGetValue(p[1].Trim(), out into)) pleads[p[1].Trim()] = into = new List<string>();
+                    into.Add(p[2].Trim());
+                }
                 else if (p.Length == 2 && p[0] == "yours") yours = p[1].Trim();
                 else if (p.Length == 3 && p[0] == "theirs")
                 {
@@ -153,7 +184,7 @@ namespace CapriDesktop
             Dictionary<string, Row> rows = new Dictionary<string, Row>(StringComparer.OrdinalIgnoreCase);
             string path = Kept;
             if (path == null || !File.Exists(path)) return rows;
-            foreach (string line in Notes.ReadLines(path))
+            foreach (string line in KeptLines(path))
             {
                 string[] p = line.Split('|');
                 double level;
@@ -183,16 +214,85 @@ namespace CapriDesktop
             string path = Kept;
             if (path == null) return;
             List<string> lines = new List<string>();
-            if (File.Exists(path)) foreach (string line in Notes.ReadLines(path)) if (!line.StartsWith(personality + "|", StringComparison.OrdinalIgnoreCase)) lines.Add(line);
+            if (File.Exists(path) || keptLines != null) foreach (string line in KeptLines(path)) if (!line.StartsWith(personality + "|", StringComparison.OrdinalIgnoreCase)) lines.Add(line);
             foreach (Row one in rows.Values)
             {
                 List<string> days = new List<string>();
                 foreach (KeyValuePair<int, int> day in one.Days) days.Add(day.Key + ":" + day.Value);
                 lines.Add(personality + "|" + one.Name + "|" + one.Level.ToString("0.##", CultureInfo.InvariantCulture) + "|" + (one.In && one.Hand ? "hand" : one.In ? "in" : one.Out ? "out" : "-") + (days.Count > 0 || one.Last > 0 ? "|" + string.Join(",", days.ToArray()) : "") + (one.Last > 0 ? "|" + one.Last : ""));
             }
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            Notes.WriteAll(path, string.Join("\n", lines.ToArray()) + "\n");
+            KeepWrite(path, lines.ToArray());
         }
+
+        // own set.txt held in memory: read again only when its time or size moves (an edit by hand), and written on the
+        // pool, the latest text only, so an act landing never waits on the disk (a landed act once held her window 317 ms).
+        private static string[] keptLines;
+        private static string keptPath, pendingText;
+        private static DateTime keptAt;
+        private static long keptLength = -1;
+        private static int writing;
+
+        // Checks read the file straight back, so theirs is written at once.
+        internal static Func<bool> Inline = delegate { return false; };
+
+        private static string[] KeptLines(string path)
+        {
+            if (keptLines != null && keptPath == path)
+            {
+                if (pendingText != null) return keptLines;
+                FileInfo about = new FileInfo(path);
+                if (!about.Exists || (about.LastWriteTimeUtc == keptAt && about.Length == keptLength)) return keptLines;
+            }
+            keptLines = File.Exists(path) ? Notes.ReadLines(path) : new string[0];
+            keptPath = path;
+            Stamp(path);
+            return keptLines;
+        }
+
+        private static void Stamp(string path)
+        {
+            FileInfo about = new FileInfo(path);
+            keptAt = about.Exists ? about.LastWriteTimeUtc : DateTime.MinValue;
+            keptLength = about.Exists ? about.Length : -1;
+        }
+
+        private static void KeepWrite(string path, string[] lines)
+        {
+            keptLines = lines;
+            keptPath = path;
+            pendingText = string.Join("\n", lines) + "\n";
+            if (Inline()) { WritePending(); return; }
+            if (System.Threading.Interlocked.CompareExchange(ref writing, 1, 0) == 0)
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { WritePending(); } finally { System.Threading.Interlocked.Exchange(ref writing, 0); } });
+        }
+
+        // The latest text written; a write asked for while one runs is caught by the loop.
+        private static void WritePending()
+        {
+            while (true)
+            {
+                string text, path;
+                lock (gate) { text = pendingText; path = keptPath; }
+                if (text == null || path == null) return;
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    Notes.WriteAll(path, text);
+                }
+                catch (IOException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return; }
+                catch (UnauthorizedAccessException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return; }
+                lock (gate)
+                {
+                    if (!ReferenceEquals(pendingText, text)) continue;
+                    pendingText = null;
+                    Stamp(path);
+                    return;
+                }
+            }
+        }
+
+        // As she closes: anything waiting written now.
+        internal static void Flush() { lock (gate) { } WritePending(); }
 
         // Hers for a personality, strongest first, rolled the first time: a few, weighted by the personality's leaning.
         internal static List<KeyValuePair<string, double>> Hers(string personality)
@@ -204,15 +304,225 @@ namespace CapriDesktop
                 Parse();
                 if (items.Count == 0) return hers;
                 Dictionary<string, Row> rows = Read(personality);
-                if (rows.Count == 0 && personality != Yours)
+                if (personality != Yours && roles.Count > 0 && (rows.Count == 0 || Untouched(rows)) && !Chained(personality))
+                {
+                    rows = Chain(personality);
+                    Write(personality, rows);
+                    MarkChained(personality);
+                }
+                else if (rows.Count == 0 && personality != Yours)
                 {
                     foreach (string one in Roll(personality, null, Start, null)) rows[one] = new Row { Name = one, Level = StartLevel, In = true };
                     Write(personality, rows);
                 }
+                // Step 6 once a personality: the ones of her list her set pulls in, a personality used before included.
+                if (personality != Yours && pulls.Count > 0 && !Marked(IntoPath, personality)) { RollInto(personality, rows); Mark(IntoPath, personality); }
                 foreach (Row one in rows.Values) if (one.In) hers.Add(new KeyValuePair<string, double>(one.Name, one.Level));
             }
             hers.Sort(delegate(KeyValuePair<string, double> a, KeyValuePair<string, double> b) { return b.Value.CompareTo(a.Value); });
             return hers;
+        }
+
+        // The chain's first rolls as the side opens: her role and how far in, from vanilla to all in, then
+        // the ones near that role at that depth, and one more she leans to. Rolled once a personality, then grown by use.
+        private static Dictionary<string, Row> Chain(string personality)
+        {
+            Dictionary<string, double> lean = Leaning(personality, null);
+            // The role, by her lean to each.
+            double total = 0;
+            foreach (string one in roles) total += Weight(lean, one);
+            double at = Dice.NextDouble() * total;
+            string role = roles[roles.Count - 1];
+            foreach (string one in roles) { at -= Weight(lean, one); if (at <= 0) { role = one; break; } }
+            // How far in: one in seven vanilla (5 to 25, the mild zone), half moderate (30 to 65), the rest strong (70 to 95).
+            double roll = Dice.NextDouble(), far = roll < 0.15 ? 5 + Dice.Next(21) : roll < 0.65 ? 30 + Dice.Next(36) : 70 + Dice.Next(26), shift;
+            if (depth.TryGetValue(personality, out shift)) far += shift;
+            far = Math.Max(5, Math.Min(Most, far));
+            Dictionary<string, Row> rows = new Dictionary<string, Row>(StringComparer.OrdinalIgnoreCase);
+            rows[role] = new Row { Name = role, Level = Math.Round(far), In = true };
+            // The ones near her role, at her depth times how near, a little either way; under 10 isn't hers.
+            Dictionary<string, double> by;
+            if (near.TryGetValue(role, out by))
+                foreach (KeyValuePair<string, double> one in by)
+                {
+                    double level = Math.Round(far * one.Value * (0.6 + Dice.NextDouble() * 0.6));
+                    if (level >= 10 && !rows.ContainsKey(one.Key)) rows[one.Key] = new Row { Name = one.Key, Level = Math.Min(Most, level), In = true };
+                }
+            // One more she leans to, lighter.
+            foreach (string one in Roll(personality, null, 1, rows.Keys))
+            {
+                double level = Math.Round(far * 0.3);
+                if (level >= 10) rows[one] = new Row { Name = one, Level = level, In = true };
+            }
+            return rows;
+        }
+
+        // Step 6: what her set pulls in from her list, by each one's % and pull; one or two vanilla, up to five all in.
+        private static void RollInto(string personality, Dictionary<string, Row> rows)
+        {
+            Dictionary<string, double> weight = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            double far = 0;
+            foreach (Row one in rows.Values)
+            {
+                if (!one.In) continue;
+                far = Math.Max(far, one.Level);
+                Dictionary<string, double> by;
+                if (!pulls.TryGetValue(one.Name, out by)) continue;
+                foreach (KeyValuePair<string, double> pull in by) { double had; weight.TryGetValue(pull.Key, out had); weight[pull.Key] = had + pull.Value * one.Level / Most; }
+            }
+            int many = far < 26 ? 1 + Dice.Next(2) : far < 70 ? 2 + Dice.Next(2) : 3 + Dice.Next(3);
+            List<string> left = new List<string>(weight.Keys);
+            for (int got = 0; got < many && left.Count > 0; got++)
+            {
+                double total = 0;
+                foreach (string one in left) total += weight[one];
+                double at = Dice.NextDouble() * total;
+                string picked = left[left.Count - 1];
+                foreach (string one in left) { at -= weight[one]; if (at <= 0) { picked = one; break; } }
+                left.Remove(picked);
+                Fields.Set(Fields.Into, personality, picked, Math.Max(10, Math.Round(far * (0.6 + Dice.NextDouble() * 0.4))));
+            }
+            // Step 7: a role of hers that takes it likes hearing the names that go with what she pulled in.
+            if (RoleWay(rows) <= 0) foreach (string name in NamesFor(personality)) Fields.In(Fields.Word, personality, name.ToLowerInvariant(), 0);
+        }
+
+        // Which way her strongest role goes: under nought she takes it (the first role listed), over it she gives (the second),
+        // nought both (any other). Read from the data's order, so no role is named here.
+        private static int RoleWay(Dictionary<string, Row> rows)
+        {
+            string strongest = null;
+            double best = -1;
+            foreach (string role in roles) { Row row; if (rows.TryGetValue(role, out row) && row.In && row.Level > best) { best = row.Level; strongest = role; } }
+            if (strongest == null) return 0;
+            int at = roles.IndexOf(strongest);
+            return at == 0 ? -1 : at == 1 ? 1 : 0;
+        }
+
+        private static List<string> NamesFor(string personality)
+        {
+            List<string> found = new List<string>();
+            foreach (string item in Fields.Shown(Fields.Into, personality))
+            {
+                List<string> its;
+                if (petnames.TryGetValue(item, out its)) foreach (string one in its) if (!found.Contains(one)) found.Add(one);
+            }
+            return found;
+        }
+
+        // What she calls them on this side, from what she pulled in, when her strongest role gives or goes both ways.
+        internal static string[] Calls(string personality)
+        {
+            if (!Shown || string.IsNullOrEmpty(personality)) return new string[0];
+            lock (gate)
+            {
+                Parse();
+                if (petnames.Count == 0 || RoleWay(Read(personality)) < 0) return new string[0];
+            }
+            return NamesFor(personality).ToArray();
+        }
+
+        // The fold of what her set pulled in, its title from the side's data, and the names it can suggest.
+        internal static string IntoTitle { get { lock (gate) { Parse(); return intoTitle; } } }
+
+        internal static string[] IntoItems
+        {
+            get
+            {
+                List<string> found = new List<string>();
+                lock (gate)
+                {
+                    Parse();
+                    foreach (Dictionary<string, double> by in pulls.Values) foreach (string one in by.Keys) if (!found.Contains(one)) found.Add(one);
+                }
+                found.Sort(StringComparer.OrdinalIgnoreCase);
+                return found.ToArray();
+            }
+        }
+
+        // One of hers from step 6 for a line, by its %: null when none.
+        internal static string IntoPick(string personality)
+        {
+            if (!Shown || string.IsNullOrEmpty(personality)) return null;
+            List<string> mine = Fields.Shown(Fields.Into, personality);
+            if (mine.Count == 0) return null;
+            double total = 0;
+            foreach (string one in mine) total += Math.Max(1, Fields.Level(Fields.Into, personality, one, 10));
+            double at;
+            lock (gate) at = Dice.NextDouble() * total;
+            foreach (string one in mine) { at -= Math.Max(1, Fields.Level(Fields.Into, personality, one, 10)); if (at <= 0) return one; }
+            return mine[mine.Count - 1];
+        }
+
+        private static string IntoPath { get { string root = Folder(); return string.IsNullOrEmpty(root) ? null : Path.Combine(root, "own set into.txt"); } }
+
+        private static bool Marked(string path, string personality)
+        {
+            if (path == null || !File.Exists(path)) return false;
+            foreach (string line in Notes.ReadLines(path)) if (string.Equals(line.Trim(), personality, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        private static void Mark(string path, string personality)
+        {
+            if (path == null) return;
+            List<string> lines = new List<string>(File.Exists(path) ? Notes.ReadLines(path) : new string[0]);
+            lines.Add(personality);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            Notes.WriteAll(path, string.Join("\n", lines.ToArray()) + "\n");
+        }
+
+        // Never touched: everything at its start, nothing done, nothing set by hand.
+        private static bool Untouched(Dictionary<string, Row> rows)
+        {
+            foreach (Row one in rows.Values) if (one.Level > StartLevel || one.Hand || one.Days.Count > 0 || one.Last > 0) return false;
+            return true;
+        }
+
+        private static string ChainedPath { get { string root = Folder(); return string.IsNullOrEmpty(root) ? null : Path.Combine(root, "own set rolled.txt"); } }
+
+        private static bool Chained(string personality)
+        {
+            string path = ChainedPath;
+            if (path == null || !File.Exists(path)) return false;
+            foreach (string line in Notes.ReadLines(path)) if (string.Equals(line.Trim(), personality, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        private static void MarkChained(string personality)
+        {
+            string path = ChainedPath;
+            if (path == null) return;
+            List<string> lines = new List<string>(File.Exists(path) ? Notes.ReadLines(path) : new string[0]);
+            lines.Add(personality);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            Notes.WriteAll(path, string.Join("\n", lines.ToArray()) + "\n");
+        }
+
+        // An act's starting like on this side, worked out live from hers: each one's % times what it sets the act to, added up,
+        // -5 to 5. False when none of hers says anything about the act, so her other numbers stand.
+        internal static bool Derived(string personality, string act, out int like)
+        {
+            like = 0;
+            if (!Shown || string.IsNullOrEmpty(personality) || string.IsNullOrEmpty(act)) return false;
+            lock (gate)
+            {
+                Parse();
+                Dictionary<string, double> by;
+                if (!likes.TryGetValue(act, out by)) return false;
+                Dictionary<string, Row> rows = Read(personality);
+                double sum = 0;
+                bool any = false;
+                foreach (KeyValuePair<string, double> one in by)
+                {
+                    Row row;
+                    if (!rows.TryGetValue(one.Key, out row) || !row.In) continue;
+                    sum += one.Value * row.Level / Most;
+                    any = true;
+                }
+                if (!any) return false;
+                like = (int)Math.Max(-5, Math.Min(5, Math.Round(sum)));
+                return true;
+            }
         }
 
         // Once a day she runs: one not done for in a week falls a 21st of the way, never under where she starts, so it
@@ -529,6 +839,39 @@ namespace CapriDesktop
             }
         }
 
+        // Left quiet: now and then she asks for one she is all in on, at the top mark, willing 8 or more and in a mood that
+        // fits; a roll every few minutes, never two close together. Her lines for it grow like her others. Null otherwise.
+        internal static Func<string, string, string, string[], string[]> Grown = delegate(string who, string mood, string set, string[] stock) { return stock; };
+        internal static Func<DateTime> BegClock = delegate { return SimTime.UtcNow; };
+        internal const int BegRollMinutes = 5, BegRestMinutes = 20, BegChance = 3;
+        private static DateTime begRolled = DateTime.MinValue, begged = DateTime.MinValue;
+
+        internal static string Beg(string personality, string mood)
+        {
+            if (!Shown || string.IsNullOrEmpty(personality) || Willing() < 8) return null;
+            DateTime now = BegClock();
+            List<string> wanted = new List<string>();
+            lock (gate)
+            {
+                if (now - begRolled < TimeSpan.FromMinutes(BegRollMinutes) || now - begged < TimeSpan.FromMinutes(BegRestMinutes)) return null;
+                if (tiers.Count == 0 || mood == null || !fits.Exists(f => string.Equals(f, mood, StringComparison.OrdinalIgnoreCase))) return null;
+                begRolled = now;
+                if (Dice.Next(BegChance) != 0) return null;
+            }
+            double top;
+            lock (gate) top = LastTier();
+            foreach (KeyValuePair<string, double> one in Hers(personality))
+                lock (gate) if (one.Value >= top && pleads.ContainsKey(one.Key)) wanted.Add(one.Key);
+            if (wanted.Count == 0) return null;
+            string pick = wanted[Dice.Next(wanted.Count)];
+            string[] stock;
+            lock (gate) stock = pleads[pick].ToArray();
+            string[] lines = Grown(personality, mood, "When she begs for " + pick, stock);
+            if (lines == null || lines.Length == 0) return null;
+            lock (gate) begged = now;
+            return lines[Dice.Next(lines.Length)];
+        }
+
         private static double TierOf(double level)
         {
             double at = -1;
@@ -623,6 +966,28 @@ namespace CapriDesktop
                 string allIn = Note("Turner", "Clingy"), calm = Note("Turner", "Sleepy");
                 Willing = delegate { return 4; };
                 string cool = Note("Turner", "Clingy");
+                // Asking for one she is all in on: only at the top mark, willing 8 or more, in a mood that fits, then resting.
+                SenpaiSet += "plead\tAlpha\tASK FOR ALPHA\n";
+                Func<DateTime> clockWas = BegClock;
+                DateTime when = new DateTime(2026, 11, 27, 12, 0, 0);
+                BegClock = delegate { return when; };
+                Random diceBeg = Dice;
+                Dice = new Random(1);
+                Willing = delegate { return 9; };
+                string begged = null;
+                for (int i = 0; i < 30 && begged == null; i++) { when = when.AddMinutes(BegRollMinutes); begged = Beg("Turner", "Clingy"); }
+                string soon = Beg("Turner", "Clingy");
+                when = when.AddMinutes(BegRestMinutes + BegRollMinutes);
+                Willing = delegate { return 5; };
+                string unwilling = null;
+                for (int i = 0; i < 20 && unwilling == null; i++) { when = when.AddMinutes(BegRestMinutes + BegRollMinutes); unwilling = Beg("Turner", "Clingy"); }
+                Willing = delegate { return 9; };
+                string wrongMood = null;
+                for (int i = 0; i < 20 && wrongMood == null; i++) { when = when.AddMinutes(BegRestMinutes + BegRollMinutes); wrongMood = Beg("Turner", "Sleepy"); }
+                bool beggedRight = begged == "ASK FOR ALPHA" && soon == null && unwilling == null && wrongMood == null;
+                BegClock = clockWas;
+                Dice = diceBeg;
+                if (!beggedRight) wrong.Add("asking for one she is all in on: " + begged + ", again too soon " + soon + ", not willing " + unwilling + ", wrong mood " + wrongMood);
                 // Unused for a week, it falls once a day she runs and not twice the same day.
                 day = day.AddDays(Week);
                 double before = Hers(Yours).Find(one => one.Key == "Beta").Value;
@@ -639,10 +1004,30 @@ namespace CapriDesktop
                     wrong.Add("capped at " + alpha + ", turned " + warm + " (" + why + ") willing and " + sore + " not, counted " + counted + ", let go after a week " + aged + ", opposite kept out " + opposed + ", tiers, theirs and their fall " + theirsRight + " (" + allIn.Trim() + ")");
                 if (!leaned || !kept || !joined || !neverAll || !stayedOut || !added || !strongestFirst || !rerolled || !high || !low)
                     wrong.Add("leaned " + leaned + ", kept " + kept + ", a neighbour joined " + joined + ", never all " + neverAll + ", taken out stays out " + stayedOut + ", added " + added + ", note strongest first " + strongestFirst + " (" + said.Trim() + "), rerolled keeping hand and out " + rerolled + ", landed high " + high + " and low " + low);
+
+                // The chain: a role at a leaned depth, its near ones, fixed once rolled; an untouched set re-rolled
+                // once; acts worked out from hers, and none for an act hers don't cover.
+                SenpaiSet = "title\tSTAND-IN SET\nitem\tAlpha\nitem\tBeta\nitem\tGamma\nitem\tDelta\nrole\tAlpha\nrole\tDelta\nnear\tAlpha\tBeta\t0.8\nnear\tAlpha\tGamma\t0.5\nlean\tChainer\tAlpha\t50\ndepth\tChainer\t20\nlean\tOldie\tDelta\t50\nlikes\tAlpha\tpatted\t3\nlikes\tBeta\tpatted\t-1\npulls\tAlpha\tstand-in thing\t3\n";
+                Dice = new Random(11);
+                List<KeyValuePair<string, double>> chained = Hers("Chainer");
+                double alphaAt = chained.Exists(one => one.Key == "Alpha") ? chained.Find(one => one.Key == "Alpha").Value : 0, betaAt = chained.Exists(one => one.Key == "Beta") ? chained.Find(one => one.Key == "Beta").Value : 0;
+                bool roleFirst = chained.Count >= 2 && chained[0].Key == "Alpha" && alphaAt >= 25 && betaAt >= 10;
+                bool fixedOnce = string.Join("|", Hers("Chainer").ConvertAll(one => one.Key + one.Value).ToArray()) == string.Join("|", chained.ConvertAll(one => one.Key + one.Value).ToArray());
+                int liked, nothing;
+                bool derived = Derived("Chainer", "patted", out liked) && liked == (int)Math.Max(-5, Math.Min(5, Math.Round(3 * alphaAt / Most - betaAt / Most))) && !Derived("Chainer", "wash", out nothing);
+                Write("Oldie", new Dictionary<string, Row>(StringComparer.OrdinalIgnoreCase) { { "Gamma", new Row { Name = "Gamma", Level = StartLevel, In = true } } });
+                List<KeyValuePair<string, double>> rolledOld = Hers("Oldie");
+                bool reRolled = rolledOld.Exists(one => one.Key == "Delta" || one.Key == "Alpha") && rolledOld[0].Value >= 5;
+                Write("Oldie", new Dictionary<string, Row>(StringComparer.OrdinalIgnoreCase) { { "Gamma", new Row { Name = "Gamma", Level = StartLevel, In = true } } });
+                bool onlyOnce = Hers("Oldie").Count == 1;
+                // Step 6: what her set pulls in is hers to pick for a line.
+                bool pulledIn = IntoPick("Chainer") == "stand-in thing";
+                if (!roleFirst || !fixedOnce || !derived || !reRolled || !onlyOnce || !pulledIn)
+                    wrong.Add("the chain: role first at depth " + roleFirst + " (" + string.Join(", ", chained.ConvertAll(one => one.Key + " " + one.Value).ToArray()) + "), fixed once rolled " + fixedOnce + ", an act worked out " + derived + " (" + liked + "), an untouched set re-rolled " + reRolled + " and only once " + onlyOnce + ", pulled in " + pulledIn);
             }
             finally { SenpaiSet = setWas; Brain.SenpaiOn = sideWas; Brain.OnAir = airWas; Folder = folderWas; Dice = diceWas; Today = todayWas; Willing = willingWas; }
             if (wrong.Count > 0) throw new Exception("Her own set went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS her other side's own set with stand-in data: nothing of it on the plain side; three to start, leaning by personality and kept; a named one grows and pulls its neighbour in past the mark; never all of them; one taken out stays out; one added is hers; her note lists hers strongest first; a reroll by hand keeps the added and the taken out, and lands fresh ones anywhere from low to high; one at 100 turns a throw to liked while she's willing and not when she isn't, stops at 100, is counted for the week and let go after it; an opposite stays out; theirs come from their words and acts; unused for a week, one falls once a day she runs; her note says how she is with each past its mark, and asks outright only at the top one, willing and in a mood that fits");
+            checks.Add("PASS her other side's own set with stand-in data: the chain rolls a role at a leaned depth and its near ones, fixed once rolled, an untouched set re-rolled once, acts worked out from hers; nothing of it on the plain side; three to start, leaning by personality and kept; a named one grows and pulls its neighbour in past the mark; never all of them; one taken out stays out; one added is hers; her note lists hers strongest first; a reroll by hand keeps the added and the taken out, and lands fresh ones anywhere from low to high; one at 100 turns a throw to liked while she's willing and not when she isn't, stops at 100, is counted for the week and let go after it; an opposite stays out; theirs come from their words and acts; unused for a week, one falls once a day she runs; her note says how she is with each past its mark, and asks outright only at the top one, willing and in a mood that fits; left quiet she asks for one she is all in on now and then, never too soon again, never unwilling or in a mood that doesn't fit");
         }
 #endif
     }

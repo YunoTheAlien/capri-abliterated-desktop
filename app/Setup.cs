@@ -27,8 +27,14 @@ namespace CapriSetup
             if (Array.IndexOf(args, "--silent") >= 0 || Array.IndexOf(args, "--package") >= 0) return true;
             if (args.Length > 0 && Array.IndexOf(new[] { "--close", "--update", "--verify", "--verify-voice", "--remove-files", "--uninstall", "--apply-update" }, args[0]) >= 0) return true;
             string name = Path.GetFileNameWithoutExtension(file);
-            return name.IndexOf("setup", StringComparison.OrdinalIgnoreCase) >= 0 || string.Equals(name, "Uninstall", StringComparison.OrdinalIgnoreCase)
+            return name.IndexOf("setup", StringComparison.OrdinalIgnoreCase) >= 0 || Uninstaller(file)
                 || string.Equals(name, "Updater", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "Update", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Uninstall.exe in her folder, or Capri-Uninstall.exe from a release, run from anywhere: the Uninstall Capri window.
+        internal static bool Uninstaller(string file)
+        {
+            return Path.GetFileNameWithoutExtension(file).IndexOf("uninstall", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         // Updater.exe is this same executable renamed, carrying the new build, so nothing is downloaded. It writes the
@@ -200,7 +206,14 @@ namespace CapriSetup
 #if CHECKS
             if (args.Length == 3 && args[0] == "--fit-check") return FitCheck(args[1], args[2]);
 #endif
-            using (SetupWindow window = new SetupWindow(args.Length == 1 && args[0] == "--uninstall")) Application.Run(window);
+            bool removing = (args.Length == 1 && args[0] == "--uninstall") || (args.Length == 0 && Uninstaller(Application.ExecutablePath));
+            // A download of the uninstaller on a PC with no Capri of this Windows user's: said, and nothing else.
+            if (removing && !File.Exists(Path.Combine(HerFolder(), ".capri-install")))
+            {
+                using (Notice tell = new Notice("Capri isn't installed for this Windows user, so there's nothing to remove.", "Uninstall Capri", true)) tell.ShowDialog();
+                return 1;
+            }
+            using (SetupWindow window = new SetupWindow(removing)) Application.Run(window);
             return 0;
         }
 
@@ -830,7 +843,7 @@ namespace CapriSetup
 
         // Her shortcuts go through Windows' own shell link instead of Windows Script Host, and an old read-only one is
         // replaced. When Windows still won't save one, its reason comes back instead of an error.
-        private static string Shortcut(string path, string target, string arguments = null)
+        internal static string Shortcut(string path, string target, string arguments = null)
         {
             try
             {
@@ -851,7 +864,7 @@ namespace CapriSetup
             catch (Exception error) { return error.Message; }
         }
 
-        private static string LinkTarget(string path)
+        internal static string LinkTarget(string path)
         {
             IShellLinkW link = (IShellLinkW)new ShellLink();
             try
@@ -1043,7 +1056,20 @@ namespace CapriSetup
 
         internal static string HerFolderOf(string own)
         {
-            return File.Exists(Path.Combine(own, ".capri-install")) && File.Exists(Path.Combine(own, "Capri.exe")) ? own : InstallPath;
+            if (File.Exists(Path.Combine(own, ".capri-install")) && File.Exists(Path.Combine(own, "Capri.exe"))) return own;
+            // Run from elsewhere (a downloaded Capri-Uninstall.exe): where her uninstall entry says she is, if she is there.
+            try
+            {
+                using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(RegistryPath))
+                {
+                    string listed = entry == null ? null : entry.GetValue("InstallLocation") as string;
+                    if (!string.IsNullOrEmpty(listed) && File.Exists(Path.Combine(listed, ".capri-install"))) return listed;
+                }
+            }
+            catch (System.Security.SecurityException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
+            return InstallPath;
         }
 
         private static int RemoveFiles(bool silent, string folder) { return RemoveFiles(silent, folder, ""); }

@@ -260,6 +260,9 @@ namespace CapriDesktop
         // The headings of topics.md she leans to when she picks her own topics, and how much ("anime: 3").
         internal const string TopicsHeading = "Topics she leans to";
         internal const string PetHeading = "Pet names";
+        // How many minutes of quiet before she gets bored: her own trait, rolled once an install where her settings say nothing.
+        internal const string BoredKey = "bored after (minutes)";
+        internal static Func<string, int> BoredTrait = delegate { return 45; };
         internal const string WantsHeading = "When she wants attention";
         internal const string HelloHeading = "When she starts up";
         internal const string ByeHeading = "When she says goodbye";
@@ -721,6 +724,8 @@ namespace CapriDesktop
                     if (found.Count == 0 && loaded.TryGetValue(PetHeading, out said) && said != null) found.AddRange(said);
                 }
             }
+            // On the other side, the names that go with what her set pulled in, when her role gives (the chain's step 7).
+            if (Brain.SenpaiLive) { try { foreach (string one in OwnSet.Calls(Under ?? Chosen)) if (!found.Contains(one)) found.Add(one); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
             for (int at = found.Count - 1; at >= 0; at--)
                 if (string.IsNullOrWhiteSpace(found[at]) || found[at].TrimStart().StartsWith(">", StringComparison.Ordinal)) found.RemoveAt(at);
             return found.ToArray();
@@ -911,14 +916,19 @@ namespace CapriDesktop
             // A food a file doesn't name takes the file's "fed" or "treat", as files did before each food was its own.
             Acts.Act listed = Acts.Find(act);
             string group = listed != null && listed.Group != listed.Name ? listed.Group : null;
-            if (Under == Stock) mine = Own(act);
+            // On the other side, worked out from her set before her pack's fixed rows; read outside her lock.
+            int derived = 0;
+            bool fromSet = Brain.SenpaiLive && OwnSet.Derived(Under ?? Chosen, act, out derived);
+
+            if (Under == Stock) { mine = fromSet ? derived : Own(act); if (fromSet) whose = Stock + " (her set)"; }
             else
             {
                 Fresh();
                 whose = Under;
                 lock (gate)
                 {
-                    if (!likes.TryGetValue(act, out mine) && !(Brain.SenpaiLive && Extended.Score(Under, act, out mine)))
+                    if (!likes.TryGetValue(act, out mine) && fromSet) { mine = derived; whose = Under + " (her set)"; }
+                    else if (!likes.TryGetValue(act, out mine) && !(Brain.SenpaiLive && Extended.Score(Under, act, out mine)))
                     {
                         if (group != null && (likes.TryGetValue(group, out mine) || Brain.SenpaiLive && Extended.Score(Under, group, out mine))) whose = Under + " " + group;
                         else { mine = Own(act); whose = "default"; }

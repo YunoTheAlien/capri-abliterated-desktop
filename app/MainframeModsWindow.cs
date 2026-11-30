@@ -318,10 +318,14 @@ namespace CapriDesktop
                 keys[1].AccessibleName = "Conflicts: collections, load order and the parts mods share";
             }
 
+            // Directory work still out, so the unload check waits for it: a reply on its way holds its window until it lands.
+            internal static int DirectoryWork;
+
             protected void Run(Action work)
             {
-                if (Inline) work();
-                else ThreadPool.QueueUserWorkItem(delegate { work(); });
+                if (Inline) { work(); return; }
+                Interlocked.Increment(ref DirectoryWork);
+                ThreadPool.QueueUserWorkItem(delegate { try { work(); } finally { Interlocked.Decrement(ref DirectoryWork); } });
             }
 
             protected void Back(Action work)

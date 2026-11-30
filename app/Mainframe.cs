@@ -199,8 +199,9 @@ namespace CapriDesktop
         private readonly Readout exploreAfterName;
         private static readonly int[] AwayTimes = { 60, 120, 300, 600, 900, 1800 };
         private static readonly string[] AwayNames = { "1 min", "2 min", "5 min", "10 min", "15 min", "30 min" };
-        private readonly Toggle[] careToggles = new Toggle[7];
-        private readonly Key[] careTimes = new Key[7];
+        // The check-ins with a row of their own; Bored isn't one, it's a personality's own setting now.
+        private readonly Toggle[] careToggles = new Toggle[6];
+        private readonly Key[] careTimes = new Key[6];
         private readonly Key careEdit;
         private readonly ContextMenuStrip careMenu;
         private readonly Toggle liveReactions;
@@ -328,7 +329,7 @@ namespace CapriDesktop
         private Key refreshAll, convoPick, convoGet;
         private Toggle convoSwitch;
         private ContextMenuStrip convoMenu;
-        private readonly Clock.Frames pulse = new Clock.Frames("refresh pulse") { Interval = 40 };
+        private readonly Clock.Frames pulse = new Clock.Frames("refresh pulse") { Interval = FadeMs };
         private const int RefreshRow = 44, ConvoTop = 58, VoiceRight = 262;
         private readonly Dictionary<Control, bool> stops = new Dictionary<Control, bool>();
         private bool paged;
@@ -354,13 +355,13 @@ namespace CapriDesktop
         private int wheel;
         // A wheel turn glides the page to where it's headed over a few frames, instead of jumping a row at a time (Lachy).
         private const double GlideMs = 140;
-        private readonly Clock.Frames glide = new Clock.Frames("settings glide") { Interval = 10 };
+        private readonly Clock.Frames glide = new Clock.Frames("settings glide") { Interval = Clock.PanelMs };
         private readonly System.Diagnostics.Stopwatch glideClock = new System.Diagnostics.Stopwatch();
         private int glideFrom, glideTo;
         // Support's heart beats twice every 7 seconds while her main page shows, and its rim lights with it (Lachy).
         // It holds still with her moves off.
-        private const double BeatMs = 7000;
-        private readonly Clock.Frames heartbeat = new Clock.Frames("support heartbeat") { Interval = 33 };
+        private const double BeatMs = 7000, BeatMoves = 0.22;
+        private readonly Clock.Frames heartbeat = new Clock.Frames("support heartbeat") { Interval = Clock.PanelMs };
         private readonly System.Diagnostics.Stopwatch beatClock = System.Diagnostics.Stopwatch.StartNew();
         private Key support;
         private readonly Rim topRim = new Rim();
@@ -1296,6 +1297,8 @@ namespace CapriDesktop
             BuildWeather(1514);
             BuildDoomscroll(1642);
             int gamesTo = Controls.Count;
+            // DANGER ZONE, built below everything else on the left, out of every shift above; its stock place is last.
+            BuildDangerZone(2400);
             for (int talkSettingAt = afterWatchMemory; talkSettingAt < Controls.Count; talkSettingAt++)
                 Controls[talkSettingAt].Top += (talkSettingAt >= afterFollowUps ? 56 : 28) + (Controls[talkSettingAt].Left >= c ? Row : 0);
             for (int huskRow = afterHusk; huskRow < Controls.Count; huskRow++)
@@ -1360,6 +1363,9 @@ namespace CapriDesktop
             // Tamagotchi mode ends with the Mainframe put away or minimised, so nothing keeps drawing into a well no one sees.
             VisibleChanged += delegate { if (!Visible && petShown) ShowPetMode(false); };
             Resize += delegate { if (WindowState == FormWindowState.Minimized && petShown) ShowPetMode(false); };
+            // The refresh pulse picks up again when the window comes back on SETUP.
+            Resize += delegate { if (setuped && WindowState != FormWindowState.Minimized && !pulse.Enabled) StartPulse(); };
+            VisibleChanged += delegate { if (setuped && Visible && !pulse.Enabled) StartPulse(); };
             // Setup is in her title bar, though it is built with the Settings page.
             foreach (Key titled in new[] { advancedKey, settingsPageKey })
             {
@@ -2040,7 +2046,9 @@ namespace CapriDesktop
         // SETUP on screen. The looking ending leaves it steady, and a brain found lights it as usual.
         internal const string SearchTip = "Checking for a local brain for 2 minutes.";
         private bool searchPulsing;
-        private readonly Clock.Frames searchPulse = new Clock.Frames("no local pulse") { Interval = 40 };
+        private readonly Clock.Frames searchPulse = new Clock.Frames("no local pulse") { Interval = FadeMs };
+        // A slow colour fade (2.6 s a round) needs no more than 30 a second; 120 is kept for what moves.
+        private const int FadeMs = 33;
         private bool searchWired;
 
         internal void ShowBrainSearch()
@@ -2510,7 +2518,13 @@ namespace CapriDesktop
                 Arrange(expanded);
             }
             float swell = 1, beat = 0;
-            if (capri.Moves && WindowState != FormWindowState.Minimized && !Hidden(support)) Pulse(beatClock.Elapsed.TotalMilliseconds, out swell, out beat);
+            bool seen = capri.Moves && WindowState != FormWindowState.Minimized && !Hidden(support);
+            // 120 a second through the beat while it can be seen; through the rest (the last 78% of each beat) it waits for
+            // the next one, and four a second while it can't be seen. Ticking at 120 through the rest woke the clock for nothing.
+            double into = beatClock.Elapsed.TotalMilliseconds % BeatMs / BeatMs;
+            int pace = !seen ? 250 : into < BeatMoves ? Clock.PanelMs : Math.Max(Clock.PanelMs, (int)((1 - into) * BeatMs));
+            if (heartbeat.Interval != pace) heartbeat.Interval = pace;
+            if (seen) Pulse(beatClock.Elapsed.TotalMilliseconds, out swell, out beat);
             if (swell == support.Swell && beat == support.Beat) return;
             support.Swell = swell;
             support.Beat = beat;
@@ -2927,7 +2941,8 @@ namespace CapriDesktop
             // Refresh providers pulses slowly in her palette until pressed, and again a week later.
             pulse.Tick += delegate
             {
-                if (IsDisposed || !setuped || !capri.RefreshDue)
+                // Only while it can be seen: minimised or hidden it stops, and comes back as the window does.
+                if (IsDisposed || !setuped || !capri.RefreshDue || !Visible || WindowState == FormWindowState.Minimized)
                 {
                     pulse.Stop();
                     refreshAll.Accent = Neon.Cyan;
@@ -2941,7 +2956,7 @@ namespace CapriDesktop
             };
         }
 
-        private void StartPulse() { if (capri.RefreshDue) pulse.Start(); }
+        private void StartPulse() { if (capri.RefreshDue && Visible && WindowState != FormWindowState.Minimized) pulse.Start(); }
 
         // Both lists at once: her brains and the fallback's. Pressing it stops the pulse for a week.
         private void RefreshProviders()
@@ -3883,7 +3898,11 @@ namespace CapriDesktop
                 convoGet.Dimmed = state == null;
                 convoGet.Accent = state == "Ready" ? Cyan : Rose;
                 string since = state == "Ready" ? capri.ConvoSince : null;
-                convoGet.AccessibleDescription = state == "Ready" ? "Gemma 3 1B is on this PC" + (since != null ? " since " + since : "") + "." : "Downloads Gemma 3 1B (0.8 GB) from Ollama's library, or from Hugging Face when Ollama isn't on this PC. Gemma's terms apply.";
+                // Its tip says since when it's been here once Ready, through the tip itself so its card and description agree.
+                string convoTip = state == "Ready" ? "Gemma 3 1B is on this PC" + (since != null ? " since " + since : "") + "." : "Downloads Gemma 3 1B (0.8 GB) from Ollama's library, or from Hugging Face when Ollama isn't on this PC. Gemma's terms apply.";
+                SettingHint convoHint;
+                if (hints.TryGetValue(convoGet, out convoHint)) { if (convoHint.Exact != convoTip) { convoHint.Exact = convoTip; using (Font ink = HintCard.Ink(Unit())) convoHint.Text = HintCard.Brief(convoTip, ink, Math.Max(1, Scaled(332)), 6); DescribeHint(convoHint); } }
+                else convoGet.AccessibleDescription = convoTip;
                 foreach (ToolStripItem item in convoMenu.Items) { ToolStripMenuItem choice = item as ToolStripMenuItem; if (choice != null) choice.Checked = choice.Text == convoPick.Text; }
             }
             huskMode.Text = HuskWatch.Names[HuskWatch.Choice(capri.HuskMode)];

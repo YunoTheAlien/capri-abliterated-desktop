@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
@@ -13,7 +14,7 @@ namespace CapriDesktop
         private sealed class Job
         {
             internal string Name;
-            internal long Due;
+            internal long Due, WasDue;
             internal long Every;
             internal Action Run;
             internal SynchronizationContext Thread;
@@ -40,6 +41,19 @@ namespace CapriDesktop
         private static int numbered;
 
         private static long Now { get { return Stopwatch.GetTimestamp(); } }
+
+        // Her panels' moving parts, 120 a second. Windows wakes a wait about every 15.6 ms, so while an entry this quick
+        // is on the list the clock asks for 1 ms waits, and gives them back once none is.
+        internal const int PanelMs = 8;
+        internal const int YieldMs = 2;
+        private const int FineMs = 10;
+        private static bool fine;
+        [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint milliseconds);
+        [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint milliseconds);
+
+        // For the checks: whether the clock holds 1 ms waits now, and how often its thread has woken.
+        internal static bool Fine { get { return fine; } }
+        internal static long Wakes { get { lock (gate) return ticks; } }
 
         private static long Span(double ms) { return (long)(Math.Max(0, ms) * Stopwatch.Frequency / 1000); }
 
@@ -133,11 +147,21 @@ namespace CapriDesktop
             List<Job> due = new List<Job>();
             while (true)
             {
+                bool quick = false;
                 lock (gate)
                 {
-                    long now = Now, next = now + Span(1000);
+                    long now = Now, next = now + Span(1000), short_ = Span(FineMs);
                     foreach (Job job in jobs.Values)
+                    {
+                        if (job.Every > 0 && job.Every <= short_) quick = true;
                         if (job.Due < next && !job.Queued && (!job.Window || job.To != null)) next = job.Due;
+                    }
+                    if (quick != fine)
+                    {
+                        try { if (quick) quick = timeBeginPeriod(1) == 0; else timeEndPeriod(1); }
+                        catch (Exception) { quick = false; }
+                        fine = quick;
+                    }
                     if (next > now) Monitor.Wait(gate, (int)Math.Max(1, Math.Min(1000, (next - now) * 1000 / Stopwatch.Frequency)));
                     now = Now;
                     ticks++;
@@ -146,6 +170,7 @@ namespace CapriDesktop
                     foreach (Job job in due)
                     {
                         job.Queued = true;
+                        job.WasDue = job.Due;
                         if (job.Every > 0) job.Due = now + job.Every;
                         else jobs.Remove(job.Name);
                     }
@@ -166,13 +191,16 @@ namespace CapriDesktop
         private static void RunOne(object what)
         {
             Job job = (Job)what;
+            long started = Now;
             Stopwatch took = Stopwatch.StartNew();
             try { job.Run(); }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            // Run: the clock thread, which skipped it while it was out, is told to count it back in.
+            // Run: counted back in. A window repeat waits YieldMs before the next, so her window's queue empties now
+            // and then: Windows only sends a window timer's tick (Door 2's other screens) when nothing waits.
             lock (gate)
             {
                 job.Queued = false;
+                if (job.Every > 0 && job.Window) job.Due = Math.Max(job.Due, Now + Span(YieldMs));
                 if (job.Every > 0) Monitor.PulseAll(gate);
             }
             double ms = took.Elapsed.TotalMilliseconds;
@@ -185,6 +213,141 @@ namespace CapriDesktop
                 cost.Runs++;
                 cost.Ms += ms;
                 if (job.Frame) { frames++; frameMs += ms; }
+            }
+            // A step inside it that stalled has named itself already.
+            if (job.Window && ms > StallMs && Interlocked.Read(ref stallAt) < started) Stalled(plain, ms);
+            if (job.Window) Ran(plain, started, Now);
+            // Started well after it was due: something no entry names held her window (a click, a page drawn). Counted
+            // once her window has gone idle or run an entry on time, so her own start isn't one.
+            double late = (started - job.WasDue) * 1000.0 / Stopwatch.Frequency;
+            if (job.Window && !settled && late <= StallMs) settled = true;
+            int collected = GC.CollectionCount(2);
+            if (job.Window && settled && late > StallMs && Interlocked.Read(ref stallAt) < job.WasDue)
+            {
+                string queued = BackToBack(job.WasDue, started, late);
+                Stalled(queued ?? Unnamed + ", after " + LastMessage.Said() + (collected != fullCollections ? ", a full garbage collection in it" : ""), late);
+            }
+            fullCollections = collected;
+        }
+
+        // Her window's last runs, a name, start and end each. Windows hands posted work over in batches, so a late entry
+        // is often only her own short ones run back to back; those are named instead of her window's own work.
+        private const int Kept = 32;
+        private static readonly string[] ranName = new string[Kept];
+        private static readonly long[] ranFrom = new long[Kept], ranTo = new long[Kept];
+        private static int ranNext;
+
+        private static void Ran(string name, long from, long to)
+        {
+            lock (ranName)
+            {
+                ranName[ranNext] = name;
+                ranFrom[ranNext] = from;
+                ranTo[ranNext] = to;
+                ranNext = (ranNext + 1) % Kept;
+            }
+        }
+
+        // The entries that ran between due and start, biggest first, when they fill at least half the wait; else null.
+        private static string BackToBack(long due, long start, double late)
+        {
+            Dictionary<string, double> took = new Dictionary<string, double>(StringComparer.Ordinal);
+            double all = 0;
+            lock (ranName)
+                for (int i = 0; i < Kept; i++)
+                {
+                    if (ranName[i] == null || ranTo[i] <= due || ranFrom[i] >= start) continue;
+                    double ms = (Math.Min(ranTo[i], start) - Math.Max(ranFrom[i], due)) * 1000.0 / Stopwatch.Frequency;
+                    double had;
+                    took.TryGetValue(ranName[i], out had);
+                    took[ranName[i]] = had + ms;
+                    all += ms;
+                }
+            if (all < late / 2) return null;
+            List<KeyValuePair<string, double>> most = new List<KeyValuePair<string, double>>(took);
+            most.Sort(delegate(KeyValuePair<string, double> a, KeyValuePair<string, double> b) { return b.Value.CompareTo(a.Value); });
+            List<string> said = new List<string>();
+            for (int i = 0; i < most.Count && i < 3; i++) said.Add(most[i].Key);
+            return "back to back: " + string.Join(", ", said.ToArray()) + (most.Count > 3 ? " and " + (most.Count - 3) + " more" : "");
+        }
+
+        // Her window's budget: a run past StallMs is a stall, named by what ran, logged once a minute a name; a window
+        // entry starting StallMs late names what held it by the message before.
+        internal const int FrameMs = 8, StallMs = 50;
+        private static long stallCount, stallAt;
+        private static readonly Dictionary<string, double[]> stalls = new Dictionary<string, double[]>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, long> stallSaid = new Dictionary<string, long>(StringComparer.Ordinal);
+        internal const string Unnamed = "her windows' own work";
+
+        internal static void Stalled(string name, double ms)
+        {
+            long now = Now;
+            bool say;
+            lock (stalls)
+            {
+                stallCount++;
+                Interlocked.Exchange(ref stallAt, now);
+                double[] had;
+                if (!stalls.TryGetValue(name, out had)) stalls[name] = had = new double[2];
+                had[0]++;
+                if (ms > had[1]) had[1] = ms;
+                long said;
+                say = !stallSaid.TryGetValue(name, out said) || now - said > Stopwatch.Frequency * 60;
+                if (say) stallSaid[name] = now;
+            }
+            if (say) CapriDesktop.Brain.Log("stall", -1, name + " held her window " + Math.Round(ms) + " ms");
+        }
+
+        internal static long Stalls { get { lock (stalls) return stallCount; } }
+
+        // Each stalled name with its count and worst, worst first.
+        internal static string StallsSaid()
+        {
+            List<KeyValuePair<string, double[]>> all;
+            lock (stalls) all = new List<KeyValuePair<string, double[]>>(stalls);
+            all.Sort(delegate(KeyValuePair<string, double[]> a, KeyValuePair<string, double[]> b) { return b.Value[1].CompareTo(a.Value[1]); });
+            List<string> said = new List<string>();
+            foreach (KeyValuePair<string, double[]> one in all) said.Add(one.Key + " x" + one.Value[0] + " (worst " + Math.Round(one.Value[1]) + " ms)");
+            return said.Count == 0 ? "none" : string.Join(", ", said.ToArray());
+        }
+
+        // Started once, on her window thread: the last message kept, so a late entry can say what came before it.
+        internal static void Guard()
+        {
+            System.Windows.Forms.Application.AddMessageFilter(new LastMessage());
+            EventHandler idle = null;
+            idle = delegate { settled = true; System.Windows.Forms.Application.Idle -= idle; };
+            System.Windows.Forms.Application.Idle += idle;
+        }
+
+        private static volatile bool settled;
+        private static int fullCollections;
+
+        // The last message her window thread took, kept as two numbers, so a stall no entry names says what came before
+        // it: a click, a key, a drawing, and on which control (its kind and name, never its text).
+        private sealed class LastMessage : System.Windows.Forms.IMessageFilter
+        {
+            private static int message;
+            private static IntPtr window;
+
+            public bool PreFilterMessage(ref System.Windows.Forms.Message m)
+            {
+                message = m.Msg;
+                window = m.HWnd;
+                return false;
+            }
+
+            internal static string Said()
+            {
+                int m = message;
+                string what = m == 0x000F ? "drawing" : m >= 0x0200 && m <= 0x020E ? "the mouse" : m >= 0x0100 && m <= 0x0109 ? "a key"
+                    : m == 0x0113 ? "a window timer" : "message 0x" + m.ToString("X4");
+                System.Windows.Forms.Control on = null;
+                try { on = System.Windows.Forms.Control.FromChildHandle(window); } catch (Exception) { }
+                if (on == null) return what;
+                System.Windows.Forms.Control top = on.FindForm();
+                string named = string.IsNullOrEmpty(on.Name) ? on.GetType().Name : on.Name;
+                return what + " on " + named + (top != null && top != on ? " in " + top.GetType().Name : "");
             }
         }
 
@@ -378,7 +541,7 @@ namespace CapriDesktop
             lock (costs) all = new List<KeyValuePair<string, Cost>>(costs);
             all.Sort(delegate(KeyValuePair<string, Cost> a, KeyValuePair<string, Cost> b) { return b.Value.Ms.CompareTo(a.Value.Ms); });
             StringBuilder text = new StringBuilder();
-            text.Append("cpu ").Append(CpuNow < 0 ? "?" : Math.Round(CpuNow, 1) + "%").Append(", frame ").Append(Math.Round(FrameMsNow, 2)).Append(" ms, wakes ").Append(ticks);
+            text.Append("cpu ").Append(CpuNow < 0 ? "?" : Math.Round(CpuNow, 1) + "%").Append(", frame ").Append(Math.Round(FrameMsNow, 2)).Append(" ms, wakes ").Append(ticks).Append(", stalls ").Append(Stalls);
             for (int i = 0; i < Math.Min(dearest, all.Count); i++)
                 text.Append(i == 0 ? "; " : ", ").Append(all[i].Key).Append(" ").Append(Math.Round(all[i].Value.Ms)).Append(" ms in ").Append(all[i].Value.Runs);
             return text.ToString();

@@ -12,7 +12,24 @@ namespace CapriDesktop
 
         private static readonly object gate = new object();
         private static Stage stage = Stage.None;
-        private static string kind, starter;
+        private static string kind, starter, subject = "", voice = "", lastSaid = "", topic = "";
+
+        // What the chat box shows over each part: the kind and what it's about, "scene: poem about Concerts", not "scene".
+        internal static string Title
+        {
+            get
+            {
+                lock (gate)
+                {
+                    string what = KindOf(kind ?? "");
+                    if (what == "interests") what = "";
+                    if (what == "today") what = "her day";
+                    if (what == "past") what = "the past";
+                    string said = what + (topic.Length > 0 ? (what.Length > 0 ? " about " : "") + topic : "");
+                    return said.Length == 0 ? "scene" : "scene: " + said;
+                }
+            }
+        }
         private static DateTime askedAt, until, lastPart = DateTime.MinValue, lastScene = DateTime.MinValue, lastRoll = DateTime.MinValue;
         private static int parts;
 
@@ -29,6 +46,10 @@ namespace CapriDesktop
         // Her asks grow the way her other lines do: the stock one first, then the grown ones join it. Set by her window.
         internal static Func<string, string, string, string[], string[]> Grown = delegate(string who, string mood, string set, string[] stock) { return stock; };
         internal static Func<string> MoodNow = delegate { return ""; };
+        // Her own interests now, for what a scene is about.
+        internal static Func<string[]> Interests = delegate { return new string[0]; };
+        // On the other side, one of hers that her set pulled in, for a scene there to be built around; null for none.
+        internal static Func<string> SenpaiSubject = delegate { return null; };
         internal static string SenpaiSet = "";
 
         // Her other side's, from its own file: how she asks, and what the scene is.
@@ -42,8 +63,21 @@ namespace CapriDesktop
         internal static Func<DateTime> Now = delegate { return SimTime.UtcNow; };
 
         internal const string Section = "Scenes";
-        internal const double OftenStock = 25, MinutesStock = 8;
-        private const int RollMinutes = 5, RestMinutes = 60, PartSeconds = 50, AskedMinutes = 3;
+        // Six minutes the longest any scene runs, for every personality, whatever a setting says.
+        internal const double FromStock = 60, ToStock = 360, OftenLeast = 2, OftenMost = 500, MinutesStock = 6, MostMinutes = 6;
+        // A natural progression: casual ones at most four a day; a burst of what she likes (five in five minutes) or one of her
+        // topics named three times in ten asks for one sooner, never closer than half an hour to the last.
+        internal const int CasualADay = 4, PushedActs = 5, PushedMinutes = 5, RambleNames = 3, RambleMinutes = 10, SoonerRest = 30;
+        private static readonly string[] Romantic = { "a sweet, warm moment about the two of you, told gently", "Can I tell you something sweet about us?", "When she offers a sweet moment about the two of you" };
+        private static readonly List<DateTime> pushes = new List<DateTime>();
+        private static readonly Dictionary<string, List<DateTime>> named = new Dictionary<string, List<DateTime>>(StringComparer.OrdinalIgnoreCase);
+        private static DateTime casualDay = DateTime.MinValue, soonerAt = DateTime.MinValue;
+        private static int casualToday;
+        internal const string FromKey = "how often from (minutes)", ToKey = "how often to (minutes)", RuntimeKey = "runtime (minutes)";
+        private const int PartSeconds = 50, AskedMinutes = 3;
+        // The gap counts from her start, so she never asks the moment she opens.
+        internal static bool Primed;
+        private static double nextGap = -1;
 
         private static double Number(string personality, string key, double stock)
         {
@@ -64,21 +98,134 @@ namespace CapriDesktop
                 DateTime now = Now();
                 if (stage == Stage.Asked && now - askedAt > TimeSpan.FromMinutes(AskedMinutes)) stage = Stage.None;
                 if (stage != Stage.None || string.IsNullOrEmpty(personality) || !On(personality)) return null;
-                if (now - lastRoll < TimeSpan.FromMinutes(RollMinutes) || now - lastScene < TimeSpan.FromMinutes(RestMinutes)) return null;
-                lastRoll = now;
-                if (Dice.Next(100) >= Number(personality, "how often", OftenStock)) return null;
+                if (!Primed) { Primed = true; lastScene = now; return null; }
+                // The next one comes a random time between the personality's how often from and to after the last.
+                if (nextGap < 0)
+                {
+                    double from = Math.Max(OftenLeast, Math.Min(OftenMost, Number(personality, FromKey, FromStock)));
+                    double to = Math.Max(OftenLeast, Math.Min(OftenMost, Number(personality, ToKey, ToStock)));
+                    nextGap = Math.Min(from, to) + Dice.NextDouble() * Math.Abs(to - from);
+                }
+                if (now - lastScene < TimeSpan.FromMinutes(nextGap)) return null;
+                if (casualDay != now.Date) { casualDay = now.Date; casualToday = 0; }
+                if (casualToday >= CasualADay) return null;
+                nextGap = -1;
                 bool other = SenpaiStarters.Length > 0 && SenpaiKind.Length > 0 && AllIn();
-                string[] asks;
-                if (other) { kind = SenpaiKind; asks = Grown(personality, MoodNow(), SenpaiSet.Length > 0 ? SenpaiSet : "When she asks for a scene", SenpaiStarters); }
-                else { int at = Dice.Next(Kinds.GetLength(0)); kind = Kinds[at, 0]; asks = Grown(personality, MoodNow(), Kinds[at, 2], new[] { Kinds[at, 1] }); }
-                if (asks == null || asks.Length == 0) return null;
-                starter = asks[Dice.Next(asks.Length)];
-                stage = Stage.Asked;
-                askedAt = now;
-                until = now.AddMinutes(Math.Max(1, Number(personality, "runtime minutes", MinutesStock)));
-                return starter;
+                string said = other ? Prepare(personality, now, SenpaiKind, SenpaiAsks(personality), true, null) : PrepareKind(personality, now, Dice.Next(Kinds.GetLength(0)));
+                if (said != null) casualToday++;
+                return said;
             }
         }
+
+        private static string[] SenpaiAsks(string personality) { return Grown(personality, MoodNow(), SenpaiSet.Length > 0 ? SenpaiSet : "When she asks for a scene", SenpaiStarters); }
+
+        private static string PrepareKind(string personality, DateTime now, int at)
+        {
+            string useKind = Kinds[at, 0];
+            return Prepare(personality, now, useKind, Grown(personality, MoodNow(), Kinds[at, 2], new[] { Kinds[at, 1] }), false, null);
+        }
+
+        // Asked and held for every part, so it stays one piece: the kind, the line she asks with, what it's about and who tells it.
+        private static string Prepare(string personality, DateTime now, string useKind, string[] asks, bool other, string about)
+        {
+            if (asks == null || asks.Length == 0) return null;
+            kind = useKind;
+            starter = asks[Dice.Next(asks.Length)];
+            stage = Stage.Asked;
+            askedAt = now;
+            topic = "";
+            if (about != null) { topic = about; subject = KindOf(kind) == "interests" ? about : "about " + about; }
+            else if (other)
+            {
+                string around = null;
+                try { around = SenpaiSubject(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                topic = around ?? "";
+                subject = around == null ? "" : "around " + around;
+            }
+            else subject = About(Array.IndexOf(new[] { "poem", "story", "today", "interests", "past" }, KindOf(kind)));
+            string mood = MoodNow();
+            voice = "as " + personality + (string.IsNullOrEmpty(mood) ? "" : ", in a " + mood.ToLowerInvariant() + " mood");
+            lastSaid = "";
+            // Each one runs a random time up to its runtime, never less than a minute; she may end it sooner herself.
+            double most = Math.Max(1, Math.Min(MostMinutes, Number(personality, RuntimeKey, MinutesStock)));
+            until = now.AddMinutes(1 + Dice.NextDouble() * (most - 1));
+            return starter;
+        }
+
+        // A burst of what she likes: five in five minutes asks for a romantic one (on the other side, the side's own), sooner
+        // than her casual ones; never during one, nor within half an hour of the last sooner one.
+        internal static string Pushed(string personality, bool otherSide)
+        {
+            lock (gate)
+            {
+                DateTime now = Now();
+                pushes.Add(now);
+                pushes.RemoveAll(at => now - at > TimeSpan.FromMinutes(PushedMinutes));
+                if (pushes.Count < PushedActs || stage != Stage.None || string.IsNullOrEmpty(personality) || !On(personality) || now - soonerAt < TimeSpan.FromMinutes(SoonerRest)) return null;
+                pushes.Clear();
+                bool other = otherSide && SenpaiStarters.Length > 0 && SenpaiKind.Length > 0;
+                string said = other ? Prepare(personality, now, SenpaiKind, SenpaiAsks(personality), true, null) : Prepare(personality, now, Romantic[0], Grown(personality, MoodNow(), Romantic[2], new[] { Romantic[1] }), false, null);
+                if (said != null) soonerAt = now;
+                return said;
+            }
+        }
+
+        // One of her topics named three times in ten minutes: she asks to ramble about it a little.
+        internal static string Ramble(string personality, string topicNamed)
+        {
+            if (string.IsNullOrEmpty(topicNamed)) return null;
+            lock (gate)
+            {
+                DateTime now = Now();
+                List<DateTime> times;
+                if (!named.TryGetValue(topicNamed, out times)) named[topicNamed] = times = new List<DateTime>();
+                times.Add(now);
+                times.RemoveAll(when => now - when > TimeSpan.FromMinutes(RambleMinutes));
+                if (times.Count < RambleNames || stage != Stage.None || string.IsNullOrEmpty(personality) || !On(personality) || now - soonerAt < TimeSpan.FromMinutes(SoonerRest)) return null;
+                times.Clear();
+                int at = Array.IndexOf(new[] { "poem", "story", "today", "interests", "past" }, "interests");
+                string said = Prepare(personality, now, Kinds[at, 0], Grown(personality, MoodNow(), Kinds[at, 2], new[] { Kinds[at, 1] }), false, topicNamed);
+                if (said != null) soonerAt = now;
+                return said;
+            }
+        }
+
+        // Minutes as the page shows them: "45 m", "2 h", "1 h 30 m".
+        internal static string Time(double minutes)
+        {
+            int m = (int)Math.Round(minutes), h = m / 60, rest = m % 60;
+            return h == 0 ? m + " m" : rest == 0 ? h + " h" : h + " h " + rest + " m";
+        }
+
+        private static string KindOf(string text)
+        {
+            if (text.StartsWith("a poem", StringComparison.Ordinal)) return "poem";
+            if (text.StartsWith("a story", StringComparison.Ordinal)) return "story";
+            if (text.StartsWith("what you thought", StringComparison.Ordinal)) return "today";
+            if (text.StartsWith("one of your interests", StringComparison.Ordinal)) return "interests";
+            return text.StartsWith("a bit of history", StringComparison.Ordinal) ? "past" : "";
+        }
+
+        // One of her interests made the subject: a poem about it, a story set in it, it as her interest, its history.
+        private static string About(int which)
+        {
+            string[] hers = Interests() ?? new string[0];
+            string one = hers.Length == 0 ? "" : hers[Dice.Next(hers.Length)];
+            topic = which == 2 ? "" : one;
+            switch (which)
+            {
+                case 0: return one.Length > 0 ? "about " + one : "about how you feel right now";
+                case 1: return one.Length > 0 ? "set around " + one : "";
+                case 3: return one.Length > 0 ? one : "";
+                case 4: return one.Length > 0 ? "the history of " + one : "";
+            }
+            return "";
+        }
+
+        private static string Piece { get { return kind + (subject.Length > 0 ? " (" + subject + ")" : ""); } }
+
+        // About how long this one runs, in whole minutes, as its prompts say it.
+        private static int Minutes { get { return Math.Max(1, (int)Math.Round((until - askedAt).TotalMinutes)); } }
 
         private static readonly Regex Yes = new Regex(@"^\W*(y|yes|yeah|yep|yup|sure|ok|okay|please|go on|go ahead|do it|of course|absolutely|mhm|i'd love|i would love|i'd like|why not|carry on|continue|keep going)\b", RegexOptions.IgnoreCase);
         private static readonly Regex No = new Regex(@"^\W*(n|no|nah|nope|not now|maybe later|not really|i'm good|im good)\b", RegexOptions.IgnoreCase);
@@ -96,7 +243,8 @@ namespace CapriDesktop
                 switch (stage)
                 {
                     case Stage.Asked:
-                        if (Yes.IsMatch(said)) { Begin(now); partAsked = now; return "\nThey said yes to your scene. Start it now: " + kind + ". Talk at length in your own voice, and don't end it with a question."; }
+                        if (Yes.IsMatch(said) && KindOf(kind) == "poem") { Begin(now); partAsked = now; return "\nThey said yes. Read it now, " + voice + ": " + Piece + ". Two or three sentences, less than a page, in your own voice and true to who you are, then a few words on what it means to you. Leave their screen out of it, and don't end it with a question." + EndWhenDone; }
+                        if (Yes.IsMatch(said)) { Begin(now); partAsked = now; return "\nThey said yes to your scene. Start it now, " + voice + ": " + Piece + ". Think of it as an RPG scene of yours told aloud over a few parts, around " + Minutes + " minutes in all (about " + Minutes * 150 + " words), in your own voice and true to who you are. Leave their screen out of it. Talk at length in your own voice, and don't end it with a question." + EndWhenDone; }
                         stage = Stage.None;
                         lastScene = now;
                         return No.IsMatch(said) ? "\nThey said no to your scene for now; take it lightly." : "";
@@ -105,7 +253,7 @@ namespace CapriDesktop
                         stage = Stage.Resume;
                         return "\nYou were in the middle of your scene (" + kind + "). Answer what they said, then ask if they'd like you to carry on where you left off.";
                     case Stage.Resume:
-                        if (Yes.IsMatch(said)) { stage = Stage.Running; lastPart = now; return "\nThey want you to carry on with your scene (" + kind + ") where you left off. Carry on now, at length."; }
+                        if (Yes.IsMatch(said)) { stage = Stage.Running; lastPart = now; return "\nThey want you to carry on with your scene (" + kind + ") where you left off. Carry on now, at length." + EndWhenDone; }
                         if (No.IsMatch(said) || Stop.IsMatch(said)) { stage = Stage.Sure; return "\nThey may not want your scene to go on. Ask if they're sure, in a few words."; }
                         return "\nYou paused your scene (" + kind + ") for this. Answer them, then ask once more if they'd like you to carry on.";
                     case Stage.Sure:
@@ -144,12 +292,14 @@ namespace CapriDesktop
                 lastPart = now;
                 parts++;
                 partAsked = now;
+                // A poem is the one part.
+                if (KindOf(kind) == "poem") { End(now); return null; }
                 if (now >= until)
                 {
                     End(now);
                     return "(Bring your scene, " + kind + ", to its close now, in a few warm lines.)";
                 }
-                return "(Carry on with your scene, " + kind + ", where you left off: the next part, a few sentences, no question to them.)";
+                return "(Your scene " + voice + ", " + Piece + ", part " + (parts + 1) + "." + (lastSaid.Length > 0 ? " So far you last said: \"" + lastSaid + "\"" : "") + " Carry on from there with the next part, a few sentences, the same piece, around " + Minutes + " minutes in all, nothing about their screen, no question to them." + EndWhenDone + ")";
             }
         }
 
@@ -165,12 +315,27 @@ namespace CapriDesktop
             lock (gate)
             {
                 if (reply == refused) return Closing;
+                // The part she just said, so the next one carries on from it.
+                if (stage == Stage.Running && Now() - partAsked <= TimeSpan.FromMinutes(2) && !Refusal.IsMatch(reply)) lastSaid = reply.Length > 400 ? reply.Substring(reply.Length - 400) : reply;
                 if (Now() - partAsked > TimeSpan.FromMinutes(2) || !Refusal.IsMatch(reply)) return reply;
                 refused = reply;
                 partAsked = DateTime.MinValue;
                 if (stage != Stage.None) End(Now());
                 return Closing;
             }
+        }
+
+        // Its runtime is the most it runs, not how long: once the piece has come to its own end she closes it and marks it.
+        internal const string DoneMark = "[done]";
+        private const string EndWhenDone = " It doesn't have to fill the time: once it has come to its natural end, close it and put [done] at the very end.";
+        private static readonly Regex Done = new Regex(@"\s*\[\s*done\s*\]\s*", RegexOptions.IgnoreCase);
+
+        // Her reply with the mark taken out; a mark while a scene runs ends it.
+        internal static string Finished(string reply)
+        {
+            if (string.IsNullOrEmpty(reply) || !Done.IsMatch(reply)) return reply;
+            lock (gate) if (stage != Stage.None) End(Now());
+            return Done.Replace(reply, " ").Trim();
         }
 
         // They spoke: the scene's next part waits a while longer.
@@ -189,9 +354,10 @@ namespace CapriDesktop
                 DateTime at = new DateTime(2026, 11, 27, 12, 0, 0);
                 Now = delegate { return at; };
                 Dice = new Random(3);
-                Dictionary<string, string> set = new Dictionary<string, string> { { "how often", "100" }, { "runtime minutes", "5" }, { "scenes on", "yes" } };
+                Dictionary<string, string> set = new Dictionary<string, string> { { FromKey, "2" }, { ToKey, "2" }, { RuntimeKey, "5" }, { "scenes on", "yes" } };
                 Setting = delegate(string who, string key) { string v; return set.TryGetValue(key, out v) ? v : null; };
                 lock (gate) { stage = Stage.None; lastScene = lastRoll = DateTime.MinValue; }
+                Primed = true;
                 string asked = Starter("Caregiver");
                 bool starts = asked != null && asked.EndsWith("?", StringComparison.Ordinal) && Starter("Caregiver") == null;
                 bool begun = Note("yes please").Contains("Start it now");
@@ -217,11 +383,58 @@ namespace CapriDesktop
                 // reply, or one long after any part, passes as it is.
                 lock (gate) { stage = Stage.Running; partAsked = at; refused = null; }
                 bool quiet = Spoken("I'm sorry, but I can't continue with that.") == Closing && !Busy && Spoken("I'm sorry, but I can't continue with that.") == Closing && Spoken("The moon rose over the hill.") == "The moon rose over the hill.";
+                // Ended by her once the piece is done, well before its runtime; the mark never shows.
+                lock (gate) { stage = Stage.Running; partAsked = DateTime.MinValue; }
+                string closed = Finished("And that is where the story ends. [done]");
+                bool early = closed == "And that is where the story ends." && !Busy && Finished("Just words.") == "Just words.";
+                // About one of her interests, told as who she is, and each part carries on from the last one she said.
+                Func<string[]> interestsWas = Interests;
+                Interests = delegate { return new[] { "Vinyl records" }; };
+                set["scenes on"] = "yes";
+                lock (gate) { lastScene = lastRoll = DateTime.MinValue; stage = Stage.None; }
+                Dice = new Random(5);
+                string asks = null;
+                for (int i = 0; i < 40 && (asks == null || KindOf(kind) != "interests"); i++) { lock (gate) { lastScene = lastRoll = DateTime.MinValue; stage = Stage.None; casualDay = DateTime.MinValue; } asks = Starter("Caregiver"); }
+                string started = Note("yes");
+                Spoken("I've been spinning old jazz records all week.");
+                at = at.AddMinutes(1);
+                string nextPart = Next() ?? "";
+                string titled = Title;
+                bool held = titled == "scene: Vinyl records" && started.Contains("Vinyl records") && started.Contains("as Caregiver") && nextPart.Contains("Vinyl records") && nextPart.Contains("part 2") && nextPart.Contains("spinning old jazz records") && nextPart.Contains("nothing about their screen");
+                Interests = interestsWas;
+                lock (gate) stage = Stage.None;
+                // A natural progression: four casual ones a day; five liked acts in five minutes ask for a romantic one; one of
+                // her topics named three times asks to ramble about it; a poem is one part.
+                int casual = 0;
+                lock (gate) { casualDay = DateTime.MinValue; soonerAt = DateTime.MinValue; pushes.Clear(); named.Clear(); }
+                for (int i = 0; i < 8; i++)
+                {
+                    lock (gate) { lastScene = DateTime.MinValue; stage = Stage.None; nextGap = -1; }
+                    if (Starter("Caregiver") != null) casual++;
+                }
+                lock (gate) stage = Stage.None;
+                string pushedAsk = null;
+                for (int i = 0; i < PushedActs && pushedAsk == null; i++) pushedAsk = Pushed("Caregiver", false);
+                bool pushedRomantic = pushedAsk != null && kind == Romantic[0];
+                lock (gate) stage = Stage.None;
+                bool restsAfter = true;
+                for (int i = 0; i < PushedActs; i++) if (Pushed("Caregiver", false) != null) restsAfter = false;
+                lock (gate) { stage = Stage.None; soonerAt = DateTime.MinValue; }
+                string rambleAsk = null;
+                for (int i = 0; i < RambleNames && rambleAsk == null; i++) rambleAsk = Ramble("Caregiver", "Vinyl records");
+                bool rambles = rambleAsk != null && topic == "Vinyl records" && KindOf(kind) == "interests";
+                lock (gate) stage = Stage.None;
+                int poemAt = 0;
+                lock (gate) { soonerAt = DateTime.MinValue; PrepareKind("Caregiver", at, poemAt); }
+                string poemStart = Note("yes");
+                at = at.AddMinutes(1);
+                bool poemOnePart = poemStart.Contains("Two or three sentences") && Next() == null && !Busy;
+                bool progression = casual == CasualADay && pushedRomantic && restsAfter && rambles && poemOnePart;
                 bool unwrapped = Glances.Unwrapped("```json\n{\"dialogue\": \"Once upon a time.\", \"more\": [\"The end.\"]}\n```") == "Once upon a time. The end." && Glances.Unwrapped("Just words.") == "Just words." && Glances.Unwrapped("{\"name\": \"timer\", \"arguments\": {\"minutes\": \"5\"}}").StartsWith("{", StringComparison.Ordinal)
                     && Brain.Clean("{\"dialogue\": \"Once upon a time.\"}") == "Once upon a time.";
-                if (!starts || !begun || !tooSoon || !part || !paused || !resumed || !sure || !ended || !closes || !off || !unwrapped || !quiet)
-                    throw new Exception("Her scenes went wrong: asked " + starts + " (" + asked + "), begun " + begun + ", parts spaced " + tooSoon + "/" + part + ", paused " + paused + ", resumed " + resumed + ", asked sure " + sure + ", ended " + ended + ", closes on time " + closes + ", off " + off + ", a JSON reply spoken as its words " + unwrapped + ", a refusal ends it quietly " + quiet);
-                checks.Add("PASS her scenes: she asks first (\"" + asked + "\"), a yes starts it, its parts a minute apart, a question pauses it and a yes carries on, a stop is asked once more and ends it, it closes when its time is up, off asks nothing, a part a brain wrapped as JSON is spoken as its words, a refusal in place of a part ends it with a quiet close");
+                if (!starts || !begun || !tooSoon || !part || !paused || !resumed || !sure || !ended || !closes || !off || !unwrapped || !quiet || !early || !held || !progression)
+                    throw new Exception("Her scenes went wrong: asked " + starts + " (" + asked + "), begun " + begun + ", parts spaced " + tooSoon + "/" + part + ", paused " + paused + ", resumed " + resumed + ", asked sure " + sure + ", ended " + ended + ", closes on time " + closes + ", off " + off + ", a JSON reply spoken as its words " + unwrapped + ", a refusal ends it quietly " + quiet + ", ended early by her mark " + early + ", about one of hers and carried on " + held + " (its label " + titled + "), a natural progression " + progression + " (casual " + casual + " a day, pushed romantic " + pushedRomantic + ", rests after " + restsAfter + ", rambles " + rambles + ", a poem one part " + poemOnePart + ")");
+                checks.Add("PASS her scenes: she asks first (\"" + asked + "\"), a yes starts it, its parts a minute apart, a question pauses it and a yes carries on, a stop is asked once more and ends it, it closes when its time is up, off asks nothing, a part a brain wrapped as JSON is spoken as its words, a refusal in place of a part ends it with a quiet close; its runtime is the most it runs, and she ends it sooner with a mark that never shows; a scene is about one of her interests, told as who she is, and each part carries on from what she last said, the chat box's label naming it (\"scene: Vinyl records\"); four casual ones a day at most, five liked acts in five minutes ask for a romantic one and then rest half an hour, one of her topics named three times asks to ramble about it, and a poem is one part");
             }
             finally { Setting = settingWas; Now = nowWas; Dice = diceWas; lock (gate) { stage = Stage.None; lastScene = lastRoll = DateTime.MinValue; partAsked = DateTime.MinValue; refused = null; } }
         }

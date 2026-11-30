@@ -1101,8 +1101,10 @@ namespace CapriDesktop
                 wrong.Add("\"Perhaps we should consider %it% next.\" still takes a wish of hers");
             if (!Blends.RunsOn("Are we playing now this is the only acceptable time.") || Blends.RunsOn("Are we playing now? This is the only acceptable time.") || Blends.RunsOn("This is the only acceptable time."))
                 wrong.Add("the run-on blend line read wrongly");
+            string dashed = Join("Yes-", "Okay, okay, I'm looking at you."), plain = Join("Hey-", "look at you.");
+            if (dashed != "Yes. Okay, okay, I'm looking at you." || plain != "Hey- look at you.") wrong.Add("a dash opener before a line with its own comma: " + dashed + " / " + plain);
             if (wrong.Count > 0) throw new Exception("A logged join still reads wrong: " + string.Join(" | ", wrong.ToArray()));
-            checks.Add("PASS the three joins from her line log: nothing of her list after a plushie or flowers, \"Perhaps we should consider\" never with a wish of hers, and a blend line running two clauses together is left out");
+            checks.Add("PASS the four joins from her line log: nothing of her list after a plushie or flowers, \"Perhaps we should consider\" never with a wish of hers, a blend line running two clauses together is left out, and a dash opener before a line with its own comma ends as a sentence");
         }
 
         internal static void KindCheck(List<string> checks)
@@ -1128,7 +1130,9 @@ namespace CapriDesktop
                         pickedFrom = null;
                         int at = made.IndexOf(head, StringComparison.OrdinalIgnoreCase), last = made.LastIndexOf(end, StringComparison.OrdinalIgnoreCase);
                         string before = at < 0 ? "" : made.Substring(0, at).Trim(), after = last < 0 ? "" : made.Substring(last + end.Length).Trim(' ', '.', '!', '?');
-                        if (at < 0 || last < 0 || after.Length > 0 || (before.Length > 0 && !Attends(before))) wrong.Add(made);
+                        // A dash opener before a core with its own comma ends as a sentence ("Hey-" as "Hey.").
+                        bool attends = Attends(before) || (before.EndsWith(".") && Attends(before.TrimEnd('.') + "-"));
+                        if (at < 0 || last < 0 || after.Length > 0 || (before.Length > 0 && !attends)) wrong.Add(made);
                         if (before.Length > 0) opened++;
                     }
                 }
@@ -1482,9 +1486,9 @@ namespace CapriDesktop
                 if (ownSentence || crowded) { first += "."; ended = true; }
                 else first += ",";
             }
-            // A lead ending in a comma before a tail with its own comma: the lead's comma becomes a full stop, as on
-            // the other side.
-            else if (end == ',' && next.IndexOf(',') >= 0)
+            // A lead ending in a comma or a dash before a part with its own comma: it becomes a full stop, as on the
+            // other side ("Yes- okay, okay, I'm looking at you." was three clauses in one breath).
+            else if ((end == ',' || end == '-' || end == '\u2014') && next.IndexOf(',') >= 0)
             {
                 first = first.Substring(0, first.Length - 1) + ".";
                 ended = true;

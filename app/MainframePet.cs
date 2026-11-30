@@ -120,7 +120,9 @@ namespace CapriDesktop
         {
             List<string> helps = PetStats.Helps(need);
             string facts = capri.PetFacts(need);
-            return PetStats.Level(need) + " of 100" + (PetStats.Low(need) ? ", low" : "") + (helps.Count == 0 ? "" : ". Raised by: " + string.Join(", ", helps.ToArray())) + (facts.Length == 0 ? "" : ". " + facts);
+            // Short: the level, the three worth most to her now, and one fact.
+            if (helps.Count > 3) helps.RemoveRange(3, helps.Count - 3);
+            return PetStats.Level(need) + " of 100" + (PetStats.Low(need) ? ", low" : "") + (helps.Count == 0 ? "" : ". Best: " + string.Join(", ", helps.ToArray())) + (facts.Length == 0 ? "" : ". " + facts);
         }
 
         // The rings in her tips, as her other controls are: hover or focus shows the card, with each ring's own words.

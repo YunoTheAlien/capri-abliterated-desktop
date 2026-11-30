@@ -778,6 +778,7 @@ namespace CapriDesktop
             {
                 base.OnPaint(e);
                 LeftColumn.Frame(e.Graphics, list, Zoom);
+                if (sectionBox != null && !sectionBox.IsDisposed && sectionBox.Parent == this) LeftColumn.Frame(e.Graphics, sectionBox, Zoom);
             }
 
             // Where a Windows bar would sit: the list's right edge on the screen.

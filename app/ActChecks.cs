@@ -77,12 +77,20 @@ namespace CapriDesktop
                 Personalities.Attitude = "";
                 Mood.Forget();
                 preferences.FedAt = SimTime.UtcNow.AddHours(-30).Ticks;
-                Acts.Sum plain = Scored("meal", int.MinValue, int.MinValue);
-                petStandIn = new StandInPet();
-                Acts.Sum hungry = Scored("meal", int.MinValue, int.MinValue);
-                preferences.FedAt = SimTime.UtcNow.Ticks;
-                Acts.Sum full = Scored("drink", int.MinValue, int.MinValue);
-                petStandIn = petWas;
+                // Hunger by the clock: a full fullness ring left by earlier feeds is fed whatever the clock says (that rule
+                // has its own check).
+                Func<bool> ringWas = PetStats.Running;
+                PetStats.Running = delegate { return false; };
+                Acts.Sum plain, hungry, full;
+                try
+                {
+                    plain = Scored("meal", int.MinValue, int.MinValue);
+                    petStandIn = new StandInPet();
+                    hungry = Scored("meal", int.MinValue, int.MinValue);
+                    preferences.FedAt = SimTime.UtcNow.Ticks;
+                    full = Scored("drink", int.MinValue, int.MinValue);
+                }
+                finally { PetStats.Running = ringWas; petStandIn = petWas; }
                 if (!hungry.Line.Contains(": Bratty -1 + hungry +2 = worth 1;") || !full.Line.Contains(": Bratty 1 = worth 1;") || !plain.Line.Contains(": Bratty -1 = worth -1;"))
                     throw new Exception("Hunger didn't add to a food with a pet game, or added without one: " + hungry.Line + " / " + full.Line + " / " + plain.Line);
                 checks.Add("PASS a disliked gift counts against her: no floor of 1, warmth goes down and upset up, it counts toward a sulk, and she says a dislike line; a mood's fed reaches each food; hunger adds to a food only with a pet game (Bratty's meal, -1, lands as +1 when she is hungry, and as -1 without one)");
@@ -145,6 +153,11 @@ namespace CapriDesktop
                 int worth = Math.Max(-5, Math.Min(5, total));
                 List<string> steps = new List<string>();
                 if (worth != total) steps.Add("held to " + worth);
+                // Her zone for the act's love language, as she rolled it: a hated or loved one moves it as it does hers.
+                Acts.Act listed = Acts.Find(act);
+                string language = words ? null : Fields.LanguageOf(act, listed == null ? null : listed.Kind);
+                int zone = language == null ? 0 : Fields.Zone(LoveLanguages.Level(Personalities.Under ?? Personalities.Chosen, language));
+                if (zone != 0) { worth = Math.Max(-5, Math.Min(5, worth + zone)); steps.Add(Fields.ZoneNames[zone + 2] + " " + language.ToLowerInvariant()); }
                 if (act == "insulted" && her.FirstRunHandling == "Rough" && worth > 0) { worth++; steps.Add("Rough +1"); }
                 if (act == "insulted" && her.FirstRunHandling == "Gentle" && worth > 0) { worth--; steps.Add("Gentle -1"); }
                 string line = sum.Line;

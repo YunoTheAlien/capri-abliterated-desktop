@@ -149,7 +149,7 @@ namespace CapriDesktop
             {
                 double hours = SinceFed;
                 if (hours < 0) return "Not fed yet.";
-                return "Fed " + (hours < 1 ? "under an hour" : Math.Round(hours, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " hours") + " ago, " + HungerWord + ".";
+                return "Fed " + (hours < 1 ? "under an hour" : Math.Round(hours).ToString(System.Globalization.CultureInfo.InvariantCulture) + " h") + " ago.";
             }
             if (need != "comfort" || ModList == null || ModList.PetId != TamagotchiMod) return "";
             ModHost host = Array.Find(LiveHosts(), one => one.Id == TamagotchiMod);
@@ -166,8 +166,8 @@ namespace CapriDesktop
                 int worth = Worth(act);
                 if (worth > 0 && (worth > bestWorth || worth == bestWorth && count > bestCount)) { favourite = act; bestWorth = worth; bestCount = count; }
             }
-            if (said.Count == 0) return "Nothing given yet.";
-            return "Given: " + string.Join(", ", said.ToArray()) + "." + (favourite == null ? "" : " Her favourite: " + favourite + ".");
+            if (said.Count == 0) return "";
+            return favourite == null ? "" : "Favourite gift: " + favourite + ".";
         }
 
         // The pet game's heading, its points, while one runs; empty without.
@@ -273,6 +273,8 @@ namespace CapriDesktop
                 petStandIn = null;
                 if (ModList != null && ModList.Pet != null) throw new Exception("A pet game mod was running before the pet game check.");
                 preferences.FedAt = SimTime.UtcNow.AddHours(-30).Ticks;
+                // Asked fresh: an ask from a check before isn't this one's.
+                preferences.HungerAskedAt = 0;
                 hungerSaidAt = -1;
                 ShowTamagotchi();
                 ShowFeedMenu();
@@ -302,6 +304,8 @@ namespace CapriDesktop
                 StandInPet pet = new StandInPet();
                 petStandIn = pet;
                 preferences.FedAt = SimTime.UtcNow.AddHours(-30).Ticks;
+                // Asked fresh: an ask from a check before isn't this one's.
+                preferences.HungerAskedAt = 0;
                 hungerSaidAt = -1;
                 ShowTamagotchi();
                 ShowFeedMenu();
@@ -360,6 +364,8 @@ namespace CapriDesktop
                     if (!own && nuggies) return named + " asked for nuggies: " + string.Join(" / ", pool);
                 }
                 preferences.FedAt = SimTime.UtcNow.AddHours(-8).Ticks;
+                // Each personality asked fresh: the last one's ask, a moment ago, would count toward her three hours.
+                preferences.HungerAskedAt = 0;
                 hungerSaidAt = -1;
                 string said = HungerLine(clock.Elapsed.TotalSeconds, false);
                 if (said == null) return named + " said nothing when hungry";
@@ -382,8 +388,12 @@ namespace CapriDesktop
             long fedWas = preferences.FedAt, treatedWas = preferences.TreatedAt;
             string chosenWas = Personalities.Chosen;
             ICapriPet standInWas = petStandIn;
+            // Hunger here is by the clock throughout: the fullness ring, filled by the feeds checked on the way, is fed
+            // whatever the clock says, and that rule has its own check.
+            Func<bool> ringHeld = PetStats.Running;
             try
             {
+                PetStats.Running = delegate { return false; };
                 petStandIn = new StandInPet { Left = 500 };
                 Personalities.Chosen = "Emo";
                 ShowTamagotchi();
@@ -401,7 +411,13 @@ namespace CapriDesktop
                     throw new Exception("Nuggies went wrong: Emo " + emo + ", Caregiver " + caregiver + ", Bratty " + bratty + ", fed and paid " + fed);
                 string packs = Personalities.GiftSections();
                 if (packs != null) throw new Exception(packs);
-                string asks = HungerAsks();
+                // Hunger by the clock: the nuggies just fed filled her fullness ring, and a full ring is fed whatever the
+                // clock says (that rule has its own check).
+                Func<bool> ringWas = PetStats.Running;
+                PetStats.Running = delegate { return false; };
+                string asks;
+                try { asks = HungerAsks(); }
+                finally { PetStats.Running = ringWas; }
                 if (asks != null) throw new Exception(asks);
                 bool attached;
                 string second = Personalities.SecondSideNuggies(out attached);
@@ -418,12 +434,22 @@ namespace CapriDesktop
                 // Peckish and switching between work and anything else: one ask, not one per switch. A feed starts over.
                 double at = clock.Elapsed.TotalSeconds;
                 preferences.FedAt = SimTime.UtcNow.AddHours(-4).Ticks;
+                // By the clock, and fresh: the ring set aside as above, and the asks just checked not counted.
+                preferences.HungerAskedAt = 0;
                 hungerSaidAt = -1;
-                bool first = HungerLine(at, false) != null;
+                bool first, afterFeed;
                 int again = 0;
-                for (int flip = 1; flip <= 12; flip++) if (HungerLine(at + flip * 15, flip % 2 == 1) != null) again++;
-                preferences.FedAt = SimTime.UtcNow.AddHours(-4).AddSeconds(1).Ticks;
-                bool afterFeed = HungerLine(at + 200, false) != null;
+                PetStats.Running = delegate { return false; };
+                try
+                {
+                    first = HungerLine(at, false) != null;
+                    for (int flip = 1; flip <= 12; flip++) if (HungerLine(at + flip * 15, flip % 2 == 1) != null) again++;
+                    // A feed, as one lands: her ask before it no longer counts.
+                    preferences.FedAt = SimTime.UtcNow.AddHours(-4).AddSeconds(1).Ticks;
+                    preferences.HungerAskedAt = 0;
+                    afterFeed = HungerLine(at + 200, false) != null;
+                }
+                finally { PetStats.Running = ringWas; }
                 if (!first || again != 0 || !afterFeed)
                     throw new Exception("Her hunger ask didn't hold across work switches: first " + first + ", asked again " + again + " times in 12 switches, after a feed " + afterFeed);
                 checks.Add("PASS peckish while switching between work and anything else, she asks once, not once per switch; only a feed lets her ask again before three hours");
@@ -431,6 +457,7 @@ namespace CapriDesktop
             }
             finally
             {
+                PetStats.Running = ringHeld;
                 petStandIn = standInWas;
                 Personalities.Chosen = chosenWas;
                 preferences.FedAt = fedWas;

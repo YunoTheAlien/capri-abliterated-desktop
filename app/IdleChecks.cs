@@ -79,47 +79,31 @@ namespace CapriDesktop
         {
             int pushWas = preferences.PushVk, modsWas = preferences.PushMods;
             Func<int, bool> heldWas = KeyHeld;
-            bool middle = false, started = false, ended = false, boundListens = false, unboundQuiet = false, offAfter = false;
+            bool middle = false, started = false, fast = false, ended = false, boundReads = false, unboundQuiet = false, offAfter = false;
             bool keyPolled = false, keyStarted = false, keyFast = false, keyEnded = false, f9 = false;
-            int idleEvents = -1, idleWatches = 0;
-            Action watchWas = null;
-            bool filter = !KeyEvents.Counts(0, 0) && KeyEvents.Counts(0, 0x0010) && KeyEvents.Counts(0, 0x0020) && KeyEvents.Counts(0, 0x0001)
-                && !KeyEvents.Counts(0, 0x0400) && !KeyEvents.Counts(0, 0x0800) && !KeyEvents.Counts(1, 0) && !KeyEvents.Counts(2, 0);
             try
             {
-                // Nothing bound to a mouse button and no push to talk: nothing registered, so an idle minute hears nothing.
+                // Nothing bound to a mouse button and no push to talk: nothing read at all.
                 preferences.PushVk = 0;
                 preferences.PushMods = 0;
                 ListenForKeys(true);
-                unboundQuiet = (keyEvents == null || !keyEvents.Listening) && !Clock.Has(PushPollJob);
-                if (keyEvents != null)
-                {
-                    watchWas = keyEvents.Changed;
-                    keyEvents.Changed = delegate { idleWatches++; watchWas(); };
-                    int seenFrom = keyEvents.Seen;
-                    Stopwatch idle = Stopwatch.StartNew();
-                    while (idle.ElapsedMilliseconds < 60000) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(20); }
-                    idleEvents = keyEvents.Seen - seenFrom;
-                    keyEvents.Changed = watchWas;
-                }
-                else idleEvents = 0;
-                // On the middle button: the mouse is heard, and no key is read.
+                unboundQuiet = !Clock.Has(MouseKeysJob) && !Clock.Has(PushPollJob);
+                // On the middle button: the buttons read on the clock, quicker while it is held, no key read.
                 preferences.PushVk = 4;
                 ListenForKeys(true);
-                if (keyEvents == null) throw new Exception("Push to talk on a mouse button had nothing listening for it.");
-                boundListens = keyEvents.Listening && !Clock.Has(PushPollJob);
-                watchWas = keyEvents.Changed;
+                boundReads = Clock.Has(MouseKeysJob) && !Clock.Has(PushPollJob);
                 KeyHeld = delegate(int vk) { return (vk == 4 && middle) || (vk == (int)System.Windows.Forms.Keys.F9 && f9); };
                 middle = true;
-                keyEvents.Changed();
+                MousePoll();
                 started = pushing;
+                fast = mousePollFast;
                 middle = false;
-                keyEvents.Changed();
-                ended = !pushing;
-                // On F9: no listener, its state read on the clock, quicker while held.
+                MousePoll();
+                ended = !pushing && !mousePollFast;
+                // On F9: the one key read on the clock, quicker while held, and no mouse read.
                 preferences.PushVk = (int)System.Windows.Forms.Keys.F9;
                 ListenForKeys(true);
-                keyPolled = !keyEvents.Listening && Clock.Has(PushPollJob);
+                keyPolled = !Clock.Has(MouseKeysJob) && Clock.Has(PushPollJob);
                 f9 = true;
                 PushPoll();
                 keyStarted = pushing;
@@ -130,20 +114,19 @@ namespace CapriDesktop
                 // Unbound again: let go.
                 preferences.PushVk = 0;
                 ListenForKeys(true);
-                offAfter = !keyEvents.Listening && !Clock.Has(PushPollJob);
+                offAfter = !Clock.Has(MouseKeysJob) && !Clock.Has(PushPollJob);
             }
             finally
             {
-                if (keyEvents != null && watchWas != null) keyEvents.Changed = watchWas;
                 KeyHeld = heldWas;
                 preferences.PushVk = pushWas;
                 preferences.PushMods = modsWas;
                 if (pushing) PushDone();
                 ListenForKeys(false);
             }
-            if (!filter || !unboundQuiet || idleEvents != 0 || idleWatches != 0 || !boundListens || !started || !ended || !keyPolled || !keyStarted || !keyFast || !keyEnded || !offAfter)
-                throw new Exception("Push to talk on the middle button went wrong: filter " + filter + ", nothing registered unbound " + unboundQuiet + ", " + idleEvents + " events and " + idleWatches + " watches in an idle minute unbound, the mouse alone heard when bound " + boundListens + ", hold started it " + started + ", letting go ended it " + ended + ", F9 read on the clock with no listener " + keyPolled + ", F9 held started it " + keyStarted + " and read quicker " + keyFast + ", let go ended it " + keyEnded + ", let go when unbound " + offAfter);
-            checks.Add("PASS push to talk: nothing registered and nothing run in an idle minute with nothing bound; on the middle button the mouse alone is heard, a button counted and a move, wheel or key not; on F9 no listener and no hotkey, the one key read on the clock and quicker while held; a hold starts push to talk and letting go ends it; unbound, all let go");
+            if (!unboundQuiet || !boundReads || !started || !fast || !ended || !keyPolled || !keyStarted || !keyFast || !keyEnded || !offAfter)
+                throw new Exception("Push to talk went wrong: nothing read unbound " + unboundQuiet + ", the buttons read on the clock on the middle button " + boundReads + ", hold started it " + started + " and read quicker " + fast + ", letting go ended it " + ended + ", F9 read on the clock with no mouse read " + keyPolled + ", F9 held started it " + keyStarted + " and read quicker " + keyFast + ", let go ended it " + keyEnded + ", nothing read when unbound " + offAfter);
+            checks.Add("PASS push to talk: nothing read with nothing bound; on the middle button the buttons alone read on the clock, ten times a second and quicker while held, with no listener for the mouse's moves; on F9 the one key read the same way; a hold starts push to talk and letting go ends it; unbound, all let go");
         }
 
         // A local brain that takes 5 s to list its models: her window's Sync and conversation brain key never wait on it.

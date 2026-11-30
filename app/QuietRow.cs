@@ -107,6 +107,7 @@ namespace CapriDesktop
         private void QuietShow()
         {
             quietShownAt = Environment.TickCount;
+            bool flipped = quietSwitch.Checked != capri.QuietTimed || gameMute.Checked != capri.MuteOn || focusSwitch.Checked != capri.FocusOn;
             bool was = syncing;
             syncing = true;
             try
@@ -119,8 +120,9 @@ namespace CapriDesktop
             finally { syncing = was; }
             string said = capri.QuietLeft;
             if (quietSaid != said) quietSwitch.Text = quietSaid = said;
-            // The Toggles window's Mute, Quiet timer and Focus rows follow too, when it is open.
-            if (toggleSheet != null && !toggleSheet.IsDisposed && toggleSheet.Visible) toggleSheet.Sync();
+            // The Toggles window's Mute, Quiet timer and Focus rows follow too, when it is open and one of them flipped. Not on
+            // the countdown's every second: its sync opens each of her menus to tick them, and once a second left every window stuttering.
+            if (flipped && toggleSheet != null && !toggleSheet.IsDisposed && toggleSheet.Visible) toggleSheet.Sync();
         }
 
         internal bool QuietShown { get { return quietSwitch != null && quietSwitch.Checked; } }
@@ -140,6 +142,10 @@ namespace CapriDesktop
 
     internal sealed partial class Companion
     {
+#if CHECKS
+        // The fullness ring's rule, set aside while the While working check reads hunger by the clock.
+        private Func<bool> quietRingWas;
+#endif
         // When her quiet ends, or -1 while it lasts until she is told otherwise. Only while shushed.
         private double quietUntil = -1;
         // The quiet is Mute her's: until turned off, never timed. Only while shushed.
@@ -473,6 +479,10 @@ namespace CapriDesktop
                     && pop >= PopMin * 60 * 6 - 1 && pop <= PopMax * 60 * 6 + 1 && !IgnoredNow(clock.Elapsed.TotalSeconds, (long)(wait * 5), true) && IgnoredNow(clock.Elapsed.TotalSeconds, (long)(wait * 7), true);
                 petStandIn = new StandInPet();
                 preferences.FedAt = SimTime.UtcNow.AddHours(-7).Ticks;
+                // Hunger by the clock: a fullness ring left full by earlier feeds is fed whatever the clock says (that
+                // rule has its own check).
+                quietRingWas = PetStats.Running;
+                PetStats.Running = delegate { return false; };
                 int hunger;
                 bool fedLater = Hunger("snack", out hunger) == null;
                 Working.Ahead = delegate { return play; };
@@ -483,6 +493,8 @@ namespace CapriDesktop
                 Working.Forget();
                 bool never = Working.Stopped && Working.Now(SimTime.UtcNow) && double.IsInfinity(ChatterStretch) && double.IsInfinity(PopWait()) && Hunger("snack", out hunger) == null
                     && !IgnoredNow(clock.Elapsed.TotalSeconds, long.MaxValue / 2, true) && mainframe.WhileWorkingShown == Working.Never;
+                PetStats.Running = quietRingWas;
+                quietRingWas = null;
                 bool kept = LoadPreferences().WhileWorking == Working.Never;
                 if (!stretched || !fedLater || !plain || !never || !kept)
                     throw new Exception("While working went wrong: x6 with a work app in front " + stretched + ", hunger later " + fedLater + ", nothing stretched with other apps " + plain + ", its last step stops her timers whatever is in front " + never + ", kept in her settings " + kept);
@@ -508,6 +520,7 @@ namespace CapriDesktop
             }
             finally
             {
+                if (quietRingWas != null) { PetStats.Running = quietRingWas; quietRingWas = null; }
                 if (Focused) EndFocus(false);
                 if (shushed != shushWas) ToggleShush(false);
                 muted = mutedWas;

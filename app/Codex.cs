@@ -12,9 +12,8 @@ using Companion = CapriDesktop.Pet;
 
 namespace CapriDesktop
 {
-    // Her codex: a file of named text sections, one for each hook below, fetched from the release and read in
-    // place. Deflated and sealed with the remote link's envelope. Written by a build that has the sections
-    // attached, read by any build.
+    // Her codex: named text sections fetched from the release, deflated so nothing reads as text, with their SHA-256
+    // first so a changed byte isn't read. Written by a build with the sections attached, read by any.
     internal static class Codex
     {
         // Named for the release that carries it, so a file says which version it goes with: capri-codex-0.9.433.pack,
@@ -26,10 +25,9 @@ namespace CapriDesktop
         // In the release for this version, beside the programs, so a build only ever fetches the one its hash
         // names.
         internal static string Url { get { return ReleaseFile.Address(Name, CodexSum.Tag); } }
-        private const string Word = "senpai";
-        private const string Label = "capri-codex/1";
-        private const byte Kind = 0x43, Way = 0x01;
-        private const int SaltBytes = 32;
+        // The file's first four bytes, then the hash of the sections, then the sections deflated.
+        private static readonly byte[] Mark = { 0x43, 0x50, 0x58, 0x02 };
+        private const int HashBytes = 32;
 
         // Where it is kept, set when her data folder is known.
         internal static string Folder;
@@ -39,18 +37,18 @@ namespace CapriDesktop
 
         // ---------- Writing, on a build that has the sections attached ----------
 
-        // The sealed file. Zero when nothing is attached. The salt and IV come from the content, so the same
-        // sections always make the same file and its hash only moves when they do.
+        // The packed file. Zero when nothing is attached. The same sections always make the same file, so its hash
+        // only moves when they do.
         internal static int Write(string path)
         {
             Dictionary<string, string> s = Gather();
             if (s.Count == 0) return 0;
-            File.WriteAllBytes(path, Sealed(s));
+            File.WriteAllBytes(path, Packed(s));
             return s.Count;
         }
 
-        // The named texts sealed, so nothing in the file reads as text to anybody opening it.
-        internal static byte[] Sealed(Dictionary<string, string> s)
+        // The named texts deflated, so nothing in the file reads as text to anybody opening it.
+        internal static byte[] Packed(Dictionary<string, string> s)
         {
             byte[] plain;
             using (MemoryStream m = new MemoryStream())
@@ -63,11 +61,9 @@ namespace CapriDesktop
                     w.Write(keys.Count);
                     foreach (string k in keys) { w.Write(k); w.Write(s[k] ?? ""); }
                 }
-                plain = Deflate(m.ToArray());
+                plain = m.ToArray();
             }
-            byte[] salt = Cut(RemoteCrypto.Sha256(RemoteCrypto.Join(plain, RemoteCrypto.Ascii("salt"))), SaltBytes);
-            byte[] iv = Cut(RemoteCrypto.Sha256(RemoteCrypto.Join(plain, RemoteCrypto.Ascii("iv"))), RemoteCrypto.IvBytes);
-            return RemoteCrypto.Join(salt, RemoteCrypto.Seal(Keys(salt), Kind, Way, 0, plain, iv));
+            return RemoteCrypto.Join(RemoteCrypto.Join(Mark, RemoteCrypto.Sha256(plain)), Deflate(plain));
         }
 
         private static Dictionary<string, string> Gather()
@@ -157,7 +153,7 @@ namespace CapriDesktop
                 return false;
             }
             Dictionary<string, string> s = null;
-            try { s = Sections(Opened(File.ReadAllBytes(path))); }
+            try { s = Sections(Unpacked(File.ReadAllBytes(path))); }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
             if (s == null)
             {
@@ -230,8 +226,8 @@ namespace CapriDesktop
             Attached = true;
         }
 
-        // For her checks: a sealed file opened back into its sections, without installing anything.
-        internal static Dictionary<string, string> Unsealed(byte[] file) { return Sections(Opened(file)); }
+        // For her checks: a packed file read back into its sections, without installing anything.
+        internal static Dictionary<string, string> Unpack(byte[] file) { return Sections(Unpacked(file)); }
 
         private static Dictionary<string, string> Sections(byte[] raw)
         {
@@ -251,22 +247,25 @@ namespace CapriDesktop
             return s;
         }
 
-        // ---------- The seal ----------
+        // ---------- The packing ----------
 
-        private static RemoteKey Keys(byte[] salt)
+        // The mark, the hash, the deflated sections. Null for another kind of file, one that won't inflate, or one whose
+        // sections don't match their hash.
+        private static byte[] Unpacked(byte[] file)
         {
-            byte[] okm = RemoteCrypto.Hkdf(RemoteCrypto.Ascii(Word), salt, RemoteCrypto.Ascii(Label), 64);
-            return new RemoteKey(Cut(okm, 32), Tail(okm, 32));
-        }
-
-        // Salt, then the envelope. Null when the tag does not check or anything after it fails.
-        private static byte[] Opened(byte[] file)
-        {
-            if (file == null || file.Length <= SaltBytes) return null;
-            byte[] salt = Cut(file, SaltBytes);
-            string reason;
-            byte[] plain = RemoteCrypto.Open(Keys(salt), Kind, Way, 0, file, SaltBytes, file.Length - SaltBytes, out reason);
-            return plain == null ? null : Inflate(plain);
+            int head = Mark.Length + HashBytes;
+            if (file == null || file.Length <= head) return null;
+            for (int i = 0; i < Mark.Length; i++) if (file[i] != Mark[i]) return null;
+            byte[] hash = new byte[HashBytes];
+            Buffer.BlockCopy(file, Mark.Length, hash, 0, HashBytes);
+            byte[] body = new byte[file.Length - head];
+            Buffer.BlockCopy(file, head, body, 0, body.Length);
+            byte[] plain;
+            try { plain = Inflate(body); }
+            catch (InvalidDataException) { return null; }
+            byte[] made = RemoteCrypto.Sha256(plain);
+            for (int i = 0; i < HashBytes; i++) if (made[i] != hash[i]) return null;
+            return plain;
         }
 
         private static byte[] Deflate(byte[] data)
@@ -288,19 +287,6 @@ namespace CapriDesktop
             }
         }
 
-        private static byte[] Cut(byte[] from, int count)
-        {
-            byte[] made = new byte[count];
-            Buffer.BlockCopy(from, 0, made, 0, count);
-            return made;
-        }
-
-        private static byte[] Tail(byte[] from, int at)
-        {
-            byte[] made = new byte[from.Length - at];
-            Buffer.BlockCopy(from, at, made, 0, made.Length);
-            return made;
-        }
 
         // ---------- Fetching ----------
 

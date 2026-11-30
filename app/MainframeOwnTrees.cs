@@ -124,6 +124,52 @@ namespace CapriDesktop
             return string.Join(" ", rest.ToArray());
         }
 
+        // The Danger Zone's row: Uninstall pressed shows Confirm beside it and turns itself to Cancel for 10 seconds (the
+        // time her Yes / No stays up), then both go back. Confirm opens her uninstaller's own window, which removes nothing
+        // until its Uninstall button.
+        private Key dangerConfirm, dangerAsk;
+        internal const int DangerSeconds = 10;
+
+        private void BuildDangerZone(int y)
+        {
+            Dictionary<string, Control> rows = HerPanel(DangerTree, 0, y, Font);
+            dangerConfirm = (Key)rows["Confirm"];
+            dangerAsk = (Key)rows["Uninstall"];
+            dangerConfirm.Loud = true;
+            dangerConfirm.AccessibleName = "Opens Uninstall Capri. Nothing is removed until its own Uninstall button";
+            dangerAsk.AccessibleName = "Uninstall Capri: asks to confirm first";
+            dangerConfirm.Visible = false;
+        }
+
+        private void DangerAsk()
+        {
+            if (dangerConfirm.Visible) { DangerBack(); return; }
+            dangerConfirm.Visible = true;
+            dangerAsk.Text = "Cancel";
+            Clock.After("danger zone", TimeSpan.FromSeconds(DangerSeconds), DangerBack);
+        }
+
+        private void DangerBack()
+        {
+            Clock.Stop("danger zone");
+            if (dangerConfirm == null || dangerConfirm.IsDisposed) return;
+            dangerConfirm.Visible = false;
+            dangerAsk.Text = "Uninstall";
+        }
+
+        private void DangerConfirm()
+        {
+            DangerBack();
+            capri.UninstallFromSettings();
+        }
+
+#if CHECKS
+        // For the checks: the Danger Zone's row as it shows, and its keys pressed.
+        internal string DangerShown { get { return (dangerConfirm.Visible ? "Confirm " : "") + dangerAsk.Text; } }
+        internal void DangerPress(bool confirm) { if (confirm) DangerConfirm(); else DangerAsk(); }
+        internal void DangerLapse() { DangerBack(); }
+#endif
+
         // Her own panels' trees, carried in her: a panel a tree, her pieces in brackets, what each reaches in round ones.
         internal const string MovesTree = "settings\n-MOVES\n--Pop-in times [buttonSmall] x28 w328 h22 (command: pop times)\n--Mini player [switch] (command: mini player)\n"
             + "--Wander [sliderRow] (setting: wander)\n--Sleep [sliderRow] (setting: sleep)\n--Pop-ins [sliderRow] (setting: pop-ins)\n"
@@ -136,6 +182,10 @@ namespace CapriDesktop
             + "--Gaming Mode: Ctrl + Alt + G [buttonLarge] (command: gaming key)\n--Mainframe: Ctrl + Alt + M [buttonLarge] (command: mainframe key)\n"
             + "--Keys note [caption]\n--Cancel [buttonSmall, hidden] 60 (command: cancel keys)\n--Confirm [buttonSmall, hidden] 78 (command: confirm keys)\n"
             + "--Off [buttonSmall, hidden] 46 (command: push off)\n";
+
+        // DANGER ZONE, last on the page: Uninstall Capri, its key turning to Confirm and Cancel for 10 seconds when pressed.
+        internal const string DangerTree = "settings\n-DANGER ZONE\n--Uninstall Capri [buttonRow]\n---Confirm [buttonSmall] (command: uninstall confirm)\n"
+            + "---Uninstall [buttonSmall] (command: uninstall ask)\n";
 
         internal const string GeneralTree = "settings\n-GENERAL SETTINGS\n--Save Mainframe position [switch] (command: remember panel)\n"
             + "--Always on top [switch] (command: on top)\n--Mainframe size [sliderRow] (setting: mainframe size)\n"
@@ -164,7 +214,7 @@ namespace CapriDesktop
             + "--Sleep nudge [switch] (command: care sleep nudge)\n---Sleep nudge time [buttonSmall] (command: care time sleep nudge)\n"
             + "--Meals [switch] (command: care meals)\n---Meals time [buttonSmall] (command: care time meals)\n"
             + "--Game break [switch] (command: care game break)\n---Game break time [buttonSmall] (command: care time game break)\n"
-            + "--Bored [switch] (command: care bored)\n---Bored time [buttonSmall] (command: care time bored)\n"
+
             + "--Edit check-in lines [buttonLarge] y335 h20 (command: edit check-ins)\n";
         internal const string CapriPatsTree = "settings\n-CAPRI\n--Head pats [switch] y138 (command: head pats)\n--Pat stroke [sliderRow] (setting: pat stroke)\n"
             + "--Chaos when upset [switch] (command: chaos)\n--Legacy stand [switch] (command: legacy stand)\n--Jealous of other AIs [switch] (command: jealous)\n"
@@ -213,6 +263,7 @@ namespace CapriDesktop
             Dictionary<string, Action> commands = new Dictionary<string, Action>(StringComparer.OrdinalIgnoreCase)
             {
                 { "pop times", delegate { using (PopWindow dialog = new PopWindow(capri)) dialog.ShowDialog(this); } },
+                { "uninstall ask", delegate { DangerAsk(); } }, { "uninstall confirm", delegate { DangerConfirm(); } },
                 { "mini player", delegate { capri.TogglePlayer(); } },
                 { "dance", delegate { capri.ToggleDance(); } },
                 { "intro", delegate { capri.ToggleIntro(); } },

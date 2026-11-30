@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace CapriDesktop
 {
@@ -701,6 +702,10 @@ namespace CapriDesktop
             return all.ToArray();
         }
 
+        // How many times the file has been read and parsed, for the check that an unchanged one isn't read again.
+        private static int reads;
+        internal static int Reads { get { return Volatile.Read(ref reads); } }
+
         private static void Fresh()
         {
             if (string.IsNullOrEmpty(Kept)) return;
@@ -711,6 +716,7 @@ namespace CapriDesktop
                 long size = about.Length + ((long)FileSlots.Generation << 40) + ((long)Personalities.OwnLayerVersion << 20);
                 lock (gate) { if (about.LastWriteTimeUtc == read && size == wasLong) return; }
                 string[] lines = Yours(FileSlots.ReadLines(Kept));
+                Interlocked.Increment(ref reads);
                 string baseName = "Devoted";
                 double least = 4, most = 8, askLow = 1, askHigh = 2, askWait = 90;
                 double tellLow = storyLow, tellHigh = storyHigh, raiseGap = topicGap;
@@ -813,7 +819,9 @@ namespace CapriDesktop
                     paces.Clear();
                     foreach (KeyValuePair<string, double> one in paced) paces[one.Key] = one.Value;
                     read = about.LastWriteTimeUtc;
-                    wasLong = about.Length;
+                    // The same marks it is compared with above. Its length alone never matched them once her own settings or
+                    // a file slot had changed, so every look read and parsed the whole file again (16 ms, many times a second).
+                    wasLong = size;
                 }
             }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
@@ -2578,7 +2586,7 @@ sulks at upset: 2
 sulk alone: 600
 dodges: yes
 pranks: yes
-prank minutes: 6
+prank minutes: 25
 kind returns: +0.38
 mean scale: +0.47
 drift push: +0.35

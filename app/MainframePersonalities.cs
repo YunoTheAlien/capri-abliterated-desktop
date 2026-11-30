@@ -36,6 +36,36 @@ namespace CapriDesktop
             }
         }
 
+        // Each switch on the personality window timed, drawing included, in ms: Topics and back, her baseline, a
+        // personality, Dynamic. Each is drawn once untimed first, so a first build's cost isn't counted as a switch.
+        internal List<KeyValuePair<string, double>> PersonalityCosts()
+        {
+            OpenPersonalitySettings();
+            Application.DoEvents();
+            PersonalitySheet sheet = personalitySheet;
+            List<KeyValuePair<string, double>> took = new List<KeyValuePair<string, double>>();
+            Action<string, Action> time = delegate(string name, Action act)
+            {
+                System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+                act();
+                sheet.Refresh();
+                took.Add(new KeyValuePair<string, double>(name, watch.Elapsed.TotalMilliseconds));
+                Application.DoEvents();
+            };
+            sheet.ShowPart(true);
+            sheet.ShowPart(false);
+            sheet.Refresh();
+            List<string> short_ = new List<string>();
+            Action<string> tall = delegate(string after) { string wrong = sheet.PageWrong(); if (wrong != null) short_.Add(after + ": " + wrong); };
+            time("Topics", delegate { sheet.ShowPart(true); }); tall("Topics");
+            time("Personality", delegate { sheet.ShowPart(false); }); tall("back from Topics");
+            time("her baseline", delegate { sheet.Pick(""); }); tall("her baseline");
+            time("Sassy", delegate { sheet.Pick("Sassy"); }); tall("Sassy");
+            time("Dynamic", delegate { sheet.Pick(Personalities.Dynamic); }); tall("Dynamic");
+            if (short_.Count > 0) throw new Exception("A personality window page didn't cover its rows: " + string.Join("; ", short_.ToArray()));
+            return took;
+        }
+
         // The row names on its right side now, one a line, for the checks.
         internal string PersonalitySettingsRows { get { return personalitySheet == null || personalitySheet.IsDisposed ? "" : personalitySheet.Rows; } }
         internal string PersonalitySettingsValues { get { return personalitySheet == null || personalitySheet.IsDisposed ? "" : personalitySheet.RowValues; } }
@@ -61,9 +91,16 @@ namespace CapriDesktop
         {
             // The list in the one left column her windows share (LeftColumn), its bar inside the frame; the settings on the right.
             internal const int Wide = 1000, Tall = 620, Picks = LeftColumn.Wide + 10, Right = LeftColumn.Side, Panel = Wide - Right - 44, Top = 110;
+            // The right edge of the settings box's frame, which the keys over it end on.
+            private const int Edge = Right + Panel + 6;
             internal readonly float Zoom;
             private readonly Mainframe owner;
             private readonly ScrollPanel whoBox = new ScrollPanel(), setBox = new ScrollPanel();
+            // The settings page and the Topics page, each its own panel in the box, so a switch shows one and hides the
+            // other instead of each of their controls.
+            private readonly System.Windows.Forms.Panel rowsBox = new System.Windows.Forms.Panel(), topicsBox0 = new System.Windows.Forms.Panel();
+            private System.Windows.Forms.Panel topicsBox;
+            private Control Into { get { return topicsShown ? (Control)(topicsBox ?? (topicsBox = topicsBox0)) : rowsBox; } }
             private readonly SlimBar whoBar = new SlimBar(), setBar = new SlimBar();
             private readonly List<WhoRow> whoRows = new List<WhoRow>();
             private readonly HashSet<string> folded = new HashSet<string>(StringComparer.Ordinal);
@@ -83,17 +120,19 @@ namespace CapriDesktop
                 { "drift push", new double[] { 0, -1, 1, 0.05 } }, { "like fades", new double[] { 0.6, 0, 1, 0.05 } },
                 { "like least", new double[] { 0.4, 0, 1, 0.05 } }, { "dislike grows", new double[] { 0.35, 0, 1, 0.05 } },
                 { "dislike most", new double[] { 2.5, 1, 5, 0.25 } }, { "willing pull", new double[] { 0.05, 0, 0.2, 0.01 } },
-                { "willing slows", new double[] { 0.1, 0, 0.2, 0.01 } }, { "prank minutes", new double[] { 6, 2, 60, 1 } },
+                { "willing slows", new double[] { 0.1, 0, 0.2, 0.01 } }, { "prank minutes", new double[] { Companion.PrankStockMinutes, 2, Companion.PrankMostMinutes, 1 } },
+                { Personalities.BoredKey, new double[] { 45, 5, 180, 5 } },
                 { "gives up at", new double[] { 0, 0, 120, 5 } }, { "gives up minutes", new double[] { 45, 0, 240, 5 } },
                 { "rotate min hours", new double[] { 4, 0.25, 24, 0.25 } }, { "rotate max hours", new double[] { 8, 0.25, 24, 0.25 } },
                 { "forward min", new double[] { 2, 0, 10, 1 } }, { "forward max", new double[] { 8, 0, 10, 1 } },
                 { "mood share", new double[] { 50, 0, 100, 5 } }, { "forget after", new double[] { 0, 0, 600, 10 } },
-                { SceneOften, new double[] { SceneOftenStock, 0, 100, 5 } }, { SceneMinutes, new double[] { SceneMinutesStock, 1, 15, 1 } }
+                { SceneFrom, new double[] { CapriDesktop.Scenes.FromStock, CapriDesktop.Scenes.OftenLeast, CapriDesktop.Scenes.OftenMost, 1 } },
+                { SceneTo, new double[] { CapriDesktop.Scenes.ToStock, CapriDesktop.Scenes.OftenLeast, CapriDesktop.Scenes.OftenMost, 1 } }, { SceneMinutes, new double[] { SceneMinutesStock, 1, CapriDesktop.Scenes.MostMinutes, 1 } }
             };
 
             // Her scenes' two settings, kept with the personality's own settings.
-            internal const string Scenes = "Scenes", SceneOften = "how often", SceneMinutes = "runtime minutes", SceneOn = "scenes on";
-            internal const double SceneOftenStock = 25, SceneMinutesStock = 8;
+            internal const string Scenes = "Scenes", SceneFrom = CapriDesktop.Scenes.FromKey, SceneTo = CapriDesktop.Scenes.ToKey, SceneMinutes = CapriDesktop.Scenes.RuntimeKey, SceneOn = "scenes on";
+            internal const double SceneMinutesStock = CapriDesktop.Scenes.MinutesStock;
             internal const string SceneNote = "She can start a scene that involves her interests or desires for a while, starts with her asking you.";
 
             internal PersonalitySheet(Mainframe owner, float zoom)
@@ -126,18 +165,18 @@ namespace CapriDesktop
                 parts[0] = Make("Personality", 260, 17, 110, 24, delegate { ShowPart(false); });
                 parts[1] = Make("Topics", 376, 17, 110, 24, delegate { ShowPart(true); });
                 parts[1].AccessibleName = "Her topics: what each personality of hers is into";
-                pageKeys.Add(Make("Hear her", Wide - 248, 78, 100, 22, delegate { HearPicked(); }));
-                pageKeys.Add(Make("Defaults", Wide - 128, 78, 100, 22, delegate { owner.capri.ResetYourOwn(picked); Fill(); }));
+                pageKeys.Add(Make("Hear her", Edge - 220, 78, 100, 22, delegate { HearPicked(); }));
+                pageKeys.Add(Make("Defaults", Edge - 100, 78, 100, 22, delegate { owner.capri.ResetYourOwn(picked); Fill(); }));
                 capriHead = Heading(this, "CAPRI >", new Point(Z(24), Z(84)), Type(10f * zoom, true), White, Picks - 90);
                 // Topics' own line, at the right edge: a personality and a mood to roll by, then Reroll Capri.
-                rollKey = Make("Reroll Capri", Wide - 28 - 160, 78, 160, 22, delegate { Reroll(); });
+                rollKey = Make("Reroll Capri", Edge - 160, 78, 160, 22, delegate { Reroll(); });
                 rollKey.AccessibleName = "Reroll Capri: her topics picked again for the personality and mood chosen";
                 moodMenu = owner.Dropdown();
-                moodKey = Make("", Wide - 28 - 160 - 8 - 170, 78, 170, 22, delegate { moodMenu.Show(moodKey, new Point(0, moodKey.Height)); });
+                moodKey = Make("", Edge - 160 - 8 - 170, 78, 170, 22, delegate { moodMenu.Show(moodKey, new Point(0, moodKey.Height)); });
                 moodKey.Chevron = true;
                 moodKey.AccessibleName = "The mood to roll her topics by";
                 whoMenu = owner.Dropdown();
-                whoKey = Make("", Wide - 28 - 160 - 8 - 170 - 8 - 170, 78, 170, 22, delegate { whoMenu.Show(whoKey, new Point(0, whoKey.Height)); });
+                whoKey = Make("", Edge - 160 - 8 - 170 - 8 - 170, 78, 170, 22, delegate { whoMenu.Show(whoKey, new Point(0, whoKey.Height)); });
                 whoKey.Chevron = true;
                 whoKey.AccessibleName = "The personality to roll her topics by";
                 rollKeys.AddRange(new[] { whoKey, moodKey, rollKey });
@@ -148,6 +187,14 @@ namespace CapriDesktop
                 ShowPart(false);
                 Boxed(whoBox, whoBar, Box(28, Top, Picks, Tall - Top - 28));
                 Boxed(setBox, setBar, Box(Right + 4, Top, Panel, Tall - Top - 28));
+                foreach (System.Windows.Forms.Panel page in new[] { rowsBox, topicsBox ?? (topicsBox = topicsBox0) })
+                {
+                    page.BackColor = Ground;
+                    page.Location = Point.Empty;
+                    page.Width = setBox.ClientSize.Width;
+                    setBox.Controls.Add(page);
+                }
+                Pages();
                 BuildWho();
                 owner.Fit(this);
                 ResumeLayout(false);
@@ -240,8 +287,9 @@ namespace CapriDesktop
                 }
                 foreach (Key one in pageKeys) one.Visible = !topics;
                 foreach (Key one in rollKeys) one.Visible = topics;
-                // The list again, without the moods on the Topics page; a mood picked there goes back to her baseline.
-                BuildWho();
+                // The list without its moods on the Topics page; a mood picked there goes back to her baseline.
+                foreach (Control one in moodParts) one.Visible = !topics;
+                whoBar.Sync();
                 if (topics && pickedMood) { picked = ""; pickedMood = false; }
                 foreach (WhoRow one in whoRows) one.Ticked = string.Equals((string)one.Tag, picked ?? "", StringComparison.OrdinalIgnoreCase);
                 // The CAPRI band runs the column's width where Default all isn't on its line.
@@ -259,6 +307,8 @@ namespace CapriDesktop
                 // Her topics are one set whoever she is; the personality she is in leans the first picks.
                 if (personality) hers.AddRange(Topics.Hers(who, null));
                 else { string[] kept = Topics.Saved(Topics.Shared); if (kept != null) hers.AddRange(kept); }
+                // Then the ones she dislikes, under nought.
+                foreach (string one in Topics.Disliked()) if (!hers.Exists(h => string.Equals(h, one, StringComparison.OrdinalIgnoreCase))) hers.Add(one);
                 int y = 0;
                 topicFolds.Clear();
                 Random start = new Random();
@@ -266,6 +316,7 @@ namespace CapriDesktop
                 {
                     TopicFold("HER TOPICS", hers, Pct(hers, delegate(string one) { return Fields.Level(Fields.Topic, Topics.Shared, one, 40 + start.Next(31)); }), wide, ref y, delegate(string one)
                     {
+                        if (Topics.IsDisliked(one)) { Topics.Undislike(one); return; }
                         List<string> left = new List<string>(Topics.Saved(Topics.Shared) ?? new string[0]);
                         left.RemoveAll(t => string.Equals(t, one, StringComparison.OrdinalIgnoreCase));
                         Topics.Save(Topics.Shared, left.ToArray());
@@ -279,24 +330,45 @@ namespace CapriDesktop
                         Topics.Save(Topics.Shared, mine.ToArray());
                         Topics.AddedByHand(who, one);
                         Fields.In(Fields.Topic, Topics.Shared, one, 60);
-                    }, "A topic of hers", delegate(string one) { return Fields.Interactions(Fields.Topic, Topics.Shared, one); }, TopicNames(), delegate(string one, double level) { Fields.Set(Fields.Topic, Topics.Shared, Canon(one), level); });
+                    }, "A topic of hers", delegate(string one) { return Fields.Interactions(Fields.Topic, Topics.Shared, one); }, TopicNames(), delegate(string one, double level)
+                    {
+                        one = Canon(one);
+                        // Under nought she dislikes it; back over it and it's one of hers again.
+                        if (level < 0) { Topics.Dislike(one, level); return; }
+                        if (Topics.IsDisliked(one))
+                        {
+                            Topics.Undislike(one);
+                            List<string> mine = new List<string>(Topics.Saved(Topics.Shared) ?? new string[0]);
+                            if (!mine.Exists(t => string.Equals(t, one, StringComparison.OrdinalIgnoreCase))) { mine.Add(one); Topics.Save(Topics.Shared, mine.ToArray()); }
+                        }
+                        Fields.Set(Fields.Topic, Topics.Shared, one, level);
+                    });
                 }
                 if (personality)
                 {
                     // Her love languages, both sides: strongest first, the first one furthest in.
                     List<string> loves = new List<string>(LoveLanguages.Hers(who));
+                    foreach (string not in LoveLanguages.NotWanted(who)) if (!loves.Contains(not)) loves.Add(not);
                     y += 10;
                     TopicFold(LoveLanguages.Title, loves, Pct(loves, delegate(string one) { return Fields.Level(Fields.Love, who, one, Math.Max(30, 80 - 20 * loves.IndexOf(one))); }), wide, ref y,
-                        delegate(string one) { LoveLanguages.Remove(who, one); }, delegate(string one) { LoveLanguages.Add(who, one); string named = LoveLanguages.Match(one); if (named != null) Fields.In(Fields.Love, who, named, 60); },
+                        delegate(string one) { LoveLanguages.Remove(who, one); LoveLanguages.Want(who, one); }, delegate(string one) { LoveLanguages.Add(who, one); string named = LoveLanguages.Match(one); if (named != null) Fields.In(Fields.Love, who, named, 60); },
                         "A love language for " + who, delegate(string one) { return Fields.Interactions(Fields.Love, who, one); }, LoveNames(),
-                        delegate(string one, double level) { string named = LoveLanguages.Match(one); if (named != null) Fields.Set(Fields.Love, who, named, level); });
+                        delegate(string one, double level)
+                        {
+                            string named = LoveLanguages.Match(one);
+                            if (named == null) return;
+                            // Under nought she doesn't want it; back over it and it's hers again.
+                            if (level < 0) { LoveLanguages.NotWant(who, named, level); return; }
+                            LoveLanguages.Add(who, named);
+                            Fields.Set(Fields.Love, who, named, level);
+                        });
                 }
                 // Her pet names: the words of hers she likes hearing, how often each was said to her this week, no %.
                 if (personality)
                 {
                     List<string> names = PetNames(who);
                     y += 10;
-                    TopicFold("HER PET NAMES", names, Pct(names, delegate(string one) { return -1; }), wide, ref y,
+                    TopicFold("HER PET NAMES", names, Pct(names, delegate(string one) { return double.NaN; }), wide, ref y,
                         delegate(string one) { Fields.Out(Fields.Word, who, one); }, delegate(string one) { Fields.In(Fields.Word, who, one.ToLowerInvariant(), 0); },
                         "A pet name for " + who, delegate(string one) { return Fields.Interactions(Fields.Word, who, one); }, AllPetNames());
                 }
@@ -308,6 +380,16 @@ namespace CapriDesktop
                     foreach (KeyValuePair<string, double> one in OwnSet.Hers(who)) { set.Add(one.Key); levels.Add(new Topics.Topic { Name = one.Key, Heading = Percent(one.Value) }); }
                     y += 10;
                     TopicFold(OwnSet.Title, set, levels, wide, ref y, delegate(string one) { OwnSet.Remove(who, one); }, delegate(string one) { OwnSet.Add(who, one); }, "Add one for " + who, delegate(string one) { return OwnSet.Interactions(who, one); }, OwnSet.Items, delegate(string one, double level) { OwnSet.Set(who, one, level); });
+                    // What her set pulled in from her list, each at its %, to take out, add or set by hand.
+                    if (!string.IsNullOrEmpty(OwnSet.IntoTitle))
+                    {
+                        List<string> pulled = Fields.Shown(Fields.Into, who);
+                        y += 10;
+                        TopicFold(OwnSet.IntoTitle, pulled, Pct(pulled, delegate(string one) { return Fields.Level(Fields.Into, who, one, 50); }), wide, ref y,
+                            delegate(string one) { Fields.Out(Fields.Into, who, one); }, delegate(string one) { Fields.In(Fields.Into, who, one.ToLowerInvariant(), 50); },
+                            "Add one for " + who, delegate(string one) { return Fields.Interactions(Fields.Into, who, one); }, OwnSet.IntoItems,
+                            delegate(string one, double level) { Fields.Set(Fields.Into, who, one.ToLowerInvariant(), Math.Max(0, level)); });
+                    }
                 }
                 y += 10;
                 TopicFold("YOUR TOPICS", theirs, Pct(theirs, delegate(string one) { return Fields.Level(Fields.Topic, Fields.Yours, one, 30); }), wide, ref y, Topics.Unflag,
@@ -342,7 +424,8 @@ namespace CapriDesktop
                 return names;
             }
 
-            private static string Percent(double level) { return level < 0 ? "" : Math.Round(level).ToString(CultureInfo.InvariantCulture) + "%"; }
+            // NaN for a list with no % (her pet names); under nought for one she dislikes.
+            private static string Percent(double level) { return double.IsNaN(level) ? "" : Math.Round(level).ToString(CultureInfo.InvariantCulture) + "%"; }
 
             // The words a personality's file says she likes hearing (worth above nought), less any taken out, and any added.
             private static List<string> PetNames(string who)
@@ -391,58 +474,124 @@ namespace CapriDesktop
                 return made;
             }
 
+            // A fold's controls kept and refilled: its head, a slot a row, its add row; a refill sets their words.
+            private sealed class FoldParts
+            {
+                internal FoldHead Head;
+                internal readonly List<TopicSlot> Slots = new List<TopicSlot>();
+                internal Entry Adding;
+                internal Key Plus;
+                internal Action Adds;
+                internal bool Used;
+            }
+
+            private sealed class TopicSlot
+            {
+                internal Note Name, Heading, Counts;
+                internal Key Off;
+                internal string Topic;
+                internal Action<string> Remove;
+            }
+
+            private readonly Dictionary<string, FoldParts> foldCache = new Dictionary<string, FoldParts>(StringComparer.Ordinal);
+
             // With counts: its % and what was done for it this week stand in its middle column, side by side.
             private void TopicFold(string title, List<string> names, List<Topics.Topic> all, int wide, ref int y, Action<string> remove, Action<string> add, string cue, Func<string, int> counts = null, string[] suggest = null, Action<string, double> set = null)
             {
-                FoldHead head = new FoldHead { Text = title + "  (" + names.Count + ")", Font = Type(9.5f * Zoom, true), Bounds = new Rectangle(0, Z(y), Z(wide), Z(25)), Open = true };
-                setBox.Controls.Add(head);
+                string key = title + "|" + (counts != null) + "|" + (add != null);
+                FoldParts fold;
+                if (!foldCache.TryGetValue(key, out fold))
+                {
+                    fold = new FoldParts { Head = new FoldHead { Font = Type(9.5f * Zoom, true), Open = true } };
+                    Into.Controls.Add(fold.Head);
+                    foldCache[key] = fold;
+                }
+                fold.Used = true;
+                fold.Head.Text = title + "  (" + names.Count + ")";
+                fold.Head.Bounds = new Rectangle(0, Z(y), Z(wide), Z(25));
+                fold.Head.Visible = true;
                 y += 30;
+                int middle = Math.Max(40, wide - 88 - 8 - 186), at = 0;
                 foreach (string name in names)
                 {
                     string one = name;
                     Topics.Topic found = all.Find(t => string.Equals(t.Name, one, StringComparison.OrdinalIgnoreCase));
                     rows.Add(one);
-                    setBox.Controls.Add(new Note { Text = one, Font = Font, ForeColor = Rose, BackColor = Ground, AutoSize = false, UseMnemonic = false, Bounds = new Rectangle(Z(2), Z(y + 3), Z(176), Z(18)), Cuts = true });
-                    int middle = Math.Max(40, wide - 88 - 8 - 186);
-                    setBox.Controls.Add(new Note { Text = found == null ? "" : found.Heading, Font = Font, ForeColor = Cyan, BackColor = Ground, AutoSize = false, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(Z(186), Z(y + 3), Z(counts == null ? middle : 56), Z(18)), Cuts = true });
-                    if (counts != null)
-                        setBox.Controls.Add(new Note { Text = counts(one) + " this week", Font = Font, ForeColor = Rose, BackColor = Ground, AutoSize = false, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(Z(186 + 64), Z(y + 3), Z(Math.Max(40, middle - 64)), Z(18)), Cuts = true });
-                    Key off = new Key { Text = "Remove", Font = Type(9f * Zoom, true), Bounds = new Rectangle(Z(wide - 88), Z(y), Z(88), Z(22)) };
-                    off.AccessibleName = "Remove " + one + " from " + title.ToLowerInvariant();
-                    off.Click += delegate { remove(one); Fill(); };
-                    setBox.Controls.Add(off);
+                    TopicSlot slot;
+                    if (at < fold.Slots.Count) slot = fold.Slots[at];
+                    else
+                    {
+                        slot = new TopicSlot();
+                        TopicSlot mine = slot;
+                        slot.Name = new Note { Font = Font, ForeColor = Rose, BackColor = Ground, AutoSize = false, UseMnemonic = false, Cuts = true };
+                        slot.Heading = new Note { Font = Font, ForeColor = Cyan, BackColor = Ground, AutoSize = false, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Cuts = true };
+                        if (counts != null) slot.Counts = new Note { Font = Font, ForeColor = Rose, BackColor = Ground, AutoSize = false, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Cuts = true };
+                        slot.Off = new Key { Text = "Remove", Font = Type(9f * Zoom, true) };
+                        slot.Off.Click += delegate { mine.Remove(mine.Topic); Fill(); };
+                        Into.Controls.Add(slot.Name);
+                        Into.Controls.Add(slot.Heading);
+                        if (slot.Counts != null) Into.Controls.Add(slot.Counts);
+                        Into.Controls.Add(slot.Off);
+                        fold.Slots.Add(slot);
+                    }
+                    at++;
+                    slot.Topic = one;
+                    slot.Remove = remove;
+                    slot.Name.Text = one;
+                    slot.Name.Bounds = new Rectangle(Z(2), Z(y + 3), Z(176), Z(18));
+                    slot.Heading.Text = found == null ? "" : found.Heading;
+                    slot.Heading.Bounds = new Rectangle(Z(186), Z(y + 3), Z(counts == null ? middle : 56), Z(18));
+                    if (slot.Counts != null)
+                    {
+                        slot.Counts.Text = counts(one) + " this week";
+                        slot.Counts.Bounds = new Rectangle(Z(186 + 64), Z(y + 3), Z(Math.Max(40, middle - 64)), Z(18));
+                    }
+                    slot.Off.AccessibleName = "Remove " + one + " from " + title.ToLowerInvariant();
+                    slot.Off.Bounds = new Rectangle(Z(wide - 88), Z(y), Z(88), Z(22));
+                    foreach (Control c in new Control[] { slot.Name, slot.Heading, slot.Counts, slot.Off }) if (c != null) c.Visible = true;
                     y += 28;
                 }
+                for (int left = at; left < fold.Slots.Count; left++)
+                    foreach (Control c in new Control[] { fold.Slots[left].Name, fold.Slots[left].Heading, fold.Slots[left].Counts, fold.Slots[left].Off }) if (c != null) { c.Visible = false; c.Top = 0; }
                 topicFolds.Add(title + (add != null ? " + add" : ""));
                 if (add == null) return;
                 // Her add row, as Her memory has it: a box and an Add key.
-                Entry adding = new Entry { Bounds = new Rectangle(Z(2), Z(y), Z(wide - 88 - 10), Z(24)), Cue = cue };
-                adding.Box.AccessibleName = cue;
-                // The names it knows fill in as they type, the rest marked; typing on or Backspace keeps their own words.
-                if (suggest != null && suggest.Length > 0)
+                if (fold.Adding == null)
                 {
-                    adding.Box.AutoCompleteCustomSource.AddRange(suggest);
-                    adding.Box.AutoCompleteSource = AutoCompleteSource.CustomSource;
-                    adding.Box.AutoCompleteMode = AutoCompleteMode.Append;
+                    FoldParts mine = fold;
+                    fold.Adding = new Entry { Cue = cue };
+                    fold.Adding.Box.AccessibleName = cue;
+                    fold.Plus = new Key { Text = "Add", Font = Type(9f * Zoom, true) };
+                    fold.Plus.Click += delegate { mine.Adds(); };
+                    fold.Adding.Box.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; mine.Adds(); } };
+                    Into.Controls.Add(fold.Adding);
+                    Into.Controls.Add(fold.Plus);
+                    // The names it knows fill in as they type, the rest marked; typing on or Backspace keeps their own words.
+                    if (suggest != null && suggest.Length > 0)
+                    {
+                        fold.Adding.Box.AutoCompleteCustomSource.AddRange(suggest);
+                        fold.Adding.Box.AutoCompleteSource = AutoCompleteSource.CustomSource;
+                        fold.Adding.Box.AutoCompleteMode = AutoCompleteMode.Append;
+                    }
                 }
-                Key plus = new Key { Text = "Add", Font = Type(9f * Zoom, true), Bounds = new Rectangle(Z(wide - 88), Z(y), Z(88), Z(24)) };
-                Action adds = delegate
+                Entry adding = fold.Adding;
+                adding.Box.Text = "";
+                adding.Bounds = new Rectangle(Z(2), Z(y), Z(wide - 88 - 10), Z(24));
+                fold.Plus.Bounds = new Rectangle(Z(wide - 88), Z(y), Z(88), Z(24));
+                adding.Visible = fold.Plus.Visible = true;
+                fold.Adds = delegate
                 {
                     string words = System.Text.RegularExpressions.Regex.Replace(adding.Box.Text ?? "", @"\s+", " ").Trim();
                     if (words.Length == 0) return;
-                    // A % after the name sets how far into it: "Concerts 80%".
-                    double level = -1;
-                    System.Text.RegularExpressions.Match part = System.Text.RegularExpressions.Regex.Match(words, @"^(.+?)\s+(\d{1,3})\s*%?$");
-                    if (set != null && part.Success) { words = part.Groups[1].Value.Trim(); level = Math.Min(100, int.Parse(part.Groups[2].Value, CultureInfo.InvariantCulture)); }
+                    // A % after the name sets how far into it: "Concerts 80%", or under nought for one she dislikes, "Politics -60%".
+                    double level = double.NaN;
+                    System.Text.RegularExpressions.Match part = System.Text.RegularExpressions.Regex.Match(words, @"^(.+?)\s+(-?\d{1,3})\s*%?$");
+                    if (set != null && part.Success) { words = part.Groups[1].Value.Trim(); level = Math.Max(-100, Math.Min(100, int.Parse(part.Groups[2].Value, CultureInfo.InvariantCulture))); }
                     Topics.Topic known = all.Find(t => string.Equals(t.Name, words, StringComparison.OrdinalIgnoreCase));
                     add(known != null ? known.Name : words);
-                    if (level >= 0) set(known != null ? known.Name : words, level);
+                    if (!double.IsNaN(level)) set(known != null ? known.Name : words, level);
                     Fill();
                 };
-                plus.Click += delegate { adds(); };
-                adding.Box.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; adds(); } };
-                setBox.Controls.Add(adding);
-                setBox.Controls.Add(plus);
                 y += 30;
             }
 
@@ -494,10 +643,16 @@ namespace CapriDesktop
                 Divider("PERSONALITIES", ref y);
                 foreach (string named in Personalities.Names)
                     if (named != Personalities.Stock && named != Personalities.Dynamic) AddWho(named, named, false, ref y);
-                if (topicsShown) return;
+                // The moods are made once and hidden on the Topics page, so switching pages never makes the list again.
+                moodParts.Clear();
+                int before = whoBox.Controls.Count;
                 Divider("MOODS", ref y);
                 foreach (string named in Dynamics.Allowed) AddWho(named, named, true, ref y);
+                for (int i = before; i < whoBox.Controls.Count; i++) moodParts.Add(whoBox.Controls[i]);
+                foreach (Control one in moodParts) one.Visible = !topicsShown;
             }
+
+            private readonly List<Control> moodParts = new List<Control>();
 
             private void AddWho(string shown, string named, bool mood, ref int y)
             {
@@ -612,6 +767,20 @@ namespace CapriDesktop
             }
 
             // Every personality's and mood's settings as the page shows them, a line each: "name: setting|setting|...".
+            // The top of a setting's slider on one personality's page, as it shows.
+            internal string TopOf(string named, string setting)
+            {
+                Pick(named);
+                string top = null;
+                foreach (Control one in rowsBox.Controls)
+                {
+                    if (!one.Visible) continue;
+                    Slider bar = one as Slider;
+                    if (bar != null && bar.AccessibleName == Shown(setting) && bar.Choices.Length > 0) top = bar.Choices[bar.Choices.Length - 1];
+                }
+                return top;
+            }
+
             internal string SettingsList()
             {
                 System.Text.StringBuilder said = new System.Text.StringBuilder();
@@ -642,20 +811,152 @@ namespace CapriDesktop
             }
 #endif
 
-            // Everything for the row picked, built again: each section a fold, each setting a row.
+            // Everything for the row picked: each section a fold, each setting a row. A row of the same kind, setting and
+            // steps is kept and only its value set again, handlers quiet; making and freeing them took a switch 200 ms.
             private void Fill()
             {
                 setBox.SuspendLayout();
-                foreach (Control old in new List<Control>(Each(setBox.Controls))) { setBox.Controls.Remove(old); old.Dispose(); }
-                rows.Clear();
-                rowValues.Clear();
-                setBox.AutoScrollPosition = Point.Empty;
+                refilling = true;
+                try
+                {
+                    HashSet<Control> keptRows = new HashSet<Control>();
+                    int keptCount = 0;
+                    foreach (RowParts one in rowCache.Values) { one.Used = false; keptCount += one.Controls.Length; }
+                    // Never more than a few pages' worth kept.
+                    if (keptCount > MostKept)
+                    {
+                        foreach (RowParts one in rowCache.Values) foreach (Control c in one.Controls) { rowsBox.Controls.Remove(c); c.Dispose(); }
+                        rowCache.Clear();
+                    }
+                    foreach (RowParts one in rowCache.Values) foreach (Control c in one.Controls) keptRows.Add(c);
+                    // What isn't kept is hidden now and let go a few at a time after, so freeing it never holds a switch.
+                    if (topicsShown) foreach (FoldParts one in foldCache.Values) one.Used = false;
+                    else foreach (Control old in new List<Control>(Each(rowsBox.Controls))) if (!keptRows.Contains(old)) { old.Visible = false; leaving.Add(old); }
+                    if (leaving.Count > 0) Clock.After(letGo, TimeSpan.FromMilliseconds(LetGoMs), LetSomeGo);
+                    rows.Clear();
+                    rowValues.Clear();
+                    setBox.AutoScrollPosition = Point.Empty;
+                    FillRows();
+                    foreach (RowParts one in rowCache.Values)
+                        if (!one.Used) foreach (Control c in one.Controls) { c.Visible = false; c.Top = 0; }
+                    if (topicsShown)
+                        foreach (FoldParts one in foldCache.Values)
+                            if (!one.Used)
+                            {
+                                one.Head.Visible = false;
+                                foreach (TopicSlot slot in one.Slots) foreach (Control c in new Control[] { slot.Name, slot.Heading, slot.Counts, slot.Off }) if (c != null) c.Visible = false;
+                                if (one.Adding != null) one.Adding.Visible = one.Plus.Visible = false;
+                            }
+                    Pages();
+                }
+                finally { refilling = false; }
+                setBox.ResumeLayout();
+                setBar.Sync();
+            }
+
+            private const int MostKept = 900, LetGoMs = 40, LetGoAtOnce = 20;
+
+            // For the checks: the page in view shown, the other hidden, and as tall as the rows showing on it.
+            internal string PageWrong()
+            {
+                System.Windows.Forms.Panel showing = topicsShown ? topicsBox : rowsBox, other = topicsShown ? rowsBox : topicsBox;
+                if (!showing.Visible || other.Visible) return "the wrong page shows";
+                int bottom = 0, seen = 0;
+                foreach (Control c in Each(showing.Controls)) if (c.Visible) { bottom = Math.Max(bottom, c.Bottom); seen++; }
+                if (seen == 0) return "nothing shows on it";
+                return showing.Height < bottom ? "it is " + showing.Height + " px for rows to " + bottom : null;
+            }
+
+            // The page in view shown and as tall as what shows on it, so the box scrolls to its end; the other hidden.
+            private void Pages()
+            {
+                if (topicsBox == null) topicsBox = topicsBox0;
+                System.Windows.Forms.Panel showing = topicsShown ? topicsBox : rowsBox, other = topicsShown ? rowsBox : topicsBox;
+                // Shown first: a control in a hidden panel reads as hidden, whatever it was set to.
+                showing.Visible = true;
+                other.Visible = false;
+                int bottom = 0;
+                foreach (Control c in Each(showing.Controls)) if (c.Visible) bottom = Math.Max(bottom, c.Bottom);
+                showing.Height = bottom + Z(4);
+                showing.Width = Math.Max(showing.Width, setBox.ClientSize.Width);
+            }
+            private readonly List<Control> leaving = new List<Control>();
+            private readonly string letGo = Clock.Named("personality rows let go");
+
+            // A few of the controls a switch left, freed; the rest on the next turn.
+            private void LetSomeGo()
+            {
+                if (IsDisposed) return;
+                int count = Math.Min(LetGoAtOnce, leaving.Count);
+                setBox.SuspendLayout();
+                for (int i = 0; i < count; i++) { Control one = leaving[i]; if (one.Parent != null) one.Parent.Controls.Remove(one); one.Dispose(); }
+                setBox.ResumeLayout(false);
+                leaving.RemoveRange(0, count);
+                if (leaving.Count > 0) Clock.After(letGo, TimeSpan.FromMilliseconds(LetGoMs), LetSomeGo);
+            }
+            private bool refilling;
+            private readonly Dictionary<string, RowParts> rowCache = new Dictionary<string, RowParts>(StringComparer.Ordinal);
+
+            // One row's controls, where each sits from the row's top, and how its value is set again.
+            private sealed class RowParts
+            {
+                internal Control[] Controls;
+                internal int[] Offsets;
+                internal int Height;
+                internal bool Used;
+                internal Action<string, string> Set;
+            }
+
+            // What makes two rows the same controls: its kind, section, name, whether a mood is picked and, where the value
+            // sets the slider's steps, the value's own shape.
+            private string RowSignature(string name, string value, bool likes)
+            {
+                string head = section + "|" + name + "|" + pickedMood + "|";
+                bool yesNo = string.Equals(value, "yes", StringComparison.OrdinalIgnoreCase) || string.Equals(value, "no", StringComparison.OrdinalIgnoreCase);
+                if (!likes && yesNo) return "t|" + head;
+                if (!likes && System.Text.RegularExpressions.Regex.IsMatch(value ?? "", @"^(\d+) to (\d+)$")) return "s|" + head;
+                if (likes) return "l|" + head;
+                double number;
+                if (!double.TryParse((value ?? "").TrimStart('+'), NumberStyles.Float, CultureInfo.InvariantCulture, out number)) return null;
+                bool adds = pickedMood && ((value ?? "").StartsWith("+", StringComparison.Ordinal) || (value ?? "").StartsWith("-", StringComparison.Ordinal));
+                return "n|" + head + adds + "|" + (Known.ContainsKey(name) ? "" : value);
+            }
+
+            // The controls just made for a row, kept under its signature.
+            private void KeepRow(string signature, int had, int rowAt, int height, Action<string, string> set)
+            {
+                if (signature == null) return;
+                int count = Into.Controls.Count - had;
+                Control[] made = new Control[count];
+                int[] offsets = new int[count];
+                for (int i = 0; i < count; i++) { made[i] = Into.Controls[had + i]; offsets[i] = made[i].Top - Z(rowAt); }
+                rowCache[signature] = new RowParts { Controls = made, Offsets = offsets, Height = height, Used = true, Set = set };
+            }
+
+            // The step nearest a value: its own name, else the closest number.
+            private static int StepOf(string[] steps, string value)
+            {
+                int named = Array.IndexOf(steps, value);
+                if (named >= 0) return named;
+                double want;
+                if (!double.TryParse((value ?? "").TrimStart('+'), NumberStyles.Float, CultureInfo.InvariantCulture, out want)) return 0;
+                int best = 0;
+                double gap = double.MaxValue;
+                for (int i = 0; i < steps.Length; i++)
+                {
+                    double at;
+                    if (!double.TryParse(steps[i].TrimStart('+'), NumberStyles.Float, CultureInfo.InvariantCulture, out at)) continue;
+                    if (Math.Abs(at - want) < gap) { gap = Math.Abs(at - want); best = i; }
+                }
+                return best;
+            }
+
+            private void FillRows()
+            {
                 int y = 0, wide = Panel - 24;
                 if (topicsShown)
                 {
                     TopicsPage(wide);
-                    setBox.ResumeLayout();
-                    setBar.Sync();
                     return;
                 }
                 string text = picked.Length == 0 ? "" : FileText();
@@ -672,9 +973,11 @@ namespace CapriDesktop
                     // Her scenes first, a personality's own on both sides: a long run of her talking (a poem, a story, history, one
                     // of her interests, on her other side a scene); on or off, how often, how long.
                     if (!pickedMood && picked != Personalities.Dynamic)
-                        Section(Scenes, new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>(SceneOften, Number(SceneOftenStock)), new KeyValuePair<string, string>(SceneMinutes, Number(SceneMinutesStock)), new KeyValuePair<string, string>(SceneOn, "yes") }, false, ref y, wide);
+                        Section(Scenes, new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>(SceneFrom, Number(CapriDesktop.Scenes.FromStock)), new KeyValuePair<string, string>(SceneTo, Number(CapriDesktop.Scenes.ToStock)), new KeyValuePair<string, string>(SceneMinutes, Number(SceneMinutesStock)), new KeyValuePair<string, string>(SceneOn, "yes") }, false, ref y, wide);
                     // A mood shows every setting too, 0 (or off) where it changes nothing, so every row sits in the same place.
-                    List<KeyValuePair<string, string>> reacts = Ordered(Find(sections, "How she reacts"), ReactsOrder, true, pickedMood ? (Func<string, string>)MoodNothing : null);
+                    // A personality's own boredom where her settings say nothing: her rolled trait.
+                    string rolledFor = picked;
+                    List<KeyValuePair<string, string>> reacts = Ordered(Find(sections, "How she reacts"), ReactsOrder, true, pickedMood ? (Func<string, string>)MoodNothing : delegate(string key) { return key == Personalities.BoredKey ? Number(Personalities.BoredTrait(rolledFor)) : null; });
                     Section("How she reacts", reacts, false, ref y, wide);
                     Likes(Find(sections, "What she likes"), ref y, wide);
                     // Settings only: her character, pet names, word lists and lines stay in her file.
@@ -688,8 +991,6 @@ namespace CapriDesktop
                     List<KeyValuePair<string, string>> switches = Ordered(Find(sections, Personalities.SwitchHeading), SwitchKeys, true, delegate { return "no"; });
                     if (Wanted(switches)) Section(Personalities.SwitchHeading, switches, false, ref y, wide);
                 }
-                setBox.ResumeLayout();
-                setBar.Sync();
             }
 
             // How she reacts, the same for every personality: each setting there is, the file's value or her stock one, and
@@ -698,7 +999,7 @@ namespace CapriDesktop
             {
                 "flirt", "cringe", "sulks after", "sulks at upset", "sulk alone", "dodges", "ignored dodge", "ignored either",
                 "kind returns", "mean scale", "drift push", "repeat window", "like fades", "like least", "dislike grows",
-                "dislike most", "willing pull", "willing slows", "pranks", "prank minutes", "gives up at", "gives up minutes"
+                "dislike most", "willing pull", "willing slows", "pranks", "prank minutes", "gives up at", "gives up minutes", Personalities.BoredKey
             };
 
             private static readonly Dictionary<string, string> WordsStock = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -731,6 +1032,7 @@ namespace CapriDesktop
                     if (!had.TryGetValue(key, out value) && every)
                     {
                         if (stock != null) value = stock(key);
+                        if (value != null) { }
                         else if (WordsStock.TryGetValue(key, out value)) { }
                         else if (Known.TryGetValue(key, out spec)) value = Number(spec[0]);
                     }
@@ -780,6 +1082,18 @@ namespace CapriDesktop
 
             private static string Number(double value) { return value.ToString("0.##", CultureInfo.InvariantCulture); }
 
+            // An act's number where her file gives none, read as her reaction reads it: on the other side a pack's or mood's
+            // score row before the act's own; a mood with neither adds nothing. The page showed the act's own 0 where the row
+            // said +2.
+            private string Stocked(string act)
+            {
+                int scored;
+                // On the other side her set works it out first, then her pack's fixed rows.
+                if (Brain.SenpaiLive && !pickedMood && !string.IsNullOrEmpty(picked) && OwnSet.Derived(picked, act, out scored)) return Number(scored);
+                if (Brain.SenpaiLive && !string.IsNullOrEmpty(picked) && Extended.Score(picked, act, out scored)) return Number(scored);
+                return pickedMood ? null : Number(Acts.LikeOf(act));
+            }
+
             // What she likes, every act there is by its kind: hers, attached, a pack's, a mod's, the pet game's. A file's own
             // number shows where it gives one; otherwise her own, or for a mood nothing added.
             private void Likes(List<KeyValuePair<string, string>> said, ref int y, int wide)
@@ -806,7 +1120,7 @@ namespace CapriDesktop
                     if (its.Count == 0) continue;
                     places[bands[place, 0]] = its.ToArray();
                     string first;
-                    if (!named.TryGetValue(its[0], out first)) first = pickedMood ? null : Number(Acts.LikeOf(its[0]));
+                    if (!named.TryGetValue(its[0], out first)) first = Stocked(its[0]);
                     placeRows.Add(new KeyValuePair<string, string>(bands[place, 0], first));
                     acts.RemoveAll(one => its.Contains(one));
                 }
@@ -817,10 +1131,10 @@ namespace CapriDesktop
                     string kind = listed == null ? (Personalities.SenpaiSet(act) ? "Grab" : "More") : Kind(listed.Kind);
                     if (!kinds.ContainsKey(kind)) { kinds[kind] = new List<KeyValuePair<string, string>>(); order.Add(kind); }
                     string value;
-                    if (!named.TryGetValue(act, out value)) value = pickedMood ? null : Number(Acts.LikeOf(act));
+                    if (!named.TryGetValue(act, out value)) value = Stocked(act);
                     kinds[kind].Add(new KeyValuePair<string, string>(act, value));
                 }
-                Heading(setBox, "WHAT SHE LIKES >", new Point(Z(0), Z(y)), Type(10f * Zoom, true), White, wide);
+                Heading(Into, "WHAT SHE LIKES >", new Point(Z(0), Z(y)), Type(10f * Zoom, true), White, wide);
                 y += 26;
                 if (placeRows.Count > 0) kinds["Touch"].InsertRange(Math.Min(kinds["Touch"].Count, 1), placeRows);
                 // Each kind's acts by name from A to Z, the same in every personality.
@@ -858,13 +1172,13 @@ namespace CapriDesktop
                 bool open = !folded.Contains(key);
                 FoldHead head = new FoldHead { Text = title.ToUpperInvariant() + "  (" + lines.Count + ")", Font = Type(9.5f * Zoom, true), Bounds = new Rectangle(0, Z(y), Z(wide), Z(25)), Open = open };
                 head.Click += delegate { if (!folded.Remove(key)) folded.Add(key); Fill(); };
-                setBox.Controls.Add(head);
+                Into.Controls.Add(head);
                 y += 30;
                 if (!open) return;
                 // Scenes alone carries a line under its fold saying what a scene is.
                 if (title == Scenes)
                 {
-                    Caption(SceneNote, 2, y, Small, Faint, setBox);
+                    Caption(SceneNote, 2, y, Small, Faint, Into);
                     y += 20;
                 }
                 List<string> items = new List<string>();
@@ -875,7 +1189,7 @@ namespace CapriDesktop
                 }
                 if (items.Count > 0)
                 {
-                    Label all = Caption(string.Join(", ", items.ToArray()), 2, y, Font, Cyan, setBox);
+                    Label all = Caption(string.Join(", ", items.ToArray()), 2, y, Font, Cyan, Into);
                     all.AutoSize = false;
                     all.Size = TextRenderer.MeasureText(all.Text, all.Font, new Size(Z(wide - 4), 0), TextFormatFlags.WordBreak);
                     y += (int)Math.Ceiling(all.Height / Zoom) + 8;
@@ -884,7 +1198,65 @@ namespace CapriDesktop
             }
 
             // A setting as a row: its name, and a slider across its range, or its words where it isn't a number.
+            // What each setting does, in its tip on its name, number and slider.
+            private static readonly Dictionary<string, string> RowTips = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "how often from (minutes)", "The shortest wait before she asks to start a scene" },
+                { "how often to (minutes)", "The longest wait before she asks to start a scene" },
+                { "runtime (minutes)", "How long a scene of hers runs at most" },
+                { "scenes on", "Whether she starts scenes at all" },
+                { "cringe", "How hard she commits to a bit, 0 to 100" },
+                { "dislike grows", "How much more a disliked act hurts each time it's repeated" },
+                { "dislike most", "The most a repeated disliked act can be multiplied by" },
+                { "dodges", "Whether she dodges your pointer while she sulks" },
+                { "drift push", "How much this pushes her toward drifting into another personality, -1 to 1" },
+                { "flirt", "How often she flirts and brings up what she's into, 0 to 10" },
+                { "ignored dodge", "The chance, in %, that she dodges you after being ignored" },
+                { "ignored either", "When ignored, she either always dodges or never does" },
+                { "kind returns", "How much a kindness warms her" },
+                { "like fades", "How fast a liked act wears off when repeated" },
+                { "like least", "The least a repeated liked act still counts for" },
+                { "mean scale", "How much meanness upsets her" },
+                { "prank minutes", "The shortest wait between her pranks; each wait is random up to 60 minutes" },
+                { "pranks", "Whether she pranks you once she's upset enough" },
+                { "repeat window", "How many minutes an act counts as a repeat" },
+                { "sulk alone", "How many seconds she sulks before she gets over it by herself" },
+                { "sulks after", "How many throws in a row before she sulks" },
+                { "sulks at upset", "How upset she gets before she sulks" },
+                { "willing pull", "How much being willing makes kind acts land harder" },
+                { "willing slows", "How much being willing makes kindness wear off slower" },
+                { "called on", "How much being called on by name moves her mood, -5 to +5" },
+                { "cleanliness falls", "How fast her cleanliness ring drops, each hour" },
+                { "closed falls", "How much her rings still drop while she's closed, 0 to 1" },
+                { "energy rests", "How much energy she gets back each hour resting" },
+                { "needs gain", "How much what you do for her fills her rings" },
+                { "needs high", "Above this, a ring counts as full" },
+                { "needs low", "Below this, a ring counts as low and she asks for it" },
+                { "check-ins", "Check-ins switched on while she's this way" },
+                { "jealous", "Jealous of other AIs switched on while she's this way" },
+                { "watch my screen", "Watch my screen switched on while she's this way" },
+            };
+
+            private ToolTip rowTips;
+
+            // A row and its tip on everything it put on the page.
             private void Row(string name, string value, bool likes, ref int y, int wide)
+            {
+                int had = Into.Controls.Count;
+                RowMade(name, value, likes, ref y, wide);
+                string tip;
+                if (!RowTips.TryGetValue(name, out tip))
+                {
+                    if (likes) tip = places.ContainsKey(name) ? "How she takes being touched on her " + name.ToLowerInvariant() + ", -5 to +5" : "How much " + name + " moves her mood, -5 to +5";
+                    else if (name.EndsWith(" falls", StringComparison.Ordinal)) tip = "How fast her " + name.Substring(0, name.Length - 6) + " ring drops, each hour";
+                    else return;
+                }
+                if (pickedMood) tip += ". On a mood, a signed number adds to the personality's";
+                if (rowTips == null) { rowTips = WorkPaint.Tips(delegate { return Font; }); Disposed += delegate { rowTips.Dispose(); }; }
+                for (int i = had; i < Into.Controls.Count; i++) rowTips.SetToolTip(Into.Controls[i], tip);
+            }
+
+            private void RowMade(string name, string value, bool likes, ref int y, int wide)
             {
                 // Hers as you changed it, where you did: shown in her rose, kept over the file.
                 string[] targets;
@@ -897,12 +1269,24 @@ namespace CapriDesktop
                 string kept = section;
                 rows.Add(name);
                 rowValues.Add(name + "=" + value);
+                string signature = RowSignature(name, value, likes);
+                RowParts reuse;
+                if (signature != null && rowCache.TryGetValue(signature, out reuse) && !reuse.Used)
+                {
+                    reuse.Used = true;
+                    for (int i = 0; i < reuse.Controls.Length; i++) { reuse.Controls[i].Top = Z(y) + reuse.Offsets[i]; reuse.Controls[i].Visible = true; }
+                    reuse.Set(value, yours);
+                    y += reuse.Height;
+                    return;
+                }
+                int had = Into.Controls.Count, rowAt = y;
                 // On or off: a switch, its name drawn by it, as every on or off setting has.
                 if (!likes && (string.Equals(value, "yes", StringComparison.OrdinalIgnoreCase) || string.Equals(value, "no", StringComparison.OrdinalIgnoreCase)))
                 {
                     Toggle flip = new Toggle { Text = Shown(name), Font = Font, Checked = string.Equals(value, "yes", StringComparison.OrdinalIgnoreCase), Bounds = new Rectangle(Z(2), Z(y), Z(wide - 2), Z(22)) };
-                    flip.CheckedChanged += delegate { foreach (string key in targets) owner.capri.SetYourOwn(picked, kept, key, flip.Checked ? "yes" : "no"); };
-                    setBox.Controls.Add(flip);
+                    flip.CheckedChanged += delegate { if (refilling) return; foreach (string key in targets) owner.capri.SetYourOwn(picked, kept, key, flip.Checked ? "yes" : "no"); };
+                    Into.Controls.Add(flip);
+                    KeepRow(signature, had, rowAt, 28, delegate(string again, string mine) { flip.Checked = string.Equals(again, "yes", StringComparison.OrdinalIgnoreCase); });
                     y += 28;
                     return;
                 }
@@ -911,6 +1295,10 @@ namespace CapriDesktop
                 if (!likes && span.Success)
                 {
                     string[] ends = { span.Groups[1].Value, span.Groups[2].Value };
+                    Label[] endsShown = new Label[2];
+                    Slider[] endsBar = new Slider[2];
+                    string[][] endsMarks = new string[2][];
+                    int endsLeast = pickedMood ? 0 : 5;
                     for (int end = 0; end < 2; end++)
                     {
                         int which = end;
@@ -918,13 +1306,17 @@ namespace CapriDesktop
                         string[] marks = new string[36];
                         for (int i = 0; i < marks.Length; i++) marks[i] = Number(least + 5 * i);
                         int at0 = Math.Max(0, Math.Min(marks.Length - 1, (int.Parse(ends[end], CultureInfo.InvariantCulture) - least) / 5));
-                        Caption(Shown(name) + (end == 0 ? " from" : " to"), 2, y + 3, Font, Rose, setBox);
+                        Caption(Shown(name) + (end == 0 ? " from" : " to"), 2, y + 3, Font, Rose, Into);
                         Label endShown = new Note { Text = marks[at0], Font = Font, ForeColor = yours != null ? Rose : Cyan, BackColor = Ground, AutoSize = false, TextAlign = ContentAlignment.MiddleRight, Bounds = new Rectangle(Z(ValueAt), Z(y), Z(SliderAt - ValueAt - 10), Z(22)) };
                         endShown.UseMnemonic = false;
-                        setBox.Controls.Add(endShown);
+                        Into.Controls.Add(endShown);
                         Slider endBar = new Slider(marks) { Font = Font, Bounds = new Rectangle(Z(SliderAt), Z(y), Z(wide - SliderAt), Z(22)), Value = at0, Shown = "", TickEvery = Ticks(marks.Length) };
+                        endsShown[end] = endShown;
+                        endsBar[end] = endBar;
+                        endsMarks[end] = marks;
                         endBar.Changed += delegate
                         {
+                            if (refilling) return;
                             ends[which] = marks[endBar.Value];
                             endShown.Text = ends[which];
                             endShown.ForeColor = Rose;
@@ -933,12 +1325,26 @@ namespace CapriDesktop
                             foreach (string key in targets) owner.capri.SetYourOwn(picked, kept, key, Math.Min(low, high) + " to " + Math.Max(low, high));
                         };
                         endBar.AccessibleName = Shown(name) + (end == 0 ? " from" : " to");
-                        setBox.Controls.Add(endBar);
+                        Into.Controls.Add(endBar);
                         y += 28;
                     }
+                    KeepRow(signature, had, rowAt, 56, delegate(string again, string mine)
+                    {
+                        System.Text.RegularExpressions.Match both = System.Text.RegularExpressions.Regex.Match(again ?? "", @"^(\d+) to (\d+)$");
+                        if (!both.Success) return;
+                        for (int end = 0; end < 2; end++)
+                        {
+                            ends[end] = both.Groups[end + 1].Value;
+                            int at0 = Math.Max(0, Math.Min(endsMarks[end].Length - 1, (int.Parse(ends[end], CultureInfo.InvariantCulture) - endsLeast) / 5));
+                            endsBar[end].Value = at0;
+                            endsBar[end].Shown = "";
+                            endsShown[end].Text = endsMarks[end][at0];
+                            endsShown[end].ForeColor = mine != null ? Rose : Cyan;
+                        }
+                    });
                     return;
                 }
-                Caption(Shown(name), 2, y + 3, Font, Rose, setBox);
+                Caption(Shown(name), 2, y + 3, Font, Rose, Into);
                 int from = ValueAt;
                 string[] steps;
                 int at;
@@ -977,23 +1383,33 @@ namespace CapriDesktop
                 }
                 // Its number in a column of its own beside the slider, so the thumb never covers it, the same in every row.
                 const int column = SliderAt - ValueAt;
-                Label shown = new Note { Text = steps[at], Font = Font, ForeColor = Cyan, BackColor = Ground,
+                Func<string, string> said = delegate(string step) { double m; return (name == SceneFrom || name == SceneTo) && double.TryParse(step, NumberStyles.Float, CultureInfo.InvariantCulture, out m) ? CapriDesktop.Scenes.Time(m) : step; };
+                Label shown = new Note { Text = said(steps[at]), Font = Font, ForeColor = Cyan, BackColor = Ground,
                     AutoSize = false, TextAlign = ContentAlignment.MiddleRight, Bounds = new Rectangle(Z(from), Z(y), Z(column - 10), Z(22)) };
                 shown.UseMnemonic = false;
-                setBox.Controls.Add(shown);
+                Into.Controls.Add(shown);
                 Slider bar = new Slider(steps) { Font = Font, Bounds = new Rectangle(Z(from + column), Z(y), Z(wide - from - column), Z(22)), TickEvery = Ticks(steps.Length) };
                 bar.Value = at;
                 bar.Shown = "";
                 if (yours != null) shown.ForeColor = Rose;
                 bar.Changed += delegate
                 {
-                    shown.Text = steps[bar.Value];
+                    if (refilling) return;
+                    shown.Text = said(steps[bar.Value]);
                     bar.Shown = "";
                     shown.ForeColor = Rose;
                     foreach (string key in targets) owner.capri.SetYourOwn(picked, kept, key, steps[bar.Value]);
                 };
                 bar.AccessibleName = Shown(name);
-                setBox.Controls.Add(bar);
+                Into.Controls.Add(bar);
+                KeepRow(signature, had, rowAt, 28, delegate(string again, string mine)
+                {
+                    int step = likes && !string.Equals(again, "yes", StringComparison.OrdinalIgnoreCase) && !string.Equals(again, "no", StringComparison.OrdinalIgnoreCase) ? StepOf(steps, again ?? "0") : StepOf(steps, again);
+                    bar.Value = step;
+                    bar.Shown = "";
+                    shown.Text = said(steps[step]);
+                    shown.ForeColor = mine != null ? Rose : Cyan;
+                });
                 y += 28;
             }
 

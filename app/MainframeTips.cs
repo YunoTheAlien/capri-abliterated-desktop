@@ -166,6 +166,8 @@ namespace CapriDesktop
             Explain(memoriesKey, "Remember our chats", "Mainframe.cs", null, "Her memories");
             Explain(gifsKey, "Her GIFs", "Mainframe.cs", null, "Her GIFs");
             Explain(popTimes, "Pop-ins", "Mainframe.cs", null, "Pop-in times");
+            Explain(dangerAsk, "Uninstall Capri", "Mainframe.cs", null, "Uninstall Capri");
+            Explain(dangerConfirm, "Uninstall Capri", "Mainframe.cs", null, "Confirm");
             Explain(gameNotes, "game_notes", "Hands.cs", null, "Game controls");
             Explain(miniGames, "mini_game", "Hands.cs", null, "Mini-games");
             Explain(languages, "I speak", "Mainframe.cs", FindHintLabel("I speak"), "I speak");

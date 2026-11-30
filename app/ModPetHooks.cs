@@ -33,7 +33,10 @@ namespace CapriDesktop
             }
         }
 
-        private string HungerWord { get { double fed = SinceFed; return fed >= 6 ? "hungry" : fed >= 3 ? "peckish" : "fed"; } }
+        private string HungerWord { get { double fed = SinceFed; return FullRing ? "fed" : fed >= 6 ? "hungry" : fed >= 3 ? "peckish" : "fed"; } }
+
+        // With the pet game on, her fullness ring is what hunger is: over its low mark she is fed, whatever the clock says.
+        private static bool FullRing { get { return CapriDesktop.PetStats.Running() && !CapriDesktop.PetStats.Low("fullness"); } }
 
         private sealed partial class ModHost : ICapriPetHost
         {
@@ -256,7 +259,13 @@ namespace CapriDesktop
                 // The copy this build carries and lays in, rather than one found up the folders, which can be another branch's.
                 string carriedFile = System.IO.Path.Combine(fresh, "mods", TamagotchiMod + Mods.CodeExtension);
                 if (System.IO.File.Exists(carriedFile)) file = carriedFile;
-                if (!mainframe.ImportMod(file)) throw new Exception("The Tamagotchi mod was refused: " + mainframe.ModStatusText);
+                // A mod running after its start in the background tells her, so the Mainframe is laid out again for it.
+                int told = 0;
+                Action toldWas = mods.Started;
+                mods.Started = delegate { told++; if (toldWas != null) toldWas(); };
+                try { if (!mainframe.ImportMod(file)) throw new Exception("The Tamagotchi mod was refused: " + mainframe.ModStatusText); until(() => mods.Pet != null && told > 0); }
+                finally { mods.Started = toldWas; }
+                if (told == 0) throw new Exception("The Tamagotchi mod started without telling her, so the Mainframe's rings would wait for a click.");
                 Func<string, ToolStripMenuItem> find = delegate(string text)
                 {
                     foreach (ToolStripItem one in tamagotchiItem.DropDownItems) if (one.Text == text) return one as ToolStripMenuItem;
@@ -292,7 +301,7 @@ namespace CapriDesktop
                 ShowTamagotchi();
                 string onMenu = tamagotchiItem.Available ? "shown" : "none";
                 string fedTip = mainframe.NeedFacts("fullness"), giftTip = mainframe.NeedFacts("comfort");
-                bool menuShort = !tamagotchiItem.Available && (fedTip.Contains(". Fed ") || fedTip.Contains(". Not fed yet.")) && giftTip.Contains(". Given: trinket 3.");
+                bool menuShort = !tamagotchiItem.Available && (fedTip.Contains(". Fed ") || fedTip.Contains(". Not fed yet.")) && giftTip.Length <= 90 && (giftTip.IndexOf(". Best: ", StringComparison.Ordinal) < 0 || giftTip.Substring(giftTip.IndexOf(". Best: ", StringComparison.Ordinal)).Split(',').Length <= 3);
                 string after = "";
                 foreach (ToolStripItem one in tamagotchiItem.DropDownItems) if (one.Available) after += (after.Length == 0 ? "" : " / ") + (one is ToolStripSeparator ? "-" : one.Text);
                 bool ringed = menuShort && after.EndsWith(" / Wash her / Give gift", StringComparison.Ordinal) && head == "TAMAGOTCHI   Points: 140" && food.Contains("A snack") && presents == "Trinket, Flowers, Plushie, Gift, Pet rock" && wash == "Wash her"

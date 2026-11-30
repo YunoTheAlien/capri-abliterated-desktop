@@ -49,7 +49,8 @@ namespace CapriDesktop
                     if (PetStats.Level(need) != want) wrong.Add(need + " after an hour " + PetStats.Level(need) + ", wanted " + want);
                 }
 
-                // The same act twice fills less the second time.
+                // The same act twice fills less the second time; praise in a love language of hers, so it lands as liked.
+                LoveLanguages.Add(Personalities.Under ?? Personalities.Chosen, "Words of affirmation");
                 rows.Clear();
                 foreach (string need in PetStats.Names) rows.Add(need + "=20");
                 Did("praised");
@@ -184,6 +185,18 @@ namespace CapriDesktop
                 int comfortHit = PetStats.Level("comfort"), socialHit = PetStats.Level("social");
                 if (socialAlone != 50 || comfortAlone != 50 || comfortHit != 50 - (int)PetStats.MostHit || socialHit < 50 - (int)PetStats.MostHit || socialHit >= 50)
                     wrong.Add("left alone took social to " + socialAlone + " and comfort to " + comfortAlone + "; an insult took comfort to " + comfortHit + " and social to " + socialHit);
+
+                // A gift she doesn't want (worth under nought, as a disliked love language makes it) still comforts a little and
+                // drains nothing; food and a wash fill the same way.
+                rows.Clear();
+                foreach (string need in PetStats.Names) rows.Add(need + "=50");
+                string gift = Array.Find(CapriDesktop.Acts.Names(), one => { CapriDesktop.Acts.Act a = CapriDesktop.Acts.Find(one); return a != null && a.Kind == "gift"; });
+                if (gift == null) wrong.Add("no gift act to give");
+                else
+                {
+                    PetStats.Took(gift, -2);
+                    if (PetStats.Level("comfort") <= 50 || PetStats.Level("social") != 50) wrong.Add("a gift at -2 took comfort to " + PetStats.Level("comfort") + " and social to " + PetStats.Level("social") + ", not a little up and social as it was");
+                }
 
                 // No pet game: nothing moves.
                 running = false;

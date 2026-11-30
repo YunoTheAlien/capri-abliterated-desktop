@@ -4140,6 +4140,7 @@ namespace CapriDesktop
                     memoryFailed = false;
                     if (!Installed) throw new VoiceException("Get her HD voice in Capri Mainframe first.");
                     number = port = Engine.FreePort();
+                    spawned++;
                     try { running = server = Spawn(StartInfo(number)); }
                     catch (System.ComponentModel.Win32Exception error) { throw new VoiceException("Her HD voice wouldn't start: " + Brain.Plainly("HD voice", error)); }
                     if (running.StartInfo.RedirectStandardError)
@@ -4383,6 +4384,17 @@ namespace CapriDesktop
         }
 
         internal void Stop() { lock (gate) Close(); }
+
+        // Stopped on a pool thread, since the kill waits up to 3 s for the server to go; she reads as asleep at once, and
+        // a wake that comes first isn't undone.
+        private int spawned;
+
+        internal void StopSoon()
+        {
+            int was;
+            lock (gate) { was = spawned; awake = false; }
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate { lock (gate) if (spawned == was) Close(); });
+        }
 
         private void Close()
         {

@@ -361,6 +361,8 @@ namespace CapriDesktop
 
         // What the character she is being is into, when her pack carries its own list; otherwise null and the shared
         // list answers, which would have the gentlest pack promising what the hardest would.
+        private static bool PickPulled() { lock (dice) return dice.Next(2) == 0; }
+
         private static string Hers()
         {
             // Behind the switch twice: her pack's list lives in the senpai half, which a censored install lacks, and
@@ -423,6 +425,9 @@ namespace CapriDesktop
         private static string Item()
         {
             string hers = Hers();
+            // One her set pulled in (the chain's step 6), half the time beside her pack's own list, always without one.
+            string pulled = Brain.SenpaiLive ? OwnSet.IntoPick(Personalities.Under ?? Personalities.Chosen) : null;
+            if (pulled != null && (hers == null || PickPulled())) { itemFrom = Personalities.Chosen + ": pulled in"; return pulled; }
             itemFrom = hers != null ? Personalities.Chosen + ": into" : "interests: what she is into";
             return hers ?? Named(For("what she is into"));
         }

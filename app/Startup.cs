@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 
 namespace CapriDesktop
 {
@@ -149,41 +151,63 @@ namespace CapriDesktop
         }
     }
 
-    // Starting with Windows is her value in the user's Run key, the same entry Task Manager's Startup apps turns on and off.
+    // Starting with Windows is her shortcut in the user's Startup folder, which Task Manager's Startup apps turns on and
+    // off. A Run key entry from before is still read, and moved to the shortcut once.
     internal static class Startup
     {
         internal static string RunKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
         internal static string ApprovedKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
-        internal const string Name = "Capri";
+        internal static string FolderApprovedKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder";
+        internal static Func<string> Folder = RealFolder;
+        internal const string Name = "Capri", LinkName = "Capri.lnk";
+
+        private static string RealFolder() { return Environment.GetFolderPath(Environment.SpecialFolder.Startup, Environment.SpecialFolderOption.Create); }
+
+        private static string Link { get { return Path.Combine(Folder(), LinkName); } }
 
         internal static bool On(string exe)
         {
             try
             {
+                if (LinkStarts(exe)) return Approved(FolderApprovedKey, LinkName);
                 using (RegistryKey run = Registry.CurrentUser.OpenSubKey(RunKey))
                     if (run == null || !Starts(run.GetValue(Name) as string, exe)) return false;
-                using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(ApprovedKey))
-                {
-                    byte[] state = approved == null ? null : approved.GetValue(Name) as byte[];
-                    return state == null || state.Length == 0 || (state[0] & 1) == 0;
-                }
+                return Approved(ApprovedKey, Name);
             }
             catch (UnauthorizedAccessException) { return false; }
             catch (System.Security.SecurityException) { return false; }
             catch (IOException) { return false; }
         }
 
+        // Task Manager's off is a first byte with its lowest bit set; nothing there is on.
+        private static bool Approved(string key, string name)
+        {
+            using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(key))
+            {
+                byte[] state = approved == null ? null : approved.GetValue(name) as byte[];
+                return state == null || state.Length == 0 || (state[0] & 1) == 0;
+            }
+        }
+
+        private static bool LinkStarts(string exe)
+        {
+            string link = Link;
+            if (!File.Exists(link)) return false;
+            try { return Starts(CapriSetup.Program.LinkTarget(link), exe); }
+            catch (Exception) { return false; }
+        }
+
         internal static bool Set(string exe, bool on)
         {
             try
             {
-                using (RegistryKey run = Registry.CurrentUser.CreateSubKey(RunKey))
-                {
-                    if (on) run.SetValue(Name, "\"" + Path.GetFullPath(exe) + "\"");
-                    else run.DeleteValue(Name, false);
-                }
-                using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(ApprovedKey, true))
-                    if (approved != null) approved.DeleteValue(Name, false);
+                // Only ever one way in: a Run entry goes whichever way the switch turns.
+                DropRun();
+                using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(FolderApprovedKey, true))
+                    if (approved != null) approved.DeleteValue(LinkName, false);
+                string link = Link;
+                if (on) return CapriSetup.Program.Shortcut(link, Path.GetFullPath(exe)) == null;
+                if (File.Exists(link)) File.Delete(link);
                 return true;
             }
             catch (UnauthorizedAccessException) { return false; }
@@ -191,20 +215,75 @@ namespace CapriDesktop
             catch (IOException) { return false; }
         }
 
-        // Removing a Capri only takes the entry away when it starts that Capri, not another copy.
-        internal static void Clear(string exe)
+        private static void DropRun()
         {
-            string command = null;
+            using (RegistryKey run = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                if (run != null) run.DeleteValue(Name, false);
+            using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(ApprovedKey, true))
+                if (approved != null) approved.DeleteValue(Name, false);
+        }
+
+        // A Run entry of this copy's becomes the shortcut, kept off if Task Manager had it off. Once, at her start.
+        internal static void Moved(string exe)
+        {
             try
             {
+                string command;
                 using (RegistryKey run = Registry.CurrentUser.OpenSubKey(RunKey))
-                    if (run != null) command = run.GetValue(Name) as string;
+                    command = run == null ? null : run.GetValue(Name) as string;
+                if (!Starts(command, exe)) return;
+                bool wasOn = Approved(ApprovedKey, Name);
+                if (CapriSetup.Program.Shortcut(Link, Path.GetFullPath(exe)) != null) return;
+                DropRun();
+                if (!wasOn)
+                    using (RegistryKey approved = Registry.CurrentUser.CreateSubKey(FolderApprovedKey))
+                        approved.SetValue(LinkName, new byte[] { 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RegistryValueKind.Binary);
             }
-            catch (UnauthorizedAccessException) { return; }
-            catch (System.Security.SecurityException) { return; }
-            catch (IOException) { return; }
-            if (Starts(command, exe)) Set(exe, false);
+            catch (UnauthorizedAccessException) { }
+            catch (System.Security.SecurityException) { }
+            catch (IOException) { }
         }
+
+        // Removing a Capri only takes away what starts that Capri, not another copy.
+        internal static void Clear(string exe)
+        {
+            try
+            {
+                if (LinkStarts(exe))
+                {
+                    File.Delete(Link);
+                    using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(FolderApprovedKey, true))
+                        if (approved != null) approved.DeleteValue(LinkName, false);
+                }
+                string command;
+                using (RegistryKey run = Registry.CurrentUser.OpenSubKey(RunKey))
+                    command = run == null ? null : run.GetValue(Name) as string;
+                if (Starts(command, exe)) DropRun();
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (System.Security.SecurityException) { }
+            catch (IOException) { }
+        }
+
+#if CHECKS
+        // For the checks: her keys under a stand-in root and her Startup folder a stand-in one, so no check touches the
+        // PC's own; and back.
+        internal static void Aside(string root)
+        {
+            FolderApprovedKey = root + "\\StartupFolder";
+            string folder = Path.Combine(Path.GetTempPath(), "Capri startup " + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            Folder = delegate { return folder; };
+        }
+
+        internal static void Back()
+        {
+            string folder = Folder();
+            FolderApprovedKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder";
+            Folder = RealFolder;
+            try { if (folder != RealFolder()) Directory.Delete(folder, true); } catch (IOException) { }
+        }
+#endif
 
         internal static bool Starts(string command, string exe)
         {
@@ -215,10 +294,41 @@ namespace CapriDesktop
                 int end = path.IndexOf('"', 1);
                 path = end > 1 ? path.Substring(1, end - 1) : path.Trim('"');
             }
-            try { return string.Equals(Path.GetFullPath(path), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase); }
+            try { return string.Equals(Path.GetFullPath(path), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase) || SameFile(path, exe); }
             catch (ArgumentException) { return false; }
             catch (NotSupportedException) { return false; }
             catch (IOException) { return false; }
         }
+
+        // One file by two paths, as her install and the link to it in LOCALAPPDATA are: the same volume and file id.
+        internal static bool SameFile(string one, string other)
+        {
+            ulong a, b;
+            return FileId(one, out a) && FileId(other, out b) && a == b;
+        }
+
+        private static bool FileId(string path, out ulong id)
+        {
+            id = 0;
+            using (SafeFileHandle file = CreateFile(path, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero))
+            {
+                Identity info;
+                if (file.IsInvalid || !GetFileInformationByHandle(file, out info)) return false;
+                id = ((ulong)info.Volume << 48) ^ ((ulong)info.IndexHigh << 32) ^ info.IndexLow;
+                return true;
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Identity
+        {
+            internal uint Attributes, CreatedLow, CreatedHigh, AccessedLow, AccessedHigh, WrittenLow, WrittenHigh, Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetFileInformationByHandle(SafeFileHandle file, out Identity info);
     }
 }

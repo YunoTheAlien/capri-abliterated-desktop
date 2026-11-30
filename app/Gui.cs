@@ -360,13 +360,16 @@ namespace CapriDesktop
                     Gui.Forget();
                 }
                 checks.Add("PASS a label from the codex's own tables shows in their language only while the switch is live, and stays English with it off");
-                // Sealed, a table is in the codex and nowhere readable in it; opened, it is back whole.
-                byte[] sealedPack = Codex.Sealed(new Dictionary<string, string> { { "gui/fr", "Zz codex only label\tZz étiquette du codex\n" } });
-                Dictionary<string, string> opened = Codex.Unsealed(sealedPack);
-                bool plain = Encoding.UTF8.GetString(sealedPack).Contains("étiquette") || Encoding.Unicode.GetString(sealedPack).Contains("étiquette");
-                if (opened == null || !opened.ContainsKey("gui/fr") || !opened["gui/fr"].Contains("Zz étiquette du codex") || plain)
-                    throw new Exception("A label table did not survive the codex's seal, or could be read inside it: opened " + (opened != null) + ", readable " + plain);
-                checks.Add("PASS a label table sealed into the codex comes back whole when opened and cannot be read in the sealed file");
+                // Packed, a table is in the codex and nowhere readable in it; read back, it is whole; a changed byte isn't read.
+                byte[] packed = Codex.Packed(new Dictionary<string, string> { { "gui/fr", "Zz codex only label\tZz étiquette du codex\n" } });
+                Dictionary<string, string> opened = Codex.Unpack(packed);
+                bool plain = Encoding.UTF8.GetString(packed).Contains("étiquette") || Encoding.Unicode.GetString(packed).Contains("étiquette");
+                byte[] changed = (byte[])packed.Clone();
+                changed[changed.Length - 3] ^= 0x5A;
+                bool refused = Codex.Unpack(changed) == null;
+                if (opened == null || !opened.ContainsKey("gui/fr") || !opened["gui/fr"].Contains("Zz étiquette du codex") || plain || !refused)
+                    throw new Exception("A label table did not survive the codex's packing, could be read inside it, or a changed byte was read: opened " + (opened != null) + ", readable " + plain + ", changed refused " + refused);
+                checks.Add("PASS a label table packed into the codex comes back whole, cannot be read in the file, and a changed byte isn't read");
                 // A language from the adapted tables reads its own row too.
                 Brain.Language = "German";
                 Gui.Forget();
