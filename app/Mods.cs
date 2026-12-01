@@ -44,6 +44,9 @@ namespace CapriDesktop
         // moves it after that.
         [DataMember(Name = "load_after")] public string[] LoadAfter;
         [DataMember(Name = "load_before")] public string[] LoadBefore;
+        // "// replaces: capri-tamagotchi": a bigger mod that takes another's place. On, it switches that one off, and that
+        // one never starts while it is on.
+        [DataMember(Name = "replaces")] public string[] Replaces;
         // Numbers and switches for her personalities and moods, by name, laid over her stock and their own while it is on.
         [DataMember(Name = "personality_settings")] public ModSetting[] PersonalitySettings;
         // Her right-click menu laid out, one tree line each, root "menu" (moddingLogic 8.3).
@@ -180,7 +183,7 @@ namespace CapriDesktop
         private const int MostSpellings = 60;
         private const int LogLines = 300;
         private const string LogFile = "hearing-log.txt";
-        private const string OffFile = "off.txt";
+        internal const string OffFile = "off.txt";
         private static readonly Regex GoodId = new Regex(@"^[a-z0-9][a-z0-9-]{0,47}$");
         private static readonly Regex GoodName = new Regex(@"^[\p{L}\p{M}\p{N}]+(?:[ '-][\p{L}\p{M}\p{N}]+)*$");
         private readonly string folder;

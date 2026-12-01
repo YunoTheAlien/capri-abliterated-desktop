@@ -20,6 +20,27 @@ namespace CapriDesktop
         // Retried briefly while a writer holds it, since on a first start files are read as they are laid.
         internal static string Titled(string path)
         {
+            // Kept by the file's time and size: her list asks for every pack's title often, and opening each file every
+            // time held her window for seconds behind a slow disk or a scanner.
+            FileInfo about;
+            try { about = string.IsNullOrEmpty(path) ? null : new FileInfo(path); }
+            catch (Exception) { about = null; }
+            if (about == null || !about.Exists) return null;
+            long stamp = about.LastWriteTimeUtc.Ticks ^ (about.Length << 1);
+            lock (titles)
+            {
+                KeyValuePair<long, string> had;
+                if (titles.TryGetValue(path, out had) && had.Key == stamp) return had.Value;
+            }
+            string title = TitledNow(path);
+            lock (titles) titles[path] = new KeyValuePair<long, string>(stamp, title);
+            return title;
+        }
+
+        private static readonly Dictionary<string, KeyValuePair<long, string>> titles = new Dictionary<string, KeyValuePair<long, string>>(StringComparer.OrdinalIgnoreCase);
+
+        private static string TitledNow(string path)
+        {
             for (int attempt = 0; ; attempt++)
             {
                 try

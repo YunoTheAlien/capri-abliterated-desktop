@@ -190,7 +190,7 @@ namespace CapriDesktop
         // Stock paces for the personalities the public build names. The others' come from the side that has them.
         private static readonly Dictionary<string, double> stockPaces = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase)
         {
-            { "Caregiver", 2 }, { "Welcome Home", 1.5 }, { "Sassy", 2 }, { "Feral", 1.5 }, { "Emo", 1 }, { "Bratty", 1 }, { "Devoted", 1 }
+            { "Caregiver", 2 }, { "Welcome Home", 1.5 }, { "Sassy", 2 }, { "Feral", 1.5 }, { "Genki", 1 }, { "Kuudere", 1.5 }, { "Dandere", 1.5 }, { "Bookworm", 1.5 }, { "Mentor", 2 }, { "Free spirit", 1.5 }, { "Emo", 1 }, { "Bratty", 1 }, { "Devoted", 1 }
         };
 
         internal static void StockPace(string named, double pace) { lock (gate) stockPaces[named] = pace; }

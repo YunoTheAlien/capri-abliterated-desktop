@@ -74,13 +74,30 @@ namespace CapriDesktop
                 foreach (KeyValuePair<int, int> day in one.Days) days.Add(day.Key + ":" + day.Value);
                 lines.Add(one.Kind + "|" + one.Whose + "|" + one.Name + "|" + one.Level.ToString("0.##", CultureInfo.InvariantCulture) + "|" + string.Join(",", days.ToArray()) + "|" + (one.Out ? "out" : "in") + "|" + one.Last + (one.Hand ? "|hand" : ""));
             }
-            try
+            // Written by her log's writer, off her window: the newest text only, however many saves came before it ran.
+            string path = Kept, text = string.Join("\n", lines.ToArray()) + "\n";
+            lock (saving)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(Kept));
-                File.WriteAllText(Kept, string.Join("\n", lines.ToArray()) + "\n");
+                waiting = new KeyValuePair<string, string>(path, text);
+                if (queued) return;
+                queued = true;
             }
-            catch (Exception caughtOne) { Brain.Caught(caughtOne); }
+            Brain.WriteLater(delegate
+            {
+                KeyValuePair<string, string> now;
+                lock (saving) { now = waiting; queued = false; }
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(now.Key));
+                    File.WriteAllText(now.Key, now.Value);
+                }
+                catch (Exception caughtOne) { Brain.Caught(caughtOne); }
+            });
         }
+
+        private static readonly object saving = new object();
+        private static KeyValuePair<string, string> waiting;
+        private static bool queued;
 
         // Five zones from hated to loved for her topics and love languages: hated -70% and under, disliked -26% to -69%,
         // mild -25% to +25% (either way, she doesn't care much), liked 26% to 69%, loved 70% and up. Not her set, which is
@@ -117,6 +134,19 @@ namespace CapriDesktop
                 Find(kind, whose, name, start, true);
                 Save();
                 return Math.Max(0, Math.Min(Most, start));
+            }
+        }
+
+        // How many times it was done for on one day (kept for the last week).
+        internal static int OnDay(string kind, string whose, string name, DateTime day)
+        {
+            if (string.IsNullOrEmpty(whose) || string.IsNullOrEmpty(name)) return 0;
+            lock (gate)
+            {
+                Load();
+                Row row = Find(kind, whose, name, 0, false);
+                int many;
+                return row != null && row.Days.TryGetValue(DayOf(day), out many) ? many : 0;
             }
         }
 

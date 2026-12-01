@@ -241,13 +241,13 @@ She becomes Claude Code's, Codex's and OpenCode's body while they work. Leave th
 <details>
 <summary><a name="getting-started-1"><img src="site/assets/presence/plugged.gif" alt="Capri glitching as she powers up" width="96" align="left"></a><h2><a name="getting-started"></a>Getting started</h2><br>Three steps, and what your PC needs<br clear="left"></summary>
 
-1. Download this overhaul's latest release, **[Capri-Setup](https://github.com/YunoTheAlien/capri-abliterated-desktop/releases/latest)**, and run it. Lachy's original is at **[his releases](https://github.com/lachydotmcg/capri-desktop/releases)**
+1. Download **Capri-Setup** from this overhaul's **[latest release](https://github.com/YunoTheAlien/capri-abliterated-desktop/releases/latest)** and run it, or the capri-<version>.zip there: unzip it and run Capri.exe. Lachy's original is at **[his releases](https://github.com/lachydotmcg/capri-desktop/releases)**
 2. In the Capri Mainframe, press **Set up her brain**, or press **Free key** to use a free NVIDIA key
 3. Optional: pick another voice under **VOICE** (see [Her voice](#her-voice))
 
 A Linux `.run` is on each release too. It is made from the Windows build by itself and is untested, so expect issues.
 
-**Not signed yet.** This overhaul's Capri-Setup updates herself, but it isn't signed yet, so Windows or your antivirus may warn you as if it were a virus.
+**Not signed yet.** She updates herself, but isn't signed yet, so Windows or your antivirus may warn you as if it were a virus.
 
 Get this overhaul only from [its GitHub releases](https://github.com/YunoTheAlien/capri-abliterated-desktop/releases), and the original only from [Lachy's GitHub](https://github.com/lachydotmcg/capri-desktop/releases).
 

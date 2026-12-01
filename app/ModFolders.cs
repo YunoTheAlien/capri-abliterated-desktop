@@ -23,7 +23,7 @@ namespace CapriDesktop
         {
             { "startup-intros", Intros }, { "door-intro", Intros }, { "door2-intro", Intros }, { "capri-screensaver", Screensavers },
             { "capri-tear", Pranks }, { "capri-shatter", Pranks }, { "capri-takeover", Pranks }, { "capri-bolts", Pranks },
-            { "capri-tamagotchi", PluginsApps + @"\tamagotchi" }, { "grammar", Other }
+            { "capri-tamagotchi", PluginsApps + @"\tamagotchi" }, { "neoni", PluginsApps + @"\neoni" }, { "grammar", Other }
         };
 
         // An app's folder under pluginsApps by the name a mod gives it: the pet game is the Tamagotchi's, email the mail plug-in's.

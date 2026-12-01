@@ -59,8 +59,40 @@ namespace CapriDesktop
             Func<string> folder = Folder;
             string root = folder == null ? null : folder();
             if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(personality) || string.IsNullOrEmpty(mood)) return null;
+            // A pair of the senpai side is never written in the plain folder: one was, as the side changed under it.
+            if (!Brain.SenpaiLive && OtherSide(personality, mood)) return null;
             string name = Regex.Replace(personality + " when " + mood + " fond " + Step(), @"[^\w\- ]", "");
             return Path.Combine(root, name + ".md");
+        }
+
+        // A personality or mood only the senpai side has. Tests swap it.
+        internal static Func<string, string, bool> OtherSide = delegate(string personality, string mood)
+        {
+            string pack = Personalities.PathOf(personality);
+            return Gated(personality + " " + mood) || Dynamics.SenpaiMood(mood) || (pack != null && (Personalities.InSenpai(pack) || Personalities.SenpaiOnly(pack)));
+        };
+
+        // Senpai pairs already in the plain folder go to the senpai side's, or off the disk when that side isn't there.
+        internal static int Sweep(string plain, string senpai)
+        {
+            int moved = 0;
+            if (string.IsNullOrEmpty(plain) || !Directory.Exists(plain)) return 0;
+            foreach (string file in Directory.GetFiles(plain, "*.md"))
+            {
+                string name = Path.GetFileNameWithoutExtension(file);
+                int when = name.IndexOf(" when ", StringComparison.Ordinal), fond = name.LastIndexOf(" fond ", StringComparison.Ordinal);
+                if (when <= 0 || fond <= when) continue;
+                if (!OtherSide(name.Substring(0, when), name.Substring(when + 6, fond - when - 6))) continue;
+                try
+                {
+                    string to = string.IsNullOrEmpty(senpai) ? null : Path.Combine(senpai, Path.GetFileName(file));
+                    if (to != null && !File.Exists(to)) { Directory.CreateDirectory(senpai); File.Move(file, to); }
+                    else File.Delete(file);
+                    moved++;
+                }
+                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            }
+            return moved;
         }
 
         // Her lines for this reaction in this pair, or null when there is no blend for it yet.
@@ -311,12 +343,14 @@ namespace CapriDesktop
             Func<bool> readyWas = Ready;
             Func<string, bool> gatedWas = Gated;
             Func<KeyValuePair<int, int>> feelingWas = Feeling;
+            Func<string, string, bool> otherWas = OtherSide;
             string root = Path.Combine(folder, "blends-" + Guid.NewGuid().ToString("N").Substring(0, 6));
             int asks = 0;
             string sent = null;
             try
             {
                 Folder = delegate { return root; };
+                OtherSide = delegate(string personality, string mood) { return personality == "Zorbqother" || mood == "Zorbqmood"; };
                 Feeling = delegate { return new KeyValuePair<int, int>(10, 60); };
                 Ready = delegate { return true; };
                 Gated = delegate(string text) { return text.IndexOf("zorbqword", StringComparison.OrdinalIgnoreCase) >= 0; };
@@ -365,11 +399,23 @@ namespace CapriDesktop
                 string[] missedAgain = Lines("Emo", "Mischievous", "missed you");
                 if (keptMissed != 1 || missedLines == null || missedLines.Length != 3 || Array.Exists(missedLines, RunsOn) || missedAgain == null || Array.Exists(missedAgain, RunsOn))
                     throw new Exception("A run-on blend line was kept or said: " + (missedLines == null ? "none" : string.Join(" | ", missedLines)) + " / " + (missedAgain == null ? "none" : string.Join(" | ", missedAgain)));
-                checks.Add("PASS a mood blend is asked for as role-play lines in a JSON block with tokens as tokens and nothing gated or named, read only inside the block with labels, quotes and lead-ins taken off, kept per personality and mood with her memes and never asked twice; a lost token, a gated word, a refusal, chatter outside the block or fewer than three good lines is not kept, and two sentences run together (\"Sit down i've been busy being feral\") are neither kept nor said from a blend file");
+                // A senpai pair: never given a path on the plain side, and one already there is moved to the senpai folder.
+                if (!Brain.SenpaiLive && (PathFor("Zorbqother", "Sleepy") != null || PathFor("Bratty", "Zorbqmood") != null)) throw new Exception("A senpai pair got a path in the plain folder.");
+                string senpaiRoot = root + "-senpai";
+                Directory.CreateDirectory(root);
+                File.WriteAllText(Path.Combine(root, "Zorbqother when Sleepy fond 2.md"), "x");
+                File.WriteAllText(Path.Combine(root, "Bratty when Zorbqmood fond 1.md"), "x");
+                int swept = Sweep(root, senpaiRoot), sweptOff = 0;
+                bool sweptRight = swept == 2 && File.Exists(Path.Combine(senpaiRoot, "Zorbqother when Sleepy fond 2.md")) && !File.Exists(Path.Combine(root, "Zorbqother when Sleepy fond 2.md")) && File.Exists(PathFor("Emo", "Mischievous"));
+                File.WriteAllText(Path.Combine(root, "Zorbqother when Hyper fond 1.md"), "x");
+                sweptOff = Sweep(root, null);
+                try { Directory.Delete(senpaiRoot, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                if (!sweptRight || sweptOff != 1 || File.Exists(Path.Combine(root, "Zorbqother when Hyper fond 1.md"))) throw new Exception("Senpai pairs in the plain folder weren't moved over, or taken off with no senpai side: " + swept + ", " + sweptOff);
+                checks.Add("PASS a senpai personality or mood never gets a blend in the plain folder, and one already there moves to the senpai side's or goes with no senpai side, the plain ones left; a mood blend is asked for as role-play lines in a JSON block with tokens as tokens and nothing gated or named, read only inside the block with labels, quotes and lead-ins taken off, kept per personality and mood with her memes and never asked twice; a lost token, a gated word, a refusal, chatter outside the block or fewer than three good lines is not kept, and two sentences run together (\"Sit down i've been busy being feral\") are neither kept nor said from a blend file");
             }
             finally
             {
-                Folder = folderWas; Ask = askWas; Ready = readyWas; Gated = gatedWas; Feeling = feelingWas;
+                Folder = folderWas; Ask = askWas; Ready = readyWas; Gated = gatedWas; Feeling = feelingWas; OtherSide = otherWas;
                 lock (gate) { read.Clear(); tried.Clear(); }
                 try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
             }

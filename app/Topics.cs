@@ -85,6 +85,12 @@ namespace CapriDesktop
             { "Bratty", Weights("games 3, internet and culture 3, fashion 2, food 2, anime 2, tabletop and games at the table 2") },
             { "Sassy", Weights("fashion 3, series 3, films 2, food 2, travel and places 2, internet and culture 2") },
             { "Feral", Weights("animals 3, outdoors 3, sport 2, food 2, games 2, more hobbies 2") },
+            { "Free spirit", Weights("outdoors 3, travel and places 3, music 2, art 2, animals 2, food 2") },
+            { "Mentor", Weights("philosophy and big questions 3, books 3, health and fitness 2, science 2, home and living 2, drinks 2") },
+            { "Bookworm", Weights("books 3, science 3, philosophy and big questions 2, mystery and the strange 2, space 2, drinks 2") },
+            { "Dandere", Weights("books 3, art 3, crafts 2, animals 2, music 2, anime 2") },
+            { "Kuudere", Weights("science 3, space 3, books 2, philosophy and big questions 2, music 2, drinks 2") },
+            { "Genki", Weights("sport 3, health and fitness 3, outdoors 2, music 2, games 2, food 2") },
         };
 
         // A mood's two for the day lean the same way.

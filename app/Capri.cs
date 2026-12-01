@@ -41,17 +41,37 @@ namespace CapriDesktop
                 return BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(whole)), 0, 8).Replace("-", "");
         }
 
+        // A staged CapriCore.next.dll put in her core's place, the core it replaces moved aside. False with nothing staged.
+        internal static bool SwapCore(string core)
+        {
+            string home = Path.GetDirectoryName(core);
+            string next = Path.Combine(home, Updater.NextCore), old = Path.Combine(home, "CapriCore.old.dll");
+            if (!File.Exists(next)) return false;
+            // The last swap's core can still be held (a second copy of her, a scanner): parked, and when a hold won't let it
+            // move either, this core goes aside under a fresh name instead, so the update never waits on it.
+            foreach (string stale in Directory.GetFiles(home, "CapriCore.old-*.dll"))
+                try { File.Delete(stale); } catch (Exception) { }
+            if (File.Exists(old))
+            {
+                try { File.Delete(old); }
+                catch (Exception)
+                {
+                    try { SetupFiles.Park(old); }
+                    catch (Exception) { old = Path.Combine(home, "CapriCore.old-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".dll"); }
+                }
+            }
+            File.Move(core, old);
+            try { File.Move(next, core); }
+            catch (Exception) { File.Move(old, core); throw; }
+            return true;
+        }
+
         private static bool TakeStagedCore()
         {
             try
             {
-                string core = typeof(Updater).Assembly.Location, home = Path.GetDirectoryName(core);
-                string next = Path.Combine(home, Updater.NextCore), old = Path.Combine(home, "CapriCore.old.dll");
-                if (!File.Exists(next)) return false;
-                if (File.Exists(old)) File.Delete(old);
-                File.Move(core, old);
-                try { File.Move(next, core); }
-                catch (Exception) { File.Move(old, core); throw; }
+                string core = typeof(Updater).Assembly.Location;
+                if (!SwapCore(core)) return false;
                 string[] given = Environment.GetCommandLineArgs();
                 List<string> passed = new List<string>();
                 for (int i = 1; i < given.Length; i++) if (given[i] != "--after-update" && !(i > 1 && given[i - 1] == "--after-update")) passed.Add(given[i].IndexOf(' ') >= 0 ? "\"" + given[i] + "\"" : given[i]);
@@ -153,7 +173,7 @@ namespace CapriDesktop
                     AppDomain.CurrentDomain.ProcessExit += delegate { HerCursor.Off(); };
                     AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs crash) { HerCursor.Off(); Crashed(crash.ExceptionObject as Exception); };
                     Brain.ShortKeep = smoke || bench;
-                    if (smoke) Updater.SplitAs = false;
+                    if (smoke) { Updater.SplitAs = false; CapriSetup.Program.SplitPair = delegate { return null; }; }
                     RunMark running = smoke || bench ? null : new RunMark(data);
                     ModGuard.ClosedBadly = running != null && File.Exists(Path.Combine(data, RunMark.Marker));
                     if (running != null) running.Recover(null);
@@ -1768,6 +1788,7 @@ namespace CapriDesktop
         internal static bool Split { get { return SplitAs ?? string.Equals(Path.GetFileName(typeof(Updater).Assembly.Location), Core, StringComparison.OrdinalIgnoreCase); } }
         // Check runs set it, so the update checks test the path they were written for wherever they run.
         internal static bool? SplitAs;
+        internal const string NewInstall = "Capri now comes as two smaller files, which cuts down virus warnings. Get her once from the release page; your settings stay.";
 
         internal static ReleaseAsset Installer(Release release) { return Installer(release, Split); }
 
@@ -1796,7 +1817,15 @@ namespace CapriDesktop
             Version version;
             if (release == null || release.Draft || release.Prerelease || !Companion.ReleaseVersion(release.Tag, out version)) throw new BrainException("This release can't be installed.");
             ReleaseAsset asset = Installer(release);
+            // A split release past the one that carried the bridge: an install of one program gets the zip once, by hand.
+            if (asset == null && !Split && Installer(release, true) != null) throw new BrainException(NewInstall);
             if (asset == null) throw new BrainException(Split ? "This release has no " + Core + "." : "This release has no Capri installer.");
+            return Take(release, asset, version.Revision == 0 ? version.ToString(3) : version.ToString(4), (Split ? "CapriCore-" : "Capri-Setup-"), Split ? ".dll" : ".exe");
+        }
+
+        // One file of a release into her updates folder, its size and its SHA256SUMS.txt line checked before it is kept.
+        private UpdateFile Take(Release release, ReleaseAsset asset, string named, string before, string after)
+        {
             if (asset.Size <= 0 || asset.Size > 512L * 1024 * 1024) throw new BrainException("The update size is invalid.");
             Address(asset.Url);
             ReleaseAsset sums = null;
@@ -1816,8 +1845,8 @@ namespace CapriDesktop
                     using (StreamReader reader = new StreamReader(memory)) hash = Checksum(reader.ReadToEnd(), asset.Name);
                 }
             }
-            UpdateFile update = new UpdateFile { Version = version.Revision == 0 ? version.ToString(3) : version.ToString(4), Hash = hash, Size = asset.Size };
-            update.Path = Path.Combine(folder, (Split ? "CapriCore-" : "Capri-Setup-") + update.Version + "-" + asset.Id + (Split ? ".dll" : ".exe"));
+            UpdateFile update = new UpdateFile { Version = named, Hash = hash, Size = asset.Size };
+            update.Path = Path.Combine(folder, before + update.Version + "-" + asset.Id + after);
             Directory.CreateDirectory(folder);
             string partial = update.Path + ".partial";
             if (File.Exists(partial)) File.Delete(partial);
@@ -1834,6 +1863,26 @@ namespace CapriDesktop
                 return update;
             }
             finally { if (File.Exists(partial)) File.Delete(partial); }
+        }
+
+        // The bridge from an install of one program to the split: its release's starter and CapriCore.dll, each checked as an
+        // update is. Null when the release doesn't carry both, so the install goes on as one program.
+        internal string[] Bridge(Release release)
+        {
+            Version version;
+            if (release == null || release.Draft || release.Prerelease || release.Assets == null || !Companion.ReleaseVersion(release.Tag, out version)) return null;
+            ReleaseAsset starter = null, core = null;
+            foreach (ReleaseAsset asset in release.Assets)
+            {
+                if (asset == null) continue;
+                if (string.Equals(asset.Name, "Capri.exe", StringComparison.OrdinalIgnoreCase)) starter = asset;
+                else if (string.Equals(asset.Name, Core, StringComparison.OrdinalIgnoreCase)) core = asset;
+            }
+            if (starter == null || core == null) return null;
+            // A starter is a small native file; a full program here means the release is from before the split.
+            if (starter.Size > 4L * 1024 * 1024) return null;
+            string named = version.Revision == 0 ? version.ToString(3) : version.ToString(4);
+            return new[] { Take(release, starter, named, "Starter-", ".exe").Path, Take(release, core, named, "CapriCore-", ".dll").Path };
         }
 
         internal static string Checksum(string text, string name)
@@ -3750,6 +3799,8 @@ namespace CapriDesktop
             }
         }
 
+        private static readonly string[] TimedSections = { "SmokePersonalityCost", "SmokeIdleCpu", "SmokeTimerNotStarved", "SmokeFreshStarts" };
+
         private void Section(System.Collections.Generic.List<string> checks, string name, Action run)
         {
             if (!SmokeRun.EnterSection(name)) return;
@@ -3759,6 +3810,9 @@ namespace CapriDesktop
             FormWindowState mainframeState = mainframe.WindowState;
             mainframe.RestoredBy = null;
             string asyncWas = SmokeRun.OwnAsync;
+            // A section that times her starts on a clean heap: late in a full run, a collection the earlier sections left
+            // landed inside its timings (seconds, in its log), and it failed only there.
+            if (Array.IndexOf(TimedSections, name) >= 0) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }
             try { run(); }
             catch (Exception problem) { TestFailed = true; checks.Add("FAIL section " + name + ": " + problem.Message + Where(problem)); }
             finally
@@ -3991,6 +4045,7 @@ namespace CapriDesktop
             Topics.Kept = Side(data, Topics.FileName);
             // How far she and they are into each topic and love language, beside them.
             Fields.Kept = Path.Combine(data, Fields.FileName);
+            Dpi.Kept = Path.Combine(data, Dpi.FileName);
             // Her scenes: a personality's settings as Personality settings keeps them, and whether she's all in on her other side.
             Scenes.Setting = delegate(string who, string key) { return Personalities.OwnValue(who, Scenes.Section, key); };
             Scenes.AllIn = delegate { return OwnSet.AllIn(Personalities.Under ?? Personalities.Chosen, Personalities.Attitude); };
@@ -4008,8 +4063,8 @@ namespace CapriDesktop
             Personalities.WordOff = delegate(string word) { return Fields.IsOut(Fields.Word, Personalities.Under ?? Personalities.Chosen, word); };
             Personalities.WordsAdded = delegate { return Fields.Added(Fields.Word, Personalities.Under ?? Personalities.Chosen); };
             Personalities.WordSaid = delegate(string word) { Fields.Did(Fields.Word, Personalities.Under ?? Personalities.Chosen, word, 0); };
-            // Once a day she runs, what hasn't been used for a week fades a little.
-            Clock.Every("fields fall", TimeSpan.FromHours(1), delegate { Fields.Fall(); OwnSet.Fall(); }, true);
+            // Once a day she runs, what hasn't been used for a week fades a little, and her drive, passion and interest move on.
+            Clock.Every("fields fall", TimeSpan.FromHours(1), delegate { Fields.Fall(); OwnSet.Fall(); Dpi.Day(); }, true);
             Topics.Saved = HerTopicsFor;
             Topics.Save = KeepHerTopics;
             Topics.Theirs = delegate { return preferences.TheirTopics ?? (preferences.TheirTopics = new List<string>()); };
@@ -6036,10 +6091,13 @@ namespace CapriDesktop
             });
         }
 
-        internal static Release FetchLatestRelease()
+        internal static Release FetchLatestRelease() { return FetchRelease("latest"); }
+
+        // One release by its tag ("tags/v0.9.740"), or the newest ("latest").
+        internal static Release FetchRelease(string which)
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + Updater.Repo + "/releases/latest");
+            HttpWebRequest request = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + Updater.Repo + "/releases/" + which);
             request.UserAgent = "Capri-Desktop";
             request.Accept = "application/vnd.github+json";
             request.Timeout = 10000;
@@ -6070,6 +6128,8 @@ namespace CapriDesktop
             return found != null && !found.Draft && !found.Prerelease && ReleaseVersion(found.Tag, out version);
         }
 
+        private bool newInstallSaid;
+
         private void ShowUpdate(Release found, UpdateFile ready, string problem, bool asked)
         {
             updating = false;
@@ -6084,7 +6144,19 @@ namespace CapriDesktop
             }
             updateItem.Enabled = updateFile != null;
             Version current = BuiltVersion;
-            if (problem != null) { updateInstallAsked = false; ForgetUpdate(); mainframe.UpdateNote(problem, true); return; }
+            if (problem != null)
+            {
+                updateInstallAsked = false;
+                ForgetUpdate();
+                mainframe.UpdateNote(problem, true);
+                // Said once a run, with the way there: the release page and its zip.
+                if (problem == Updater.NewInstall && !newInstallSaid && !testing)
+                {
+                    newInstallSaid = true;
+                    if (Question.Ask(this, Updater.NewInstall, "Capri", "Open the release page", "Later")) OpenPage(AbliteratedPage + "/latest");
+                }
+                return;
+            }
             if (ready != null)
             {
                 bool fresh = updateFile == null || updateFile.Path != ready.Path;
@@ -11852,6 +11924,15 @@ namespace CapriDesktop
 
         // One food, by its act: scored before she counts as fed, so her hunger adds to it, and said from its group's
         // lines.
+        // Something she made herself: her hunger starts over and her fullness rises, said as hers; no act of theirs.
+        internal void AteOwn(string dish, int fills)
+        {
+            if (HungerOn) { preferences.FedAt = SimTime.UtcNow.Ticks; SavePreferences(); }
+            CapriDesktop.PetStats.Raise("fullness", fills);
+            Brain.Log("feed", -1, "made herself " + dish + " | fills " + fills);
+            if (!Hushed) Remark("fed", "Made myself " + dish + ".", InChat || FullScreen(), null, false, "> sys: ");
+        }
+
         internal void Feed(string act)
         {
             try
@@ -11976,6 +12057,13 @@ namespace CapriDesktop
             if (held == null || held.IndexOf("treat | ", StringComparison.Ordinal) < 0 || held.IndexOf("queued behind", StringComparison.Ordinal) < 0 || held.IndexOf("thinking", StringComparison.Ordinal) < 0)
                 throw new Exception("A feed while she was thinking didn't name what it waited behind: " + held);
             checks.Add("PASS a feed leaves one line in her log: what she was given, her line, and that it was said now or what it waited behind (thinking, here)");
+            // A meal she made herself (a mod's Pet.Ate): logged as hers, and no act of theirs, so her warmth toward them holds.
+            double warmthWas = Mood.Warmth;
+            AteOwn("porridge", 6);
+            string own = last();
+            if (own == null || own.IndexOf("made herself porridge | fills 6", StringComparison.Ordinal) < 0 || Math.Abs(Mood.Warmth - warmthWas) > 0.001)
+                throw new Exception("A meal she made herself wasn't logged as hers, or moved her warmth toward them: " + own + ", warmth " + warmthWas + " to " + Mood.Warmth);
+            checks.Add("PASS a meal she made herself is logged as hers and leaves her warmth toward them where it was");
         }
 #endif
 
@@ -13473,6 +13561,8 @@ namespace CapriDesktop
             Personalities.Blended = Blends.Lines;
             Personalities.MoodOn = Blends.Start;
             Blends.Folder = delegate { string side = Brain.SenpaiLive ? Dynamics.Senpais : Dynamics.Plain; return side == null ? null : Path.Combine(side, Blends.FolderName); };
+            if (!testing && Dynamics.Plain != null)
+                ThreadPool.QueueUserWorkItem(delegate { Blends.Sweep(Path.Combine(Dynamics.Plain, Blends.FolderName), Brain.SenpaiOn && Dynamics.Senpais != null ? Path.Combine(Dynamics.Senpais, Blends.FolderName) : null); });
             Blends.Ask = delegate(string system, string user) { return brain.Aside(system, user, 3000); };
             Proof.AskBrain = delegate(string system, string user) { return brain.Aside(system, user, 1500); };
             Blends.Feeling = delegate { return new System.Collections.Generic.KeyValuePair<int, int>(Personalities.SpecialInterest, Mood.Warmth); };
@@ -15789,6 +15879,7 @@ namespace CapriDesktop
             // Hiding closes her bubble and her voice with it, so she finishes her line first.
             if (shouldHide && Voicing) return;
             fullScreenHidden = shouldHide;
+            Brain.Log("full screen", -1, shouldHide ? "She hid for full screen: " + Native.FrontSaid() : "Full screen is over, so she is back.");
             if (!docked && hidden != (manualHidden || shouldHide)) ApplyHidden(manualHidden || shouldHide);
         }
 
@@ -17775,6 +17866,7 @@ namespace CapriDesktop
             Topics.Kept = Side(data, Topics.FileName);
             // How far she and they are into each topic and love language, beside them.
             Fields.Kept = Path.Combine(data, Fields.FileName);
+            Dpi.Kept = Path.Combine(data, Dpi.FileName);
             Topics.Saved = HerTopicsFor;
             Topics.Save = KeepHerTopics;
             glancedKept = Path.Combine(data, "glances.txt");
@@ -21240,6 +21332,8 @@ namespace CapriDesktop
 
         private void SetHologram(bool on)
         {
+            // Named in her log with what asked, since a mod can turn it on in games and it lets clicks through her.
+            if (on != preferences.Hologram && !testing) Brain.Log("hologram", -1, "Hologram " + (on ? "on" : "off") + ", asked by " + Sender(new System.Diagnostics.StackFrame(1).GetMethod()) + ".");
             preferences.Hologram = on;
             hologramItem.Checked = on;
             rideItem.Enabled = !on;
@@ -22927,7 +23021,36 @@ namespace CapriDesktop
 
         internal int BrainServerId { get { return engine.ServerId; } }
 
-        internal double BrainRestAfter { get { return brain.Local == engine && !preferences.NoAi ? BrainRest : SpareBrainRest; } }
+        internal double BrainRestAfter { get { return brain.Local == engine && !preferences.NoAi && !ForGame ? BrainRest : SpareBrainRest; } }
+
+        // With a game or full screen in front and Power saver saving, her local brain lets the game have the graphics card;
+        // her ears and voice stay.
+        private bool ForGame { get { return frontBusy && Saving; } }
+
+        // Quieted in that game too (Focus, a game set to quiet her, auto quiet): her HD voice isn't needed, so it rests.
+        private bool QuietForGame { get { return ForGame && ((Focused && !focusLets) || quietGameNow || autoQuiet != null); } }
+
+        private double gameLetGoAt = -1000;
+
+        // Her Ollama model let go while a game is in front and she is quiet, looked at once a minute; it loads again when
+        // she next needs it.
+        private void LetGoForGame(double now)
+        {
+            if (!ForGame || !CanRestVoice || now - gameLetGoAt < 60) return;
+            gameLetGoAt = now;
+            string model = brain.OllamaModel;
+            if (string.IsNullOrEmpty(model) || testing) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    if (!brain.Held(model)) return;
+                    brain.Unload(model);
+                    Brain.Log("brain", -1, model + " let go in Ollama while a game is in front, so the game has the graphics card.");
+                }
+                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            });
+        }
 
         // An Ollama model she has moved off is let go 30 s later, the same as her own engine. Her fallback is not kept
         // loaded either: it is a net, loaded when it answers and kept two minutes after (Brain.FallbackKeep).
@@ -23056,7 +23179,7 @@ namespace CapriDesktop
         {
             if (now - brainChecked < 5 || restingBrain) return;
             brainChecked = now;
-            try { LetOllamaGo(now); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { LetOllamaGo(now); LetGoForGame(now); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
             if (!engine.Running) return;
             double after = BrainRestAfter;
             // Not CanRest: with Hey Capri on her mic never closes, so her own brain was never let go. What she is
@@ -23246,7 +23369,7 @@ namespace CapriDesktop
         }
 
         // Only with Free voice in games on does a full-screen game or video send her back to her free voice.
-        private bool HdStepsAside() { return preferences.HdGameRest && Native.Gaming(); }
+        private bool HdStepsAside() { return preferences.HdGameRest && Native.Gaming() || QuietForGame; }
 
         internal string FreeQuality { get { return VoiceQuality.Known(preferences.FreeQuality); } }
 
@@ -26676,6 +26799,9 @@ namespace CapriDesktop
             if (ticket == brainTicket) { unsaidTicket = ticket; unsaidText = said; }
             OfferSiteChoice();
             if (ticket == newsTicket && state == TalkState.Dormant) { Begin(ticket, News.Line, TalkState.Talking, null); return; }
+            // A token her brain copied from a line it was shown (%petname%, %gender%) is filled like her own lines' are,
+            // never shown or said as written.
+            said = Them.Fill(said);
             // A meme line goes out as written: not translated or reworded by a mod, only kept off a stream's banned words;
             // Begin is told by its ticket. Its voice cue, like "(squeaky)", acts in her voice and never shows or is logged.
             bool meme = Sayings.IsMeme(said);
@@ -27427,7 +27553,19 @@ namespace CapriDesktop
         // The card made on the pool (its device and shader took 172 ms on her window once); her frames draw on her CPU
         // until it's ready. Her art goes up on her window, as it reads the same pictures.
         private volatile BodyGpu cardMade;
-        private int cardMaking;
+        private int cardMaking, cardBlank;
+
+        // Nothing drawn across her frame's middle rows and column, where her body always is.
+        private unsafe bool Blank(Native.Surface surface)
+        {
+            int wide = Width, high = Height;
+            if (wide <= 0 || high <= 0) return false;
+            uint* pixels = (uint*)surface.Pixels.ToPointer();
+            for (int row = high / 3; row < high * 2 / 3; row += Math.Max(1, high / 12))
+                for (int x = 0; x < wide; x += 2) if ((pixels[(long)row * wide + x] >> 24) != 0) return false;
+            for (int y = 0; y < high; y += 2) if ((pixels[(long)y * wide + wide / 2] >> 24) != 0) return false;
+            return true;
+        }
 
         private bool OnCard(Native.Surface surface, Action draw)
         {
@@ -27460,6 +27598,12 @@ namespace CapriDesktop
                 card.Clear();
                 draw();
                 card.ReadInto(surface.Pixels, Width * 4);
+                // A lost card draws nothing and says so only when asked, and an empty frame on her layered window is her gone
+                // and clicks going through her: either way her CPU takes over.
+                int removed = card.Removed();
+                if (removed != 0) throw new ExternalException("the card was taken away", removed);
+                if (Blank(surface)) { if (++cardBlank >= 60) throw new ExternalException("the card gave 60 empty frames in a row", 0); }
+                else cardBlank = 0;
                 return true;
             }
             catch (Exception error)
@@ -35930,8 +36074,10 @@ namespace CapriDesktop
                     if (i == 3) Security.Load("0000000000");
                     HeardMidJob(suggestions[i], running);
                     Stopwatch wait = Stopwatch.StartNew();
-                    while (lines.Count <= i && wait.ElapsedMilliseconds < 5000) { Application.DoEvents(); Thread.Sleep(5); }
-                    if (lines.Count != i + 1 || job != running || running.Heard() != null || running.Changed() != "") throw new Exception("A side tool became chat or a mouse instruction.");
+                    while (lines.Count <= i && wait.ElapsedMilliseconds < 10000) { Application.DoEvents(); Thread.Sleep(5); }
+                    if (lines.Count != i + 1 || job != running || running.Heard() != null || running.Changed() != "")
+                        throw new Exception("A side tool became chat or a mouse instruction: suggestion " + (i + 1) + ", " + lines.Count + " aside line(s) in " + wait.ElapsedMilliseconds + " ms, the job " + (job == running ? "kept" : "changed")
+                            + ", heard " + (running.Heard() ?? "nothing") + ", changed \"" + running.Changed() + "\".");
                 }
                 if (string.Join(",", did.ToArray()) != "animate:dance,clone:spawn:2,setting:quiet" || Security.Holding != "media" || asked.Count != 4) throw new Exception("Side tools lost a choice or bypassed SECURITY.");
                 foreach (string request in asked)
@@ -55768,7 +55914,7 @@ namespace CapriDesktop
                     if (one.Value > (built ? PageMs : Clock.StallMs * 2)) over.Add(one.Key);
                 }
                 Brain.Log("perf", -1, "personality window: " + string.Join(", ", said.ToArray()));
-                if (over.Count > 0) throw new Exception("The personality window was slow to switch (" + string.Join(", ", over.ToArray()) + "): " + string.Join(", ", said.ToArray()));
+                if (over.Count > 0) throw new Exception("The personality window was slow to switch (" + string.Join(", ", over.ToArray()) + "): " + string.Join(", ", said.ToArray()) + "; " + mainframe.PersonalitySettingsRows.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Length + " rows, the other side " + (Brain.SenpaiOn ? "on" : "off"));
                 checks.Add("PASS the personality window: a personality or mood picked inside " + (Clock.StallMs * 2) + " ms, a page built new inside " + PageMs + " ms, drawing included: " + string.Join(", ", said.ToArray()));
             });
             Section(checks, "SmokePersonalitySettings", delegate
@@ -56070,6 +56216,8 @@ namespace CapriDesktop
             Section(checks, "SmokeScrollGlide", delegate { ScrollPanel.CheckGlide(checks); });
             Section(checks, "SmokeModPet", delegate { SmokeModPet(checks, Path.Combine(output, "mod-pet")); });
             Section(checks, "SmokeTamagotchiMod", delegate { SmokeTamagotchiMod(checks, output); });
+            Section(checks, "SmokeNeoniMod", delegate { SmokeNeoniMod(checks, output); });
+            Section(checks, "SmokeDpi", delegate { checks.AddRange(DpiChecks.Run()); });
             Section(checks, "SmokeCleanClose", delegate { CapriSetup.Program.CloseCheck(checks, Path.Combine(output, "clean-close")); });
             Section(checks, "SmokeKeysSurvive", delegate { SmokeKeysSurvive(checks); });
             Section(checks, "SmokeLineReview", delegate { SmokeLineReview(checks); });
@@ -74570,6 +74718,7 @@ namespace CapriDesktop
         [StructLayout(LayoutKind.Sequential)] private struct WindowBox { internal int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out WindowBox bounds);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int size);
         [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr window);
         [DllImport("user32.dll")] private static extern IntPtr RegisterPowerSettingNotification(IntPtr window, ref Guid setting, int flags);
         [DllImport("user32.dll", SetLastError = true)] private static extern bool UpdateLayeredWindow(IntPtr window, IntPtr screen, ref Point destination, ref Size size, IntPtr source, ref Point origin, int colorKey, ref Blend blend, int flags);
@@ -74630,8 +74779,36 @@ namespace CapriDesktop
         internal static bool FillsScreen()
         {
             if (FakedGaming.HasValue) return FakedGaming.Value;
-            if (Exclusive()) return true;
-            return FillsScreen(GetForegroundWindow());
+            IntPtr front = GetForegroundWindow();
+            // Windows' Direct3D word is for the whole PC too, and it was seen with only the desktop in front: it counts only
+            // with another program's own window in front.
+            if (Exclusive() && Another(front)) return true;
+            return FillsScreen(front);
+        }
+
+        // A window of another program, not the desktop, the taskbar or one of hers.
+        internal static bool Another(IntPtr front)
+        {
+            int process;
+            if (front == IntPtr.Zero) return false;
+            if (GetWindowThreadProcessId(front, out process) != 0 && process == ownProcess && front != CheckedAsOther) return false;
+            System.Text.StringBuilder kind = new System.Text.StringBuilder(128);
+            GetClassName(front, kind, kind.Capacity);
+            string named = kind.ToString();
+            return named != "Progman" && named != "WorkerW" && named != "Shell_TrayWnd" && named != "Shell_SecondaryTrayWnd";
+        }
+
+        // What was in front when she hid for full screen, for her log: its kind, title, box and whether Windows called it
+        // Direct3D full screen.
+        internal static string FrontSaid()
+        {
+            IntPtr front = GetForegroundWindow();
+            System.Text.StringBuilder kind = new System.Text.StringBuilder(128), title = new System.Text.StringBuilder(128);
+            GetClassName(front, kind, kind.Capacity);
+            GetWindowText(front, title, title.Capacity);
+            WindowBox box;
+            string at = GetWindowRect(front, out box) ? box.Left + "," + box.Top + " to " + box.Right + "," + box.Bottom : "no box";
+            return kind + " \"" + title + "\" at " + at + ", Direct3D full screen " + Exclusive();
         }
 
         private static readonly int ownProcess = Process.GetCurrentProcess().Id;

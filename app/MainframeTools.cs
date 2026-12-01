@@ -37,6 +37,38 @@ namespace CapriDesktop
         private int toolFirst;
 
         // A tool on TOOLS: one of hers or a plug-in. Soon ones show greyed and open nothing yet.
+        // Tiles mods added (ICapriMainframe.AddTile), by mod id, in that mod's section.
+        private readonly Dictionary<string, List<Tool>> modTiles = new Dictionary<string, List<Tool>>();
+
+        // Whether a mod has put tiles of its own in TOOLS.
+        internal bool AddsTiles(string id) { List<Tool> tiles; return id != null && modTiles.TryGetValue(id, out tiles) && tiles.Count > 0; }
+
+        internal void AddModTile(string mod, string name, string icon, Action open)
+        {
+            List<Tool> tiles;
+            if (!modTiles.TryGetValue(mod, out tiles)) modTiles[mod] = tiles = new List<Tool>();
+            string id = "tile:" + mod + ":" + name.ToLowerInvariant();
+            tiles.RemoveAll(one => one.Id == id);
+            tiles.Add(new Tool { Id = id, Short = name, Full = name, Icon = icon, On = delegate { return true; }, Open = open });
+            capri.SectionsChanged();
+            FillTools();
+        }
+
+        internal void DropModTiles(string mod)
+        {
+            if (!modTiles.Remove(mod)) return;
+            capri.SectionsChanged();
+            FillTools();
+        }
+
+        // The section a mod's tiles sit in: its own // section:, or Fun.
+        private string SectionOfMod(string mod)
+        {
+            Mod found = capri.ModList == null ? null : capri.ModList.All.Find(one => one.File.Id == mod);
+            string asked = found == null ? null : found.File.Section;
+            return string.IsNullOrWhiteSpace(asked) ? "fun" : asked;
+        }
+
         internal sealed class Tool
         {
             internal string Id, Short, Full, Section, Icon;
@@ -56,7 +88,7 @@ namespace CapriDesktop
             // Fun: the pet game's window while its mod runs, then what her Play menu opens.
             all.Add(new Tool
             {
-                Id = "pet", Short = "Tamagotchi", Full = "Tamagotchi", Section = "fun", Icon = "pet",
+                Id = "pet", Short = "Tamagotchi", Full = "Tamagotchi", Section = capri.ModList != null && capri.ModList.PetId != null ? SectionOfMod(capri.ModList.PetId) : "fun", Icon = "pet",
                 On = delegate { return capri.ModList != null && capri.ModList.PetId != null; }, Open = delegate { if (capri.ModList.PetId != null) ShowPetMode(true); }
             });
             all.Add(new Tool { Id = "music", Short = "Music", Full = OwnTools[3, 1], Section = "fun", Icon = "music", On = delegate { return capri.ToolOn("music"); }, Open = delegate { capri.PlayMyMusic(); } });
@@ -92,7 +124,8 @@ namespace CapriDesktop
                     On = delegate { return each.On; }, Open = delegate { OpenCogFor(each); }
                 });
             }
-            // A code mod of kind app: its tile opens its options, else its cog. The pet game is the Tamagotchi's tile above.
+            // A code mod of kind app: its tile opens its options, else its cog. The pet game is the Tamagotchi's tile above, and
+            // adds tiles of its own (AddTile) where it has more.
             foreach (Mod mod in capri.ModList.All)
             {
                 if (!mod.Code || !mod.File.App || mod.Plugin != null || Array.IndexOf(mod.File.Permissions, "pet") >= 0) continue;
@@ -104,6 +137,8 @@ namespace CapriDesktop
                     On = delegate { return each.On; }, Open = delegate { if (capri.HasModOptions(id)) OpenModOptions(id); else OpenCogFor(each); }
                 });
             }
+            foreach (KeyValuePair<string, List<Tool>> mod in modTiles)
+                foreach (Tool tile in mod.Value) { tile.Section = SectionOfMod(mod.Key); all.Add(tile); }
 #if CHECKS
             all.AddRange(ExtraTools);
 #endif
@@ -478,11 +513,13 @@ namespace CapriDesktop
                 capri.ToolOrder = new List<string>();
                 PickSection("homelab");
                 if (capri.ToolSection != "homelab" || toolSectionKey.Text != "Homelab" || toolTiles[0].Visible) wrong.Add("sections: " + capri.ToolSection);
-                // Fun: the pet game while its mod runs, then Music and her four boards, as her Play menu has them.
+                // Fun: the pet game while its mod runs, then Music and her four boards, as her Play menu has them, then any
+                // tiles a running mod added there (Neoni's house).
                 PickSection("fun");
                 List<string> fun = new List<string>();
                 foreach (ToolTile tile in toolTiles) if (tile.Visible) fun.Add(tile.Shown.Id);
                 string funWanted = (capri.ModList.PetId != null ? "pet " : "") + "music chess connect_four tic_tac_toe rock_paper_scissors";
+                foreach (string added in fun) if (added.StartsWith("tile:", StringComparison.Ordinal)) funWanted += " " + added;
                 if (string.Join(" ", fun.ToArray()) != funWanted) wrong.Add("Fun: " + string.Join(" ", fun.ToArray()));
                 PickSection("productivity");
                 // Each of her tools a fold in Toggles whose switch hides its tile.
@@ -609,6 +646,41 @@ namespace CapriDesktop
                         g.FillEllipse(ground, top.X - s * 0.08f, top.Y - s * 0.08f, s * 0.16f, s * 0.16f);
                         g.DrawEllipse(red, top.X - s * 0.08f, top.Y - s * 0.08f, s * 0.16f, s * 0.16f);
                         g.DrawRectangle(red, pad.X, pad.Y, pad.Width, pad.Height);
+                    }
+                    else if (Kind == "house")
+                    {
+                        // Her house: a roof, its walls, a red door.
+                        g.DrawLines(cyan, new[] { new PointF(s * 0.08f, s * 0.48f), new PointF(s * 0.5f, s * 0.1f), new PointF(s * 0.92f, s * 0.48f) });
+                        g.DrawRectangle(cyan, s * 0.18f, s * 0.42f, s * 0.64f, s * 0.5f);
+                        g.DrawRectangle(red, s * 0.42f, s * 0.62f, s * 0.16f, s * 0.3f);
+                        g.FillEllipse(dot, s * 0.53f, s * 0.76f, s * 0.04f, s * 0.04f);
+                    }
+                    else if (Kind == "store")
+                    {
+                        // A shopfront: its red-striped awning over a window and a door.
+                        g.DrawRectangle(cyan, s * 0.12f, s * 0.36f, s * 0.76f, s * 0.56f);
+                        g.DrawLine(red, s * 0.08f, s * 0.24f, s * 0.92f, s * 0.24f);
+                        for (int i = 0; i < 5; i++) g.DrawLine(red, s * (0.12f + i * 0.17f), s * 0.24f, s * (0.18f + i * 0.17f), s * 0.36f);
+                        g.DrawRectangle(cyan, s * 0.2f, s * 0.46f, s * 0.3f, s * 0.22f);
+                        g.DrawRectangle(cyan, s * 0.6f, s * 0.5f, s * 0.2f, s * 0.42f);
+                    }
+                    else if (Kind == "coop")
+                    {
+                        // A hen house on legs, an egg in its round door.
+                        g.DrawLines(cyan, new[] { new PointF(s * 0.12f, s * 0.42f), new PointF(s * 0.5f, s * 0.14f), new PointF(s * 0.88f, s * 0.42f) });
+                        g.DrawRectangle(cyan, s * 0.2f, s * 0.38f, s * 0.6f, s * 0.36f);
+                        g.DrawLine(cyan, s * 0.28f, s * 0.74f, s * 0.24f, s * 0.92f);
+                        g.DrawLine(cyan, s * 0.72f, s * 0.74f, s * 0.76f, s * 0.92f);
+                        g.DrawEllipse(red, s * 0.42f, s * 0.46f, s * 0.16f, s * 0.2f);
+                    }
+                    else if (Kind == "books")
+                    {
+                        // Books on a shelf, one leaning.
+                        g.DrawLine(cyan, s * 0.06f, s * 0.9f, s * 0.94f, s * 0.9f);
+                        g.DrawRectangle(cyan, s * 0.14f, s * 0.22f, s * 0.14f, s * 0.68f);
+                        g.DrawRectangle(red, s * 0.32f, s * 0.3f, s * 0.12f, s * 0.6f);
+                        g.DrawRectangle(cyan, s * 0.48f, s * 0.18f, s * 0.14f, s * 0.72f);
+                        g.DrawPolygon(red, new[] { new PointF(s * 0.68f, s * 0.9f), new PointF(s * 0.8f, s * 0.9f), new PointF(s * 0.94f, s * 0.32f), new PointF(s * 0.82f, s * 0.29f) });
                     }
                     else if (Kind == "chip")
                     {

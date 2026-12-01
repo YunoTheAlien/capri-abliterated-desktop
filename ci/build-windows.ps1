@@ -65,7 +65,7 @@ if ($cameraFresh -or (& (Join-Path $PSScriptRoot 'build-camera.ps1') -OutputDire
 # Mods she carries and lays into her mods folder herself.
 $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\door-intro') -Filter 'door-intro.capri-code'  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Mod.' + $_.Name }
 # Her screensaver and her pet game, carried and laid the same way; the pet game is laid in off.
-$resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods') -File | Where-Object { $_.Name -eq 'capri-screensaver.capri-code' -or $_.Name -eq 'capri-tamagotchi.capri-code' }  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Mod.' + $_.Name }
+$resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods') -File | Where-Object { $_.Name -eq 'capri-screensaver.capri-code' -or $_.Name -eq 'capri-tamagotchi.capri-code' -or $_.Name -eq 'neoni.capri-code' }  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Mod.' + $_.Name }
 # And the door's sound and pop-up pictures, which live in the same folder as the door and are laid into its own
 # folder the first time the door is stocked.
 $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\door-intro') -File | Where-Object { $_.Extension -ne '.capri-code' }  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.DoorArt.' + $_.Name }
@@ -73,6 +73,8 @@ $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\door-intro') -Fi
 $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods') -File | Where-Object { $_.Name -eq 'startup-intros.capri-code' -or $_.Name -eq 'grammar.capri-code' }  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Checked.' + $_.Name }
 $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\Door2Intro') -Filter 'door2-intro.capri-code'  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Mod.' + $_.Name }
 $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\Door2Intro') -File | Where-Object { $_.Extension -ne '.capri-code' }  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Door2Art.' + $_.Name }
+# Neoni's pictures (her dishes), laid into its own folder's art the first time it is stocked, as the doors' are.
+$resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\neoni-art') -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.NeoniArt.' + $_.Name }
 # Spout2's SpoutLibrary (BSD 2-Clause), for Transparent through OBS's Spout2 plugin; laid in her folder when used.
 $spout = Join-Path $root 'native\spout\SpoutLibrary.dll'
 if (Test-Path -LiteralPath $spout) { $resources += ('/resource:' + $spout + ',Capri.Spout.SpoutLibrary.dll') }
@@ -204,11 +206,13 @@ $sources = @(
     'Extended',
     'Favourites',
     'Fields',
+    'Dpi',
     'FileChecks',
     'FileEditor',
     'FileFinder',
     'FileKeeper',
     'FileKeeperChecks',
+    'DpiChecks',
     'Files',
     'FileSlots',
     'FirstRun',
@@ -284,6 +288,8 @@ $sources = @(
     'MainframeMail',
     'MainframeMemory',
     'MainframeModHelper',
+    'MainframeDrawers',
+    'MainframeModParts',
     'MainframeMods',
     'MainframeModsWindow',
     'MainframeOwnTrees',
@@ -520,6 +526,15 @@ if ($Split) {
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $starter)) { throw 'Her starter could not be built; it needs Visual Studio''s C++ tools.' }
     }
     Copy-Item -LiteralPath $starter -Destination (Join-Path $splitOut 'Capri.exe') -Force
+    # Capri-Setup.exe beside them: native too, it fetches the starter and her core from her release and runs her own
+    # installer from them. Built only when its source changes, so its hash holds as the starter's does.
+    $installer = Join-Path $root 'out\setup\Capri-Setup.exe'
+    $setupNewest = (Get-ChildItem -LiteralPath (Join-Path $root 'native\setup') -File | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum
+    if (-not (Test-Path -LiteralPath $installer) -or (Get-Item -LiteralPath $installer).LastWriteTimeUtc -lt $setupNewest) {
+        & cmd.exe /c ('"' + (Join-Path $root 'ci\build-setup.cmd') + '"') | Out-Null
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $installer)) { throw 'Her installer could not be built; it needs Visual Studio''s C++ tools.' }
+    }
+    Copy-Item -LiteralPath $installer -Destination (Join-Path $splitOut 'Capri-Setup.exe') -Force
     Write-Output ("Split    " + $splitOut + ": Capri.exe " + (Get-FileHash -LiteralPath $starter -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant() + ", CapriCore.dll " + (Get-FileHash -LiteralPath $core -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant())
 }
 Copy-Item -LiteralPath $app -Destination $setup -Force

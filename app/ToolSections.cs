@@ -28,6 +28,19 @@ namespace CapriDesktop
                     }
                 if (preferences.ToolSectionList == null)
                     for (int i = 0; i < StockSections.GetLength(0); i++) all.Add(new KeyValuePair<string, string>(StockSections[i, 0], StockSections[i, 1]));
+                // D-005: a mod that is on, puts tiles of its own in TOOLS and names a section none of theirs is
+                // has it last while it runs. Any other unknown section is Uncategorised, and one naming an app is that
+                // app's row.
+                if (ModList != null)
+                    foreach (Mod mod in ModList.All)
+                    {
+                        string asked = mod.On && mod.Code && mainframe != null && mainframe.AddsTiles(mod.File.Id) ? (mod.File.Section ?? "").Trim() : "";
+                        if (asked.Length == 0 || all.Exists(one => string.Equals(one.Key, asked, StringComparison.OrdinalIgnoreCase) || string.Equals(one.Value, asked, StringComparison.OrdinalIgnoreCase))) continue;
+                        bool alias = false;
+                        for (int i = 0; i < SectionAliases.GetLength(0); i++) if (string.Equals(SectionAliases[i, 0], asked, StringComparison.OrdinalIgnoreCase)) alias = true;
+                        if (alias || string.Equals(asked, Uncategorised, StringComparison.OrdinalIgnoreCase)) continue;
+                        all.Add(new KeyValuePair<string, string>(asked, System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(asked)));
+                    }
                 return all;
             }
         }
@@ -368,7 +381,9 @@ namespace CapriDesktop
                 mainframe.OpenSections();
                 Application.DoEvents();
                 string side = mainframe.SectionsText ?? "";
-                if (!side.StartsWith("[CAPRI] Toggles Colours Personality Security MD editor Memory Growth [Fun] ", StringComparison.Ordinal) || side.IndexOf("Music Chess Connect four Tic-tac-toe Rock, paper, scissors [Homelab] [Learning] Circuit designer Coding teacher [Productivity] Planner Workspace [Utility] Modding Streaming", StringComparison.Ordinal) < 0 || side.IndexOf("[Uncategorised]", StringComparison.Ordinal) < 0)
+                // A running mod's own tile (Neoni, on by default) may follow her four boards in Fun.
+                string sideBare = side.Replace(" Rock, paper, scissors Neoni [Homelab]", " Rock, paper, scissors [Homelab]");
+                if (!sideBare.StartsWith("[CAPRI] Toggles Colours Personality Security MD editor Memory Growth [Fun] ", StringComparison.Ordinal) || sideBare.IndexOf("Music Chess Connect four Tic-tac-toe Rock, paper, scissors [Homelab] [Learning] Circuit designer Coding teacher [Productivity] Planner Workspace [Utility] Modding Streaming", StringComparison.Ordinal) < 0 || sideBare.IndexOf("[Uncategorised]", StringComparison.Ordinal) < 0)
                     wrong.Add("the Sections side: " + side);
                 using (System.Drawing.Bitmap shot = mainframe.PictureToggles()) shot.Save(System.IO.Path.Combine(output, "toggles-sections.png"), System.Drawing.Imaging.ImageFormat.Png);
                 mainframe.OpenSections();

@@ -247,16 +247,19 @@ namespace CapriDesktop
             return plain == text ? text : Regex.Replace(Regex.Replace(plain, @"[ \t]{2,}", " "), @"[ \t]+(?=[.,!?]*$)", "").Trim();
         }
 
-        // **silent** ... **/silent**: shown in her bubble without the marks and never said by any voice. One left open is
-        // silent to the end of the line.
-        private static readonly Regex Hushed = new Regex(@"\*\*silent\*\*.*?(?:\*\*/silent\*\*|$)", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant);
-        private static readonly Regex SilentMark = new Regex(@"[ \t]*\*\*/?silent\*\*[ \t]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // **silent** ... **/silent**: shown without the marks, never said; one left open runs to the line's end. Slips
+        // count too: one asterisk, or a bare close stuck to a face (":3/silent"); "/silent" after a space stays.
+        private const string OpenMark = @"\*{1,2}silent\*{1,2}", CloseMark = @"(?:\*{1,2}/silent\*{0,2}|(?<=\S)/silent\*{0,2}(?!\w))";
+        private static readonly Regex Hushed = new Regex(OpenMark + ".*?(?:" + CloseMark + "|$)|" + CloseMark, RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant);
+        private static readonly Regex SilentMark = new Regex(@"[ \t]*(?:" + OpenMark + "|" + CloseMark + @")[ \t]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        internal static string Unspoken(string text) { return string.IsNullOrEmpty(text) || text.IndexOf("**", StringComparison.Ordinal) < 0 ? text ?? "" : Hushed.Replace(text, " "); }
+        private static bool Hushes(string text) { return !string.IsNullOrEmpty(text) && text.IndexOf("silent", StringComparison.OrdinalIgnoreCase) >= 0; }
+
+        internal static string Unspoken(string text) { return !Hushes(text) ? text ?? "" : Hushed.Replace(text, " "); }
 
         internal static string Unsilenced(string text)
         {
-            if (string.IsNullOrEmpty(text) || text.IndexOf("**", StringComparison.Ordinal) < 0) return text ?? "";
+            if (!Hushes(text)) return text ?? "";
             return SilentMark.Replace(text, delegate(Match mark)
             {
                 int after = mark.Index + mark.Length;

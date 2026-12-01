@@ -90,7 +90,7 @@ namespace CapriDesktop
                         byte[] bytes;
                         using (Stream from = carrying.GetManifestResourceStream(name))
                         using (MemoryStream copy = new MemoryStream()) { from.CopyTo(copy); bytes = copy.ToArray(); }
-                        try { carried[ReadCode(Words(bytes)).Id] = CheckedHash(bytes); }
+                        try { carried[ReadHeader(Words(bytes)).Id] = CheckedHash(bytes); }
                         catch (ModException) { }
                     }
                 }
@@ -811,11 +811,19 @@ namespace CapriDesktop
         }
 #endif
 
-        internal static ModFile ReadCode(string text)
+        internal static ModFile ReadCode(string text) { return ReadCode(text, true); }
+
+        // Its header alone, for finding a carried mod by its id or version. The read with its scans is for loading and
+        // importing: run on every carried mod at each start, it held her first frame back over half a second once a
+        // carried mod had its pictures.
+        internal static ModFile ReadHeader(string text) { return ReadCode(text, false); }
+
+        private static ModFile ReadCode(string text, bool scanned)
         {
             ModFile read = new ModFile { WakeNames = new string[0] };
             bool marked = false;
-            foreach (string raw in (text ?? "").TrimStart('﻿').Split('\n'))
+            StringReader lines = new StringReader((text ?? "").TrimStart('﻿'));
+            for (string raw = lines.ReadLine(); raw != null; raw = lines.ReadLine())
             {
                 string line = raw.Trim();
                 if (line.Length == 0) continue;
@@ -839,10 +847,12 @@ namespace CapriDesktop
                     case "plugs into": read.PlugsInto = value; break;
                     case "load after": read.LoadAfter = Ids(value); break;
                     case "load before": read.LoadBefore = Ids(value); break;
+                    case "replaces": read.Replaces = Ids(value); break;
                 }
             }
             if (!marked) throw new ModException("A code mod starts with a // capri-mod: 1 line.");
             CheckDetails(read);
+            if (!scanned) return read;
             read.Reaches = Reaching(text);
             // Another mod's data folder by its path, which its own id's never is.
             foreach (Match folder in ModData.Matches(Uncommented(text)))
@@ -1194,14 +1204,14 @@ namespace CapriDesktop
         private const string CarriedPrefix = "Capri.Mod.", StockedFile = "stocked.txt";
         private static readonly Dictionary<string, string> ArtPrefixes = new Dictionary<string, string>
         {
-            { DoorId, "Capri.DoorArt." }, { FrontId, "Capri.Door2Art." }
+            { DoorId, "Capri.DoorArt." }, { FrontId, "Capri.Door2Art." }, { "neoni", "Capri.NeoniArt." }
         };
 
         // Each door's pack number. A pack that gains files gets the next number, and an install that has an older one
         // is laid the new files beside what it has: nothing already there is replaced or taken away.
         private static readonly Dictionary<string, int> PackOf = new Dictionary<string, int>
         {
-            { DoorId, 1 }, { FrontId, 3 }
+            { DoorId, 1 }, { FrontId, 3 }, { "neoni", 1 }
         };
 
         // The mods she carries, laid in and approved, once per version: one they deleted stays deleted until a newer
@@ -1218,7 +1228,12 @@ namespace CapriDesktop
         }
 
         // Carried mods laid in off the first time: after that their switch is theirs. // No forced door intros until the new intro is done.
+        // Neoni is laid on, in beta, in Tamagotchi's place, so people try it.
         internal static readonly string[] LaidOff = { "capri-tamagotchi", DoorId, FrontId };
+#if CHECKS
+        // For a check: lay mods in as they ship, even inside a check run.
+        internal static bool LayAsShipped;
+#endif
 
         // Startup Intros is carried to be checked against, and laid in too, so every install has all its intros without
         // fetching it from the directory.
@@ -1236,7 +1251,7 @@ namespace CapriDesktop
                     byte[] bytes;
                     using (Stream from = own.GetManifestResourceStream(name))
                     using (MemoryStream copy = new MemoryStream()) { from.CopyTo(copy); bytes = copy.ToArray(); }
-                    if (ReadCode(Words(bytes)).Id == id) return bytes;
+                    if (ReadHeader(Words(bytes)).Id == id) return bytes;
                 }
             }
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
@@ -1259,7 +1274,7 @@ namespace CapriDesktop
                         from.CopyTo(copy);
                         bytes = copy.ToArray();
                     }
-                    ModFile carried = ReadCode(Words(bytes));
+                    ModFile carried = ReadHeader(Words(bytes));
                     Dictionary<string, string> stocked = Pairs(Path.Combine(folder, StockedFile));
                     // A door's sound and pop-up pictures in its own folder, laid once and never over an existing file.
                     // Copies an earlier build laid in her shared folders move to the first door.
@@ -1310,7 +1325,13 @@ namespace CapriDesktop
                         WriteApprovedAt(Path.Combine(folder, ApprovedFile), approved);
                         Brain.Log("mods", -1, "Laid in " + carried.Id + " " + carried.Version + ", approved.");
                     }
-                    if (!stocked.ContainsKey(carried.Id) && Array.IndexOf(LaidOff, carried.Id) >= 0)
+                    bool layOff = Array.IndexOf(LaidOff, carried.Id) >= 0;
+#if CHECKS
+                    // A check run's own folder starts with no pet game, as its older checks expect; Neoni's laying on is
+                    // checked on a stock of its own, laid as it ships.
+                    if (carried.Id == "neoni" && SmokeRun.Worker && !LayAsShipped) layOff = true;
+#endif
+                    if (!stocked.ContainsKey(carried.Id) && layOff)
                     {
                         string offFile = Path.Combine(folder, OffFile);
                         List<string> off = new List<string>(File.Exists(offFile) ? File.ReadAllLines(offFile) : new string[0]);
@@ -1377,7 +1398,7 @@ namespace CapriDesktop
                     if (File.Exists(to)) continue;
                     using (Stream from = own.GetManifestResourceStream(name))
                     using (FileStream into = File.Create(to)) from.CopyTo(into);
-                    Brain.Log("mods", -1, "Laid in the door's " + file + ".");
+                    Brain.Log("mods", -1, "Laid in " + id + "'s " + file + ".");
                 }
                 catch (IOException caughtOne) { Brain.Caught(caughtOne); }
                 catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
@@ -1594,9 +1615,44 @@ namespace CapriDesktop
 
         private static Exception Inner(Exception error) { return error is TargetInvocationException && error.InnerException != null ? error.InnerException : error; }
 
+        // A mod that replaces another starts, the first time, with that one's store (Neoni with Tamagotchi's points and
+        // gifts), so taking its place loses nothing.
+        private void CarryStore(string id)
+        {
+            Mod self = All.Find(one => one.File.Id == id);
+            if (self == null || self.File.Replaces == null) return;
+            string mine = Path.Combine(DataOf(self), "store.json");
+            if (File.Exists(mine)) return;
+            foreach (string other in self.File.Replaces)
+            {
+                Mod replaced = All.Find(one => one.File.Id == other);
+                string theirs = replaced == null ? null : Path.Combine(DataOf(replaced), "store.json");
+                if (theirs == null || !File.Exists(theirs)) continue;
+                try
+                {
+                    Directory.CreateDirectory(DataOf(self));
+                    File.Copy(theirs, mine);
+                    Brain.Log("mods", -1, id + " starts with " + other + "'s store.");
+                }
+                catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+                catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+                return;
+            }
+        }
+
+        // The mod that is on and replaces this one, or null.
+        private string ReplacedBy(string id)
+        {
+            Mod by = All.Find(one => one.Code && one.On && one.File.Replaces != null && Array.IndexOf(one.File.Replaces, id) >= 0);
+            return by == null ? null : by.File.Name ?? by.File.Id;
+        }
+
         private void StartOne(string id, ICapriMod made)
         {
+            string replacedBy = ReplacedBy(id);
+            if (replacedBy != null) { Unload(made); throw new ModException("That mod stays off while " + replacedBy + " takes its place."); }
             StopOne(id);
+            CarryStore(id);
             string missing = MissingRequired(id);
             if (missing != null) { Unload(made); throw new ModException("That mod needs " + missing + " installed and on first."); }
             ICapriHost host = HostFor(id);
@@ -1612,6 +1668,11 @@ namespace CapriDesktop
             }
             running[id] = made;
             hosts[id] = host;
+            // What it replaces goes off, with why, however it was started: two at once would both own the same things.
+            Mod self = All.Find(one => one.File.Id == id);
+            if (self != null && self.File.Replaces != null)
+                foreach (Mod other in All.FindAll(one => one != self && one.Code && one.On && Array.IndexOf(self.File.Replaces, one.File.Id) >= 0))
+                    SwitchOff(other, (self.File.Name ?? self.File.Id) + " takes its place");
             Brain.Log("mods", -1, "Started " + id + " (" + made.GetType().Name + (made is ICapriIntro ? ", an intro" : "") + ").");
             Action started = Started;
             if (started != null) started();
@@ -1680,6 +1741,9 @@ namespace CapriDesktop
                 foreach (Mod mod in wanted)
                 {
                     Mod starting = mod;
+                    // One replaced by a mod that is on waits quietly, never named as a failure.
+                    string replacedBy = ReplacedBy(starting.File.Id);
+                    if (replacedBy != null) { Brain.Log("mods", -1, starting.File.Id + " stays off while " + replacedBy + " takes its place."); continue; }
                     ModGuard.Starting(starting.File.Id);
                     try
                     {
@@ -2619,6 +2683,15 @@ namespace CapriDesktop
                 if (mods.All[0].On || mods.All[0].Changed) throw new Exception("Off did not last, or looked like an edit.");
                 mods.Remove(mods.All[0]);
                 checks.Add("PASS code mods: approved ones start with her, and off stops them and stays off");
+                // A mod that replaces another switches it off as it comes on, and the one replaced doesn't start beside it.
+                if (!mainframe.ImportMod(sample("small" + Mods.CodeExtension, code("small", body)))) throw new Exception("The mod to be replaced was refused: " + mainframe.ModStatusText);
+                string bigger = code("bigger", body).Replace("// description: A test.\n", "// description: A test.\n// replaces: small\n");
+                if (!mainframe.ImportMod(sample("bigger" + Mods.CodeExtension, bigger))) throw new Exception("The replacing mod was refused: " + mainframe.ModStatusText);
+                Mod smallOne = mods.All.Find(one => one.File.Id == "small"), biggerOne = mods.All.Find(one => one.File.Id == "bigger");
+                if (smallOne == null || biggerOne == null || smallOne.On || !biggerOne.On || mods.Running != 1 || !ModGuard.Reasons().ContainsKey("small"))
+                    throw new Exception("A replacing mod didn't take the other's place: small on " + (smallOne != null && smallOne.On) + ", bigger on " + (biggerOne != null && biggerOne.On) + ", running " + mods.Running);
+                foreach (Mod one in mods.All.ToArray()) mods.Remove(one);
+                checks.Add("PASS code mods: one that replaces another switches it off as it comes on, saying why, and only it runs");
                 string[,] bad =
                 {
                     { "broken", "public class M : ICapriMod { nope }", "compile" },

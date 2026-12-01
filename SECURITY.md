@@ -55,7 +55,7 @@ Antivirus apps can flag her too. Taking screenshots, moving the mouse, pressing 
    Get-FileHash -LiteralPath .\Capri-Setup-<version>.exe -Algorithm SHA256
    ```
 
-3. Compare the `Hash` with the `Capri-Setup-<version>.exe` line in `SHA256SUMS.txt` on the same release. A match means you have the file we published.
+3. Compare the `Hash` with the `Capri-Setup-<version>.exe` line (or the line of whichever file you downloaded, such as the zip) in `SHA256SUMS.txt` on the same release. A match means you have the file we published.
 
 Keep your antivirus on. If it quarantined her and the hash matches, restore that one file.
 

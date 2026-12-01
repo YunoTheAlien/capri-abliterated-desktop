@@ -43,6 +43,7 @@ namespace CapriDesktop
                 said = Swap(said, "%is%", isAre);
                 said = Swap(said, "%bits%", Bits);
                 said = Swap(said, "%mate%", Mate);
+                if (!CallsByName()) said = Unnamed(said);
                 said = Swap(said, "%userPetName%", Pet);
                 said = Swap(said, "%petname%", Pet);
                 said = Swap(said, "%name%", name);
@@ -225,8 +226,59 @@ namespace CapriDesktop
             }
         }
 
-        // What they call her, for lines where she repeats it: one of hers, her other side's added when it is on.
+        // Step 3 of her roll chain: how often she calls them by a pet name follows her wanting level, one line in four at
+        // 0 to every line at 10, nudged by Words of affirmation. A name that only addresses them drops; a built one stays.
+        internal static bool? CallsForCheck;
+
+        private static bool CallsByName()
+        {
+            if (CallsForCheck.HasValue) return CallsForCheck.Value;
+            double odds = 0.25 + 0.075 * Mood.Willing;
+            try
+            {
+                double words = LoveLanguages.Level(Personalities.Chosen, "Words of affirmation");
+                if (words > 0) odds += 0.1; else if (words < 0) odds -= 0.15;
+            }
+            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            lock (gate) return dice.NextDouble() < Math.Max(0.1, Math.Min(1, odds));
+        }
+
+        // The name taken out where it only addresses them: ", sweetie." at a sentence's end, "Sweetie, " at its start.
+        private static readonly Regex NamedLast = new Regex(@",\s*%(userPetName|petname)%(?=\s*[.!?]|\s*$)", RegexOptions.IgnoreCase);
+        private static readonly Regex NamedFirst = new Regex(@"(^|(?<=[.!?]\s))%(userPetName|petname)%,\s*(\w)", RegexOptions.IgnoreCase);
+
+        private static string Unnamed(string line)
+        {
+            line = NamedLast.Replace(line, "");
+            return NamedFirst.Replace(line, delegate(Match found) { return found.Groups[1].Value + found.Groups[3].Value.ToUpperInvariant(); });
+        }
+
+        // What they call her, for lines where she repeats it: her pool, from which each personality keeps its own.
         internal static string[] CapriPets = { "girl", "kitten", "sweetheart", "princess" };
+        private const string OwnPetsKey = "her pet names ";
+
+        // Her own pet names as this personality, rolled once and kept: more of the pool the more she likes Words of
+        // affirmation, one if she doesn't want it. Theirs, what she calls them, are never rolled.
+        internal static string[] OwnPets(string personality)
+        {
+            if (string.IsNullOrEmpty(personality)) return CapriPets;
+            string[] kept = Topics.Saved(OwnPetsKey + personality);
+            if (kept != null && kept.Length > 0) return kept;
+            double words = 0;
+            try { words = LoveLanguages.Level(personality, "Words of affirmation"); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            int count = words >= 60 ? CapriPets.Length : words > 0 ? 3 : words < 0 ? 1 : 2;
+            List<string> pool = new List<string>(CapriPets), picked = new List<string>();
+            lock (gate)
+                while (picked.Count < Math.Min(count, CapriPets.Length))
+                {
+                    int at = dice.Next(pool.Count);
+                    picked.Add(pool[at]);
+                    pool.RemoveAt(at);
+                }
+            kept = picked.ToArray();
+            Topics.Save(OwnPetsKey + personality, kept);
+            return kept;
+        }
         internal static string[] SenpaiCapriPets = new string[0];
 
         internal static string[] CapriPetsNow
@@ -235,8 +287,9 @@ namespace CapriDesktop
             {
                 bool senpai = false;
                 try { senpai = Brain.SenpaiLive; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-                if (!senpai || SenpaiCapriPets.Length == 0) return CapriPets;
-                List<string> all = new List<string>(CapriPets);
+                string[] hers = OwnPets(Personalities.Chosen);
+                if (!senpai || SenpaiCapriPets.Length == 0) return hers;
+                List<string> all = new List<string>(hers);
                 all.AddRange(SenpaiCapriPets);
                 return all.ToArray();
             }
@@ -273,6 +326,7 @@ namespace CapriDesktop
             string me = Path.Combine(folder, "tokens-me-" + Guid.NewGuid().ToString("N").Substring(0, 6) + ".md");
             try
             {
+                CallsForCheck = true;
                 File.WriteAllText(me, "# Me\r\n\r\n## About you\r\n\r\n- Name: Sam\r\n- Pronouns: she/her\r\n");
                 Watch(me);
                 string she = Fill("Good %gender%."), old = Fill("Good %boy%.");
@@ -282,14 +336,25 @@ namespace CapriDesktop
                 string they = Fill("Good %gender%.");
                 string hers = Fill("Who's my good %capriPetName%?"), theirs = Fill("Hi, %userPetName%.");
                 string[] heard = Heard("good %capriPetName%");
+                string[] own = OwnPets(Personalities.Chosen);
                 bool right = she == "Good girl." && old == "Good girl." && they.IndexOf('%') < 0 && they != "Good one." && they != "Good they." && they.Length > 6
                     && Array.Exists(CapriPets, n => hers == "Who's my good " + n + "?") && theirs.IndexOf('%') < 0 && theirs.Length > 5
-                    && heard != null && Array.IndexOf(heard, "good girl") >= 0 && Heard("thank you") == null;
+                    && heard != null && Array.IndexOf(heard, "good " + own[0]) >= 0 && Heard("thank you") == null;
                 if (!right) throw new Exception("Her tokens went wrong: she/her " + she + " and " + old + ", they/them " + they + ", her pet name " + hers + ", theirs " + theirs + ", heard " + (heard == null ? "none" : string.Join("|", heard)));
-                checks.Add("PASS %gender% is girl for she/her (%boy% the same) and one of their pet names for they/them (\"" + they + "\"), never \"one\" or \"they\"; %userPetName% and %capriPetName% filled; \"good %capriPetName%\" matches good girl");
+                checks.Add("PASS %gender% is girl for she/her (%boy% the same) and one of their pet names for they/them (\"" + they + "\"), never \"one\" or \"they\"; %userPetName% and %capriPetName% filled; \"good %capriPetName%\" matches one of hers");
+                // Step 3: at the low end of her odds a name that only addresses them goes, one a line is built around stays;
+                // her own names are rolled once, kept, and from her pool.
+                CallsForCheck = false;
+                string last = Fill("Hi, %userPetName%."), first = Fill("Hi. %userPetName%, come here!"), built = Fill("I missed my %userPetName% today.");
+                string[] again = OwnPets(Personalities.Chosen);
+                bool step3 = last == "Hi." && first == "Hi. Come here!" && built.IndexOf('%') < 0 && built.Length > "I missed my  today.".Length
+                    && own.Length >= 1 && own.Length <= CapriPets.Length && string.Join("|", own) == string.Join("|", again) && Array.TrueForAll(own, n => Array.IndexOf(CapriPets, n) >= 0);
+                if (!step3) throw new Exception("Her pet names went wrong: dropped " + last + " / " + first + ", kept " + built + ", hers " + string.Join(", ", own) + " then " + string.Join(", ", again));
+                checks.Add("PASS her pet names: how often she calls them one follows her wanting level, a name that only addresses them dropped cleanly (\"" + first + "\"); her own (" + string.Join(", ", own) + ") rolled once and kept");
             }
             finally
             {
+                CallsForCheck = null;
                 Watch(was);
                 try { File.Delete(me); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
             }

@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace CapriDesktop
+{
+    internal sealed partial class Mainframe
+    {
+        // A mod's row of picture keys with a drawer under it (ICapriUi.Drawers): picking a key slides the drawer open with
+        // what it holds, picking it again slides it shut, picking another swaps what is in it.
+        internal Control ModDrawers(string[] names, Image[] pictures, Func<int, Control> contents, Action<Exception> failed)
+        {
+            return new Drawers(names, pictures, contents, failed) { Font = Font };
+        }
+
+        internal sealed class Drawers : Control
+        {
+            internal const int KeyWide = 86, KeyHigh = 92, KeyGap = 6, Inset = 10;
+            private readonly string[] names;
+            private readonly Image[] pictures;
+            private readonly Func<int, Control> contents;
+            private readonly Action<Exception> failed;
+            private readonly System.Windows.Forms.Panel inside = new System.Windows.Forms.Panel { BackColor = Color.Transparent };
+            // Its moving part runs on her one clock at her panels' pace, and only while it moves.
+            private readonly Clock.Frames glide = new Clock.Frames("mod drawer") { Interval = Clock.PanelMs };
+            private int picked = -1, hovered = -1, open, wanted;
+
+            internal Drawers(string[] names, Image[] pictures, Func<int, Control> contents, Action<Exception> failed)
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+                this.names = names;
+                this.pictures = pictures;
+                this.contents = contents;
+                this.failed = failed;
+                Cursor = Cursors.Hand;
+                inside.Visible = false;
+                Controls.Add(inside);
+                glide.Tick += delegate { Step(); };
+                Size = new Size(names.Length * (KeyWide + KeyGap) - KeyGap, KeyHigh);
+            }
+
+            internal int Picked { get { return picked; } }
+            internal bool Moving { get { return glide.Enabled; } }
+
+            private int KeysHigh { get { return Math.Max(1, Height - open); } }
+            private int KeyAt(Point at)
+            {
+                float s = KeysHigh / (float)KeyHigh;
+                if (at.Y > KeysHigh) return -1;
+                int i = (int)(at.X / ((KeyWide + KeyGap) * s));
+                return i >= 0 && i < names.Length && at.X - i * (KeyWide + KeyGap) * s <= KeyWide * s ? i : -1;
+            }
+
+            // Picks a key as a click would: open, shut, or swap.
+            internal void Pick(int i)
+            {
+                if (i < 0 || i >= names.Length) return;
+                if (i == picked && wanted > 0) { wanted = 0; glide.Start(); Invalidate(); return; }
+                Control made;
+                try { made = contents(i); }
+                catch (Exception error) { failed(error); return; }
+                if (made == null) return;
+                foreach (Control old in inside.Controls) old.Dispose();
+                inside.Controls.Clear();
+                float s = KeysHigh / (float)KeyHigh;
+                made.Location = new Point((int)(Inset * s), (int)(Inset * s));
+                inside.Controls.Add(made);
+                picked = i;
+                wanted = made.Height + (int)(2 * Inset * s);
+                inside.Visible = true;
+                Place();
+                // Her window takes its new height at once, so only the drawer moves while it slides.
+                Room(wanted);
+                glide.Start();
+                Invalidate();
+            }
+
+            // How far her window has grown for the drawer.
+            private int grown;
+
+            // Her window grown or shrunk by the drawer's height, once: kept on the screen, moved up when it would leave it.
+            private void Room(int high)
+            {
+                Form window = FindForm();
+                if (window == null || !window.Visible || high == grown) return;
+                Rectangle room = Screen.FromControl(window).WorkingArea;
+                window.Height = Math.Min(room.Height, window.Height + high - grown);
+                if (window.Bottom > room.Bottom) window.Top = Math.Max(room.Top, room.Bottom - window.Height);
+                grown = high;
+            }
+
+            // Each tick closes a quarter of the gap, at least a few pixels, so it eases in. Only the drawer moves: her
+            // window grew before it opened and shrinks once it has shut.
+            private void Step()
+            {
+                int gap = wanted - open;
+                if (gap == 0)
+                {
+                    glide.Stop();
+                    Room(open);
+                    if (open == 0) { inside.Visible = false; picked = -1; Invalidate(); }
+                    return;
+                }
+                int by = Math.Sign(gap) * Math.Min(Math.Abs(gap), Math.Max(6, Math.Abs(gap) / 4));
+                int keys = KeysHigh;
+                open += by;
+                Height = keys + open;
+                Place();
+                Invalidate();
+            }
+
+            private void Place() { inside.Bounds = new Rectangle(0, KeysHigh, Width, Math.Max(0, open)); }
+
+            protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); int at = KeyAt(e.Location); if (at != hovered) { hovered = at; Invalidate(); } }
+
+            protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hovered = -1; Invalidate(); }
+
+            protected override void OnMouseUp(MouseEventArgs e)
+            {
+                base.OnMouseUp(e);
+                if (e.Button == MouseButtons.Left) Pick(KeyAt(e.Location));
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(Neon.Ground);
+                float s = KeysHigh / (float)KeyHigh, line = Math.Max(1f, s), cut = 10 * s;
+                RectangleF chosen = RectangleF.Empty;
+                for (int i = 0; i < names.Length; i++)
+                {
+                    RectangleF box = new RectangleF(i * (KeyWide + KeyGap) * s + line / 2, line / 2, KeyWide * s - line, KeyHigh * s - line);
+                    bool lit = i == hovered || i == picked;
+                    if (i == picked) chosen = box;
+                    using (GraphicsPath edge = Neon.Cut(box, cut, 0, i == picked && open > 0 ? 0 : cut, 0))
+                    using (Brush fill = new SolidBrush(lit ? Neon.Hover : Neon.Field))
+                    using (Pen rim = new Pen(i == picked ? Neon.Cyan : lit ? Neon.Cyan : Neon.Edge, line))
+                    {
+                        g.FillPath(fill, edge);
+                        g.DrawPath(rim, edge);
+                    }
+                    using (Pen hot = new Pen(Neon.Hot, 2 * line)) g.DrawLine(hot, box.Left, box.Top + cut, box.Left + cut, box.Top);
+                    Image picture = pictures != null && i < pictures.Length ? pictures[i] : null;
+                    if (picture != null)
+                    {
+                        float tall = 48 * s, wide = tall * picture.Width / Math.Max(1, picture.Height);
+                        // A wide picture fits the key's width instead, kept in proportion.
+                        if (wide > box.Width - 12 * s) { tall = tall * (box.Width - 12 * s) / wide; wide = box.Width - 12 * s; }
+                        InterpolationMode was = g.InterpolationMode;
+                        PixelOffsetMode offset = g.PixelOffsetMode;
+                        g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                        g.PixelOffsetMode = PixelOffsetMode.Half;
+                        g.DrawImage(picture, new RectangleF(box.Left + (box.Width - wide) / 2, box.Top + 10 * s + (48 * s - tall) / 2, wide, tall));
+                        g.InterpolationMode = was;
+                        g.PixelOffsetMode = offset;
+                    }
+                    Rectangle words = new Rectangle((int)(box.Left + 4 * s), (int)(box.Top + 60 * s), (int)(box.Width - 8 * s), (int)(box.Height - 62 * s));
+                    TextRenderer.DrawText(g, names[i], Font, words, Neon.Rose, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                }
+                if (open <= 0) return;
+                // The drawer: its frame hangs from the picked key, open along that key's bottom.
+                RectangleF drawer = new RectangleF(line / 2, KeysHigh - line / 2, Width - line, open - line);
+                using (GraphicsPath edge = Neon.Cut(drawer, 0, 0, cut, 0))
+                using (Brush fill = new SolidBrush(Neon.Field))
+                using (Pen rim = new Pen(Neon.Cyan, line))
+                {
+                    g.FillPath(fill, edge);
+                    g.DrawPath(rim, edge);
+                }
+                if (!chosen.IsEmpty)
+                    using (Pen gap = new Pen(Neon.Field, line * 2)) g.DrawLine(gap, chosen.Left + line, KeysHigh - line / 2, chosen.Right - line, KeysHigh - line / 2);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) glide.Dispose();
+                base.Dispose(disposing);
+            }
+        }
+    }
+}

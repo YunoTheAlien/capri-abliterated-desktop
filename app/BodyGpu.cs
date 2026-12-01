@@ -168,6 +168,10 @@ namespace CapriDesktop
             finally { Method<UnmapFn>(context, 15)(context, staging, 0); }
         }
 
+        // Nonzero once Windows has taken the card away (a driver reset, sleep, another program's crash): what it draws then is
+        // nothing, with no error from the drawing itself.
+        internal int Removed() { return Method<RemovedFn>(device, 39)(device); }
+
         // Her art changed: the strips on the card go, made again as they are drawn.
         internal void Forget()
         {
@@ -276,6 +280,7 @@ namespace CapriDesktop
 
         private delegate IntPtr BlobPointerFn(IntPtr self);
         private delegate UIntPtr BlobSizeFn(IntPtr self);
+        private delegate int RemovedFn(IntPtr self);
         private delegate int CreateVertexShaderFn(IntPtr self, IntPtr code, UIntPtr size, IntPtr linkage, out IntPtr shader);
         private delegate int CreatePixelShaderFn(IntPtr self, IntPtr code, UIntPtr size, IntPtr linkage, out IntPtr shader);
         private delegate int CreateBufferFn(IntPtr self, ref BufferDesc desc, IntPtr initial, out IntPtr buffer);

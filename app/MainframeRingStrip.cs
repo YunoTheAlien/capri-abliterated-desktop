@@ -119,12 +119,30 @@ namespace CapriDesktop
             }
         }
 
+        // Placed again on every lay-out: CAPRI moves (a hearing note, a call row), and the strip stays just above it.
         private void PlaceRingStrip(bool main)
         {
             bool shown = main && !petShown && RingStripShown;
+            if (shown && stripHead != null)
+            {
+                toolTop[stripHead] = StripTop;
+                stripHead.Top = Scaled(StripTop);
+                foreach (PetRingControl ring in stripRings) { toolTop[ring] = StripTop + StripRingsBelow; ring.Top = Scaled(StripTop + StripRingsBelow); }
+            }
             foreach (KeyValuePair<Control, int> entry in stripLeft) entry.Key.Left = Scaled(entry.Value) + (shown ? 0 : Far);
             foreach (PetRingControl ring in stripRings) Reachable(ring, shown);
         }
+
+#if CHECKS
+        // For the checks: CAPRI's band looked at with the ring strip shown, as a pet game shows it, after a lay-out.
+        internal string RemoteBandWithRings(string path)
+        {
+            Func<bool> was = RingStripFor;
+            RingStripFor = delegate { return true; };
+            try { Place(); FillRingStrip(); return RemoteBand(path); }
+            finally { RingStripFor = was; Place(); }
+        }
+#endif
 
         // For the checks: the strip's rings as they show, or null while it is hidden.
         internal string RingStripText

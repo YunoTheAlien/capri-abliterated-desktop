@@ -147,7 +147,8 @@ namespace CapriSetup
                 string failed = CleanLay(destination, OldVersion(destination), delegate { Install(false, quiet); }, out backup, notBack);
                 if (failed != null) throw new IOException(failed);
                 // The other two tools are refreshed too, so the next update is applied by this build's updater, not an old one.
-                foreach (string tool in new[] { "Capri-Setup.exe", "Updater.exe" })
+                // A split install has neither: its core updates itself.
+                foreach (string tool in PairNow() != null ? new string[0] : new[] { "Capri-Setup.exe", "Updater.exe" })
                 {
                     try { File.Copy(Application.ExecutablePath, Path.Combine(destination, tool), true); }
                     catch (IOException) { }
@@ -295,16 +296,38 @@ namespace CapriSetup
         // Under the split, her code is CapriCore.dll beside her starter, and an install, a removal or an update carries both.
         internal static string CoreFile { get { return typeof(CapriDesktop.Updater).Assembly.Location; } }
 
-        private static void LayCore(string destination)
+        private static void LayCore(string destination, string from)
         {
             string target = Path.Combine(destination, CapriDesktop.Updater.Core), temporary = target + ".new";
-            if (string.Equals(Path.GetFullPath(CoreFile), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)) return;
+            if (string.Equals(Path.GetFullPath(from), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)) return;
             try
             {
-                File.Copy(CoreFile, temporary, true);
+                File.Copy(from, temporary, true);
                 if (File.Exists(target)) Swap(temporary, target); else File.Move(temporary, target);
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        }
+
+        // The bridge to the split: an installer of one program lays down its release's starter and CapriCore.dll instead of
+        // itself, fetched and checked as an update is. Null with no such release or no network: it installs as it always has.
+        internal static Func<string[]> SplitPair = FetchSplitPair;
+        private static string[] pair;
+        private static bool pairTried;
+
+        internal static string[] PairNow()
+        {
+            if (pairTried) return pair;
+            pairTried = true;
+            try { pair = SplitPair(); }
+            catch (Exception) { pair = null; }
+            return pair;
+        }
+
+        private static string[] FetchSplitPair()
+        {
+            if (CapriDesktop.Updater.Split) return null;
+            Release release = Companion.FetchRelease("tags/v" + Companion.Built);
+            return new CapriDesktop.Updater(Path.Combine(Path.GetTempPath(), "Capri-split"), Application.ExecutablePath, false).Bridge(release);
         }
 
         private static int Verify(string output)
@@ -701,14 +724,16 @@ namespace CapriSetup
             File.WriteAllText(marker, "Capri desktop companion " + version);
             string target = Path.Combine(destination, "Capri.exe");
             string temporary = target + ".new";
+            string[] split = PairNow();
             try
             {
-                File.WriteAllBytes(temporary, Payload());
+                File.WriteAllBytes(temporary, split != null ? File.ReadAllBytes(split[0]) : Payload());
                 if (File.Exists(target)) Swap(temporary, target); else File.Move(temporary, target);
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
-            if (CapriDesktop.Updater.Split) LayCore(destination);
-            File.Copy(Application.ExecutablePath, Path.Combine(destination, "Uninstall.exe"), true);
+            if (split != null) LayCore(destination, split[1]);
+            else if (CapriDesktop.Updater.Split) LayCore(destination, CoreFile);
+            File.Copy(split != null ? split[0] : Application.ExecutablePath, Path.Combine(destination, "Uninstall.exe"), true);
             // What the build leaves beside this file, carried over with her: her stories and her notice. Neither
             // replaces one already there, since that may be theirs.
             string beside = Path.GetDirectoryName(Application.ExecutablePath);
@@ -942,34 +967,116 @@ namespace CapriSetup
         }
 
 #if CHECKS
-        // A split install into stand-ins: the starter as Capri.exe and as Uninstall.exe, her code as CapriCore.dll beside them,
-        // the marker, and an Apps entry under a stand-in key that removes her through Uninstall.exe.
+        // A split install into stand-ins: the starter as Capri.exe and Uninstall.exe, her code as CapriCore.dll, the marker
+        // and an Apps entry removing her through Uninstall.exe. Then the bridge, laying down its release's pair instead.
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr LoadLibrary(string file);
+        [DllImport("kernel32.dll")] private static extern bool FreeLibrary(IntPtr module);
+
         internal static void CheckSplitInstall(List<string> checks)
+        {
+            foreach (bool bridge in new[] { false, true }) SplitInstallCase(bridge);
+            // A split release with no installer for an install of one program says why, and where to get her.
+            bool? splitWas = CapriDesktop.Updater.SplitAs;
+            string updates = Path.Combine(Path.GetTempPath(), "capri-newinstall-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                CapriDesktop.Updater.SplitAs = false;
+                Release split = new Release { Tag = "v9.9.9", Assets = new[] { new ReleaseAsset { Id = 1, Name = CapriDesktop.Updater.Core, Size = 10, Url = "https://github.com/" + CapriDesktop.Updater.Repo + "/releases/download/v9.9.9/CapriCore.dll" } } };
+                string said = null;
+                try { new CapriDesktop.Updater(updates, Application.ExecutablePath, true).Download(split); }
+                catch (BrainException error) { said = error.Message; }
+                if (said != CapriDesktop.Updater.NewInstall) throw new Exception("A split release with no installer said: " + (said ?? "nothing"));
+            }
+            finally
+            {
+                CapriDesktop.Updater.SplitAs = splitWas;
+                try { if (Directory.Exists(updates)) Directory.Delete(updates, true); } catch (Exception) { }
+            }
+            // The update swap, with the last update's core free and then held as a scanner holds a file (read, no delete):
+            // the staged core goes in both times.
+            foreach (bool hold in new[] { false, true })
+            {
+                string swapHome = Path.Combine(Path.GetTempPath(), "capri-swap-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                Directory.CreateDirectory(swapHome);
+                string swapCore = Path.Combine(swapHome, CapriDesktop.Updater.Core), swapOld = Path.Combine(swapHome, "CapriCore.old.dll");
+                File.WriteAllText(swapCore, "running");
+                File.WriteAllText(Path.Combine(swapHome, CapriDesktop.Updater.NextCore), "staged");
+                File.WriteAllText(swapOld, "last");
+                FileStream holding = hold ? new FileStream(swapOld, FileMode.Open, FileAccess.Read, FileShare.Read) : null;
+                try
+                {
+                    bool swapped = CapriDesktop.Program.SwapCore(swapCore);
+                    bool aside = false;
+                    foreach (string one in Directory.GetFiles(swapHome, "CapriCore.old*.dll")) if (File.ReadAllText(one) == "running") aside = true;
+                    if (!swapped || File.ReadAllText(swapCore) != "staged" || File.Exists(Path.Combine(swapHome, CapriDesktop.Updater.NextCore)) || !aside)
+                        throw new Exception("The update swap didn't go in" + (hold ? " with the last core held" : "") + ": " + string.Join(", ", Array.ConvertAll(Directory.GetFiles(swapHome), Path.GetFileName)));
+                }
+                finally
+                {
+                    if (holding != null) holding.Dispose();
+                    try { Directory.Delete(swapHome, true); } catch (Exception) { }
+                }
+            }
+            // A library held as a running Capri holds her core: a copy of one of Windows' own, loaded.
+            string held = Path.Combine(Path.GetTempPath(), "capri-held-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".dll"), parked = null;
+            File.Copy(Path.Combine(Environment.SystemDirectory, "version.dll"), held);
+            IntPtr loaded = LoadLibrary(held);
+            try
+            {
+                if (loaded == IntPtr.Zero) throw new Exception("the stand-in library didn't load");
+                bool deleted = true;
+                try { File.Delete(held); } catch (UnauthorizedAccessException) { deleted = false; } catch (IOException) { deleted = false; }
+                if (deleted) throw new Exception("a library in use was deleted, so this stand-in doesn't hold it as her core is held");
+                parked = SetupFiles.Park(held);
+                if (File.Exists(held) || !File.Exists(parked)) throw new Exception("a library in use wasn't parked: " + parked);
+            }
+            finally
+            {
+                if (loaded != IntPtr.Zero) FreeLibrary(loaded);
+                foreach (string one in new[] { held, parked }) try { if (one != null) File.Delete(one); } catch (Exception) { }
+            }
+            checks.Add("PASS a split install into stand-ins lays down her starter as Capri.exe and Uninstall.exe, her code as CapriCore.dll beside them, the marker and a desktop shortcut, and an Apps entry naming the folder that removes her through Uninstall.exe, and a silent removal takes all three, a library in use is parked rather than deleted, the update swap goes in with the last core free or held, an install of one program told why when a release has only the split; an installer of one program, given its release's starter and core, lays those down the same way instead of itself");
+        }
+
+        private static void SplitInstallCase(bool bridge)
         {
             string scratch = Path.Combine(Path.GetTempPath(), "capri-split-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             string home = Path.Combine(scratch, "Capri"), start = Path.Combine(scratch, "start"), desk = Path.Combine(scratch, "desk");
             Func<string> folderWas = InstallFolder, startWas = StartFolder, deskWas = Desktop;
             string entryWas = EntryPath;
             bool? splitWas = CapriDesktop.Updater.SplitAs;
+            Func<string[]> pairWas = SplitPair;
+            string starter = Application.ExecutablePath, core = CoreFile;
             List<string> wrong = new List<string>();
             try
             {
+                Directory.CreateDirectory(scratch);
+                if (bridge)
+                {
+                    // A small native program of Windows' own stands in for the starter: a shortcut needs a real one to point at.
+                    starter = Path.Combine(scratch, "starter.exe");
+                    File.Copy(Path.Combine(Environment.SystemDirectory, "whoami.exe"), starter);
+                    string[] given = { starter, core };
+                    SplitPair = delegate { return given; };
+                }
+                pairTried = false;
                 Directory.CreateDirectory(start);
                 Directory.CreateDirectory(desk);
                 InstallFolder = delegate { return home; };
                 StartFolder = delegate { return start; };
                 Desktop = delegate { return desk; };
                 EntryPath = RegistryPath + ".Check" + Guid.NewGuid().ToString("N").Substring(0, 8);
-                CapriDesktop.Updater.SplitAs = true;
-                Install(true, true);
+                CapriDesktop.Updater.SplitAs = !bridge;
+                string unsaved = Install(true, true);
+                if (unsaved != null) wrong.Add("a shortcut wasn't saved: " + unsaved);
                 Func<string, string, bool> same = delegate(string a, string b)
                 {
                     if (!File.Exists(a) || !File.Exists(b)) return false;
                     using (SHA256 sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(a))) == BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(b)));
                 };
-                if (!same(Path.Combine(home, "Capri.exe"), Application.ExecutablePath)) wrong.Add("Capri.exe isn't her starter");
-                if (!same(Path.Combine(home, CapriDesktop.Updater.Core), CoreFile)) wrong.Add("CapriCore.dll isn't her code");
-                if (!same(Path.Combine(home, "Uninstall.exe"), Application.ExecutablePath)) wrong.Add("Uninstall.exe isn't her starter");
+                if (!same(Path.Combine(home, "Capri.exe"), starter)) wrong.Add("Capri.exe isn't her starter");
+                if (!same(Path.Combine(home, CapriDesktop.Updater.Core), core)) wrong.Add("CapriCore.dll isn't her code");
+                if (!same(Path.Combine(home, "Uninstall.exe"), starter)) wrong.Add("Uninstall.exe isn't her starter");
                 if (!File.Exists(Path.Combine(home, ".capri-install"))) wrong.Add("no install marker");
                 if (!File.Exists(Path.Combine(desk, "Capri.lnk"))) wrong.Add("no desktop shortcut in the stand-in");
                 using (RegistryKey key = Registry.CurrentUser.OpenSubKey(EntryPath))
@@ -978,6 +1085,10 @@ namespace CapriSetup
                     if (listed == null || !Same(listed, home)) wrong.Add("the Apps entry doesn't name the stand-in folder");
                     if (remove == null || remove.IndexOf(Path.Combine(home, "Uninstall.exe"), StringComparison.OrdinalIgnoreCase) < 0) wrong.Add("the Apps entry doesn't remove her through Uninstall.exe");
                 }
+                // A silent removal takes her code too, not only the starter.
+                int removed = RemoveFiles(true, home);
+                foreach (string program in new[] { "Capri.exe", "Uninstall.exe", CapriDesktop.Updater.Core })
+                    if (File.Exists(Path.Combine(home, program))) wrong.Add("a silent removal left " + program + " (exit " + removed + ")");
             }
             catch (Exception error) { wrong.Add(error.GetType().Name + ": " + error.Message); }
             finally
@@ -986,10 +1097,12 @@ namespace CapriSetup
                 try { Registry.CurrentUser.DeleteSubKeyTree(EntryPath, false); } catch (Exception) { }
                 EntryPath = entryWas;
                 CapriDesktop.Updater.SplitAs = splitWas;
+                SplitPair = pairWas;
+                pairTried = false;
+                pair = null;
                 try { Directory.Delete(scratch, true); } catch (Exception) { }
             }
-            if (wrong.Count > 0) throw new Exception("A split install went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS a split install into stand-ins lays down her starter as Capri.exe and Uninstall.exe, her code as CapriCore.dll beside them, the marker and a desktop shortcut, and an Apps entry naming the folder that removes her through Uninstall.exe");
+            if (wrong.Count > 0) throw new Exception((bridge ? "The bridge to a split install" : "A split install") + " went wrong: " + string.Join("; ", wrong.ToArray()));
         }
 
         // An install reached by two paths: a junction in a temp folder over a stand-in one, a stand-in program started
@@ -1170,6 +1283,15 @@ namespace CapriSetup
                 List<string> left = new List<string>();
                 string uninstaller = Path.Combine(destination, "Uninstall.exe");
                 SetupFiles.Retire(uninstaller, string.Equals(Path.GetFullPath(Application.ExecutablePath), uninstaller, StringComparison.OrdinalIgnoreCase));
+                // Her code goes too: a silent removal runs inside it, and a file in use can only be parked, not deleted.
+                string core = Path.Combine(destination, CapriDesktop.Updater.Core), parked = null;
+                bool coreRuns = string.Equals(Path.GetFullPath(CoreFile), core, StringComparison.OrdinalIgnoreCase);
+                try
+                {
+                    if (coreRuns) parked = SetupFiles.Park(core);
+                    else if (File.Exists(core)) Patiently(delegate { File.Delete(core); });
+                }
+                catch { SetupFiles.Unretire(uninstaller, Application.ExecutablePath); throw; }
                 try
                 {
                     SetupFiles.RemoveApp(Path.Combine(destination, "Capri.exe"));
@@ -1184,8 +1306,11 @@ namespace CapriSetup
                 }
                 catch
                 {
-                    // Her uninstall entry still points at the uninstaller, so it goes back for the next try.
+                    // Her uninstall entry still points at the uninstaller, so it goes back for the next try, and her code with it.
                     SetupFiles.Unretire(uninstaller, Application.ExecutablePath);
+                    try { if (parked != null && File.Exists(parked) && !File.Exists(core)) File.Move(parked, core); }
+                    catch (Exception) { }
+                    if (CapriDesktop.Updater.Split) SetupFiles.Unretire(core, CoreFile);
                     throw;
                 }
                 // Her Apps & Features entry goes when it is this folder's, whichever path it was written with.
@@ -1764,6 +1889,10 @@ namespace CapriSetup
                     string into = Program.Aside(out keptBack);
                     if (into != null) status.Text = "Your files are in " + Path.GetFileName(into) + (keptBack > 0 ? ", and " + keptBack + " could not be moved" : "");
                 }
+                status.Text = "Fetching Capri...";
+                Thread fetch = new Thread(delegate() { Program.PairNow(); }) { IsBackground = true };
+                fetch.Start();
+                while (fetch.IsAlive) { Application.DoEvents(); Thread.Sleep(15); }
                 status.Text = "Making a little room for Capri...";
                 noShortcut = Program.Install(desktop.Checked);
                 try { SetupFiles.Mark(Program.InstallPath, "manual"); }

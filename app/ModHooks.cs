@@ -1212,6 +1212,12 @@ namespace CapriDesktop
 
             public bool Running { get { return !over; } }
 
+#if CHECKS
+            // For a check: how often it runs, and its work run once now, as its time had come.
+            internal double Repeat { get { return every; } }
+            internal void RunNow() { run(); }
+#endif
+
             public void Cancel()
             {
                 over = true;
@@ -1322,7 +1328,7 @@ namespace CapriDesktop
                 menuItems.Clear();
                 optionsMake = null;
                 capri.OnWindow(delegate { contexts.Clear(); });
-                capri.OnWindow(delegate { capri.mainframe.RemoveModPanels(id); });
+                capri.OnWindow(delegate { capri.mainframe.RemoveModPanels(id); capri.mainframe.DropModTiles(id); });
                 capri.OnWindow(delegate { capri.DropModHost(this); });
                 if (treeChanged != null) { AddonColours.Changed -= treeChanged; Neon.Repainted -= repainted; }
                 coloursChanged = null;
@@ -1615,6 +1621,50 @@ namespace CapriDesktop
                 return capri.FromWindow(() => capri.mainframe.ModButton(label, clicked, Failed));
             }
 
+            Control ICapriUi.Drawers(string[] names, Image[] pictures, Func<int, Control> contents)
+            {
+                if (names == null || contents == null) throw new ArgumentNullException(names == null ? "names" : "contents");
+                string[] shown = new string[Math.Min(8, names.Length)];
+                for (int i = 0; i < shown.Length; i++) shown[i] = Clean(names[i], 30);
+                return capri.FromWindow(() => capri.mainframe.ModDrawers(shown, pictures, contents, Failed));
+            }
+
+            Control ICapriUi.Tabs(string[] names, int picked, Action<int> chosen)
+            {
+                if (names == null) throw new ArgumentNullException("names");
+                string[] shown = new string[Math.Min(8, names.Length)];
+                for (int i = 0; i < shown.Length; i++) shown[i] = Clean(names[i], 30);
+                return capri.FromWindow(() => capri.mainframe.ModTabs(shown, picked, chosen, Failed));
+            }
+
+            Control ICapriUi.Field(string cue, Action<string> changed)
+            {
+                string shown = Clean(cue ?? "", 60);
+                return capri.FromWindow(() => capri.mainframe.ModField(shown, changed, Failed));
+            }
+
+            Control ICapriUi.List(Func<string[]> items, bool ticks, Func<int, bool> on, Action<int> clicked) { return ((ICapriUi)this).List(items, ticks, on, clicked, null); }
+
+            Control ICapriUi.List(Func<string[]> items, bool ticks, Func<int, bool> on, Action<int> clicked, Func<int, Image> marks)
+            {
+                if (items == null) throw new ArgumentNullException("items");
+                Func<CapriRow[]> rows = delegate
+                {
+                    string[] shown = items() ?? new string[0];
+                    CapriRow[] made = new CapriRow[shown.Length];
+                    for (int i = 0; i < shown.Length; i++) made[i] = string.IsNullOrEmpty(shown[i]) ? null : new CapriRow { Text = shown[i], Mark = marks == null ? null : marks(i) };
+                    return made;
+                };
+                return capri.FromWindow(() => capri.mainframe.ModList(rows, ticks, on, clicked, 22, Failed));
+            }
+
+            Control ICapriUi.List(Func<CapriRow[]> rows, bool ticks, Func<int, bool> on, Action<int> clicked, int high)
+            {
+                if (rows == null) throw new ArgumentNullException("rows");
+                int tall = Math.Max(22, Math.Min(60, high));
+                return capri.FromWindow(() => capri.mainframe.ModList(rows, ticks, on, clicked, tall, Failed));
+            }
+
             internal const float LeastBubbleOpacity = 0.3f;
             internal volatile float bubbleOpacity = 1f;
 
@@ -1852,6 +1902,13 @@ namespace CapriDesktop
             void ICapriMainframe.ShowMods() { capri.OnWindow(delegate { capri.mainframe.Restore(); capri.mainframe.ShowMods(true); }); }
 
             // A page of the mod's own beside her Mainframe, made fresh each time it opens, and closed when the mod stops.
+            void ICapriMainframe.AddTile(string name, string icon, Action open)
+            {
+                if (open == null) throw new ArgumentNullException("open");
+                string named = Clean(string.IsNullOrWhiteSpace(name) ? this.name : name, 30);
+                capri.OnWindow(delegate { if (!over) capri.mainframe.AddModTile(id, named, (icon ?? "plugin").Trim().ToLowerInvariant(), delegate { try { open(); } catch (Exception error) { Failed(error); } }); });
+            }
+
             void ICapriMainframe.ShowPage(string title, Func<Control> make)
             {
                 if (make == null) throw new ArgumentNullException("make");
@@ -1913,6 +1970,16 @@ namespace CapriDesktop
             bool ICapriVoice.Talking { get { return capri.FromWindow(() => capri.voice.Busy || capri.clock.Elapsed.TotalSeconds < capri.voiceUntil); } }
             void ICapriVoice.Speak(string text) { Say(text); }
             void ICapriVoice.Stop() { capri.OnWindow(delegate { capri.CloseTalk(); }); }
+
+#if CHECKS
+            // For a check: every timer of the mod's that repeats this often, run once now.
+            internal void RunTimers(double every)
+            {
+                List<ModTimer> due;
+                lock (timers) due = timers.FindAll(one => one.Running && one.Repeat == every);
+                foreach (ModTimer one in due) one.RunNow();
+            }
+#endif
 
             private ICapriTimer Keep(ModTimer timer)
             {

@@ -66,6 +66,24 @@ namespace CapriDesktop
 
         internal static void ClearOld(string file) { Patiently(delegate { File.Delete(file + ".old"); }); }
 
+        // A program file in use can be renamed but not written over or deleted, so it is parked: in %TEMP% under a name
+        // of its own when that is on the same drive, which Windows clears, else beside itself as .old.
+        internal static string Park(string file)
+        {
+            string temp = Path.GetTempPath();
+            if (string.Equals(Path.GetPathRoot(Path.GetFullPath(temp)), Path.GetPathRoot(Path.GetFullPath(file)), StringComparison.OrdinalIgnoreCase))
+            {
+                string away = Path.Combine(temp, "Capri-Parked-" + Guid.NewGuid().ToString("N").Substring(0, 8) + Path.GetExtension(file));
+                File.Move(file, away);
+                return away;
+            }
+            string beside = file + ".old";
+            try { if (File.Exists(beside)) File.Delete(beside); }
+            catch (Exception) { beside = file + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".old"; }
+            File.Move(file, beside);
+            return beside;
+        }
+
         internal static void RemoveApp(string file)
         {
             Startup.Clear(file);

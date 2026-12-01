@@ -83,6 +83,12 @@ namespace CapriDesktop
                 { "Bratty", "2", "12", "11", "7", "4", "2", "30", "80", "20", "25", "0.25" },
                 { "Sassy", "2", "12", "9", "5", "3", "1.5", "30", "80", "20", "25", "0.25" },
                 { "Feral", "2", "14", "10", "4", "3", "2.5", "25", "75", "20", "25", "0.25" },
+                { "Free spirit", "2", "12", "8", "5", "2", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Mentor", "2", "11", "6", "5", "2", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Bookworm", "2", "11", "8", "6", "2", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Dandere", "2", "11", "7", "7", "3", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Kuudere", "2", "11", "7", "6", "2", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Genki", "2", "13", "9", "6", "3", "2", "30", "80", "20", "25", "0.25" },
             };
             // Each pack's energy falls, needs gain and energy rests as they stood before: a Your Own row still at one goes once.
             string[,] was =
@@ -172,6 +178,9 @@ namespace CapriDesktop
             Move(need, worth * Rate("needs gain") * Times(need));
         }
 
+        // How much faster her energy comes back as she rests, set by her pet mod (a better bed), 1 to 2.
+        internal static double RestFaster = 1;
+
         // The hour's run-down since the last look; resting, idle or closed, energy comes back at its rest rate. Time she was
         // closed takes the others down only a little. Cleanliness low takes comfort down at its own rate too.
         internal static void Tick(DateTime now)
@@ -192,7 +201,7 @@ namespace CapriDesktop
             {
                 double fall = Rate(need + " falls") * hours * closedShare;
                 // Resting, idle or closed, her energy comes back at its rest rate, as fast again as its Toggles slider says.
-                if (need == "energy" && (resting || closed || idle)) fall = -Rate("energy rests") * hours * Times(need);
+                if (need == "energy" && (resting || closed || idle)) fall = -Rate("energy rests") * hours * Times(need) * RestFaster;
                 if (need == "comfort" && Low("cleanliness")) fall += Rate("cleanliness falls") * hours * closedShare;
                 if (fall != 0) Move(need, -fall, false);
             }

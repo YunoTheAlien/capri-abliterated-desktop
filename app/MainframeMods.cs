@@ -779,6 +779,7 @@ namespace CapriDesktop
         }
 
         private ModOptionsSheet optionsSheet;
+        internal Form ModOptionsShown { get { return optionsSheet == null || optionsSheet.IsDisposed ? null : optionsSheet; } }
 
         private void OpenModOptions(int row)
         {
@@ -825,6 +826,8 @@ namespace CapriDesktop
         {
             if (pageSheet != null && !pageSheet.IsDisposed && pageSheet.ModId == id) pageSheet.Close();
         }
+
+        internal Form ModPageShown { get { return pageSheet == null || pageSheet.IsDisposed ? null : pageSheet; } }
 
         internal string ModPageTitle { get { return pageSheet == null || pageSheet.IsDisposed ? null : pageSheet.Text; } }
 

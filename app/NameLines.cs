@@ -211,6 +211,8 @@ namespace CapriDesktop
             bool spoken = Voice.Spoken(quiet) == "hi" && Voice.Spoken(":3") == "" && Voice.Spoken("hi **silent** never said") == "hi" && Voice.Spoken(">:3") == ""
                 && Voice.Spoken("[laughing] **silent**:3**/silent** ha", true) == "[laughing] ha" && Voice.Sayable("hi :< **silent**x**/silent**") == "hi"
                 && Voice.Unsilenced(quiet) == "XD hi :<" && Voice.Unsilenced("ok **silent**:3**/silent**.") == "ok :3."
+                && Voice.Unsilenced("hey :3/silent") == "hey :3" && Voice.Unsilenced("*silent*:3*/silent* ok") == ":3 ok" && Voice.Unsilenced("**silent**:3/silent ok") == ":3 ok"
+                && Voice.Unsilenced("run it with /silent") == "run it with /silent" && Voice.Spoken("hey **silent**:3/silent there") == "hey there"
                 && Voice.Spoken(Brain.Clean("**silent**:3**/silent** Look at that, *waves* disaster.")) == "Look at that, disaster.";
             bool kept = Said.SameTokens("a **silent**x**/silent**", "b **silent**x**/silent**") && !Said.SameTokens("a **silent**x**/silent**", "b x");
             if (!spoken || !kept) throw new Exception("A silent part or a face reached her voice, or its marks reached her bubble: spoken " + spoken + " (" + Voice.Spoken(quiet) + " / " + Voice.Unsilenced(quiet) + "), translation " + kept);

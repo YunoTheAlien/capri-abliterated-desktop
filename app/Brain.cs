@@ -5488,6 +5488,20 @@ namespace CapriDesktop
             catch (WebException) { } catch (BrainException) { } catch (IOException) { } catch (SerializationException) { }
         }
 
+        // Whether Ollama holds a model in memory now (its /api/ps), so letting one go never loads it first.
+        internal bool Held(string model)
+        {
+            if (string.IsNullOrEmpty(model)) return false;
+            try
+            {
+                HttpWebRequest request = Open("/api/ps", 5000);
+                using (WebResponse response = request.GetResponse())
+                using (StreamReader text = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
+                    return text.ReadToEnd().IndexOf("\"" + model + "\"", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            catch (WebException) { return false; } catch (IOException) { return false; }
+        }
+
         // Tells Ollama to let a model go now, so one she moved off isn't held beside the brain she moved to.
         internal void Unload(string model)
         {

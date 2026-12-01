@@ -367,7 +367,10 @@ namespace CapriDesktop
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
         }
 
-        private static void Write(string line)
+        // Her lines log is written by her log's writer, in the order she said them, never on her window.
+        private static void Write(string line) { CapriDesktop.Brain.WriteLater(delegate { WriteNow(line); }); }
+
+        private static void WriteNow(string line)
         {
             try
             {
@@ -590,12 +593,18 @@ namespace CapriDesktop
         {
             try
             {
-                if (heardPath == null) return;
+                string path = heardPath;
+                if (path == null) return;
                 StringBuilder made = new StringBuilder();
                 lock (gate)
                     foreach (KeyValuePair<ulong, DateTime> one in saidAt)
                         made.Append(one.Value.Ticks).Append('\t').AppendLine(one.Key.ToString("x16"));
-                File.WriteAllText(heardPath, made.ToString(), new UTF8Encoding(false));
+                string text = made.ToString();
+                CapriDesktop.Brain.WriteLater(delegate
+                {
+                    try { File.WriteAllText(path, text, new UTF8Encoding(false)); }
+                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                });
             }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
         }
@@ -686,6 +695,9 @@ namespace CapriDesktop
                     if (i < 3 && seen.Contains(core)) return "a core came back within three: " + string.Join(" / ", seen.ToArray()) + " then " + core;
                     if (i == 3 && core != first) return "the fourth wasn't the core said longest ago: " + core + ", wanted " + first;
                     seen.Add(core);
+                    // A clock tick between them, as lines said in turn are: kept off her window, four can land in one
+                    // tick, and "longest ago" is then a tie.
+                    System.Threading.Thread.Sleep(20);
                 }
                 // Her brain's don't-repeat note: her last four lines at 80 characters at most, a sliver of its context.
                 List<string> lastWas;

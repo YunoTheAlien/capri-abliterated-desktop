@@ -1044,6 +1044,9 @@ namespace CapriDesktop
             if (key != "Remote on, 1 phone") throw new Exception("Mainframe's Remote key showed " + key + ".");
             string band = mainframe.RemoteBand(Path.Combine(output, "remote-key-picked.png"));
             if (band != null) throw new Exception("CAPRI's band: " + band + ".");
+            // With a pet game on, her need rings sit just above CAPRI wherever CAPRI has moved to, never over the band.
+            band = mainframe.RemoteBandWithRings(Path.Combine(output, "remote-key-rings.png"));
+            if (band != null) throw new Exception("CAPRI's band with her need rings: " + band + ".");
             mainframe.RemoteKeyFor(views[3]);
             mainframe.RemoteBand(Path.Combine(output, "remote-key-off.png"));
             SmokeRemoteMark(checks, output);

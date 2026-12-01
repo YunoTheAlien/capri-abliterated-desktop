@@ -265,6 +265,8 @@ namespace CapriDesktop
             int ICapriMood.Willing { get { Need("mood"); return CapriDesktop.Mood.Willing; } }
             string ICapriMood.Today { get { Need("mood"); return Personalities.Attitude ?? ""; } }
 
+            string ICapriMood.Personality { get { Need("mood"); return Personalities.Chosen ?? ""; } }
+
             // Held the way a pack holds it: on its Mods row and through the conflict box. False when it isn't a slot.
             bool ICapriSlots.Override(string slot, string text)
             {

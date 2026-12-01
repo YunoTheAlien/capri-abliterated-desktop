@@ -285,7 +285,7 @@ namespace CapriDesktop
 
             private int SettingsRow(string owner, List<ToolStripMenuItem> items, int y, int wide)
             {
-                Label named = new Note { Text = owner, Font = Font, ForeColor = Rose, BackColor = Ground, AutoSize = false, UseMnemonic = false, Bounds = Box(6, y + 3, wide - 44, 18), Cuts = true };
+                Label named = new Note { Text = owner, Font = Font, ForeColor = Rose, BackColor = Ground, AutoSize = false, UseMnemonic = false, Bounds = Box(6, y + 3, wide - 44, 18), Cuts = true, Flush = true };
                 list.Controls.Add(named);
                 OptionsKey opens = new OptionsKey { Text = ">", Font = Font, Bounds = Box(wide - 28, y, 28, 22), Has = true, Picked = owner == pickedSettings };
                 opens.AccessibleName = owner + " settings";

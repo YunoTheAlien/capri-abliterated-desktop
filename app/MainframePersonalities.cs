@@ -342,7 +342,7 @@ namespace CapriDesktop
                             if (!mine.Exists(t => string.Equals(t, one, StringComparison.OrdinalIgnoreCase))) { mine.Add(one); Topics.Save(Topics.Shared, mine.ToArray()); }
                         }
                         Fields.Set(Fields.Topic, Topics.Shared, one, level);
-                    });
+                    }, true);
                 }
                 if (personality)
                 {
@@ -489,6 +489,8 @@ namespace CapriDesktop
             {
                 internal Note Name, Heading, Counts;
                 internal Key Off;
+                // Her drive, passion and interest on it, as three of her sliders.
+                internal Slider[] Dpis;
                 internal string Topic;
                 internal Action<string> Remove;
             }
@@ -496,7 +498,17 @@ namespace CapriDesktop
             private readonly Dictionary<string, FoldParts> foldCache = new Dictionary<string, FoldParts>(StringComparer.Ordinal);
 
             // With counts: its % and what was done for it this week stand in its middle column, side by side.
-            private void TopicFold(string title, List<string> names, List<Topics.Topic> all, int wide, ref int y, Action<string> remove, Action<string> add, string cue, Func<string, int> counts = null, string[] suggest = null, Action<string, double> set = null)
+            private static readonly string[] DpiSteps = MakeDpiSteps();
+            private static readonly string[] DpiNames = { "Drive", "Passion", "Interest" };
+
+            private static string[] MakeDpiSteps()
+            {
+                string[] steps = new string[21];
+                for (int i = 0; i < steps.Length; i++) steps[i] = (i * 5).ToString(CultureInfo.InvariantCulture);
+                return steps;
+            }
+
+            private void TopicFold(string title, List<string> names, List<Topics.Topic> all, int wide, ref int y, Action<string> remove, Action<string> add, string cue, Func<string, int> counts = null, string[] suggest = null, Action<string, double> set = null, bool dpi = false)
             {
                 string key = title + "|" + (counts != null) + "|" + (add != null);
                 FoldParts fold;
@@ -510,6 +522,14 @@ namespace CapriDesktop
                 fold.Head.Text = title + "  (" + names.Count + ")";
                 fold.Head.Bounds = new Rectangle(0, Z(y), Z(wide), Z(25));
                 fold.Head.Visible = true;
+                if (dpi)
+                {
+                    int from = 186 + 64 + 86, each = Math.Max(30, (wide - 88 - 8 - from - 12) / 3);
+                    // Their names on the heading's own band, no box of their own.
+                    fold.Head.Labels.Clear();
+                    for (int k = 0; k < 3; k++) fold.Head.Labels.Add(new KeyValuePair<Rectangle, string>(new Rectangle(Z(from + k * (each + 6)), 0, Z(each), Z(25)), DpiNames[k].ToLowerInvariant()));
+                    fold.Head.Invalidate();
+                }
                 y += 30;
                 int middle = Math.Max(40, wide - 88 - 8 - 186), at = 0;
                 foreach (string name in names)
@@ -526,6 +546,24 @@ namespace CapriDesktop
                         slot.Name = new Note { Font = Font, ForeColor = Rose, BackColor = Ground, AutoSize = false, UseMnemonic = false, Cuts = true };
                         slot.Heading = new Note { Font = Font, ForeColor = Cyan, BackColor = Ground, AutoSize = false, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Cuts = true };
                         if (counts != null) slot.Counts = new Note { Font = Font, ForeColor = Rose, BackColor = Ground, AutoSize = false, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Cuts = true };
+                        if (dpi)
+                        {
+                            slot.Dpis = new Slider[3];
+                            for (int k = 0; k < 3; k++)
+                            {
+                                int which = k;
+                                Slider bar = new Slider(DpiSteps) { Font = Font, Shown = "", TickEvery = 4 };
+                                bar.Changed += delegate
+                                {
+                                    if (refilling || mine.Topic == null) return;
+                                    CapriDesktop.Dpi.Set(mine.Topic, which, bar.Value * 5);
+                                    bar.Shown = "";
+                                    DpiTip(bar, which, bar.Value * 5);
+                                };
+                                slot.Dpis[k] = bar;
+                                Into.Controls.Add(bar);
+                            }
+                        }
                         slot.Off = new Key { Text = "Remove", Font = Type(9f * Zoom, true) };
                         slot.Off.Click += delegate { mine.Remove(mine.Topic); Fill(); };
                         Into.Controls.Add(slot.Name);
@@ -544,7 +582,25 @@ namespace CapriDesktop
                     if (slot.Counts != null)
                     {
                         slot.Counts.Text = counts(one) + " this week";
-                        slot.Counts.Bounds = new Rectangle(Z(186 + 64), Z(y + 3), Z(Math.Max(40, middle - 64)), Z(18));
+                        slot.Counts.Bounds = new Rectangle(Z(186 + 64), Z(y + 3), Z(slot.Dpis != null ? 82 : Math.Max(40, middle - 64)), Z(18));
+                    }
+                    if (slot.Dpis != null)
+                    {
+                        // Between this week and Remove, three alike, each its number in its tip.
+                        int from = 186 + 64 + 86, each = Math.Max(30, (wide - 88 - 8 - from - 12) / 3);
+                        int[] now = CapriDesktop.Dpi.Of(one);
+                        bool was = refilling;
+                        refilling = true;
+                        for (int k = 0; k < 3; k++)
+                        {
+                            slot.Dpis[k].Bounds = new Rectangle(Z(from + k * (each + 6)), Z(y), Z(each), Z(22));
+                            slot.Dpis[k].Value = Math.Max(0, Math.Min(20, (int)Math.Round(now[k] / 5.0)));
+                            slot.Dpis[k].Shown = "";
+                            slot.Dpis[k].AccessibleName = DpiNames[k] + " for " + one;
+                            DpiTip(slot.Dpis[k], k, now[k]);
+                            slot.Dpis[k].Visible = true;
+                        }
+                        refilling = was;
                     }
                     slot.Off.AccessibleName = "Remove " + one + " from " + title.ToLowerInvariant();
                     slot.Off.Bounds = new Rectangle(Z(wide - 88), Z(y), Z(88), Z(22));
@@ -552,7 +608,10 @@ namespace CapriDesktop
                     y += 28;
                 }
                 for (int left = at; left < fold.Slots.Count; left++)
+                {
                     foreach (Control c in new Control[] { fold.Slots[left].Name, fold.Slots[left].Heading, fold.Slots[left].Counts, fold.Slots[left].Off }) if (c != null) { c.Visible = false; c.Top = 0; }
+                    if (fold.Slots[left].Dpis != null) foreach (Slider bar in fold.Slots[left].Dpis) { bar.Visible = false; bar.Top = 0; }
+                }
                 topicFolds.Add(title + (add != null ? " + add" : ""));
                 if (add == null) return;
                 // Her add row, as Her memory has it: a box and an Add key.
@@ -1238,6 +1297,13 @@ namespace CapriDesktop
             };
 
             private ToolTip rowTips;
+
+            // A drive, passion or interest slider's tip: what it is and its number.
+            private void DpiTip(Slider bar, int which, int value)
+            {
+                if (rowTips == null) { rowTips = WorkPaint.Tips(delegate { return Font; }); Disposed += delegate { rowTips.Dispose(); }; }
+                rowTips.SetToolTip(bar, DpiNames[which] + ": " + value);
+            }
 
             // A row and its tip on everything it put on the page.
             private void Row(string name, string value, bool likes, ref int y, int wide)

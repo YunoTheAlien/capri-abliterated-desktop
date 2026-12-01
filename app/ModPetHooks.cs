@@ -61,6 +61,22 @@ namespace CapriDesktop
 
             event Action ICapriPetHost.StatsChanged { add { Need("pet"); statsChanged += value; } remove { statsChanged -= value; } }
 
+            void ICapriPetHost.Ate(string dish, int fills)
+            {
+                Need("pet");
+                if (string.IsNullOrEmpty(dish) || dish.Length > 80) throw new ArgumentException("A dish is 1 to 80 characters.");
+                int filled = Math.Max(1, Math.Min(10, fills));
+                capri.FromWindow(() => { capri.AteOwn(dish, filled); return true; });
+            }
+
+            private bool restSet;
+
+            double ICapriPetHost.RestFaster
+            {
+                get { Need("pet"); return CapriDesktop.PetStats.RestFaster; }
+                set { Need("pet"); restSet = true; double to = double.IsNaN(value) ? 1 : Math.Max(1, Math.Min(2, value)); capri.OnWindow(delegate { if (!over) CapriDesktop.PetStats.RestFaster = to; }); }
+            }
+
             ICapriMenu ICapriPetHost.Menu
             {
                 get
@@ -106,6 +122,7 @@ namespace CapriDesktop
             {
                 fed = null;
                 if (petMenu != null) petMenu.Clear();
+                if (restSet) capri.OnWindow(delegate { CapriDesktop.PetStats.RestFaster = 1; });
             }
         }
 
@@ -348,6 +365,333 @@ namespace CapriDesktop
                 // Her own code mods it stopped, laid again and running, so no check after it finds them gone.
                 ModsBack();
             }
+        }
+
+        // Neoni, Tamagotchi grown into her home: switched on, it takes Tamagotchi's place, and lays and reads her groceries
+        // and recipes.
+        private void SmokeNeoniMod(List<string> checks, string output)
+        {
+            string fresh = System.IO.Path.Combine(output, "laid-town");
+            if (System.IO.Directory.Exists(fresh)) System.IO.Directory.Delete(fresh, true);
+            System.IO.Directory.CreateDirectory(fresh);
+            Mods.LayAsShipped = true;
+            try { Mods.Stock(fresh); }
+            finally { Mods.LayAsShipped = false; }
+            string laidIn = System.IO.Path.Combine(fresh, "mods");
+            string tama = System.IO.Path.Combine(Mods.HomeIn(laidIn, TamagotchiMod), TamagotchiMod + Mods.CodeExtension), town = System.IO.Path.Combine(Mods.HomeIn(laidIn, "neoni"), "neoni" + Mods.CodeExtension);
+            if (!System.IO.File.Exists(town)) { checks.Add("LIMIT Neoni: this build doesn't carry it"); return; }
+            // Laid in on, in beta, where Tamagotchi is laid in off: people try Neoni first.
+            string offList = System.IO.Path.Combine(laidIn, Mods.OffFile);
+            string[] laidOff = System.IO.File.Exists(offList) ? System.IO.File.ReadAllLines(offList) : new string[0];
+            if (Array.IndexOf(laidOff, "neoni") >= 0 || Array.IndexOf(laidOff, TamagotchiMod) < 0) throw new Exception("Neoni wasn't laid in on with Tamagotchi off: off are " + string.Join(", ", laidOff));
+            Mods mods = ModList;
+            Func<ModFile, string, bool> askWas = mainframe.ModAsk;
+            mainframe.ModAsk = delegate { return true; };
+            try
+            {
+                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                if (!mainframe.ImportMod(tama)) throw new Exception("Tamagotchi was refused: " + mainframe.ModStatusText);
+                for (int i = 0; i < 200 && mods.PetId != TamagotchiMod; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                // Points she had in Tamagotchi carry into Neoni as it takes its place.
+                ModHost tamaHost = Array.Find(LiveHosts(), one => one.Id == TamagotchiMod);
+                if (tamaHost != null) { ((ICapriHost)tamaHost).Store.Set("points", 123.0); ((ICapriHost)tamaHost).Store.Set("no points", false); }
+                // As on an update: Neoni starting for the first time, with no store of its own yet (laid in on, it may have
+                // started here before Tamagotchi had any points).
+                string townStore = System.IO.Path.Combine(System.IO.Path.Combine(mods.HomeOf("neoni"), "neoni-data"), "store.json");
+                if (System.IO.File.Exists(townStore)) System.IO.File.Delete(townStore);
+                if (!mainframe.ImportMod(town)) throw new Exception("Neoni was refused: " + mainframe.ModStatusText);
+                for (int i = 0; i < 200 && mods.PetId != "neoni"; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                Mod tamaMod = mods.All.Find(one => one.File.Id == TamagotchiMod), townMod = mods.All.Find(one => one.File.Id == "neoni");
+                string data = System.IO.Path.Combine(mods.HomeOf("neoni"), "neoni-data");
+                string groceries = System.IO.Path.Combine(data, "groceries.md"), recipes = System.IO.Path.Combine(data, "recipes.md");
+                int rows = System.IO.File.Exists(groceries) ? Array.FindAll(System.IO.File.ReadAllLines(groceries), line => line.Split('|').Length == 7).Length : 0;
+                int books = System.IO.File.Exists(recipes) ? Array.FindAll(System.IO.File.ReadAllLines(recipes), line => line.StartsWith("## ")).Length : 0;
+                string points = mods.Pet == null ? "no pet" : mods.Pet.Heading;
+                if (tamaMod == null || tamaMod.On || townMod == null || !townMod.On || mods.PetId != "neoni" || rows < 60 || books < 20 || points != "Points: 123")
+                    throw new Exception("Neoni didn't take Tamagotchi's place with her groceries and recipes: Tamagotchi on " + (tamaMod != null && tamaMod.On) + ", Neoni on " + (townMod != null && townMod.On) + ", pet " + mods.PetId + ", groceries " + rows + ", recipes " + books + ", " + points);
+                checks.Add("PASS Neoni takes Tamagotchi's place as her pet game, with Tamagotchi's points carried over, and lays her groceries (" + rows + ") and recipes (" + books + ") as files of hers");
+                // Its tile beside Tamagotchi's in TOOLS > Fun, and the window it opens, pictured as her code draws them.
+                string sectionWas = preferences.ToolSection;
+                bool shownWas = mainframe.Visible;
+                FormWindowState stateWas = mainframe.WindowState;
+                try
+                {
+                    mainframe.WindowState = FormWindowState.Normal;
+                    mainframe.Show();
+                    mainframe.LayoutScale(96, 100);
+                    mainframe.SizeMainframe(100);
+                    mainframe.ShowSettings(false);
+                    preferences.ToolSection = "fun";
+                    mainframe.FillTools();
+                    for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    List<Mainframe.Tool> inFun = mainframe.Tools().FindAll(one => one.Section == "fun" && (one.Short == "Tamagotchi" || one.Short == "Neoni"));
+                    string names = string.Join(", ", inFun.ConvertAll(one => one.Short).ToArray());
+                    if (names != "Tamagotchi, Neoni") throw new Exception("Neoni's tile isn't beside Tamagotchi's in Fun: " + names);
+                    using (Bitmap page = new Bitmap(mainframe.Width, mainframe.Height))
+                    {
+                        mainframe.DrawToBitmap(page, new Rectangle(Point.Empty, page.Size));
+                        page.Save(System.IO.Path.Combine(output, "neoni-tiles.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                    // A few things in her fridge, so her house shows them as she would.
+                    ModHost townHost = Array.Find(LiveHosts(), one => one.Id == "neoni");
+                    long soon = DateTime.UtcNow.AddDays(2.5).Ticks, later = DateTime.UtcNow.AddDays(30).Ticks;
+                    if (townHost != null) ((ICapriHost)townHost).Store.Set("fridge", "eggs|" + later + "|1;milk|" + soon + "|1;rice|" + later + "|8;carrot|" + later + "|1;apple|" + soon + "|1");
+                    // A long recipe first on her General shelf, the kind she may find later, to see it fit: its title on two
+                    // lines, its steps running on to a second spread.
+                    string laidRecipes = System.IO.File.ReadAllText(recipes);
+                    int firstBook = laidRecipes.IndexOf("\n## ", StringComparison.Ordinal) + 1;
+                    string longOne = "## Slow cooked lemon and garlic chicken with roasted root veggies\n\nshelf: General\nsize: big meal\nserves: 4\ntime: 4 h 30\n\n"
+                        + "- chicken: 4 pieces\n- lemon: 2\n- garlic: 6 cloves\n- potato: 4\n- carrot: 3\n- onion: 2\n- olive oil: a good splash\n- fresh herbs: a handful\n\n";
+                    for (int step = 1; step <= 9; step++) longOne += step + ". Turn the oven to a steady heat, then work through this long step slowly so the words run well past one line on the page and keep going a while longer.\n";
+                    System.IO.File.WriteAllText(recipes, laidRecipes.Substring(0, firstBook) + longOne + "\n" + laidRecipes.Substring(firstBook));
+                    Mainframe.Tool neoni = inFun.Find(one => one.Short == "Neoni");
+                    Func<string, Form> shown = delegate(string what)
+                    {
+                        for (int i = 0; i < 60; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                        Form now = mainframe.ModPageShown;
+                        if (now == null) throw new Exception("Neoni's " + what + " didn't open.");
+                        return now;
+                    };
+                    Func<Form, int, Mainframe.Drawers> slid = delegate(Form window, int key)
+                    {
+                        Mainframe.Drawers found = FindDrawers(window);
+                        if (found == null) throw new Exception("Neoni's window has no drawers.");
+                        found.Pick(key);
+                        // Her window takes its height once, as it starts; only the drawer moves while it slides.
+                        int tallAtStart = window.Height;
+                        List<int> tallWhile = new List<int>();
+                        for (int i = 0; i < 200 && found.Moving; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(10); tallWhile.Add(window.Height); }
+                        if (found.Picked != key) throw new Exception("Neoni's drawer " + key + " didn't slide open.");
+                        if (tallWhile.Exists(one => one != tallAtStart)) throw new Exception("Neoni's window kept resizing while its drawer slid: " + tallAtStart + " then " + string.Join(", ", tallWhile.ConvertAll(one => one.ToString()).ToArray()));
+                        return found;
+                    };
+                    System.Reflection.MethodInfo clickOf = typeof(Control).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    Action<Form, string> press = delegate(Form window, string name)
+                    {
+                        Control cell = FindAll<Control>(window).Find(one => one.Visible && (one.AccessibleName == name || one.Text == name));
+                        if (cell == null) throw new Exception("Neoni has no " + name + " to press.");
+                        clickOf.Invoke(cell, new object[] { EventArgs.Empty });
+                    };
+                    // Her house: the plan, then the fridge drawer sliding open and shut as the window grows and shrinks.
+                    neoni.Open();
+                    Form house = shown("house");
+                    Snap(house, System.IO.Path.Combine(output, "neoni-window.png"));
+                    int tallWas = house.Height;
+                    Mainframe.Drawers drawers = slid(house, 0);
+                    if (house.Height <= tallWas) throw new Exception("Neoni's window didn't grow with its fridge drawer: " + tallWas + " to " + house.Height);
+                    Snap(house, System.IO.Path.Combine(output, "neoni-drawer.png"));
+                    drawers.Pick(0);
+                    for (int i = 0; i < 200 && drawers.Moving; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(10); }
+                    if (drawers.Picked != -1 || house.Height != tallWas) throw new Exception("Neoni's fridge drawer didn't slide shut: picked " + drawers.Picked + ", window " + house.Height + " of " + tallWas);
+                    // Her computer: its apps, and the groceries she orders from it, a website: kinds on the left, that kind's
+                    // stock on the right, her cart under them with today's order.
+                    if (townHost != null)
+                    {
+                        ((ICapriHost)townHost).Store.Set("order day", DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
+                        ((ICapriHost)townHost).Store.Set("order", "carrot|2|2;garlic|1|1");
+                    }
+                    slid(house, 1);
+                    Snap(house, System.IO.Path.Combine(output, "neoni-computer.png"));
+                    press(house, "Groceries");
+                    Form store = shown("groceries");
+                    Snap(store, System.IO.Path.Combine(output, "neoni-store.png"));
+                    Lined(store, "Neoni's groceries");
+                    List<Mainframe.ModListBox> shopLists = FindAll<Mainframe.ModListBox>(store);
+                    if (shopLists.Count != 3 || shopLists[2].Count != 2) throw new Exception("Neoni's shop isn't kinds, stock and her cart of two: " + shopLists.Count + " lists" + (shopLists.Count == 3 ? ", cart " + shopLists[2].Count : ""));
+                    Mainframe.ModListBox kindsList = shopLists.Find(one => one.Left < 50), stockList = shopLists.Find(one => one.Left >= 50 && one.Top < 200);
+                    string firstWas = FindAll<Control>(stockList).Find(one => one.GetType().Name == "WhoRow").Text;
+                    Control dairy = FindAll<Control>(kindsList).Find(one => one.GetType().Name == "WhoRow" && one.Text == "Dairy & eggs");
+                    if (dairy == null) throw new Exception("Neoni's shop has no Dairy & eggs.");
+                    typeof(Control).GetMethod("OnMouseDown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(dairy, new object[] { new MouseEventArgs(MouseButtons.Left, 1, 40, 10, 0) });
+                    for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    string firstNow = FindAll<Control>(stockList).Find(one => one.GetType().Name == "WhoRow").Text;
+                    if (firstNow == firstWas) throw new Exception("Picking Dairy & eggs left the stock as it was: " + firstNow);
+                    Snap(store, System.IO.Path.Combine(output, "neoni-aisle.png"));
+                    store.Close();
+                    // Her wants: her own pocket, apart from their points; with enough saved she buys the want she saves for,
+                    // the cheapest she hasn't got, and it goes on her shelf and comes as a parcel.
+                    ICapriHost her = (ICapriHost)townHost;
+                    if (her == null) throw new Exception("Neoni isn't running.");
+                    her.Store.Set("bought wants", "");
+                    her.Store.Set("saving for", "");
+                    her.Store.Set("parcel day", "");
+                    her.Store.Set("pocket", 11);
+                    her.Store.Set("pocket minutes", 0);
+                    neoni.Open();
+                    house = shown("house");
+                    slid(house, 1);
+                    if (FindAll<Control>(house).Find(one => one.AccessibleName == "Wants") == null) throw new Exception("Neoni's computer has no Wants.");
+                    press(house, "Wants");
+                    Form wantsPage = shown("wants");
+                    Snap(wantsPage, System.IO.Path.Combine(output, "neoni-wants.png"));
+                    Lined(wantsPage, "Neoni's wants");
+                    slid(wantsPage, 0);
+                    Snap(wantsPage, System.IO.Path.Combine(output, "neoni-wishlist.png"));
+                    wantsPage.Close();
+                    for (int i = 0; i < 10; i++) townHost.RunTimers(60);
+                    string boughtNow = her.Store.Get("bought wants", ""), today = DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+                    if (!boughtNow.StartsWith("Neon fridge magnets|") || her.Store.Get("parcel day", "") != today || her.Store.Number("pocket", -1) > 2)
+                        throw new Exception("Neoni didn't buy the want she saved for with her pocket: bought " + boughtNow + ", parcel " + her.Store.Get("parcel day", "") + ", pocket " + her.Store.Number("pocket", -1));
+                    neoni.Open();
+                    house = shown("house again");
+                    slid(house, 1);
+                    press(house, "Wants");
+                    wantsPage = shown("wants again");
+                    slid(wantsPage, 1);
+                    Snap(wantsPage, System.IO.Path.Combine(output, "neoni-shelf.png"));
+                    wantsPage.Close();
+                    // Her coop, out the back: two hens to start, its day run as it opens.
+                    if (townHost != null) ((ICapriHost)townHost).Store.Set("coop day", "");
+                    neoni.Open();
+                    house = shown("house");
+                    slid(house, 4);
+                    Snap(house, System.IO.Path.Combine(output, "neoni-hens.png"));
+                    press(house, "The coop");
+                    Form coopWindow = shown("coop");
+                    string hens = townHost == null ? "" : ((ICapriHost)townHost).Store.Get("hens", ""), coopDay = townHost == null ? "" : ((ICapriHost)townHost).Store.Get("coop day", "");
+                    if (hens.Split(';').Length != 2 || coopDay != DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture)) throw new Exception("Neoni's coop didn't start with two hens and run its day: hens " + hens + ", day " + coopDay);
+                    Snap(coopWindow, System.IO.Path.Combine(output, "neoni-coop.png"));
+                    Lined(coopWindow, "Neoni's coop");
+                    coopWindow.Close();
+                    // Ink & Ember, her shelf: the cookbooks, then one opened as a book, and Back to them.
+                    neoni.Open();
+                    house = shown("house");
+                    slid(house, 2);
+                    press(house, "Cookbooks");
+                    Form cookbooks = shown("cookbooks");
+                    Snap(cookbooks, System.IO.Path.Combine(output, "neoni-books.png"));
+                    press(cookbooks, "Open book");
+                    Form opened = shown("book");
+                    Snap(opened, System.IO.Path.Combine(output, "neoni-book.png"));
+                    Lined(opened, "Neoni's book");
+                    // Its steps go on to a second spread: the chevrons at the foot turn to it.
+                    Control pages = FindAll<Control>(opened).Find(one => one.GetType().Name == "Book");
+                    if (pages == null) throw new Exception("Neoni's book has no pages.");
+                    System.Reflection.MethodInfo mouseClick = typeof(Control).GetMethod("OnMouseClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    mouseClick.Invoke(pages, new object[] { new MouseEventArgs(MouseButtons.Left, 1, pages.Width - 30, pages.Height - 16, 0) });
+                    for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    Snap(opened, System.IO.Path.Combine(output, "neoni-book-2.png"));
+                    press(opened, "Back");
+                    Form backTo = shown("cookbooks again");
+                    // A stock recipe with its own picture, laid beside Neoni as art/dishes.png: the second chapter, opened.
+                    string dishFile = System.IO.Path.Combine(System.IO.Path.Combine(data, "art"), "dishes.png");
+                    if (!System.IO.File.Exists(dishFile)) throw new Exception("Neoni's dish pictures weren't laid beside it: " + dishFile);
+                    string recipeFile = System.IO.Path.Combine(((ICapriHost)townHost).Folder, "recipes.md");
+                    if (!System.IO.File.Exists(recipeFile) || !System.IO.File.ReadAllText(recipeFile).Contains("time: 10 min")) throw new Exception("Neoni's recipes have no times: " + recipeFile);
+                    // Her chapters are her own list (Ui.List): the second picked as a row of hers is.
+                    System.Reflection.MethodInfo mouseDown = typeof(Control).GetMethod("OnMouseDown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    Func<Form, List<Mainframe.ModListBox>> lists = window => FindAll<Mainframe.ModListBox>(window).FindAll(one => one.Visible);
+                    if (lists(backTo).Count != 1 || lists(backTo)[0].Count < 10) throw new Exception("Neoni's cookbooks have no list of chapters as hers: " + lists(backTo).Count + " lists.");
+                    Mainframe.ModListBox chapters = lists(backTo)[0];
+                    int allChapters = chapters.Count;
+                    Control second = FindAll<Control>(chapters).FindAll(one => one.GetType().Name == "WhoRow")[1];
+                    mouseDown.Invoke(second, new object[] { new MouseEventArgs(MouseButtons.Left, 1, 40, 10, 0) });
+                    for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    Snap(backTo, System.IO.Path.Combine(output, "neoni-books-dish.png"));
+                    // A slow cooker's hours on its card: the long one, 4 h 30.
+                    Control slow = FindAll<Control>(chapters).Find(one => one.GetType().Name == "WhoRow" && one.Text.StartsWith("Slow cooked"));
+                    if (slow == null) throw new Exception("Neoni's cookbooks lost the slow-cooked recipe.");
+                    mouseDown.Invoke(slow, new object[] { new MouseEventArgs(MouseButtons.Left, 1, 40, 10, 0) });
+                    for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    Snap(backTo, System.IO.Path.Combine(output, "neoni-books-slow.png"));
+                    mouseDown.Invoke(second, new object[] { new MouseEventArgs(MouseButtons.Left, 1, 40, 10, 0) });
+                    // Searching narrows the chapters; the Filters key puts the diets, a break, and every grocery in the card's
+                    // place, and a tick keeps only the recipes that fit it.
+                    Control search = FindAll<Control>(backTo).Find(one => one.AccessibleName == "Search recipes" && one.Controls.Count > 0);
+                    if (search == null) throw new Exception("Neoni's cookbooks have no search.");
+                    ((TextBox)search.Controls[0]).Text = "soup";
+                    for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    if (chapters.Count < 1 || chapters.Count >= allChapters) throw new Exception("Searching Neoni's cookbooks for soup left " + chapters.Count + " of " + allChapters + " chapters.");
+                    ((TextBox)search.Controls[0]).Text = "";
+                    press(backTo, "Filters");
+                    for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    if (lists(backTo).Count != 2) throw new Exception("Neoni's Filters key didn't show the filters: " + lists(backTo).Count + " lists shown.");
+                    Mainframe.ModListBox needs = lists(backTo).Find(one => one != chapters);
+                    Control eggs = FindAll<Control>(needs).Find(one => one.GetType().Name == "WhoRow" && one.Text == "Eggs");
+                    if (eggs == null) throw new Exception("Neoni's filters have no eggs.");
+                    List<Control> filterRows = FindAll<Control>(needs).FindAll(one => one.GetType().Name == "WhoRow");
+                    int lastDiet = filterRows.FindIndex(one => one.Text == "Vegetarian");
+                    bool broken = false;
+                    for (int i = 0; i + 1 < filterRows.Count; i++) if (filterRows[i + 1].Top - filterRows[i].Bottom >= 8) { broken = i >= lastDiet; break; }
+                    if (filterRows.Count < 4 || filterRows[0].Text != "Vegan" || lastDiet != 1 || !broken)
+                        throw new Exception("Neoni's filters don't start with the diets and a break: " + string.Join(", ", filterRows.GetRange(0, Math.Min(4, filterRows.Count)).ConvertAll(one => one.Text + "@" + one.Top).ToArray()));
+                    mouseDown.Invoke(eggs, new object[] { new MouseEventArgs(MouseButtons.Left, 1, 8, 10, 0) });
+                    for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    if (chapters.Count < 1 || chapters.Count >= allChapters) throw new Exception("Ticking eggs left " + chapters.Count + " of " + allChapters + " chapters.");
+                    Snap(backTo, System.IO.Path.Combine(output, "neoni-books-filter.png"));
+                    Lined(backTo, "Neoni's cookbooks");
+                    press(backTo, "Clear");
+                    press(backTo, "Filters");
+                    for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    press(backTo, "Open book");
+                    Form dished = shown("a dish's book");
+                    Snap(dished, System.IO.Path.Combine(output, "neoni-book-dish.png"));
+                    dished.Close();
+                    checks.Add("PASS Neoni: one tile beside Tamagotchi's opens her house; its fridge drawer slides open and shut as the window grows and shrinks; her computer opens her groceries as a website, kinds, stock and her cart, and her wants, the one she saves for bought from her own pocket when she has enough; the coop starts with two hens and runs its day; her cookbooks, her own search, Filters key and list, find by name, by diet and by ingredient, each with its time, open a book and Back returns (pictured in neoni-tiles, -window, -drawer, -computer, -store, -aisle, -wants, -wishlist, -shelf, -hens, -coop, -books, -books-filter and -book.png)");
+                }
+                finally
+                {
+                    preferences.ToolSection = sectionWas;
+                    mainframe.LayoutScale(0, 0);
+                    mainframe.SizeMainframe(preferences.MainframeSize);
+                    mainframe.FillTools();
+                    mainframe.WindowState = stateWas;
+                    if (!shownWas) mainframe.Hide();
+                }
+            }
+            finally
+            {
+                mainframe.ModAsk = askWas;
+                foreach (Mod one in mods.All.ToArray()) { try { mods.Remove(one); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+            }
+        }
+
+        // Every control of a kind inside a window, however deep.
+        private static List<T> FindAll<T>(Control under) where T : Control
+        {
+            List<T> found = new List<T>();
+            foreach (Control child in under.Controls)
+            {
+                T one = child as T;
+                if (one != null) found.Add(one);
+                found.AddRange(FindAll<T>(child));
+            }
+            return found;
+        }
+
+        // Every Back key in a window is on top and lines up with the content beside it: a key on the right ends where that
+        // content ends, one on the left starts where it starts. Words are left out, as they wrap inside a wider box.
+        private static void Lined(Control window, string where)
+        {
+            foreach (Control key in FindAll<Control>(window))
+            {
+                if (key.Text != "Back" || key.Parent == null) continue;
+                int left = int.MaxValue, right = 0;
+                foreach (Control other in key.Parent.Controls)
+                {
+                    if (other == key || !other.Visible || other is Label) continue;
+                    left = Math.Min(left, other.Left);
+                    right = Math.Max(right, other.Right);
+                }
+                foreach (Control other in key.Parent.Controls)
+                    if (other != key && other.Visible && other.Bounds.IntersectsWith(key.Bounds) && key.Parent.Controls.GetChildIndex(other) < key.Parent.Controls.GetChildIndex(key))
+                        throw new Exception(where + "'s Back key is covered by " + other.GetType().Name + ".");
+                if (right == 0) continue;
+                bool onRight = key.Left + key.Width / 2 > key.Parent.Width / 2;
+                if (onRight ? key.Right != right : key.Left != left)
+                    throw new Exception(where + "'s Back key doesn't line up: it runs " + key.Left + " to " + key.Right + ", the content beside it " + left + " to " + right);
+            }
+        }
+
+        // A window's drawers, wherever they sit inside it.
+        private static Mainframe.Drawers FindDrawers(Control under)
+        {
+            foreach (Control child in under.Controls)
+            {
+                Mainframe.Drawers found = child as Mainframe.Drawers ?? FindDrawers(child);
+                if (found != null) return found;
+            }
+            return null;
         }
 #endif
     }

@@ -58,6 +58,12 @@ namespace CapriDesktop
             { "Bratty",       new VoiceProfile(3, 112, 102, 0, 0) },
             { "Sassy",        new VoiceProfile(2, 108, 100, 0, 0) },
             { "Feral",        new VoiceProfile(4, 118, 104, 0, 8) },
+            { "Free spirit", new VoiceProfile(2, 104, 100, 0, 0) },
+            { "Mentor",      new VoiceProfile(1, 96, 96, 0, 0) },
+            { "Bookworm",    new VoiceProfile(1, 100, 98, 0, 0) },
+            { "Dandere",     new VoiceProfile(1, 96, 98, 0, 0) },
+            { "Kuudere",     new VoiceProfile(1, 94, 96, 0, 0) },
+            { "Genki",        new VoiceProfile(3, 112, 104, 0, 0) },
             // moods, which sit on top of whoever she is
             { "Sleepy",       new VoiceProfile(1,  86,  92, 0, 0) },
             { "Hyper",        new VoiceProfile(4, 124, 104, 0, 0) },

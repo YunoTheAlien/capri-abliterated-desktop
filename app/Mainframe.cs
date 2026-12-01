@@ -2024,6 +2024,13 @@ namespace CapriDesktop
             voiceInMicState.Text = cable ? need : "";
             // Its line takes room only while it says something: the rows under it close up when it is empty.
             if (stateWas != (voiceInMicState.Text.Length > 0) && loaded) ArrangeRows();
+            // Empty, it goes under Input and Get VB-CABLE, so it never takes their clicks.
+            Control.ControlCollection siblings = voiceInMicState.Parent == null ? null : voiceInMicState.Parent.Controls;
+            if (voiceInMicState.Text.Length == 0 && siblings != null && mixInput.Parent == voiceInMicState.Parent && cableKey.Parent == voiceInMicState.Parent)
+            {
+                int under = Math.Max(siblings.GetChildIndex(mixInput), siblings.GetChildIndex(cableKey));
+                if (siblings.GetChildIndex(voiceInMicState) < under) siblings.SetChildIndex(voiceInMicState, under);
+            }
             voiceInMicState.ForeColor = cable ? Hot : Faint;
             // Visible reads false while Settings isn't on screen, so the width goes by what it was set to.
             cableOffered = !vb && !capri.CableSetupOpen;
@@ -6263,15 +6270,23 @@ namespace CapriDesktop
 
         internal void PressHearing(int button) { hearingFixes[button].PerformClick(); }
 
-        internal bool HearingActionsFit
+        internal bool HearingActionsFit { get { return HearingActionsMisfit == null; } }
+
+        // What keeps the hearing note and its fixes from fitting, or null when they do.
+        internal string HearingActionsMisfit
         {
             get
             {
-                if (string.IsNullOrEmpty(hearingNote.AccessibleName) || hearingNote.Bottom > muteShortcut.Top) return false;
-                if (hearingActions.Length > 0 && (hearingNote.Bottom > hearingFixes[0].Top || hearingFixes[0].Bottom > muteShortcut.Top)) return false;
+                if (string.IsNullOrEmpty(hearingNote.AccessibleName)) return "the note has no name";
+                if (hearingNote.Bottom > muteShortcut.Top) return "the note's bottom " + hearingNote.Bottom + " is under the mute key's top " + muteShortcut.Top;
+                if (hearingActions.Length > 0 && hearingNote.Bottom > hearingFixes[0].Top) return "the note's bottom " + hearingNote.Bottom + " is under the first fix's top " + hearingFixes[0].Top;
+                if (hearingActions.Length > 0 && hearingFixes[0].Bottom > muteShortcut.Top) return "the first fix's bottom " + hearingFixes[0].Bottom + " is under the mute key's top " + muteShortcut.Top;
                 for (int i = 0; i < hearingFixes.Length; i++)
-                    if (hearingFixes[i].Visible != (i < hearingActions.Length) || i < hearingActions.Length && (string.IsNullOrEmpty(hearingFixes[i].AccessibleName) || hearingFixes[i].Text != HearingStatus.Name(hearingActions[i]))) return false;
-                return !hearingFixes[0].Bounds.IntersectsWith(hearingFixes[1].Bounds);
+                {
+                    if (hearingFixes[i].Visible != (i < hearingActions.Length)) return "fix " + i + " shown " + hearingFixes[i].Visible + " with " + hearingActions.Length + " action(s)";
+                    if (i < hearingActions.Length && (string.IsNullOrEmpty(hearingFixes[i].AccessibleName) || hearingFixes[i].Text != HearingStatus.Name(hearingActions[i]))) return "fix " + i + " reads " + hearingFixes[i].Text;
+                }
+                return hearingFixes[0].Bounds.IntersectsWith(hearingFixes[1].Bounds) ? "the two fixes overlap, " + hearingFixes[0].Bounds + " and " + hearingFixes[1].Bounds + " in " + (hearingFixes[0].Parent == null ? "nothing" : hearingFixes[0].Parent.GetType().Name + " " + hearingFixes[0].Parent.Bounds) : null;
             }
         }
 
@@ -6749,6 +6764,12 @@ namespace CapriDesktop
         {
             internal bool Ticked;
             internal bool Mood;
+            // A row picked one at a time has no tick box: all of it picks.
+            internal bool NoTick;
+            // A small picture at its right end, like a recipe's time; a picture before its words and a note after them.
+            internal Image Mark, Picture;
+            internal string Note;
+            internal Color NoteColour = Color.Empty;
             internal event EventHandler Tick, Only;
             private bool hot, onTab;
 
@@ -6762,13 +6783,13 @@ namespace CapriDesktop
 
             // The width of the part that ticks. Reported as too small to hit at 16, so it is half as wide
             // again and the tick inside it grew with it.
-            private int Tab { get { return Math.Max(18, (int)Math.Round(24 * ScaleOf(this))); } }
+            private int Tab { get { return NoTick ? 0 : Math.Max(18, (int)Math.Round(24 * ScaleOf(this))); } }
 
             protected override void OnMouseEnter(EventArgs e) { hot = true; CutWords.Enter(this, Text); Invalidate(); base.OnMouseEnter(e); }
             protected override void OnMouseLeave(EventArgs e) { hot = false; CutWords.Leave(this); Invalidate(); base.OnMouseLeave(e); }
             protected override void OnMouseMove(MouseEventArgs e)
             {
-                bool over = e.X <= Tab;
+                bool over = !NoTick && e.X <= Tab;
                 if (over != onTab) { onTab = over; Invalidate(); }
                 base.OnMouseMove(e);
             }
@@ -6777,7 +6798,7 @@ namespace CapriDesktop
             {
                 if (e.Button == MouseButtons.Left)
                 {
-                    if (e.X <= Tab) { if (Tick != null) Tick(this, EventArgs.Empty); }
+                    if (!NoTick && e.X <= Tab) { if (Tick != null) Tick(this, EventArgs.Empty); }
                     else if (Only != null) Only(this, EventArgs.Empty);
                 }
                 base.OnMouseDown(e);
@@ -6811,8 +6832,8 @@ namespace CapriDesktop
                 // The tab, which is the part that ticks it.
                 int tab = Tab;
                 RectangleF strip = new RectangleF(line, line, tab, Height - line * 2);
-                using (Brush brush = new SolidBrush(Ticked ? OnInk : onTab && hot ? Hot : Edge)) graphics.FillRectangle(brush, strip);
-                if (Ticked)
+                if (!NoTick) using (Brush brush = new SolidBrush(Ticked ? OnInk : onTab && hot ? Hot : Edge)) graphics.FillRectangle(brush, strip);
+                if (Ticked && !NoTick)
                 {
                     using (Pen pen = new Pen(Cyan, 2.4f * s))
                     {
@@ -6821,7 +6842,29 @@ namespace CapriDesktop
                         graphics.DrawLine(pen, x - 0.9f * s, y + 4f * s, x + 4.8f * s, y - 3.7f * s);
                     }
                 }
-                Rectangle area = new Rectangle(tab + (int)(8 * s), 0, Width - tab - (int)(12 * s), Height);
+                int mark = 0, lead = 0;
+                if (Mark != null)
+                {
+                    mark = (int)Math.Min(Height - 6 * s, 20 * s);
+                    graphics.DrawImage(Mark, new Rectangle(Width - mark - (int)(10 * s), (Height - mark) / 2, mark, mark));
+                    mark += (int)(8 * s);
+                }
+                if (Picture != null)
+                {
+                    lead = (int)(Height - 6 * s);
+                    InterpolationMode was = graphics.InterpolationMode;
+                    graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+                    graphics.DrawImage(Picture, new Rectangle(tab + (int)(8 * s), (Height - lead) / 2, lead, lead));
+                    graphics.InterpolationMode = was;
+                    lead += (int)(8 * s);
+                }
+                if (!string.IsNullOrEmpty(Note))
+                {
+                    int noteWide = TextRenderer.MeasureText(Note, Font).Width + (int)(6 * s);
+                    TextRenderer.DrawText(graphics, Note, Font, new Rectangle(Width - mark - (int)(12 * s) - noteWide, 0, noteWide, Height), Ticked ? OnInk : NoteColour.IsEmpty ? Cyan : NoteColour, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                    mark += noteWide + (int)(8 * s);
+                }
+                Rectangle area = new Rectangle(tab + (int)(8 * s) + lead, 0, Width - tab - (int)(12 * s) - mark - lead, Height);
                 CutWords.Draw(graphics, this, Text, Font, area, ink, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
                 if (Focused && ShowFocusCues) FocusMark(graphics, new RectangleF(0, 0, Width, Height), s, 0, 5 * s, 0);
             }

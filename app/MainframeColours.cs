@@ -1758,6 +1758,8 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
         private sealed class FoldHead : Control
         {
             internal bool Open;
+            // Small words drawn on its band, like the names over a fold's columns.
+            internal readonly List<KeyValuePair<Rectangle, string>> Labels = new List<KeyValuePair<Rectangle, string>>();
 
             internal FoldHead()
             {
@@ -1791,9 +1793,16 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 DrawBand(graphics, new RectangleF(0, 0, Width, Height), s);
                 CutWords.Draw(graphics, this, Text, Font, new Rectangle((int)(14 * s), 0, Width - (int)(44 * s), Height), White, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                foreach (KeyValuePair<Rectangle, string> label in Labels)
+                    TextRenderer.DrawText(graphics, label.Value, Font8, label.Key, Faint, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
                 Drop(graphics, Width - 24 * s, Height / 2f, s, Cyan, Open);
                 if (Focused && ShowFocusCues) FocusMark(graphics, new RectangleF(0, 0, Width, Height), s, 0, 0, 0);
             }
+
+            private Font small;
+            private Font Font8 { get { if (small == null || Math.Abs(small.Size - Font.Size * 0.85f) > 0.01f) { if (small != null) small.Dispose(); small = new Font(Font.FontFamily, Font.Size * 0.85f); } return small; } }
+
+            protected override void Dispose(bool disposing) { if (disposing && small != null) small.Dispose(); base.Dispose(disposing); }
         }
 
         // A colour shown in a box with her clipped corner: the one picked, or a last used slot, empty until one is picked.

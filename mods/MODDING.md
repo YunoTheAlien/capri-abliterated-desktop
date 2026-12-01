@@ -210,7 +210,7 @@ She asks before a code mod runs, and asks again whenever the file changes. The a
 The same `.capri-code` file runs on Windows, Mac and Linux. Mac and Linux compile it as C# 5 too, so a mod that runs on one runs on the others. A few parts use Windows' own pictures and windows, so they're Windows only:
 
 - `capri.Art`, Startup Intros (`ICapriIntro`, and `ICapriIntroNames` to list more than one in her Test menu), `Ui.Drawing` and `CapriFrame`
-- `Ui.SetOptions`, `Ui.AddMenu`, `Ui.MenuOpening`, `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button`, `Ui.Window`, `Mainframe.ShowPage`, `Mainframe.AddPanel` and `Mainframe.Window`
+- `Ui.SetOptions`, `Ui.AddMenu`, `Ui.MenuOpening`, `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button`, `Ui.Drawers`, `Ui.Tabs`, `Ui.Field`, `Ui.List`, `Ui.Window`, `Mainframe.ShowPage`, `Mainframe.AddPanel`, `Mainframe.AddTile` and `Mainframe.Window`
 - `Screen.Looked`, `Screen.Capture` and `System.GameInFront`
 - `System.Windows.Forms`, and `System.Drawing` pictures like `Bitmap` and `Graphics`. `Point`, `Rectangle`, `Size` and `Color` work everywhere.
 
@@ -256,7 +256,7 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `Say(line)`: She says it, out loud if her voice is on
 - `Log(line)`: A line in `errors.txt`
 - `Art(name)`, `Sound(name)`, `PlayIntro()`: Her sprite strip, one of her sounds, a startup intro
-- `Api`: `4` here. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
+- `Api`: `13` here. Each call below that came after 4 says the API it needs (`Needs API 12`); her own tabs, search field and list (`Ui.Tabs`, `Ui.Field`, `Ui.List`) came in 13, her pet calls, drawers and tiles in 10 to 12. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
 - `CapriVersion`, `Has(permission)`: Her version, and whether this mod asked for a permission
 
 ### `capri.Chat`
@@ -287,6 +287,10 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `Redraw()`: Draw her again now, for drawing that changes
 - `DrawScale`: How much bigger she draws, `1` to `1.15`, about her seat or feet like her own beat pulse and on top of it. Her size setting never changes. Set it as often as each frame, for a pulse of the mod's own; it stays at `1` while Motion is off, and goes back to `1` when the mod stops. Needs API 4
 - `Switch(text, on, changed)`, `Button(text, clicked)`: Her own OFF/ON switch and key, in her colours and font and the column's width, to return from `Mainframe.AddPanel`'s `make` so a mod's panel looks like hers and follows Mainframe colours. `changed` gets the new state; a change or click that throws is the mod's failure, not hers. Needs API 4
+- `Drawers(names, pictures, contents)`: A row of picture keys with a drawer under it, for a page from `Mainframe.ShowPage`. Picking a key slides the drawer open with the `Control` that `contents(key)` makes, fresh each time; picking it again slides it shut, picking another swaps it. Her window grows and shrinks with it. Up to 8 keys, names up to 30 characters; pictures are drawn sharp, so small pixel art stays crisp. Needs API 12
+- `Tabs(names, picked, chosen)`: Her tab keys, as Settings and Brain, the picked one lit; `chosen(i)` is told on a pick. One name alone is a key that lights while on, and picking it again turns it off (told as `-1`). Up to 8, names up to 30 characters. Needs API 13
+- `Field(cue, changed)`: Her search field, as Search settings: `cue` shows while it is empty, and `changed(words)` is told as they type. Needs API 13
+- `List(items, ticks, on, clicked)`: Her list, as the Personality list: rows in a framed box with her slim bar. `items()` gives the rows, an empty one a small break between groups; with `ticks` each row has a tick box and more than one can be on, without them one is picked at a time; `on(i)` says whether row `i` is on now; `clicked(i)` is told on a click. Call `Refresh()` on it to ask `items()` again. `List(items, ticks, on, clicked, marks)` gives each row a small picture at its right end from `marks(i)` (null for none), like a recipe's time. `List(rows, ticks, on, clicked, high)` takes `CapriRow`s, each with `Text`, a `Picture` before it, a `Note` after it in `NoteColour` (hers when empty) and a `Mark` at its end, rows `high` pixels tall (22 to 60); a null row is a small break. Use these rather than drawing your own, so a mod's page follows her look and her colours. Needs API 13
 - `BubbleOpacity`: How solid her speech bubble draws, `0.3` to `1`. With more than one mod asking, the most see-through wins. Back to `1` when the mod stops. Needs API 4
 - `AddMenuItem(text, clicked)`: An item under **Mods** in her right-click menu
 - `AddMenu(text)`: A menu of the mod's own under **Mods** in her right-click menu, in her menu's look. It returns an `ICapriMenu`: `Add(text, clicked)`, `AddCheck(text, on, changed)` for an item with a tick (`changed` gets the new state), `AddLine()`, `Clear()` and `Remove()`. `Add` and `AddCheck` return an `ICapriMenuItem` with `Text`, `Checked`, `Enabled` and `Remove()`, which can be changed any time. Up to 30 items and lines, 60 characters each. It goes when the mod stops. Needs API 4. `AddMenu(text)` on an `ICapriMenu` puts a list inside it, dressed as hers the moment it is made; an item's `Note` is words in the right-hand column, like a price, and `Colour` the colour it draws in. Needs API 9
@@ -303,6 +307,8 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 `Opened` and `Closed` events, `Open`, `Show()`, `Hide()`, `ShowSettings()`, `ShowMods()` and `Window`, the Mainframe `Form`.
 
 `ShowPage(title, make)` opens a page of the mod's own beside her Mainframe, up to 1200 × 900, for things bigger than options, like a dashboard. `make` returns the `Control`, made fresh each time. One page is open at a time. `ClosePage()` closes it, and it closes by itself when the mod stops.
+
+`AddTile(name, icon, open)` puts a tile of the mod's own in TOOLS, in the section its `// section:` line names (a section of its own while it runs when it names none of hers), drawn with one of her icons by name (`"house"`, `"store"`, `"coop"`, `"books"`, `"pet"`, `"plugin"` and the like); a click calls `open`, usually to `ShowPage`. Neoni's one Neoni tile is made this way. Needs API 12
 
 `AddPanel(title, column, slot, make, simple)` puts a panel of the mod's own on her Settings page, in the same look as hers: `title` is its heading and `make` returns the `Control` under it, the column's width (328 px at 100%) and as tall as it is made. `column` is `"left"` or `"right"`, and `slot` is where in that column, 1 at the top. The panel in that slot and the ones under it move down. When two mods ask for the same slot, the one loaded first keeps it and the next goes straight after it. `simple` is still taken, for mods written for API 4, and ignored: Settings has one view, every panel always shows. Where the panels sit is saved with her settings (settings.json), so it is the same after a restart, an update or an import, and when the mod stops or is taken out its panel goes and the panels under it move back up. Approving a mod that calls it shows "adds a Settings panel". Needs API 4: put `// requires: api 4` in its header. `AddPanel(title, column, slot, make, simple, group)` puts it inside a panel every mod naming the same `group` shares, like `"Yuno Mods"`: the group is the panel's heading, and `title` is this mod's sub-heading in it, in big text. The first part placed sets where the panel sits. A mod taken out takes its part, and the panel goes with the last one. Needs API 7.
 
@@ -432,6 +438,7 @@ Her acts and how much each is worth to her. Needs API 6, so a mod using them say
 - `Mood.Add(term, act, value, who)` and `Mood.Multiply(term, act, value, who)`: The same, counted only while she is one of the personalities or moods in `who` (`new[] { "Emo", "mood sleepy" }`), as a pack's `who`. Needs API 11
 - `Mood.Remove(term)`: Takes the term back
 - `Mood.Warmth`, `Mood.Upset`, `Mood.Willing`, `Mood.Today`: How she feels now, and today's mood by name
+- `Mood.Personality`: The personality she is now (`"Bratty"`, `"Her own"`), today's mood being `Mood.Today`. Needs API 12
 
 A value past its limit throws `ArgumentOutOfRangeException`. Everything the mod added goes when it stops.
 
@@ -451,6 +458,9 @@ likes, given through `Acts.Did` by a pet game, nudges her forwardness when it is
 - `Pet.Hunger`: `fed`, `peckish` or `hungry`
 - `Pet.Fed(food)`: Each feed as it lands, by the food's act name
 - `Pet.Menu`: Her Tamagotchi menu as an `ICapriMenu`. What the mod puts in goes under Feed her, above a line; under that line she adds the mod's window herself, named for the mod, when it has options. What the mod puts in goes when it stops; hers stays
+- `Pet.Stat(need)`, `Pet.StatsChanged`: One of her six needs, 0 to 100 (`energy`, `fullness`, `stimulation`, `social`, `comfort`, `cleanliness`), and told as they move. Needs API 10
+- `Pet.Ate(dish, fills)`: She ate something she made herself, filling her by `fills` (1 a nibble to 10 a feast): her hunger starts over and she says so, with no change to her mood toward them. Needs API 12
+- `Pet.RestFaster`: How much faster her energy comes back while she rests, `1` to `2` (a comfier bed). Back to `1` when the mod stops. Needs API 12
 
 ### `capri.Slots` (slots)
 

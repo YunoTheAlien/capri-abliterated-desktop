@@ -498,7 +498,7 @@ namespace CapriDesktop
             bool freeWas = FreeChatOn;
             string languageWas = parakeet.Language;
             string voiceKeyWas = voice.Key, voiceIdWas = voice.VoiceId;
-            bool pageWas = mainframe.SettingsShown;
+            bool pageWas = mainframe.SettingsShown, setupWas = mainframe.SetupShown;
             // Its checks bring the Mainframe up, so it goes back down after: a minimized start stays minimized.
             bool mainframeShownWas = mainframe.Visible;
             System.Windows.Forms.FormWindowState mainframeStateWas = mainframe.WindowState;
@@ -536,10 +536,12 @@ namespace CapriDesktop
                 RefreshHearingDevices();
                 Action<string, bool, string> expect = delegate(string words, bool warning, string buttons)
                 {
+                    // Her hearing fixes are laid on SETUP's VOICE column; off that page they sit parked aside.
+                    mainframe.ShowSetupPage(true);
                     UpdateHearing();
                     if (mainframe.HearingText != words || mainframe.HearingWarning != warning || mainframe.HearingButtons != buttons)
                         throw new Exception("Hearing state: expected " + words + " / " + buttons + "; got " + mainframe.HearingText + " / " + mainframe.HearingButtons + ".");
-                    if (!mainframe.HearingActionsFit) throw new Exception("Hearing actions are hidden, unnamed or overlapping.");
+                    if (!mainframe.HearingActionsFit) throw new Exception("Hearing actions are hidden, unnamed or overlapping (" + words + "): " + mainframe.HearingActionsMisfit + ".");
                 };
                 Action<string> preview = delegate(string name)
                 {
@@ -872,6 +874,7 @@ namespace CapriDesktop
                 RefreshHearingDevices();
                 ShowInstall();
                 mainframe.LayoutScale(0, 0);
+                mainframe.ShowSetupPage(setupWas);
                 mainframe.ShowSettings(pageWas);
                 mainframe.Sync();
                 SavePreferences();

@@ -80,6 +80,8 @@ namespace CapriDesktop
         int Upset { get; }
         int Willing { get; }
         string Today { get; }
+        // The personality she is now ("Bratty", "Her own"), her mood of the day being Today. API 12.
+        string Personality { get; }
     }
 
     // Her slots, as slots.md names them: take one over, let it go, and who holds it. A pack's conflict box asks the
@@ -168,6 +170,12 @@ namespace CapriDesktop
         // API 10.
         int Stat(string need);
         event Action StatsChanged;
+        // She ate something she made herself, filling her by fills (1 a nibble to 10 a feast): her hunger starts over and
+        // she says so, and it is no act of theirs, so her mood toward them doesn't move. API 12.
+        void Ate(string dish, int fills);
+        // How much faster her energy comes back while she rests, 1 to 2 (a comfier bed); back to 1 when the mod stops.
+        // API 12.
+        double RestFaster { get; set; }
     }
 
     public interface ICapriIntro
@@ -228,6 +236,15 @@ namespace CapriDesktop
         public string Animation { get; internal set; }
         public int Frame { get; internal set; }
         public int Size { get; internal set; }
+    }
+
+    // One row of her list with more than words (Ui.List with rows): a picture before them, a note after them in a colour
+    // of the mod's own (or hers when empty), and a small mark at its end. API 13.
+    public sealed class CapriRow
+    {
+        public string Text, Note;
+        public Image Picture, Mark;
+        public Color NoteColour = Color.Empty;
     }
 #endif
 
@@ -331,6 +348,22 @@ namespace CapriDesktop
         // gets the new state on each flip. Text is up to 60 characters. API 4.
         Control Switch(string text, bool on, Action<bool> changed);
         Control Button(string text, Action clicked);
+        // A row of picture keys with a drawer under it: picking a key slides the drawer open with what contents(key) makes,
+        // picking it again slides it shut, picking another swaps it; the window grows with it. Names up to 30 characters,
+        // 8 keys at most. API 12.
+        Control Drawers(string[] names, Image[] pictures, Func<int, Control> contents);
+        // Her tab keys, as Settings and Brain: the picked one lit, chosen(i) told on a pick. One name alone is a key that
+        // lights while on; picking it again turns it off, told as -1. Names up to 30 characters, 8 at most. API 13.
+        Control Tabs(string[] names, int picked, Action<int> chosen);
+        // Her search field, as Search settings: the cue shown while empty, changed(words) told as they type. API 13.
+        Control Field(string cue, Action<string> changed);
+        // Her list, as the Personality list's: items() gives the rows (an empty one a small break), ticks gives each a tick
+        // box, else one is picked at a time; on(i) says if row i is on, clicked(i) is told. Refresh() reads items(). API 13.
+        Control List(Func<string[]> items, bool ticks, Func<int, bool> on, Action<int> clicked);
+        // The same, each row with a small picture at its right end from marks(i), or none when it gives null. API 13.
+        Control List(Func<string[]> items, bool ticks, Func<int, bool> on, Action<int> clicked, Func<int, Image> marks);
+        // The same with rows of more than words (CapriRow; a null row is a small break) at a height of 22 to 60. API 13.
+        Control List(Func<CapriRow[]> rows, bool ticks, Func<int, bool> on, Action<int> clicked, int high);
         // A colour of the mod's own, named for what it colours (40 characters, 16 a mod): the one set in Custom colours
         // under the mod's fold-down, or usual, following Mainframe colours. Ask first in Start; ColoursChanged says
         // when to ask again. API 5.
@@ -364,6 +397,9 @@ namespace CapriDesktop
         void ClosePage();
 #if !CROSS
         Form Window { get; }
+        // A tile of the mod's own in TOOLS, in its // section: (a section of its own while it runs, when it names none of
+        // hers), drawn with one of her icons by name ("house", "store", "coop", "books", "pet", "plugin"...). API 12.
+        void AddTile(string name, string icon, Action open);
 #endif
     }
 
@@ -591,7 +627,7 @@ namespace CapriDesktop
 
     internal sealed partial class Mods
     {
-        internal const int Api = 11;
+        internal const int Api = 13;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =
@@ -862,12 +898,33 @@ namespace CapriDesktop
             return store;
         }
 
+        private Dictionary<string, string> unsaved;
+        private string unsavedTo;
+        private bool queued;
+
+        // Called holding gate. Written by her log's writer, off her window: a mod setting a key many times a second
+        // writes its newest store once.
         private void Save()
         {
-            string file = System.IO.Path.Combine(folder(), "store.json"), writing = file + ".new";
+            unsaved = new Dictionary<string, string>(store);
+            unsavedTo = System.IO.Path.Combine(folder(), "store.json");
+            if (queued) return;
+            queued = true;
+            Brain.WriteLater(delegate
+            {
+                Dictionary<string, string> now;
+                string to;
+                lock (gate) { now = unsaved; to = unsavedTo; queued = false; }
+                Write(to, now);
+            });
+        }
+
+        private void Write(string file, Dictionary<string, string> kept)
+        {
+            string writing = file + ".new";
             try
             {
-                using (System.IO.FileStream output = System.IO.File.Create(writing)) Serializer().WriteObject(output, store);
+                using (System.IO.FileStream output = System.IO.File.Create(writing)) Serializer().WriteObject(output, kept);
                 if (System.IO.File.Exists(file)) System.IO.File.Replace(writing, file, null); else System.IO.File.Move(writing, file);
             }
             catch (System.IO.IOException error) { Brain.Log("mod " + id, -1, "Its store.json couldn't be saved: " + error.Message); }
