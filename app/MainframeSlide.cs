@@ -660,15 +660,31 @@ namespace CapriDesktop
             while (wait.ElapsedMilliseconds < ms) { Application.DoEvents(); System.Threading.Thread.Sleep(5); }
         }
 
-        // A pixel of her window as the screen shows it.
+        // A pixel of her window as Windows draws it, taken from the window itself, so it reads the same on a desktop
+        // nobody sees.
         private Color Grab(Point inside)
         {
-            Point at = PointToScreen(inside);
-            using (Bitmap one = new Bitmap(1, 1))
+            using (Bitmap whole = WindowShot(this))
             {
-                using (Graphics g = Graphics.FromImage(one)) g.CopyFromScreen(at, Point.Empty, new Size(1, 1));
-                return one.GetPixel(0, 0);
+                Point at = PointToScreen(inside);
+                int x = at.X - Left, y = at.Y - Top;
+                return x >= 0 && y >= 0 && x < whole.Width && y < whole.Height ? whole.GetPixel(x, y) : Color.Empty;
             }
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr window, IntPtr into, uint how);
+
+        // A window's own picture, whole, with what the compositor draws in it (PW_RENDERFULLCONTENT), never the screen's.
+        internal static Bitmap WindowShot(Form window)
+        {
+            Bitmap shot = new Bitmap(Math.Max(1, window.Width), Math.Max(1, window.Height));
+            using (Graphics g = Graphics.FromImage(shot))
+            {
+                IntPtr dc = g.GetHdc();
+                try { PrintWindow(window.Handle, dc, 2); }
+                finally { g.ReleaseHdc(dc); }
+            }
+            return shot;
         }
 
         private Bitmap RealPage()

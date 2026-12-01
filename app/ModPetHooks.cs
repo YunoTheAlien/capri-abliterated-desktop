@@ -513,7 +513,7 @@ namespace CapriDesktop
                     ICapriHost her = (ICapriHost)townHost;
                     if (her == null) throw new Exception("Neoni isn't running.");
                     her.Store.Set("bought wants", "");
-                    her.Store.Set("saving for", "");
+                    her.Store.Set("saving for", "Neon fridge magnets");
                     her.Store.Set("parcel day", "");
                     her.Store.Set("pocket", 11);
                     her.Store.Set("pocket minutes", 0);
@@ -540,6 +540,27 @@ namespace CapriDesktop
                     slid(wantsPage, 1);
                     Snap(wantsPage, System.IO.Path.Combine(output, "neoni-shelf.png"));
                     wantsPage.Close();
+                    // With nothing picked, a want for one of her own topics comes before cheaper ones: the one she has most
+                    // drive for.
+                    string[] topicsWas = Topics.Saved(Topics.Shared);
+                    List<string> withPottery = new List<string>(topicsWas ?? new string[0]) { "Pottery" };
+                    Topics.Save(Topics.Shared, withPottery.ToArray());
+                    string[] herTopics = { "Pottery" };
+                    try
+                    {
+                        string wantFile = System.IO.Path.Combine(her.Folder, "wants.md");
+                        System.IO.File.AppendAllText(wantFile, "\nA rare find | " + herTopics[0] + " | 500 | bedroom\n");
+                        her.Store.Set("saving for", "");
+                        neoni.Open();
+                        house = shown("house for her topic");
+                        slid(house, 1);
+                        press(house, "Wants");
+                        wantsPage = shown("wants for her topic");
+                        wantsPage.Close();
+                        if (her.Store.Get("saving for", "") != "A rare find")
+                            throw new Exception("Neoni didn't save for the want of her own topic (" + herTopics[0] + "): she saves for " + her.Store.Get("saving for", ""));
+                    }
+                    finally { Topics.Save(Topics.Shared, topicsWas ?? new string[0]); }
                     // Her coop, out the back: two hens to start, its day run as it opens.
                     if (townHost != null) ((ICapriHost)townHost).Store.Set("coop day", "");
                     neoni.Open();
@@ -553,6 +574,20 @@ namespace CapriDesktop
                     Snap(coopWindow, System.IO.Path.Combine(output, "neoni-coop.png"));
                     Lined(coopWindow, "Neoni's coop");
                     coopWindow.Close();
+                    // Her garden: a lettuce sown forty days ago is picked into her fridge and grows again, and the empty slot
+                    // is sown, as her garden's day runs when its drawer opens.
+                    ICapriHost garden = (ICapriHost)townHost;
+                    int sownLong = (int)(DateTime.Now.Date.Ticks / TimeSpan.TicksPerDay) - 40;
+                    garden.Store.Set("garden", "lettuce|" + sownLong);
+                    garden.Store.Set("garden day", "");
+                    garden.Store.Set("points", 123.0);
+                    neoni.Open();
+                    house = shown("house for the garden");
+                    slid(house, 5);
+                    Snap(house, System.IO.Path.Combine(output, "neoni-garden.png"));
+                    string bed = garden.Store.Get("garden", ""), fridgeNow = garden.Store.Get("fridge", "");
+                    if (bed.Split(';').Length != 2 || !bed.StartsWith("lettuce|") || bed.StartsWith("lettuce|" + sownLong) || fridgeNow.IndexOf("lettuce|", StringComparison.Ordinal) < 0)
+                        throw new Exception("Neoni's garden didn't pick its lettuce into her fridge, grow it again and sow the empty slot: bed " + bed + ", fridge " + fridgeNow);
                     // Ink & Ember, her shelf: the cookbooks, then one opened as a book, and Back to them.
                     neoni.Open();
                     house = shown("house");
@@ -627,7 +662,7 @@ namespace CapriDesktop
                     Form dished = shown("a dish's book");
                     Snap(dished, System.IO.Path.Combine(output, "neoni-book-dish.png"));
                     dished.Close();
-                    checks.Add("PASS Neoni: one tile beside Tamagotchi's opens her house; its fridge drawer slides open and shut as the window grows and shrinks; her computer opens her groceries as a website, kinds, stock and her cart, and her wants, the one she saves for bought from her own pocket when she has enough; the coop starts with two hens and runs its day; her cookbooks, her own search, Filters key and list, find by name, by diet and by ingredient, each with its time, open a book and Back returns (pictured in neoni-tiles, -window, -drawer, -computer, -store, -aisle, -wants, -wishlist, -shelf, -hens, -coop, -books, -books-filter and -book.png)");
+                    checks.Add("PASS Neoni: one tile beside Tamagotchi's opens her house; its fridge drawer slides open and shut as the window grows and shrinks; her computer opens her groceries as a website, kinds, stock and her cart, and saves first for a want of her own topics; her garden picks into her fridge and sows again; and her wants, the one she saves for bought from her own pocket when she has enough; the coop starts with two hens and runs its day; her cookbooks, her own search, Filters key and list, find by name, by diet and by ingredient, each with its time, open a book and Back returns (pictured in neoni-tiles, -window, -drawer, -computer, -store, -aisle, -wants, -wishlist, -shelf, -hens, -coop, -books, -books-filter and -book.png)");
                 }
                 finally
                 {

@@ -438,6 +438,10 @@ namespace CapriDesktop
         void Remove(string note);
         void Clear();
         string Nickname { get; set; }
+        // Her topics by name, as the Topics page lists them. API 13.
+        string[] Topics { get; }
+        // Her drive, passion and interest on one of her topics, each 0 to 100, or null when it isn't one of hers. API 13.
+        int[] Dpi(string topic);
     }
 
     public interface ICapriSettings

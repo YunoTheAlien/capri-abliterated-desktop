@@ -1140,9 +1140,10 @@ namespace CapriDesktop
             Update();
             System.Drawing.Rectangle at = RectangleToScreen(ClientRectangle);
             System.Drawing.Bitmap small = new System.Drawing.Bitmap(Math.Max(1, at.Width / 3), Math.Max(1, at.Height / 3) + 14);
-            using (System.Drawing.Bitmap full = new System.Drawing.Bitmap(at.Width, at.Height))
+            // Her window's own picture, cut to its client area: the same on a desktop nobody sees.
+            using (System.Drawing.Bitmap whole = WindowShot(this))
+            using (System.Drawing.Bitmap full = whole.Clone(System.Drawing.Rectangle.Intersect(new System.Drawing.Rectangle(at.X - Left, at.Y - Top, at.Width, at.Height), new System.Drawing.Rectangle(0, 0, whole.Width, whole.Height)), whole.PixelFormat))
             {
-                using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(full)) g.CopyFromScreen(at.Location, System.Drawing.Point.Empty, at.Size);
                 using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(small))
                 {
                     g.Clear(System.Drawing.Color.Black);

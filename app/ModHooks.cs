@@ -2020,6 +2020,19 @@ namespace CapriDesktop
 
             string[] ICapriPersonality.Notes { get { Need("personality"); return notes.ToArray(); } }
 
+            string[] ICapriPersonality.Topics { get { Need("personality"); return capri.FromWindow(() => (string[])(CapriDesktop.Topics.Saved(CapriDesktop.Topics.Shared) ?? new string[0]).Clone()); } }
+
+            int[] ICapriPersonality.Dpi(string topic)
+            {
+                Need("personality");
+                if (string.IsNullOrEmpty(topic)) return null;
+                return capri.FromWindow(() =>
+                {
+                    string[] hers = CapriDesktop.Topics.Saved(CapriDesktop.Topics.Shared) ?? new string[0];
+                    return Array.Exists(hers, one => string.Equals(one, topic.Trim(), StringComparison.OrdinalIgnoreCase)) ? CapriDesktop.Dpi.Of(topic.Trim()) : null;
+                });
+            }
+
             void ICapriPersonality.Add(string note)
             {
                 Need("personality");

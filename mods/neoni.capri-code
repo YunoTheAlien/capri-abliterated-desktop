@@ -1,10 +1,10 @@
 // capri-mod: 1
 // id: neoni
 // name: Neoni (beta)
-// version: 1.0.0
+// version: 1.0.1
 // author: Capri
 // description: Her pet game grown into her home: Tamagotchi as it is, and Neoni, her house, where she orders her groceries online, keeps a fridge, cooks, keeps hens and her books, and saves her own pocket money for things she wants.
-// permissions: pet, mood
+// permissions: pet, mood, personality
 // requires: api 13
 // replaces: capri-tamagotchi, neon-town
 // kind: app
@@ -704,18 +704,18 @@ public class Neoni : ICapriMod, ICapriPet
 
     // Each upgrade: its key, what it is, and its price at each next level, the first free. Her craft room starts
     // empty and gains one thing a level.
-    private static readonly string[] UpgradeKeys = { "fridge", "stove", "bed", "craft room", "coop" };
-    private static readonly string[] UpgradeNames = { "a bigger fridge", "a better stove", "a comfier bed", null, "another hen" };
+    private static readonly string[] UpgradeKeys = { "fridge", "stove", "bed", "craft room", "coop", "garden" };
+    private static readonly string[] UpgradeNames = { "a bigger fridge", "a better stove", "a comfier bed", null, "another hen", null };
     private static readonly string[] CraftThings = { "a workbench", "a supply shelf", "a holo table", "a 3D printer" };
-    private static readonly int[][] UpgradePrices = { new[] { 0, 400, 750 }, new[] { 0, 350, 700 }, new[] { 0, 300, 600 }, new[] { 0, 250, 300, 450, 600 }, new[] { 0, 200, 350 } };
+    private static readonly int[][] UpgradePrices = { new[] { 0, 400, 750 }, new[] { 0, 350, 700 }, new[] { 0, 300, 600 }, new[] { 0, 250, 300, 450, 600 }, new[] { 0, 200, 350 }, new[] { 0, 300, 450, 700 } };
 
     // What the next level of an upgrade brings.
-    private static string UpgradeName(int i, int level) { return UpgradeNames[i] ?? CraftThings[level - 1] + " for her craft room"; }
+    private static string UpgradeName(int i, int level) { return UpgradeNames[i] ?? (UpgradeKeys[i] == "garden" ? GardenThings[level - 1] + " for her garden" : CraftThings[level - 1] + " for her craft room"); }
     private const int FoodReserve = 40;
 
     private int Level(string thing) { return Math.Max(1, (int)capri.Store.Number("level " + thing, 1)); }
 
-    private int MostLevel(string thing) { return thing == "craft room" ? 5 : 3; }
+    private int MostLevel(string thing) { return thing == "craft room" ? 5 : thing == "garden" ? 4 : 3; }
 
     // Her bed: the comfier it is, the faster her energy comes back while she rests.
     private double BedRest { get { int level = Level("bed"); return level >= 3 ? 1.5 : level == 2 ? 1.25 : 1; } }
@@ -750,7 +750,10 @@ public class Neoni : ICapriMod, ICapriPet
         capri.Store.Set("level " + UpgradeKeys[next], level + 1);
         Rested();
         capri.Log("Neoni: she bought " + UpgradeName(next, level) + " for " + price + " points.");
-        capri.Say("I saved up and got " + UpgradeName(next, level) + "!");
+        // A garden upgrade comes with reading up on growing: what she can grow now.
+        List<string> learned = new List<string>();
+        if (UpgradeKeys[next] == "garden") foreach (GardenCrop crop in Crops) if (crop.Level == level + 1) learned.Add(crop.Name);
+        capri.Say("I saved up and got " + UpgradeName(next, level) + "!" + (learned.Count > 0 ? " I read up on growing " + string.Join(" and ", learned.ToArray()) + " too." : ""));
     }
 
     // Her house from above as a floor plan to scale, pixel style: the drawn house with each upgrade's layer at its
@@ -816,8 +819,8 @@ public class Neoni : ICapriMod, ICapriPet
         page.Controls.Add(new PictureBox { Image = Plan(font), Bounds = new Rectangle(0, 24, PlanWidth * 3, PlanHeight * 3), BackColor = Color.Transparent });
         page.Controls.Add(new Label { Text = "Your points: " + Points + "     Her pocket: " + Pocket + "     Fridge: " + Fridge().Count + " of " + FridgeRoom, Font = font, ForeColor = gold, Bounds = new Rectangle(0, 30 + PlanHeight * 3, 564, 20) });
         Bitmap plan = Layers(PlanShown());
-        string[] keys = { "Fridge", "Computer", "Ink & Ember", "Craft Corner", "Coop", "Upgrades" };
-        Image[] pictures = { Crop(plan, new Rectangle(35, 2, 15, 12)), Crop(plan, new Rectangle(64, 23, 27, 12)), Crop(plan, new Rectangle(3, 57, 22, 9)), Pixels(PrinterRows, Ink), Crop(plan, new Rectangle(149, 64, 35, 34)), Pixels(UpRows, Ink) };
+        string[] keys = { "Fridge", "Computer", "Ink & Ember", "Craft Corner", "Coop", "Garden", "Upgrades" };
+        Image[] pictures = { Crop(plan, new Rectangle(35, 2, 15, 12)), Crop(plan, new Rectangle(64, 23, 27, 12)), Crop(plan, new Rectangle(3, 57, 22, 9)), Pixels(PrinterRows, Ink), Crop(plan, new Rectangle(149, 64, 35, 34)), Crop(plan, new Rectangle(146, 3, 38, 18)), Pixels(UpRows, Ink) };
         Control drawers = capri.Ui.Drawers(keys, pictures, delegate(int at)
         {
             if (at == 1)
@@ -844,7 +847,8 @@ public class Neoni : ICapriMod, ICapriPet
                 opens.Add(delegate { capri.Mainframe.ShowPage("Coop", delegate { return Coop(font); }); });
                 return Tiles(font, names.ToArray(), faces.ToArray(), notes.ToArray(), opens.ToArray());
             }
-            if (at == 5) return AllUpgrades(font);
+            if (at == 5) return Garden(font);
+            if (at == 6) return AllUpgrades(font);
             int count = Fridge().Count;
             Control shelf = FridgeShelf(font);
             shelf.Size = new Size(540, Math.Min(300, 90 * Math.Max(1, (count + 4) / 5)));
@@ -859,7 +863,7 @@ public class Neoni : ICapriMod, ICapriPet
     // Every upgrade, a line each: its level and what comes next.
     private Control AllUpgrades(Font font)
     {
-        string[] titles = { "Fridge", "Stove", "Bed", "Craft room", "Coop" };
+        string[] titles = { "Fridge", "Stove", "Bed", "Craft room", "Coop", "Garden" };
         List<string> lines = new List<string>();
         for (int i = 0; i < UpgradeKeys.Length; i++)
         {
@@ -918,8 +922,128 @@ public class Neoni : ICapriMod, ICapriPet
 
     // Once a day: feed bought when low, the hens fed (grass alone when it runs out), then each lays by her odds: fed
     // more than grass alone, a little more with treats, fewer in winter. Eggs go into her fridge.
+
+    // ---------- Her garden: the grow bed in her yard, sown, grown over real days and picked into her fridge ----------
+
+    // A crop: days to pick, the seasons she can sow it in, whether it lives through a frost, whether it grows back once
+    // picked, and the garden level that teaches her it.
+    private sealed class GardenCrop
+    {
+        public string Name, Seasons;
+        public int Days, Level;
+        public bool Hardy, Again;
+    }
+
+    private static readonly GardenCrop[] Crops =
+    {
+        new GardenCrop { Name = "lettuce", Days = 30, Seasons = "spring, autumn", Again = true, Level = 1 },
+        new GardenCrop { Name = "fresh herbs", Days = 45, Seasons = "spring, summer", Again = true, Level = 1 },
+        new GardenCrop { Name = "carrot", Days = 70, Seasons = "spring, summer, autumn", Hardy = true, Level = 1 },
+        new GardenCrop { Name = "garlic", Days = 150, Seasons = "autumn", Hardy = true, Level = 1 },
+        new GardenCrop { Name = "zucchini", Days = 50, Seasons = "spring, summer", Again = true, Level = 2 },
+        new GardenCrop { Name = "tomato", Days = 75, Seasons = "spring, summer", Level = 2 },
+        new GardenCrop { Name = "potato", Days = 90, Seasons = "spring", Hardy = true, Level = 2 },
+        new GardenCrop { Name = "capsicum", Days = 80, Seasons = "spring, summer", Level = 3 },
+        new GardenCrop { Name = "chilli", Days = 85, Seasons = "spring, summer", Level = 3 },
+    };
+
+    // Her garden by level: a grow bed of two, a bigger bed of four, a greenhouse (no frost), hydroponics (any season).
+    private static readonly string[] GardenThings = { "a bigger grow bed", "a greenhouse", "hydroponics" };
+    private int GardenSlots { get { return Level("garden") >= 2 ? 4 : 2; } }
+
+    private static int DayNumber(DateTime day) { return (int)(day.Date.Ticks / TimeSpan.TicksPerDay); }
+
+    // What grows: "crop|day sown" a slot, in slot order.
+    private List<string[]> Bed()
+    {
+        List<string[]> bed = new List<string[]>();
+        foreach (string one in capri.Store.Get("garden", "").Split(';'))
+        {
+            string[] parts = one.Split('|');
+            if (parts.Length == 2 && parts[0].Length > 0) bed.Add(parts);
+        }
+        return bed;
+    }
+
+    private void KeepBed(List<string[]> bed) { capri.Store.Set("garden", string.Join(";", bed.ConvertAll(row => row[0] + "|" + row[1]).ToArray())); }
+
+    private static GardenCrop CropOf(string name) { return Array.Find(Crops, one => one.Name == name); }
+
+    // Once a day: frost takes what can't stand it (not in a greenhouse), what is ready goes to her fridge, and an empty
+    // slot is sown with what her recipes want most, for a point of seeds.
+    private void GardenDay()
+    {
+        string today = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        if (capri.Store.Get("garden day", "") == today) return;
+        capri.Store.Set("garden day", today);
+        int level = Level("garden"), now = DayNumber(DateTime.Now);
+        string season = Season();
+        List<string[]> bed = Bed(), kept = new List<string[]>();
+        List<string[]> fridge = Fridge();
+        foreach (string[] slot in bed)
+        {
+            GardenCrop crop = CropOf(slot[0]);
+            int sown;
+            if (crop == null || !int.TryParse(slot[1], out sown)) continue;
+            if (season == "winter" && !crop.Hardy && level < 3) { capri.Log("Neoni: a frost took her " + crop.Name + "."); continue; }
+            if (now - sown < crop.Days) { kept.Add(slot); continue; }
+            Grocery one;
+            if (groceries.TryGetValue(crop.Name, out one))
+                fridge.Add(new[] { crop.Name, DateTime.UtcNow.AddDays(one.Keeps).Ticks.ToString(CultureInfo.InvariantCulture), UsesOf(one).ToString(CultureInfo.InvariantCulture) });
+            capri.Log("Neoni: she picked " + crop.Name + " from her garden.");
+            if (crop.Again) kept.Add(new[] { crop.Name, (now - crop.Days / 2).ToString(CultureInfo.InvariantCulture) });
+        }
+        while (fridge.Count > FridgeRoom) { fridge.Sort((a, b) => a[1].CompareTo(b[1])); fridge.RemoveAt(0); }
+        KeepFridge(fridge);
+        while (kept.Count < GardenSlots)
+        {
+            GardenCrop pick = null;
+            int wanted = -1;
+            foreach (GardenCrop crop in Crops)
+            {
+                if (crop.Level > level || level < 4 && crop.Seasons.IndexOf(season, StringComparison.Ordinal) < 0) continue;
+                int uses = recipes.FindAll(recipe => recipe.Needs.Exists(need => need == crop.Name)).Count - kept.FindAll(slot => slot[0] == crop.Name).Count * 2;
+                if (uses > wanted) { pick = crop; wanted = uses; }
+            }
+            if (pick == null || !Spend(1)) break;
+            kept.Add(new[] { pick.Name, now.ToString(CultureInfo.InvariantCulture) });
+            capri.Log("Neoni: she sowed " + pick.Name + ".");
+        }
+        KeepBed(kept);
+    }
+
+    // Her garden's drawer: each slot's crop and when it is ready, an empty one as soil.
+    private Control Garden(Font font)
+    {
+        GardenDay();
+        List<string[]> bed = Bed();
+        int now = DayNumber(DateTime.Now);
+        List<string> names = new List<string>(), notes = new List<string>();
+        List<Image> pictures = new List<Image>();
+        List<Action> opens = new List<Action>();
+        for (int i = 0; i < GardenSlots; i++)
+        {
+            if (i < bed.Count)
+            {
+                GardenCrop crop = CropOf(bed[i][0]);
+                int sown;
+                int.TryParse(bed[i][1], out sown);
+                int left = crop == null ? 0 : Math.Max(0, crop.Days - (now - sown));
+                names.Add(bed[i][0].Substring(0, 1).ToUpperInvariant() + bed[i][0].Substring(1));
+                notes.Add(left == 0 ? "ready" : left + " days");
+                pictures.Add(Icon(bed[i][0]));
+            }
+            else { names.Add("Empty"); notes.Add("soil"); pictures.Add(Pixels(SoilRows, Ink)); }
+            opens.Add(null);
+        }
+        return Tiles(font, names.ToArray(), pictures.ToArray(), notes.ToArray(), opens.ToArray());
+    }
+
+    private static readonly string[] SoilRows = { "", "", "", "", "", "", "", "", "  dd dd dd dd", " dddddddddddd", " dddddddddddd", "  dddddddddd" };
+
     private void CoopDay()
     {
+        GardenDay();
         string today = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         if (capri.Store.Get("coop day", "") == today) return;
         capri.Store.Set("coop day", today);
@@ -1715,14 +1839,23 @@ public class Neoni : ICapriMod, ICapriPet
 
     private bool Owns(string name) { return Bought().Exists(one => string.Equals(one[0], name, StringComparison.OrdinalIgnoreCase)); }
 
-    // The want she saves for: the one she picked, kept until it's bought or gone from her list; then the cheapest left.
+    // The want she saves for: the one she picked, kept until it's bought or gone; then, of the wants for her own topics,
+    // the one she has most drive for; else the cheapest left.
     private Want SavingWant()
     {
         string picked = capri.Store.Get("saving for", "");
         Want kept = wants.Find(one => string.Equals(one.Name, picked, StringComparison.OrdinalIgnoreCase) && !Owns(one.Name));
         if (kept != null) return kept;
         Want next = null;
-        foreach (Want one in wants) if (!Owns(one.Name) && (next == null || one.Price < next.Price)) next = one;
+        int most = -1;
+        foreach (Want one in wants)
+        {
+            if (Owns(one.Name)) continue;
+            int[] dpi = capri.Personality.Dpi(one.Topic);
+            if (dpi != null && (dpi[0] > most || dpi[0] == most && next != null && one.Price < next.Price)) { next = one; most = dpi[0]; }
+        }
+        if (next == null)
+            foreach (Want one in wants) if (!Owns(one.Name) && (next == null || one.Price < next.Price)) next = one;
         capri.Store.Set("saving for", next == null ? "" : next.Name);
         return next;
     }

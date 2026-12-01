@@ -246,6 +246,7 @@ namespace CapriDesktop
             if (carried > 0) Brain.Log("personality", -1, carried + " of their own settings moved from her .md files into Your Own.");
             DropStockPaces();
             DropOldEnergyRests();
+            HideFullScreenOffOnce();
         }
 
         // Once: a Your Own energy falls, needs gain or energy rests still at its pack's old stock was never changed by them, so

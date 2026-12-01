@@ -45,12 +45,16 @@ namespace CapriDesktop
             internal bool Moving { get { return glide.Enabled; } }
 
             private int KeysHigh { get { return Math.Max(1, Height - open); } }
+
+            // A key's width at scale s: its own, or narrower so every key fits the row it was given.
+            private float Wide(float s) { return Math.Min(KeyWide * s, (Width - (names.Length - 1) * KeyGap * s) / Math.Max(1, names.Length)); }
             private int KeyAt(Point at)
             {
                 float s = KeysHigh / (float)KeyHigh;
                 if (at.Y > KeysHigh) return -1;
-                int i = (int)(at.X / ((KeyWide + KeyGap) * s));
-                return i >= 0 && i < names.Length && at.X - i * (KeyWide + KeyGap) * s <= KeyWide * s ? i : -1;
+                float wide = Wide(s);
+                int i = (int)(at.X / (wide + KeyGap * s));
+                return i >= 0 && i < names.Length && at.X - i * (wide + KeyGap * s) <= wide ? i : -1;
             }
 
             // Picks a key as a click would: open, shut, or swap.
@@ -113,7 +117,19 @@ namespace CapriDesktop
 
             private void Place() { inside.Bounds = new Rectangle(0, KeysHigh, Width, Math.Max(0, open)); }
 
-            protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); int at = KeyAt(e.Location); if (at != hovered) { hovered = at; Invalidate(); } }
+            // A key's whole name in her tip while the mouse is on it: a narrow key cuts it with "...".
+            private ToolTip tips;
+
+            protected override void OnMouseMove(MouseEventArgs e)
+            {
+                base.OnMouseMove(e);
+                int at = KeyAt(e.Location);
+                if (at == hovered) return;
+                hovered = at;
+                if (tips == null) { tips = WorkPaint.Tips(delegate { return Font; }); Disposed += delegate { tips.Dispose(); }; }
+                tips.SetToolTip(this, at >= 0 ? names[at] : "");
+                Invalidate();
+            }
 
             protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hovered = -1; Invalidate(); }
 
@@ -130,9 +146,10 @@ namespace CapriDesktop
                 g.Clear(Neon.Ground);
                 float s = KeysHigh / (float)KeyHigh, line = Math.Max(1f, s), cut = 10 * s;
                 RectangleF chosen = RectangleF.Empty;
+                float keyWide = Wide(s);
                 for (int i = 0; i < names.Length; i++)
                 {
-                    RectangleF box = new RectangleF(i * (KeyWide + KeyGap) * s + line / 2, line / 2, KeyWide * s - line, KeyHigh * s - line);
+                    RectangleF box = new RectangleF(i * (keyWide + KeyGap * s) + line / 2, line / 2, keyWide - line, KeyHigh * s - line);
                     bool lit = i == hovered || i == picked;
                     if (i == picked) chosen = box;
                     using (GraphicsPath edge = Neon.Cut(box, cut, 0, i == picked && open > 0 ? 0 : cut, 0))

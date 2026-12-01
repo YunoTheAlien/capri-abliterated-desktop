@@ -1484,6 +1484,8 @@ namespace CapriDesktop
         [DataMember] public bool EnergyRestsCarried;
         // Energy falls, needs gain and energy rests rows at a pack's old stock carried to the new once.
         [DataMember] public bool PetFillCarried;
+        // Hide in full screen turned off once for everyone, in case it is what hides her for some.
+        [DataMember] public bool FullScreenHideOffOnce;
         // The Screensaver group's style and idle minutes; sys.md's "screensaver style" and "screensaver after" before.
         [DataMember] public string SaverStyle;
         // The screensaver's looks switched on in Toggles, by name, comma separated; null before they had a switch each.
@@ -15757,6 +15759,24 @@ namespace CapriDesktop
 
         internal bool KeepAwake { get { return !preferences.NoKeepAwake; } }
         internal bool HideFullScreen { get { return preferences.HideFullScreen; } }
+
+        // Once: Hide in full screen goes off, in case it is what hides her for some; they can turn it on again.
+        private void HideFullScreenOffOnce()
+        {
+            if (preferences.FullScreenHideOffOnce) return;
+            if (HideFullScreenOff(preferences)) Brain.Log("full screen", -1, "Hide in full screen was turned off once by the update; it can be turned on again in Settings.");
+            SavePreferences();
+        }
+
+        // True when it was on and is off now; marked done either way.
+        internal static bool HideFullScreenOff(Preferences settings)
+        {
+            if (settings.FullScreenHideOffOnce) return false;
+            settings.FullScreenHideOffOnce = true;
+            bool was = settings.HideFullScreen;
+            settings.HideFullScreen = false;
+            return was;
+        }
         internal bool PlayerFullScreen { get { return preferences.PlayerFullScreen; } }
         internal bool ExploreAway { get { return preferences.ExploreAway; } }
 
@@ -29082,7 +29102,11 @@ namespace CapriDesktop
                 Preferences desktopLoaded = (Preferences)desktopSerializer.ReadObject(desktopSaved);
                 if (!desktopLoaded.HideFullScreen || !desktopLoaded.PlayerFullScreen || !desktopLoaded.ExploreAway || desktopLoaded.ExploreAfter != 600) throw new Exception("Desktop habits did not round trip.");
             }
-            checks.Add("PASS full-screen hiding, the full-screen mini player and away exploring default off in new and older settings, and all three switches and the away time save and load");
+            Preferences hadIt = new Preferences { HideFullScreen = true };
+            if (!HideFullScreenOff(hadIt) || hadIt.HideFullScreen || !hadIt.FullScreenHideOffOnce) throw new Exception("Hide in full screen wasn't turned off once for someone who had it on.");
+            hadIt.HideFullScreen = true;
+            if (HideFullScreenOff(hadIt) || !hadIt.HideFullScreen) throw new Exception("Hide in full screen, turned on again after the once, was turned off again.");
+            checks.Add("PASS full-screen hiding, the full-screen mini player and away exploring default off in new and older settings, and all three switches and the away time save and load; Hide in full screen is turned off once for everyone, and stays on if they turn it on again");
 
             Rectangle desktopMonitor = new Rectangle(-1920, 0, 1920, 1080);
             if (!Native.Covers(desktopMonitor, desktopMonitor) || !Native.Covers(Rectangle.Inflate(desktopMonitor, 8, 8), desktopMonitor)

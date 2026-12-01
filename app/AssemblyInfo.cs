@@ -7,5 +7,5 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyProduct("Capri")]
 [assembly: AssemblyCopyright("Copyright 2026 Lachy; fork by Yuno")]
 [assembly: AssemblyVersion("0.9.1")]
-[assembly: AssemblyFileVersion("0.9.753")]
+[assembly: AssemblyFileVersion("0.9.757")]
 [assembly: ComVisible(false)]

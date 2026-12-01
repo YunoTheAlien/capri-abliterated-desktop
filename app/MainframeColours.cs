@@ -1449,8 +1449,12 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                     // read from the real screen with its preview painted, timed, and the read alone. The moves are driven here.
                     Rectangle on = Screen.FromControl(this).Bounds;
                     double total = 0, worst = 0, reading = 0;
+                    // On a desktop nobody sees there is no screen to read: the timing is skipped and says so.
+                    bool seen = true;
+                    try { ReadPixel(on.Location); }
+                    catch (System.ComponentModel.Win32Exception) { seen = false; }
                     DropperStart();
-                    for (int move = 0; move < 50; move++)
+                    for (int move = 0; seen && move < 50; move++)
                     {
                         Point at = new Point(on.Left + 20 + move * 37 % Math.Max(1, on.Width - 40), on.Top + 20 + move * 23 % Math.Max(1, on.Height - 40));
                         System.Diagnostics.Stopwatch each = System.Diagnostics.Stopwatch.StartNew();
@@ -1464,10 +1468,10 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                         reading += each.Elapsed.TotalMilliseconds;
                     }
                     DropperCancel();
-                    DropperTiming = "50 moves, " + (total / 50).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms each on average, " + worst.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                    DropperTiming = !seen ? "not timed: no screen to read on this desktop" : "50 moves, " + (total / 50).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms each on average, " + worst.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
                         + " ms at most, the pixel read alone " + (reading / 50).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms";
                     Brain.Log("colours", -1, "The dropper following the mouse: " + DropperTiming + ".");
-                    if (total / 50 > DropperMost) return "The dropper is slow to follow the mouse: " + DropperTiming + ", over " + DropperMost + " ms.";
+                    if (seen && total / 50 > DropperMost) return "The dropper is slow to follow the mouse: " + DropperTiming + ", over " + DropperMost + " ms.";
                     wrong = RealDropper(picture);
                     if (wrong != null) return wrong;
                 }
