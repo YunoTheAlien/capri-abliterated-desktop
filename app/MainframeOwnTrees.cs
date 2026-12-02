@@ -206,7 +206,7 @@ namespace CapriDesktop
             + "--Explore while I'm away [switch] (command: explore away)\n--Explore after [sliderRow] y994 (setting: explore after)\n";
 
         // CAPRI in three parts, her Quiet rows' code between the first two; each part's rows are moved below as before.
-        internal const string CapriTree = "settings\n-CAPRI\n--Hologram [switch] (command: hologram)\n--Better conversations [switch] (command: better conversations)\n--Toggles... [buttonLarge] (command: toggles)\n";
+        internal const string CapriTree = "settings\n-CAPRI\n--Hologram [switch] (command: hologram)\n--Cognition engine [switch] (command: cognition engine)\n--Toggles... [buttonLarge] (command: toggles)\n";
         internal const string CapriCareTree = "settings\n-CAPRI\n--Size [sliderRow] y82 (setting: size)\n--Check in on me [switch] (command: check ins)\n"
             + "--Water [switch] (command: care water)\n---Water time [buttonSmall] (command: care time water)\n"
             + "--Stretch [switch] (command: care stretch)\n---Stretch time [buttonSmall] (command: care time stretch)\n"
@@ -281,7 +281,7 @@ namespace CapriDesktop
                 { "fallback brain", delegate { ShowTimed(fallbackMenu, fallbackBrain, "Fallback brain"); } },
                 { "cloud first", delegate { if (!cloudPriority.Dimmed) capri.SetLocalFirst(false); } },
                 { "local first", delegate { if (!localPriority.Dimmed) capri.SetLocalFirst(true); } },
-                { "better conversations", delegate { capri.SetBetterConversations(betterTalk.Checked); Sync(); } },
+                { "cognition engine", delegate { capri.SetBetterConversations(betterTalk.Checked); Sync(); } },
                 { "hologram", delegate { capri.ToggleHologram(); } }, { "toggles", delegate { OpenToggles(); } }, { "check ins", delegate { capri.ToggleCheckIns(); } },
                 { "edit check-ins", delegate { capri.OpenCare(); } }, { "head pats", delegate { capri.ToggleHeadPats(); } }, { "chaos", delegate { capri.ToggleUpsetChaos(); } },
                 { "legacy stand", delegate { capri.ToggleLegacyStand(); } }, { "jealous", delegate { capri.ToggleJealousAIs(); } }, { "close ais", delegate { capri.ToggleCloseAIs(); } },
@@ -479,12 +479,12 @@ namespace CapriDesktop
 #endif
 
 #if CHECKS
-        // Better conversations in Settings' CAPRI: directly under Hologram, with its tip, and in step with its Toggles row both
+        // Cognition engine in Settings' CAPRI: directly under Hologram, with its tip, and in step with its Toggles row both
         // ways (asked twice). Null when right.
         internal string BetterTalkCheck()
         {
             List<string> wrong = new List<string>();
-            if (betterTalk == null || !Controls.Contains(betterTalk) || betterTalk.Text != "Better conversations") return "no Better conversations row in Settings' CAPRI";
+            if (betterTalk == null || !Controls.Contains(betterTalk) || betterTalk.Text != "Cognition engine") return "no Cognition engine row in Settings' CAPRI";
             if (betterTalk.Left != hologram.Left || betterTalk.Top <= hologram.Top || betterTalk.Top - hologram.Top > hologram.Height + Scaled(10) || betterTalk.Top >= togglesKey.Top)
                 wrong.Add("not directly under Hologram: " + hologram.Bounds + " / " + betterTalk.Bounds);
             SettingHint hint;
@@ -497,7 +497,7 @@ namespace CapriDesktop
                 {
                     ToolStripMenuItem item = one as ToolStripMenuItem;
                     if (item == null) continue;
-                    if (item.Text == "Better conversations") return item;
+                    if (item.Text == "Cognition engine") return item;
                     ToolStripMenuItem under = item.HasDropDownItems ? find(item.DropDownItems) : null;
                     if (under != null) return under;
                 }

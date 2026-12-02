@@ -2283,6 +2283,51 @@ namespace CapriDesktop
 
             string ICapriBrain.Proofread(string text) { Need("brain"); return CapriDesktop.Grammar.Mend(text ?? "", true); }
 
+            void ICapriBrain.News(Action<string[]> got)
+            {
+                Need("brain");
+                if (got == null || over) return;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    string[] headlines = new string[0];
+                    try { if (CapriDesktop.Keyless.On()) headlines = Headlines(); }
+                    catch (Exception error) { Brain.Log("mod " + id, -1, "The news didn't come in: " + error.Message); }
+                    capri.Post(delegate
+                    {
+                        if (over) return;
+                        try { got(headlines); }
+                        catch (Exception error) { Failed(error); }
+                    });
+                });
+            }
+
+            // One public feed, read at most hourly for every mod: its items' titles and summaries, tags stripped.
+            internal const string NewsFeed = "https://www.abc.net.au/news/feed/51120/rss.xml";
+            private static readonly object newsGate = new object();
+            private static string[] newsKept;
+            private static DateTime newsAt = DateTime.MinValue;
+
+            internal static string[] Headlines() { lock (newsGate) { if (newsKept == null || DateTime.UtcNow - newsAt >= TimeSpan.FromHours(1)) { newsKept = ReadFeed(CapriDesktop.Weather.Download(NewsFeed)); newsAt = DateTime.UtcNow; } return newsKept; } }
+
+            internal static string[] ReadFeed(string feed)
+            {
+                System.Xml.XmlDocument read = new System.Xml.XmlDocument { XmlResolver = null };
+                using (System.Xml.XmlReader reader = System.Xml.XmlReader.Create(new StringReader(feed), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null }))
+                    read.Load(reader);
+                List<string> found = new List<string>();
+                foreach (System.Xml.XmlNode item in read.SelectNodes("//item"))
+                {
+                    System.Xml.XmlNode title = item.SelectSingleNode("title"), about = item.SelectSingleNode("description");
+                    string said = title == null ? "" : Regex.Replace(Regex.Replace(System.Net.WebUtility.HtmlDecode(title.InnerText), "<[^>]*>", " "), @"\s+", " ").Trim();
+                    string more = about == null ? "" : Regex.Replace(Regex.Replace(System.Net.WebUtility.HtmlDecode(about.InnerText), "<[^>]*>", " "), @"\s+", " ").Trim();
+                    if (said.Length == 0) continue;
+                    if (more.Length > 400) more = more.Substring(0, 400);
+                    found.Add(more.Length > 0 ? said + ": " + more : said);
+                    if (found.Count >= 20) break;
+                }
+                return found.ToArray();
+            }
+
             void ICapriBrain.AskFree(string instructions, string question, Action<string> answered)
             {
                 Need("brain");

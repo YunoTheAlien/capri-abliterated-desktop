@@ -524,6 +524,56 @@ namespace CapriDesktop
                 streamLocked = false;
                 mainframe.PressStreaming("Lock her in place");
                 bool locked = streamLocked;
+                // Locked, nothing moves her on her own: wander, focus mode's hops and pop-ins all hold.
+                bool wanderWas = preferences.Wander;
+                preferences.Wander = true;
+                string lockHeld = WanderHeld(clock.Elapsed.TotalSeconds, 0);
+                bool lockStops = !WandersNow;
+                preferences.Wander = wanderWas;
+                if (lockHeld != "locked in place" || !lockStops) throw new Exception("Lock her in place didn't hold her wander: held by " + (lockHeld ?? "nothing") + ", wanders " + !lockStops);
+                // The picture follows a window with her: dragged away it grows, dragged back it shrinks again.
+                RenderFrame();
+                using (Overlay beside = new Overlay("stream size check"))
+                using (Bitmap dot = new Bitmap(40, 40))
+                {
+                    using (Graphics paint = Graphics.FromImage(dot)) paint.Clear(Color.FromArgb(255, Neon.Cyan));
+                    Rectangle her = new Rectangle(anchor, Size);
+                    Func<int, Rectangle> took = delegate(int gap)
+                    {
+                        // No messages between the three, so her own frames don't feed the picture meanwhile.
+                        beside.Present(dot, new Point(her.Right + gap, her.Top));
+                        streamWindow.Took(frame, her, new Overlay[] { beside }, Rectangle.Empty, Handle);
+                        return streamWindow.Holds;
+                    };
+                    streamWindow.Forget();
+                    Rectangle near = took(10), far = took(400), closer = took(10);
+                    if (far.Width <= near.Width || closer.Width != near.Width) throw new Exception("The stream's picture didn't follow a window with her: near " + near + ", dragged away " + far + ", back " + closer);
+                    // A window over a solid point of hers: under her window on the desktop, she shows there in the picture; over
+                    // it, the window does.
+                    Point solid = Point.Empty;
+                    for (int y = frame.Height / 3; y < frame.Height * 2 / 3 && solid.IsEmpty; y += 3)
+                        for (int x = frame.Width / 3; x < frame.Width * 2 / 3; x += 3)
+                            if (frame.GetPixel(x, y).A == 255) { solid = new Point(x, y); break; }
+                    if (!solid.IsEmpty)
+                    {
+                        Point on = new Point(her.X + solid.X - 20, her.Y + solid.Y - 20);
+                        beside.Present(dot, on);
+                        Native.SetWindowPos(beside.Handle, Handle, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+                        streamWindow.Forget();
+                        streamWindow.Took(frame, her, new Overlay[] { beside }, Rectangle.Empty, Handle);
+                        Color belowShows = streamWindow.PictureAt(solid), hers = frame.GetPixel(solid.X, solid.Y);
+                        Native.SetWindowPos(Handle, beside.Handle, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+                        streamWindow.Forget();
+                        streamWindow.Took(frame, her, new Overlay[] { beside }, Rectangle.Empty, Handle);
+                        Color aboveShows = streamWindow.PictureAt(solid);
+                        if (preferences.OnTop) LiftTop();
+                        if (belowShows.ToArgb() != hers.ToArgb() || aboveShows.ToArgb() != dot.GetPixel(20, 20).ToArgb())
+                            throw new Exception("The stream didn't draw a window as the desktop stacks it: under her it showed " + belowShows + " for her " + hers + ", over her " + aboveShows + " for the window's " + dot.GetPixel(20, 20));
+                    }
+                    else checks.Add("LIMIT no solid point of hers in her frame, so a window under her wasn't checked in the stream");
+                    beside.Hide();
+                    streamWindow.Forget();
+                }
                 mainframe.PressStreaming("Transparent");
                 bool clear = streamClear && streamWindow == box && !box.IsDisposed && streamWindow.Clear;
                 mainframe.PressStreaming("Green screen");

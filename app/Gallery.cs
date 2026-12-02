@@ -224,7 +224,7 @@ namespace CapriDesktop
             page("plug-ins");
             PickPlugins(false);
             ShowMods(false);
-            // Toggles: General open as it opens, then each fold open alone, and Better conversations' side.
+            // Toggles: General open as it opens, then each fold open alone, and Cognition engine' side.
             // The Sec: folds are made as Toggles opens; made first here, so the first scale lists them too.
             capri.SectionsChanged();
             List<string> folds = new List<string>();
@@ -250,7 +250,7 @@ namespace CapriDesktop
             {
                 CloseToggles();
                 OpenToggles();
-                PickToggleRow("Better conversations");
+                PickToggleRow("Cognition engine");
                 Companion.Snap(toggleSheet, Path.Combine(to, "toggles-better-conversations" + at + ".png"));
                 said.Add("toggles-better-conversations" + at + ": saved");
             });

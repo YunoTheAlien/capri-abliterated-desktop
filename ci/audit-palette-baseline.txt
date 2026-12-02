@@ -1,0 +1,2 @@
+# A file, a tab, then a line with a colour no Mainframe colour or picker changes, from when ci/audit-palette.py was
+# written. Take a row off once its colour follows her palette.

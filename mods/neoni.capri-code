@@ -1,11 +1,11 @@
 // capri-mod: 1
 // id: neoni
 // name: Neoni (beta)
-// version: 2.1.1
+// version: 2.20.0
 // author: Capri
 // description: Her pet game grown into her home: Tamagotchi as it is, and Neoni, her house, where she orders her groceries online, keeps a fridge, cooks, keeps hens and her books, and saves her own pocket money for things she wants.
-// permissions: pet, mood, personality, brain
-// requires: api 14
+// permissions: pet, mood, personality, brain, system
+// requires: api 15
 // replaces: capri-tamagotchi, neon-town
 // kind: app
 // section: fun
@@ -40,6 +40,15 @@ public class Neoni : ICapriMod, ICapriPet
 
     private static readonly Color Gold = Color.FromArgb(242, 201, 76);
 
+    // Neoni's own colours beside Points and Town text, each named so it follows her palette and shows in Custom colours.
+    private Color SiteGround { get { return capri.Ui.Colour("Site ground", Color.FromArgb(16, 14, 24)); } }
+    private Color CardGround { get { return capri.Ui.Colour("Card ground", Color.FromArgb(10, 10, 16)); } }
+    private Color DimText { get { return capri.Ui.Colour("Dim text", Color.FromArgb(130, 130, 145)); } }
+    private Color OverBudget { get { return capri.Ui.Colour("Over budget", Color.FromArgb(235, 74, 66)); } }
+    private Color BarTrack { get { return capri.Ui.Colour("Bar track", Color.FromArgb(42, 42, 58)); } }
+    private Color PageGround { get { return capri.Ui.Colour("Book page", Color.FromArgb(24, 10, 14)); } }
+    private Color PageText { get { return capri.Ui.Colour("Book text", Color.FromArgb(230, 200, 196)); } }
+
     private ICapriHost capri;
     private Color gold = Gold;
     private readonly Random chance = new Random();
@@ -62,8 +71,11 @@ public class Neoni : ICapriMod, ICapriPet
         OpenTown();
         Rested();
         Glad();
-        host.Timers.Every(900, Mealtime);
-        host.Timers.Every(900, ThingsToDo);
+        // Her thoughts every minute and a half, the first soon after she starts; and each of her rings as it moves, so a low
+        // one can take her straight to it.
+        host.Timers.After(30, ThingsToDo);
+        host.Timers.Every(90, ThingsToDo);
+        host.Pet.StatsChanged += NeedsMoved;
         host.Budget.Report(ReportBudget);
         // Her house as one tile beside Tamagotchi's: everything else is a place in it.
         host.Mainframe.AddTile("Neoni", "house", delegate { ShowHouse(); });
@@ -171,11 +183,14 @@ public class Neoni : ICapriMod, ICapriPet
             broke = Wears[i];
             capri.Store.Set("replaced " + Wears[i], weeks);
         }
-        // Her pocket first; what it can't cover comes from their points, her support line.
-        int fromPocket = Math.Min(Pocket, due), fromThem = Math.Min(Points, due - fromPocket), owed = due - fromPocket - fromThem;
+        // Her pocket first, then what she can sell, and only then their points.
+        int fromPocket = Math.Min(Pocket, due), shortfall = due - fromPocket;
+        if (shortfall > 0) shortfall = SellToCover(shortfall);
+        int fromThem = Math.Min(Points, shortfall), owed = shortfall - fromThem;
         Pocket = Pocket - fromPocket;
         Points = Points - fromThem;
         capri.Store.Set("spent this week", "");
+        capri.Store.Set("earned this week", "");
         capri.Store.Set("owing", owed);
         capri.Store.Set("last bills", string.Join(", ", bills.ToArray()));
         capri.Log("Neoni: her week's bills, " + string.Join(", ", bills.ToArray()) + ": " + fromPocket + " from her pocket, " + fromThem + " from their points" + (owed > 0 ? ", " + owed + " still owing" : "") + ".");
@@ -309,6 +324,36 @@ public class Neoni : ICapriMod, ICapriPet
     {
         if (!Spend(WashCost)) return;
         capri.Acts.Did("wash");
+    }
+
+    // Each ring of hers is a thread of its own: low, she may see to it then (likelier the lower), not only on her next look
+    // round; once seen to, that one rests ten minutes.
+    private readonly Dictionary<string, DateTime> tended = new Dictionary<string, DateTime>();
+
+    private void NeedsMoved()
+    {
+        if (capri.Chat.Busy) return;
+        string hunger = capri.Pet.Hunger;
+        int clean = capri.Pet.Stat("cleanliness"), energy = capri.Pet.Stat("energy");
+        Need("fullness", hunger != "fed", hunger == "hungry" ? 0.6 : 0.2, delegate { Doing("cook"); Mealtime(); });
+        Need("cleanliness", clean < 40, (40 - clean) / 60.0, delegate { Doing("shower"); Shower(); });
+        Need("energy", energy < 20, (20 - energy) / 25.0, delegate { Doing("nothing"); GoTo("bed"); });
+    }
+
+    private void Need(string ring, bool low, double odds, Action act)
+    {
+        DateTime last;
+        if (!low || (tended.TryGetValue(ring, out last) && DateTime.UtcNow - last < TimeSpan.FromMinutes(10)) || chance.NextDouble() >= odds) return;
+        tended[ring] = DateTime.UtcNow;
+        act();
+    }
+
+    // Her own shower: her cleanliness comes back by her own doing, not theirs.
+    private void Shower()
+    {
+        GoTo("shower");
+        capri.Pet.Tended("cleanliness", 6);
+        capri.Log("Neoni: she chose to have a shower.");
     }
 
     // ---------- Gifts ----------
@@ -459,6 +504,12 @@ public class Neoni : ICapriMod, ICapriPet
             if (more.Length > 0) File.AppendAllText(wantFile, (had.EndsWith("\n") ? "" : Environment.NewLine) + more);
         }
         capri.Store.Set("food wants laid", true);
+        if (File.Exists(wantFile) && !capri.Store.Flag("rooster want laid", false))
+        {
+            string had = File.ReadAllText(wantFile);
+            if (had.IndexOf("Rooster |", StringComparison.OrdinalIgnoreCase) < 0) File.AppendAllText(wantFile, (had.EndsWith("\n") ? "" : Environment.NewLine) + "Rooster | Coop | 30 | coop" + Environment.NewLine);
+            capri.Store.Set("rooster want laid", true);
+        }
         Reread();
         // Her diet, rolled once: about a third of people keep one that isn't medical.
         if (capri.Store.Get("diet", "") == "") capri.Store.Set("diet", chance.Next(100) < 35 ? Diets[chance.Next(Diets.Length)] : "none");
@@ -499,6 +550,15 @@ public class Neoni : ICapriMod, ICapriPet
     private void ReadRecipes(string text)
     {
         recipes.Clear();
+        recipes.AddRange(ParseRecipes(text));
+        // A recipe with no time: the stock one's of the same name, or one by its size.
+        foreach (Recipe recipe in recipes)
+            if (recipe.Minutes <= 0) recipe.Minutes = StockMinutes(recipe.Title) ?? (recipe.Size == "snack" ? 5 : recipe.Size == "big meal" ? 40 : 15);
+    }
+
+    private static List<Recipe> ParseRecipes(string text)
+    {
+        List<Recipe> recipes = new List<Recipe>();
         Recipe at = null;
         foreach (string raw in text.Replace("\r\n", "\n").Split('\n'))
         {
@@ -520,9 +580,55 @@ public class Neoni : ICapriMod, ICapriPet
                 if (item.Trim() != "salt and pepper") at.Needs.Add(item.Trim());
             }
         }
-        // A recipe with no time: the stock one's of the same name, or one by its size.
-        foreach (Recipe recipe in recipes)
-            if (recipe.Minutes <= 0) recipe.Minutes = StockMinutes(recipe.Title) ?? (recipe.Size == "snack" ? 5 : recipe.Size == "big meal" ? 40 : 15);
+        return recipes;
+    }
+
+    // A new recipe looked up through a free brain, from what her grocer sells: kept in recipes.md only when everything
+    // in it is on her grocery list, so she can always buy for it.
+    private static readonly string[] Sizes = { "snack", "small meal", "big meal" };
+
+    private void FindRecipe()
+    {
+        List<string> sold = new List<string>();
+        foreach (Grocery one in groceries.Values) if (!one.Hens) sold.Add(one.Name);
+        List<string> shelves = new List<string>();
+        foreach (Recipe one in recipes) if (!shelves.Contains(one.Shelf)) shelves.Add(one.Shelf);
+        string size = Sizes[chance.Next(Sizes.Length)];
+        string system = "You write one simple home recipe, suitable for all ages, using only ingredients from the list given (salt and pepper are free). "
+            + "Reply in exactly this shape and nothing else:\n## Recipe name\nshelf: " + string.Join(" or ", shelves.ToArray()) + "\nsize: " + size
+            + "\nserves: a number\ntime: minutes, like 20 min\n\n- ingredient from the list: amount\n(one line each)\n\n1. a step\n(three to six steps)";
+        List<string> titles = recipes.ConvertAll(one => one.Title);
+        string question = "Ingredients: " + string.Join(", ", sold.ToArray()) + "." + (Diet != "none" ? " It must be " + Diet + "." : "")
+            + " She already has: " + string.Join(", ", titles.ToArray()) + ". Write a different " + size + ".";
+        asking = true;
+        capri.Brain.AskFree(system, question, delegate(string reply)
+        {
+            asking = false;
+            if (string.IsNullOrWhiteSpace(reply)) return;
+            int start = reply.IndexOf("## ");
+            if (start < 0) return;
+            List<Recipe> found = ParseRecipes(reply.Substring(start));
+            if (found.Count == 0) return;
+            Recipe recipe = found[0];
+            if (recipe.Title.Length < 3 || recipe.Title.Length > 60 || recipe.Steps.Count < 2 || recipe.Needs.Count == 0 || Array.IndexOf(Sizes, recipe.Size) < 0
+                || recipes.Exists(one => string.Equals(one.Title, recipe.Title, StringComparison.OrdinalIgnoreCase))) { capri.Log("Neoni: the recipe she found didn't fit her cookbooks."); return; }
+            foreach (string need in recipe.Needs)
+            {
+                bool listed = false;
+                foreach (string one in need.Split(new[] { " or " }, StringSplitOptions.RemoveEmptyEntries)) if (groceries.ContainsKey(one.Trim())) listed = true;
+                if (!listed) { capri.Log("Neoni: the recipe she found needs " + need + ", which her grocer doesn't sell."); return; }
+            }
+            if (!shelves.Contains(recipe.Shelf)) recipe.Shelf = "General";
+            if (!Fits(recipe, Diet)) return;
+            List<string> lines = new List<string> { "", "## " + recipe.Title.Replace("#", ""), "", "shelf: " + recipe.Shelf, "size: " + recipe.Size, "serves: " + recipe.Serves, "time: " + Math.Max(1, recipe.Minutes) + " min", "" };
+            foreach (string line in recipe.Lines) lines.Add("- " + line);
+            lines.Add("");
+            for (int i = 0; i < recipe.Steps.Count; i++) lines.Add((i + 1) + ". " + recipe.Steps[i]);
+            string recipeFile = Path.Combine(capri.Folder, "recipes.md");
+            File.AppendAllText(recipeFile, string.Join(Environment.NewLine, lines.ToArray()) + Environment.NewLine);
+            Reread();
+            capri.Log("Neoni: she found a new recipe, " + recipe.Title + ".");
+        });
     }
 
     // A recipe's time as a clock: filled that much of the hour, or past one, a double ring of eight hours.
@@ -772,9 +878,6 @@ public class Neoni : ICapriMod, ICapriPet
     {
         Reread();
         if (!Feeding || recipes.Count == 0) return;
-        Expire();
-        CoopDay();
-        MaybeUpgrade();
         string day = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         if (capri.Store.Get("meal day", "") != day) { capri.Store.Set("meal day", day); capri.Store.Set("snacks", 0); capri.Store.Set("meals", 0); }
         string hunger = capri.Pet.Hunger;
@@ -838,6 +941,9 @@ public class Neoni : ICapriMod, ICapriPet
         if (spent > 0) Ordered("groceries");
         int fills = Math.Min(10, (recipe.Size == "snack" ? 3 : recipe.Size == "big meal" ? 9 : 6) + Level("stove") - 1);
         capri.Log("Neoni: she made " + recipe.Title + " (" + recipe.Size + "), " + spent + " points of groceries.");
+        GoTo("kitchen");
+        // Dishes to wash after.
+        Mess = Mess + 2;
         capri.Pet.Ate(recipe.Title.ToLowerInvariant(), fills);
     }
 
@@ -877,6 +983,23 @@ public class Neoni : ICapriMod, ICapriPet
     private static string UpgradeName(int i, int level) { return UpgradeNames[i] ?? (UpgradeKeys[i] == "garden" ? GardenThings[level - 1] + " for her garden" : CraftThings[level - 1] + " for her craft room"); }
     private const int FoodReserve = 40;
 
+    // How careful she is with money, by who she is: the careful keep a bigger cushion before a want and browse less,
+    // the spendy a thinner one and browse more.
+    private static readonly string[] Careful = { "Caregiver", "Mentor", "Bookworm", "Kuudere", "Welcome Home", "Devoted" };
+    private static readonly string[] Spendy = { "Bratty", "Genki", "Feral", "Free spirit" };
+
+    private double Thrift
+    {
+        get
+        {
+            string who = capri.Mood.Personality;
+            return Array.IndexOf(Careful, who) >= 0 ? 1.5 : Array.IndexOf(Spendy, who) >= 0 ? 0.6 : 1;
+        }
+    }
+
+    // Her cushion before spending on a want or an upgrade: her food money, leaned by her thrift.
+    private int Cushion { get { return (int)Math.Round(FoodReserve * Thrift); } }
+
     private int Level(string thing) { return Math.Max(1, (int)capri.Store.Number("level " + thing, 1)); }
 
     private int MostLevel(string thing) { return thing == "craft room" ? 5 : thing == "garden" ? 4 : 3; }
@@ -910,7 +1033,7 @@ public class Neoni : ICapriMod, ICapriPet
         int next = SavingFor();
         if (next < 0) return;
         int level = Level(UpgradeKeys[next]), price = UpgradePrices[next][level];
-        if (Pocket < price + FoodReserve || !SpendPocket(price, "upgrades")) return;
+        if (Pocket < price + Cushion || !SpendPocket(price, "upgrades")) return;
         capri.Store.Set("level " + UpgradeKeys[next], level + 1);
         Rested();
         capri.Log("Neoni: she bought " + UpgradeName(next, level) + " for " + price + " points.");
@@ -958,6 +1081,9 @@ public class Neoni : ICapriMod, ICapriPet
     {
         Bitmap small = Layers(delegate(string layer) { return Walked(layer, PlanYard); }, PlanShown());
         Sway(small);
+        DrawThings(small);
+        DrawBirds(small, PlanYard, false);
+        DrawHer(small);
         Bitmap big = Bigger(small);
         small.Dispose();
         return big;
@@ -984,9 +1110,10 @@ public class Neoni : ICapriMod, ICapriPet
             if (at == 1)
             {
                 Want saving = SavingWant();
-                return Tiles(font, new[] { "Groceries", "Circuits", "Budget", "Wants" }, new Image[] { Pixels(CartRows, Ink), Pixels(ChipRows, Ink), Pixels(ChartRows, Ink), WantPicture(saving) },
-                    new[] { Stocked().Count + " in stock", "soon", "soon", saving == null ? "all bought" : Math.Min(Pocket, saving.Price) + " of " + saving.Price },
-                    new Action[] { delegate { capri.Mainframe.ShowPage("Computer > Groceries", delegate { return Store(font); }); }, null, null,
+                return Tiles(font, new[] { "Groceries", "Odd jobs", "Circuits", "Wants" }, new Image[] { Pixels(CartRows, Ink), Pixels(ChartRows, Ink), Pixels(ChipRows, Ink), WantPicture(saving) },
+                    new[] { Stocked().Count + " in stock", (int)capri.Store.Number("odd jobs done", 0) + " done", "soon", saving == null ? "all bought" : Math.Min(Pocket, saving.Price) + " of " + saving.Price },
+                    new Action[] { delegate { capri.Mainframe.ShowPage("Computer > Groceries", delegate { return Store(font); }); },
+                        delegate { capri.Mainframe.ShowPage("Computer > Odd jobs", delegate { return OddJobs(font); }); }, null,
                         delegate { capri.Mainframe.ShowPage("Computer > Wants", delegate { return Wants(font); }); } });
             }
             if (at == 2)
@@ -1208,7 +1335,6 @@ public class Neoni : ICapriMod, ICapriPet
             made.File = Path.Combine(WritingFolder, (slug.Length == 0 ? "piece" : slug.Substring(0, Math.Min(40, slug.Length))) + ".md");
             SaveProject(made);
             capri.Log("Neoni: she started a " + kind + ", " + made.Title + ".");
-            capri.Say("I've started writing a " + kind + ": " + made.Title + ".");
         });
     }
 
@@ -1233,16 +1359,29 @@ public class Neoni : ICapriMod, ICapriPet
             asking = false;
             if (string.IsNullOrWhiteSpace(reply)) { capri.Log("Neoni: no brain wrote her next passage this time."); return; }
             string kept = capri.Brain.Proofread(reply.Trim());
-            Project again = ReadProject(now.File);
-            if (again == null) return;
-            again.Written.Add(kept);
-            again.WrittenIn.Add(part);
-            again.Done[part] = Math.Min(again.Needs[part], again.Done[part] + 1);
-            SaveProject(again);
-            capri.Log("Neoni: she wrote a passage of " + again.Title + ", part " + (part + 1) + ".");
-            if (again.Done[part] >= again.Needs[part] && part == again.Parts.Count - 1) Finish(again);
-            else if (again.Done[part] >= again.Needs[part]) capri.Say("Finished a part of my " + again.Kind + ": " + again.Parts[part] + ".");
+            if (now.Facts.Count == 0) { Keep(now.File, part, kept); return; }
+            // Her facts check: a free brain reads the passage against what she set in stone; one that breaks them is set aside.
+            asking = true;
+            capri.Brain.AskFree("You check a story passage against facts its writer set. Reply YES if the passage goes against any of them, otherwise NO, and nothing else.",
+                "Facts: " + string.Join("; ", now.Facts.ToArray()) + "\nPassage: " + kept, delegate(string verdict)
+                {
+                    asking = false;
+                    if (verdict != null && verdict.Trim().StartsWith("YES", StringComparison.OrdinalIgnoreCase)) { capri.Log("Neoni: she reread her passage of " + now.Title + ", found it went against her facts and set it aside."); return; }
+                    Keep(now.File, part, kept);
+                });
         });
+    }
+
+    private void Keep(string file, int part, string kept)
+    {
+        Project again = ReadProject(file);
+        if (again == null) return;
+        again.Written.Add(kept);
+        again.WrittenIn.Add(part);
+        again.Done[part] = Math.Min(again.Needs[part], again.Done[part] + 1);
+        SaveProject(again);
+        capri.Log("Neoni: she wrote a passage of " + again.Title + ", part " + (part + 1) + ".");
+        if (again.Done[part] >= again.Needs[part] && part == again.Parts.Count - 1) Finish(again);
     }
 
     // Done: shelved in Ink & Ember with her other books.
@@ -1252,6 +1391,7 @@ public class Neoni : ICapriMod, ICapriPet
         SaveProject(done);
         capri.Log("Neoni: she finished her " + done.Kind + ", " + done.Title + ".");
         capri.Say("I finished my " + done.Kind + ", " + done.Title + "! It's on my Ink & Ember shelf.");
+        Sell(done);
     }
 
     // A ring, as her need rings are: its share in its colour over a dim track.
@@ -1274,7 +1414,7 @@ public class Neoni : ICapriMod, ICapriPet
     // for her energy, and Read so far.
     private Control CraftCorner(Font font, int picked)
     {
-        Color text = capri.Ui.Colour("Town text", Color.Gainsboro), gold = capri.Ui.Colour("Points", Gold), rose = Color.FromArgb(235, 74, 66), dim = Color.FromArgb(117, 37, 33);
+        Color text = capri.Ui.Colour("Town text", Color.Gainsboro), gold = capri.Ui.Colour("Points", Gold), rose = Rose, dim = Color.FromArgb(Rose.R / 2, Rose.G / 2, Rose.B / 2), nowColour = capri.Ui.Colour("Writing now", Color.FromArgb(94, 240, 246));
         List<Project> all = Projects();
         Panel page = new Panel { Size = new Size(564, 470), BackColor = Color.Transparent };
         page.Controls.Add(new Label { Text = all.Count == 0 ? "Nothing written yet." : all.FindAll(one => one.State != "finished").Count + " on the go, " + all.FindAll(one => one.State == "finished").Count + " finished", Font = font, ForeColor = text, Bounds = new Rectangle(0, 0, 400, 20) });
@@ -1288,7 +1428,7 @@ public class Neoni : ICapriMod, ICapriPet
         if (picked >= 0 && picked < all.Count)
         {
             Project one = all[picked];
-            Panel card = new Panel { Bounds = new Rectangle(232, 28, 332, 400), BackColor = Color.FromArgb(10, 10, 16) };
+            Panel card = new Panel { Bounds = new Rectangle(232, 28, 332, 400), BackColor = CardGround };
             card.Controls.Add(new Label { Text = one.Title.ToUpperInvariant(), Font = new Font(font, FontStyle.Bold), ForeColor = rose, Bounds = new Rectangle(10, 8, 312, 36) });
             card.Controls.Add(new Label { Text = (one.Kind + "  /  " + one.Topic).ToUpperInvariant(), Font = font, ForeColor = dim, Bounds = new Rectangle(10, 44, 312, 18) });
             int y = 70, current;
@@ -1297,7 +1437,7 @@ public class Neoni : ICapriMod, ICapriPet
             {
                 bool done = one.Done[i] >= one.Needs[i], now = i == current && one.State != "finished";
                 string mark = done ? "\u25CF " : now ? "\u25C9 " : "\u25CB ";
-                card.Controls.Add(new Label { Text = mark + one.Parts[i] + (now ? "  (" + one.Done[i] + " of " + one.Needs[i] + ")" : ""), Font = font, ForeColor = now ? Color.FromArgb(94, 240, 246) : done ? rose : dim, AutoEllipsis = true, Bounds = new Rectangle(10, y, 312, 20) });
+                card.Controls.Add(new Label { Text = mark + one.Parts[i] + (now ? "  (" + one.Done[i] + " of " + one.Needs[i] + ")" : ""), Font = font, ForeColor = now ? nowColour : done ? rose : dim, AutoEllipsis = true, Bounds = new Rectangle(10, y, 312, 20) });
                 y += 22;
             }
             y += 8;
@@ -1353,7 +1493,7 @@ public class Neoni : ICapriMod, ICapriPet
             all.Append(one.Written[i].Replace("\r\n", "\n").Replace("\n", "\r\n")).Append("\r\n\r\n");
         }
         page.Controls.Add(new Label { Text = one.Kind + "  /  " + one.Topic + (one.State == "finished" ? "  /  finished" : ""), Font = font, ForeColor = gold, Bounds = new Rectangle(0, 0, 400, 20) });
-        TextBox reading = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, Font = font, BackColor = Color.FromArgb(10, 10, 16), ForeColor = text, Text = all.ToString().TrimEnd(), Bounds = new Rectangle(0, 28, 564, 400) };
+        TextBox reading = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, Font = font, BackColor = CardGround, ForeColor = text, Text = all.ToString().TrimEnd(), Bounds = new Rectangle(0, 28, 564, 400) };
         page.Controls.Add(reading);
         string aloud = one.Title + ". " + all.ToString();
         Control listen = capri.Ui.Button("Read aloud", delegate { capri.Voice.ReadAloud(aloud); });
@@ -1365,7 +1505,7 @@ public class Neoni : ICapriMod, ICapriPet
 
     // ---------- Her coop: hens on grass, fed from the store and her fridge's last-day leftovers, laying eggs ----------
 
-    private static readonly string[] HenNames = { "Pixel", "Byte", "Glitch", "Chrome", "Volt", "Nova", "Echo", "Static" };
+    private static readonly string[] HenNames = { "Pixel", "Byte", "Glitch", "Chrome", "Volt", "Nova", "Echo", "Static", "Neon", "Synth", "Cipher", "Flux", "Pulse", "Laser", "Rune", "Zippy" };
     // A bag of feed is forty hen-days; she buys one when it gets low and her food money is kept back.
     private const int BagDays = 40;
 
@@ -1373,7 +1513,7 @@ public class Neoni : ICapriMod, ICapriPet
     private List<string> Hens()
     {
         List<string> hens = new List<string>(capri.Store.Get("hens", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
-        int want = Level("coop") + 1;
+        int want = Level("coop") + 1 + (int)capri.Store.Number("hatched", 0);
         if (hens.Count >= want) return hens;
         while (hens.Count < want)
         {
@@ -1418,7 +1558,9 @@ public class Neoni : ICapriMod, ICapriPet
 
     // Her garden by level: a grow bed of two, a bigger bed of four, a greenhouse (no frost), hydroponics (any season).
     private static readonly string[] GardenThings = { "a bigger grow bed", "a greenhouse", "hydroponics" };
-    private int GardenSlots { get { return Level("garden") >= 2 ? 4 : 2; } }
+    // As many slots as her bed draws plants on the plan (455): 8 across, 3 down.
+    private const int GardenAcross = 8, GardenDown = 3;
+    private int GardenSlots { get { return GardenAcross * GardenDown; } }
 
     private static int DayNumber(DateTime day) { return (int)(day.Date.Ticks / TimeSpan.TicksPerDay); }
 
@@ -1439,12 +1581,14 @@ public class Neoni : ICapriMod, ICapriPet
     private static GardenCrop CropOf(string name) { return Array.Find(Crops, one => one.Name == name); }
 
     // Once a day: frost takes what can't stand it (not in a greenhouse), what is ready goes to her fridge, and an empty
-    // slot is sown with what her recipes want most and her bed doesn't have yet, for a point of seeds from her pocket.
+    // slot is sown with what her recipes want most and her bed doesn't have yet, from her seed packets.
     private void GardenDay()
     {
         string today = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         if (capri.Store.Get("garden day", "") == today) return;
         capri.Store.Set("garden day", today);
+        // A day's rubbish.
+        Mess = Mess + 1;
         int level = Level("garden"), now = DayNumber(DateTime.Now);
         string season = Season();
         List<string[]> bed = Bed(), kept = new List<string[]>();
@@ -1455,19 +1599,19 @@ public class Neoni : ICapriMod, ICapriPet
             int sown;
             if (crop == null || !int.TryParse(slot[1], out sown)) continue;
             if (season == "winter" && !crop.Hardy && level < 3) { capri.Log("Neoni: a frost took her " + crop.Name + "."); continue; }
-            if (now - sown < crop.Days) { kept.Add(slot); continue; }
+            if (now - sown < GrowDays(crop)) { kept.Add(slot); continue; }
             Grocery one;
             if (groceries.TryGetValue(crop.Name, out one))
                 fridge.Add(new[] { crop.Name, DateTime.UtcNow.AddDays(one.Keeps).Ticks.ToString(CultureInfo.InvariantCulture), UsesOf(one).ToString(CultureInfo.InvariantCulture) });
             capri.Log("Neoni: she picked " + crop.Name + " from her garden.");
-            if (crop.Again) kept.Add(new[] { crop.Name, (now - crop.Days / 2).ToString(CultureInfo.InvariantCulture) });
+            if (crop.Again) kept.Add(new[] { crop.Name, (now - GrowDays(crop) / 2).ToString(CultureInfo.InvariantCulture) });
         }
         while (fridge.Count > FridgeRoom) { fridge.Sort((a, b) => a[1].CompareTo(b[1])); fridge.RemoveAt(0); }
         KeepFridge(fridge);
         while (kept.Count < GardenSlots)
         {
             GardenCrop pick = null;
-            int wanted = -1;
+            int wanted = int.MinValue;
             foreach (GardenCrop crop in Crops)
             {
                 if (crop.Level > level || level < 4 && crop.Seasons.IndexOf(season, StringComparison.Ordinal) < 0) continue;
@@ -1475,7 +1619,7 @@ public class Neoni : ICapriMod, ICapriPet
                 int uses = recipes.FindAll(recipe => recipe.Needs.Exists(need => need == crop.Name)).Count - kept.FindAll(slot => slot[0] == crop.Name).Count * 1000;
                 if (uses > wanted) { pick = crop; wanted = uses; }
             }
-            if (pick == null || !SpendPocket(1, "seeds")) break;
+            if (pick == null || !Seed(pick.Name)) break;
             kept.Add(new[] { pick.Name, now.ToString(CultureInfo.InvariantCulture) });
             capri.Log("Neoni: she sowed " + pick.Name + ".");
         }
@@ -1498,7 +1642,7 @@ public class Neoni : ICapriMod, ICapriPet
                 GardenCrop crop = CropOf(bed[i][0]);
                 int sown;
                 int.TryParse(bed[i][1], out sown);
-                int left = crop == null ? 0 : Math.Max(0, crop.Days - (now - sown));
+                int left = crop == null ? 0 : Math.Max(0, GrowDays(crop) - (now - sown));
                 names.Add(bed[i][0].Substring(0, 1).ToUpperInvariant() + bed[i][0].Substring(1));
                 notes.Add(left == 0 ? "ready" : left + " days");
                 pictures.Add(Icon(bed[i][0]));
@@ -1506,7 +1650,20 @@ public class Neoni : ICapriMod, ICapriPet
             else { names.Add("Empty"); notes.Add("soil"); pictures.Add(Pixels(SoilRows, Ink)); }
             opens.Add(null);
         }
-        return Tiles(font, names.ToArray(), pictures.ToArray(), notes.ToArray(), opens.ToArray());
+        // Her bed as a grid, centred in the drawer and evenly spaced: each slot its crop's picture, name and days left.
+        Color text = capri.Ui.Colour("Town text", Color.Gainsboro), gold = capri.Ui.Colour("Points", Gold);
+        const int cellWide = 66, cellHigh = 56, wide = 540;
+        Panel grid = new Panel { Size = new Size(wide, GardenDown * cellHigh + 8), BackColor = Color.Transparent };
+        int indent = (wide - GardenAcross * cellWide) / 2;
+        using (Font small = new Font(font.FontFamily, Math.Max(7f, font.Size - 1.5f)))
+            for (int i = 0; i < names.Count; i++)
+            {
+                int x = indent + (i % GardenAcross) * cellWide, y = 4 + (i / GardenAcross) * cellHigh;
+                grid.Controls.Add(new PictureBox { Image = pictures[i], SizeMode = PictureBoxSizeMode.Zoom, Bounds = new Rectangle(x + (cellWide - 26) / 2, y, 26, 26), BackColor = Color.Transparent });
+                grid.Controls.Add(new Label { Text = names[i], Font = new Font(small, FontStyle.Regular), ForeColor = names[i] == "Empty" ? DimText : text, TextAlign = ContentAlignment.MiddleCenter, Bounds = new Rectangle(x, y + 27, cellWide, 13), BackColor = Color.Transparent });
+                grid.Controls.Add(new Label { Text = notes[i], Font = new Font(small, FontStyle.Regular), ForeColor = names[i] == "Empty" ? DimText : gold, TextAlign = ContentAlignment.MiddleCenter, Bounds = new Rectangle(x, y + 40, cellWide, 13), BackColor = Color.Transparent });
+            }
+        return grid;
     }
 
     private static readonly string[] SoilRows = { "", "", "", "", "", "", "", "", "  dd dd dd dd", " dddddddddddd", " dddddddddddd", "  dddddddddd" };
@@ -1548,6 +1705,30 @@ public class Neoni : ICapriMod, ICapriPet
             KeepFridge(fridge);
         }
         capri.Log("Neoni: her " + hens.Count + " hens " + (fed ? "were fed" : "had only grass") + (treats.Count > 0 ? " and treats" : "") + " and laid " + laid + " egg(s).");
+        long sat;
+        if (long.TryParse(capri.Store.Get("clutch since", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out sat) && sat > 0 && (DateTime.UtcNow - new DateTime(sat, DateTimeKind.Utc)).TotalDays >= HatchDays)
+        {
+            capri.Store.Set("clutch since", "");
+            capri.Store.Set("hatched", capri.Store.Number("hatched", 0) + 1);
+            List<string> now = Hens();
+            capri.Log("Neoni: a chick hatched in her coop: " + now[now.Count - 1] + ".");
+            capri.Say("One of the eggs hatched! Meet " + now[now.Count - 1] + ".");
+            capri.Store.Set("chick since", DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
+        }
+    }
+
+    // A rooster is a want of hers like any other (Coop, 30); with one, letting a clutch sit is one of her thoughts while her
+    // coop has room, and 21 days on a chick hatches and joins her hens with a name of its own.
+    private const int HatchDays = 21;
+
+    private int CoopRoom { get { return 4 + Level("coop") * 2; } }
+
+    private bool CanHatch { get { return Owns("Rooster") && capri.Store.Get("clutch since", "") == "" && Hens().Count < CoopRoom; } }
+
+    private void LetHatch()
+    {
+        capri.Store.Set("clutch since", DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
+        capri.Log("Neoni: she let a clutch of eggs sit to hatch.");
     }
 
     private int LaidThisWeek { get { int sum = 0; foreach (string one in Listed("laid week")) { int n; if (int.TryParse(one, out n)) sum += n; } return sum; } }
@@ -1562,7 +1743,11 @@ public class Neoni : ICapriMod, ICapriPet
         if (days >= 10) shown.Add("feed 2"); else if (days >= 1) shown.Add("feed 1");
         if (capri.Store.Number("laid today", 0) > 0) shown.Add("eggs");
         if (Listed("treats given").Count > 0) shown.Add("treats");
-        return Bigger(Layers(delegate(string layer) { return Walked(layer, CoopYard); }, shown.ToArray()));
+        Bitmap scene = Layers(delegate(string layer) { return Walked(layer, CoopYard); }, shown.ToArray());
+        DrawBirds(scene, CoopYard, true);
+        Bitmap big = Bigger(scene);
+        scene.Dispose();
+        return big;
     }
 
     // Where each hen stands in the coop, for her picture on its key.
@@ -1687,6 +1872,212 @@ public class Neoni : ICapriMod, ICapriPet
         }
     }
 
+    // Her on the plan: a little figure walking a pixel a step to where her last choice took her, the living room
+    // otherwise. Spots are her top left corner on the plan.
+    private static readonly Dictionary<string, Point> Spots = new Dictionary<string, Point>
+    {
+        { "living room", new Point(28, 40) }, { "kitchen", new Point(22, 10) }, { "bedroom", new Point(78, 48) }, { "bed", new Point(78, 48) },
+        { "bedroom desk", new Point(70, 26) }, { "bookshelf", new Point(12, 50) }, { "craft room", new Point(120, 40) },
+        { "shower", new Point(71, 8) }, { "garden", new Point(160, 20) }, { "coop", new Point(162, 82) }, { "porch", new Point(24, 72) }
+    };
+    private static readonly string[] HerRows = { "  mm ", " mmmm", "mmwmm", " mgm ", " ddd ", " dgd ", " d d ", " d d " };
+    private static readonly string[] HerStepRows = { "  mm ", " mmmm", "mmwmm", " mgm ", " ddd ", " dgd ", " d d ", "d   d" };
+    private Point herAt = new Point(28, 40);
+    private string herSpot = "living room";
+    private bool herLeft;
+
+    // Where her choice takes her.
+    private void GoTo(string spot)
+    {
+        if (spot == null || !Spots.ContainsKey(spot.ToLowerInvariant())) return;
+        herSpot = spot.ToLowerInvariant();
+        route.Clear();
+        route.AddRange(Route(herAt, Spots[herSpot]));
+    }
+
+    // Her ways round the house: doorways and the paths outside, each joined to the ones she can walk straight to, so she
+    // goes through doors rather than walls.
+    private static readonly Dictionary<string, Point> Ways = new Dictionary<string, Point>
+    {
+        { "living", new Point(28, 40) }, { "kitchen", new Point(22, 10) }, { "bookshelf", new Point(12, 50) }, { "hall west", new Point(42, 34) },
+        { "hall", new Point(51, 34) }, { "hall top", new Point(54, 24) }, { "shower", new Point(71, 8) }, { "bedroom door", new Point(58, 27) }, { "bedroom", new Point(64, 27) },
+        { "desk", new Point(70, 26) }, { "bed", new Point(78, 48) }, { "craft door", new Point(96, 27) }, { "craft", new Point(106, 27) },
+        { "craft room", new Point(120, 40) }, { "back door", new Point(134, 42) }, { "outside east", new Point(146, 42) },
+        { "garden way", new Point(146, 22) }, { "garden", new Point(160, 20) }, { "front in", new Point(38, 56) }, { "front out", new Point(38, 68) },
+        { "porch", new Point(24, 72) }, { "path", new Point(60, 76) }, { "yard", new Point(146, 76) }, { "coop", new Point(162, 82) }
+    };
+
+    private static readonly string[] WayLinks =
+    {
+        "living|kitchen", "living|bookshelf", "living|hall west", "kitchen|hall west", "hall west|hall", "hall|hall top", "hall top|shower", "hall top|bedroom door",
+        "bedroom door|bedroom", "bedroom|desk", "bedroom|bed", "bedroom|craft door", "craft door|craft", "craft|craft room", "craft room|back door",
+        "back door|outside east", "outside east|garden way", "garden way|garden", "outside east|yard", "living|front in", "bookshelf|front in",
+        "front in|front out", "front out|porch", "front out|path", "path|yard", "yard|coop"
+    };
+
+    // The ways from where she is to a spot: the nearest way to each end, the fewest steps between them by the links.
+    private static List<Point> Route(Point from, Point to)
+    {
+        Func<Point, string> nearest = delegate(Point at)
+        {
+            string best = null;
+            int most = int.MaxValue;
+            foreach (KeyValuePair<string, Point> way in Ways)
+            {
+                int far = Math.Abs(way.Value.X - at.X) + Math.Abs(way.Value.Y - at.Y);
+                if (far < most) { most = far; best = way.Key; }
+            }
+            return best;
+        };
+        string start = nearest(from), end = nearest(to);
+        Dictionary<string, string> came = new Dictionary<string, string> { { start, null } };
+        Queue<string> next = new Queue<string>();
+        next.Enqueue(start);
+        while (next.Count > 0 && !came.ContainsKey(end))
+        {
+            string at = next.Dequeue();
+            foreach (string link in WayLinks)
+            {
+                string[] ends = link.Split('|');
+                string other = ends[0] == at ? ends[1] : ends[1] == at ? ends[0] : null;
+                if (other == null || came.ContainsKey(other)) continue;
+                came[other] = at;
+                next.Enqueue(other);
+            }
+        }
+        List<Point> path = new List<Point>();
+        for (string at = came.ContainsKey(end) ? end : null; at != null; at = came[at]) path.Insert(0, Ways[at]);
+        path.Add(to);
+        return path;
+    }
+
+    // How far she potters about each spot while she's there: around a room, a step or two at a desk or bed.
+    private static readonly Dictionary<string, Size> Potter = new Dictionary<string, Size>
+    {
+        { "living room", new Size(9, 7) }, { "kitchen", new Size(10, 1) }, { "craft room", new Size(12, 9) }, { "porch", new Size(10, 3) },
+        { "garden", new Size(9, 2) }, { "coop", new Size(8, 4) }, { "bookshelf", new Size(6, 1) }, { "bedroom desk", new Size(3, 0) },
+        { "bedroom", new Size(1, 0) }, { "bed", new Size(1, 0) }, { "shower", new Size(1, 1) }
+    };
+
+    private readonly List<Point> route = new List<Point>();
+
+    private void Walk()
+    {
+        // There, she doesn't stand still long: now and then a few steps somewhere else about the spot.
+        if (route.Count == 0)
+        {
+            Size about;
+            if (ticks % 8 != 0 || chance.Next(3) != 0 || !Potter.TryGetValue(herSpot, out about)) return;
+            Point home = Spots[herSpot];
+            route.Add(new Point(home.X + chance.Next(-about.Width, about.Width + 1), home.Y + chance.Next(-about.Height, about.Height + 1)));
+        }
+        Point to = route[0];
+        if (to.X != herAt.X) herLeft = to.X < herAt.X;
+        herAt = new Point(herAt.X + Math.Sign(to.X - herAt.X), herAt.Y + Math.Sign(to.Y - herAt.Y));
+        if (herAt == to) route.RemoveAt(0);
+    }
+
+    private void DrawHer(Bitmap small)
+    {
+        bool walking = route.Count > 0;
+        string[] rows = walking && ticks % 2 == 1 ? HerStepRows : HerRows;
+        for (int y = 0; y < rows.Length; y++)
+            for (int x = 0; x < rows[y].Length; x++)
+            {
+                Color colour;
+                if (!Ink.TryGetValue(rows[y][x], out colour)) continue;
+                int px = herAt.X + (herLeft ? rows[y].Length - 1 - x : x), py = herAt.Y + y;
+                if (px >= 0 && py >= 0 && px < small.Width && py < small.Height) small.SetPixel(px, py, colour);
+            }
+    }
+
+    // Her things on the plan (456): a tiny picture by topic at its room's free floor spots, clear of furniture and walls;
+    // magnets go on the fridge door. Food is eaten, and the rooster belongs to the coop's picture.
+    private static readonly Dictionary<string, Point[]> ThingSpots = new Dictionary<string, Point[]>
+    {
+        { "kitchen", new[] { new Point(5, 13), new Point(39, 13), new Point(40, 22) } },
+        { "living room", new[] { new Point(16, 51), new Point(36, 51), new Point(40, 28) } },
+        { "bookshelf", new[] { new Point(33, 60), new Point(38, 60) } },
+        { "bedroom", new[] { new Point(62, 36), new Point(62, 48), new Point(97, 44) } },
+        { "bedroom desk", new[] { new Point(65, 31), new Point(80, 31) } },
+        { "craft room", new[] { new Point(106, 30), new Point(118, 30), new Point(130, 30), new Point(106, 52), new Point(118, 52), new Point(130, 52) } },
+        { "porch", new[] { new Point(8, 71), new Point(40, 71), new Point(8, 79) } },
+        { "coop", new[] { new Point(151, 82), new Point(177, 82) } }
+    };
+
+    private static readonly Dictionary<string, string[]> ThingRows = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+    {
+        { "Reading", new[] { "yyy", "mmm", "ccc" } }, { "Drawing", new[] { "www", "wlw", "www" } }, { "Painting", new[] { "lll", "lml", "lcl" } },
+        { "Music", new[] { " l", " l", "mm", "mm" } }, { "Games", new[] { "lll", "lcl", "lml" } }, { "Programming", new[] { "ddd", "lll" } },
+        { "Circuits", new[] { "ggg", "gyg" } }, { "Clothing", new[] { "lmm", "lmm" } }, { "Craft Corner", new[] { "mcy", "mcy" } },
+        { "Kitchen", new[] { "lll", "ldl" } }, { "Plants", new[] { "g g", "ggg", "dmd" } }, { "Gardening", new[] { "g g", "ggg", "dmd" } },
+        { "Coop", new[] { "yyy", " l " } }, { "Bedroom", new[] { "yyy", " l ", " l " } }
+    };
+
+    private static readonly string[] ThingAny = { "mym", "yyy", "mym" };
+
+    private void DrawThings(Bitmap small)
+    {
+        Dictionary<string, int> used = new Dictionary<string, int>();
+        foreach (string[] one in Bought())
+        {
+            Want want = wants.Find(w => w.Name == one[0]);
+            if (want == null || want.Topic == "Food" || want.Name == "Rooster") continue;
+            if (want.Name.IndexOf("magnet", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                Dot(small, 43, 4, Ink['m']); Dot(small, 46, 5, Ink['c']); Dot(small, 44, 7, Ink['y']);
+                continue;
+            }
+            string room = (want.Room ?? "").Trim().ToLowerInvariant();
+            if (!ThingSpots.ContainsKey(room)) room = "living room";
+            int at;
+            used.TryGetValue(room, out at);
+            if (at >= ThingSpots[room].Length) continue;
+            used[room] = at + 1;
+            Point spot = ThingSpots[room][at];
+            string[] rows;
+            if (!ThingRows.TryGetValue(want.Topic ?? "", out rows)) rows = ThingAny;
+            for (int y = 0; y < rows.Length; y++)
+                for (int x = 0; x < rows[y].Length; x++)
+                {
+                    Color colour;
+                    if (Ink.TryGetValue(rows[y][x], out colour)) Dot(small, spot.X + x, spot.Y + y, colour);
+                }
+        }
+    }
+
+    // Her rooster and a new chick in the yard, wandering as her hens do: drawn larger in the coop's own picture, the
+    // chick for two weeks after it hatched.
+    private static readonly string[] RoosterRows = { " m   ", "ywwmm", " wwwm", "  l  " };
+    private static readonly string[] RoosterBigRows = { "   mm     ", "  mmw     ", " ywww   mm", "  wwww mmm", "  wwwwwwmm", "  wwwwwww ", "   wwwww  ", "    l l   ", "   ll ll  " };
+    private static readonly string[] ChickRows = { "yy" }, ChickBigRows = { " yy ", "yyyy", " yy " };
+
+    private void DrawBirds(Bitmap scene, Rectangle yard, bool big)
+    {
+        long since;
+        bool chick = long.TryParse(capri.Store.Get("chick since", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out since) && since > 0
+            && (DateTime.UtcNow - new DateTime(since, DateTimeKind.Utc)).TotalDays < 14;
+        if (Owns("Rooster")) Bird(scene, yard, big ? RoosterBigRows : RoosterRows, (big ? "coop" : "plan") + " rooster");
+        if (chick) Bird(scene, yard, big ? ChickBigRows : ChickRows, (big ? "coop" : "plan") + " chick");
+    }
+
+    private void Bird(Bitmap scene, Rectangle yard, string[] rows, string name)
+    {
+        int wide = rows[0].Length, tall = rows.Length;
+        Point[] walk;
+        if (!walks.TryGetValue(name, out walk))
+            walks[name] = walk = new[] { new Point(wander.Next(Math.Max(1, yard.Width - wide)), wander.Next(Math.Max(1, yard.Height - tall))), Point.Empty, new Point(wander.Next(4, 12), 0), Point.Empty, new Point(Math.Max(0, yard.Width - wide), Math.Max(0, yard.Height - tall)) };
+        bool left = walk[1].X < walk[0].X;
+        for (int y = 0; y < tall; y++)
+            for (int x = 0; x < wide; x++)
+            {
+                Color colour;
+                if (Ink.TryGetValue(rows[y][x], out colour)) Dot(scene, yard.X + walk[0].X + (left ? x : wide - 1 - x), yard.Y + walk[0].Y + y, colour);
+            }
+    }
+
+    private static void Dot(Bitmap small, int x, int y, Color colour) { if (x >= 0 && y >= 0 && x < small.Width && y < small.Height) small.SetPixel(x, y, colour); }
+
     // The bedroom's plant: its top two rows of leaves a pixel either way, slowly, as in a breeze.
     private void Sway(Bitmap small)
     {
@@ -1718,8 +2109,9 @@ public class Neoni : ICapriMod, ICapriPet
             if (!box.Visible || box.FindForm() == null) return;
             ticks++;
             Step();
+            Walk();
             // Only when the plant or a hen moved; an opaque picture, so its parent isn't repainted under it.
-            string now = Lean() + ";" + string.Join(";", new List<Point[]>(walks.Values).ConvertAll(walk => walk[0].X + "," + walk[0].Y).ToArray());
+            string now = Lean() + ";" + herAt.X + "," + herAt.Y + "," + (route.Count > 0 ? ticks % 2 : 0) + ";" + string.Join(";", new List<Point[]>(walks.Values).ConvertAll(walk => walk[0].X + "," + walk[0].Y).ToArray());
             if (now == shownState) return;
             shownState = now;
             Image was = box.Image;
@@ -1930,7 +2322,7 @@ public class Neoni : ICapriMod, ICapriPet
             }
             RectangleF picture = new RectangleF(panel.Left + 14, y2 + 8, DishBox.Width, DishBox.Height);
             using (System.Drawing.Drawing2D.GraphicsPath edge = Cut(picture, 8, true, false, true, false))
-            using (Brush fill = new SolidBrush(Color.FromArgb(24, 10, 14)))
+            using (Brush fill = new SolidBrush(town.PageGround))
             using (Pen pen = new Pen(rose, 1)) { g.FillPath(fill, edge); g.DrawPath(pen, edge); }
             int across = (int)Math.Min(picture.Width, picture.Height) - 8;
             using (Bitmap dish = town.Dish(recipe, across)) g.DrawImage(dish, picture.Left + (picture.Width - across) / 2, picture.Top + (picture.Height - across) / 2);
@@ -2015,9 +2407,9 @@ public class Neoni : ICapriMod, ICapriPet
             Graphics g = e.Graphics;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            Color rose = town.Rose, dim = Color.FromArgb(rose.R / 2, rose.G / 2, rose.B / 2), text = Color.FromArgb(230, 200, 196);
+            Color rose = town.Rose, dim = Color.FromArgb(rose.R / 2, rose.G / 2, rose.B / 2), text = town.PageText;
             RectangleF left = new RectangleF(1, Top, Width / 2 - 8, Height - Top - 2), right = new RectangleF(Width / 2 + 6, Top, Width / 2 - 8, Height - Top - 2);
-            using (Brush fill = new SolidBrush(Color.FromArgb(16, 8, 12)))
+            using (Brush fill = new SolidBrush(Color.FromArgb(town.PageGround.R * 2 / 3, town.PageGround.G * 2 / 3, town.PageGround.B * 2 / 3)))
             using (Pen pen = new Pen(rose, 2))
             using (System.Drawing.Drawing2D.GraphicsPath l = Cut(left, 14, true, false, false, true))
             using (System.Drawing.Drawing2D.GraphicsPath r = Cut(right, 14, false, true, true, false))
@@ -2043,7 +2435,7 @@ public class Neoni : ICapriMod, ICapriPet
                 }
                 RectangleF picture = new RectangleF(left.Left + 14, y + 8, DishBox.Width, DishBox.Height);
                 using (System.Drawing.Drawing2D.GraphicsPath edge = Cut(picture, 8, true, false, true, false))
-                using (Brush fill = new SolidBrush(Color.FromArgb(24, 10, 14)))
+                using (Brush fill = new SolidBrush(town.PageGround))
                 using (Pen pen = new Pen(rose, 1)) { g.FillPath(fill, edge); g.DrawPath(pen, edge); }
                 int across = (int)Math.Min(picture.Width, picture.Height) - 8;
                 using (Bitmap dish = town.Dish(recipe, across)) g.DrawImage(dish, picture.Left + (picture.Width - across) / 2, picture.Top + (picture.Height - across) / 2);
@@ -2317,7 +2709,7 @@ public class Neoni : ICapriMod, ICapriPet
         using (Font small = new Font(font.FontFamily, Math.Max(7f, font.Size - 1)))
             Browser(g, small, bar.Width, "neonmart.shop/groceries", cart.Count > 0 ? "Delivery today" : "");
         page.Controls.Add(new PictureBox { Image = bar, Bounds = new Rectangle(0, 24, PlanWidth * 3, 28), BackColor = Color.Transparent });
-        Panel site = new Panel { Bounds = new Rectangle(0, 52, PlanWidth * 3, 250), BackColor = Color.FromArgb(16, 14, 24) };
+        Panel site = new Panel { Bounds = new Rectangle(0, 52, PlanWidth * 3, 250), BackColor = SiteGround };
         page.Controls.Add(site);
         List<string> shelf = new List<string>();
         Func<CapriRow[]> products = delegate
@@ -2356,7 +2748,7 @@ public class Neoni : ICapriMod, ICapriPet
             changed();
         }, 26);
         order.Bounds = new Rectangle(0, 334, PlanWidth * 3, 106);
-        Label total = new Label { Text = basket.Count == 0 ? "Empty" : "Total: " + Short(spent) + " pts", Font = new Font(font, FontStyle.Bold), ForeColor = PointsOn && spent > Points ? Color.FromArgb(235, 74, 66) : gold, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleRight, Bounds = new Rectangle(0, 446, PlanWidth * 3 - 112, 20) };
+        Label total = new Label { Text = basket.Count == 0 ? "Empty" : "Total: " + Short(spent) + " pts", Font = new Font(font, FontStyle.Bold), ForeColor = PointsOn && spent > Points ? OverBudget : gold, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleRight, Bounds = new Rectangle(0, 446, PlanWidth * 3 - 112, 20) };
         Control buy = capri.Ui.Button("Buy", delegate
         {
             if (!BuyBasket()) return;
@@ -2372,7 +2764,7 @@ public class Neoni : ICapriMod, ICapriPet
             tips.SetToolTip(points, "Your points: " + Points.ToString("N0", CultureInfo.InvariantCulture) + ".");
             count.Text = basket.Count + " item" + (basket.Count == 1 ? "" : "s");
             total.Text = basket.Count == 0 ? "Empty" : "Total: " + Short(cost) + " pts";
-            total.ForeColor = PointsOn && cost > Points ? Color.FromArgb(235, 74, 66) : gold;
+            total.ForeColor = PointsOn && cost > Points ? OverBudget : gold;
             buy.Enabled = basket.Count > 0 && (!PointsOn || cost <= Points);
             list.Refresh();
             order.Refresh();
@@ -2513,7 +2905,7 @@ public class Neoni : ICapriMod, ICapriPet
     private void MaybeBuyWant()
     {
         Want want = SavingWant();
-        if (want == null || Pocket < want.Price + FoodReserve) return;
+        if (want == null || Pocket < want.Price + Cushion) return;
         Pocket = Pocket - want.Price;
         Spent(want.Topic == "Food" ? "food to try" : "wants", want.Price);
         string day = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture), bought = capri.Store.Get("bought wants", "");
@@ -2528,19 +2920,139 @@ public class Neoni : ICapriMod, ICapriPet
         capri.Say("I saved my own points and got " + want.Name.ToLowerInvariant() + "!");
     }
 
-    // What she might do while free, by her energy, food, drives, things and hens; nothing weighs most, and one thought
-    // can lead to a related one.
+    // What a thing she does gives her rings back (food is Ate, apart): a person's day, where seeing friends, a hobby or a
+    // rest each fill something. A thing of hers she uses is "thing".
+    private static readonly Dictionary<string, Dictionary<string, int>> Fills = new Dictionary<string, Dictionary<string, int>>
+    {
+        { "nothing", new Dictionary<string, int> { { "energy", 3 }, { "comfort", 2 } } },
+        { "shower", new Dictionary<string, int> { { "cleanliness", 6 }, { "comfort", 1 } } },
+        { "hens", new Dictionary<string, int> { { "social", 3 }, { "stimulation", 2 } } },
+        { "garden", new Dictionary<string, int> { { "comfort", 2 }, { "stimulation", 2 } } },
+        { "story", new Dictionary<string, int> { { "stimulation", 3 } } },
+        { "article", new Dictionary<string, int> { { "stimulation", 2 } } },
+        { "offer help", new Dictionary<string, int> { { "social", 2 } } },
+        { "browse", new Dictionary<string, int> { { "stimulation", 2 } } },
+        { "find recipe", new Dictionary<string, int> { { "stimulation", 1 } } },
+        { "garden ideas", new Dictionary<string, int> { { "stimulation", 1 } } },
+        { "hatch", new Dictionary<string, int> { { "social", 1 } } },
+        { "thing", new Dictionary<string, int> { { "stimulation", 3 }, { "comfort", 1 } } },
+        { "tidy", new Dictionary<string, int> { { "cleanliness", 3 }, { "comfort", 2 } } }
+    };
+
+    // Neat or messy by who she is: the neat tidy sooner and mind it less, the messy let it pile up and hate doing it.
+    private static readonly string[] Neat = { "Caregiver", "Mentor", "Bookworm", "Kuudere", "Welcome Home", "Devoted" };
+    private static readonly string[] Messy = { "Bratty", "Feral", "Emo", "Free spirit" };
+
+    private double Neatness { get { string who = capri.Mood.Personality; return Array.IndexOf(Neat, who) >= 0 ? 1.5 : Array.IndexOf(Messy, who) >= 0 ? 0.4 : 1; } }
+
+    // Her house's mess: dishes from cooking, the day's rubbish, dirt from the garden; tidying clears it.
+    private int Mess { get { return (int)capri.Store.Number("mess", 0); } set { capri.Store.Set("mess", Math.Max(0, Math.Min(20, value))); } }
+
+    private void Tidy()
+    {
+        GoTo(Mess >= 4 ? "kitchen" : "living room");
+        capri.Log("Neoni: she tidied her house (" + Mess + " mess).");
+        Mess = 0;
+    }
+
+    private double Drive(string topic) { int[] dpi = capri.Personality.Dpi(topic); return dpi == null ? 0 : dpi[0] / 100.0; }
+
+    // How much she likes doing it, -1 a chore to 1 one she loves: from her drive for its topic, or how it is for most.
+    private double Likes(string name)
+    {
+        Func<double, double> by = delegate(double drive) { return Math.Max(-1, Math.Min(1, drive * 1.5 - 0.3)); };
+        switch (name)
+        {
+            case "cook": case "find recipe": case "dinner ideas": return by(Drive("Cooking"));
+            case "garden": case "garden ideas": return by(Drive("Gardening"));
+            case "story": return by(Math.Max(Drive("Creative writing"), Drive("Writing a novel")));
+            case "article": return by(Math.Max(Drive("Journalism"), Drive("Creative writing") / 2));
+            case "tidy": return Neatness > 1 ? 0.3 : Neatness < 1 ? -0.7 : -0.2;
+            case "work": return -0.3;
+            case "budget": return -0.5;
+            case "hens": case "hatch": return 0.5;
+            case "browse": return 0.4;
+            case "shower": return 0.2;
+            case "offer help": return 0;
+        }
+        Want want = wants.Find(w => w.Name == name);
+        return want == null ? 0 : by(Drive(want.Topic) > 0 ? Drive(want.Topic) : 0.4);
+    }
+
+    // Told to her rings: a break, or a task and how much she likes it; busy since when, for when she needs a break.
+    private void Doing(string name)
+    {
+        bool rest = name == null || name == "nothing";
+        capri.Pet.Doing(rest ? "break" : "task", rest ? 0 : Likes(name));
+        if (rest) capri.Store.Set("busy since", "");
+        else if (capri.Store.Get("busy since", "") == "") capri.Store.Set("busy since", DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
+    }
+
+    // Minutes she has been at things without a break.
+    private double BusyMinutes
+    {
+        get { long since; return long.TryParse(capri.Store.Get("busy since", ""), out since) && since > 0 ? (DateTime.UtcNow - new DateTime(since, DateTimeKind.Utc)).TotalMinutes : 0; }
+    }
+
+    // How much a choice would give her now: each ring it fills, by how far under 70 that ring is.
+    private double Gives(string name)
+    {
+        Dictionary<string, int> fills;
+        if (!Fills.TryGetValue(name, out fills) && !(wants.Exists(w => w.Name == name) && Fills.TryGetValue("thing", out fills))) return 0;
+        double sum = 0;
+        foreach (KeyValuePair<string, int> one in fills) sum += Math.Max(0, (70 - capri.Pet.Stat(one.Key)) / 70.0) * one.Value * 0.6;
+        return sum;
+    }
+
+    // Boredom: what she has done in the last three hours weighs half as much again each time, and twice as fast when
+    // she's bored; something new is what she wants then.
+    private double Fresh(string name, bool bored)
+    {
+        long since = DateTime.UtcNow.AddHours(-3).Ticks;
+        int times = 0;
+        foreach (string row in capri.Store.Get("done lately", "").Split(';'))
+        {
+            string[] parts = row.Split('|');
+            long at;
+            if (parts.Length == 2 && parts[0] == name && long.TryParse(parts[1], out at) && at > since) times++;
+        }
+        return Math.Pow(bored ? 0.35 : 0.6, times);
+    }
+
+    // Done: its rings filled a little, and kept on her recent list.
+    private void Did(string name)
+    {
+        Dictionary<string, int> fills;
+        if (Fills.TryGetValue(name, out fills) || (wants.Exists(w => w.Name == name) && Fills.TryGetValue("thing", out fills)))
+            foreach (KeyValuePair<string, int> one in fills) if (name != "shower") capri.Pet.Tended(one.Key, one.Value);
+        List<string> rows = new List<string>(capri.Store.Get("done lately", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
+        rows.Add(name.Replace("|", "/").Replace(";", ",") + "|" + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
+        while (rows.Count > 30) rows.RemoveAt(0);
+        capri.Store.Set("done lately", string.Join(";", rows.ToArray()));
+    }
+
+    // What she might do, as a person weighs it: her six rings, her drives (DPI), her bills and saving, the hour, and
+    // what she's done lately; one thought can lead to a related one.
     private void ThingsToDo()
     {
+        // Her day first, whatever she then does: the fridge, the coop and garden, an upgrade she has saved for.
+        Reread();
+        Expire();
+        CoopDay();
+        MaybeUpgrade();
         int energy = capri.Pet.Stat("energy");
         if (capri.Chat.Busy || energy < 15) return;
         bool bored = capri.Pet.Stat("stimulation") < 40, lonely = capri.Pet.Stat("social") < 40;
         string hunger = capri.Pet.Hunger;
         double stress = Stress();
         Worry(stress);
+        // Saving: how far her pocket is from the want she saves for (with her cushion), 0 to 1, a pull toward earning.
+        Want aim = wants.Find(w => w.Name == capri.Store.Get("saving for", ""));
+        double pull = aim == null ? 0 : Math.Max(0, Math.Min(1, (aim.Price + Cushion - Pocket) / (double)(aim.Price + Cushion)));
         Dictionary<string, double> weights = new Dictionary<string, double>();
         Dictionary<string, Action> acts = new Dictionary<string, Action>();
         Dictionary<string, string[]> leads = new Dictionary<string, string[]>();
+        Dictionary<string, string> places = new Dictionary<string, string> { { "tidy", "kitchen" }, { "shower", "shower" }, { "article", "bedroom desk" }, { "find recipe", "bedroom desk" }, { "hatch", "coop" }, { "garden ideas", "bedroom desk" }, { "work", "bedroom desk" }, { "browse", "bedroom desk" }, { "cook", "kitchen" }, { "dinner ideas", "kitchen" }, { "garden", "garden" }, { "hens", "coop" }, { "story", "craft room" }, { "budget", "bedroom desk" } };
         Action<string, double, Action, string[]> offer = delegate(string name, double weight, Action act, string[] next)
         {
             if (weight <= 0) return;
@@ -2549,15 +3061,27 @@ public class Neoni : ICapriMod, ICapriPet
             leads[name] = next ?? new string[0];
         };
         Func<string, double> drive = delegate(string topic) { int[] dpi = capri.Personality.Dpi(topic); return dpi == null ? 0 : dpi[0] / 100.0; };
-        Action<string, string> say = delegate(string line, string log) { capri.Log("Neoni: she chose to " + log + "."); capri.Say(line); };
+        // What she does goes in her log, not said aloud: the plan shows her doing it.
+        Action<string, string> say = delegate(string line, string log) { capri.Log("Neoni: she chose to " + log + "."); };
         List<string> creative = new List<string>();
-        offer("nothing", 6 + (energy < 35 ? (35 - energy) / 5.0 : 0), null, null);
+        // A break: more the longer she has been busy, and when she's overstimulated (everything, even what she loves).
+        int stim = capri.Pet.Stat("stimulation");
+        bool over = stim > 85;
+        offer("nothing", 1.5 + (energy < 35 ? (35 - energy) / 5.0 : 0) + BusyMinutes / 30 + (over ? 4 : 0), null, null);
+        // Tidying her house, sooner the neater she is and the bigger the mess.
+        if (Mess >= 2) offer("tidy", Mess * 0.3 * Neatness, delegate { Tidy(); }, null);
         // Her bills on her mind: going over her budget, which can lead to cooking at home rather than spending.
         if (stress >= 0.3) offer("budget", stress * 4, delegate { capri.Log("Neoni: she went over her budget, stress " + stress.ToString("0.00", CultureInfo.InvariantCulture) + "."); capri.Say("Went over my budget again. Rent's coming up and I'm short."); }, new[] { "cook", "dinner ideas" });
-        if (hunger != "fed") offer("cook", hunger == "hungry" ? 5 : 2, delegate { Mealtime(); }, null);
+        if (hunger != "fed") offer("cook", hunger == "hungry" ? 9 : 2, delegate { Mealtime(); }, new[] { "find recipe" });
+        // A shower, more on her mind the grubbier she feels.
+        int clean = capri.Pet.Stat("cleanliness");
+        if (clean < 60) offer("shower", (60 - clean) / 8.0, delegate { Shower(); }, null);
+        // Looking up a new recipe from what her grocer stocks, more the more she's into cooking.
+        if (!asking && recipes.Count < 80) offer("find recipe", 0.15 + drive("Cooking") * (bored ? 1.5 : 1), delegate { FindRecipe(); }, new[] { "cook" });
         if (Fridge().Count > 0 || Bed().Count > 0)
-            offer("dinner ideas", drive("Cooking") * (hunger != "fed" ? 3 : 1.5), delegate { say("Had a look in my fridge and garden for dinner ideas.", "look for dinner ideas"); }, new[] { "cook", "garden" });
-        if (Bed().Count > 0) offer("garden", 0.2 + drive("Gardening"), delegate { say("Pottered about in my garden.", "potter in her garden"); }, new[] { "hens", "dinner ideas" });
+            offer("dinner ideas", drive("Cooking") * (hunger != "fed" ? 3 : 1.5), delegate { say("Had a look in my fridge and garden for dinner ideas.", "look for dinner ideas"); }, new[] { "cook", "garden", "find recipe" });
+        if (Bed().Count > 0) offer("garden", 0.2 + drive("Gardening"), delegate { say("Pottered about in my garden.", "potter in her garden"); }, new[] { "hens", "dinner ideas", "garden ideas" });
+        if (Bed().Count > 0 && !asking) offer("garden ideas", 0.1 + drive("Gardening") / 2, delegate { GardenIdea(); }, null);
         foreach (string[] one in Bought())
         {
             Want want = wants.Find(w => w.Name == one[0]);
@@ -2566,13 +3090,46 @@ public class Neoni : ICapriMod, ICapriPet
             bool makes = want.Topic == "Reading" || want.Topic == "Drawing" || want.Topic == "Painting" || want.Topic == "Music";
             if (makes) creative.Add(want.Name);
             offer(want.Name, (drive(want.Topic) > 0 ? drive(want.Topic) : 0.3) * (bored ? 2 : 0.6) * (1 - stress / 2), delegate { say(line, "use her " + thing); }, makes ? new[] { "story" } : null);
+            places[want.Name] = want.Room;
         }
-        offer("story", Math.Max(drive("Creative writing"), drive("Writing a novel")) + (Writing() != null ? 0.5 : 0), delegate { Write(); }, creative.ToArray());
-        if (Hens().Count > 0) offer("hens", lonely ? 1.2 : 0.4, delegate { say("Spent a while with my hens.", "spend time with her hens"); }, new[] { "garden" });
+        offer("story", Math.Max(drive("Creative writing"), drive("Writing a novel")) + (Writing() != null ? 0.5 : 0) + pull / 2, delegate { Write(); }, creative.ToArray());
+        // An article on today's news, from her drive for journalism or writing, likelier when money is tight.
+        if (!asking) offer("article", 0.1 + Math.Max(drive("Journalism"), drive("Creative writing") / 2) + stress + pull, delegate { Article(); }, new[] { "story" });
+        if (Hens().Count > 0) offer("hens", lonely ? 1.2 : 0.4, delegate { say("Spent a while with my hens.", "spend time with her hens"); }, new[] { "garden", "hatch" });
+        if (CanHatch) offer("hatch", lonely ? 0.6 : 0.2, delegate { LetHatch(); }, null);
+        // Work (453 B): a shift of data entry while their PC is idle, more likely the more her bills weigh on her.
+        if (energy >= 40 && WorkedToday() < MostShiftHours && capri.System.IdleFor.TotalMinutes >= 10)
+            offer("work", 0.3 + stress * 5 + pull * 2, delegate { Work(); }, null);
+        // Offering odd jobs to them, more when money is tight or she has little to do.
+        offer("offer help", 0.1 + stress * 2 + pull + (bored ? 0.3 : 0), delegate { capri.Log("Neoni: she chose to offer odd jobs."); capri.Say("If you've got anything to proofread or sum up, I'm taking odd jobs on my computer."); }, null);
+        // Browsing for things for what she's into, less when money is tight or she has plenty already on her list.
+        int unbought = wants.FindAll(one => !Owns(one.Name)).Count;
+        if (!asking && unbought < 40) offer("browse", 0.3 * (1 - stress) * (bored ? 1.5 : 1) / Thrift, delegate { Browse(); }, null);
+        // Each weighed as a person would: what it gives her rings, how new it is to her today, and the hour (late, rest
+        // comes first and work last).
+        int hour = DateTime.Now.Hour;
+        bool late = hour >= 23 || hour < 7;
+        foreach (string name in new List<string>(weights.Keys))
+        {
+            double weight = (weights[name] + Gives(name)) * (name == "nothing" ? 1 : Fresh(name, bored));
+            // Overstimulated, what would stimulate her more is the last thing she wants.
+            Dictionary<string, int> fills;
+            if (over && (Fills.TryGetValue(name, out fills) || (wants.Exists(w => w.Name == name) && Fills.TryGetValue("thing", out fills))) && fills.ContainsKey("stimulation")) weight *= 0.3;
+            if (late) weight *= name == "nothing" ? 3 : name == "work" ? 0.3 : 0.7;
+            weights[name] = weight;
+        }
         string picked = Pick(weights, null);
+        // Resting, she goes to lie down; otherwise she wanders back to the living room until something takes her.
+        GoTo(picked == "nothing" || picked == null ? (energy < 35 || late ? "bed" : "living room") : null);
+        if (picked == "nothing") Did("nothing");
+        Doing(picked);
         for (int thought = 0; picked != null && picked != "nothing" && thought < 3; thought++)
         {
+            Doing(picked);
             acts[picked]();
+            Did(picked);
+            string place;
+            if (places.TryGetValue(picked, out place)) GoTo(place);
             weights.Remove(picked);
             // Sometimes it leads on to something it brings to mind.
             if (chance.Next(10) >= 4) return;
@@ -2613,6 +3170,289 @@ public class Neoni : ICapriMod, ICapriPet
             case "Plants": return "Watered my " + thing + ".";
             default: return "Enjoying my " + thing + ".";
         }
+    }
+
+    // Seeds come by the packet, as at a garden shop: a packet of a crop costs about 4 and sows about 20; she buys one from
+    // her pocket when she has none of that crop left, and each sowing uses one.
+    private const int PacketPrice = 4, PacketSeeds = 20;
+
+    private bool Seed(string crop)
+    {
+        int left = (int)capri.Store.Number("seeds " + crop, 0);
+        if (left <= 0)
+        {
+            if (!SpendPocket(PacketPrice, "seeds")) return false;
+            left = PacketSeeds;
+            capri.Log("Neoni: she bought a packet of " + crop + " seeds.");
+        }
+        capri.Store.Set("seeds " + crop, left - 1);
+        return true;
+    }
+
+    // Better gardening (451): each gardening thing she owns (compost, drip watering, better soil, whatever she found)
+    // makes her crops grow a tenth faster, to four tenths.
+    private int GrowDays(GardenCrop crop)
+    {
+        int owned = 0;
+        foreach (string[] one in Bought()) { Want want = wants.Find(w => w.Name == one[0]); if (want != null && want.Topic == "Gardening") owned++; }
+        return Math.Max(1, (int)Math.Round(crop.Days * (1 - 0.1 * Math.Min(4, owned))));
+    }
+
+    // A way to garden better, found as a renter at home would: a free brain suggests one with its price, and it joins her
+    // wants under Gardening for her to weigh and save for, if she wants to.
+    private void GardenIdea()
+    {
+        List<string> has = new List<string>();
+        foreach (Want one in wants) if (one.Topic == "Gardening") has.Add(one.Name);
+        string system = "You suggest one affordable way a renter could garden better at home in a small backyard bed: real things "
+            + "(compost, watering, soil, mulch, shade, seed raising), at real Australian prices, suitable for all ages. Reply with one line and "
+            + "nothing else: name | price.";
+        string question = "She grows vegetables and herbs in a bed of 24 plants." + (has.Count > 0 ? " She already has or wants: " + string.Join(", ", has.ToArray()) + "." : "") + " Suggest one new thing.";
+        asking = true;
+        capri.Brain.AskFree(system, question, delegate(string reply)
+        {
+            asking = false;
+            if (string.IsNullOrEmpty(reply)) return;
+            string[] parts = reply.Trim().Split('\n')[0].TrimStart('-', '*', ' ').Split('|');
+            int price;
+            if (parts.Length < 2 || !int.TryParse(parts[1].Trim().TrimStart('$').Split('.')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out price) || price < 1 || price > 1500) return;
+            string name = parts[0].Trim();
+            if (name.Length < 3 || name.Length > 48 || wants.Exists(one => string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase))) return;
+            string wantFile = Path.Combine(capri.Folder, "wants.md"), had = File.Exists(wantFile) ? File.ReadAllText(wantFile) : WantsStock;
+            File.WriteAllText(wantFile, had.TrimEnd() + Environment.NewLine + name.Replace("|", "/") + " | Gardening | " + price.ToString(CultureInfo.InvariantCulture) + " | garden" + Environment.NewLine);
+            Reread();
+            capri.Log("Neoni: she read up on gardening and added " + name + " (" + price + ") to her wants.");
+        });
+    }
+
+    // ---------- Her work (453): a work-from-home job, and selling what she writes ----------
+
+    // An hour's data entry pays this at first (about a casual award wage), a point more for every twenty hours done, to 40.
+    private const int StartWage = 25, MostWage = 40, MostShiftHours = 8;
+
+    private int Wage { get { return Math.Min(MostWage, StartWage + (int)(capri.Store.Number("hours worked", 0) / 20)); } }
+
+    private int WorkedToday()
+    {
+        string today = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        return capri.Store.Get("work day", "") == today ? (int)capri.Store.Number("worked today", 0) : 0;
+    }
+
+    // An hour of her shift: paid into her pocket at her wage, counted toward her skill.
+    private void Work()
+    {
+        string today = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        int worked = WorkedToday() + 1, pay = Wage;
+        capri.Store.Set("work day", today);
+        capri.Store.Set("worked today", worked);
+        capri.Store.Set("hours worked", capri.Store.Number("hours worked", 0) + 1);
+        Pocket = Pocket + pay;
+        Earned("work", pay);
+        capri.Log("Neoni: she did an hour of data entry for " + pay + " points (" + worked + " today).");
+    }
+
+    // What came in this week by kind, for her budget, as "kind:amount;...".
+    private void Earned(string what, int amount)
+    {
+        Dictionary<string, int> kinds = new Dictionary<string, int>();
+        foreach (string row in capri.Store.Get("earned this week", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            int colon = row.LastIndexOf(':'), had;
+            if (colon > 0 && int.TryParse(row.Substring(colon + 1), out had)) kinds[row.Substring(0, colon)] = had;
+        }
+        int before;
+        kinds.TryGetValue(what, out before);
+        kinds[what] = before + amount;
+        List<string> rows = new List<string>();
+        foreach (KeyValuePair<string, int> one in kinds) rows.Add(one.Key + ":" + one.Value);
+        capri.Store.Set("earned this week", string.Join(";", rows.ToArray()));
+    }
+
+    // Odd jobs for them (453 A), paid from their points when done: a proofread through her grammar engine, or a summing up
+    // through a free brain. They paste the text; she does it; the result shows to copy.
+    private static readonly string[] JobKinds = { "Proofread", "Sum up" };
+    private static readonly int[] JobPrices = { 10, 15 };
+
+    private Control OddJobs(Font font)
+    {
+        Color text = capri.Ui.Colour("Town text", Color.Gainsboro), gold = capri.Ui.Colour("Points", Gold);
+        Panel page = new Panel { Size = new Size(564, 470), BackColor = Color.Transparent };
+        int kind = 0;
+        Label state = new Label { Text = "Your points: " + Short(Points), Font = font, ForeColor = gold, Bounds = new Rectangle(0, 0, 440, 20) };
+        page.Controls.Add(state);
+        Control kinds = capri.Ui.List(() => new[] { JobKinds[0] + "   " + JobPrices[0] + " pts", JobKinds[1] + "   " + JobPrices[1] + " pts" }, false, at => at == kind, delegate(int at) { if (at >= 0 && at < JobKinds.Length) kind = at; });
+        kinds.Bounds = new Rectangle(0, 28, 160, 64);
+        page.Controls.Add(kinds);
+        TextBox given = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle, Font = font, BackColor = CardGround, ForeColor = text, Bounds = new Rectangle(172, 28, 392, 180) };
+        TextBox done = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle, Font = font, BackColor = CardGround, ForeColor = text, Bounds = new Rectangle(172, 250, 392, 180) };
+        page.Controls.Add(given);
+        page.Controls.Add(done);
+        Control ask = null;
+        ask = capri.Ui.Button("Ask her", delegate
+        {
+            string work = given.Text.Trim();
+            int price = JobPrices[kind];
+            if (work.Length == 0) return;
+            if (PointsOn && Points < price) { state.Text = "Your points: " + Short(Points) + "     Not enough for this one"; return; }
+            Action<string> finished = delegate(string result)
+            {
+                if (string.IsNullOrWhiteSpace(result)) { state.Text = "She couldn't do that one just now"; ask.Enabled = true; return; }
+                done.Text = result.Replace("\r\n", "\n").Replace("\n", "\r\n");
+                if (Spend(price)) { Pocket = Pocket + price; Earned("odd jobs", price); }
+                capri.Store.Set("odd jobs done", capri.Store.Number("odd jobs done", 0) + 1);
+                state.Text = "Your points: " + Short(Points) + "     Paid her " + price;
+                ask.Enabled = true;
+                capri.Log("Neoni: she did an odd job (" + JobKinds[kind].ToLowerInvariant() + ") for " + price + " points.");
+                capri.Say(kind == 0 ? "All proofread. Thanks for the work!" : "Summed up. Thanks for the job!");
+            };
+            ask.Enabled = false;
+            state.Text = "Your points: " + Short(Points) + "     She's on it";
+            if (kind == 0) finished(capri.Brain.Proofread(work));
+            else capri.Brain.AskFree("You sum up text clearly and briefly in plain words, keeping what matters. Reply with the summary only.", work.Length > 7000 ? work.Substring(0, 7000) : work, finished);
+        });
+        ask.Bounds = new Rectangle(464, 216, 100, 26);
+        page.Controls.Add(ask);
+        BackHome(page);
+        return page;
+    }
+
+    // A finished piece sold (453 C): a free brain reads its opening and says what it might fetch; she's paid that, kept
+    // within what a first-time writer could hope for.
+    private void Sell(Project done)
+    {
+        string opening = string.Join(" ", done.Written.GetRange(0, Math.Min(3, done.Written.Count)).ToArray());
+        if (opening.Length > 2500) opening = opening.Substring(0, 2500);
+        string system = done.Kind == "article" ? "You value a news article as an online news site would pay a new freelance writer for it. Reply with one whole number of Australian dollars and nothing else."
+            : "You value writing as a small online buyer would. Reply with one whole number of Australian dollars and nothing else.";
+        string question = "A " + done.Kind + " called \"" + done.Title + "\" by a new writer, " + done.Written.Count + " passages long. Its opening: " + opening;
+        capri.Brain.AskFree(system, question, delegate(string reply)
+        {
+            int worth;
+            string digits = System.Text.RegularExpressions.Regex.Match(reply ?? "", "[0-9]+").Value;
+            if (!int.TryParse(digits, out worth) || worth <= 0) { capri.Log("Neoni: no brain valued " + done.Title + " this time."); return; }
+            worth = Math.Min(done.Kind == "novel" || done.Kind == "TV series" ? 600 : done.Kind == "article" ? 120 : 250, worth);
+            Pocket = Pocket + worth;
+            Earned("writing", worth);
+            capri.Store.Set("sold " + Path.GetFileName(done.File), worth);
+            capri.Log("Neoni: she sold " + done.Title + " for " + worth + " points.");
+            capri.Say("I sold my " + done.Kind + ", " + done.Title + ", for " + worth + " points!");
+        });
+    }
+
+    // A freelance article (453 E): a headline she hasn't written on, in her voice from the report alone, shelved finished
+    // and offered to a news site. Her chat's no-politics lean doesn't hold here.
+    private void Article()
+    {
+        asking = true;
+        capri.Brain.News(delegate(string[] headlines)
+        {
+            List<string> written = new List<string>(capri.Store.Get("articles on", "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
+            List<string> fresh = new List<string>();
+            foreach (string one in headlines ?? new string[0]) if (!written.Contains(Key(one))) fresh.Add(one);
+            if (fresh.Count == 0) { asking = false; capri.Log("Neoni: no new news for her to write on."); return; }
+            string report = fresh[chance.Next(Math.Min(8, fresh.Count))];
+            string system = "You are Capri, a playful cyberpunk AI girl working as a freelance journalist. Write a short news article of about 250 words in your "
+                + "own clear voice, from the report given alone: never add names, numbers or facts it doesn't have. Keep it suitable for all ages. "
+                + "Reply with the headline on the first line, then the article, nothing else.";
+            capri.Brain.AskFree(system, "The report: " + report, delegate(string reply)
+            {
+                asking = false;
+                if (string.IsNullOrWhiteSpace(reply)) { capri.Log("Neoni: no brain helped with her article this time."); return; }
+                string[] lines = reply.Trim().Replace("\r\n", "\n").Split(new[] { '\n' }, 2);
+                string title = lines[0].Trim().Trim('#', '*', ' ', '"');
+                if (title.StartsWith("Headline:", StringComparison.OrdinalIgnoreCase)) title = title.Substring(9).Trim();
+                string body = lines.Length > 1 ? lines[1].Trim() : "";
+                if (title.Length < 4 || title.Length > 120 || body.Length < 300) { capri.Log("Neoni: her article came back unusable."); return; }
+                written.Add(Key(report));
+                while (written.Count > 60) written.RemoveAt(0);
+                capri.Store.Set("articles on", string.Join("|", written.ToArray()));
+                Project made = new Project { Kind = "article", Topic = "the news", Title = title, State = "finished" };
+                made.Parts.Add("Article");
+                made.Needs.Add(1);
+                made.Done.Add(1);
+                made.Facts.Add(report);
+                made.Written.Add(capri.Brain.Proofread(body));
+                made.WrittenIn.Add(0);
+                string slug = System.Text.RegularExpressions.Regex.Replace(title.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+                made.File = Path.Combine(WritingFolder, "article-" + (slug.Length == 0 ? "piece" : slug.Substring(0, Math.Min(40, slug.Length))) + ".md");
+                SaveProject(made);
+                capri.Log("Neoni: she wrote an article, " + title + ".");
+                capri.Say("I wrote a news article: " + title + ". It's on my Ink & Ember shelf.");
+                Sell(made);
+            });
+        });
+    }
+
+    // A headline's mark for what she has written on: its title, short.
+    private static string Key(string headline)
+    {
+        string title = headline.Split(new[] { ": " }, 2, StringSplitOptions.None)[0].Replace("|", "/");
+        return title.Length > 60 ? title.Substring(0, 60) : title;
+    }
+
+    // Her wants grow from what she's into: a free brain suggests three things for the topics of hers she has most drive
+    // for, as a renter in a small house would buy them, at real prices, each with the room it goes in. New ones join
+    // wants.md, hers to change.
+    private void Browse()
+    {
+        Func<string, int> drive = delegate(string about) { int[] dpi = capri.Personality.Dpi(about); return dpi == null ? 0 : dpi[0]; };
+        List<string> topics = new List<string>();
+        foreach (string one in capri.Personality.Topics ?? new string[0]) { string name = one.Split(':')[0].Trim(); if (name.Length > 0) topics.Add(name); }
+        topics.Sort((x, y) => drive(y).CompareTo(drive(x)));
+        if (topics.Count > 3) topics.RemoveRange(3, topics.Count - 3);
+        if (topics.Count == 0) return;
+        List<string> has = new List<string>();
+        foreach (Want one in wants) has.Add(one.Name);
+        string system = "You suggest things Capri, a playful cyberpunk AI girl renting a small one-bedroom house, would like to buy for her interests "
+            + "or to decorate her home: real everyday things at real prices in Australian dollars, suitable for all ages. Reply with exactly three lines "
+            + "and nothing else, each: name | topic | price | room. The room is one of: kitchen, living room, bedroom, bedroom desk, bookshelf, craft room, porch, coop.";
+        string question = "Her interests: " + string.Join(", ", topics.ToArray()) + ". Already on her list: " + string.Join(", ", has.GetRange(Math.Max(0, has.Count - 30), Math.Min(30, has.Count)).ToArray()) + ". Suggest three new things.";
+        asking = true;
+        capri.Brain.AskFree(system, question, delegate(string reply)
+        {
+            asking = false;
+            if (string.IsNullOrEmpty(reply)) return;
+            List<string> added = new List<string>();
+            foreach (string raw in reply.Replace("\r\n", "\n").Split('\n'))
+            {
+                string[] parts = raw.Trim().TrimStart('-', '*', ' ').Split('|');
+                int price;
+                if (parts.Length < 4 || !int.TryParse(parts[2].Trim().TrimStart('$').Split('.')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out price) || price < 1 || price > 2000) continue;
+                string name = parts[0].Trim(), topic = parts[1].Trim(), room = parts[3].Trim().ToLowerInvariant();
+                if (name.Length < 3 || name.Length > 48 || !Spots.ContainsKey(room) || wants.Exists(one => string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase))) continue;
+                added.Add(name.Replace("|", "/") + " | " + topic.Replace("|", "/") + " | " + price.ToString(CultureInfo.InvariantCulture) + " | " + room);
+            }
+            if (added.Count == 0) return;
+            string wantFile = Path.Combine(capri.Folder, "wants.md"), had = File.Exists(wantFile) ? File.ReadAllText(wantFile) : WantsStock;
+            File.WriteAllText(wantFile, had.TrimEnd() + Environment.NewLine + string.Join(Environment.NewLine, added.ToArray()) + Environment.NewLine);
+            Reread();
+            capri.Log("Neoni: she added to her wants: " + string.Join("; ", added.ToArray()) + ".");
+        });
+    }
+
+    // Short of her bills, she sells what she owns second-hand, dearest first, at four tenths of what she paid, until what
+    // she owes is covered or there's nothing left to sell.
+    private int SellToCover(int owed)
+    {
+        List<string[]> owned = Bought();
+        List<Want> sellable = new List<Want>();
+        foreach (string[] one in owned) { Want want = wants.Find(w => w.Name == one[0]); if (want != null && want.Topic != "Food") sellable.Add(want); }
+        sellable.Sort((x, y) => y.Price.CompareTo(x.Price));
+        List<string> sold = new List<string>();
+        foreach (Want one in sellable)
+        {
+            if (owed <= 0) break;
+            int got = Math.Max(1, one.Price * 4 / 10);
+            owed = Math.Max(0, owed - got);
+            owned.RemoveAll(row => row[0] == one.Name);
+            sold.Add(one.Name.ToLowerInvariant() + " for " + got);
+        }
+        if (sold.Count == 0) return owed;
+        List<string> rows = owned.ConvertAll(row => row[0] + "|" + row[1]);
+        capri.Store.Set("bought wants", string.Join(";", rows.ToArray()));
+        capri.Log("Neoni: she sold second-hand to cover her bills: " + string.Join(", ", sold.ToArray()) + ".");
+        capri.Say("Money's tight, so I sold my " + sold[0].Substring(0, sold[0].LastIndexOf(" for ")) + " second-hand to cover the bills.");
+        return owed;
     }
 
     // Six hours after a want comes, each of their gifts counts a little more.
@@ -2659,12 +3499,12 @@ public class Neoni : ICapriMod, ICapriPet
         using (Graphics g = Graphics.FromImage(inside))
         using (Font bar = new Font(font.FontFamily, Math.Max(7f, font.Size - 1)))
         using (Font bold = new Font(font, FontStyle.Bold))
-        using (Brush track = new SolidBrush(Color.FromArgb(42, 42, 58)))
+        using (Brush track = new SolidBrush(BarTrack))
         using (Brush fill = new SolidBrush(gold))
         using (Brush done = new SolidBrush(ready))
         using (Pen box = new Pen(Rose))
         {
-            g.Clear(Color.FromArgb(16, 14, 24));
+            g.Clear(SiteGround);
             Browser(g, bar, inside.Width, "neonmart.shop/wishlist", "Saving up");
             g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
             int y = 34;
@@ -2674,7 +3514,7 @@ public class Neoni : ICapriMod, ICapriPet
                 if (want == saving) g.DrawRectangle(box, 4, y - 2, inside.Width - 9, 50);
                 using (Image picture = WantPicture(want)) g.DrawImage(picture, Fit(picture.Size, new Rectangle(10, y + 1, 46, 46)));
                 TextRenderer.DrawText(g, want.Name, bold, new Rectangle(66, y + 4, 148, 18), text, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-                TextRenderer.DrawText(g, want.Topic, bar, new Rectangle(66, y + 22, 148, 16), Color.FromArgb(130, 130, 145), TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g, want.Topic, bar, new Rectangle(66, y + 22, 148, 16), DimText, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 TextRenderer.DrawText(g, want.Price + " points", font, new Rectangle(216, y + 4, 90, 18), text, TextFormatFlags.NoPrefix);
                 int got = Math.Min(Pocket, want.Price);
                 g.FillRectangle(track, 306, y + 10, 180, 10);
@@ -2721,17 +3561,17 @@ public class Neoni : ICapriMod, ICapriPet
     }
 
     // Her browser's bar over a site on her computer: its address, and a note on the right.
-    private static void Browser(Graphics g, Font bar, int width, string address, string note)
+    private void Browser(Graphics g, Font bar, int width, string address, string note)
     {
-        using (Brush chrome = new SolidBrush(Color.FromArgb(235, 18, 18, 28)))
-        using (Brush field = new SolidBrush(Color.FromArgb(40, 42, 60)))
+        using (Brush chrome = new SolidBrush(Color.FromArgb(235, SiteGround)))
+        using (Brush field = new SolidBrush(BarTrack))
         {
             g.FillRectangle(chrome, 0, 0, width, 28);
-            Color[] dots = { Color.FromArgb(255, 42, 109), Color.FromArgb(255, 211, 25), Color.FromArgb(57, 255, 136) };
+            Color[] dots = { Ink['m'], Ink['y'], Ink['g'] };
             for (int i = 0; i < 3; i++) using (Brush dot = new SolidBrush(dots[i])) g.FillEllipse(dot, 10 + i * 14, 9, 9, 9);
             g.FillRectangle(field, 60, 5, 330, 18);
-            TextRenderer.DrawText(g, address, bar, new Rectangle(68, 5, 320, 18), Color.FromArgb(150, 225, 235), TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-            TextRenderer.DrawText(g, note, bar, new Rectangle(400, 5, 150, 18), Color.FromArgb(242, 201, 76), TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, address, bar, new Rectangle(68, 5, 320, 18), capri.Ui.Colour("Town text", Color.FromArgb(150, 225, 235)), TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, note, bar, new Rectangle(400, 5, 150, 18), capri.Ui.Colour("Points", Gold), TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
     }
 
@@ -3792,6 +4632,7 @@ Cast iron pan | Kitchen | 40 | kitchen
 Spice rack | Kitchen | 35 | kitchen
 Neon fridge magnets | Kitchen | 12 | kitchen
 Hen house lamp | Coop | 45 | coop
+Rooster | Coop | 30 | coop
 Hen swing | Coop | 20 | coop
 Potted fern | Plants | 18 | porch
 Herb planter | Plants | 28 | porch

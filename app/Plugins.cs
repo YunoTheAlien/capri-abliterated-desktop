@@ -344,7 +344,7 @@ namespace CapriDesktop
         static Plugins()
         {
             BuiltIns["mail"] = delegate { return new McpBuiltIn("mail", MailTools.List, MailTools.Call); };
-            // Better conversations gives her brain no tools: the plug-in is its switch and its words on the Mods page.
+            // Cognition engine gives her brain no tools: the plug-in is its switch and its words on the Mods page.
             BuiltIns[Keyless.PluginId] = delegate { return new McpBuiltIn(Keyless.PluginId, delegate { return new List<Dictionary<string, object>>(); }, delegate { return null; }); };
         }
 

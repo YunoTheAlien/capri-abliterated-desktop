@@ -98,7 +98,7 @@ Twitch	Twitch
 Read chat	Odczytaj czat
 Read chat aloud	Odczytaj czat na głos
 Read all chat aloud	Odczytaj cały czat na głos
-Better conversations	Lepsze rozmowy
+Cognition engine	Silnik poznawczy
 Who's live now	Kto jest teraz na żywo
 Edit twitch.md	Edytuj twitch.md
 Clear memory	Wyczyść pamięć

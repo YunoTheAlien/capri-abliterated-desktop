@@ -56,7 +56,7 @@ namespace CapriDesktop
                 took("mods-page.png");
                 using (Bitmap toggles = mainframe.PictureToggles()) toggles.Save(Path.Combine(to, "toggles.png"), ImageFormat.Png);
                 took("toggles.png");
-                mainframe.PickToggleRow("Better conversations");
+                mainframe.PickToggleRow("Cognition engine");
                 using (Bitmap toggles = mainframe.PictureToggles()) toggles.Save(Path.Combine(to, "toggles-settings.png"), ImageFormat.Png);
                 took("toggles-settings.png");
                 mainframe.CloseToggles();

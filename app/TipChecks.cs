@@ -134,7 +134,7 @@ namespace CapriDesktop
                 CheckHintPlace(volume);
                 TipMessage(this, 0x02A2, 0);
                 if (HintVisible) throw new Exception("A setting-name tip stayed after non-client mouse leave.");
-                // In view first, as volume is: CAPRI's rows sit a row lower since Better conversations joined it.
+                // In view first, as volume is: CAPRI's rows sit a row lower since Cognition engine joined it.
                 Reveal(checkIns);
                 Application.DoEvents();
                 MoveOverHint(checkIns);

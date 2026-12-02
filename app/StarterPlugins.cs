@@ -6,7 +6,7 @@ using System.Text;
 
 namespace CapriDesktop
 {
-    // Capri's own starter plug-ins (Email, Notion, Linear, Better conversations), recorded in keys\plugins\starters.txt as "id hash" lines,
+    // Capri's own starter plug-ins (Email, Notion, Linear, Cognition engine), recorded in keys\plugins\starters.txt as "id hash" lines,
     // gated like the sign-ins: only a plug-in on it, unchanged, may name one of her own servers (Plugins.BuiltIns).
     internal sealed partial class Mods
     {
@@ -22,7 +22,7 @@ namespace CapriDesktop
             new[] { MailStarter, "Email", "Checks, searches and reads your email, and writes mail for you, asking before every send. Works with Gmail, iCloud, Yahoo, Fastmail and others through an app password.", "\"mail\":{\"type\":\"capri\",\"builtin\":\"mail\"}", "\"accounts\",\"send\",\"network\"" },
             new[] { "notion", "Notion", "Searches, reads and edits your Notion pages and databases. You sign in to Notion in your browser.", "\"notion\":{\"type\":\"http\",\"url\":\"https://mcp.notion.com/mcp\"}", "\"accounts\",\"network\"" },
             new[] { "linear", "Linear", "Finds, makes and updates your Linear issues and projects. You sign in to Linear in your browser.", "\"linear\":{\"type\":\"http\",\"url\":\"https://mcp.linear.app/mcp\"}", "\"accounts\",\"network\"" },
-            new[] { Keyless.PluginId, "Better conversations", "More varied talk: grows her lines through free online services in turn, OVHcloud (EU), Kilo Gateway, AI Horde. Not automatically: nothing is sent until on. No personal info, only what you do with her.", "\"" + Keyless.PluginId + "\":{\"type\":\"capri\",\"builtin\":\"" + Keyless.PluginId + "\"}", "\"network\"" }
+            new[] { Keyless.PluginId, "Cognition engine", "Free online brain: no account, no API key, not privacy focused. Grows her lines; she and her mods think in the background. Not automatically: nothing is sent until on. Nothing personal.", "\"" + Keyless.PluginId + "\":{\"type\":\"capri\",\"builtin\":\"" + Keyless.PluginId + "\"}", "\"network\"" }
         };
 
         // Each starter is laid in once, on install or update, never approved by her: off until they turn it on, and an
@@ -34,7 +34,10 @@ namespace CapriDesktop
             foreach (string[] starter in Starters)
             {
                 string id = starter[0], file = Path.Combine(PluginFolder, id + PluginExtension);
-                if (made.ContainsKey(id) || File.Exists(file)) continue;
+                // One still exactly as she laid it is laid again when its name or words change (Better conversations
+                // became Cognition engine); one they changed or removed is left alone.
+                bool relay = made.ContainsKey(id) && File.Exists(file) && HashOf(File.ReadAllBytes(file)) == made[id];
+                if (!relay && (made.ContainsKey(id) || File.Exists(file))) continue;
                 try
                 {
                     Directory.CreateDirectory(PluginFolder);
@@ -42,6 +45,10 @@ namespace CapriDesktop
                         + ",\"capri\":{\"permissions\":[" + starter[4] + "]}}";
                     string servers = "{\"mcpServers\":{" + starter[3] + "}}";
                     byte[] all = StarterZip(manifest, servers);
+                    if (relay && HashOf(all) == made[id]) continue;
+                    // Turned on, it stays on: her approval moves to the new copy.
+                    string was;
+                    if (relay && Approved().TryGetValue(ApprovalOf(id), out was) && was == made[id]) Approve(ApprovalOf(id), HashOf(all));
                     File.WriteAllBytes(file, all);
                     made[id] = HashOf(all);
                     wrote = true;
@@ -194,7 +201,7 @@ namespace CapriDesktop
                 if (email.Servers.Length != 1 || email.Servers[0].BuiltIn != "mail" || !Array.Exists(email.Reaches, one => one.Contains("asks you every time before it sends one")))
                     throw new Exception("Email didn't keep her mail tools: " + string.Join(" / ", email.Reaches));
                 if (talk.Servers.Length != 1 || talk.Servers[0].BuiltIn != Keyless.PluginId || !talk.Off || talk.Description == null || !talk.Description.Contains("Not automatically") || !Array.Exists(talk.Reaches, one => one.Contains("kilo.ai/terms")))
-                    throw new Exception("Better conversations wasn't laid in off, as her own, saying it sends nothing until turned on and naming Kilo's terms.");
+                    throw new Exception("Cognition engine wasn't laid in off, as her own, saying it sends nothing until turned on and naming Kilo's terms.");
                 DateTime written = File.GetLastWriteTimeUtc(Path.Combine(mods.PluginFolder, "notion" + PluginExtension));
                 mods.Approve(ApprovalOf("notion"), fresh.Find(one => one.Id == "notion").Hash);
                 mods.RemovePlugin("linear");
@@ -203,7 +210,22 @@ namespace CapriDesktop
                 PluginInfo notion = updated.Find(one => one.Id == "notion");
                 if (updated.Exists(one => one.Id == "linear") || notion == null || notion.Changed || File.GetLastWriteTimeUtc(Path.Combine(mods.PluginFolder, "notion" + PluginExtension)) != written || !mods.Approved().ContainsKey(ApprovalOf("notion")))
                     throw new Exception("An update brought back a starter they took out, or touched one they turned on: " + string.Join(", ", updated.ConvertAll(one => one.Id + (one.Changed ? " (off)" : " (on)")).ToArray()));
-                checks.Add("PASS her starters: a fresh install gets Email, Notion, Linear and Better conversations (off, her own, saying what it sends), none approved and each on her record as hers, Email with her mail tools; an update lays in nothing again, keeps one they turned on as it was and never brings back one they took out");
+                // An older copy of hers, still as laid and turned on, is laid again with today's words and stays on.
+                string talkFile = Path.Combine(mods.PluginFolder, Keyless.PluginId + PluginExtension);
+                byte[] older = StarterZip("{\"name\":\"" + Keyless.PluginId + "\",\"displayName\":\"Better conversations\",\"version\":\"1.0.0\",\"author\":{\"name\":\"Capri\"},\"description\":\"More varied talk.\",\"capri\":{\"permissions\":[\"network\"]}}",
+                    "{\"mcpServers\":{\"" + Keyless.PluginId + "\":{\"type\":\"capri\",\"builtin\":\"" + Keyless.PluginId + "\"}}}");
+                File.WriteAllBytes(talkFile, older);
+                Dictionary<string, string> record = StartersMade();
+                record[Keyless.PluginId] = HashOf(older);
+                WriteStarters(record);
+                mods.Approve(ApprovalOf(Keyless.PluginId), HashOf(older));
+                mods.AddStarters();
+                PluginInfo relaid = mods.InstalledPlugins().Find(one => one.Id == Keyless.PluginId);
+                string approvedNow;
+                if (relaid == null || relaid.Description == null || !relaid.Description.Contains("Free online brain") || relaid.Changed || !OwnMade(relaid.Id, relaid.Hash)
+                    || !mods.Approved().TryGetValue(ApprovalOf(Keyless.PluginId), out approvedNow) || approvedNow != relaid.Hash)
+                    throw new Exception("An older Cognition engine wasn't laid again with its new words, or didn't stay on: " + (relaid == null ? "gone" : relaid.Description));
+                checks.Add("PASS her starters: a fresh install gets Email, Notion, Linear and Cognition engine (off, her own, saying what it sends), none approved and each on her record as hers, Email with her mail tools; an update lays in nothing again, keeps one they turned on as it was and never brings back one they took out");
             }
             finally
             {

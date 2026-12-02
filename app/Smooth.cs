@@ -13,7 +13,7 @@ namespace CapriDesktop
         internal const string FileName = "smoothed";
         internal const string Instructions = "You write short dialogue lines for a companion character in a role-playing game. Reply with only the JSON asked for.";
 
-        // A brain asked (system, words): her own when it is loaded, else the free ones under Better conversations. Null
+        // A brain asked (system, words): her own when it is loaded, else the free ones under Cognition engine. Null
         // when none could. Set by her window; checks swap it.
         internal static Func<string, string, string> Ask;
         // Something can be asked now without a model being started. Set by her window.

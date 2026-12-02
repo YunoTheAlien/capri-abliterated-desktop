@@ -98,7 +98,7 @@ Twitch	Twitch
 Read chat	Leer chat
 Read chat aloud	Leer chat en voz alta
 Read all chat aloud	Leer todo el chat en voz alta
-Better conversations	Mejores conversaciones
+Cognition engine	Motor de cognición
 Who's live now	Quién está en vivo ahora
 Edit twitch.md	Editar twitch.md
 Clear memory	Borrar memoria

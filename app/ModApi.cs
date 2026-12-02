@@ -174,6 +174,12 @@ namespace CapriDesktop
         // She ate something she made herself, filling her by fills (1 a nibble to 10 a feast): her hunger starts over and
         // she says so, and it is no act of theirs, so her mood toward them doesn't move. API 12.
         void Ate(string dish, int fills);
+        // She saw to one of her other needs herself (a shower for cleanliness, a sit in the sun for comfort), raising it
+        // by fills (1 to 10), or a mess of hers lowering it (-1 to -10); no act of theirs. API 15.
+        void Tended(string need, int fills);
+        // What she is doing: "break" (relaxing: stimulation holds, energy comes back a little), "task" with how much she
+        // likes it (-1 a chore to 1 one she loves), or "" for her rings as ever. Back to "" when the mod stops. API 15.
+        void Doing(string what, double likes);
         // How much faster her energy comes back while she rests, 1 to 2 (a comfier bed); back to 1 when the mod stops.
         // API 12.
         double RestFaster { get; set; }
@@ -498,6 +504,9 @@ namespace CapriDesktop
         void AskFree(string instructions, string question, Action<string> answered);
         // Her grammar engine over a piece of text: the mended copy, nothing sent anywhere. API 14.
         string Proofread(string text);
+        // Today's headlines from a public news feed (ABC News, Just In), each "title: summary", up to 20, read off her
+        // thread and kept an hour; none while her free brains are off. Nothing of theirs is sent. API 15.
+        void News(Action<string[]> got);
         bool AddTool(string name, string description, string takes, Func<string, string> run);
         void RemoveTool(string name);
         string[] Tools { get; }
@@ -667,7 +676,7 @@ namespace CapriDesktop
 
     internal sealed partial class Mods
     {
-        internal const int Api = 14;
+        internal const int Api = 15;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =

@@ -51,7 +51,7 @@ namespace CapriDesktop
                 // Her own look first, as a picture to compare with the White one.
                 using (Bitmap own = mainframe.PictureToggles()) own.Save(Path.Combine(output, "own-toggles.png"), System.Drawing.Imaging.ImageFormat.Png);
                 // A General row with settings open on the right: its words and its status box.
-                mainframe.PickToggleRow("Better conversations");
+                mainframe.PickToggleRow("Cognition engine");
                 using (Bitmap talk = mainframe.PictureToggles()) talk.Save(Path.Combine(output, "own-toggles-conversations.png"), System.Drawing.Imaging.ImageFormat.Png);
                 mainframe.CloseToggles();
                 SetMainframeColours(light);

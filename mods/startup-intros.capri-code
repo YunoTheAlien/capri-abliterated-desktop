@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: startup-intros
 // name: Startup Intros
-// version: 2.5.0
+// version: 2.6.0
 // author: Avery
 // description: Three start-up animations: Hijack, Shatter and Wake.
 // intro: yes
@@ -29,6 +29,8 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
     private static Color Blue = Color.FromArgb(24, 112, 240);
     private static Color Bone = Color.FromArgb(232, 232, 236);
     private static Color Ink = Color.FromArgb(5, 3, 9);
+    private static Color GlitchRed = Color.FromArgb(255, 30, 60), GlitchCyan = Color.FromArgb(30, 230, 255), LightBlue = Color.FromArgb(90, 170, 255), Pink = Color.FromArgb(224, 90, 200);
+    private static Color Bloom = Color.FromArgb(120, 10, 46), ManeRim = Color.FromArgb(70, 42, 150), Mane = Color.FromArgb(104, 12, 38), LightGreen = Color.FromArgb(120, 246, 170), ShadeGreen = Color.FromArgb(14, 124, 62);
 
     // Her head traced from face.png, in that art's pixels around the middle of her face.
     private static readonly float[] HeadShape = { 6, -35, 57, -89, 51, -41, 73, -51, 71, -31, 125, -53, 22, 11, 15, 25, -14, 42, -39, 17, -36, 10, -14, -45, -14, -9 };
@@ -80,6 +82,17 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
         Blue = capri.Ui.Colour("Blue", Color.FromArgb(24, 112, 240));
         Bone = capri.Ui.Colour("Bone white", Color.FromArgb(232, 232, 236));
         Ink = capri.Ui.Colour("Ink", Color.FromArgb(5, 3, 9));
+        GlitchRed = capri.Ui.Colour("Glitch red", Color.FromArgb(255, 30, 60));
+        GlitchCyan = capri.Ui.Colour("Glitch cyan", Color.FromArgb(30, 230, 255));
+        LightBlue = capri.Ui.Colour("Light blue", Color.FromArgb(90, 170, 255));
+        Pink = capri.Ui.Colour("Pink", Color.FromArgb(224, 90, 200));
+        Bloom = capri.Ui.Colour("Bloom", Color.FromArgb(120, 10, 46));
+        ManeRim = capri.Ui.Colour("Mane rim", Color.FromArgb(70, 42, 150));
+        Mane = capri.Ui.Colour("Mane", Color.FromArgb(104, 12, 38));
+        LightGreen = capri.Ui.Colour("Light green", Color.FromArgb(120, 246, 170));
+        ShadeGreen = capri.Ui.Colour("Shade green", Color.FromArgb(14, 124, 62));
+        // Her art is drawn again in the new colours the next time an intro plays.
+        built = Size.Empty;
     }
 
     public void Start(ICapriHost host)
@@ -240,7 +253,7 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
         Random seed = new Random((int)(at * 24) * 31 + 5);
         int bands = (int)(2 + power * 16);
         using (Brush red = new SolidBrush(Color.FromArgb(70, Red)))
-        using (Brush cyan = new SolidBrush(Color.FromArgb(70, 40, 230, 255)))
+        using (Brush cyan = new SolidBrush(Color.FromArgb(70, GlitchCyan)))
         {
             for (int i = 0; i < bands; i++)
             {
@@ -307,7 +320,7 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
         using (Pen ring = new Pen(Green, big * 0.08f)) g.DrawEllipse(ring, c.X - big, c.Y - big, big * 2, big * 2);
         PointF look = new PointF(c.X + (float)lookX * big * 0.14f, c.Y + (float)lookY * big * 0.14f);
         Round(g, Blue, look, big * 0.8f);
-        Round(g, Color.FromArgb(90, 170, 255), look, big * 0.5f);
+        Round(g, LightBlue, look, big * 0.5f);
         Round(g, Blue, look, big * 0.4f);
         Round(g, Bone, look, big * 0.24f);
     }
@@ -349,7 +362,7 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
         PointF now = Arc(middle, spot, along, bow), back = Arc(middle, spot, Math.Max(0, along - 0.35), bow);
         float size = screen.Height * 0.075f * (float)(1 - along * 0.6);
         PointF across = Across(now, back, size * 0.4f);
-        Fill(g, Color.FromArgb(230, 224, 90, 200), new PointF(now.X + across.X, now.Y + across.Y), new PointF(now.X - across.X, now.Y - across.Y), back);
+        Fill(g, Color.FromArgb(230, Pink), new PointF(now.X + across.X, now.Y + across.Y), new PointF(now.X - across.X, now.Y - across.Y), back);
         PointF[] star = Jagged(now, size, 12, 0.5f, 5);
         using (Brush fill = new SolidBrush(Violet)) g.FillPolygon(fill, star);
         Round(g, Bone, now, size * 0.2f);
@@ -450,8 +463,8 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
                 path.AddEllipse(middle.X - glow, middle.Y - glow, glow * 2, glow * 2);
                 using (PathGradientBrush bloom = new PathGradientBrush(path))
                 {
-                    bloom.CenterColor = Color.FromArgb(170, 120, 10, 46);
-                    bloom.SurroundColors = new[] { Color.FromArgb(0, 120, 10, 46) };
+                    bloom.CenterColor = Color.FromArgb(170, Bloom);
+                    bloom.SurroundColors = new[] { Color.FromArgb(0, Bloom) };
                     g.FillPath(bloom, path);
                 }
             }
@@ -465,8 +478,8 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
             float unit = Unit(screen) * VoidZoom;
             PointF[] mane = Jagged(middle, unit * 92, 19, 0.5f, 17);
             for (int i = 0; i < mane.Length; i++) mane[i].Y = middle.Y + (mane[i].Y - middle.Y) * 0.72f;
-            using (Brush rim = new SolidBrush(Color.FromArgb(70, 42, 150))) g.FillPolygon(rim, Offset(mane, unit * 1.2f, unit * 1.2f));
-            using (Brush dark = new SolidBrush(Color.FromArgb(104, 12, 38))) g.FillPolygon(dark, mane);
+            using (Brush rim = new SolidBrush(ManeRim)) g.FillPolygon(rim, Offset(mane, unit * 1.2f, unit * 1.2f));
+            using (Brush dark = new SolidBrush(Mane)) g.FillPolygon(dark, mane);
             using (Brush black = new SolidBrush(Ink)) g.FillPolygon(black, Points(HeadShape, middle, unit));
             using (Brush bright = new SolidBrush(Green)) g.FillPolygon(bright, Points(PanelShape, middle, unit));
             using (Brush shade = new SolidBrush(DeepGreen)) g.FillPolygon(shade, Points(PanelShade, middle, unit));
@@ -672,8 +685,8 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
                 g.FillPolygon(red, Points(new float[] { -2, 54, 14, 48, 12, 53, 4, 57, 10, 60, 8, 65, -3, 60 }, middle, unit));
             }
         }
-        headRed = Tinted(head, Color.FromArgb(255, 30, 60));
-        headCyan = Tinted(head, Color.FromArgb(30, 230, 255));
+        headRed = Tinted(head, GlitchRed);
+        headCyan = Tinted(head, GlitchCyan);
         headHalf = new Bitmap(wide / 2, high / 2, PixelFormat.Format32bppPArgb);
         using (Graphics g = Graphics.FromImage(headHalf))
         {
@@ -724,8 +737,8 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
             using (Brush bright = new SolidBrush(Green)) g.FillRectangle(bright, screen);
             Fill(g, DeepGreen, new PointF(0, h * 0.62f), new PointF(w * 0.36f, h), new PointF(0, h));
             Fill(g, DeepGreen, new PointF(w, h * 0.42f), new PointF(w, h), new PointF(w * 0.58f, h));
-            Fill(g, Color.FromArgb(120, 246, 170), new PointF(w * 0.08f, 0), new PointF(w * 0.46f, 0), new PointF(w * 0.2f, h * 0.42f));
-            Fill(g, Color.FromArgb(14, 124, 62), new PointF(w * 0.72f, h), new PointF(w, h * 0.72f), new PointF(w, h));
+            Fill(g, LightGreen, new PointF(w * 0.08f, 0), new PointF(w * 0.46f, 0), new PointF(w * 0.2f, h * 0.42f));
+            Fill(g, ShadeGreen, new PointF(w * 0.72f, h), new PointF(w, h * 0.72f), new PointF(w, h));
         }
         int side = (int)(screen.Height * 0.86f);
         iris = new Bitmap(side, side, PixelFormat.Format32bppPArgb);
@@ -738,7 +751,7 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
             Round(g, Green, c, r * 0.93f);
             Round(g, Ink, c, r * 0.87f);
             Round(g, Blue, c, r * 0.72f);
-            Round(g, Color.FromArgb(90, 170, 255), c, r * 0.46f);
+            Round(g, LightBlue, c, r * 0.46f);
             Round(g, Blue, c, r * 0.36f);
             for (int i = 0; i < 40; i++)
             {
@@ -747,8 +760,8 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
                 Fill(g, Ink, Polar(c, angle - 0.012, r * 0.72f), Polar(c, angle + 0.012, r * 0.72f), Polar(c, angle, inner));
             }
         }
-        irisRed = Tinted(iris, Color.FromArgb(255, 30, 60));
-        irisCyan = Tinted(iris, Color.FromArgb(30, 230, 255));
+        irisRed = Tinted(iris, GlitchRed);
+        irisCyan = Tinted(iris, GlitchCyan);
     }
 
     private void MakeSparks()

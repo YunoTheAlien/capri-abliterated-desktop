@@ -4817,13 +4817,14 @@ namespace CapriDesktop
             // Quick on and off for the switches at the top of CAPRI, each mirroring its own.
             ToolStripMenuItem hologramToggle = new ToolStripMenuItem("Hologram", null, delegate { ToggleHologram(); });
             hologramToggle.ToolTipText = "Clicks pass through her body, talk pill and bubble";
-            // Better conversations: under Hologram, off until turned on, its words and order on the
+            // Cognition engine: under Hologram, off until turned on, its words and order on the
             // right behind its settings key.
-            ToolStripMenuItem conversationsToggle = new ToolStripMenuItem("Better conversations", null, delegate { SetBetterConversations(!preferences.BetterConversations); });
-            conversationsToggle.ToolTipText = "Grows her lines with role-play style asks to free online services. Nothing personal is sent";
+            ToolStripMenuItem conversationsToggle = new ToolStripMenuItem("Cognition engine", null, delegate { SetBetterConversations(!preferences.BetterConversations); });
+            conversationsToggle.ToolTipText = "A free online brain, no account or API key: grows her lines and lets her and her mods think in the background. Nothing personal is sent";
             conversationsToggle.Tag = Mainframe.GeneralTag;
             foreach (string words in new[]
             {
+                "Free online brain: no account, no API key, not privacy focused.",
                 "Nothing personal is sent: only her personality, mood, wanting and the moment.",
                 "1  OVHcloud AI Endpoints. EU, keeps nothing.",
                 "2  Kilo Gateway. Its free models may log asks; terms at kilo.ai/terms.",
@@ -5900,7 +5901,7 @@ namespace CapriDesktop
         // Beat pulse on and music heard: she stays where she is and bops instead of wandering off. Wander itself is left as
         // it is, so it comes back as set when the music stops or the pulse is turned off.
         private bool Bopping { get { return preferences.BeatPulse && musicOn; } }
-        private bool WandersNow { get { return preferences.Wander && !Bopping; } }
+        private bool WandersNow { get { return preferences.Wander && !Bopping && !streamLocked; } }
 
         private bool Pulsing
         {
@@ -11329,7 +11330,7 @@ namespace CapriDesktop
         internal string WanderHeld(double now, long quiet)
         {
             bool settled = talkState == TalkState.Off || (talkState == TalkState.Talking && replyDone >= 0 && now - replyDone > 8);
-            string held = !preferences.Wander ? "wandering off" : Bopping ? "bopping to music" : Hushed ? "hushed" : ownRest ? "resting" : SleepBusy ? "sleep" : GamingOn ? "gaming" : hidden ? "hidden"
+            string held = !preferences.Wander ? "wandering off" : streamLocked ? "locked in place" : Bopping ? "bopping to music" : Hushed ? "hushed" : ownRest ? "resting" : SleepBusy ? "sleep" : GamingOn ? "gaming" : hidden ? "hidden"
                 : dragging ? "dragged" : pressed ? "pressed" : riding ? "riding" : onPanel ? "on a panel" : falling ? "falling" : hanging ? "hanging" : InChat ? "in a chat"
                 : typer.Visible ? "typing box" : menu.Visible ? "her menu" : speech != null ? "speaking" : !settled ? "talking " + talkState : quiet > 90000 ? "quiet"
                 : seat != null && seat.Free ? "on a free seat" : outro != null ? "leaving" : clip != idle && clip != perch && clip != dance && clip != perchDance ? "a clip playing" : null;
@@ -13592,7 +13593,7 @@ namespace CapriDesktop
             Proof.AskBrain = delegate(string system, string user) { return brain.Aside(system, user, 1500); };
             Blends.Feeling = delegate { return new System.Collections.Generic.KeyValuePair<int, int>(Personalities.SpecialInterest, Mood.Warmth); };
             Blends.Ready = delegate { Cloud remote = brain.Remote; return !testing && brain.Model != null && !CallModeOn && Computer.GameOpen() == null && (!Brain.SenpaiLive || remote == null || remote.Kind == "local"); };
-            // Better conversations: lines grown in the side's own expansionLines; her own brain asked last, on the senpai side
+            // Cognition engine: lines grown in the side's own expansionLines; her own brain asked last, on the senpai side
             // only one on this PC, as with blends.
             Expansion.Folder = delegate { string side = Brain.SenpaiLive ? Dynamics.Senpais : Dynamics.Plain; return side == null ? null : Path.Combine(side, Expansion.FolderName); };
             Keyless.On = delegate { return !testing && preferences.BetterConversations; };
@@ -13610,7 +13611,7 @@ namespace CapriDesktop
                 try { Topics.GrowWhenIdle(Personalities.Under ?? Personalities.Chosen, Personalities.Attitude); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
             };
             // Her built lines smoothed: her own brain while it is still loaded (asked within the hour, not swapped out), else the
-            // free ones under Better conversations. Never a model started for it.
+            // free ones under Cognition engine. Never a model started for it.
             Func<bool> ownLoaded = delegate { Cloud remote = brain.Remote; return !ToothpickIn && Blends.Ready() && (remote == null || remote.Kind == "local") && (DateTime.UtcNow - Brain.LocalAnswered).TotalMinutes < 50; };
             Smooth.Ready = delegate { return !testing && !CallModeOn && Computer.GameOpen() == null && (ownLoaded() || Keyless.On()); };
             Smooth.Ask = delegate(string system, string words)
@@ -18472,34 +18473,54 @@ namespace CapriDesktop
                 MaximizeBox = false;
             }
 
-            // Her body and the windows with her (bubble, clones, emotes), put together as the camera does. It starts as her
-            // strips' area and only grows, so she doesn't jump as her bubble shows; a new size starts it over.
+            // Her body and the windows with her, as the camera puts them. It grows, so she doesn't jump as her bubble shows,
+            // and starts over at a new size or when one of them moves against her, like her player dragged closer.
             private Rectangle shown = Rectangle.Empty;
+            private readonly Dictionary<string, Point> placed = new Dictionary<string, Point>(StringComparer.Ordinal);
 
 
             // For the checks: starts over from the next picture; what the picture holds, in her canvas; drawn as she is.
-            internal void Forget() { shown = Rectangle.Empty; }
+            internal void Forget() { shown = Rectangle.Empty; placed.Clear(); }
             internal Rectangle Holds { get { return shown; } }
+            // For the checks: the picture's colour at a point of her canvas.
+            internal Color PictureAt(Point at) { return copy == null ? Color.Empty : copy.GetPixel(at.X - shown.X, at.Y - shown.Y); }
             internal bool OneToOne { get { return copy != null && copy.Width <= ClientSize.Width && copy.Height <= ClientSize.Height; } }
 
-            internal void Took(Bitmap source, Rectangle body, IEnumerable<Overlay> overlays, Rectangle area = default(Rectangle))
+            internal void Took(Bitmap source, Rectangle body, IEnumerable<Overlay> overlays, Rectangle area = default(Rectangle), IntPtr her = default(IntPtr))
             {
                 if (source == null) return;
                 if (area.IsEmpty) area = new Rectangle(Point.Empty, source.Size);
 
                 try
                 {
-                    List<KeyValuePair<Bitmap, Rectangle>> parts = new List<KeyValuePair<Bitmap, Rectangle>>();
+                    // Drawn in the order the desktop shows them: what is under her window first, her, then what is over her.
+                    HashSet<IntPtr> above = new HashSet<IntPtr>();
+                    if (her != IntPtr.Zero) for (IntPtr up = Native.GetWindow(her, 3); up != IntPtr.Zero; up = Native.GetWindow(up, 3)) above.Add(up);
+                    List<KeyValuePair<Bitmap, Rectangle>> under = new List<KeyValuePair<Bitmap, Rectangle>>(), parts = new List<KeyValuePair<Bitmap, Rectangle>>();
                     Rectangle all = area;
+                    bool moved = false;
+                    Dictionary<string, int> kinds = new Dictionary<string, int>(StringComparer.Ordinal);
+                    Dictionary<string, Point> now = new Dictionary<string, Point>(StringComparer.Ordinal);
                     if (overlays != null)
                         foreach (Overlay one in overlays)
                         {
                             if (one == null || one.Image == null || !one.Visible) continue;
                             Rectangle at = new Rectangle(one.Bounds.X - body.X, one.Bounds.Y - body.Y, one.Bounds.Width, one.Bounds.Height);
-                            parts.Add(new KeyValuePair<Bitmap, Rectangle>(one.Image, at));
+                            bool over = her == IntPtr.Zero || !one.IsHandleCreated || above.Contains(one.Handle);
+                            (over ? parts : under).Add(new KeyValuePair<Bitmap, Rectangle>(one.Image, at));
                             all = Rectangle.Union(all, at);
+                            string kind = one.GetType().Name;
+                            int count;
+                            kinds.TryGetValue(kind, out count);
+                            kinds[kind] = count + 1;
+                            string named = kind + "#" + count;
+                            now[named] = at.Location;
+                            Point was;
+                            if (placed.TryGetValue(named, out was) && was != at.Location) moved = true;
                         }
-                    shown = shown.IsEmpty ? all : Rectangle.Union(shown, all);
+                    placed.Clear();
+                    foreach (KeyValuePair<string, Point> one in now) placed[one.Key] = one.Value;
+                    shown = shown.IsEmpty || moved ? all : Rectangle.Union(shown, all);
                     if (copy == null || copy.Size != shown.Size)
                     {
                         if (copy != null) copy.Dispose();
@@ -18509,6 +18530,7 @@ namespace CapriDesktop
                     {
                         into.Clear(Color.Transparent);
                         into.CompositingMode = CompositingMode.SourceOver;
+                        foreach (KeyValuePair<Bitmap, Rectangle> part in under) into.DrawImageUnscaled(part.Key, part.Value.X - shown.X, part.Value.Y - shown.Y);
                         into.DrawImageUnscaled(source, -shown.X, -shown.Y);
                         foreach (KeyValuePair<Bitmap, Rectangle> part in parts) into.DrawImageUnscaled(part.Key, part.Value.X - shown.X, part.Value.Y - shown.Y);
                     }
@@ -21343,7 +21365,7 @@ namespace CapriDesktop
         // A line said in her voice as it is now, for Hear her in Personality settings.
         internal void HearLine(string line) { if (!string.IsNullOrEmpty(line)) CheckVoice(line, false); }
 
-        // Better conversations on or off: its plug-in's switch when it is laid in, so the Toggles row and the Mods row are one
+        // Cognition engine on or off: its plug-in's switch when it is laid in, so the Toggles row and the Mods row are one
         // setting; its question on a first turn on, and a no keeps it off. Off asks nothing more and keeps what has grown.
         internal bool BetterConversationsOn { get { return preferences.BetterConversations; } }
 
@@ -21355,7 +21377,7 @@ namespace CapriDesktop
             if (!taken && ModList.InstalledPlugins().Exists(one => one.Id == Keyless.PluginId)) return;
             preferences.BetterConversations = on;
             SavePreferences();
-            CapriDesktop.Brain.Log("conversations", -1, "Better conversations " + (on ? "on" : "off"));
+            CapriDesktop.Brain.Log("conversations", -1, "Cognition engine " + (on ? "on" : "off"));
         }
 
         // The plug-in switched on the Mods page moves the setting with it.
@@ -27383,7 +27405,7 @@ namespace CapriDesktop
                     // A frame that reaches past her strips' area (her close-up, a pulse, notes, Zs, a mod) adds what it lit.
                     Rectangle streamAt = StreamArea();
                     if (!streamAt.Contains(content)) { Rectangle lit = Mainframe.PetWell.Lit(frame); if (!lit.IsEmpty) streamAt = Rectangle.Union(streamAt, lit); }
-                    try { streamWindow.Took(frame, new Rectangle(anchor, Size), HerOverlays(), streamAt); }
+                    try { streamWindow.Took(frame, new Rectangle(anchor, Size), HerOverlays(), streamAt, Handle); }
                     catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
                 }
                 if (VirtualCamera.On)
@@ -28404,7 +28426,7 @@ namespace CapriDesktop
         private void LetOllamaGoOnClose(bool checking)
         {
             if ((testing && !checking) || brain == null) return;
-            // Hers, and the small one Better conversations may have loaded in its place.
+            // Hers, and the small one Cognition engine may have loaded in its place.
             List<string> models = new List<string>();
             if (!string.IsNullOrEmpty(brain.OllamaModel)) models.Add(brain.OllamaModel);
             string held;
@@ -55612,8 +55634,8 @@ namespace CapriDesktop
             Section(checks, "SmokeBetterTalkRow", delegate
             {
                 string wrong = mainframe.BetterTalkCheck();
-                if (wrong != null) throw new Exception("Better conversations in Settings went wrong: " + wrong);
-                checks.Add("PASS Better conversations in Settings' CAPRI: directly under Hologram, its tip saying it uses free online AI with RPG-style prompts, and in step with its Toggles row both ways");
+                if (wrong != null) throw new Exception("Cognition engine in Settings went wrong: " + wrong);
+                checks.Add("PASS Cognition engine in Settings' CAPRI: directly under Hologram, its tip saying it uses free online AI with RPG-style prompts, and in step with its Toggles row both ways");
             });
             Section(checks, "SmokeStandardSizes", delegate { mainframe.SmokeStandardSizes(checks, output); });
             Section(checks, "SmokeUnloads", delegate { int windows; string wrong = mainframe.UnloadCheck(out windows); if (wrong != null) throw new Exception("A closed window stayed alive: " + wrong); checks.Add("PASS her " + windows + " windows each go once closed and their grace is up: disposed, no timer of theirs ticking and none of their controls held"); });

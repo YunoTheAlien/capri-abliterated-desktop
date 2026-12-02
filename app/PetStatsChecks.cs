@@ -217,6 +217,35 @@ namespace CapriDesktop
                 PetStats.Tick(start.AddHours(5));
                 if (PetStats.Level("social") != 50 || PetStats.Low("social") || PetStats.MoodWeight("Clingy") != 1) wrong.Add("with no pet game her needs still moved");
 
+                // What she is doing moves stimulation: as ever when nothing is told, held on a break unless she's
+                // overstimulated, 16 times at a task, up for a quarter hour at one she loves and then a quarter as fast.
+                string doingWas = PetStats.Doing;
+                double likesWas = PetStats.Likes;
+                DateTime sinceWas = PetStats.DoingSince;
+                try
+                {
+                    DateTime now = start.AddHours(9);
+                    Func<string, int, double> at = delegate(string level, int minutesIn)
+                    {
+                        rows.RemoveAll(one => one.StartsWith("stimulation=", StringComparison.Ordinal));
+                        rows.Add("stimulation=" + level);
+                        PetStats.DoingSince = now.AddMinutes(-minutesIn);
+                        return PetStats.Busy(1, now);
+                    };
+                    PetStats.Doing = "";
+                    double none = at("50", 0);
+                    PetStats.Doing = "break";
+                    double held = at("50", 0), settling = at("99", 0);
+                    PetStats.Doing = "task";
+                    PetStats.Likes = 0;
+                    double chore = at("50", 30);
+                    PetStats.Likes = 1;
+                    double rising = at("50", 5), loved = at("50", 30);
+                    if (none != 1 || held != 0 || settling <= 0 || chore != PetStats.TaskDrain || rising >= 0 || Math.Abs(loved - PetStats.TaskDrain / 4) > 0.001)
+                        wrong.Add("what she's doing moved stimulation wrong: none " + none + ", break " + held + ", overstimulated break " + settling + ", chore " + chore + ", loved at 5 min " + rising + ", at 30 " + loved);
+                }
+                finally { PetStats.Doing = doingWas; PetStats.Likes = likesWas; PetStats.DoingSince = sinceWas; }
+
                 if (wrong.Count > 0) throw new Exception("Her needs went wrong: " + string.Join("; ", wrong.ToArray()));
                 checks.Add("PASS her six needs: rates read from each pack's Her needs with her mood's added (Devoted 9, Feral 4, Feral Clingy 8), an hour runs each down by its rate, a repeated praise fills less, low needs weigh Clingy and Sleepy up, bring her asks and sulks sooner, what helps lists her acts worth most first, a Your Own rate is used, a Toggles rate at 3x fills each need three times as fast and drains it as before, energy drains 2 an hour and comes back 25 an hour resting in every pack (empty to full in four hours), needs gain 17 or more, being left alone or spoken to moves no need by itself and a disliked act takes at most 15 off a bar, an old untouched stock carried once, and with no pet game nothing moves");
             }

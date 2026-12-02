@@ -1030,8 +1030,8 @@ namespace CapriDesktop
             Dictionary<string, Control> capriRows = HerPanel(CapriTree, c, 58, small);
             capriHead = (Head)capriRows["CAPRI"];
             hologram = (Toggle)capriRows["Hologram"];
-            // Better conversations under Hologram, the same setting as its Toggles row (asked twice); its words are its tip.
-            betterTalk = (Toggle)capriRows["Better conversations"];
+            // Cognition engine under Hologram, the same setting as its Toggles row (asked twice); its words are its tip.
+            betterTalk = (Toggle)capriRows["Cognition engine"];
             hologram.AccessibleName = "Hologram. Clicks pass through her body, talk pill and bubble. Turn this off to give her clicks back";
             // Every switch of hers in one window, a row under Hologram; her right-click menu's Toggles opens it too.
             togglesKey = (Key)capriRows["Toggles..."];

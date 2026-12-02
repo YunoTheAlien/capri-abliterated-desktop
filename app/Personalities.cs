@@ -781,7 +781,7 @@ namespace CapriDesktop
             return pool;
         }
 
-        // Better conversations (Keyless.cs): lines grown for this personality, mood and reaction, with hers once she has gone
+        // Cognition engine (Keyless.cs): lines grown for this personality, mood and reaction, with hers once she has gone
         // round hers. Null, or nothing set, leaves hers as they are.
         internal static Func<string, string, string, string[], string[]> Grown;
 

@@ -256,7 +256,7 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `Say(line)`: She says it, out loud if her voice is on
 - `Log(line)`: A line in `errors.txt`
 - `Art(name)`, `Sound(name)`, `PlayIntro()`: Her sprite strip, one of her sounds, a startup intro
-- `Api`: `14` here. Each call below that came after 4 says the API it needs (`Needs API 12`); her budget report came in 14, her own tabs, search field and list (`Ui.Tabs`, `Ui.Field`, `Ui.List`) came in 13, her pet calls, drawers and tiles in 10 to 12. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
+- `Api`: `15` here. Each call below that came after 4 says the API it needs (`Needs API 12`); `Pet.Tended` and `Brain.News` came in 15, her budget report came in 14, her own tabs, search field and list (`Ui.Tabs`, `Ui.Field`, `Ui.List`) came in 13, her pet calls, drawers and tiles in 10 to 12. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
 - `CapriVersion`, `Has(permission)`: Her version, and whether this mod asked for a permission
 
 ### `capri.Chat`
@@ -377,7 +377,8 @@ These are the same switches and sliders her own settings tool uses. API keys and
 - `Ready` (needs brain): She has a brain set up
 - `Ask(instructions, question, answered)` (needs brain): Ask her brain outside her chat. `answered` gets the reply on her thread, or `null` if it failed
 - `Proofread(text)` (needs brain): Her grammar engine over the text, the mended copy back; nothing is sent anywhere. Needs API 14
-- `AskFree(instructions, question, answered)` (needs brain): The same through the free online brains (when Better conversations is on), then her own local brain, never a paid one, for a mod's background work. Needs API 14
+- `News(got)` (needs brain): Today's headlines from a public news feed (ABC News, Just In), each `"title: summary"`, up to 20, read off her thread and kept an hour; none while her free brains are off. Nothing of theirs is sent. Needs API 15
+- `AskFree(instructions, question, answered)` (needs brain): The same through the free online brains (when her Cognition engine is on), then her own local brain, never a paid one, for a mod's background work. Needs API 14
 - `AddTool(name, description, takes, run)` (needs tools): A tool her brain can pick by itself, like her own. `name` is letters, numbers and `_`. `description` tells her brain when to use it, and `takes` what its text is, or `""`. `run` gets the text and returns what her brain hears back. Up to 8 per mod. False if another running mod has that name. SECURITY > HER MODS > Use tools your code mods added decides whether she asks first: off on Lockdown and Guarded, on on Trusted and Blackwall
 - `RemoveTool(name)`, `Tools` (needs tools): Take one away, or list this mod's
 
@@ -473,6 +474,8 @@ likes, given through `Acts.Did` by a pet game, nudges her forwardness when it is
 - `Pet.Menu`: Her Tamagotchi menu as an `ICapriMenu`. What the mod puts in goes under Feed her, above a line; under that line she adds the mod's window herself, named for the mod, when it has options. What the mod puts in goes when it stops; hers stays
 - `Pet.Stat(need)`, `Pet.StatsChanged`: One of her six needs, 0 to 100 (`energy`, `fullness`, `stimulation`, `social`, `comfort`, `cleanliness`), and told as they move. Needs API 10
 - `Pet.Ate(dish, fills)`: She ate something she made herself, filling her by `fills` (1 a nibble to 10 a feast): her hunger starts over and she says so, with no change to her mood toward them. Needs API 12
+- `Pet.Tended(need, fills)`: She saw to one of her other needs herself (`cleanliness` from a shower, `comfort`, `social`, `stimulation` or `energy`), raising it by `fills` (1 to 10), or lowering it (-1 to -10, a mess of hers), with no change to her mood toward them. Food goes through `Pet.Ate`. Needs API 15
+- `Pet.Doing(what, likes)`: What she is doing, for how her rings move: `"break"` (relaxing: stimulation holds and energy comes back at a third of its rest rate), `"task"` with how much she likes it from `-1` (a chore) to `1` (one she loves): stimulation falls 16 times its rate at a task, while one she likes lifts it for its first quarter hour and then falls slower, to a quarter of that for one she loves; `""` for her rings as ever. Back to `""` when the mod stops. Needs API 15
 - `Pet.RestFaster`: How much faster her energy comes back while she rests, `1` to `2` (a comfier bed). Back to `1` when the mod stops. Needs API 12
 
 ### `capri.Slots` (slots)

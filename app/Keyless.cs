@@ -9,7 +9,7 @@ using System.Threading;
 
 namespace CapriDesktop
 {
-    // Better conversations: her lines grown by role-play style asks to free keyless services in turn, then her own brain.
+    // Cognition engine: her lines grown by role-play style asks to free keyless services in turn, then her own brain.
     // Off until turned on. Only her personality, mood, wanting and the moment are sent; on the switch's side only her own
     // brain is asked.
     internal static class Keyless
@@ -89,8 +89,8 @@ namespace CapriDesktop
                         }
             }
             finally { Now = nowWas; for (int i = 0; i < Engines.Length; i++) Engines[i].WaitUntil = waitWas[i]; }
-            if (wrong.Count > 0) throw new Exception("A Better conversations status does not fit its box: " + string.Join(" | ", wrong.ToArray()));
-            checks.Add("PASS every Better conversations status fits its box at 100 and 150%, a resting service by its short name, the whole sentence in the box's tip");
+            if (wrong.Count > 0) throw new Exception("A Cognition engine status does not fit its box: " + string.Join(" | ", wrong.ToArray()));
+            checks.Add("PASS every Cognition engine status fits its box at 100 and 150%, a resting service by its short name, the whole sentence in the box's tip");
         }
 #endif
 
@@ -183,7 +183,7 @@ namespace CapriDesktop
                     if (Usable(reply)) { one.Fails = 0; one.LimitSaid = false; who = one.Name; return reply; }
                     one.Fails++;
                     one.WaitUntil = Now().AddMinutes(Math.Min(60, Math.Pow(2, Math.Min(6, one.Fails - 1))));
-                    Brain.Log("PROBLEM", -1, "Better conversations: " + one.Name + " " + (why ?? (reply == null ? "gave nothing back" : "sent nothing usable")) + "; asking the next.");
+                    Brain.Log("PROBLEM", -1, "Cognition engine: " + one.Name + " " + (why ?? (reply == null ? "gave nothing back" : "sent nothing usable")) + "; asking the next.");
                 }
             Func<string, string, string> own = OwnBrain;
             if (own == null) return null;
@@ -266,7 +266,7 @@ namespace CapriDesktop
             one.WaitUntil = Now() + limit.Reset;
             if (one.LimitSaid) return;
             one.LimitSaid = true;
-            Brain.Log("PROBLEM", -1, "Better conversations: " + one.Name + " hit its rate limit; resting until " + one.WaitUntil.ToLocalTime().ToString("HH:mm") + ".");
+            Brain.Log("PROBLEM", -1, "Cognition engine: " + one.Name + " hit its rate limit; resting until " + one.WaitUntil.ToLocalTime().ToString("HH:mm") + ".");
         }
 
         // The reset a provider's 429 names, or the length of the budget it ran past.
@@ -471,7 +471,7 @@ namespace CapriDesktop
             string[] lines;
             if (!Blends.Kept(reply, new List<string> { set }).TryGetValue(set, out lines) || lines.Length == 0)
             {
-                Brain.Log("PROBLEM", -1, "Better conversations: " + who + " sent no lines that could be kept for " + set + ".");
+                Brain.Log("PROBLEM", -1, "Cognition engine: " + who + " sent no lines that could be kept for " + set + ".");
                 return 0;
             }
             return Expansion.Add(personality, mood, band, set, lines);
@@ -563,7 +563,7 @@ namespace CapriDesktop
                     if (Grown("Sassy", "Focused", "petted", hers).Length != 5) throw new Exception("Grown lines didn't join hers once hers had gone round.");
                 }
                 finally { Blends.Feeling = feelingWas; }
-                checks.Add("PASS Better conversations with stand-in services: asked in turn, the next on a refusal, a drop or a limit, a failed one resting 1 then 2 minutes and the status saying so, her own brain last; the ask holds only the names, the band and her tokens; grown lines kept once, read back, rolled into _1 at the size, repeats cleaned out of the newer file, and joining hers only with the switch on and once hers have gone round");
+                checks.Add("PASS Cognition engine with stand-in services: asked in turn, the next on a refusal, a drop or a limit, a failed one resting 1 then 2 minutes and the status saying so, her own brain last; the ask holds only the names, the band and her tokens; grown lines kept once, read back, rolled into _1 at the size, repeats cleaned out of the newer file, and joining hers only with the switch on and once hers have gone round");
                 // The weekly meme search: one ask a week, its lines filtered, joining her funny lines after hers have gone round.
                 Send = delegate(Engine one, string system, string asked) { return "{\"funny\": [\"Touch grass, choom.\", \"see https://x.com/meme\", \"ok\", \"Skill issue, honestly.\"]}"; };
                 foreach (Engine one in Engines) { one.Fails = 0; one.WaitUntil = DateTime.MinValue; one.Sent.Clear(); }
@@ -790,7 +790,7 @@ namespace CapriDesktop
                 string path = files.Count == 0 ? stem + ".txt" : files[files.Count - 1];
                 if (File.Exists(path) && new FileInfo(path).Length >= Roll) path = stem + "_" + files.Count + ".txt";
                 string text = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8).Replace("\r\n", "\n")
-                    : "# " + Path.GetFileName(stem) + "\n\n>! Lines grown by Better conversations. Edit or delete any.\n";
+                    : "# " + Path.GetFileName(stem) + "\n\n>! Lines grown by Cognition engine. Edit or delete any.\n";
                 List<string> rows = new List<string>(text.TrimEnd('\n').Split('\n'));
                 int at = rows.FindIndex(row => string.Equals(row.Trim(), "## " + section, StringComparison.OrdinalIgnoreCase));
                 if (at < 0) { rows.Add(""); rows.Add("## " + section); rows.Add(""); rows.AddRange(fresh); }
@@ -808,7 +808,7 @@ namespace CapriDesktop
         }
     }
 
-    // The weekly meme search, on the same files: once a week, with Better conversations on, the services in turn are asked
+    // The weekly meme search, on the same files: once a week, with Cognition engine on, the services in turn are asked
     // for new meme lines; what is kept goes in memes.txt under funny, and joins her funny lines once hers have gone round.
     internal static class Memes
     {
@@ -875,7 +875,7 @@ namespace CapriDesktop
             string[] lines;
             if (!Blends.Kept(reply, new List<string> { Section }).TryGetValue(Section, out lines) || lines.Length == 0)
             {
-                Brain.Log("PROBLEM", -1, "Better conversations: " + who + " sent no meme lines that could be kept this week.");
+                Brain.Log("PROBLEM", -1, "Cognition engine: " + who + " sent no meme lines that could be kept this week.");
                 return 0;
             }
             List<string> kept = new List<string>();

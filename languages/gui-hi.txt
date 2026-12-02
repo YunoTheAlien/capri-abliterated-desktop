@@ -98,7 +98,7 @@ Twitch	Twitch
 Read chat	चैट पढ़ें
 Read chat aloud	चैट ज़ोर से पढ़ें
 Read all chat aloud	पूरी चैट ज़ोर से पढ़ें
-Better conversations	बेहतर बातचीत
+Cognition engine	संज्ञान इंजन
 Who's live now	कौन अब लाइव है
 Edit twitch.md	twitch.md संपादित करें
 Clear memory	मेमोरी साफ़ करें

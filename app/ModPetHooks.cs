@@ -33,7 +33,18 @@ namespace CapriDesktop
             }
         }
 
-        private string HungerWord { get { double fed = SinceFed; return FullRing ? "fed" : fed >= 6 ? "hungry" : fed >= 3 ? "peckish" : "fed"; } }
+        // Her ring low with the pet game on, she is at least peckish, and hungry when she was never fed: a ring at 0
+        // with no feed on record read as fed and she never cooked.
+        private string HungerWord
+        {
+            get
+            {
+                double fed = SinceFed;
+                if (FullRing) return "fed";
+                if (CapriDesktop.PetStats.Running()) return fed < 0 || fed >= 6 ? "hungry" : "peckish";
+                return fed >= 6 ? "hungry" : fed >= 3 ? "peckish" : "fed";
+            }
+        }
 
         // With the pet game on, her fullness ring is what hunger is: over its low mark she is fed, whatever the clock says.
         private static bool FullRing { get { return CapriDesktop.PetStats.Running() && !CapriDesktop.PetStats.Low("fullness"); } }
@@ -67,6 +78,32 @@ namespace CapriDesktop
                 if (string.IsNullOrEmpty(dish) || dish.Length > 80) throw new ArgumentException("A dish is 1 to 80 characters.");
                 int filled = Math.Max(1, Math.Min(10, fills));
                 capri.FromWindow(() => { capri.AteOwn(dish, filled); return true; });
+            }
+
+            void ICapriPetHost.Tended(string need, int fills)
+            {
+                Need("pet");
+                if (need == "fullness" || Array.IndexOf(CapriDesktop.PetStats.Names, need) < 0) throw new ArgumentException(need + " isn't one she tends herself; food is Ate.");
+                int filled = Math.Max(-10, Math.Min(10, fills));
+                if (filled == 0) return;
+                capri.OnWindow(delegate { if (!over) CapriDesktop.PetStats.Raise(need, filled); });
+            }
+
+            private bool doingSet;
+
+            void ICapriPetHost.Doing(string what, double likes)
+            {
+                Need("pet");
+                string doing = what == "break" || what == "task" ? what : "";
+                double liked = double.IsNaN(likes) ? 0 : Math.Max(-1, Math.Min(1, likes));
+                doingSet = true;
+                capri.OnWindow(delegate
+                {
+                    if (over) return;
+                    if (doing != CapriDesktop.PetStats.Doing || liked != CapriDesktop.PetStats.Likes) CapriDesktop.PetStats.DoingSince = DateTime.UtcNow;
+                    CapriDesktop.PetStats.Doing = doing;
+                    CapriDesktop.PetStats.Likes = liked;
+                });
             }
 
             private bool restSet;
@@ -123,6 +160,7 @@ namespace CapriDesktop
                 fed = null;
                 if (petMenu != null) petMenu.Clear();
                 if (restSet) capri.OnWindow(delegate { CapriDesktop.PetStats.RestFaster = 1; });
+                if (doingSet) capri.OnWindow(delegate { CapriDesktop.PetStats.Doing = ""; });
             }
         }
 
@@ -536,8 +574,10 @@ namespace CapriDesktop
                     her.Store.Set("bought wants", "");
                     her.Store.Set("saving for", "Neon fridge magnets");
                     her.Store.Set("parcel of", "");
-                    // Her food money kept back (40) and the want's price over it.
-                    her.Store.Set("pocket", 51);
+                    // Her food money kept back (40, up to 60 for a careful one) and the want's price over it.
+                    her.Store.Set("pocket", 80);
+                    // Her minute's food check off while her pocket is counted, so a meal doesn't spend it.
+                    her.Store.Set("no feeding", true);
                     her.Store.Set("pocket minutes", 0);
                     neoni.Open();
                     house = shown("house");
@@ -552,27 +592,49 @@ namespace CapriDesktop
                     wantsPage.Close();
                     for (int i = 0; i < 10; i++) townHost.RunTimers(60);
                     string boughtNow = her.Store.Get("bought wants", ""), today = DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
-                    if (!boughtNow.StartsWith("Neon fridge magnets|") || her.Store.Get("parcel of", "") != "Neon fridge magnets" || her.Store.Number("pocket", -1) < 40 || her.Store.Number("pocket", -1) > 44)
+                    if (!boughtNow.StartsWith("Neon fridge magnets|") || her.Store.Get("parcel of", "") != "Neon fridge magnets" || her.Store.Number("pocket", -1) < 68 || her.Store.Number("pocket", -1) > 72)
                         throw new Exception("Neoni didn't buy the want she saved for with her pocket: bought " + boughtNow + ", parcel " + her.Store.Get("parcel of", "") + ", pocket " + her.Store.Number("pocket", -1));
                     // A food she wanted to try: bought from her pocket and eaten, not shelved as a thing.
                     her.Store.Set("saving for", "Dragon fruit");
-                    her.Store.Set("pocket", 48);
+                    her.Store.Set("pocket", 70);
                     her.Store.Set("pocket minutes", 9);
                     townHost.RunTimers(60);
                     if (!her.Store.Get("bought wants", "").Contains("Dragon fruit|")) throw new Exception("Neoni didn't buy the food she saved to try: " + her.Store.Get("bought wants", ""));
+                    her.Store.Set("no feeding", false);
                     // What she might do, looked over for a few hours of checks: she picks something or nothing, one thought
                     // sometimes leading to another, and Neoni keeps running.
-                    for (int i = 0; i < 16; i++) townHost.RunTimers(900);
+                    for (int i = 0; i < 16; i++) townHost.RunTimers(90);
                     if (mods.PetId != "neoni") throw new Exception("Neoni stopped while she looked over what to do.");
-                    // Her week (40 open hours) ends: rent, power and water come from her pocket, their points covering the rest.
+                    // Her own shower goes through Pet.Tended; food never does, it's Ate.
+                    bool tendedFood = true;
+                    try { ((ICapriHost)townHost).Pet.Tended("fullness", 3); } catch (ArgumentException) { tendedFood = false; }
+                    if (tendedFood) throw new Exception("Pet.Tended took fullness, which only Pet.Ate fills.");
+                    // The news for her articles: a feed's items as "title: summary", markup and spacing gone, untitled ones dropped.
+                    string[] news = ModHost.ReadFeed("<rss><channel><item><title>Rain &amp; wind</title><description>&lt;p&gt;Storms  hit &lt;b&gt;today&lt;/b&gt;&lt;/p&gt;</description></item><item><title></title></item><item><title>Fair opens</title></item></channel></rss>");
+                    if (news.Length != 2 || news[0] != "Rain & wind: Storms hit today" || news[1] != "Fair opens") throw new Exception("The news feed read wrong: " + string.Join(" | ", news));
+                    // With a rooster of hers, a clutch let sit 22 days hatches on her coop's next day: one more hen, named.
+                    int hensBefore = her.Store.Get("hens", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Length;
+                    her.Store.Set("bought wants", her.Store.Get("bought wants", "") + ";Rooster|" + DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
+                    her.Store.Set("clutch since", DateTime.UtcNow.AddDays(-22).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    her.Store.Set("coop day", "");
+                    townHost.RunTimers(90);
+                    int hensAfter = her.Store.Get("hens", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Length;
+                    if (hensAfter != hensBefore + 1 || her.Store.Get("clutch since", "x") != "") throw new Exception("Neoni's clutch didn't hatch into a hen: hens " + hensBefore + " to " + hensAfter + ", clutch " + her.Store.Get("clutch since", ""));
+                    // Back to her starting coop for the checks after.
+                    her.Store.Set("hatched", 0);
+                    her.Store.Set("hens", "");
+                    // Her week (40 open hours) ends: rent, power and water from her pocket, then what she sells second-hand,
+                    // their points covering the rest.
                     her.Store.Set("week minutes", 40 * 60 - 1);
                     her.Store.Set("owing", 0);
                     her.Store.Set("pocket", 100);
                     her.Store.Set("points", 1000.0);
+                    her.Store.Set("no feeding", true);
                     townHost.RunTimers(60);
+                    her.Store.Set("no feeding", false);
                     string billed = her.Store.Get("last bills", "");
                     double pocketAfter = her.Store.Number("pocket", -1), pointsAfter = her.Store.Number("points", -1);
-                    if (!billed.StartsWith("rent 400, power 39, water 3", StringComparison.Ordinal) || pocketAfter > 2 || pointsAfter > 1000 - 340)
+                    if (!billed.StartsWith("rent 400, power 39, water 3", StringComparison.Ordinal) || pocketAfter > 2 || pointsAfter >= 1000 || pointsAfter < 1000 - 342)
                         throw new Exception("Neoni's week of bills went wrong: " + billed + ", pocket " + pocketAfter + ", their points " + pointsAfter);
                     neoni.Open();
                     house = shown("house again");
@@ -629,8 +691,8 @@ namespace CapriDesktop
                     slid(house, 5);
                     Snap(house, System.IO.Path.Combine(output, "neoni-garden.png"));
                     string bed = garden.Store.Get("garden", ""), fridgeNow = garden.Store.Get("fridge", "");
-                    if (bed.Split(';').Length != 2 || !bed.StartsWith("lettuce|") || bed.StartsWith("lettuce|" + sownLong) || fridgeNow.IndexOf("lettuce|", StringComparison.Ordinal) < 0)
-                        throw new Exception("Neoni's garden didn't pick its lettuce into her fridge, grow it again and sow the empty slot: bed " + bed + ", fridge " + fridgeNow);
+                    if (bed.Split(';').Length != 24 || !bed.StartsWith("lettuce|") || bed.StartsWith("lettuce|" + sownLong) || fridgeNow.IndexOf("lettuce|", StringComparison.Ordinal) < 0)
+                        throw new Exception("Neoni's garden didn't pick its lettuce into her fridge, grow it again and sow its other 23 slots: bed " + bed + ", fridge " + fridgeNow);
                     // Ink & Ember, her shelf: the cookbooks, then one opened as a book, and Back to them.
                     neoni.Open();
                     house = shown("house");

@@ -229,7 +229,7 @@ namespace CapriDesktop
         }
 
         // What she knows about a topic, kept in expansionLines' topics.txt: "<name> facts", "<name> starts" and "<name> keeps
-        // going". Stored first; with Better conversations on, a thin one is asked for once a session, one ask a minute.
+        // going". Stored first; with Cognition engine on, a thin one is asked for once a session, one ask a minute.
         internal const string Known = "topics";
         private static readonly HashSet<string> learnt = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly object learning = new object();

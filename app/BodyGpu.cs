@@ -677,7 +677,8 @@ namespace CapriDesktop
                                 gpu.ReadInto(gpuSurface.Pixels, canvas.Width * 4);
                                 uint* drawn = (uint*)gpuSurface.Pixels.ToPointer();
                                 long solid = 0, count = (long)canvas.Width * canvas.Height;
-                                for (long i = 0; i < count; i++) if (drawn[i] >> 24 >= 64) solid++;
+                                // Half her CPU's mark: a fading frame's faint pixels come out a touch fainter filtered, not missing.
+                                for (long i = 0; i < count; i++) if (drawn[i] >> 24 >= 32) solid++;
                                 cpuSurface.ClearBody();
                                 bodySampler.Copy(cpuSurface, strip, cell, width, box, new PointF(canvas.Width / 2f, canvas.Height / 2f), 0.6f, 0.4f, left);
                                 uint* cpu = (uint*)cpuSurface.Pixels.ToPointer();

@@ -186,6 +186,19 @@ namespace CapriDesktop
         // How much faster her energy comes back as she rests, set by her pet mod (a better bed), 1 to 2.
         internal static double RestFaster = 1;
 
+        // What she is doing, told by her pet mod: "" (nothing told, her rings as ever), "break" (relaxing: stimulation
+        // holds and energy comes back at a third of its rest rate) or "task", liked from -1 (a chore) to 1 (one she loves).
+        internal static string Doing = "";
+        internal static double Likes;
+        internal static DateTime DoingSince = DateTime.MinValue;
+
+        // Busy at a task, stimulation falls this many times its rate; one she likes rises for its first quarter hour,
+        // then falls slower, down to a quarter of this for one she loves.
+        internal const double TaskDrain = 16;
+
+        // Over this, stimulation is too much: she wants a break and a break brings it down.
+        internal const int Overstimulated = 85;
+
         // How long she was closed, told once on her first look after a start.
         internal static Action<TimeSpan> Closed;
 
@@ -215,10 +228,23 @@ namespace CapriDesktop
                 // Resting or idle, her energy comes back at its rest rate, as fast again as its Toggles slider says.
                 if (need == "energy" && (resting || idle)) fall = -Rate("energy rests") * hours * Times(need) * RestFaster;
                 if (need == "comfort" && Low("cleanliness")) fall += Rate("cleanliness falls") * hours;
+                if (need == "stimulation") fall = Busy(fall, now);
+                if (need == "energy" && Doing == "break" && !resting && !idle) fall = -Rate("energy rests") * hours * Times(need) / 3;
                 if (fall != 0) Move(need, -fall, false);
             }
             Tell();
             Ask();
+        }
+
+        // Stimulation's fall for what she is doing: held on a break (settling if too high); at a task, up first if she likes
+        // it, then down faster.
+        internal static double Busy(double fall, DateTime now)
+        {
+            // A break holds it, unless she's overstimulated: then it settles back down.
+            if (Doing == "break") return Level("stimulation") > Overstimulated ? fall * 4 : 0;
+            if (Doing != "task") return fall;
+            if (Likes > 0 && (now - DoingSince).TotalMinutes < 15) return -fall * 4 * Likes;
+            return fall * TaskDrain * (1 - 0.75 * Math.Max(0, Likes));
         }
 
         // How far under low a need is, as a part of low: 1 when it isn't low, less the lower it goes, never under the share

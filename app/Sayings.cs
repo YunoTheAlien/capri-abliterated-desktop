@@ -867,7 +867,7 @@ namespace CapriDesktop
 
         internal static string Funny()
         {
-            // Once hers have gone round, a meme from the weekly search now and then (Better conversations).
+            // Once hers have gone round, a meme from the weekly search now and then (Cognition engine).
             string grown = null;
             try { grown = CapriDesktop.Memes.Next((int)Count("funny")); }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }

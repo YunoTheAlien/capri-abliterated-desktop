@@ -112,7 +112,7 @@ namespace CapriDesktop
                 string id = OwnTools[FirstWindow + i, 0];
                 all.Add(new Tool { Id = id, Short = WindowTiles[i, 0], Full = OwnTools[FirstWindow + i, 1], Section = WindowTiles[i, 1], Icon = WindowTiles[i, 2], On = delegate { return capri.ToolOn(id); }, Open = opens[i] });
             }
-            // Better conversations' plug-in is a setting of hers, switched in Toggles, not a tool; a plug-in naming no
+            // Cognition engine' plug-in is a setting of hers, switched in Toggles, not a tool; a plug-in naming no
             // section of hers shows in none, Email in Productivity.
             foreach (Mod mod in capri.ModList.All)
             {
