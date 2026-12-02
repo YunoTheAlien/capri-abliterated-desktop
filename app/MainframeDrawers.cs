@@ -69,6 +69,7 @@ namespace CapriDesktop
                 foreach (Control old in inside.Controls) old.Dispose();
                 inside.Controls.Clear();
                 float s = KeysHigh / (float)KeyHigh;
+                ScaleMod(made, s, true);
                 made.Location = new Point((int)(Inset * s), (int)(Inset * s));
                 inside.Controls.Add(made);
                 picked = i;

@@ -152,6 +152,39 @@ namespace CapriDesktop
             return outcome;
         }
 
+#if CHECKS
+        // Each adapted mod of his, fixed as an import would fix it, into <out>/<id>/<file>; its folder's other files
+        // beside it. One line each in <out>/aligned.txt: the id, translated or as is, and what was wrong.
+        internal static int AlignAll(string his, string output)
+        {
+            List<string> said = new List<string>();
+            int bad = 0;
+            foreach (KeyValuePair<string, Fix> one in Loaded())
+            {
+                if (one.Value.Verdict != "adapted") continue;
+                string folder = Path.Combine(his, one.Key), file = Path.Combine(folder, one.Value.File), into = Path.Combine(output, one.Key);
+                try
+                {
+                    if (!File.Exists(file)) throw new ModException("not in " + his);
+                    Outcome made = Apply(file);
+                    try
+                    {
+                        if (made.Mark == null || !made.Translated) throw new ModException("not this version: " + (made.Mark ?? "unmarked"));
+                        Directory.CreateDirectory(into);
+                        foreach (string beside in Directory.GetFiles(folder)) if (Path.GetFileName(beside) != one.Value.File) File.Copy(beside, Path.Combine(into, Path.GetFileName(beside)), true);
+                        File.Copy(made.File, Path.Combine(into, one.Value.File), true);
+                        said.Add(one.Key + "	" + (made.File == file ? "as is" : "translated"));
+                    }
+                    finally { Done(made); }
+                }
+                catch (Exception error) { bad++; said.Add(one.Key + "	FAILED	" + error.Message); }
+            }
+            Directory.CreateDirectory(output);
+            File.WriteAllLines(Path.Combine(output, "aligned.txt"), said.ToArray());
+            return bad == 0 ? 0 : 1;
+        }
+#endif
+
         // Whether our fix book turns this file away (held, set aside, or ours already), as its import would.
         internal static bool Refuses(string file)
         {

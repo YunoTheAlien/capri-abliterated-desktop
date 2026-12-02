@@ -491,6 +491,15 @@ namespace CapriDesktop
                             string rings = RingStripText;
                             if (strip != (rings != null)) wrong.Add(at + ": the strip " + (strip ? "isn't" : "is") + " shown");
                             if (strip && (stripRings[0].Top < Scaled(StripTop) || stripRings[0].Bottom > Scaled(CapriTop) || stripRings[stripRings.Count - 1].Right > Scaled(Wide))) wrong.Add(at + ": the rings sit outside the strip (" + stripRings[0].Bounds + ")");
+                            // A lay-out alone, with the strip last filled for a CAPRI lower down (her interests note, a hearing note):
+                            // the strip comes back above CAPRI where it is now.
+                            if (strip)
+                            {
+                                toolTop[stripHead] = CapriTop - 20;
+                                foreach (PetRingControl ring in stripRings) toolTop[ring] = CapriTop + 10;
+                                Arrange(expanded);
+                                if (stripHead.Top != Scaled(StripTop) || stripRings[0].Top != Scaled(StripTop + StripRingsBelow)) wrong.Add(at + ": a lay-out left the strip where CAPRI was before (" + stripRings[0].Bounds + ")");
+                            }
                             int reached = 1;
                             while (!toolNext.Dimmed && reached < pages + 2) { toolNext.PerformClick(); reached++; }
                             if (reached != pages || !toolPage.Text.StartsWith("Page " + pages + " of " + pages, StringComparison.Ordinal)) wrong.Add(at + ": " + reached + " of " + pages + " pages reached (" + toolPage.Text + ")");

@@ -117,6 +117,8 @@ namespace CapriDesktop
             if (args.Length == 3 && args[0] == "--route-test") return RouteTest.Run(args[1], args[2]);
             // One mod on and the rest off for a timed bench start, then a report line; the test build only.
             if (args.Length > 0 && args[0] == "--try-mod") { args = ModTryRun.PrepareModTry(args); if (args == null) return 2; }
+            // --align-mods <his mods folder> <out>: his cleared mods with our fix book's steps written into the files.
+            if (args.Length == 3 && args[0] == "--align-mods") return ModFixes.AlignAll(args[1], args[2]);
 #endif
             if (!Packaged.Is && CapriSetup.Program.Wanted(Application.ExecutablePath, args)) return CapriSetup.Program.Run(args);
 #if !CHECKS
@@ -1484,8 +1486,6 @@ namespace CapriDesktop
         [DataMember] public bool EnergyRestsCarried;
         // Energy falls, needs gain and energy rests rows at a pack's old stock carried to the new once.
         [DataMember] public bool PetFillCarried;
-        // Hide in full screen turned off once for everyone, in case it is what hides her for some.
-        [DataMember] public bool FullScreenHideOffOnce;
         // The Screensaver group's style and idle minutes; sys.md's "screensaver style" and "screensaver after" before.
         [DataMember] public string SaverStyle;
         // The screensaver's looks switched on in Toggles, by name, comma separated; null before they had a switch each.
@@ -15759,24 +15759,6 @@ namespace CapriDesktop
 
         internal bool KeepAwake { get { return !preferences.NoKeepAwake; } }
         internal bool HideFullScreen { get { return preferences.HideFullScreen; } }
-
-        // Once: Hide in full screen goes off, in case it is what hides her for some; they can turn it on again.
-        private void HideFullScreenOffOnce()
-        {
-            if (preferences.FullScreenHideOffOnce) return;
-            if (HideFullScreenOff(preferences)) Brain.Log("full screen", -1, "Hide in full screen was turned off once by the update; it can be turned on again in Settings.");
-            SavePreferences();
-        }
-
-        // True when it was on and is off now; marked done either way.
-        internal static bool HideFullScreenOff(Preferences settings)
-        {
-            if (settings.FullScreenHideOffOnce) return false;
-            settings.FullScreenHideOffOnce = true;
-            bool was = settings.HideFullScreen;
-            settings.HideFullScreen = false;
-            return was;
-        }
         internal bool PlayerFullScreen { get { return preferences.PlayerFullScreen; } }
         internal bool ExploreAway { get { return preferences.ExploreAway; } }
 
@@ -27556,14 +27538,14 @@ namespace CapriDesktop
 
         private bool CardSampled(Native.Surface surface, Bitmap art, int cell, int width, RectangleF target, float angle, float lift)
         {
-            return OnCard(surface, delegate { card.Cell(art, cell, width, target, facingLeft, angle, lift, 1); });
+            return OnCard(surface, art, null, delegate { card.Cell(art, cell, width, target, facingLeft, angle, lift, 1); });
         }
 
         // Talking: her body's cell, then her mouth's over it in the same box (her mouth's strip is mirrored, never flipped).
         private bool CardTalking(Native.Surface surface, Bitmap body, int cell, int width, RectangleF box, int talk, float angle, float lift)
         {
             Bitmap lips = (idle.Old ? mouth : idleMouth).Strip;
-            return OnCard(surface, delegate
+            return OnCard(surface, body, lips, delegate
             {
                 card.Cell(body, cell, width, box, facingLeft, angle, lift, 1);
                 card.Cell(lips, talk, width, box, facingLeft, angle, lift, 1, false);
@@ -27575,19 +27557,23 @@ namespace CapriDesktop
         private volatile BodyGpu cardMade;
         private int cardMaking, cardBlank;
 
-        // Nothing drawn across her frame's middle rows and column, where her body always is.
+        // Next to nothing solid in her frame: fewer than 8 of every other pixel even a quarter opaque. Faint leftovers
+        // don't count, as they show nothing and let clicks through.
         private unsafe bool Blank(Native.Surface surface)
         {
-            int wide = Width, high = Height;
+            int wide = Width, high = Height, solid = 0;
             if (wide <= 0 || high <= 0) return false;
             uint* pixels = (uint*)surface.Pixels.ToPointer();
-            for (int row = high / 3; row < high * 2 / 3; row += Math.Max(1, high / 12))
-                for (int x = 0; x < wide; x += 2) if ((pixels[(long)row * wide + x] >> 24) != 0) return false;
-            for (int y = 0; y < high; y += 2) if ((pixels[(long)y * wide + wide / 2] >> 24) != 0) return false;
+            for (int y = 0; y < high; y += 2)
+                for (int x = 0; x < wide; x += 2)
+                    if ((pixels[(long)y * wide + x] >> 24) >= 64 && ++solid >= 8) return false;
             return true;
         }
 
-        private bool OnCard(Native.Surface surface, Action draw)
+        // Art the card drew empty: her CPU draws those, the card the rest.
+        private readonly HashSet<Bitmap> cardSkips = new HashSet<Bitmap>();
+
+        private bool OnCard(Native.Surface surface, Bitmap art, Bitmap more, Action draw)
         {
             if (cardRefused || BodyGpu.Refused) return false;
             if (card == null)
@@ -27610,8 +27596,9 @@ namespace CapriDesktop
                     if (cardMade == null) return false;
                 }
                 card = cardMade;
-                Clip.ArtChanged += delegate { if (card != null) card.Forget(); };
+                Clip.ArtChanged += delegate { if (card != null) card.Forget(); cardSkips.Clear(); };
             }
+            if (cardSkips.Contains(art) || more != null && cardSkips.Contains(more)) return false;
             try
             {
                 card.Canvas(Width, Height);
@@ -27622,8 +27609,12 @@ namespace CapriDesktop
                 // and clicks going through her: either way her CPU takes over.
                 int removed = card.Removed();
                 if (removed != 0) throw new ExternalException("the card was taken away", removed);
-                if (Blank(surface)) { if (++cardBlank >= 60) throw new ExternalException("the card gave 60 empty frames in a row", 0); }
-                else cardBlank = 0;
+                if (Blank(surface))
+                {
+                    cardSkips.Add(art);
+                    if (++cardBlank <= 3) Brain.Log("frames", -1, "The graphics card drew her empty from art " + art.Width + " x " + art.Height + " px, so her CPU draws that art.");
+                    return false;
+                }
                 return true;
             }
             catch (Exception error)
@@ -29102,11 +29093,7 @@ namespace CapriDesktop
                 Preferences desktopLoaded = (Preferences)desktopSerializer.ReadObject(desktopSaved);
                 if (!desktopLoaded.HideFullScreen || !desktopLoaded.PlayerFullScreen || !desktopLoaded.ExploreAway || desktopLoaded.ExploreAfter != 600) throw new Exception("Desktop habits did not round trip.");
             }
-            Preferences hadIt = new Preferences { HideFullScreen = true };
-            if (!HideFullScreenOff(hadIt) || hadIt.HideFullScreen || !hadIt.FullScreenHideOffOnce) throw new Exception("Hide in full screen wasn't turned off once for someone who had it on.");
-            hadIt.HideFullScreen = true;
-            if (HideFullScreenOff(hadIt) || !hadIt.HideFullScreen) throw new Exception("Hide in full screen, turned on again after the once, was turned off again.");
-            checks.Add("PASS full-screen hiding, the full-screen mini player and away exploring default off in new and older settings, and all three switches and the away time save and load; Hide in full screen is turned off once for everyone, and stays on if they turn it on again");
+            checks.Add("PASS full-screen hiding, the full-screen mini player and away exploring default off in new and older settings, and all three switches and the away time save and load");
 
             Rectangle desktopMonitor = new Rectangle(-1920, 0, 1920, 1080);
             if (!Native.Covers(desktopMonitor, desktopMonitor) || !Native.Covers(Rectangle.Inflate(desktopMonitor, 8, 8), desktopMonitor)
@@ -56241,6 +56228,7 @@ namespace CapriDesktop
             Section(checks, "SmokeModPet", delegate { SmokeModPet(checks, Path.Combine(output, "mod-pet")); });
             Section(checks, "SmokeTamagotchiMod", delegate { SmokeTamagotchiMod(checks, output); });
             Section(checks, "SmokeNeoniMod", delegate { SmokeNeoniMod(checks, output); });
+            Section(checks, "SmokeModScale", delegate { string wrong = Mainframe.ModScaleCheck(); if (wrong != null) throw new Exception("A mod page didn't grow with the Mainframe: " + wrong); checks.Add("PASS a mod page at 150% grows its controls' places, sizes and own fonts; a font taken from its parent follows it"); });
             Section(checks, "SmokeDpi", delegate { checks.AddRange(DpiChecks.Run()); });
             Section(checks, "SmokeCleanClose", delegate { CapriSetup.Program.CloseCheck(checks, Path.Combine(output, "clean-close")); });
             Section(checks, "SmokeKeysSurvive", delegate { SmokeKeysSurvive(checks); });
@@ -56382,6 +56370,7 @@ namespace CapriDesktop
                 checks.Add("PASS a drawing on her clock slower than its interval leaves a mod's own window timer its ticks: drawn " + drawn + ", the timer's ticks " + ticked + " in 1.5 s");
             });
             Section(checks, "SmokeBodyGpu", delegate { SmokeBodyGpu(checks, output); });
+            Section(checks, "SmokeBodyPerch", delegate { SmokeBodyPerch(checks); });
             Section(checks, "SmokeStallGuard", delegate
             {
                 // A long run on her window is counted and named by what ran; one no entry names is caught by the guard.

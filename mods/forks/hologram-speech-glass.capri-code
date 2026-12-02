@@ -1,8 +1,8 @@
 // capri-mod: 1
 // id: hologram-speech-glass
 // name: Hologram Speech Glass
-// version: 0.2.1
-// author: Dominik20074 (Yuno)
+// version: 0.2.2
+// author: Dominik20074
 // description: Makes Capri's speech bubble translucent in Hologram mode.
 // permissions: settings
 // requires: api 4

@@ -838,6 +838,60 @@ namespace CapriDesktop
             return optionsSheet == null || optionsSheet.IsDisposed ? modStatus.Text : optionsSheet.Crowded();
         }
 
+        // A mod's controls are made at 100%: at the Mainframe's size they grow with it, places, sizes and fonts. A control
+        // whose font is its parent's follows the parent; one with its own font gets it grown. self: the control's own size
+        // too, not only what is inside it.
+        internal static void ScaleMod(Control made, float zoom, bool self)
+        {
+            if (made == null || Math.Abs(zoom - 1f) < 0.01f) return;
+            List<KeyValuePair<Control, Font>> fonts = new List<KeyValuePair<Control, Font>>();
+            Queue<Control> next = new Queue<Control>();
+            next.Enqueue(made);
+            while (next.Count > 0)
+            {
+                Control one = next.Dequeue();
+                fonts.Add(new KeyValuePair<Control, Font>(one, one.Font));
+                foreach (Control child in one.Controls) next.Enqueue(child);
+            }
+            SizeF by = new SizeF(zoom, zoom);
+            if (self) made.Scale(by);
+            else foreach (Control child in made.Controls) child.Scale(by);
+            Dictionary<Control, Font> had = new Dictionary<Control, Font>();
+            // One grown copy per font, shared as the mod shared it.
+            Dictionary<Font, Font> grown = new Dictionary<Font, Font>();
+            foreach (KeyValuePair<Control, Font> one in fonts) had[one.Key] = one.Value;
+            foreach (KeyValuePair<Control, Font> one in fonts)
+            {
+                Control control = one.Key;
+                Font font = one.Value;
+                Font parents;
+                if (control.Parent != null && had.TryGetValue(control.Parent, out parents) && ReferenceEquals(parents, font)) continue;
+                if (control == made && (control.Parent == null || !had.ContainsKey(control.Parent)) && ReferenceEquals(font, Control.DefaultFont)) continue;
+                Font bigger;
+                if (!grown.TryGetValue(font, out bigger)) grown[font] = bigger = new Font(font.FontFamily, font.Size * zoom, font.Style, font.Unit);
+                control.Font = bigger;
+            }
+        }
+
+#if CHECKS
+        // A mod's page at 150%: its controls' places, sizes and own fonts grow; a font taken from its parent follows it.
+        internal static string ModScaleCheck()
+        {
+            using (Font own = new Font("Segoe UI", 10f))
+            using (System.Windows.Forms.Panel page = new System.Windows.Forms.Panel { Size = new Size(300, 200) })
+            {
+                Label named = new Label { Font = own, Bounds = new Rectangle(10, 10, 100, 20) };
+                Label plain = new Label { Bounds = new Rectangle(10, 40, 100, 20) };
+                page.Controls.Add(named);
+                page.Controls.Add(plain);
+                ScaleMod(page, 1.5f, false);
+                if (named.Bounds != new Rectangle(15, 15, 150, 30) || Math.Abs(named.Font.Size - 15f) > 0.01f || plain.Bounds != new Rectangle(15, 60, 150, 30) || !ReferenceEquals(plain.Font, page.Font) || page.Size != new Size(300, 200))
+                    return "named " + named.Bounds + " " + named.Font.Size + ", plain " + plain.Bounds + " follows its page " + ReferenceEquals(plain.Font, page.Font) + ", page " + page.Size;
+                return null;
+            }
+        }
+#endif
+
         // A code mod's own options, made by the mod, in a sheet like her other mod windows.
         private sealed class ModOptionsSheet : ModSheet
         {
@@ -847,6 +901,7 @@ namespace CapriDesktop
                 : base(owner, zoom, title, title.ToUpperInvariant() + " >", wide, tall)
             {
                 ModId = id;
+                ScaleMod(made, zoom, false);
                 made.Bounds = Box(24, 60, wide - 48, tall - 84);
                 made.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
                 Controls.Add(made);

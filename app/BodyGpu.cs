@@ -14,7 +14,11 @@ namespace CapriDesktop
         private IntPtr device, context, vertex, pixel, constants, sampler, blend, raster;
         private IntPtr target, targetView, staging;
         private int wide, high;
+        // A strip goes up in pieces of whole cells no wider than Piece: texture, view, texture, view; its cells a piece beside it.
         private readonly Dictionary<Bitmap, IntPtr[]> textures = new Dictionary<Bitmap, IntPtr[]>();
+        private readonly Dictionary<Bitmap, int> cellsEach = new Dictionary<Bitmap, int>();
+        // Every Direct3D 10 card takes this; wider single textures drew her perch strip (11760 px) empty on some cards.
+        internal const int Piece = 8192;
 
         // For the checks: acts as a PC whose Direct3D won't start.
         internal static bool Refused;
@@ -78,14 +82,17 @@ namespace CapriDesktop
         // flipped: the strip is her flipped one, as her body's is facing left; her mouth's isn't, and is only mirrored.
         internal void Cell(Bitmap strip, int cell, int width, RectangleF box, bool flip, float angle, float lift, float opacity, bool flipped)
         {
-            IntPtr view = Texture(strip);
+            int each;
+            IntPtr[] pieces = Textures(strip, width, out each);
+            int piece = cell / each, inPiece = cell % each, pieceWide = Math.Min(each * width, strip.Width - piece * each * width);
+            IntPtr view = pieces[piece * 2 + 1];
             // Where her CPU sampler (the frames this draws instead) puts her pixel centres: half a pixel on, the other way
             // when mirrored, as measured against it (SmokeBodyGpu).
             float cx = wide / 2f + (flip ? -0.5f : 0.5f), cy = high / 2f + 0.5f;
             float left = flip ? -box.Right : box.Left, right = flip ? -box.Left : box.Right;
             PointF[] corners = { new PointF(left, box.Top), new PointF(right, box.Top), new PointF(left, box.Bottom), new PointF(right, box.Bottom) };
             double turn = angle * Math.PI / 180, cos = Math.Cos(turn), sin = Math.Sin(turn);
-            float u0 = (float)cell * width / strip.Width, u1 = (float)(cell + 1) * width / strip.Width;
+            float u0 = (float)inPiece * width / pieceWide, u1 = (float)(inPiece + 1) * width / pieceWide;
             // Facing left: her flipped strip, its cell read right to left as the mirrored box runs.
             if (flip && flipped) { float swap = u0; u0 = u1; u1 = swap; }
             float[] quad = new float[36];
@@ -175,40 +182,56 @@ namespace CapriDesktop
         // Her art changed: the strips on the card go, made again as they are drawn.
         internal void Forget()
         {
-            foreach (IntPtr[] kept in textures.Values) { Marshal.Release(kept[1]); Marshal.Release(kept[0]); }
+            foreach (IntPtr[] kept in textures.Values) for (int i = kept.Length - 1; i >= 0; i--) Marshal.Release(kept[i]);
             textures.Clear();
+            cellsEach.Clear();
         }
 
-        // A strip uploaded once, kept while it lives.
-        private IntPtr Texture(Bitmap strip)
+        // A strip uploaded once in pieces, kept while it lives.
+        private IntPtr[] Textures(Bitmap strip, int width, out int each)
         {
             IntPtr[] kept;
-            if (textures.TryGetValue(strip, out kept)) return kept[1];
+            if (textures.TryGetValue(strip, out kept)) { each = cellsEach[strip]; return kept; }
+            each = Math.Max(1, Piece / Math.Max(1, width));
+            int cells = Math.Max(1, strip.Width / Math.Max(1, width)), count = (cells + each - 1) / each;
+            kept = new IntPtr[count * 2];
             using (Bitmap premultiplied = strip.PixelFormat == PixelFormat.Format32bppPArgb ? null : strip.Clone(new Rectangle(Point.Empty, strip.Size), PixelFormat.Format32bppPArgb))
             {
                 Bitmap source = premultiplied ?? strip;
-                BitmapData bits = source.LockBits(new Rectangle(Point.Empty, source.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
                 try
                 {
-                    // With its smaller copies made on the card, so drawn small she is averaged as her CPU drawing is, not
-                    // sampled to flicker at her finest edges.
-                    TexDesc desc = new TexDesc { Width = (uint)source.Width, Height = (uint)source.Height, MipLevels = 0, ArraySize = 1, Format = Bgra, SampleCount = 1, Usage = Default, BindFlags = BindShaderResource | BindRenderTarget, MiscFlags = GenerateMipsFlag };
-                    IntPtr texture, view;
-                    Check(Method<CreateTextureFn>(device, 5)(device, ref desc, IntPtr.Zero, out texture));
-                    Method<UpdateFn>(context, 48)(context, texture, 0, IntPtr.Zero, bits.Scan0, (uint)bits.Stride, 0);
-                    Check(Method<CreateViewFn>(device, 7)(device, texture, IntPtr.Zero, out view));
-                    Method<GenerateMipsFn>(context, 54)(context, view);
-                    textures[strip] = new[] { texture, view };
-                    return view;
+                    for (int i = 0; i < count; i++)
+                    {
+                        int left = i * each * width;
+                        Rectangle part = new Rectangle(left, 0, Math.Min(each * width, source.Width - left), source.Height);
+                        BitmapData bits = source.LockBits(part, ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+                        try
+                        {
+                            // With its smaller copies made on the card, so drawn small she is averaged as her CPU drawing
+                            // is, not sampled to flicker at her finest edges.
+                            TexDesc desc = new TexDesc { Width = (uint)part.Width, Height = (uint)part.Height, MipLevels = 0, ArraySize = 1, Format = Bgra, SampleCount = 1, Usage = Default, BindFlags = BindShaderResource | BindRenderTarget, MiscFlags = GenerateMipsFlag };
+                            Check(Method<CreateTextureFn>(device, 5)(device, ref desc, IntPtr.Zero, out kept[i * 2]));
+                            Method<UpdateFn>(context, 48)(context, kept[i * 2], 0, IntPtr.Zero, bits.Scan0, (uint)bits.Stride, 0);
+                            Check(Method<CreateViewFn>(device, 7)(device, kept[i * 2], IntPtr.Zero, out kept[i * 2 + 1]));
+                            Method<GenerateMipsFn>(context, 54)(context, kept[i * 2 + 1]);
+                        }
+                        finally { source.UnlockBits(bits); }
+                    }
                 }
-                finally { source.UnlockBits(bits); }
+                catch
+                {
+                    for (int i = kept.Length - 1; i >= 0; i--) if (kept[i] != IntPtr.Zero) Marshal.Release(kept[i]);
+                    throw;
+                }
             }
+            textures[strip] = kept;
+            cellsEach[strip] = each;
+            return kept;
         }
 
         public void Dispose()
         {
-            foreach (IntPtr[] kept in textures.Values) { Marshal.Release(kept[1]); Marshal.Release(kept[0]); }
-            textures.Clear();
+            Forget();
             Release(ref staging);
             Release(ref targetView);
             Release(ref target);

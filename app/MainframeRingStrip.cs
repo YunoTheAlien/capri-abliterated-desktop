@@ -107,6 +107,7 @@ namespace CapriDesktop
             StripHeading();
             toolTop[stripHead] = StripTop;
             stripHead.Top = Scaled(StripTop);
+            StripMoved();
             foreach (PetRingControl ring in stripRings)
             {
                 toolTop[ring] = StripTop + StripRingsBelow;
@@ -131,6 +132,28 @@ namespace CapriDesktop
             }
             foreach (KeyValuePair<Control, int> entry in stripLeft) entry.Key.Left = Scaled(entry.Value) + (shown ? 0 : Far);
             foreach (PetRingControl ring in stripRings) Reachable(ring, shown);
+            StripMoved();
+        }
+
+        // CAPRI's block grows and shrinks (her interests note, her own builds' row, a hearing note): the strip's place is
+        // taken from where CAPRI is now on every lay-out, not from where it was when the strip was last filled.
+        private void KeepStripTop()
+        {
+            if (stripHead == null) return;
+            toolTop[stripHead] = StripTop;
+            foreach (PetRingControl ring in stripRings) toolTop[ring] = StripTop + StripRingsBelow;
+        }
+
+        // Each control paints the heading bands behind it, so when the strip's heading moves every one repaints at once;
+        // left alone, the old band and divider stayed under the rings until something else repainted there.
+        private Rectangle stripWas;
+
+        private void StripMoved()
+        {
+            Rectangle now = stripHead == null ? Rectangle.Empty : stripHead.Bounds;
+            if (now == stripWas) return;
+            stripWas = now;
+            if (IsHandleCreated) Invalidate(true);
         }
 
 #if CHECKS

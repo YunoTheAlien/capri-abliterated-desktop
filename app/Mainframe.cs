@@ -3776,7 +3776,9 @@ namespace CapriDesktop
             foreach (KeyValuePair<Control, int> entry in customTop) entry.Key.Top = Scaled(customAt + entry.Value);
             foreach (KeyValuePair<Control, int> entry in fallbackTop) entry.Key.Top = Scaled(fallbackAt + 28 + entry.Value);
             foreach (KeyValuePair<Control, int> entry in setupTop) entry.Key.Top = Scaled(entry.Key == fallbackHead ? fallbackAt : entry.Value);
+            KeepStripTop();
             foreach (KeyValuePair<Control, int> entry in toolTop) entry.Key.Top = Scaled(entry.Value);
+            StripMoved();
             if (setuped) foreach (KeyValuePair<Control, int> entry in mainLeft) if (brainTop.ContainsKey(entry.Key)) entry.Key.Top += lift;
             refresh.Visible = setupShown;
             models.Width = Scaled(setupShown ? 244 : 328);

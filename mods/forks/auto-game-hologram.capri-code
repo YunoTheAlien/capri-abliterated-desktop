@@ -1,8 +1,8 @@
 // capri-mod: 1
 // id: auto-game-hologram
 // name: Auto Game Hologram
-// version: 2.2
-// author: Dominik20074 (Yuno)
+// version: 2.2.1
+// author: Dominik20074
 // description: Turns hologram on while a game is in front and restores its prior state afterward.
 // permissions: settings, system, hotkeys
 // requires: api 4

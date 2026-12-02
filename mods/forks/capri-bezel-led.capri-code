@@ -1,8 +1,8 @@
 // capri-mod: 1
 // id: capri-bezel-led
 // name: Capri Bezel LED
-// version: 7.1.1
-// author: Dominik20074 (Yuno)
+// version: 7.1.2
+// author: Dominik20074
 // description: Adds a music reactive glow to the screen edges.
 // permissions: music
 // requires: api 4
