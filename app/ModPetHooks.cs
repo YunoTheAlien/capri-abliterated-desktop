@@ -497,7 +497,7 @@ namespace CapriDesktop
                     Snap(store, System.IO.Path.Combine(output, "neoni-store.png"));
                     Lined(store, "Neoni's groceries");
                     List<Mainframe.ModListBox> shopLists = FindAll<Mainframe.ModListBox>(store);
-                    if (shopLists.Count != 3 || shopLists[2].Count != 2) throw new Exception("Neoni's shop isn't kinds, stock and her cart of two: " + shopLists.Count + " lists" + (shopLists.Count == 3 ? ", cart " + shopLists[2].Count : ""));
+                    if (shopLists.Count != 3 || shopLists[2].Count != 0) throw new Exception("Neoni's shop isn't kinds, stock and an empty cart: " + shopLists.Count + " lists" + (shopLists.Count == 3 ? ", cart " + shopLists[2].Count : ""));
                     Mainframe.ModListBox kindsList = shopLists.Find(one => one.Left < 50), stockList = shopLists.Find(one => one.Left >= 50 && one.Top < 200);
                     string firstWas = FindAll<Control>(stockList).Find(one => one.GetType().Name == "WhoRow").Text;
                     Control dairy = FindAll<Control>(kindsList).Find(one => one.GetType().Name == "WhoRow" && one.Text == "Dairy & eggs");
@@ -507,6 +507,27 @@ namespace CapriDesktop
                     string firstNow = FindAll<Control>(stockList).Find(one => one.GetType().Name == "WhoRow").Text;
                     if (firstNow == firstWas) throw new Exception("Picking Dairy & eggs left the stock as it was: " + firstNow);
                     Snap(store, System.IO.Path.Combine(output, "neoni-aisle.png"));
+                    // A click puts one in her cart and Buy pays for it from their points, into her fridge (448: her own buys
+                    // come from her pocket).
+                    ICapriHost shop = (ICapriHost)townHost;
+                    shop.Store.Set("points", 100.0);
+                    shop.Store.Set("fridge", "");
+                    Control firstRow = FindAll<Control>(stockList).Find(one => one.GetType().Name == "WhoRow");
+                    typeof(Control).GetMethod("OnMouseDown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(firstRow, new object[] { new MouseEventArgs(MouseButtons.Left, 1, 40, 10, 0) });
+                    for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    // In her cart, not paid yet; Buy pays it.
+                    if (shop.Store.Number("points", -1) != 100 || shop.Store.Get("fridge", "") != "") throw new Exception("A click on " + firstNow + " paid before Buy: points " + shop.Store.Number("points", -1));
+                    Form cartPage = mainframe.ModPageShown ?? store;
+                    Control buyKey = FindAll<Control>(cartPage).Find(one => one.Visible && one.Text == "Buy");
+                    if (buyKey == null || !buyKey.Enabled) throw new Exception("Neoni's cart has no Buy key to press.");
+                    clickOf.Invoke(buyKey, new object[] { EventArgs.Empty });
+                    for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    string boughtItem = firstNow.ToLowerInvariant();
+                    double pointsLeft = shop.Store.Number("points", -1);
+                    bool inFridge = shop.Store.Get("fridge", "").StartsWith(boughtItem + "|", StringComparison.Ordinal), onOrder = shop.Store.Get("order", "").Contains(boughtItem + "|1|");
+                    if (pointsLeft >= 100 || !inFridge || !onOrder)
+                        throw new Exception("A click on " + firstNow + " didn't buy it for her: points " + pointsLeft + ", fridge " + shop.Store.Get("fridge", "") + ", order " + shop.Store.Get("order", ""));
+                    if (mainframe.ModPageShown != null) store = mainframe.ModPageShown;
                     store.Close();
                     // Her wants: her own pocket, apart from their points; with enough saved she buys the want she saves for,
                     // the cheapest she hasn't got, and it goes on her shelf and comes as a parcel.
@@ -514,8 +535,9 @@ namespace CapriDesktop
                     if (her == null) throw new Exception("Neoni isn't running.");
                     her.Store.Set("bought wants", "");
                     her.Store.Set("saving for", "Neon fridge magnets");
-                    her.Store.Set("parcel day", "");
-                    her.Store.Set("pocket", 11);
+                    her.Store.Set("parcel of", "");
+                    // Her food money kept back (40) and the want's price over it.
+                    her.Store.Set("pocket", 51);
                     her.Store.Set("pocket minutes", 0);
                     neoni.Open();
                     house = shown("house");
@@ -530,8 +552,28 @@ namespace CapriDesktop
                     wantsPage.Close();
                     for (int i = 0; i < 10; i++) townHost.RunTimers(60);
                     string boughtNow = her.Store.Get("bought wants", ""), today = DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
-                    if (!boughtNow.StartsWith("Neon fridge magnets|") || her.Store.Get("parcel day", "") != today || her.Store.Number("pocket", -1) > 2)
-                        throw new Exception("Neoni didn't buy the want she saved for with her pocket: bought " + boughtNow + ", parcel " + her.Store.Get("parcel day", "") + ", pocket " + her.Store.Number("pocket", -1));
+                    if (!boughtNow.StartsWith("Neon fridge magnets|") || her.Store.Get("parcel of", "") != "Neon fridge magnets" || her.Store.Number("pocket", -1) < 40 || her.Store.Number("pocket", -1) > 44)
+                        throw new Exception("Neoni didn't buy the want she saved for with her pocket: bought " + boughtNow + ", parcel " + her.Store.Get("parcel of", "") + ", pocket " + her.Store.Number("pocket", -1));
+                    // A food she wanted to try: bought from her pocket and eaten, not shelved as a thing.
+                    her.Store.Set("saving for", "Dragon fruit");
+                    her.Store.Set("pocket", 48);
+                    her.Store.Set("pocket minutes", 9);
+                    townHost.RunTimers(60);
+                    if (!her.Store.Get("bought wants", "").Contains("Dragon fruit|")) throw new Exception("Neoni didn't buy the food she saved to try: " + her.Store.Get("bought wants", ""));
+                    // What she might do, looked over for a few hours of checks: she picks something or nothing, one thought
+                    // sometimes leading to another, and Neoni keeps running.
+                    for (int i = 0; i < 16; i++) townHost.RunTimers(900);
+                    if (mods.PetId != "neoni") throw new Exception("Neoni stopped while she looked over what to do.");
+                    // Her week (40 open hours) ends: rent, power and water come from her pocket, their points covering the rest.
+                    her.Store.Set("week minutes", 40 * 60 - 1);
+                    her.Store.Set("owing", 0);
+                    her.Store.Set("pocket", 100);
+                    her.Store.Set("points", 1000.0);
+                    townHost.RunTimers(60);
+                    string billed = her.Store.Get("last bills", "");
+                    double pocketAfter = her.Store.Number("pocket", -1), pointsAfter = her.Store.Number("points", -1);
+                    if (!billed.StartsWith("rent 400, power 39, water 3", StringComparison.Ordinal) || pocketAfter > 2 || pointsAfter > 1000 - 340)
+                        throw new Exception("Neoni's week of bills went wrong: " + billed + ", pocket " + pocketAfter + ", their points " + pointsAfter);
                     neoni.Open();
                     house = shown("house again");
                     slid(house, 1);
@@ -581,6 +623,7 @@ namespace CapriDesktop
                     garden.Store.Set("garden", "lettuce|" + sownLong);
                     garden.Store.Set("garden day", "");
                     garden.Store.Set("points", 123.0);
+                    garden.Store.Set("pocket", 50);
                     neoni.Open();
                     house = shown("house for the garden");
                     slid(house, 5);

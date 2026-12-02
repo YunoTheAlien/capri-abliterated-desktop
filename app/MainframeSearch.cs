@@ -175,9 +175,9 @@ namespace CapriDesktop
                 ShowSettings(true);
                 if (!settingsSearch.Visible || settingsSearch.Left < modsKey.Right || settingsSearch.Right > lockKey.Left)
                     throw new Exception("The settings search isn't between Mods and the lock on Settings: " + settingsSearch.Bounds + ", Mods " + modsKey.Bounds + ", lock " + lockKey.Bounds);
-                settingsSearch.Box.Text = "perch";
+                settingsSearch.Box.Text = "frame rate";
                 if (searchFound.Count == 0 || searchFound[0] != perchFps || searchList == null || !searchList.Visible || !SearchLine(perchFps).EndsWith("GENERAL SETTINGS", StringComparison.Ordinal))
-                    throw new Exception("\"perch\" didn't list Perch under GENERAL SETTINGS first: " + (searchFound.Count > 0 ? SearchLine(searchFound[0]) : "nothing"));
+                    throw new Exception("\"frame rate\" didn't list Frame rate under GENERAL SETTINGS first: " + (searchFound.Count > 0 ? SearchLine(searchFound[0]) : "nothing"));
                 ScrollPage(0);
                 settingsSearch.Box.Focus();
                 GoToSetting(searchFound[0]);

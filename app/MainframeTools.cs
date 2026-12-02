@@ -17,10 +17,11 @@ namespace CapriDesktop
             { "planner", "Game / project planner" }, { "circuit", "Circuit designer" }, { "coding", "Coding teacher" }, { "music", "Music" },
             { "chess", "Chess" }, { "connect_four", "Connect four" }, { "tic_tac_toe", "Tic-tac-toe" }, { "rock_paper_scissors", "Rock, paper, scissors" },
             { "toggles", "Toggles" }, { "colours", "Custom colours" }, { "personality", "Personality settings" }, { "security", "Security" }, { "md_editor", "MD editor" },
-            { "memory", "Her memory" }, { "growth", "Growth" }, { "modding", "Modding" }, { "streaming", "Streaming" }, { "workspace", "Workspace" }
+            { "memory", "Her memory" }, { "growth", "Growth" }, { "modding", "Modding" }, { "streaming", "Streaming" }, { "workspace", "Workspace" },
+            { "budget", "Budget" }
         };
         // Her windows as tiles, from OwnTools' "toggles" on: the tile's name, its section and its icon.
-        private const int FirstWindow = 8;
+        private const int FirstWindow = 8, BudgetTool = 18;
         private static readonly string[,] WindowTiles =
         {
             { "Toggles", "capri", "toggles" }, { "Colours", "capri", "colours" }, { "Personality", "capri", "brain" }, { "Security", "capri", "shield" },
@@ -83,6 +84,7 @@ namespace CapriDesktop
         {
             List<Tool> all = new List<Tool>();
             all.Add(new Tool { Id = "planner", Short = "Planner", Full = OwnTools[0, 1], Section = "productivity", Icon = "planner", On = delegate { return capri.ToolOn("planner"); }, Open = delegate { OpenPlanner(); } });
+            all.Add(new Tool { Id = "budget", Short = "Budget", Full = OwnTools[BudgetTool, 1], Section = "productivity", Icon = "budget", On = delegate { return capri.ToolOn("budget"); }, Open = delegate { OpenBudget(); } });
             all.Add(new Tool { Id = "circuit", Short = "Circuit designer", Full = OwnTools[1, 1], Section = "learning", Icon = "chip", Soon = true, On = delegate { return capri.ToolOn("circuit"); } });
             all.Add(new Tool { Id = "coding", Short = "Coding teacher", Full = OwnTools[2, 1], Section = "learning", Icon = "code", Soon = true, On = delegate { return capri.ToolOn("coding"); } });
             // Fun: the pet game's window while its mod runs, then what her Play menu opens.
@@ -918,6 +920,16 @@ namespace CapriDesktop
                         g.FillEllipse(dot, s * 0.40f, s * 0.31f, s * 0.20f, s * 0.20f);
                         g.DrawArc(red, s * 0.00f, s * 0.14f, s * 0.14f, s * 0.54f, 120, 120);
                         g.DrawArc(red, s * 0.86f, s * 0.14f, s * 0.14f, s * 0.54f, 300, 120);
+                    }
+                    else if (Kind == "budget")
+                    {
+                        // Her budget: three bars on a baseline and a coin.
+                        g.DrawLine(cyan, s * 0.06f, s * 0.9f, s * 0.94f, s * 0.9f);
+                        g.DrawRectangle(cyan, s * 0.12f, s * 0.52f, s * 0.16f, s * 0.38f);
+                        g.DrawRectangle(cyan, s * 0.36f, s * 0.34f, s * 0.16f, s * 0.56f);
+                        g.DrawRectangle(red, s * 0.60f, s * 0.62f, s * 0.16f, s * 0.28f);
+                        g.DrawEllipse(red, s * 0.62f, s * 0.08f, s * 0.3f, s * 0.3f);
+                        g.DrawLine(red, s * 0.77f, s * 0.15f, s * 0.77f, s * 0.31f);
                     }
                     else if (Kind == "workspace")
                     {

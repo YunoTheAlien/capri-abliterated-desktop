@@ -171,6 +171,33 @@ namespace CapriDesktop
             if (changed) SaveTheirs();
         }
 
+        // A like of theirs kept in their notes (things or games they like) is one of their topics too, as one added on the
+        // Topics page is: named as her list names it where it is one; a phrase too long for a topic stays a note only.
+        internal static void FromNote(string key, string value)
+        {
+            if (!string.Equals(key, "thingsUserLikes", StringComparison.OrdinalIgnoreCase) && !string.Equals(key, "gamesUserLikes", StringComparison.OrdinalIgnoreCase)) return;
+            List<string> flagged = new List<string>(TheirFlagged());
+            foreach (string part in (value ?? "").Split(','))
+            {
+                string name = part.Trim().Trim('.', '"', (char)39);
+                if (name.Length < 2 || name.Length > 40 || name.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Length > 5) continue;
+                Topic known = All().Find(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (known != null) name = known.Name;
+                if (flagged.Exists(one => string.Equals(one, name, StringComparison.OrdinalIgnoreCase))) continue;
+                AddTheirs(name);
+                Fields.In(Fields.Topic, Fields.Yours, name, 60);
+                flagged.Add(name);
+            }
+        }
+
+        // Their notes' likes, all at once: for notes kept before each like joined their topics.
+        internal static void FromNotes(string path)
+        {
+            if (path == null || !File.Exists(path)) return;
+            foreach (Match line in Regex.Matches(File.ReadAllText(path), @"(?mi)^-?[ \t]*(thingsUserLikes|gamesUserLikes)[ \t]*=[ \t]*(.*)$"))
+                FromNote(line.Groups[1].Value, line.Groups[2].Value);
+        }
+
         // Their flagged topics, by name.
         internal static string[] TheirFlagged()
         {
@@ -715,6 +742,22 @@ namespace CapriDesktop
                     Unflag(ghibli.Name);
                     if (TheirFlagged().Length != 0) throw new Exception("A topic of theirs taken off stayed.");
                     checks.Add("PASS their topics: a name from her list heard on a third day is flagged (" + ghibli.Name + ", heard as \"" + shortName + "\"), once a day counts, only the name is kept and Remove takes it off; her turn note carries her interests today and how a named topic sits with her");
+                    // A like kept in their notes is one of their topics, named as her list names it; a long phrase stays a note.
+                    string fieldsWas = Fields.Kept;
+                    try
+                    {
+                        Fields.Kept = Path.Combine(folder, "fields-notes.txt");
+                        string notes = Path.Combine(folder, "me-likes.md");
+                        File.WriteAllText(notes, "- thingsUserLikes=" + ghibli.Name.ToLowerInvariant() + ", baking bread" + Environment.NewLine + "- gamesUserLikes=watching my brother play anything at all late on a friday" + Environment.NewLine);
+                        FromNotes(notes);
+                        FromNote("thingsUserLikes", "baking bread");
+                        string[] mine = TheirFlagged();
+                        bool named = Array.IndexOf(mine, ghibli.Name) >= 0, own = Array.IndexOf(mine, "baking bread") >= 0;
+                        if (!named || !own || mine.Length != 2 || Fields.Level(Fields.Topic, Fields.Yours, "baking bread", 0) < 60)
+                            throw new Exception("Their notes' likes didn't join their topics: " + string.Join(", ", mine));
+                        checks.Add("PASS a like kept in their notes joins their topics (" + string.Join(", ", mine) + "), named as her list names it, once, and a long phrase stays a note");
+                    }
+                    finally { Fields.Kept = fieldsWas; rows.Clear(); }
                 }
                 finally { Theirs = theirsWas; SaveTheirs = saveTheirsWas; }
                 // Knowledge, with stand-in services (nothing sent): a well known topic's facts, starts and keep-going lines kept

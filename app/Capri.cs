@@ -1486,6 +1486,12 @@ namespace CapriDesktop
         [DataMember] public bool EnergyRestsCarried;
         // Energy falls, needs gain and energy rests rows at a pack's old stock carried to the new once.
         [DataMember] public bool PetFillCarried;
+        // Energy falls went from 2 an hour to 8 (12 hours of use, 4 of rest); a Your Own row at 2 goes once.
+        [DataMember] public bool EnergyFallsCarried;
+        // Her body drawn on her CPU only, never the graphics card: settings.json alone, for a PC where the card loses her.
+        [DataMember] public bool BodyOnCpu;
+        // The likes in their notes carried into their topics once.
+        [DataMember] public bool LikesToTopicsCarried;
         // The Screensaver group's style and idle minutes; sys.md's "screensaver style" and "screensaver after" before.
         [DataMember] public string SaverStyle;
         // The screensaver's looks switched on in Toggles, by name, comma separated; null before they had a switch each.
@@ -2148,6 +2154,14 @@ namespace CapriDesktop
         private bool Turns { get { return flippable && !Old; } }
 
         private string Resource(bool left) { return "Capri.Sprite." + name + (left ? "_flipped" : "") + ".png"; }
+        internal string ArtName(bool left) { return source != null ? source.ArtName(left) : Resource(left); }
+
+        // Whether this picture is the clip's facing-left art.
+        internal bool IsFlipped(Bitmap art) { return source != null ? source.IsFlipped(art) : art != null && art == flipped; }
+
+        // The art for that way round if it's in memory now, without counting as a use, so it still rests; null otherwise,
+        // and for a clip drawn from another's art.
+        internal Bitmap Loaded(bool left) { return source != null ? null : left ? (Turns ? flipped : null) : strip; }
 
         // Her facing-right art, or her only art. A lazy clip that isn't in yet loads on the spot.
         internal Bitmap Strip
@@ -4184,6 +4198,7 @@ namespace CapriDesktop
             StockFiles();
             SysLines.Kept = Side(data, SysLines.FileName);
             Hours.Kept = Path.Combine(data, Hours.FileName);
+            Budget.Kept = Path.Combine(data, Budget.FileName);
             // Which hours are theirs is about them being here, not the PC being on, and a spell with no keyboard
             // or mouse at all is the only thing that tells the two apart.
             Away.Kept = Path.Combine(data, Away.FileName);
@@ -4335,6 +4350,8 @@ namespace CapriDesktop
             preferences = smoke ? new Preferences() : LoadPreferences();
             Growth.Rows = delegate { return preferences.Growth ?? (preferences.Growth = new List<string>()); };
             Growth.Save = smoke ? null : (Action)delegate { SavePreferences(); };
+            // Once: the likes already in their notes join their topics, as each new one now does.
+            if (!smoke && !preferences.LikesToTopicsCarried) { Topics.FromNotes(Brain.MemoryPath); preferences.LikesToTopicsCarried = true; SavePreferences(); }
             // Where her file keeper keeps things is a setting of theirs, so it is read once her settings are loaded.
             FileKeeper.Keeps = smoke ? null : preferences.FileKeeperFolder;
             // Her colours live with her settings, so they are read once those are loaded; layout.md and each mod's
@@ -4354,6 +4371,8 @@ namespace CapriDesktop
             CapriDesktop.PetStats.Times = delegate(string need) { return PetRate(Array.IndexOf(CapriDesktop.PetStats.Names, need)); };
             // Nobody at the PC for ten minutes lets her energy come back slowly.
             CapriDesktop.PetStats.Idle = delegate { return Interlocked.Read(ref steadyRead) > 600000; };
+            // Her fed time counts only the hours she was open (447 a): the closed ones move it on.
+            CapriDesktop.PetStats.Closed = delegate(TimeSpan gap) { if (preferences.FedAt > 0 && gap.Ticks > 0) { preferences.FedAt = Math.Min(SimTime.UtcNow.Ticks, preferences.FedAt + gap.Ticks); SavePreferences(); } };
             CapriDesktop.PetStats.StartedAt = SimTime.UtcNow;
             CapriDesktop.PetStats.Worth = delegate(string act) { return Worth(act); };
             CapriDesktop.PetStats.Asks = delegate(string line) { Post(delegate { if (!quitting && !IsDisposed) Say(line); }); };
@@ -5686,11 +5705,14 @@ namespace CapriDesktop
             {
                 if (docked) return 66;
                 if (riding || dragging || walking || falling || outro != null || !Quiet(now) || clip == dance || clip == perchDance) return 33;
-                double rate = clip == perch || clip == laydown || clip == laydownSleep ? Math.Min(clip.Fps, preferences.PerchFps) : clip.Fps;
+                double rate = Math.Min(clip.Fps, preferences.PerchFps);
                 return Math.Max(33, (int)(1000 / Math.Max(1, Math.Min(30, rate))) - 10);
             }
             int fps = preferences.PerchFps;
-            if (fps == 30 || !SittingStill || (clip != perch && clip != perchDance) || (fps < 30 && (clip != perch || !Quiet(now)))) return 33;
+            // Her one frame rate caps every loop of hers (445 A): under 30, any quiet loop holds its frames longer; over 30,
+            // only her sitting still gets in-between frames.
+            if (fps < 30 && Quiet(now) && !riding && !dragging && !walking && !falling && outro == null && clip != dance && clip != perchDance) return Math.Max(1, 64 / fps) * 1000 / 64 - 1;
+            if (fps <= 30 || !SittingStill || (clip != perch && clip != perchDance)) return 33;
             return Math.Max(1, 64 / fps) * 1000 / 64 - 1;
         }
 
@@ -16034,6 +16056,16 @@ namespace CapriDesktop
         internal bool IsHidden { get { return hidden && !docked; } }
         // Sitting on her Mainframe, so a drag of it carries her along.
         internal bool RidesMainframe { get { return seat != null && mainframe.IsHandleCreated && seat.Window == mainframe.Handle; } }
+
+        // How she is drawn right now, for a drag's line in her log.
+        internal string DrawState
+        {
+            get
+            {
+                return "graphics card " + (card != null ? "on" : cardRefused ? "refused" : "off") + ", " + (clip != null ? clip.Title : "no clip") + " every " + frames.Interval + " ms"
+                    + (seat == null ? ", off any seat" : seat.Floor ? ", on the taskbar" : ", on a window") + ", " + (NativeTop ? "always on top" : "not always on top");
+            }
+        }
         internal bool Riding { get { return riding; } }
         internal int CharacterSize { get { return preferences.Size; } }
         internal bool CheckIns { get { return preferences.CheckIns; } }
@@ -27503,7 +27535,7 @@ namespace CapriDesktop
                 int turnedWidth = turnedArt.Width / shown.Count;
                 float turnedTall = preferences.Size * shown.Height, turnedWide = turnedTall * turnedWidth / turnedArt.Height;
                 RectangleF turnedBox = new RectangleF(-turnedWide / 2f + shown.ShiftX * preferences.Size, -turnedTall / 2f + shown.ShiftY * preferences.Size, turnedWide, turnedTall);
-                if (CardSampled(surface, turnedArt, cell, turnedWidth, turnedBox, angle, lift)) { Drew("turned on the card"); return true; }
+                if (CardSampled(surface, shown, turnedArt, cell, turnedWidth, turnedBox, angle, lift)) { Drew("turned on the card"); return true; }
                 Drew("turned");
                 return false;
             }
@@ -27514,7 +27546,7 @@ namespace CapriDesktop
                 int cellWide = body.Width / shown.Count;
                 float bodyTall = preferences.Size * shown.Height, bodyWide = bodyTall * cellWide / body.Height;
                 RectangleF box = new RectangleF(-bodyWide / 2f + shown.ShiftX * preferences.Size, -bodyTall / 2f + shown.ShiftY * preferences.Size, bodyWide, bodyTall);
-                if (CardTalking(surface, body, cell, cellWide, box, talk, angle, lift)) { Drew("talking on the card"); return true; }
+                if (CardTalking(surface, shown, body, cell, cellWide, box, talk, angle, lift)) { Drew("talking on the card"); return true; }
                 Drew("talking");
                 return false;
             }
@@ -27530,7 +27562,7 @@ namespace CapriDesktop
                 surface.Copy(kept.Image, new Point(kept.Bounds.X, kept.Bounds.Y + (int)lift));
                 Drew("kept cell");
             }
-            else if (CardSampled(surface, art, cell, width, target, angle, lift)) Drew("on the card");
+            else if (CardSampled(surface, shown, art, cell, width, target, angle, lift)) Drew("on the card");
             else { bodySampler.Copy(surface, art, cell, width, target, new PointF(Width / 2f, Height / 2f), angle, lift, facingLeft); Drew("sampled"); }
             return true;
         }
@@ -27540,20 +27572,45 @@ namespace CapriDesktop
         private BodyGpu card;
         private bool cardRefused;
 
-        private bool CardSampled(Native.Surface surface, Bitmap art, int cell, int width, RectangleF target, float angle, float lift)
+        private bool CardSampled(Native.Surface surface, Clip shown, Bitmap art, int cell, int width, RectangleF target, float angle, float lift)
         {
-            return OnCard(surface, art, null, delegate { card.Cell(art, cell, width, target, facingLeft, angle, lift, 1); });
+            string name = shown.ArtName(shown.IsFlipped(art));
+            return OnCard(surface, art, null, delegate { card.Cell(name, art, cell, width, target, facingLeft, angle, lift, 1, true); });
         }
 
         // Talking: her body's cell, then her mouth's over it in the same box (her mouth's strip is mirrored, never flipped).
-        private bool CardTalking(Native.Surface surface, Bitmap body, int cell, int width, RectangleF box, int talk, float angle, float lift)
+        private bool CardTalking(Native.Surface surface, Clip shown, Bitmap body, int cell, int width, RectangleF box, int talk, float angle, float lift)
         {
-            Bitmap lips = (idle.Old ? mouth : idleMouth).Strip;
+            Clip mouthClip = idle.Old ? mouth : idleMouth;
+            Bitmap lips = mouthClip.Strip;
+            string bodyName = shown.ArtName(shown.IsFlipped(body)), lipsName = mouthClip.ArtName(false);
             return OnCard(surface, body, lips, delegate
             {
-                card.Cell(body, cell, width, box, facingLeft, angle, lift, 1);
-                card.Cell(lips, talk, width, box, facingLeft, angle, lift, 1, false);
+                card.Cell(bodyName, body, cell, width, box, facingLeft, angle, lift, 1, true);
+                card.Cell(lipsName, lips, talk, width, box, facingLeft, angle, lift, 1, false);
             });
+        }
+
+        // Her art goes onto the card as it comes into memory, one animation a second, so no clip's first frame waits on its
+        // upload (her first perch did: the perch strip went up as she sat). It stays there while her CPU copy rests.
+        private void CardArt()
+        {
+            if (card == null || cardRefused) { Clock.Stop("card art"); return; }
+            foreach (Clip each in Clip.Every())
+                foreach (bool left in new[] { false, true })
+                {
+                    Bitmap art = each.Loaded(left);
+                    if (art == null || cardSkips.Contains(art)) continue;
+                    string name = each.ArtName(left);
+                    if (card.Has(name)) continue;
+                    try { card.Put(name, art, art.Width / Math.Max(1, each.Count)); }
+                    catch (Exception error)
+                    {
+                        Clock.Stop("card art");
+                        Brain.Log("frames", -1, "Her art didn't go onto the graphics card ahead (" + name + "): " + error.GetType().Name + ": " + error.Message);
+                    }
+                    return;
+                }
         }
 
         // The card made on the pool (its device and shader took 172 ms on her window once); her frames draw on her CPU
@@ -27579,7 +27636,7 @@ namespace CapriDesktop
 
         private bool OnCard(Native.Surface surface, Bitmap art, Bitmap more, Action draw)
         {
-            if (cardRefused || BodyGpu.Refused) return false;
+            if (cardRefused || BodyGpu.Refused || preferences.BodyOnCpu) return false;
             if (card == null)
             {
                 if (cardMade == null)
@@ -27601,6 +27658,7 @@ namespace CapriDesktop
                 }
                 card = cardMade;
                 Clip.ArtChanged += delegate { if (card != null) card.Forget(); cardSkips.Clear(); };
+                if (!testing) Clock.Every("card art", TimeSpan.FromSeconds(1), CardArt);
             }
             if (cardSkips.Contains(art) || more != null && cardSkips.Contains(more)) return false;
             try
@@ -55571,6 +55629,19 @@ namespace CapriDesktop
             Section(checks, "SmokeToggleSections", delegate { SmokeToggleSections(checks, output); });
             Section(checks, "SmokeModKinds", delegate { SmokeModKinds(checks); });
             Section(checks, "SmokeModFixes", delegate { SmokeModFixes(checks, output); });
+            Section(checks, "SmokeModAligned", delegate
+            {
+                string his = null;
+                for (DirectoryInfo up = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); up != null && his == null; up = up.Parent)
+                {
+                    string found = Path.Combine(up.FullName, "agents", "mods-survey", "lachydotmcg-capri-mods-0ba7a7d", "mods");
+                    if (Directory.Exists(found)) his = found;
+                }
+                if (his == null) { checks.Add("SKIP an aligned copy of his mod comes in as it is: his snapshot isn't on this PC"); return; }
+                string wrong = ModFixes.AlignedCheck(his, Path.Combine(output, "aligned-test"));
+                if (wrong != null) throw new Exception("An aligned copy of his mod: " + wrong);
+                checks.Add("PASS an aligned copy of his mod, as our mods directory serves it, comes in as it is: translated, nothing run on it again");
+            });
             Section(checks, "SmokeMainframeFits", delegate { SmokeMainframeFits(checks); });
             Section(checks, "SmokeHerCanvas", delegate { SmokeHerCanvas(checks); });
             Section(checks, "SmokeMainframeSizes", delegate { SmokeMainframeSizes(checks); });
@@ -56045,6 +56116,7 @@ namespace CapriDesktop
             Section(checks, "SmokeToothpickSwap", delegate { SmokeToothpickSwap(checks); });
             Section(checks, "SmokeStreamWords", delegate { SmokeStreamWords(checks); });
             Section(checks, "SmokePlannerWindow", delegate { SmokePlannerWindow(checks, output); });
+            Section(checks, "SmokeBudget", delegate { SmokeBudget(checks, output); });
             Section(checks, "SmokePlannerSpeed", delegate { SmokePlannerSpeed(checks, output); });
             Section(checks, "SmokeSeatLost", delegate { SmokeSeatLost(checks); });
             Section(checks, "SmokeCaptureWindow", delegate { SmokeCaptureWindow(checks); });
@@ -56377,6 +56449,8 @@ namespace CapriDesktop
             Section(checks, "SmokeBodyGpu", delegate { SmokeBodyGpu(checks, output); });
             Section(checks, "SmokeBodyWatch", delegate { SmokeBodyWatch(checks); });
             Section(checks, "SmokeBodyPerch", delegate { SmokeBodyPerch(checks); });
+            Section(checks, "SmokePerchArt", delegate { SmokePerchArt(checks); });
+            Section(checks, "SmokeCardAtlas", delegate { SmokeCardAtlas(checks); });
             Section(checks, "SmokeStallGuard", delegate
             {
                 // A long run on her window is counted and named by what ran; one no entry names is caught by the guard.

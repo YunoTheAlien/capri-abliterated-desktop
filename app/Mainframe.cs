@@ -1223,11 +1223,11 @@ namespace CapriDesktop
             musicApp = (Slider)habits["Music app"];
             musicApp.AccessibleName = "Music app: where she plays music when you don't name an app";
             musicAppName = new Readout(musicApp);
-            // Frames a second while she sits on a window. Her sway takes 2 s at every fps; past 30 she draws in-betweens.
-            perchFps = (Slider)habits["Perch"];
+            // Her frames a second, every quiet loop of hers under 30 (445); her sway takes 2 s at every rate; past 30, in-betweens as she sits.
+            perchFps = (Slider)habits["Frame rate"];
             // Perch's row onwards: Power saver's and Music app's rows move them down two, below.
             int afterSaver = Controls.IndexOf(perchFps) - 1;
-            perchFps.AccessibleName = "Her perch frames per second";
+            perchFps.AccessibleName = "Her frames per second";
             perchFpsName = new Readout(perchFps);
             keepAwake = (Toggle)habits["Keep PC awake for jobs"];
             hideFullScreen = (Toggle)habits["Hide in full screen"];
@@ -2762,8 +2762,13 @@ namespace CapriDesktop
             // The message a nested restore started from, for RestoredBy in smoke runs.
             if (wndDepth == 0 && SmokeRun.Worker) outerMessage = "0x" + message.Msg.ToString("X4") + " " + message.WParam.ToInt64().ToString("X") + (Native.InSendMessage() ? " sent" : " posted");
             wndDepth++;
+            long began = windowMoving ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             try { HandleMessage(ref message); }
-            finally { wndDepth--; }
+            finally
+            {
+                wndDepth--;
+                if (began != 0) DragMessage(message.Msg, System.Diagnostics.Stopwatch.GetTimestamp() - began);
+            }
         }
 
         private void HandleMessage(ref Message message)
@@ -2793,7 +2798,7 @@ namespace CapriDesktop
         protected override void OnLocationChanged(EventArgs e)
         {
             if (!windowMoving) DismissHint();
-            else DragMoves++;
+            else { DragMoves++; DragLag(); }
             base.OnLocationChanged(e);
             CheckScreen(false);
         }
@@ -4085,8 +4090,8 @@ namespace CapriDesktop
             syncing = false;
         }
 
-        // Past 30 fps she draws her perch more often; Perch's tip says it costs more.
-        internal const string PerchCost = "Perch over 30 fps uses more CPU.";
+        // Past 30 fps she draws her perch more often; Frame rate's tip says it costs more.
+        internal const string PerchCost = "Frame rate over 30 fps uses more CPU.";
 
         private void ShowPerch() { perchFpsName.Text = PerchNames[perchFps.Value]; }
 

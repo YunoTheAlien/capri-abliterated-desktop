@@ -1324,6 +1324,7 @@ namespace CapriDesktop
                 over = true;
                 lock (timers) { foreach (ModTimer timer in timers) timer.Cancel(); timers.Clear(); }
                 lock (tools) tools.Clear();
+                HerBudget.Drop(id);
                 notes.Clear();
                 menuItems.Clear();
                 optionsMake = null;
@@ -1970,6 +1971,12 @@ namespace CapriDesktop
             bool ICapriVoice.Talking { get { return capri.FromWindow(() => capri.voice.Busy || capri.clock.Elapsed.TotalSeconds < capri.voiceUntil); } }
             void ICapriVoice.Speak(string text) { Say(text); }
             void ICapriVoice.Stop() { capri.OnWindow(delegate { capri.CloseTalk(); }); }
+            void ICapriVoice.ReadAloud(string text)
+            {
+                string read = Clean(text, 200000);
+                if (read.Length == 0 || over) return;
+                capri.OnWindow(delegate { capri.ReadAloudFor(read); });
+            }
 
 #if CHECKS
             // For a check: every timer of the mod's that repeats this often, run once now.
@@ -2263,6 +2270,29 @@ namespace CapriDesktop
                 {
                     string said = null;
                     try { said = capri.brain.Quick(system.Length == 0 ? "You answer briefly and plainly." : system, asked, 600); }
+                    catch (Exception error) { Brain.Log("mod " + id, -1, "Her brain didn't answer: " + error.Message); }
+                    if (answered == null) return;
+                    capri.Post(delegate
+                    {
+                        if (over) return;
+                        try { answered(said); }
+                        catch (Exception error) { Failed(error); }
+                    });
+                });
+            }
+
+            string ICapriBrain.Proofread(string text) { Need("brain"); return CapriDesktop.Grammar.Mend(text ?? "", true); }
+
+            void ICapriBrain.AskFree(string instructions, string question, Action<string> answered)
+            {
+                Need("brain");
+                string system = Clean(instructions, 4000), asked = Clean(question, 8000);
+                if (asked.Length == 0 || over) return;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    string said = null;
+                    string who;
+                    try { said = CapriDesktop.Keyless.AskWith(system.Length == 0 ? "You answer briefly and plainly." : system, asked, out who); }
                     catch (Exception error) { Brain.Log("mod " + id, -1, "Her brain didn't answer: " + error.Message); }
                     if (answered == null) return;
                     capri.Post(delegate

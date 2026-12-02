@@ -549,3 +549,6 @@ Increases gain rates by multiplier	Aumenta i tassi di guadagno del moltiplicator
 Reroll Capri	Rilancia Capri
 No mood	Nessun umore
 Random	Casuale
+Budget	Budget
+Yours	Tuo
+Hers	Suo

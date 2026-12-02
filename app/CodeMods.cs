@@ -31,9 +31,9 @@ namespace CapriDesktop
         // Built in, so nothing on the PC can add to it; the mods this build carries are on it as carried.
         private static readonly string[,] CheckedList =
         {
-            { "auto-game-hologram", "636a671f75e6513991a883497acf908f569c0345e92190297468ebfc16077447" },
-            { "capri-bezel-led", "d46da1632e1f63466cf5c7c80eae4743166bcf07ee9980e3d9ff790c4ed46a0b" },
-            { "hologram-speech-glass", "d0ad7c2932d5f4ec6461b6846d22bd42182417916743d4756a60b31e5e76fd13" },
+            { "auto-game-hologram", "92aaee71688cea058577c4a339e0017ed719cc64a9c580bac505b414165d8f68" },
+            { "capri-bezel-led", "713a198ce2d97a473910739c572e3b4fce5f92f8f0f3899a97d43cc71d145b87" },
+            { "hologram-speech-glass", "68c6dd34d9393c9f39a7da17275737d5f69e03750221c781cf6b991514e169c6" },
         };
 
         // What a checked mod's question and row say, and why an unchecked one is off while untested mods are.

@@ -401,11 +401,15 @@ namespace CapriDesktop
                 }
             }
 
+            // Where the window it takes over from stood, kept there; otherwise over the Mainframe.
+            internal Point? At;
+
             protected override void OnLoad(EventArgs e)
             {
                 base.OnLoad(e);
                 Rectangle area = Fits.Area(Frame);
                 int x = Frame.Left + (Frame.Width - Width) / 2, y = Frame.Top + (int)(48 * ScaleOf(this));
+                if (At != null) { x = At.Value.X; y = At.Value.Y; }
                 Location = new Point(Math.Max(area.Left, Math.Min(area.Right - Width, x)), Math.Max(area.Top, Math.Min(area.Bottom - Height, y)));
             }
 

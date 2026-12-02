@@ -167,15 +167,78 @@ namespace CapriDesktop
         private readonly System.Diagnostics.Stopwatch dragTime = new System.Diagnostics.Stopwatch();
         internal int DragMoves;
 
+        // The Mainframe's own messages while it is dragged, by kind, in stopwatch ticks: its moves, sizes and paints.
+        private readonly Dictionary<int, long> dragMessages = new Dictionary<int, long>();
+
+        private void DragMessage(int message, long ticks)
+        {
+            if (message == 0x0231 || message == 0x0232 || message == 0x00A1) return;
+            long had;
+            dragMessages.TryGetValue(message, out had);
+            dragMessages[message] = had + ticks;
+        }
+
+        private string DragMessagesSaid()
+        {
+            List<KeyValuePair<int, long>> all = new List<KeyValuePair<int, long>>(dragMessages);
+            all.Sort(delegate(KeyValuePair<int, long> a, KeyValuePair<int, long> b) { return b.Value.CompareTo(a.Value); });
+            List<string> said = new List<string>();
+            for (int i = 0; i < Math.Min(4, all.Count); i++) said.Add("0x" + all[i].Key.ToString("X4") + " " + Math.Round(all[i].Value * 1000.0 / System.Diagnostics.Stopwatch.Frequency) + " ms");
+            return said.Count == 0 ? "none" : string.Join(", ", said.ToArray());
+        }
+
+        // What the hand feels in a drag: how far the Mainframe sat behind the mouse at each move, and Windows' timer step,
+        // with her state, so two drags can be compared.
+        private Point dragGrip;
+        private double dragLagSum, dragLagMost;
+        private int dragLagCount;
+        private double dragTimerAt;
+
+        [DllImport("ntdll.dll")] private static extern int NtQueryTimerResolution(out uint coarsest, out uint finest, out uint now);
+
+        // Windows' timer step now, in ms; -1 when it can't be read.
+        private static double TimerStep()
+        {
+            uint coarsest, finest, now;
+            try { return NtQueryTimerResolution(out coarsest, out finest, out now) == 0 ? now / 10000.0 : -1; }
+            catch (Exception) { return -1; }
+        }
+
+        private void DragLag()
+        {
+            Point mouse = Cursor.Position;
+            double behind = Math.Sqrt(Math.Pow(mouse.X - dragGrip.X - Left, 2) + Math.Pow(mouse.Y - dragGrip.Y - Top, 2));
+            dragLagSum += behind;
+            dragLagCount++;
+            if (behind > dragLagMost) dragLagMost = behind;
+        }
+
+        internal bool Moving { get { return windowMoving; } }
+
         private void DragReport(bool on)
         {
-            if (on) { dragCosts = Clock.SpentSoFar(); dragTime.Restart(); DragMoves = 0; return; }
+            if (on)
+            {
+                dragCosts = Clock.SpentSoFar(); dragTime.Restart(); DragMoves = 0; dragMessages.Clear();
+                Point mouse = Cursor.Position;
+                dragGrip = new Point(mouse.X - Left, mouse.Y - Top);
+                dragLagSum = dragLagMost = 0;
+                dragLagCount = 0;
+                dragTimerAt = TimerStep();
+                return;
+            }
             if (dragCosts == null) return;
             double seconds = dragTime.Elapsed.TotalSeconds;
             string ran = Clock.SpentSince(dragCosts, 5);
             dragCosts = null;
             if (seconds < 0.3 || DragMoves < 5) return;
-            Brain.Log("mainframe", -1, "Dragged " + seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s, " + DragMoves + " moves, she " + (capri.RidesMainframe ? "on it" : "not on it") + "; her window's work meanwhile: " + ran + ".");
+            System.Globalization.CultureInfo plain = System.Globalization.CultureInfo.InvariantCulture;
+            string lag = dragLagCount == 0 ? "no lag read" : "the Mainframe " + (dragLagSum / dragLagCount).ToString("0", plain) + " px behind the mouse on average, " + dragLagMost.ToString("0", plain) + " px at most";
+            // Two lines: her log keeps 300 characters of each.
+            Brain.Log("mainframe", -1, "Dragged " + seconds.ToString("0.0", plain) + " s, " + DragMoves + " moves, she " + (capri.RidesMainframe ? "on it" : "not on it") + "; " + lag
+                + "; Windows' timer " + dragTimerAt.ToString("0.0", plain) + " to " + TimerStep().ToString("0.0", plain) + " ms; her " + capri.DrawState
+                + ", the Mainframe " + ((ReadWindowStyle(Handle, ExtendedStyle) & 0x8) != 0 ? "always on top" : "not always on top") + ".");
+            Brain.Log("mainframe", -1, "That drag: her window's work " + ran + "; the Mainframe's own messages " + DragMessagesSaid() + ".");
         }
 
 #if CHECKS

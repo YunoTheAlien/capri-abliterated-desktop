@@ -248,11 +248,11 @@ namespace CapriDesktop
             DropOldEnergyRests();
         }
 
-        // Once: a Your Own energy falls, needs gain or energy rests still at its pack's old stock was never changed by them, so
-        // it goes and the new stock is read; one they changed stays.
+        // Once: a Your Own energy falls, needs gain or energy rests at its pack's old stock goes, so the new is read; one
+        // they changed stays. Again once for energy falls at 2.
         private void DropOldEnergyRests()
         {
-            if (preferences.PetFillCarried) return;
+            if (preferences.PetFillCarried && preferences.EnergyFallsCarried) return;
             foreach (string row in YourOwnRows)
             {
                 string[] parts = row.Split('\t');
@@ -264,10 +264,11 @@ namespace CapriDesktop
                 if (key != "energy rests" && key != "energy falls" && key != "needs gain") continue;
                 if (!double.TryParse(parts[2].Substring(mark + 1).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value)) continue;
                 string pack = string.IsNullOrEmpty(parts[0]) ? Personalities.Stock : parts[0];
-                if (PetStats.WasStock(pack, key, value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)))
-                    SetYourOwn(parts[0], parts[1], parts[2].Substring(0, mark), null);
+                bool old = preferences.PetFillCarried ? key == "energy falls" && value == 2 : PetStats.WasStock(pack, key, value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+                if (old) SetYourOwn(parts[0], parts[1], parts[2].Substring(0, mark), null);
             }
             preferences.PetFillCarried = true;
+            preferences.EnergyFallsCarried = true;
             SavePreferences();
         }
 

@@ -75,20 +75,20 @@ namespace CapriDesktop
             lock (gate) { if (seeded) return; seeded = true; }
             string[,] packs =
             {
-                { Personalities.Stock, "2", "12", "8", "6", "3", "1.5", "30", "80", "20", "25", "0.25" },
-                { "Caregiver", "2", "12", "6", "5", "2", "1.5", "30", "80", "20", "25", "0.25" },
-                { "Welcome Home", "2", "12", "6", "6", "2", "1.5", "30", "80", "20", "25", "0.25" },
-                { "Devoted", "2", "12", "7", "9", "3", "1.5", "30", "80", "24", "25", "0.25" },
-                { "Emo", "2", "10", "7", "7", "5", "1.5", "35", "85", "17", "25", "0.25" },
-                { "Bratty", "2", "12", "11", "7", "4", "2", "30", "80", "20", "25", "0.25" },
-                { "Sassy", "2", "12", "9", "5", "3", "1.5", "30", "80", "20", "25", "0.25" },
-                { "Feral", "2", "14", "10", "4", "3", "2.5", "25", "75", "20", "25", "0.25" },
-                { "Free spirit", "2", "12", "8", "5", "2", "1.5", "30", "80", "20", "25", "0.25" },
-                { "Mentor", "2", "11", "6", "5", "2", "1.5", "30", "80", "20", "25", "0.25" },
-                { "Bookworm", "2", "11", "8", "6", "2", "1.5", "30", "80", "20", "25", "0.25" },
-                { "Dandere", "2", "11", "7", "7", "3", "1.5", "30", "80", "20", "25", "0.25" },
-                { "Kuudere", "2", "11", "7", "6", "2", "1.5", "30", "80", "20", "25", "0.25" },
-                { "Genki", "2", "13", "9", "6", "3", "2", "30", "80", "20", "25", "0.25" },
+                { Personalities.Stock, "8", "12", "8", "6", "3", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Caregiver", "8", "12", "6", "5", "2", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Welcome Home", "8", "12", "6", "6", "2", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Devoted", "8", "12", "7", "9", "3", "1.5", "30", "80", "24", "25", "0.25" },
+                { "Emo", "8", "10", "7", "7", "5", "1.5", "35", "85", "17", "25", "0.25" },
+                { "Bratty", "8", "12", "11", "7", "4", "2", "30", "80", "20", "25", "0.25" },
+                { "Sassy", "8", "12", "9", "5", "3", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Feral", "8", "14", "10", "4", "3", "2.5", "25", "75", "20", "25", "0.25" },
+                { "Free spirit", "8", "12", "8", "5", "2", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Mentor", "8", "11", "6", "5", "2", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Bookworm", "8", "11", "8", "6", "2", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Dandere", "8", "11", "7", "7", "3", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Kuudere", "8", "11", "7", "6", "2", "1.5", "30", "80", "20", "25", "0.25" },
+                { "Genki", "8", "13", "9", "6", "3", "2", "30", "80", "20", "25", "0.25" },
             };
             // Each pack's energy falls, needs gain and energy rests as they stood before: a Your Own row still at one goes once.
             string[,] was =
@@ -103,6 +103,8 @@ namespace CapriDesktop
                 { "Feral", "6", "6", "8" }
             };
             for (int at = 0; at < was.GetLength(0); at++) { Was(was[at, 0], "energy falls", was[at, 1]); Was(was[at, 0], "needs gain", was[at, 2]); Was(was[at, 0], "energy rests", was[at, 3]); Was(was[at, 0], "energy rests", "2"); }
+            // 12 hours of use to tire her, 4 of rest to bring her back: a row still at the old 2 an hour moves to 8 once.
+            for (int at = 0; at < packs.GetLength(0); at++) PetStats.Was(packs[at, 0], "energy falls", "2");
             for (int at = 0; at < packs.GetLength(0); at++)
                 Personalities.StockNeeds(packs[at, 0], false, false, packs[at, 1], packs[at, 2], packs[at, 3], packs[at, 4], packs[at, 5], packs[at, 6], packs[at, 7], packs[at, 8], packs[at, 9], packs[at, 10], packs[at, 11]);
             string[,] moods =
@@ -130,11 +132,14 @@ namespace CapriDesktop
         // A number from Her needs: her personality's with her mood's added, her stock pack's when her file says nothing.
         internal static double Rate(string key) { Seed(); return Personalities.Scaled(key, Personalities.StockNeed(Personalities.Stock, key, 0)); }
 
-        internal static int Level(string need)
+        internal static int Level(string need) { return (int)Math.Round(Exact(need)); }
+
+        // The level as kept, unrounded: a minute's fall is a fifth of a point, and rounded first it never moved.
+        private static double Exact(string need)
         {
             string row = Row(need);
             double level;
-            return row != null && double.TryParse(row, NumberStyles.Float, CultureInfo.InvariantCulture, out level) ? (int)Math.Round(level) : 50;
+            return row != null && double.TryParse(row, NumberStyles.Float, CultureInfo.InvariantCulture, out level) ? level : 50;
         }
 
         internal static bool Low(string need) { return Running() && Level(need) < Rate("needs low"); }
@@ -181,8 +186,11 @@ namespace CapriDesktop
         // How much faster her energy comes back as she rests, set by her pet mod (a better bed), 1 to 2.
         internal static double RestFaster = 1;
 
-        // The hour's run-down since the last look; resting, idle or closed, energy comes back at its rest rate. Time she was
-        // closed takes the others down only a little. Cleanliness low takes comfort down at its own rate too.
+        // How long she was closed, told once on her first look after a start.
+        internal static Action<TimeSpan> Closed;
+
+        // The run-down since the last look; resting or idle, energy comes back at its rest rate. Cleanliness low takes
+        // comfort down at its own rate too.
         internal static void Tick(DateTime now)
         {
             if (!Running()) return;
@@ -194,15 +202,19 @@ namespace CapriDesktop
             // A minute at least between looks, so her settings aren't written every frame.
             if (now.Ticks - was < TimeSpan.TicksPerMinute) return;
             Set("at", now.Ticks.ToString(CultureInfo.InvariantCulture));
-            double hours = Math.Min(48, (now.Ticks - was) / (double)TimeSpan.TicksPerHour);
-            bool closed = was < StartedAt.Ticks, resting = !closed && Resting(), idle = !closed && Idle();
-            double closedShare = closed ? Math.Max(0, Math.Min(1, Rate("closed falls"))) : 1;
+            // Closed, her rings stop (447 a): only the time since this start counts, and the hours she was closed are told,
+            // so her fed time skips them too.
+            bool closed = was < StartedAt.Ticks;
+            if (closed && Closed != null) Closed(new TimeSpan(StartedAt.Ticks - was));
+            long from = closed ? Math.Min(now.Ticks, StartedAt.Ticks) : was;
+            double hours = Math.Min(48, (now.Ticks - from) / (double)TimeSpan.TicksPerHour);
+            bool resting = Resting(), idle = Idle();
             foreach (string need in Names)
             {
-                double fall = Rate(need + " falls") * hours * closedShare;
-                // Resting, idle or closed, her energy comes back at its rest rate, as fast again as its Toggles slider says.
-                if (need == "energy" && (resting || closed || idle)) fall = -Rate("energy rests") * hours * Times(need) * RestFaster;
-                if (need == "comfort" && Low("cleanliness")) fall += Rate("cleanliness falls") * hours * closedShare;
+                double fall = Rate(need + " falls") * hours;
+                // Resting or idle, her energy comes back at its rest rate, as fast again as its Toggles slider says.
+                if (need == "energy" && (resting || idle)) fall = -Rate("energy rests") * hours * Times(need) * RestFaster;
+                if (need == "comfort" && Low("cleanliness")) fall += Rate("cleanliness falls") * hours;
                 if (fall != 0) Move(need, -fall, false);
             }
             Tell();
@@ -277,8 +289,8 @@ namespace CapriDesktop
 
         private static void Move(string need, double by, bool tell = true)
         {
-            double level = Math.Max(0, Math.Min(100, Level(need) + by));
-            Set(need, level.ToString("0.##", CultureInfo.InvariantCulture));
+            double level = Math.Max(0, Math.Min(100, Exact(need) + by));
+            Set(need, level.ToString("0.####", CultureInfo.InvariantCulture));
             if (tell) Tell();
         }
 

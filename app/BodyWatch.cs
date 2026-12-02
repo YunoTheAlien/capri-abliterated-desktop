@@ -6,8 +6,8 @@ using System.Windows.Forms;
 
 namespace CapriDesktop
 {
-    // Every 2 s in a steady loop on the desktop: her window shown, on a screen, its frame not empty. Three misses in a
-    // row put her back the long way, and her log says what was wrong, once per kind.
+    // Every 2 s in a steady loop on the desktop, still: her window shown, on a screen, its frame not empty, her own window
+    // where she is drawn. Three misses in a row are said in her log, once per kind; nothing is changed.
     internal sealed partial class Companion
     {
         private int bodyMisses;
@@ -18,7 +18,12 @@ namespace CapriDesktop
         // What is wrong with her on the desktop now, or null.
         internal string BodyMissing()
         {
-            if (quitting || IsDisposed || !IsHandleCreated || hidden || docked || petDocked || outro != null || !PetSteady) return null;
+            // Not while the Mainframe is dragged: its look held her window up to 312 ms mid-drag, and Windows' answer about
+            // what is under her point is unsure while a window moves.
+            if (quitting || IsDisposed || !IsHandleCreated || hidden || docked || petDocked || outro != null || !PetSteady || mainframe.Moving) return null;
+            // Moving, arriving or handed over to her shatter, her window is between pictures by design.
+            double now = clock.Elapsed.TotalSeconds;
+            if (veiled || now < veilUntil || riding || dragging || walking || falling || anchor != drawnAt || Location != anchor) return null;
             List<string> wrong = new List<string>();
             if (!Visible || !Native.IsWindowVisible(Handle)) wrong.Add("her window hidden");
             Rectangle at = new Rectangle(Location, Size);
@@ -31,7 +36,8 @@ namespace CapriDesktop
                 if (bodySurface.Detached) wrong.Add("her canvas cut off from her window");
                 if (!SurfaceHasHer(bodySurface)) wrong.Add("an empty frame");
             }
-            if (wrong.Count == 0 && preferences.OnTop) { string over = Covered(); if (over != null) wrong.Add(over); }
+            // Clicks going through her (Hologram, a call), Windows' hit test passes her by, so it can't say what is over her.
+            if (wrong.Count == 0 && preferences.OnTop && (Native.GetWindowLong(Handle, -20) & 0x20) == 0) { string over = Covered(); if (over != null) wrong.Add(over); }
             return wrong.Count == 0 ? null : string.Join(", ", wrong.ToArray());
         }
 
@@ -43,6 +49,8 @@ namespace CapriDesktop
             uint* pixels = (uint*)bodySurface.Pixels.ToPointer();
             int own = System.Diagnostics.Process.GetCurrentProcess().Id, tried = 0;
             string other = null;
+            IntPtr otherWhole = IntPtr.Zero;
+            Point seen = Point.Empty;
             foreach (float share in new[] { 0.3f, 0.5f, 0.7f })
             {
                 int y = (int)(high * share), x = -1;
@@ -56,9 +64,17 @@ namespace CapriDesktop
                 // A window that is itself always on top (a game's, an overlay) may be over her; one that isn't means she lost it.
                 IntPtr whole = Native.GetAncestor(at, 2);
                 if (whole != IntPtr.Zero && (Native.GetWindowLong(whole, -20) & 0x8) != 0) return null;
-                if (other == null) other = WindowKind(at, process);
+                if (other == null) { other = WindowKind(at, process); otherWhole = whole; seen = new Point(x, y); }
             }
-            return tried == 0 ? null : "not on top where she is drawn" + (other != null ? " (" + other + " there)" : "");
+            if (tried == 0) return null;
+            // Which it is: her window under the other one, or her window on top with Windows holding no picture of her
+            // there. Her own picture is read back from Windows, never from the screen.
+            bool topmost = (Native.GetWindowLong(Handle, -20) & 0x8) != 0, under = false, held = false;
+            for (IntPtr up = Native.GetWindow(Handle, 3); up != IntPtr.Zero && !under; up = Native.GetWindow(up, 3)) under = up == otherWhole;
+            try { using (Bitmap shot = Mainframe.WindowShot(this)) held = seen.X < shot.Width && seen.Y < shot.Height && shot.GetPixel(seen.X, seen.Y).A > 0; }
+            catch (Exception) { }
+            return "not on top where she is drawn" + (other != null ? " (" + other + " there)" : "") + "; her window " + (topmost ? "always on top" : "not always on top")
+                + ", " + (under ? "under that window" : "not under it") + ", Windows' picture of her " + (held ? "has her there" : "empty there");
         }
 
         private static string WindowKind(IntPtr window, int process)
@@ -99,7 +115,7 @@ namespace CapriDesktop
             Rectangle at = new Rectangle(Location, Size);
             Screen on = Screen.FromRectangle(at);
             Brain.Log("frames", -1, "First perch: her window " + at + (Visible ? "" : " hidden") + " on " + on.Bounds + ", her pixels " + (right < 0 ? "none" : Rectangle.FromLTRB(left, top, right + 1, bottom + 1).ToString())
-                + ", size " + preferences.Size + ", dpi " + DeviceDpi + ", perch fps " + preferences.PerchFps + ", seat " + (seat == null ? "none" : seat.Floor ? "floor" : "a window") + ", card " + (card != null ? "on" : cardRefused ? "refused" : "off")
+                + ", size " + preferences.Size + ", dpi " + DeviceDpi + ", perch fps " + preferences.PerchFps + ", seat " + (seat == null ? "none" : seat.Floor ? "floor" : "a window") + ", card " + (preferences.BodyOnCpu ? "off in settings" : card != null ? "on (" + card.Said() + ")" : cardRefused ? "refused" : "off")
                 + ", skin " + (string.IsNullOrEmpty(SkinFolder) ? "hers" : Path.GetFileName(SkinFolder.TrimEnd(Path.DirectorySeparatorChar, '/'))) + "; drawn by " + string.Join(", ", ways.ToArray()) + ".");
         }
 
@@ -110,7 +126,12 @@ namespace CapriDesktop
             if (wrong == null) { bodyMisses = 0; return; }
             if (++bodyMisses < 3) return;
             bodyMisses = 0;
-            PutBodyBack(wrong);
+            // Said, not mended: its first mends swapped a working graphics card for her CPU on a false alarm.
+            if (!bodyMissSaid.Add(wrong)) return;
+            List<string> ways = new List<string>();
+            foreach (KeyValuePair<string, int> way in drewBy) ways.Add(way.Key + " " + way.Value);
+            Brain.Log("frames", -1, "She may not be showing (" + wrong + "), 6 s running. Drawn by: " + string.Join(", ", ways.ToArray())
+                + "; at " + Location + ", " + Size + ", clip " + clip.Title + ", graphics card " + (card != null ? "on" : cardRefused ? "refused" : "off") + ".");
         }
 
         // The long way back: a fresh canvas drawn by her CPU, her window shown on a screen, a whole frame sent.

@@ -188,7 +188,8 @@ namespace CapriDesktop
                 // Each ring has her tip card with its own words.
                 if (mainframe.RingTips != PetStats.Names.Length) wrong.Add("rings with her tip card: " + mainframe.RingTips + " of " + PetStats.Names.Length);
                 // Her canvas in the well holds only this frame: across a glitch, an idle and a walk, no pixel lies outside what the
-                // frame drew, so nothing from an earlier frame smears in the well.
+                // frame drew, so nothing from an earlier frame smears in the well. (Sitting and lying never draw in the well:
+                // she stands there, so they aren't asked.)
                 foreach (Clip moving in new[] { glitch, idle, walk })
                 {
                     Play(moving);

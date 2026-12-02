@@ -629,7 +629,7 @@ namespace CapriSetup
             "settings.json", "settings.crashed.json", "apps.json", "apps-used.txt", "away.txt", "chat.json",
             "errors.txt", "hours.txt", "lines-log.txt", "lines-said.txt", "lore.txt", "lore.pack",
             "playlist.json", "reminders.json", "running.on", "websites.json", "security.json", "routines.json",
-            "me.md", "memories.md", "personality.md", "personality.backup.md", "twitch.md", "twitch-seen.txt", "check-ins.md"
+            "me.md", "memories.md", "personality.md", "personality.backup.md", "twitch.md", "twitch-seen.txt", "check-ins.md", "budget.json"
         };
 
         private static readonly string[] TheirFolders = { "personalSettings", "personalities", "attitudes", "games", "transcripts", "workspace", "clips" };

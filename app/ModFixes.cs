@@ -113,6 +113,9 @@ namespace CapriDesktop
             KeyValuePair<string, Fix> exact = default(KeyValuePair<string, Fix>), named = default(KeyValuePair<string, Fix>);
             foreach (KeyValuePair<string, Fix> one in all)
             {
+                // Already aligned: our own copy of it, from our mods directory, with the fix in the file.
+                if (one.Value.Verdict == "adapted" && string.Equals(one.Value.Result, hash, StringComparison.OrdinalIgnoreCase))
+                    return new Outcome { File = file, Translated = true, Mark = TranslatedMark };
                 if (string.Equals(one.Value.Sha256, hash, StringComparison.OrdinalIgnoreCase)) { exact = one; break; }
                 if (named.Value == null && string.Equals(one.Value.File, name, StringComparison.OrdinalIgnoreCase)) named = one;
             }
@@ -153,6 +156,27 @@ namespace CapriDesktop
         }
 
 #if CHECKS
+        // A copy with our fix already in it, as our mods directory serves it, comes in as it is: translated, nothing
+        // run on it again and no "untested" mark. Read from his snapshot when this PC has it.
+        internal static string AlignedCheck(string his, string folder)
+        {
+            if (!Directory.Exists(his)) return null;
+            Fix fix;
+            if (!Loaded().TryGetValue("voice-trivia", out fix)) return "voice-trivia isn't in the fix book";
+            Outcome made = Apply(Path.Combine(his, "voice-trivia", fix.File));
+            try
+            {
+                if (!made.Translated || made.Folder == null) return "his voice-trivia wasn't fixed: " + (made.Mark ?? "unmarked");
+                Directory.CreateDirectory(folder);
+                string copy = Path.Combine(folder, fix.File);
+                File.Copy(made.File, copy, true);
+                Outcome again = Apply(copy);
+                if (again.File != copy || !again.Translated || again.Mark != TranslatedMark || again.Folder != null) return "the aligned copy came in as " + (again.Mark ?? "unmarked") + ", " + again.File;
+                return null;
+            }
+            finally { Done(made); }
+        }
+
         // Each adapted mod of his, fixed as an import would fix it, into <out>/<id>/<file>; its folder's other files
         // beside it. One line each in <out>/aligned.txt: the id, translated or as is, and what was wrong.
         internal static int AlignAll(string his, string output)

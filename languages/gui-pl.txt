@@ -545,3 +545,6 @@ Increases gain rates by multiplier	Zwiększa tempo przyrostu o mnożnik
 Reroll Capri	Losuj Capri ponownie
 No mood	Bez nastroju
 Random	Losowo
+Budget	Budżet
+Yours	Twój
+Hers	Jej

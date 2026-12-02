@@ -47,6 +47,7 @@ namespace CapriDesktop
         ICapriMood Mood { get; }
         ICapriSlots Slots { get; }
         ICapriToggles Toggles { get; }
+        ICapriBudget Budget { get; }
 #if !CROSS
         ICapriPetHost Pet { get; }
 #endif
@@ -422,6 +423,8 @@ namespace CapriDesktop
         bool Talking { get; }
         void Speak(string text);
         void Stop();
+        // Long text read out in parts, as "read this aloud" does; anything they say, Esc or "stop" ends it. API 14.
+        void ReadAloud(string text);
     }
 
     public interface ICapriTimers
@@ -491,9 +494,42 @@ namespace CapriDesktop
     {
         bool Ready { get; }
         void Ask(string instructions, string question, Action<string> answered);
+        // The free online brains, then her own local one, never a paid one: for background work of a mod's. API 14.
+        void AskFree(string instructions, string question, Action<string> answered);
+        // Her grammar engine over a piece of text: the mended copy, nothing sent anywhere. API 14.
+        string Proofread(string text);
         bool AddTool(string name, string description, string takes, Func<string, string> run);
         void RemoveTool(string name);
         string[] Tools { get; }
+    }
+
+    // Her own budget, from a mod that keeps one: the Budget window's Hers tab reads it each time it shows. Amounts are in
+    // the mod's own unit (Neoni's points). API 14.
+    public interface ICapriBudget
+    {
+        void Report(Func<CapriBudget> read);
+    }
+
+    public sealed class CapriBudget
+    {
+        public string Unit = "points";
+        // What she has now, and about what comes in a week.
+        public int Pocket, PerWeek;
+        // What she still owes from weeks before, and what she has put by for a rainy day.
+        public int Owing, RainyDay;
+        // What she is saving for and its price, or null when she isn't.
+        public string SavingFor;
+        public int SavingPrice;
+        public List<CapriBudgetLine> Bills = new List<CapriBudgetLine>();
+        public List<CapriBudgetLine> Bought = new List<CapriBudgetLine>();
+    }
+
+    public sealed class CapriBudgetLine
+    {
+        public string Name;
+        public int Amount;
+        public CapriBudgetLine() { }
+        public CapriBudgetLine(string name, int amount) { Name = name; Amount = amount; }
     }
 
     public interface ICapriStore
@@ -631,7 +667,7 @@ namespace CapriDesktop
 
     internal sealed partial class Mods
     {
-        internal const int Api = 13;
+        internal const int Api = 14;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =

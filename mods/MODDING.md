@@ -256,7 +256,7 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `Say(line)`: She says it, out loud if her voice is on
 - `Log(line)`: A line in `errors.txt`
 - `Art(name)`, `Sound(name)`, `PlayIntro()`: Her sprite strip, one of her sounds, a startup intro
-- `Api`: `13` here. Each call below that came after 4 says the API it needs (`Needs API 12`); her own tabs, search field and list (`Ui.Tabs`, `Ui.Field`, `Ui.List`) came in 13, her pet calls, drawers and tiles in 10 to 12. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
+- `Api`: `14` here. Each call below that came after 4 says the API it needs (`Needs API 12`); her budget report came in 14, her own tabs, search field and list (`Ui.Tabs`, `Ui.Field`, `Ui.List`) came in 13, her pet calls, drawers and tiles in 10 to 12. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
 - `CapriVersion`, `Has(permission)`: Her version, and whether this mod asked for a permission
 
 ### `capri.Chat`
@@ -334,6 +334,7 @@ public void Start(ICapriHost capri)
 - `Heard(text, forHer)` (needs voice): Their mic heard words, and whether they were for her
 - `Talking`: She's talking out loud
 - `Speak(text)`, `Stop()`: Say a line, or stop her talking
+- `ReadAloud(text)`: Read long text out in parts, as "read this aloud" does; anything they say, Esc or "stop" ends it. Needs API 14
 
 ### `capri.Timers`
 
@@ -375,6 +376,8 @@ These are the same switches and sliders her own settings tool uses. API keys and
 
 - `Ready` (needs brain): She has a brain set up
 - `Ask(instructions, question, answered)` (needs brain): Ask her brain outside her chat. `answered` gets the reply on her thread, or `null` if it failed
+- `Proofread(text)` (needs brain): Her grammar engine over the text, the mended copy back; nothing is sent anywhere. Needs API 14
+- `AskFree(instructions, question, answered)` (needs brain): The same through the free online brains (when Better conversations is on), then her own local brain, never a paid one, for a mod's background work. Needs API 14
 - `AddTool(name, description, takes, run)` (needs tools): A tool her brain can pick by itself, like her own. `name` is letters, numbers and `_`. `description` tells her brain when to use it, and `takes` what its text is, or `""`. `run` gets the text and returns what her brain hears back. Up to 8 per mod. False if another running mod has that name. SECURITY > HER MODS > Use tools your code mods added decides whether she asks first: off on Lockdown and Guarded, on on Trusted and Blackwall
 - `RemoveTool(name)`, `Tools` (needs tools): Take one away, or list this mod's
 
@@ -383,6 +386,14 @@ Her brain sees every mod's tools as one tool, `mod`, with a `name` to pick. Chat
 ### `capri.Store`
 
 The mod's own saved values, kept in `store.json` in its folder. `Get(key)`, `Get(key, fallback)`, `Number(key, fallback)`, `Flag(key, fallback)`, `Set(key, value)` for text, numbers and true/false, `Remove(key)` and `Keys`. Up to 64 KB a value and 1 MB in all. It's saved on every change.
+
+### `capri.Budget`
+
+Her own budget, for the Hers tab of her Budget window (TOOLS > Productivity). `Report(read)` hands her a function she
+calls each time the tab shows; it gives a `CapriBudget` with `Unit` (your own, like `points`), `Pocket` (what she has
+now), `PerWeek` (about what comes in a week), `Owing`, `RainyDay` (put by for when something breaks), `SavingFor` and
+`SavingPrice` (or null when she isn't saving), and `Bills` and `Bought` as `CapriBudgetLine(name, amount)` lists. The
+last mod to report is the one shown; `Report(null)` or the mod stopping takes it away. Needs API 14
 
 ### `capri.System` (system)
 

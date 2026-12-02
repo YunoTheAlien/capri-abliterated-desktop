@@ -549,3 +549,6 @@ Increases gain rates by multiplier	Augmente les taux de gain par le multiplicate
 Reroll Capri	Relancer Capri
 No mood	Sans humeur
 Random	Aléatoire
+Budget	Budget
+Yours	Le vôtre
+Hers	Le sien

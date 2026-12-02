@@ -545,3 +545,6 @@ Increases gain rates by multiplier	Aumenta as taxas de ganho pelo multiplicador
 Reroll Capri	Sortear Capri de novo
 No mood	Sem humor
 Random	Aleatório
+Budget	Orçamento
+Yours	Seu
+Hers	Dela

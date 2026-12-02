@@ -814,10 +814,17 @@ namespace CapriDesktop
 
         internal void OpenModPage(string id, string title, Control made)
         {
-            if (pageSheet != null && !pageSheet.IsDisposed) pageSheet.Close();
+            // A page from the same mod opens where its last one stood, so moving between them doesn't send it back.
+            Point? was = null;
+            if (pageSheet != null && !pageSheet.IsDisposed)
+            {
+                if (pageSheet.ModId == id && pageSheet.Visible) was = pageSheet.Location;
+                pageSheet.Close();
+            }
             Size wanted = made.Width > 0 && made.Height > 0 ? made.Size : made.PreferredSize;
             int wide = Math.Max(360, Math.Min(1200, wanted.Width + 48)), tall = Math.Max(160, Math.Min(900, wanted.Height + 84));
             pageSheet = new ModOptionsSheet(this, SheetZoom(wide, tall), id, title, made, wide, tall);
+            pageSheet.At = was;
             pageSheet.Show(this);
             pageSheet.Activate();
         }

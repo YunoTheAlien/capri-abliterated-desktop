@@ -1031,6 +1031,7 @@ namespace CapriDesktop
                 if (!string.IsNullOrEmpty(Feelings.Line())) parts.Add("their mood");
                 if (!string.IsNullOrEmpty(Hours.Line(SimTime.Now))) parts.Add("hours");
                 if (!string.IsNullOrEmpty(Away.Line(SimTime.Now))) parts.Add("away");
+                if (!string.IsNullOrEmpty(CapriDesktop.Budget.Line(SimTime.Now))) parts.Add("budget");
                 if (CringeLine() != null) parts.Add("cringe");
                 if (SenpaiLive) parts.Add("extended");
             }
@@ -1075,6 +1076,9 @@ namespace CapriDesktop
                 // And the one spell that just ended, so coming back from a night or a shift is something she knows
                 // about rather than something she has to be told.
                 try { string rested = Away.Line(SimTime.Now); if (!string.IsNullOrEmpty(rested)) built += "\n" + rested; }
+                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                // Their budget in a line, only while they let her see it.
+                try { string budget = CapriDesktop.Budget.Line(SimTime.Now); if (!string.IsNullOrEmpty(budget)) built += "\n" + budget; }
                 catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
                 // Over everyone, both modes: how hard she leans into a bit. Out of dynamic.md, as prose with no
                 // number in it, the way her mood and her forwardness are given to her.
@@ -1829,6 +1833,8 @@ namespace CapriDesktop
                 }
                 catch (IOException) { return "Couldn't save that to my notes."; }
                 catch (UnauthorizedAccessException) { return "Couldn't save that to my notes."; }
+                try { Topics.FromNote(name, text); }
+                catch (Exception caughtOne) { Caught(caughtOne); }
             }
             // Nothing said back: she writes these quietly and carries on talking.
             return "";

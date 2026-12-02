@@ -15,7 +15,9 @@ namespace CapriDesktop
         {
             string skinWas = SkinFolder;
             bool refusedWas = cardRefused;
-            int mixWas = perchMix;
+            int mixWas = perchMix, sizeWas = preferences.Size;
+            Size canvasWas = Size;
+            bool facingWas = facingLeft;
             Clip clipWas = clip;
             List<string> empty = new List<string>(), failed = new List<string>(), looks = new List<string> { null };
             string asked = Environment.GetEnvironmentVariable("CAPRI_SKIN_CHECK");
@@ -27,10 +29,14 @@ namespace CapriDesktop
                 {
                     SkinFolder = look;
                     Reskinned();
+                    foreach (int size in new[] { MinSize, sizeWas, MaxSize })
+                    foreach (bool left in new[] { false, true })
                     foreach (Clip loop in new[] { perch, laydown })
                     foreach (bool onCard in new[] { true, false })
                         foreach (int mix in new[] { 0, 128 })
                         {
+                            if (preferences.Size != size) { preferences.Size = size; Size = CanvasSize(size); bodyCells.Clear(); }
+                            facingLeft = left;
                             cardRefused = !onCard;
                             perchMix = mix;
                             clip = loop;
@@ -42,7 +48,7 @@ namespace CapriDesktop
                             for (int cell = 0; cell < loop.Count; cell++)
                             {
                                 bodySurface.ClearBody();
-                                string where = (look == null ? "hers" : Path.GetFileName(look)) + (loop == perch ? " perch" : " lying") + (onCard ? " card" : " cpu") + (mix > 0 ? " tween" : "") + " cell " + cell;
+                                string where = (look == null ? "hers" : Path.GetFileName(look)) + " at " + size + (left ? " facing left" : "") + (loop == perch ? " perch" : " lying") + (onCard ? " card" : " cpu") + (mix > 0 ? " tween" : "") + " cell " + cell;
                                 try
                                 {
                                     Bitmap tween = mix > 0 ? Tween(loop, cell, (cell + 1) % loop.Count) : null;
@@ -51,6 +57,8 @@ namespace CapriDesktop
                                 }
                                 catch (Exception error) { failed.Add(where + ": " + error.Message + Where(error)); continue; }
                                 drawn++;
+                                // Reading her pose for a touch, as a pat does, leaves her canvas drawing into her window.
+                                if (cell % 20 == 0) { MeasurePose(); if (bodySurface.Detached) failed.Add(where + ": her canvas cut off from her window after her pose was read"); }
                                 if (!SurfaceHasHer(bodySurface)) empty.Add(where);
                             }
                         }
@@ -60,6 +68,10 @@ namespace CapriDesktop
             {
                 SkinFolder = skinWas;
                 Reskinned();
+                preferences.Size = sizeWas;
+                Size = canvasWas;
+                bodyCells.Clear();
+                facingLeft = facingWas;
                 cardRefused = refusedWas;
                 perchMix = mixWas;
                 clip = clipWas;
@@ -94,6 +106,35 @@ namespace CapriDesktop
                     if (empty.Count > 0) throw new Exception(empty.Count + " frames drawn on the card itself came out empty: " + string.Join(", ", empty.GetRange(0, Math.Min(12, empty.Count)).ToArray()));
                 }
             checks.Add("PASS every perch and lying frame has her in it, tweened or not, on the card and her CPU (" + drawn + " frames, and " + onCardCount + " drawn on the card itself" + (looks.Count > 1 ? ", her art and " + Path.GetFileName(looks[1]) : "") + ")");
+        }
+
+        // Her perch art as her app loads it, both ways round, the flipped set too, which only loads while she sits facing
+        // left: every cell has her in it.
+        private void SmokePerchArt(List<string> checks)
+        {
+            List<string> empty = new List<string>();
+            int cells = 0;
+            foreach (Clip loop in new[] { perch, perchTalk, perchBlink, perchBlinkGlitch, perchGlitch, perchDance, perchArrive })
+                foreach (bool left in new[] { false, true })
+                {
+                    string name = loop.ArtName(left);
+                    using (Bitmap art = LoadArt(name))
+                    {
+                        if (art == null) { empty.Add(name + " missing"); continue; }
+                        int width = art.Width / loop.Count;
+                        int[] pixels = new int[width * art.Height];
+                        for (int cell = 0; cell < loop.Count; cell++)
+                        {
+                            cells++;
+                            Pixels(art, new Rectangle(cell * width, 0, width, art.Height), pixels, false);
+                            int solid = 0;
+                            foreach (int pixel in pixels) if (((pixel >> 24) & 255) > 64) solid++;
+                            if (solid < 100) empty.Add(name + " cell " + cell + " (" + solid + " solid)");
+                        }
+                    }
+                }
+            if (empty.Count > 0) throw new Exception(empty.Count + " perch cells came in empty: " + string.Join(", ", empty.GetRange(0, Math.Min(12, empty.Count)).ToArray()));
+            checks.Add("PASS her perch art loads with her in every cell, both ways round (" + cells + " cells)");
         }
     }
 #endif

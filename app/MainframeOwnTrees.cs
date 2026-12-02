@@ -194,14 +194,14 @@ namespace CapriDesktop
         internal const string WatchTree = "settings\n-WATCH\n--Watch my screen [switch] (command: watch)\n--Screens [dropdown] All screens (command: screens)\n"
             + "--Remember what she sees [switch] (command: caught up)\n--Every [sliderRow] (setting: every)\n--Watch-along memory [sliderRow] (setting: watch memory)\n";
 
-        // HABITS: its three keys on the heading's band, Power saver and Perch on one line (her page shows one of them), the
-        // rows after Perch at their own places.
+        // HABITS: its three keys on the heading's band, Power saver and Frame rate on one line (her page shows one of them), the
+        // rows after Frame rate at their own places.
         internal const string HabitsTree = "settings\n-HABITS\n--Obsidian vault [buttonSmall] x104 w112 (command: vault)\n"
             + "--Open her memories [buttonSmall] x220 w136 (command: memories)\n--Her GIFs [buttonSmall] x298 w58 (command: gifs)\n"
             + "--Start with Windows [switch] (command: startup)\n--Show on Discord [switch] (command: discord)\n--Use her cursor [switch] (command: cursor)\n"
             + "--Remember our chats [switch] (command: remembering)\n--Security [buttonLarge] (command: security)\n--Security note [caption] y792\n"
             + "--Power saver [sliderRow] y820 (setting: power saver)\n--Music app [sliderRow] (setting: music app)\n"
-            + "--Perch [sliderRow] y820 (setting: perch)\n--Keep PC awake for jobs [switch] y848 (command: keep awake)\n"
+            + "--Frame rate [sliderRow] y820 (setting: perch)\n--Keep PC awake for jobs [switch] y848 (command: keep awake)\n"
             + "--Hide in full screen [switch] (command: hide full screen)\n--Mini player over full screen [switch] (command: player full screen)\n"
             + "--Explore while I'm away [switch] (command: explore away)\n--Explore after [sliderRow] y994 (setting: explore after)\n";
 

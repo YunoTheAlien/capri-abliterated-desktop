@@ -49,6 +49,18 @@ namespace CapriDesktop
                     if (PetStats.Level(need) != want) wrong.Add(need + " after an hour " + PetStats.Level(need) + ", wanted " + want);
                 }
 
+                // The same hour a minute at a time, as she runs: each minute's fall is under a point, and kept rounded it
+                // never moved (a user's ring at 50 after 105 hours).
+                rows.Clear();
+                foreach (string need in PetStats.Names) rows.Add(need + "=80");
+                PetStats.Tick(start);
+                for (int minute = 1; minute <= 60; minute++) PetStats.Tick(start.AddMinutes(minute));
+                foreach (string need in PetStats.Names)
+                {
+                    int want = (int)Math.Round(80 - PetStats.Rate(need + " falls"));
+                    if (Math.Abs(PetStats.Level(need) - want) > 1) wrong.Add(need + " after an hour of minutes " + PetStats.Level(need) + ", wanted " + want);
+                }
+
                 // The same act twice fills less the second time; praise in a love language of hers, so it lands as liked.
                 LoveLanguages.Add(Personalities.Under ?? Personalities.Chosen, "Words of affirmation");
                 rows.Clear();
@@ -83,21 +95,20 @@ namespace CapriDesktop
                 double after = PetStats.Rate("social falls");
                 if (own != 20 || after != before) wrong.Add("a Your Own social falls read " + own + " then " + after + " (from " + before + "; read from " + readFrom + ", mood \"" + Personalities.Attitude + "\")");
 
-                // Eight hours closed: her energy comes back slowly, the others fall only a little, a share of their running rate.
+                // Eight hours closed: every ring stays where it was (447 a), and the eight hours are told once, for her fed time.
                 rows.Clear();
                 foreach (string need in PetStats.Names) rows.Add(need + "=50");
+                TimeSpan told = TimeSpan.Zero;
+                Action<TimeSpan> closedWas = PetStats.Closed;
+                PetStats.Closed = delegate(TimeSpan gap) { told += gap; };
                 PetStats.StartedAt = DateTime.MinValue;
                 PetStats.Tick(start);
                 PetStats.StartedAt = start.AddHours(8);
                 PetStats.Tick(start.AddHours(8));
-                int energyClosed = PetStats.Level("energy");
+                PetStats.Closed = closedWas;
                 foreach (string need in PetStats.Names)
-                {
-                    if (need == "energy") continue;
-                    double drop = 50 - PetStats.Level(need), runningDrop = PetStats.Rate(need + " falls") * 8;
-                    if (drop <= 0 || drop > runningDrop / 2) wrong.Add(need + " fell " + drop + " in eight hours closed; running it would fall " + runningDrop);
-                }
-                if (energyClosed <= 50) wrong.Add("energy after eight hours closed " + energyClosed + ", wanted more than 50");
+                    if (PetStats.Level(need) != 50) wrong.Add(need + " moved to " + PetStats.Level(need) + " in eight hours closed; it stays put");
+                if (Math.Abs(told.TotalHours - 8) > 0.01) wrong.Add("eight hours closed told as " + told.TotalHours.ToString("0.00") + " hours");
                 // Nobody about while she runs: energy comes back slowly; someone about, it falls as before.
                 PetStats.StartedAt = DateTime.MinValue;
                 rows.Clear();
@@ -139,12 +150,12 @@ namespace CapriDesktop
                 }
                 finally { preferences.PetRates = ratesWas; }
 
-                // Every pack: energy drains 2 an hour (two days from full) and comes back 25 an hour resting (four hours from
-                // empty); an ordinary liked act fills a fifth of a need.
+                // Every pack: energy drains 8 an hour (12 hours of use from full) and comes back 25 an hour resting (four hours
+                // from empty); an ordinary liked act fills a fifth of a need.
                 foreach (string pack in new[] { Personalities.Stock, "Caregiver", "Welcome Home", "Devoted", "Emo", "Bratty", "Sassy", "Feral" })
                 {
                     double falls = Personalities.StockNeed(pack, "energy falls", -1), rests = Personalities.StockNeed(pack, "energy rests", -1), gain = Personalities.StockNeed(pack, "needs gain", -1);
-                    if (falls != 2 || rests != 25 || gain < 17) wrong.Add(pack + ": energy falls " + falls + ", rests " + rests + ", needs gain " + gain + "; wanted 2, 25 and 17 or more");
+                    if (falls != 8 || rests != 25 || gain < 17) wrong.Add(pack + ": energy falls " + falls + ", rests " + rests + ", needs gain " + gain + "; wanted 8, 25 and 17 or more");
                 }
                 Personalities.Chosen = "Feral"; Personalities.Attitude = "";
                 PetStats.StartedAt = DateTime.MinValue;
@@ -171,7 +182,7 @@ namespace CapriDesktop
                     preferences.PetFillCarried = false;
                     DropOldEnergyRests();
                     double fromOwn = PetStats.Rate("energy rests");
-                    if (restsOld != 25 || fallsOld != 2 || fromOwn != 3) wrong.Add("carried once: an old 8 read " + restsOld + " (wanted 25), an old 6 falls read " + fallsOld + " (wanted 2), their own 3 read " + fromOwn);
+                    if (restsOld != 25 || fallsOld != 8 || fromOwn != 3) wrong.Add("carried once: an old 8 read " + restsOld + " (wanted 25), an old 6 falls read " + fallsOld + " (wanted 8), their own 3 read " + fromOwn);
                 }
                 finally { SetYourOwn(who, Personalities.NeedsHeading, "energy rests", null); SetYourOwn(who, Personalities.NeedsHeading, "energy falls", null); preferences.PetFillCarried = carriedWas; }
 

@@ -779,9 +779,18 @@ namespace CapriDesktop
                     File.Copy(kept, before, true);
                 }
                 else if (!File.Exists(before)) return;
-                AfterIntro(delegate { ImportSettings(before, true); });
+                AfterIntro(delegate { ImportSettings(before, true); CarriesAgain(); });
             }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+        }
+
+        // The update's import puts back her settings from before it, one-time carries' marks and all, so those carries run
+        // again over it: what a new version moves on start doesn't move back.
+        private void CarriesAgain()
+        {
+            DropOldEnergyRests();
+            if (!preferences.LikesToTopicsCarried) { Topics.FromNotes(Brain.MemoryPath); preferences.LikesToTopicsCarried = true; }
+            SavePreferences();
         }
 
 #if CHECKS

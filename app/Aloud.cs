@@ -536,6 +536,9 @@ namespace CapriDesktop
             return null;
         }
 
+        // A mod's long text read out, as theirs is.
+        internal void ReadAloudFor(string text) { ReadAloud(++asking, text); }
+
         // The first part now, the rest each once she has finished the one before. Anything they say, Esc or "stop" ends it.
         private void ReadAloud(int ticket, string text)
         {

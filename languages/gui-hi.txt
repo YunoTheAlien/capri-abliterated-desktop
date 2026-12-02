@@ -547,3 +547,6 @@ Increases gain rates by multiplier	गुणक से लाभ दर बढ�
 Reroll Capri	Capri फिर से चुनें
 No mood	कोई मूड नहीं
 Random	यादृच्छिक
+Budget	बजट
+Yours	आपका
+Hers	उसका

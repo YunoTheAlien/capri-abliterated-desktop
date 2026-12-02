@@ -196,6 +196,35 @@ namespace CapriDesktop
             return null;
         }
 
+        // A mod's background work through the free ones with its own instruction (when their switch is on), then her own
+        // brain; never a paid one. Null when nobody gave a usable reply; a failure rests as above.
+        internal static string AskWith(string system, string words, out string who)
+        {
+            who = null;
+            if (On())
+                foreach (Engine one in Engines)
+                {
+                    if (Now() < one.WaitUntil || !Slot(one)) continue;
+                    string reply = null, why = null;
+                    try { reply = Send(one, system, words); }
+                    catch (Limited limit) { Rested(one, limit); continue; }
+                    catch (Exception bad) { why = bad.Message; }
+                    if (Usable(reply)) { one.Fails = 0; one.LimitSaid = false; who = one.Name; return reply; }
+                    one.Fails++;
+                    one.WaitUntil = Now().AddMinutes(Math.Min(60, Math.Pow(2, Math.Min(6, one.Fails - 1))));
+                    Brain.Log("PROBLEM", -1, "A mod's free ask: " + one.Name + " " + (why ?? (reply == null ? "gave nothing back" : "sent nothing usable")) + "; asking the next.");
+                }
+            Func<string, string, string> own = OwnBrain;
+            if (own == null) return null;
+            try
+            {
+                string reply = own(system, words);
+                if (Usable(reply)) { who = "her own brain"; return reply; }
+            }
+            catch (Exception caughtOne) { Brain.Caught(caughtOne); }
+            return null;
+        }
+
         // The free ones in turn on either side, for a line of hers only (smoothing): a role-play ask carries the line and
         // nothing of theirs. Null when none gave a usable reply; a failure rests as above.
         internal static string AskAny(string system, string words)

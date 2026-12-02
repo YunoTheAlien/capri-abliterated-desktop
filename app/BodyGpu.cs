@@ -14,11 +14,27 @@ namespace CapriDesktop
         private IntPtr device, context, vertex, pixel, constants, sampler, blend, raster;
         private IntPtr target, targetView, staging;
         private int wide, high;
-        // A strip goes up in pieces of whole cells no wider than Piece: texture, view, texture, view; its cells a piece beside it.
-        private readonly Dictionary<Bitmap, IntPtr[]> textures = new Dictionary<Bitmap, IntPtr[]>();
-        private readonly Dictionary<Bitmap, int> cellsEach = new Dictionary<Bitmap, int>();
-        // Every Direct3D 10 card takes this; wider single textures drew her perch strip (11760 px) empty on some cards.
-        internal const int Piece = 8192;
+        // An animation on the card as games keep sprites: its cells cut to what shows and packed into sheets, kept by its
+        // art's name, so her art resting and loading again in memory doesn't send it up twice.
+        private readonly Dictionary<object, Atlas> atlases = new Dictionary<object, Atlas>();
+        // Every Direct3D 10 card takes sheets this size; a strip in one long texture drew her perch (11760 px) empty on some.
+        internal const int Sheet = 4096;
+        // Cells sit on a 16 px grid with 8 px clear around each, kept for the card's four smaller copies, so drawn small
+        // one cell's edge never mixes with the next's. A cell keeps 8 px past what shows for the same copies' soft edge.
+        private const int Grid = 16, Gutter = 8, Margin = 8, Levels = 5;
+
+        private sealed class Atlas
+        {
+            // Texture, view, texture, view: one pair a sheet.
+            internal IntPtr[] Pages;
+            internal Placed[] Cells;
+            internal int Width, Wide, High;
+            internal long Bytes;
+        }
+
+        // Where a cell's art sits: Art is the part of the cell kept (empty for a cell with nothing in it), U and V its place
+        // on its sheet.
+        private struct Placed { internal int Page; internal Rectangle Art; internal float U0, V0, U1, V1; }
 
         // For the checks: acts as a PC whose Direct3D won't start.
         internal static bool Refused;
@@ -77,26 +93,34 @@ namespace CapriDesktop
 
         // One cell of a strip into its box: target is centred on her canvas as CellCache's is, turned by angle degrees
         // about the canvas middle, lifted by lift pixels and mirrored when she faces left.
-        internal void Cell(Bitmap strip, int cell, int width, RectangleF box, bool flip, float angle, float lift, float opacity) { Cell(strip, cell, width, box, flip, angle, lift, opacity, true); }
+        internal void Cell(Bitmap strip, int cell, int width, RectangleF box, bool flip, float angle, float lift, float opacity) { Cell(null, strip, cell, width, box, flip, angle, lift, opacity, true); }
 
-        // flipped: the strip is her flipped one, as her body's is facing left; her mouth's isn't, and is only mirrored.
-        internal void Cell(Bitmap strip, int cell, int width, RectangleF box, bool flip, float angle, float lift, float opacity, bool flipped)
+        internal void Cell(Bitmap strip, int cell, int width, RectangleF box, bool flip, float angle, float lift, float opacity, bool flipped) { Cell(null, strip, cell, width, box, flip, angle, lift, opacity, flipped); }
+
+        // name: her art's name, kept by on the card; without one, the strip itself. flipped: the strip is her flipped one,
+        // as her body's is facing left; her mouth's isn't, and is only mirrored.
+        internal void Cell(string name, Bitmap strip, int cell, int width, RectangleF box, bool flip, float angle, float lift, float opacity, bool flipped)
         {
-            int each;
-            IntPtr[] pieces = Textures(strip, width, out each);
-            int piece = cell / each, inPiece = cell % each, pieceWide = Math.Min(each * width, strip.Width - piece * each * width);
-            IntPtr view = pieces[piece * 2 + 1];
+            Atlas atlas = Sheets(name, strip, width);
+            if (cell < 0 || cell >= atlas.Cells.Length) return;
+            Placed at = atlas.Cells[cell];
+            if (at.Art.IsEmpty) return;
+            // The kept part's own box inside the cell's; mirrored only (her mouth), it sits the other way along.
+            float sx = box.Width / width, sy = box.Height / atlas.High;
+            float partLeft = flip && !flipped ? box.Left + (width - at.Art.Right) * sx : box.Left + at.Art.Left * sx;
+            RectangleF part = new RectangleF(partLeft, box.Top + at.Art.Top * sy, at.Art.Width * sx, at.Art.Height * sy);
+            IntPtr view = atlas.Pages[at.Page * 2 + 1];
             // Where her CPU sampler (the frames this draws instead) puts her pixel centres: half a pixel on, the other way
             // when mirrored, as measured against it (SmokeBodyGpu).
             float cx = wide / 2f + (flip ? -0.5f : 0.5f), cy = high / 2f + 0.5f;
-            float left = flip ? -box.Right : box.Left, right = flip ? -box.Left : box.Right;
-            PointF[] corners = { new PointF(left, box.Top), new PointF(right, box.Top), new PointF(left, box.Bottom), new PointF(right, box.Bottom) };
+            float left = flip ? -part.Right : part.Left, right = flip ? -part.Left : part.Right;
+            PointF[] corners = { new PointF(left, part.Top), new PointF(right, part.Top), new PointF(left, part.Bottom), new PointF(right, part.Bottom) };
             double turn = angle * Math.PI / 180, cos = Math.Cos(turn), sin = Math.Sin(turn);
-            float u0 = (float)inPiece * width / pieceWide, u1 = (float)(inPiece + 1) * width / pieceWide;
+            float u0 = at.U0, u1 = at.U1;
             // Facing left: her flipped strip, its cell read right to left as the mirrored box runs.
             if (flip && flipped) { float swap = u0; u0 = u1; u1 = swap; }
             float[] quad = new float[36];
-            float[] us = { u0, u1, u0, u1 }, vs = { 0, 0, 1, 1 };
+            float[] us = { u0, u1, u0, u1 }, vs = { at.V0, at.V0, at.V1, at.V1 };
             for (int i = 0; i < 4; i++)
             {
                 double x = corners[i].X * cos - corners[i].Y * sin, y = corners[i].X * sin + corners[i].Y * cos + lift;
@@ -179,54 +203,159 @@ namespace CapriDesktop
         // nothing, with no error from the drawing itself.
         internal int Removed() { return Method<RemovedFn>(device, 39)(device); }
 
-        // Her art changed: the strips on the card go, made again as they are drawn.
+        // Her art changed: the sheets on the card go, made again as they are drawn.
         internal void Forget()
         {
-            foreach (IntPtr[] kept in textures.Values) for (int i = kept.Length - 1; i >= 0; i--) Marshal.Release(kept[i]);
-            textures.Clear();
-            cellsEach.Clear();
+            foreach (Atlas atlas in atlases.Values) Free(atlas);
+            atlases.Clear();
         }
 
-        // A strip uploaded once in pieces, kept while it lives.
-        private IntPtr[] Textures(Bitmap strip, int width, out int each)
+        private static void Free(Atlas atlas)
         {
-            IntPtr[] kept;
-            if (textures.TryGetValue(strip, out kept)) { each = cellsEach[strip]; return kept; }
-            each = Math.Max(1, Piece / Math.Max(1, width));
-            int cells = Math.Max(1, strip.Width / Math.Max(1, width)), count = (cells + each - 1) / each;
-            kept = new IntPtr[count * 2];
-            using (Bitmap premultiplied = strip.PixelFormat == PixelFormat.Format32bppPArgb ? null : strip.Clone(new Rectangle(Point.Empty, strip.Size), PixelFormat.Format32bppPArgb))
+            for (int i = atlas.Pages.Length - 1; i >= 0; i--) if (atlas.Pages[i] != IntPtr.Zero) Marshal.Release(atlas.Pages[i]);
+        }
+
+        // Whether her art by that name is on the card already.
+        internal bool Has(string name) { return atlases.ContainsKey(name); }
+
+        // Her art by that name onto the card now, ahead of its first frame.
+        internal void Put(string name, Bitmap strip, int width) { Sheets(name, strip, width); }
+
+        // What is on the card, for her log.
+        internal string Said()
+        {
+            long bytes = 0;
+            foreach (Atlas atlas in atlases.Values) bytes += atlas.Bytes;
+            return atlases.Count + " animations in " + SheetCount + " sheets, " + (bytes / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+        }
+
+        internal int SheetCount { get { int sheets = 0; foreach (Atlas atlas in atlases.Values) sheets += atlas.Pages.Length / 2; return sheets; } }
+
+        // An animation's sheets, packed the first time it is asked for and kept; made again only if its cells changed shape
+        // (a skin's strip under the same name).
+        private Atlas Sheets(string name, Bitmap strip, int width)
+        {
+            object key = (object)name ?? strip;
+            Atlas atlas;
+            if (atlases.TryGetValue(key, out atlas))
             {
-                Bitmap source = premultiplied ?? strip;
-                try
-                {
-                    for (int i = 0; i < count; i++)
-                    {
-                        int left = i * each * width;
-                        Rectangle part = new Rectangle(left, 0, Math.Min(each * width, source.Width - left), source.Height);
-                        BitmapData bits = source.LockBits(part, ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-                        try
-                        {
-                            // With its smaller copies made on the card, so drawn small she is averaged as her CPU drawing
-                            // is, not sampled to flicker at her finest edges.
-                            TexDesc desc = new TexDesc { Width = (uint)part.Width, Height = (uint)part.Height, MipLevels = 0, ArraySize = 1, Format = Bgra, SampleCount = 1, Usage = Default, BindFlags = BindShaderResource | BindRenderTarget, MiscFlags = GenerateMipsFlag };
-                            Check(Method<CreateTextureFn>(device, 5)(device, ref desc, IntPtr.Zero, out kept[i * 2]));
-                            Method<UpdateFn>(context, 48)(context, kept[i * 2], 0, IntPtr.Zero, bits.Scan0, (uint)bits.Stride, 0);
-                            Check(Method<CreateViewFn>(device, 7)(device, kept[i * 2], IntPtr.Zero, out kept[i * 2 + 1]));
-                            Method<GenerateMipsFn>(context, 54)(context, kept[i * 2 + 1]);
-                        }
-                        finally { source.UnlockBits(bits); }
-                    }
-                }
-                catch
-                {
-                    for (int i = kept.Length - 1; i >= 0; i--) if (kept[i] != IntPtr.Zero) Marshal.Release(kept[i]);
-                    throw;
-                }
+                if (atlas.Width == width && atlas.Wide == strip.Width && atlas.High == strip.Height) return atlas;
+                Free(atlas);
+                atlases.Remove(key);
             }
-            textures[strip] = kept;
-            cellsEach[strip] = each;
-            return kept;
+            atlas = Pack(strip, width);
+            atlases[key] = atlas;
+            return atlas;
+        }
+
+        private static int Align(int value) { return (value + Grid - 1) / Grid * Grid; }
+
+        private unsafe Atlas Pack(Bitmap strip, int width)
+        {
+            int cells = Math.Max(1, strip.Width / Math.Max(1, width)), tall = strip.Height;
+            Atlas atlas = new Atlas { Width = width, Wide = strip.Width, High = tall, Cells = new Placed[cells] };
+            width = Math.Max(1, Math.Min(width, strip.Width));
+            BitmapData bits = strip.LockBits(new Rectangle(Point.Empty, strip.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+            List<IntPtr> pages = new List<IntPtr>();
+            try
+            {
+                uint* pixels = (uint*)bits.Scan0.ToPointer();
+                int stride = bits.Stride / 4;
+                // Each cell cut to what shows in it, plus Margin.
+                for (int c = 0; c < cells; c++)
+                {
+                    int x0 = c * width, minX = int.MaxValue, minY = int.MaxValue, maxX = -1, maxY = -1;
+                    for (int y = 0; y < tall; y++)
+                    {
+                        uint* row = pixels + (long)y * stride + x0;
+                        for (int x = 0; x < width; x++)
+                            if (row[x] >> 24 != 0)
+                            {
+                                if (x < minX) minX = x;
+                                if (x > maxX) maxX = x;
+                                if (y < minY) minY = y;
+                                maxY = y;
+                            }
+                    }
+                    atlas.Cells[c].Page = -1;
+                    if (maxX >= 0) atlas.Cells[c].Art = Rectangle.FromLTRB(Math.Max(0, minX - Margin), Math.Max(0, minY - Margin), Math.Min(width, maxX + 1 + Margin), Math.Min(tall, maxY + 1 + Margin));
+                }
+                // Laid out in rows on a sheet near square, a new sheet when one is full.
+                long area = 0;
+                int widest = Grid;
+                foreach (Placed placed in atlas.Cells)
+                    if (!placed.Art.IsEmpty)
+                    {
+                        int slotWide = Align(placed.Art.Width + 2 * Gutter), slotHigh = Align(placed.Art.Height + 2 * Gutter);
+                        area += (long)slotWide * slotHigh;
+                        widest = Math.Max(widest, slotWide);
+                    }
+                int across = Math.Min(Sheet, Math.Max(widest, Align((int)Math.Ceiling(Math.Sqrt(area) * 1.05))));
+                Point[] slots = new Point[cells];
+                List<Size> sizes = new List<Size>();
+                int px = 0, py = 0, rowHigh = 0, page = 0, pageWide = 0;
+                for (int c = 0; c < cells; c++)
+                {
+                    if (atlas.Cells[c].Art.IsEmpty) continue;
+                    int slotWide = Align(atlas.Cells[c].Art.Width + 2 * Gutter), slotHigh = Align(atlas.Cells[c].Art.Height + 2 * Gutter);
+                    if (px + slotWide > across) { px = 0; py += rowHigh; rowHigh = 0; }
+                    if (py + slotHigh > Sheet) { sizes.Add(new Size(pageWide, py)); page++; px = 0; py = 0; rowHigh = 0; pageWide = 0; }
+                    slots[c] = new Point(px, py);
+                    atlas.Cells[c].Page = page;
+                    px += slotWide;
+                    rowHigh = Math.Max(rowHigh, slotHigh);
+                    pageWide = Math.Max(pageWide, px);
+                }
+                if (pageWide > 0) sizes.Add(new Size(pageWide, py + rowHigh));
+                foreach (Size size in sizes)
+                {
+                    IntPtr texture, view, clearer;
+                    TexDesc desc = new TexDesc { Width = (uint)size.Width, Height = (uint)size.Height, MipLevels = Levels, ArraySize = 1, Format = Bgra, SampleCount = 1, Usage = Default, BindFlags = BindShaderResource | BindRenderTarget, MiscFlags = GenerateMipsFlag };
+                    Check(Method<CreateTextureFn>(device, 5)(device, ref desc, IntPtr.Zero, out texture));
+                    pages.Add(texture);
+                    Check(Method<CreateTargetViewFn>(device, 9)(device, texture, IntPtr.Zero, out clearer));
+                    Method<ClearTargetFn>(context, 50)(context, clearer, new float[4]);
+                    Marshal.Release(clearer);
+                    Check(Method<CreateViewFn>(device, 7)(device, texture, IntPtr.Zero, out view));
+                    pages.Add(view);
+                    atlas.Bytes += (long)size.Width * size.Height * 4 * 4 / 3;
+                }
+                // Each cell into its slot: its kept part Gutter in, clear around it; where the part meets the cell's top or
+                // bottom, that row carried on through the gutter, as the strip's own edge was read before.
+                for (int c = 0; c < cells; c++)
+                {
+                    Rectangle art = atlas.Cells[c].Art;
+                    if (art.IsEmpty) continue;
+                    int slotWide = Align(art.Width + 2 * Gutter), slotHigh = Align(art.Height + 2 * Gutter);
+                    uint[] slot = new uint[slotWide * slotHigh];
+                    for (int y = 0; y < slotHigh; y++)
+                    {
+                        int from = y - Gutter + art.Top;
+                        if (from < art.Top) { if (art.Top != 0) continue; from = art.Top; }
+                        if (from >= art.Bottom) { if (art.Bottom != tall) continue; from = art.Bottom - 1; }
+                        uint* row = pixels + (long)from * stride + c * width + art.Left;
+                        for (int x = 0; x < art.Width; x++) slot[y * slotWide + Gutter + x] = row[x];
+                    }
+                    Size size = sizes[atlas.Cells[c].Page];
+                    Box into = new Box { Left = (uint)slots[c].X, Top = (uint)slots[c].Y, Front = 0, Right = (uint)(slots[c].X + slotWide), Bottom = (uint)(slots[c].Y + slotHigh), Back = 1 };
+                    fixed (uint* data = slot) Method<UpdateBoxFn>(context, 48)(context, pages[atlas.Cells[c].Page * 2], 0, ref into, new IntPtr(data), (uint)(slotWide * 4), 0);
+                    atlas.Cells[c].U0 = (float)(slots[c].X + Gutter) / size.Width;
+                    atlas.Cells[c].U1 = (float)(slots[c].X + Gutter + art.Width) / size.Width;
+                    atlas.Cells[c].V0 = (float)(slots[c].Y + Gutter) / size.Height;
+                    atlas.Cells[c].V1 = (float)(slots[c].Y + Gutter + art.Height) / size.Height;
+                }
+                // With its smaller copies made on the card, so drawn small she is averaged as her CPU drawing is, not
+                // sampled to flicker at her finest edges.
+                for (int i = 1; i < pages.Count; i += 2) Method<GenerateMipsFn>(context, 54)(context, pages[i]);
+            }
+            catch
+            {
+                for (int i = pages.Count - 1; i >= 0; i--) Marshal.Release(pages[i]);
+                throw;
+            }
+            finally { strip.UnlockBits(bits); }
+            atlas.Pages = pages.ToArray();
+            return atlas;
         }
 
         public void Dispose()
@@ -299,6 +428,7 @@ namespace CapriDesktop
             public int AlphaToCoverage, Independent;
             public TargetBlend Target0, Target1, Target2, Target3, Target4, Target5, Target6, Target7;
         }
+        [StructLayout(LayoutKind.Sequential)] private struct Box { public uint Left, Top, Front, Right, Bottom, Back; }
         [StructLayout(LayoutKind.Sequential)] private struct RasterDesc { public int Fill, Cull, FrontCcw, DepthBias; public float BiasClamp, SlopeBias; public int DepthClip, Scissor, Multisample, LineAa; }
 
         private delegate IntPtr BlobPointerFn(IntPtr self);
@@ -327,7 +457,7 @@ namespace CapriDesktop
         private delegate void SetRasterFn(IntPtr self, IntPtr state);
         private delegate void DrawFn(IntPtr self, uint count, uint start);
         private delegate void CopyFn(IntPtr self, IntPtr target, IntPtr source);
-        private delegate void UpdateFn(IntPtr self, IntPtr target, uint sub, IntPtr box, IntPtr data, uint rowPitch, uint depthPitch);
+        private delegate void UpdateBoxFn(IntPtr self, IntPtr target, uint sub, ref Box box, IntPtr data, uint rowPitch, uint depthPitch);
         private delegate void GenerateMipsFn(IntPtr self, IntPtr view);
 
         [DllImport("kernel32.dll", EntryPoint = "RtlMoveMemory")]
@@ -494,6 +624,94 @@ namespace CapriDesktop
                 checks.Add("PASS her body on the graphics card matches her CPU drawing (" + string.Join("; ", said.ToArray()) + "), and a frame drawn there and copied into hers takes " + each.ToString("0.000") + " ms");
             }
         }
+
+        // Her art as atlases on the card: every cell of every animation draws there, perch and lying match her CPU
+        // drawing, and art loaded again after resting goes up no second time.
+        private void SmokeCardAtlas(List<string> checks)
+        {
+            string skinWas = SkinFolder, asked = Environment.GetEnvironmentVariable("CAPRI_SKIN_CHECK");
+            try
+            {
+                CardAtlasLook(checks, null);
+                if (!string.IsNullOrEmpty(asked) && System.IO.Directory.Exists(asked)) { SkinFolder = asked; Reskinned(); CardAtlasLook(checks, System.IO.Path.GetFileName(asked)); }
+            }
+            finally { if (SkinFolder != skinWas) { SkinFolder = skinWas; Reskinned(); } }
+        }
+
+        private unsafe void CardAtlasLook(List<string> checks, string skin)
+        {
+            BodyGpu gpu;
+            try { gpu = new BodyGpu(); }
+            catch (Exception error) { checks.Add("LIMIT her art on the graphics card: Direct3D wouldn't start here (" + error.Message + ")"); return; }
+            using (gpu)
+            {
+                Size canvas = Size;
+                gpu.Canvas(canvas.Width, canvas.Height);
+                List<string> wrong = new List<string>(), matched = new List<string>();
+                int animations = 0, drawnCells = 0;
+                double slowest = 0;
+                string slowestName = "";
+                using (Native.Surface cpuSurface = new Native.Surface(canvas.Width, canvas.Height))
+                using (Native.Surface gpuSurface = new Native.Surface(canvas.Width, canvas.Height))
+                {
+                    foreach (Clip each in Clip.Every())
+                        foreach (bool left in new[] { false, true })
+                        {
+                            Bitmap strip = left ? each.FlippedNow : each.Strip;
+                            if (strip == null || each.IsFlipped(strip) != left) continue;
+                            string name = each.ArtName(left);
+                            if (gpu.Has(name)) continue;
+                            animations++;
+                            int width = strip.Width / Math.Max(1, each.Count);
+                            float tall = preferences.Size * each.Height, wide = tall * width / strip.Height;
+                            RectangleF box = new RectangleF(-wide / 2f + each.ShiftX * preferences.Size, -tall / 2f + each.ShiftY * preferences.Size, wide, tall);
+                            bool compare = each == perch || each == laydown;
+                            double worst = 0;
+                            System.Diagnostics.Stopwatch packing = System.Diagnostics.Stopwatch.StartNew();
+                            gpu.Put(name, strip, width);
+                            if (packing.Elapsed.TotalMilliseconds > slowest) { slowest = packing.Elapsed.TotalMilliseconds; slowestName = name.Replace("Capri.Sprite.", ""); }
+                            for (int cell = 0; cell < each.Count; cell++)
+                            {
+                                gpu.Clear();
+                                gpu.Cell(name, strip, cell, width, box, left, 0.6f, 0.4f, 1, true);
+                                gpu.ReadInto(gpuSurface.Pixels, canvas.Width * 4);
+                                uint* drawn = (uint*)gpuSurface.Pixels.ToPointer();
+                                long solid = 0, count = (long)canvas.Width * canvas.Height;
+                                for (long i = 0; i < count; i++) if (drawn[i] >> 24 >= 64) solid++;
+                                cpuSurface.ClearBody();
+                                bodySampler.Copy(cpuSurface, strip, cell, width, box, new PointF(canvas.Width / 2f, canvas.Height / 2f), 0.6f, 0.4f, left);
+                                uint* cpu = (uint*)cpuSurface.Pixels.ToPointer();
+                                long held = 0, sum = 0;
+                                for (long i = 0; i < count; i++)
+                                {
+                                    if (cpu[i] >> 24 >= 64) held++;
+                                    sum += Math.Abs((int)(drawn[i] >> 24) - (int)(cpu[i] >> 24));
+                                }
+                                // Under half of what her CPU draws of the cell is her missing there.
+                                if (held >= 20 && solid < held / 2) wrong.Add(name + " cell " + cell + " drew " + solid + " px of her CPU's " + held);
+                                else if (held >= 20) drawnCells++;
+                                if (compare) worst = Math.Max(worst, (double)sum / count);
+                            }
+                            if (compare)
+                            {
+                                matched.Add(name.Replace("Capri.Sprite.", "") + " worst mean " + worst.ToString("0.00"));
+                                if (worst > 2) wrong.Add(name + " off her CPU drawing by " + worst.ToString("0.00") + " a pixel");
+                            }
+                        }
+                }
+                int sheets = gpu.SheetCount;
+                string said = gpu.Said();
+                // Her art in memory again after resting is another picture of the same art: kept by its name, it isn't sent again.
+                Bitmap again = (Bitmap)perch.Strip.Clone();
+                try { gpu.Put(perch.ArtName(false), again, again.Width / perch.Count); }
+                finally { again.Dispose(); }
+                if (gpu.SheetCount != sheets) wrong.Add("her perch loaded again went up again (" + sheets + " sheets, then " + gpu.SheetCount + ")");
+                if (animations < 20) wrong.Add("only " + animations + " animations looked at");
+                if (wrong.Count > 0) throw new Exception("Her art on the graphics card" + (skin == null ? "" : " in " + skin) + ": " + string.Join("; ", wrong.GetRange(0, Math.Min(8, wrong.Count)).ToArray()));
+                checks.Add("PASS her art" + (skin == null ? "" : " in " + skin) + " on the graphics card as atlases: " + said + ", every one of " + drawnCells + " cells with art draws there, both ways round; " + string.Join(", ", matched.ToArray()) + "; loaded again it goes up no second time; the slowest to pack and send, " + slowestName + ", " + slowest.ToString("0") + " ms");
+            }
+        }
+
 #endif
     }
 }

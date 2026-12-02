@@ -100,9 +100,11 @@ namespace CapriDesktop
         private static readonly Regex ReleaseTag = new Regex(@"^v\d{1,6}(\.\d{1,6}){1,3}$");
         internal static Func<string, long, byte[]> Get = delegate(string url, long most) { return Fetch(url, most, 15000, 30000); };
 
-        // Ours only, from our own release: no other host is asked. Upstream's mods come in by Import or a drop, translated
-        // there by our fix for each (ModFixes.cs).
-        internal static readonly ModSource Ours = new ModSource("YunoTheAlien", "capri-abliterated-desktop", "Ours", "release") { Live = true };
+        // Ours only, from our mods repository's latest release: ours and the mods of his we cleared, our fix written into
+        // each file. No other host is asked. A mod of his from anywhere else comes in by Import or a drop, translated
+        // there by our fix (ModFixes.cs).
+        internal const string ModsRepo = "YunoTheAlien/capri-mods";
+        internal static readonly ModSource Ours = new ModSource("YunoTheAlien", "capri-mods", "Ours", "release") { Live = true };
         internal static Func<ModSource[]> Sources = delegate { return new[] { Ours }; };
         internal static string Page { get { return Ours.Page; } }
         // Publish mod: a new issue on our own repository with the mod-submission form and the mod attached; never a fork or
@@ -817,7 +819,7 @@ namespace CapriDesktop
             {
                 KeptFolder = Path.Combine(folder, "kept-" + Guid.NewGuid().ToString("N").Substring(0, 6));
                 ModSource[] sources = Sources();
-                if (sources.Length != 1 || sources[0] != Ours || Ours.Page != "https://github.com/" + Updater.Repo) wrong.Add("her directory isn't our release alone");
+                if (sources.Length != 1 || sources[0] != Ours || Ours.Page != "https://github.com/" + ModsRepo) wrong.Add("her directory isn't our mods repository alone");
                 Get = delegate(string url, long most)
                 {
                     lock (asked) asked.Add(url);
