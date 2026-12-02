@@ -152,7 +152,70 @@ namespace CapriDesktop
         {
             if (pictureQuiet || pagePicture == null || !pieceQueued.Add(control)) return;
             piecesWaiting.Enqueue(control);
-            pictureTimer.Start();
+            if (!piecesAge.IsRunning) piecesAge.Restart();
+            if (!windowMoving) pictureTimer.Start();
+        }
+
+        // Changed pieces are drawn into the page picture in one go once 300 ms have passed since the first, not one frame
+        // at a time as each changes; and not at all while the window is being dragged, which redrew it under the mouse.
+        private readonly System.Diagnostics.Stopwatch piecesAge = new System.Diagnostics.Stopwatch();
+        private bool windowMoving;
+
+        // A drag that took longer than its moves should have: her log says what ran on her window meanwhile, and whether
+        // she rode along on it, so a slow drag names its cause.
+        private Dictionary<string, double> dragCosts;
+        private readonly System.Diagnostics.Stopwatch dragTime = new System.Diagnostics.Stopwatch();
+        internal int DragMoves;
+
+        private void DragReport(bool on)
+        {
+            if (on) { dragCosts = Clock.SpentSoFar(); dragTime.Restart(); DragMoves = 0; return; }
+            if (dragCosts == null) return;
+            double seconds = dragTime.Elapsed.TotalSeconds;
+            string ran = Clock.SpentSince(dragCosts, 5);
+            dragCosts = null;
+            if (seconds < 0.3 || DragMoves < 5) return;
+            Brain.Log("mainframe", -1, "Dragged " + seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s, " + DragMoves + " moves, she " + (capri.RidesMainframe ? "on it" : "not on it") + "; her window's work meanwhile: " + ran + ".");
+        }
+
+#if CHECKS
+        // A drag of the Mainframe: plain while it moves, no page picture work under the mouse, composited again after.
+        internal string MoveCheck()
+        {
+            WindowMoving(true);
+            bool plain = (ReadWindowStyle(Handle, ExtendedStyle) & ComposedStyle) == 0, held = !pictureTimer.Enabled;
+            PageChanged();
+            held = held && !pictureTimer.Enabled;
+            WindowMoving(false);
+            bool back = (ReadWindowStyle(Handle, ExtendedStyle) & ComposedStyle) != 0;
+            return plain && held && back ? null : "plain while moving " + plain + ", picture held " + held + ", composited after " + back;
+        }
+
+        // 60 moves of the Mainframe as a drag makes them, each followed by what her window then does: ms a move.
+        internal string MoveTiming()
+        {
+            Point was = Location;
+            Dictionary<string, double> before = Clock.SpentSoFar();
+            System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
+            Native.SendMessage(Handle, 0x0231, IntPtr.Zero, IntPtr.Zero);
+            for (int i = 0; i < 60; i++) { Location = new Point(was.X + (i % 20) * 3, was.Y + (i % 10) * 2); Application.DoEvents(); }
+            Native.SendMessage(Handle, 0x0232, IntPtr.Zero, IntPtr.Zero);
+            double each = took.Elapsed.TotalMilliseconds / 60;
+            Location = was;
+            return each.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " ms a move; ran: " + Clock.SpentSince(before, 4);
+        }
+#endif
+
+        // Composited, a window drawn by WinForms is drawn again whole as Windows moves it, behind the mouse; while dragged it
+        // is a plain window, its picture unchanged, and composited again once let go.
+        internal void WindowMoving(bool on)
+        {
+            if (on == windowMoving) return;
+            windowMoving = on;
+            DragReport(on);
+            if (IsHandleCreated && !sliding) WriteWindowStyle(Handle, ExtendedStyle, on ? ReadWindowStyle(Handle, ExtendedStyle) & ~ComposedStyle : ReadWindowStyle(Handle, ExtendedStyle) | ComposedStyle);
+            if (on) pictureTimer.Stop();
+            else if (paged && (pictureStale || piecesWaiting.Count > 0)) pictureTimer.Start();
         }
 
         private void PageChanged()
@@ -161,7 +224,7 @@ namespace CapriDesktop
             pictureStale = true;
             pictureWaits = true;
             pictureAge.Restart();
-            pictureTimer.Start();
+            if (!windowMoving) pictureTimer.Start();
         }
 
         private void PictureOpened()
@@ -208,15 +271,16 @@ namespace CapriDesktop
         private void BuildPicture()
         {
             if (!paged || !Visible || WindowState == FormWindowState.Minimized) { pictureTimer.Stop(); return; }
-            if (sliding || glide.Enabled) return;
+            if (sliding || glide.Enabled || windowMoving) return;
             if (pictureStale && pictureWaits && pictureAge.ElapsedMilliseconds < PictureSettleMs) return;
+            if (!pictureStale && PictureInPlace && piecesWaiting.Count > 0 && piecesAge.ElapsedMilliseconds < PictureSettleMs) return;
             bool drawn = TryPicture(delegate
             {
                 if (!PictureInPlace) RestartPicture();
                 System.Diagnostics.Stopwatch budget = System.Diagnostics.Stopwatch.StartNew();
                 while (piecesWaiting.Count > 0 && budget.ElapsedMilliseconds < PictureBudgetMs) DrawNextPiece();
             });
-            if (drawn && piecesWaiting.Count == 0) pictureTimer.Stop();
+            if (drawn && piecesWaiting.Count == 0) { pictureTimer.Stop(); piecesAge.Reset(); }
         }
 
         private bool TryPicture(Action draw)

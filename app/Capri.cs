@@ -4067,6 +4067,7 @@ namespace CapriDesktop
             Personalities.WordSaid = delegate(string word) { Fields.Did(Fields.Word, Personalities.Under ?? Personalities.Chosen, word, 0); };
             // Once a day she runs, what hasn't been used for a week fades a little, and her drive, passion and interest move on.
             Clock.Every("fields fall", TimeSpan.FromHours(1), delegate { Fields.Fall(); OwnSet.Fall(); Dpi.Day(); }, true);
+            WatchBody();
             Topics.Saved = HerTopicsFor;
             Topics.Save = KeepHerTopics;
             Topics.Theirs = delegate { return preferences.TheirTopics ?? (preferences.TheirTopics = new List<string>()); };
@@ -16031,6 +16032,8 @@ namespace CapriDesktop
         }
 
         internal bool IsHidden { get { return hidden && !docked; } }
+        // Sitting on her Mainframe, so a drag of it carries her along.
+        internal bool RidesMainframe { get { return seat != null && mainframe.IsHandleCreated && seat.Window == mainframe.Handle; } }
         internal bool Riding { get { return riding; } }
         internal int CharacterSize { get { return preferences.Size; } }
         internal bool CheckIns { get { return preferences.CheckIns; } }
@@ -27366,6 +27369,7 @@ namespace CapriDesktop
             catch { bodySurface.Forget(); throw; }
             bodyPaints++;
             drawnClip = shown;
+            if (shown == perch && !perchSaid && !testing) PerchSaid();
             drawnArt = Art(shown);
             drawnCell = cell;
             drawnUnder = under;
@@ -55532,6 +55536,7 @@ namespace CapriDesktop
             Section(checks, "SmokeOnboarding", delegate { checks.AddRange(Onboarding.Check()); });
             Section(checks, "SmokeMainframeWheel", delegate { mainframe.CheckWheelStaysHere(checks); });
             Section(checks, "SmokeMainframeSlide", delegate { mainframe.CheckPageSlide(checks); });
+            Section(checks, "SmokeMainframeMove", delegate { mainframe.ShowSettings(true); string wrong = mainframe.MoveCheck(); mainframe.ShowSettings(false); if (wrong != null) throw new Exception("A drag of the Mainframe: " + wrong); checks.Add("PASS a drag of the Mainframe leaves it plain and its page picture unbuilt under the mouse, composited again once let go (" + mainframe.MoveTiming() + ")"); });
             Section(checks, "SmokeMainframeKeyboard", delegate { mainframe.CheckKeyboard(checks); });
             Section(checks, "SmokeKeptWindows", delegate
             {
@@ -56370,6 +56375,7 @@ namespace CapriDesktop
                 checks.Add("PASS a drawing on her clock slower than its interval leaves a mod's own window timer its ticks: drawn " + drawn + ", the timer's ticks " + ticked + " in 1.5 s");
             });
             Section(checks, "SmokeBodyGpu", delegate { SmokeBodyGpu(checks, output); });
+            Section(checks, "SmokeBodyWatch", delegate { SmokeBodyWatch(checks); });
             Section(checks, "SmokeBodyPerch", delegate { SmokeBodyPerch(checks); });
             Section(checks, "SmokeStallGuard", delegate
             {
@@ -74731,6 +74737,7 @@ namespace CapriDesktop
         [StructLayout(LayoutKind.Sequential)] private struct WindowBox { internal int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out WindowBox bounds);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
+        internal static void ClassOf(IntPtr window, System.Text.StringBuilder into) { GetClassName(window, into, into.Capacity); }
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int size);
         [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr window);
         [DllImport("user32.dll")] private static extern IntPtr RegisterPowerSettingNotification(IntPtr window, ref Guid setting, int flags);

@@ -158,6 +158,7 @@ $sources = @(
     'Blends',
     'BodyGpu',
     'BodyFrames',
+    'BodyWatch',
     'Bolts',
     'Bookmarks',
     'BoxSizes',

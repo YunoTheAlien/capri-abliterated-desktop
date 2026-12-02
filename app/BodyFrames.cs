@@ -8,14 +8,6 @@ namespace CapriDesktop
 #if CHECKS
     internal sealed partial class Companion
     {
-        // Anything of hers in the frame at all.
-        private static unsafe bool SurfaceHasHer(Native.Surface surface)
-        {
-            int wide = surface.Image.Width, high = surface.Image.Height;
-            uint* pixels = (uint*)surface.Pixels.ToPointer();
-            for (long i = 0, all = (long)wide * high; i < all; i++) if ((pixels[i] >> 24) != 0) return true;
-            return false;
-        }
 
         // Every perch frame, as tweened above 30 fps or not, on the card and on her CPU, in her own art and in a skin named by
         // CAPRI_SKIN_CHECK (an unzipped skin folder, for one a user wears): none may come out empty.

@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+
+namespace CapriDesktop
+{
+    // Every 2 s in a steady loop on the desktop: her window shown, on a screen, its frame not empty. Three misses in a
+    // row put her back the long way, and her log says what was wrong, once per kind.
+    internal sealed partial class Companion
+    {
+        private int bodyMisses;
+        private readonly HashSet<string> bodyMissSaid = new HashSet<string>(StringComparer.Ordinal);
+
+        private void WatchBody() { Clock.Every("body watch", TimeSpan.FromSeconds(2), delegate { BodyWatch(); }); }
+
+        // What is wrong with her on the desktop now, or null.
+        internal string BodyMissing()
+        {
+            if (quitting || IsDisposed || !IsHandleCreated || hidden || docked || petDocked || outro != null || !PetSteady) return null;
+            List<string> wrong = new List<string>();
+            if (!Visible || !Native.IsWindowVisible(Handle)) wrong.Add("her window hidden");
+            Rectangle at = new Rectangle(Location, Size);
+            bool seen = false;
+            foreach (Screen one in Screen.AllScreens) if (one.Bounds.IntersectsWith(at)) { seen = true; break; }
+            if (!seen) wrong.Add("her window off every screen at " + at);
+            if (bodySurface == null) wrong.Add("no canvas");
+            else
+            {
+                if (bodySurface.Detached) wrong.Add("her canvas cut off from her window");
+                if (!SurfaceHasHer(bodySurface)) wrong.Add("an empty frame");
+            }
+            if (wrong.Count == 0 && preferences.OnTop) { string over = Covered(); if (over != null) wrong.Add(over); }
+            return wrong.Count == 0 ? null : string.Join(", ", wrong.ToArray());
+        }
+
+        // Three solid points of her, top to bottom: whose window Windows finds there. None of hers, and no always-on-top
+        // window either, means she lost her place on top or her frame isn't shown; it says whose, never by title.
+        private unsafe string Covered()
+        {
+            int wide = bodySurface.Image.Width, high = bodySurface.Image.Height;
+            uint* pixels = (uint*)bodySurface.Pixels.ToPointer();
+            int own = System.Diagnostics.Process.GetCurrentProcess().Id, tried = 0;
+            string other = null;
+            foreach (float share in new[] { 0.3f, 0.5f, 0.7f })
+            {
+                int y = (int)(high * share), x = -1;
+                for (int across = 0; across < wide && x < 0; across++) if ((pixels[(long)y * wide + across] >> 24) == 255) x = across + 3;
+                if (x < 0 || x >= wide || (pixels[(long)y * wide + x] >> 24) != 255) continue;
+                tried++;
+                IntPtr at = Native.WindowFromPoint(new Native.Point(Left + x, Top + y));
+                int process;
+                Native.GetWindowThreadProcessId(at, out process);
+                if (process == own) return null;
+                // A window that is itself always on top (a game's, an overlay) may be over her; one that isn't means she lost it.
+                IntPtr whole = Native.GetAncestor(at, 2);
+                if (whole != IntPtr.Zero && (Native.GetWindowLong(whole, -20) & 0x8) != 0) return null;
+                if (other == null) other = WindowKind(at, process);
+            }
+            return tried == 0 ? null : "not on top where she is drawn" + (other != null ? " (" + other + " there)" : "");
+        }
+
+        private static string WindowKind(IntPtr window, int process)
+        {
+            if (window == IntPtr.Zero) return "no window";
+            System.Text.StringBuilder kind = new System.Text.StringBuilder(128);
+            Native.ClassOf(window, kind);
+            string program = "";
+            try { program = System.Diagnostics.Process.GetProcessById(process).ProcessName; } catch (Exception) { }
+            return kind + (program.Length > 0 ? " of " + program : "");
+        }
+
+
+        // Anything of hers in the frame at all.
+        private static unsafe bool SurfaceHasHer(Native.Surface surface)
+        {
+            int wide = surface.Image.Width, high = surface.Image.Height;
+            uint* pixels = (uint*)surface.Pixels.ToPointer();
+            for (long i = 0, all = (long)wide * high; i < all; i++) if ((pixels[i] >> 24) != 0) return true;
+            return false;
+        }
+
+        // The first time she perches in a run, her log gets where and how: her window, its screen, the box her pixels
+        // light in it, her size and DPI, and how frames were drawn, so a perch that shows nothing on some PC says why.
+        private bool perchSaid;
+
+        private unsafe void PerchSaid()
+        {
+            if (perchSaid || bodySurface == null) return;
+            perchSaid = true;
+            int wide = bodySurface.Image.Width, high = bodySurface.Image.Height, left = wide, top = high, right = -1, bottom = -1;
+            uint* pixels = (uint*)bodySurface.Pixels.ToPointer();
+            for (int y = 0; y < high; y++)
+                for (int x = 0; x < wide; x++)
+                    if ((pixels[(long)y * wide + x] >> 24) != 0) { if (x < left) left = x; if (x > right) right = x; if (y < top) top = y; bottom = y; }
+            List<string> ways = new List<string>();
+            foreach (KeyValuePair<string, int> way in drewBy) ways.Add(way.Key + " " + way.Value);
+            Rectangle at = new Rectangle(Location, Size);
+            Screen on = Screen.FromRectangle(at);
+            Brain.Log("frames", -1, "First perch: her window " + at + (Visible ? "" : " hidden") + " on " + on.Bounds + ", her pixels " + (right < 0 ? "none" : Rectangle.FromLTRB(left, top, right + 1, bottom + 1).ToString())
+                + ", size " + preferences.Size + ", dpi " + DeviceDpi + ", perch fps " + preferences.PerchFps + ", seat " + (seat == null ? "none" : seat.Floor ? "floor" : "a window") + ", card " + (card != null ? "on" : cardRefused ? "refused" : "off")
+                + ", skin " + (string.IsNullOrEmpty(SkinFolder) ? "hers" : Path.GetFileName(SkinFolder.TrimEnd(Path.DirectorySeparatorChar, '/'))) + "; drawn by " + string.Join(", ", ways.ToArray()) + ".");
+        }
+
+        private void BodyWatch()
+        {
+            if (testing) return;
+            string wrong = BodyMissing();
+            if (wrong == null) { bodyMisses = 0; return; }
+            if (++bodyMisses < 3) return;
+            bodyMisses = 0;
+            PutBodyBack(wrong);
+        }
+
+        // The long way back: a fresh canvas drawn by her CPU, her window shown on a screen, a whole frame sent.
+        internal void PutBodyBack(string wrong)
+        {
+            if (bodyMissSaid.Add(wrong))
+            {
+                List<string> ways = new List<string>();
+                foreach (KeyValuePair<string, int> way in drewBy) ways.Add(way.Key + " " + way.Value);
+                Brain.Log("frames", -1, "She wasn't showing (" + wrong + "), so she was put back. Drawn by: " + string.Join(", ", ways.ToArray())
+                    + "; at " + Location + ", " + Size + ", graphics card " + (card != null ? "on" : cardRefused ? "refused" : "off") + ".");
+            }
+            if (card != null) { try { card.Dispose(); } catch (Exception) { } card = null; }
+            cardRefused = true;
+            if (bodySurface != null) { bodySurface.Dispose(); bodySurface = null; }
+            frame = null;
+            bodyCells.Clear();
+            drawnClip = null;
+            anchor = KeepOnScreen(anchor);
+            Location = anchor;
+            if (!Visible) Show();
+            if (preferences.OnTop) LiftTop();
+            RenderFrame();
+        }
+#if CHECKS
+        // Her canvas emptied under her, as on the PCs where she went invisible with clicks going through her: the watch
+        // names it, and putting her back gives a frame with her in it, drawn by her CPU.
+        private void SmokeBodyWatch(List<string> checks)
+        {
+            bool hiddenWas = hidden, refusedWas = cardRefused;
+            Clip clipWas = clip;
+            try
+            {
+                hidden = false;
+                clip = idle;
+                if (!Visible) Show();
+                drawnClip = null;
+                RenderFrame();
+                string before = BodyMissing();
+                if (before != null) throw new Exception("She read as missing while drawn: " + before);
+                unsafe
+                {
+                    uint* pixels = (uint*)bodySurface.Pixels.ToPointer();
+                    for (long i = 0, all = (long)bodySurface.Image.Width * bodySurface.Image.Height; i < all; i++) pixels[i] = 0;
+                }
+                string emptied = BodyMissing();
+                if (emptied == null || emptied.IndexOf("an empty frame", StringComparison.Ordinal) < 0) throw new Exception("An emptied canvas wasn't seen: " + (emptied ?? "nothing wrong"));
+                PutBodyBack(emptied);
+                string after = BodyMissing();
+                if (after != null) throw new Exception("Putting her back left her missing: " + after);
+                checks.Add("PASS an emptied canvas is seen by her body's watch (" + emptied + ") and putting her back draws her again");
+            }
+            finally
+            {
+                clip = clipWas;
+                hidden = hiddenWas;
+                cardRefused = refusedWas;
+                drawnClip = null;
+            }
+        }
+#endif
+    }
+}

@@ -112,9 +112,11 @@ namespace CapriDesktop
             {
                 toolTop[ring] = StripTop + StripRingsBelow;
                 ring.Top = Scaled(StripTop + StripRingsBelow);
-                ring.Level = PetStats.Level(ring.Need);
-                ring.Low = PetStats.Low(ring.Need);
-                ring.Invalidate();
+                int level = PetStats.Level(ring.Need);
+                bool low = PetStats.Low(ring.Need);
+                // Only a ring whose level changed is drawn again: the Mainframe is one composited picture, and any redraw
+                // in it redraws all of it.
+                if (level != ring.Level || low != ring.Low) { ring.Level = level; ring.Low = low; ring.Invalidate(); }
                 SettingHint hint;
                 if (hints.TryGetValue(ring, out hint)) hint.Exact = NeedFacts(ring.Need);
             }

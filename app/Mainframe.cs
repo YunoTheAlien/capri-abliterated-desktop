@@ -2782,6 +2782,8 @@ namespace CapriDesktop
             if (message.Msg == 0x001A && loaded) { Rezoom(Wanted()); ShowFrameSize(); }
             // A drag let go: the monitor she ended on is checked once, whatever the two-second wait said.
             if (message.Msg == 0x0232 && loaded) CheckScreen(true);
+            if (message.Msg == 0x0231) WindowMoving(true);
+            if (message.Msg == 0x0232) WindowMoving(false);
         }
 
         // The monitor her size was last fitted to, looked at no more than every two seconds while she moves.
@@ -2790,7 +2792,8 @@ namespace CapriDesktop
 
         protected override void OnLocationChanged(EventArgs e)
         {
-            DismissHint();
+            if (!windowMoving) DismissHint();
+            else DragMoves++;
             base.OnLocationChanged(e);
             CheckScreen(false);
         }

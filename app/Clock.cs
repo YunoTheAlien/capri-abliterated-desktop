@@ -534,6 +534,30 @@ namespace CapriDesktop
             CapriDesktop.Brain.Log("clock", -1, Summary(5));
         }
 
+        // Each entry's time so far, for a stretch's own cost: what ran while the Mainframe was dragged.
+        internal static Dictionary<string, double> SpentSoFar()
+        {
+            Dictionary<string, double> now = new Dictionary<string, double>(StringComparer.Ordinal);
+            lock (costs) foreach (KeyValuePair<string, Cost> one in costs) now[one.Key] = one.Value.Ms;
+            return now;
+        }
+
+        // What ran since a SpentSoFar, dearest first, as "name ms".
+        internal static string SpentSince(Dictionary<string, double> before, int dearest)
+        {
+            List<KeyValuePair<string, double>> spent = new List<KeyValuePair<string, double>>();
+            foreach (KeyValuePair<string, double> one in SpentSoFar())
+            {
+                double was;
+                before.TryGetValue(one.Key, out was);
+                if (one.Value - was >= 1) spent.Add(new KeyValuePair<string, double>(one.Key, one.Value - was));
+            }
+            spent.Sort(delegate(KeyValuePair<string, double> a, KeyValuePair<string, double> b) { return b.Value.CompareTo(a.Value); });
+            List<string> said = new List<string>();
+            for (int i = 0; i < Math.Min(dearest, spent.Count); i++) said.Add(spent[i].Key + " " + Math.Round(spent[i].Value) + " ms");
+            return said.Count == 0 ? "nothing over 1 ms" : string.Join(", ", said.ToArray());
+        }
+
         // One line: CPU, frame time, wakes and the dearest entries.
         internal static string Summary(int dearest)
         {
