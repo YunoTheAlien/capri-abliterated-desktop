@@ -1803,6 +1803,8 @@ namespace CapriDesktop
             string name = Probes.Tidy(key);
             if (name == null) return Note(value);
             string text = Regex.Replace((value ?? "").Trim(), @"\s+", " ").Trim(' ', '-', '.', ',', '"');
+            // A brain that repeats the note's own name in its value ("gamesUserLikes: co-op shooters") keeps only the value.
+            text = Topics.Unkeyed(name, text);
             if (text.Length == 0) return "";
             if (Discreet ? Revealing(text) : Personal.IsMatch(text)) return Private;
             if (text.Length > 120) text = text.Substring(0, 120).TrimEnd();

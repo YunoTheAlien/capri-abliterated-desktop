@@ -542,7 +542,7 @@ namespace CapriDesktop
                 capri.SetToolOn("planner", true);
                 if (PositionOf("planner") != 1) wrong.Add("the planner turned back on isn't first");
                 // Her windows' tiles: CAPRI's six, Utility's two, and Workspace after the Planner.
-                foreach (string[] wanted in new[] { new[] { "capri", "toggles colours personality security md_editor memory growth" }, new[] { "utility", "modding streaming" }, new[] { "productivity", "planner workspace" } })
+                foreach (string[] wanted in new[] { new[] { "capri", "toggles colours personality security md_editor memory growth" }, new[] { "utility", "modding streaming" }, new[] { "productivity", "planner budget workspace" } })
                 {
                     PickSection(wanted[0]);
                     List<string> shown = new List<string>();

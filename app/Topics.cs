@@ -177,7 +177,7 @@ namespace CapriDesktop
         {
             if (!string.Equals(key, "thingsUserLikes", StringComparison.OrdinalIgnoreCase) && !string.Equals(key, "gamesUserLikes", StringComparison.OrdinalIgnoreCase)) return;
             List<string> flagged = new List<string>(TheirFlagged());
-            foreach (string part in (value ?? "").Split(','))
+            foreach (string part in Unkeyed(key, value ?? "").Split(','))
             {
                 string name = part.Trim().Trim('.', '"', (char)39);
                 if (name.Length < 2 || name.Length > 40 || name.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Length > 5) continue;
@@ -187,6 +187,43 @@ namespace CapriDesktop
                 AddTheirs(name);
                 Fields.In(Fields.Topic, Fields.Yours, name, 60);
                 flagged.Add(name);
+            }
+        }
+
+        // A note's value with its own name taken off the front, as a brain sometimes repeats it: "gamesUserLikes: x" is "x".
+        internal static string Unkeyed(string key, string value)
+        {
+            string text = value ?? "";
+            for (int i = 0; i < 3; i++)
+            {
+                string bare = Regex.Replace(text, @"^\s*" + Regex.Escape(key ?? "") + @"\s*[:=]\s*", "", RegexOptions.IgnoreCase);
+                if (bare == text) break;
+                text = bare;
+            }
+            return text.Trim();
+        }
+
+        // Once: notes and topics made while a brain repeated a note's name in its value are put right; the note keeps its
+        // value, and a topic named "gamesUserLikes: co-op shooters" becomes "co-op shooters".
+        internal static void Unkey(string path)
+        {
+            if (path != null && File.Exists(path))
+            {
+                string notes = File.ReadAllText(path);
+                string fixedNotes = Regex.Replace(notes, @"(?mi)^(-?[ \t]*([A-Za-z]+)[ \t]*=[ \t]*)(.*)$", line => line.Groups[1].Value + Unkeyed(line.Groups[2].Value, line.Groups[3].Value));
+                if (fixedNotes != notes) File.WriteAllText(path, fixedNotes);
+            }
+            foreach (string name in TheirFlagged())
+            {
+                Match keyed = Regex.Match(name, @"^\s*([a-z]+UserLikes)\s*[:=]\s*(.+)$", RegexOptions.IgnoreCase);
+                if (!keyed.Success) continue;
+                string bare = keyed.Groups[2].Value.Trim();
+                double level = Fields.Level(Fields.Topic, Fields.Yours, name, 60);
+                Unflag(name);
+                Fields.Out(Fields.Topic, Fields.Yours, name);
+                if (bare.Length < 2) continue;
+                AddTheirs(bare);
+                Fields.In(Fields.Topic, Fields.Yours, bare, level);
             }
         }
 
@@ -756,6 +793,17 @@ namespace CapriDesktop
                         if (!named || !own || mine.Length != 2 || Fields.Level(Fields.Topic, Fields.Yours, "baking bread", 0) < 60)
                             throw new Exception("Their notes' likes didn't join their topics: " + string.Join(", ", mine));
                         checks.Add("PASS a like kept in their notes joins their topics (" + string.Join(", ", mine) + "), named as her list names it, once, and a long phrase stays a note");
+                        // A brain that repeats the note's name in its value: the topic is the value, and an old one made that way
+                        // and its note are put right once.
+                        FromNote("gamesUserLikes", "gamesUserLikes: co-op shooters");
+                        AddTheirs("gamesUserLikes: cozy games");
+                        File.WriteAllText(notes, "- gamesUserLikes=gamesUserLikes: cozy games" + Environment.NewLine);
+                        Unkey(notes);
+                        mine = TheirFlagged();
+                        if (Array.IndexOf(mine, "co-op shooters") < 0 || Array.IndexOf(mine, "cozy games") < 0 || Array.Exists(mine, one => one.IndexOf("UserLikes", StringComparison.OrdinalIgnoreCase) >= 0)
+                            || File.ReadAllText(notes).IndexOf("=cozy games", StringComparison.Ordinal) < 0)
+                            throw new Exception("A note's own name stayed in their topics or notes: " + string.Join(", ", mine) + " / " + File.ReadAllText(notes).Trim());
+                        checks.Add("PASS a note's name repeated in its value is left out: their topic is \"co-op shooters\", and one made before is put right with its note");
                     }
                     finally { Fields.Kept = fieldsWas; rows.Clear(); }
                 }

@@ -274,6 +274,15 @@ namespace CapriDesktop
             Flush(checks);
             sectionsDone.Add(name);
             File.AppendAllText(Path.Combine(folder, "sections-done.txt"), name + Environment.NewLine);
+            // What she holds as each section ends (threads, handles), so a section that starts threads and never ends them
+            // is named by the step where the count climbs.
+            try
+            {
+                using (Process own = Process.GetCurrentProcess())
+                    File.AppendAllText(Path.Combine(folder, "sections-threads.txt"), name + "\t" + own.Threads.Count.ToString(CultureInfo.InvariantCulture) + "\t" + own.HandleCount.ToString(CultureInfo.InvariantCulture) + Environment.NewLine);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
             selected.Pop();
             string[] back = outer.Pop();
             if (back[0] == "section" || back[0] == "step") { kind = null; Begin(back[0], back[1], int.Parse(back[2], CultureInfo.InvariantCulture)); }

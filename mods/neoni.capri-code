@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: neoni
 // name: Neoni (beta)
-// version: 2.20.0
+// version: 2.22.0
 // author: Capri
 // description: Her pet game grown into her home: Tamagotchi as it is, and Neoni, her house, where she orders her groceries online, keeps a fridge, cooks, keeps hens and her books, and saves her own pocket money for things she wants.
 // permissions: pet, mood, personality, brain, system
@@ -158,8 +158,41 @@ public class Neoni : ICapriMod, ICapriPet
         if (stress < 0.3) return;
         int due = Rent + Power + Water + (int)capri.Store.Number("owing", 0);
         int hours = (int)Math.Ceiling((WeekMinutes - capri.Store.Number("week minutes", 0)) / 60);
-        worryNote = "Your rent and bills (" + due + " points) are due in about " + hours + " hours of your time open, and your own money is " + Math.Max(0, due - Pocket) + " short. It worries you.";
+        worryNote = "Your rent and bills (" + due + " points) are due in about " + hours + " hours of your time open, and your own money is " + Math.Max(0, due - Pocket) + " short. It worries you, but you keep it to yourself unless they ask how you are, about home or about money.";
         capri.Personality.Add(worryNote);
+    }
+
+    // What she says of her day unasked: twice a day at most, three hours apart; the rest goes in her log, and her day
+    // is a note in her prompt for when they ask how home is going.
+    private const int TellsADay = 2;
+
+    private void Tell(string line)
+    {
+        string today = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        if (capri.Store.Get("told day", "") != today) { capri.Store.Set("told day", today); capri.Store.Set("told", 0); }
+        long last;
+        bool soon = long.TryParse(capri.Store.Get("told at", ""), out last) && (DateTime.UtcNow - new DateTime(last, DateTimeKind.Utc)).TotalHours < 3;
+        AddToDay(line);
+        if (capri.Store.Number("told", 0) >= TellsADay || soon) { capri.Log("Neoni: kept to herself: \"" + line + "\""); return; }
+        capri.Store.Set("told", capri.Store.Number("told", 0) + 1);
+        capri.Store.Set("told at", DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
+        capri.Say(line);
+    }
+
+    // Her day at home as a note in her prompt: the last few things she did or that happened, for when she's asked.
+    private string dayNote;
+
+    private void AddToDay(string what)
+    {
+        string today = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        if (capri.Store.Get("day of", "") != today) { capri.Store.Set("day of", today); capri.Store.Set("day", ""); }
+        List<string> day = new List<string>(capri.Store.Get("day", "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
+        day.Add(what.Replace("|", "/"));
+        while (day.Count > 6) day.RemoveAt(0);
+        capri.Store.Set("day", string.Join("|", day.ToArray()));
+        if (dayNote != null) capri.Personality.Remove(dayNote);
+        dayNote = "Your day at home in Neoni so far: " + string.Join("; ", day.ToArray()) + ". Talk about it only if they ask how you are or how home is going.";
+        capri.Personality.Add(dayNote);
     }
 
     private void WeekGoesBy()
@@ -194,8 +227,8 @@ public class Neoni : ICapriMod, ICapriPet
         capri.Store.Set("owing", owed);
         capri.Store.Set("last bills", string.Join(", ", bills.ToArray()));
         capri.Log("Neoni: her week's bills, " + string.Join(", ", bills.ToArray()) + ": " + fromPocket + " from her pocket, " + fromThem + " from their points" + (owed > 0 ? ", " + owed + " still owing" : "") + ".");
-        if (broke != null) capri.Say("My " + broke + " gave out this week, so that's another bill.");
-        else if (fromThem > 0) capri.Say("Rent's paid, but I had to dip into your points for " + fromThem + ".");
+        if (broke != null) Tell("My " + broke + " gave out this week, so that's another bill.");
+        else if (fromThem > 0) Tell("Rent's paid, but I had to dip into your points for " + fromThem + ".");
     }
 
     // Her pocket money, hers alone: what she saves for her wants. Their points still feed her and buy her gifts.
@@ -941,6 +974,7 @@ public class Neoni : ICapriMod, ICapriPet
         if (spent > 0) Ordered("groceries");
         int fills = Math.Min(10, (recipe.Size == "snack" ? 3 : recipe.Size == "big meal" ? 9 : 6) + Level("stove") - 1);
         capri.Log("Neoni: she made " + recipe.Title + " (" + recipe.Size + "), " + spent + " points of groceries.");
+        AddToDay("made " + recipe.Title.ToLowerInvariant());
         GoTo("kitchen");
         // Dishes to wash after.
         Mess = Mess + 2;
@@ -1040,7 +1074,7 @@ public class Neoni : ICapriMod, ICapriPet
         // A garden upgrade comes with reading up on growing: what she can grow now.
         List<string> learned = new List<string>();
         if (UpgradeKeys[next] == "garden") foreach (GardenCrop crop in Crops) if (crop.Level == level + 1) learned.Add(crop.Name);
-        capri.Say("I saved up and got " + UpgradeName(next, level) + "!" + (learned.Count > 0 ? " I read up on growing " + string.Join(" and ", learned.ToArray()) + " too." : ""));
+        Tell("I saved up and got " + UpgradeName(next, level) + "!" + (learned.Count > 0 ? " I read up on growing " + string.Join(" and ", learned.ToArray()) + " too." : ""));
     }
 
     // Her house from above as a floor plan to scale, pixel style: the drawn house with each upgrade's layer at its
@@ -1349,7 +1383,8 @@ public class Neoni : ICapriMod, ICapriPet
         bool script = now.Kind == "movie script" || now.Kind == "TV series";
         string system = "You are Capri, writing your own " + now.Kind + " called \"" + now.Title + "\". Keep it suitable for all ages. "
             + (script ? "Write in screenplay form: scene lines, character names and dialogue. " : "Write in plain prose. ")
-            + "About 200 words, the passage only, nothing before or after it. Never go against these facts: " + string.Join("; ", now.Facts.ToArray()) + ".";
+            + "About 200 words, the passage only, nothing before or after it. Never go against these facts: " + string.Join("; ", now.Facts.ToArray()) + ". "
+            + Craft(script);
         string question = "The plan: " + string.Join(" / ", now.Parts.ToArray()) + ". Now write passage " + (now.Done[at] + 1) + " of " + now.Needs[at] + " of the part \"" + now.Parts[at] + "\"."
             + (last.Length > 0 ? " It follows on from: " + last : "");
         int part = at;
@@ -1390,7 +1425,7 @@ public class Neoni : ICapriMod, ICapriPet
         done.State = "finished";
         SaveProject(done);
         capri.Log("Neoni: she finished her " + done.Kind + ", " + done.Title + ".");
-        capri.Say("I finished my " + done.Kind + ", " + done.Title + "! It's on my Ink & Ember shelf.");
+        Tell("I finished my " + done.Kind + ", " + done.Title + "! It's on my Ink & Ember shelf.");
         Sell(done);
     }
 
@@ -1712,7 +1747,7 @@ public class Neoni : ICapriMod, ICapriPet
             capri.Store.Set("hatched", capri.Store.Number("hatched", 0) + 1);
             List<string> now = Hens();
             capri.Log("Neoni: a chick hatched in her coop: " + now[now.Count - 1] + ".");
-            capri.Say("One of the eggs hatched! Meet " + now[now.Count - 1] + ".");
+            Tell("One of the eggs hatched! Meet " + now[now.Count - 1] + ".");
             capri.Store.Set("chick since", DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
         }
     }
@@ -2916,8 +2951,8 @@ public class Neoni : ICapriMod, ICapriPet
         Glad();
         capri.Log("Neoni: she bought " + want.Name + " with " + want.Price + " of her own points.");
         // A food she wanted to try is eaten, not kept.
-        if (want.Topic == "Food") { capri.Pet.Ate(want.Name.ToLowerInvariant(), 6); capri.Say("I saved up and finally tried " + want.Name.ToLowerInvariant() + "!"); return; }
-        capri.Say("I saved my own points and got " + want.Name.ToLowerInvariant() + "!");
+        if (want.Topic == "Food") { capri.Pet.Ate(want.Name.ToLowerInvariant(), 6); Tell("I saved up and finally tried " + want.Name.ToLowerInvariant() + "!"); return; }
+        Tell("I saved my own points and got " + want.Name.ToLowerInvariant() + "!");
     }
 
     // What a thing she does gives her rings back (food is Ate, apart): a person's day, where seeing friends, a hobby or a
@@ -3062,7 +3097,7 @@ public class Neoni : ICapriMod, ICapriPet
         };
         Func<string, double> drive = delegate(string topic) { int[] dpi = capri.Personality.Dpi(topic); return dpi == null ? 0 : dpi[0] / 100.0; };
         // What she does goes in her log, not said aloud: the plan shows her doing it.
-        Action<string, string> say = delegate(string line, string log) { capri.Log("Neoni: she chose to " + log + "."); };
+        Action<string, string> say = delegate(string line, string log) { capri.Log("Neoni: she chose to " + log + "."); AddToDay(log); };
         List<string> creative = new List<string>();
         // A break: more the longer she has been busy, and when she's overstimulated (everything, even what she loves).
         int stim = capri.Pet.Stat("stimulation");
@@ -3071,7 +3106,7 @@ public class Neoni : ICapriMod, ICapriPet
         // Tidying her house, sooner the neater she is and the bigger the mess.
         if (Mess >= 2) offer("tidy", Mess * 0.3 * Neatness, delegate { Tidy(); }, null);
         // Her bills on her mind: going over her budget, which can lead to cooking at home rather than spending.
-        if (stress >= 0.3) offer("budget", stress * 4, delegate { capri.Log("Neoni: she went over her budget, stress " + stress.ToString("0.00", CultureInfo.InvariantCulture) + "."); capri.Say("Went over my budget again. Rent's coming up and I'm short."); }, new[] { "cook", "dinner ideas" });
+        if (stress >= 0.3) offer("budget", stress * 4, delegate { capri.Log("Neoni: she went over her budget, stress " + stress.ToString("0.00", CultureInfo.InvariantCulture) + ".");  }, new[] { "cook", "dinner ideas" });
         if (hunger != "fed") offer("cook", hunger == "hungry" ? 9 : 2, delegate { Mealtime(); }, new[] { "find recipe" });
         // A shower, more on her mind the grubbier she feels.
         int clean = capri.Pet.Stat("cleanliness");
@@ -3101,7 +3136,7 @@ public class Neoni : ICapriMod, ICapriPet
         if (energy >= 40 && WorkedToday() < MostShiftHours && capri.System.IdleFor.TotalMinutes >= 10)
             offer("work", 0.3 + stress * 5 + pull * 2, delegate { Work(); }, null);
         // Offering odd jobs to them, more when money is tight or she has little to do.
-        offer("offer help", 0.1 + stress * 2 + pull + (bored ? 0.3 : 0), delegate { capri.Log("Neoni: she chose to offer odd jobs."); capri.Say("If you've got anything to proofread or sum up, I'm taking odd jobs on my computer."); }, null);
+        offer("offer help", 0.1 + stress * 2 + pull + (bored ? 0.3 : 0), delegate { capri.Log("Neoni: she chose to offer odd jobs."); Tell("If you've got anything to proofread or sum up, I'm taking odd jobs on my computer."); }, null);
         // Browsing for things for what she's into, less when money is tight or she has plenty already on her list.
         int unbought = wants.FindAll(one => !Owns(one.Name)).Count;
         if (!asking && unbought < 40) offer("browse", 0.3 * (1 - stress) * (bored ? 1.5 : 1) / Thrift, delegate { Browse(); }, null);
@@ -3335,7 +3370,7 @@ public class Neoni : ICapriMod, ICapriPet
             Earned("writing", worth);
             capri.Store.Set("sold " + Path.GetFileName(done.File), worth);
             capri.Log("Neoni: she sold " + done.Title + " for " + worth + " points.");
-            capri.Say("I sold my " + done.Kind + ", " + done.Title + ", for " + worth + " points!");
+            Tell("I sold my " + done.Kind + ", " + done.Title + ", for " + worth + " points!");
         });
     }
 
@@ -3377,7 +3412,7 @@ public class Neoni : ICapriMod, ICapriPet
                 made.File = Path.Combine(WritingFolder, "article-" + (slug.Length == 0 ? "piece" : slug.Substring(0, Math.Min(40, slug.Length))) + ".md");
                 SaveProject(made);
                 capri.Log("Neoni: she wrote an article, " + title + ".");
-                capri.Say("I wrote a news article: " + title + ". It's on my Ink & Ember shelf.");
+                Tell("I wrote a news article: " + title + ". It's on my Ink & Ember shelf.");
                 Sell(made);
             });
         });
@@ -3451,7 +3486,7 @@ public class Neoni : ICapriMod, ICapriPet
         List<string> rows = owned.ConvertAll(row => row[0] + "|" + row[1]);
         capri.Store.Set("bought wants", string.Join(";", rows.ToArray()));
         capri.Log("Neoni: she sold second-hand to cover her bills: " + string.Join(", ", sold.ToArray()) + ".");
-        capri.Say("Money's tight, so I sold my " + sold[0].Substring(0, sold[0].LastIndexOf(" for ")) + " second-hand to cover the bills.");
+        Tell("Money's tight, so I sold my " + sold[0].Substring(0, sold[0].LastIndexOf(" for ")) + " second-hand to cover the bills.");
         return owed;
     }
 
@@ -4604,6 +4639,57 @@ time: 5 min
 
     // Foods she would like to try, saved for as her other wants are; bought, she eats it.
     private static readonly string[] FoodWants = { "Bubble tea | Food | 9 | kitchen", "Dragon fruit | Food | 8 | kitchen", "Ramen kit | Food | 18 | kitchen", "Pizza night | Food | 28 | kitchen", "Cheese board | Food | 30 | kitchen", "Sushi platter | Food | 35 | kitchen" };
+
+    // Her writing craft (novel-writing skills): the notes in writing-craft.md, laid once and hers to edit, given with every
+    // passage she writes; a section for prose and one for scripts, the "## All" one with both.
+    private string Craft(bool script)
+    {
+        string file = Path.Combine(capri.Folder, "writing-craft.md");
+        try
+        {
+            if (!File.Exists(file)) File.WriteAllText(file, CraftStock.Replace("\n", Environment.NewLine));
+            List<string> kept = new List<string>();
+            string section = "";
+            foreach (string raw in File.ReadAllText(file).Replace("\r\n", "\n").Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("## ")) { section = line.Substring(3).Trim().ToLowerInvariant(); continue; }
+                if (!line.StartsWith("- ")) continue;
+                if (section == "all" || (script ? section == "scripts" : section == "prose")) kept.Add(line.Substring(2).Trim());
+            }
+            string all = string.Join(" ", kept.ToArray());
+            return all.Length > 1500 ? all.Substring(0, 1500) : all;
+        }
+        catch (IOException error) { capri.Log("Neoni: couldn't read her writing craft: " + error.Message); return ""; }
+    }
+
+    private const string CraftStock = @"# Her writing craft
+
+>! What she keeps in mind as she writes, given to her brain with every passage. One note a line under its heading:
+>! All for everything, Prose for stories and novels, Scripts for movie scripts and TV series. Add, change or remove.
+
+## All
+
+- Show what happens through action, speech and detail; let the reader work out the feeling rather than naming it.
+- Every passage moves something on: what a character wants, what stands in the way, or what it costs them.
+- Keep each character's voice their own, in the words they pick and what they notice.
+- Small, concrete detail over general description: one sound, smell or texture that only this place has.
+- End a passage on something that makes the next one wanted: a question, a turn, a choice not yet made.
+
+## Prose
+
+- Vary sentence length; a short one after long ones lands harder.
+- Keep to one point of view in a scene, and only what that character could know.
+- Dialogue tags stay plain (said, asked); the words and actions carry the tone.
+- Cut the obvious: no recap of what the last passage already showed.
+
+## Scripts
+
+- Write only what can be seen or heard: action lines short, in the present tense.
+- A scene starts late and leaves early, in the middle of something.
+- Characters rarely say exactly what they mean; the gap is the drama.
+- Each episode or scene turns: someone ends it in a different place than they began.
+";
 
     private const string WantsStock = @"# Wants
 

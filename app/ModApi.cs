@@ -171,8 +171,8 @@ namespace CapriDesktop
         // API 10.
         int Stat(string need);
         event Action StatsChanged;
-        // She ate something she made herself, filling her by fills (1 a nibble to 10 a feast): her hunger starts over and
-        // she says so, and it is no act of theirs, so her mood toward them doesn't move. API 12.
+        // She ate something she made herself, filling her by fills (1 a nibble to 10 a feast): her hunger starts over, in
+        // her log (the mod says what she tells), and it is no act of theirs, so her mood toward them doesn't move. API 12.
         void Ate(string dish, int fills);
         // She saw to one of her other needs herself (a shower for cleanliness, a sit in the sun for comfort), raising it
         // by fills (1 to 10), or a mess of hers lowering it (-1 to -10); no act of theirs. API 15.

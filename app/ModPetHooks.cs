@@ -619,7 +619,7 @@ namespace CapriDesktop
                     her.Store.Set("coop day", "");
                     townHost.RunTimers(90);
                     int hensAfter = her.Store.Get("hens", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Length;
-                    if (hensAfter != hensBefore + 1 || her.Store.Get("clutch since", "x") != "") throw new Exception("Neoni's clutch didn't hatch into a hen: hens " + hensBefore + " to " + hensAfter + ", clutch " + her.Store.Get("clutch since", ""));
+                    if (hensAfter != hensBefore + 1 || her.Store.Number("hatched", 0) != 1) throw new Exception("Neoni's clutch didn't hatch into a hen: hens " + hensBefore + " to " + hensAfter + ", clutch " + her.Store.Get("clutch since", ""));
                     // Back to her starting coop for the checks after.
                     her.Store.Set("hatched", 0);
                     her.Store.Set("hens", "");

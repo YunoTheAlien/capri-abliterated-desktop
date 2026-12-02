@@ -383,7 +383,7 @@ namespace CapriDesktop
                 string side = mainframe.SectionsText ?? "";
                 // A running mod's own tile (Neoni, on by default) may follow her four boards in Fun.
                 string sideBare = side.Replace(" Rock, paper, scissors Neoni [Homelab]", " Rock, paper, scissors [Homelab]");
-                if (!sideBare.StartsWith("[CAPRI] Toggles Colours Personality Security MD editor Memory Growth [Fun] ", StringComparison.Ordinal) || sideBare.IndexOf("Music Chess Connect four Tic-tac-toe Rock, paper, scissors [Homelab] [Learning] Circuit designer Coding teacher [Productivity] Planner Workspace [Utility] Modding Streaming", StringComparison.Ordinal) < 0 || sideBare.IndexOf("[Uncategorised]", StringComparison.Ordinal) < 0)
+                if (!sideBare.StartsWith("[CAPRI] Toggles Colours Personality Security MD editor Memory Growth [Fun] ", StringComparison.Ordinal) || sideBare.IndexOf("Music Chess Connect four Tic-tac-toe Rock, paper, scissors [Homelab] [Learning] Circuit designer Coding teacher [Productivity] Planner Budget Workspace [Utility] Modding Streaming", StringComparison.Ordinal) < 0 || sideBare.IndexOf("[Uncategorised]", StringComparison.Ordinal) < 0)
                     wrong.Add("the Sections side: " + side);
                 using (System.Drawing.Bitmap shot = mainframe.PictureToggles()) shot.Save(System.IO.Path.Combine(output, "toggles-sections.png"), System.Drawing.Imaging.ImageFormat.Png);
                 mainframe.OpenSections();

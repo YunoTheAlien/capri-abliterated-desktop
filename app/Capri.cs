@@ -1492,6 +1492,7 @@ namespace CapriDesktop
         [DataMember] public bool BodyOnCpu;
         // The likes in their notes carried into their topics once.
         [DataMember] public bool LikesToTopicsCarried;
+        [DataMember] public bool LikesUnkeyed;
         // The Screensaver group's style and idle minutes; sys.md's "screensaver style" and "screensaver after" before.
         [DataMember] public string SaverStyle;
         // The screensaver's looks switched on in Toggles, by name, comma separated; null before they had a switch each.
@@ -4352,6 +4353,7 @@ namespace CapriDesktop
             Growth.Save = smoke ? null : (Action)delegate { SavePreferences(); };
             // Once: the likes already in their notes join their topics, as each new one now does.
             if (!smoke && !preferences.LikesToTopicsCarried) { Topics.FromNotes(Brain.MemoryPath); preferences.LikesToTopicsCarried = true; SavePreferences(); }
+            if (!smoke && !preferences.LikesUnkeyed) { Topics.Unkey(Brain.MemoryPath); preferences.LikesUnkeyed = true; SavePreferences(); }
             // Where her file keeper keeps things is a setting of theirs, so it is read once her settings are loaded.
             FileKeeper.Keeps = smoke ? null : preferences.FileKeeperFolder;
             // Her colours live with her settings, so they are read once those are loaded; layout.md and each mod's
@@ -11950,13 +11952,12 @@ namespace CapriDesktop
 
         // One food, by its act: scored before she counts as fed, so her hunger adds to it, and said from its group's
         // lines.
-        // Something she made herself: her hunger starts over and her fullness rises, said as hers; no act of theirs.
+        // Something she made herself: hunger starts over, fullness rises, in her log only; no act of theirs.
         internal void AteOwn(string dish, int fills)
         {
             if (HungerOn) { preferences.FedAt = SimTime.UtcNow.Ticks; SavePreferences(); }
             CapriDesktop.PetStats.Raise("fullness", fills);
             Brain.Log("feed", -1, "made herself " + dish + " | fills " + fills);
-            if (!Hushed) Remark("fed", "Made myself " + dish + ".", InChat || FullScreen(), null, false, "> sys: ");
         }
 
         internal void Feed(string act)

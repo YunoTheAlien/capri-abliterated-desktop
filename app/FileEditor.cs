@@ -2714,8 +2714,15 @@ namespace CapriDesktop
             {
                 Font font = Font;
                 try { font.GetHeight(); return font; }
-                catch (ArgumentException) { return Control.DefaultFont; }
+                catch (ArgumentException)
+                {
+                    // Once a key: which key and window, so the place that let its font go can be found and fixed there.
+                    if (!toldFont) { toldFont = true; Brain.Log("editor", -1, "PROBLEM: the " + Text + " key in " + (FindForm() == null ? "no window" : FindForm().GetType().Name + " \"" + FindForm().Text + "\"") + " painted after its font was let go" + (FindForm() != null && FindForm().Disposing ? ", as it closed" : "") + "."); }
+                    return Control.DefaultFont;
+                }
             }
+
+            private bool toldFont;
 
             protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { down = true; Invalidate(); } base.OnMouseDown(e); }
             protected override void OnMouseUp(MouseEventArgs e) { down = false; Invalidate(); base.OnMouseUp(e); }
