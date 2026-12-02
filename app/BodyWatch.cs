@@ -122,6 +122,7 @@ namespace CapriDesktop
         private void BodyWatch()
         {
             if (testing) return;
+            if (MendCanvas()) return;
             string wrong = BodyMissing();
             if (wrong == null) { bodyMisses = 0; return; }
             if (++bodyMisses < 3) return;
@@ -132,6 +133,18 @@ namespace CapriDesktop
             foreach (KeyValuePair<string, int> way in drewBy) ways.Add(way.Key + " " + way.Value);
             Brain.Log("frames", -1, "She may not be showing (" + wrong + "), 6 s running. Drawn by: " + string.Join(", ", ways.ToArray())
                 + "; at " + Location + ", " + Size + ", clip " + clip.Title + ", graphics card " + (card != null ? "on" : cardRefused ? "refused" : "off") + ".");
+        }
+
+        // Her canvas cut off from her window (a Clone() of her frame): made again for the next frame, still on the card.
+        private bool MendCanvas()
+        {
+            if (bodySurface == null || !bodySurface.Detached) return false;
+            if (bodyMissSaid.Add("canvas made again")) Brain.Log("frames", -1, "Her canvas was cut off from her window, so it was made again, still drawn by " + (card != null ? "her graphics card" : "her CPU") + ".");
+            bodySurface.Dispose();
+            bodySurface = null;
+            frame = null;
+            drawnClip = null;
+            return true;
         }
 
         // The long way back: a fresh canvas drawn by her CPU, her window shown on a screen, a whole frame sent.
@@ -182,7 +195,15 @@ namespace CapriDesktop
                 PutBodyBack(emptied);
                 string after = BodyMissing();
                 if (after != null) throw new Exception("Putting her back left her missing: " + after);
-                checks.Add("PASS an emptied canvas is seen by her body's watch (" + emptied + ") and putting her back draws her again");
+                // Cut off by a Clone() of her frame: mended in place, her graphics card kept.
+                bool refusedBefore = cardRefused;
+                using (Bitmap shared = (Bitmap)bodySurface.Image.Clone()) bodySurface.Image.SetPixel(0, 0, Color.Transparent);
+                if (!bodySurface.Detached) throw new Exception("A Clone() of her frame didn't cut her canvas off.");
+                if (!MendCanvas()) throw new Exception("Her watch didn't mend a canvas cut off from her window.");
+                RenderFrame();
+                string mended = BodyMissing();
+                if (mended != null || cardRefused != refusedBefore) throw new Exception("A mended canvas left her missing or moved her off the card: " + (mended ?? "card refused " + cardRefused));
+                checks.Add("PASS an emptied canvas is seen by her body's watch (" + emptied + ") and putting her back draws her again; a canvas cut off from her window is made again and she shows, on the card as before");
             }
             finally
             {

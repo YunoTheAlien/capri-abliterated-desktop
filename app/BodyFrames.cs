@@ -23,18 +23,24 @@ namespace CapriDesktop
             string asked = Environment.GetEnvironmentVariable("CAPRI_SKIN_CHECK");
             if (!string.IsNullOrEmpty(asked) && Directory.Exists(asked)) looks.Add(asked);
             int drawn = 0, onCardCount = 0;
+            OwnLook held = null;
             try
             {
                 foreach (string look in looks)
                 {
                     SkinFolder = look;
                     Reskinned();
-                    foreach (int size in new[] { MinSize, sizeWas, MaxSize })
+                    // Every size in her menu, the ends and hers in every way, the rest on the card untweened.
+                    List<int> sizes = new List<int>(OwnSizes);
+                    if (!sizes.Contains(sizeWas)) sizes.Add(sizeWas);
+                    foreach (int size in sizes)
                     foreach (bool left in new[] { false, true })
                     foreach (Clip loop in new[] { perch, laydown })
                     foreach (bool onCard in new[] { true, false })
                         foreach (int mix in new[] { 0, 128 })
                         {
+                            bool full = size == MinSize || size == sizeWas || size == MaxSize;
+                            if (!full && (!onCard || mix > 0)) continue;
                             if (preferences.Size != size) { preferences.Size = size; Size = CanvasSize(size); bodyCells.Clear(); }
                             facingLeft = left;
                             cardRefused = !onCard;
@@ -59,6 +65,15 @@ namespace CapriDesktop
                                 drawn++;
                                 // Reading her pose for a touch, as a pat does, leaves her canvas drawing into her window.
                                 if (cell % 20 == 0) { MeasurePose(); if (bodySurface.Detached) failed.Add(where + ": her canvas cut off from her window after her pose was read"); }
+                                // Her look at the screen copies her frame and is held while she draws on (on one PC she vanished
+                                // sitting at Giant): her canvas stays her window's.
+                                if (held != null)
+                                {
+                                    held.Dispose();
+                                    held = null;
+                                    if (bodySurface.Detached) failed.Add(where + ": her canvas cut off from her window while she looked at the screen");
+                                }
+                                if (cell % 20 == 10) { frame = bodySurface.Image; held = OwnLookNow(new Rectangle(anchor, Size)); }
                                 if (!SurfaceHasHer(bodySurface)) empty.Add(where);
                             }
                         }
@@ -66,6 +81,7 @@ namespace CapriDesktop
             }
             finally
             {
+                if (held != null) held.Dispose();
                 SkinFolder = skinWas;
                 Reskinned();
                 preferences.Size = sizeWas;

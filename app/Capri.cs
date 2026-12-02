@@ -16757,7 +16757,7 @@ namespace CapriDesktop
         {
             OwnLook look = new OwnLook { Area = area };
             Bitmap drawn = frame;
-            if (drawn != null && !hidden) { look.Her = (Bitmap)drawn.Clone(); look.HerAt = anchor; }
+            if (drawn != null && !hidden) { look.Her = CopyOf(drawn); look.HerAt = anchor; }
             if (box.Visible) look.Box = box.Bounds;
             if (pill.Visible) look.Pill = pill.Bounds;
             Bitmap pointed = herPointer.Image;
