@@ -54,6 +54,6 @@
 <div id="player" hidden></div>
 <div id="menu" hidden></div>
 <div id="toasts"></div>
-<script type="module" src="js/main.js"></script>
+<script type="module">import(new URLSearchParams(location.search).get("planner") === "project" ? "./js/main-project.js" : "./js/main-game.js");</script>
 </body>
 </html>

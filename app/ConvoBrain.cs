@@ -6,7 +6,7 @@ using System.Threading;
 namespace CapriDesktop
 {
     // The conversation brain, Gemma 3 1B on this PC: beside an online main brain it judges what her rules miss and answers
-    // chat; with a local one the two swap as she idles (372). One local model is loaded at a time.
+    // chat; with a local one the two swap as she idles. One local model is loaded at a time.
     internal sealed partial class Companion
     {
         internal const string ConvoName = "Gemma 3 1B", ConvoOllama = "gemma3:1b";
@@ -128,13 +128,23 @@ namespace CapriDesktop
             Brain.Log("brain", -1, ConvoName + " handed over to her main brain (" + why + "), loading it again.");
         }
 
+        // A game in front: what they say there is mostly for her to do in it, which only her main brain's game tools can,
+        // so the conversation brain stands aside.
+        internal Func<string> GameNow = delegate { return Computer.GameOpen(); };
+
+        private bool InGame()
+        {
+            try { return GameNow() != null; }
+            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+        }
+
         // A line heard while the toothpick stands in: light chat it answers; a tool ask, its "tool", a long line or a
         // dragging conversation goes back to the main brain (null).
         internal string ToothpickAnswer(string text, bool toolAsk, Func<string> answer)
         {
             lastTalkAt = clock.Elapsed.TotalSeconds;
             if (!toothpickIn) return null;
-            string why = toolAsk ? "a tool ask" : (text ?? "").Length > HeavyChars ? "a long line" : toothpickTurns >= DragTurns ? "a long conversation" : null;
+            string why = toolAsk ? "a tool ask" : InGame() ? "a game in front" : (text ?? "").Length > HeavyChars ? "a long line" : toothpickTurns >= DragTurns ? "a long conversation" : null;
             string said = why == null ? ConversationAnswer(text, false, answer) : null;
             if (said != null) { toothpickTurns++; return said; }
             SwapBack(why ?? "more than light chat");
@@ -147,7 +157,7 @@ namespace CapriDesktop
         {
             string to;
             Pick pick;
-            if (toolAsk || !ConversationReady(out to, out pick)) return null;
+            if (toolAsk || InGame() || !ConversationReady(out to, out pick)) return null;
             try
             {
                 HoldLocal(to, pick);
@@ -280,6 +290,11 @@ namespace CapriDesktop
                     wrong.Add("the router's ask wasn't the framed one: " + Clipped(sent[1], 200));
                 if (sent.Length >= 3 && sent[2].IndexOf("\"tools\"", StringComparison.Ordinal) >= 0) wrong.Add("the conversation brain was given tools");
                 if (ConversationAnswer("open discord", true, answer) != null || asked.Count != sent.Length) wrong.Add("a tool ask by her rules reached it");
+                // A game in front: every line goes to her main brain, whose game tools can act on it.
+                Func<string> gameWas = GameNow;
+                GameNow = delegate { return "Minecraft"; };
+                if (ConversationAnswer("walk over to that house", false, answer) != null || asked.Count != sent.Length) wrong.Add("with a game in front, a line was kept from her main brain");
+                GameNow = gameWas;
                 if (ConversationAnswer("could you sort that out", false, answer) != null) wrong.Add("its \"tool\" didn't go to her main brain");
                 if (ConversationAnswer("hmm", false, answer) != null) wrong.Add("its error didn't go to her main brain");
                 FallbackMachine = delegate { return new Machine { Vram = 0, Ram = 1L << 30 }; };

@@ -159,7 +159,7 @@ namespace CapriDesktop
             // A door's intro switched on here turns its mod on, so it joins the list a start picks from; only by their hand.
             if (on && (name == "door" || name == "door2") && ModList != null)
             {
-                Mod door = ModList.All.Find(mod => mod.File.Id == (name == "door" ? Mods.DoorId : Mods.FrontId));
+                Mod door = ModList.All.Find(mod => mod.File.Id == Mods.DoorId);
                 if (door != null && !door.On) ModList.Set(door, true, null);
             }
             if (mainframe != null) mainframe.Sync();
@@ -255,7 +255,7 @@ namespace CapriDesktop
 
         // The screensaver's look as its own sliders in Toggles name it, step by step, each with the value it stands for; the
         // mod adds the same. A sys.md from before is carried to the nearest step once.
-        internal const string SaverModId = "capri-screensaver";
+        internal const string SaverModId = "screensaver";
         internal static readonly string[] SaverSizes = { "Small", "Normal", "Large", "2x", "3x" }, SaverSpeeds = { "Slow", "Normal", "Fast" }, SaverFlashes = { "Off", "Gentle", "On" };
         private static readonly double[] SizeValues = { 0.72, 1, 1.5, 2, 3 }, SpeedValues = { 0.45, 1, 2.4 };
 
@@ -694,7 +694,7 @@ namespace CapriDesktop
                 {
                     int colon = pair.Key.IndexOf(':'), bar = (pair.Value ?? "").LastIndexOf('|');
                     if (colon <= 0 || bar < 0) continue;
-                    string kind = pair.Key.Substring(0, colon), id = pair.Key.Substring(colon + 1), hash = pair.Value.Substring(0, bar);
+                    string kind = pair.Key.Substring(0, colon), id = Mods.NewId(pair.Key.Substring(colon + 1)), hash = pair.Value.Substring(0, bar);
                     bool wanted = pair.Value.Substring(bar + 1) == "on";
                     try
                     {
@@ -790,6 +790,8 @@ namespace CapriDesktop
         {
             DropOldEnergyRests();
             if (!preferences.LikesToTopicsCarried) { Topics.FromNotes(Brain.MemoryPath); preferences.LikesToTopicsCarried = true; }
+            Mods.NewIdsIn(preferences.AddonColours);
+            Mods.NewIdsIn(preferences.ModToggles);
             SavePreferences();
         }
 

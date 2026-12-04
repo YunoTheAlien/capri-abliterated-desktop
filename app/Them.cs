@@ -44,8 +44,8 @@ namespace CapriDesktop
                 said = Swap(said, "%bits%", Bits);
                 said = Swap(said, "%mate%", Mate);
                 if (!CallsByName()) said = Unnamed(said);
-                said = Swap(said, "%userPetName%", Pet);
-                said = Swap(said, "%petname%", Pet);
+                said = Swap(said, "%userPetName%", PetIn(said));
+                said = Swap(said, "%petname%", PetIn(said));
                 said = Swap(said, "%name%", name);
                 return said;
             }
@@ -210,6 +210,19 @@ namespace CapriDesktop
             }
         }
 
+        // A pet name for this line: "you" from her neutral pool only where the line doesn't say you already ("Just seeing
+        // you, you, makes me so happy").
+        private static string PetIn(string line) { return PetIn(line, delegate { return Pet; }); }
+
+        internal static string PetIn(string line, Func<string> pick)
+        {
+            string pet = pick();
+            for (int tries = 0; tries < 8 && pet == "you" && YouIn.IsMatch(line); tries++) pet = pick();
+            return pet == "you" && YouIn.IsMatch(line) ? "friend" : pet;
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex YouIn = new System.Text.RegularExpressions.Regex(@"\byou\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
         // Always a fond one: theirs from me.md, else her personality's, and only her neutral pool when neither
         // has any, because a line built around a pet name still has to say something.
         private static string Pet
@@ -350,7 +363,13 @@ namespace CapriDesktop
                 bool step3 = last == "Hi." && first == "Hi. Come here!" && built.IndexOf('%') < 0 && built.Length > "I missed my  today.".Length
                     && own.Length >= 1 && own.Length <= CapriPets.Length && string.Join("|", own) == string.Join("|", again) && Array.TrueForAll(own, n => Array.IndexOf(CapriPets, n) >= 0);
                 if (!step3) throw new Exception("Her pet names went wrong: dropped " + last + " / " + first + ", kept " + built + ", hers " + string.Join(", ", own) + " then " + string.Join(", ", again));
-                checks.Add("PASS her pet names: how often she calls them one follows her wanting level, a name that only addresses them dropped cleanly (\"" + first + "\"); her own (" + string.Join(", ", own) + ") rolled once and kept");
+                // "you" from her neutral pool never goes in a line that says you already.
+                Queue<string> picks = new Queue<string>(new[] { "you", "you", "mate" });
+                string seeing = PetIn("Just seeing you, %petname%, makes me so happy.", delegate { return picks.Count > 0 ? picks.Dequeue() : "you"; });
+                string alone = PetIn("Come here, %petname%.", delegate { return "you"; });
+                string stuck = PetIn("Hey you, %petname%.", delegate { return "you"; });
+                if (seeing != "mate" || alone != "you" || stuck != "friend") throw new Exception("Her pet name in a line that says you: " + seeing + ", " + alone + ", " + stuck);
+                checks.Add("PASS her pet names: how often she calls them one follows her wanting level, you never doubled in a line that says you, a name that only addresses them dropped cleanly (\"" + first + "\"); her own (" + string.Join(", ", own) + ") rolled once and kept");
             }
             finally
             {

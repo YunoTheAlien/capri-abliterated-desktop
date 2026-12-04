@@ -121,7 +121,7 @@ namespace CapriDesktop
                 { "like least", new double[] { 0.4, 0, 1, 0.05 } }, { "dislike grows", new double[] { 0.35, 0, 1, 0.05 } },
                 { "dislike most", new double[] { 2.5, 1, 5, 0.25 } }, { "willing pull", new double[] { 0.05, 0, 0.2, 0.01 } },
                 { "willing slows", new double[] { 0.1, 0, 0.2, 0.01 } }, { "prank minutes", new double[] { Companion.PrankStockMinutes, 2, Companion.PrankMostMinutes, 1 } },
-                { Personalities.BoredKey, new double[] { 45, 5, 180, 5 } },
+                { Personalities.BoredKey, new double[] { 45, 15, 90, 5 } },
                 { "gives up at", new double[] { 0, 0, 120, 5 } }, { "gives up minutes", new double[] { 45, 0, 240, 5 } },
                 { "rotate min hours", new double[] { 4, 0.25, 24, 0.25 } }, { "rotate max hours", new double[] { 8, 0.25, 24, 0.25 } },
                 { "forward min", new double[] { 2, 0, 10, 1 } }, { "forward max", new double[] { 8, 0, 10, 1 } },
@@ -312,7 +312,7 @@ namespace CapriDesktop
                 int y = 0;
                 topicFolds.Clear();
                 Random start = new Random();
-                List<string> theirs = new List<string>(Topics.TheirFlagged());
+                List<string> theirs = new List<string>(Topics.TheirFlagged(true));
                 {
                     TopicFold("HER TOPICS", hers, Pct(hers, delegate(string one) { return Fields.Level(Fields.Topic, Topics.Shared, one, 40 + start.Next(31)); }), wide, ref y, delegate(string one)
                     {
@@ -380,16 +380,6 @@ namespace CapriDesktop
                     foreach (KeyValuePair<string, double> one in OwnSet.Hers(who)) { set.Add(one.Key); levels.Add(new Topics.Topic { Name = one.Key, Heading = Percent(one.Value) }); }
                     y += 10;
                     TopicFold(OwnSet.Title, set, levels, wide, ref y, delegate(string one) { OwnSet.Remove(who, one); }, delegate(string one) { OwnSet.Add(who, one); }, "Add one for " + who, delegate(string one) { return OwnSet.Interactions(who, one); }, OwnSet.Items, delegate(string one, double level) { OwnSet.Set(who, one, level); });
-                    // What her set pulled in from her list, each at its %, to take out, add or set by hand.
-                    if (!string.IsNullOrEmpty(OwnSet.IntoTitle))
-                    {
-                        List<string> pulled = Fields.Shown(Fields.Into, who);
-                        y += 10;
-                        TopicFold(OwnSet.IntoTitle, pulled, Pct(pulled, delegate(string one) { return Fields.Level(Fields.Into, who, one, 50); }), wide, ref y,
-                            delegate(string one) { Fields.Out(Fields.Into, who, one); }, delegate(string one) { Fields.In(Fields.Into, who, one.ToLowerInvariant(), 50); },
-                            "Add one for " + who, delegate(string one) { return Fields.Interactions(Fields.Into, who, one); }, OwnSet.IntoItems,
-                            delegate(string one, double level) { Fields.Set(Fields.Into, who, one.ToLowerInvariant(), Math.Max(0, level)); });
-                    }
                 }
                 y += 10;
                 TopicFold("YOUR TOPICS", theirs, Pct(theirs, delegate(string one) { return Fields.Level(Fields.Topic, Fields.Yours, one, 30); }), wide, ref y, Topics.Unflag,

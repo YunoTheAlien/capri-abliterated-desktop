@@ -552,3 +552,17 @@ Random	Casuale
 Budget	Budget
 Yours	Tuo
 Hers	Suo
+Topics from your searches	Argomenti dalle tue ricerche
+Topics from your posts and follows	Argomenti dai tuoi post e da chi segui
+Saving	Risparmi
+Adventure	Avventura
+Cards	Carte
+Fight this deck	Combatti questo mazzo
+Languages	Lingue
+Places	Luoghi
+Check new cards with a second brain	Controllare le nuove carte con un secondo cervello
+4 weeks	4 settimane
+6 months	6 mesi
+Switch on	Attiva
+Switch off	Disattiva
+Check new cards with JMdict	Controllare le nuove carte con JMdict

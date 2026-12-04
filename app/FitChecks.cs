@@ -124,7 +124,8 @@ namespace CapriDesktop
                 Sized("Mods directory", ModsSheet.Wide, ModsSheet.Tall, delegate(float z) { return new ModsSheet(this, z); }),
                 Sized("Set up Email", MailSheet.Wide, MailSheet.Tall, delegate(float z) { return new MailSheet(this, z); }),
                 Sized("Mods conflict", ConflictSheet.Wide, ConflictSheet.Tall, delegate(float z) { return new ConflictSheet(this, z, "First", "Second", new List<FileSlots.Contest>()); }),
-                Sized("Game / project planner", PlannerSheet.Wide, PlannerSheet.Tall, delegate(float z) { return new PlannerSheet(this, z, null, "Planner not in this build"); }),
+                Sized("Game planner", PlannerSheet.Wide, PlannerSheet.Tall, delegate(float z) { return new PlannerSheet(this, z, null, "Planner not in this build", false); }),
+                Sized("Project planner", PlannerSheet.Wide, PlannerSheet.Tall, delegate(float z) { return new PlannerSheet(this, z, null, "Planner not in this build", true); }),
                 // A notice as long as the update's list of settings with no place: it scrolls inside the screen, OK showing.
                 new KeyValuePair<string, Func<Form>>("Long notice", delegate { return new Notice("These settings have no place:" + string.Concat(System.Linq.Enumerable.Repeat("\r\n  personalities/censored/Bratty > How she reacts > flirt", 90)), "Settings after the update", true); }),
             };

@@ -44,7 +44,7 @@ namespace CapriDesktop
         {
             get
             {
-                string extension = Path.GetExtension(FileName);
+                string extension = Mods.Kind(FileName);
                 return string.Equals(extension, Mods.CodeExtension, StringComparison.OrdinalIgnoreCase) ? "RUNS CODE." : string.Equals(extension, Mods.SkinExtension, StringComparison.OrdinalIgnoreCase) ? "SKIN." : string.Equals(extension, Mods.SkillExtension, StringComparison.OrdinalIgnoreCase) ? "SKILL." : Colours ? "COLOURS." : "SETTINGS.";
             }
         }
@@ -53,7 +53,7 @@ namespace CapriDesktop
         {
             get
             {
-                string extension = Path.GetExtension(FileName);
+                string extension = Mods.Kind(FileName);
                 return string.Equals(extension, Mods.CodeExtension, StringComparison.OrdinalIgnoreCase) ? 2 : string.Equals(extension, Mods.SkinExtension, StringComparison.OrdinalIgnoreCase) ? 3 : string.Equals(extension, Mods.SkillExtension, StringComparison.OrdinalIgnoreCase) ? 4 : Colours ? 3 : 1;
             }
         }
@@ -95,7 +95,7 @@ namespace CapriDesktop
         // The README lines View has read this session, by folder. Reads finish on worker threads, so it's locked.
         private static readonly Dictionary<string, List<string>> Readmes = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         internal static string PreviewFolder = Path.Combine(Path.GetTempPath(), "capri-mod-previews");
-        private static readonly Regex Listed = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/([A-Za-z0-9][A-Za-z0-9._-]{0,63}\.capri-(?:mod|code|skin|skill))$");
+        private static readonly Regex Listed = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/([A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(?:capri|neon)-(?:mod|code|skin|skill))$");
         private static readonly Regex Blob = new Regex(@"^[0-9a-f]{40}$");
         private static readonly Regex ReleaseTag = new Regex(@"^v\d{1,6}(\.\d{1,6}){1,3}$");
         internal static Func<string, long, byte[]> Get = delegate(string url, long most) { return Fetch(url, most, 15000, 30000); };
@@ -146,6 +146,9 @@ namespace CapriDesktop
             [DataMember(Name = "author")] public string Author;
             [DataMember(Name = "about")] public string About;
             [DataMember(Name = "kind")] public string Kind;
+            // Pulled from this Capri: why, and the version it works again from (none for every version).
+            [DataMember(Name = "off")] public string Off;
+            [DataMember(Name = "below")] public string Below;
         }
 
         internal static List<ModListing> Browse()
@@ -222,6 +225,14 @@ namespace CapriDesktop
                 try { index = Get(source.Tagged(found.Count > 0 ? found[0].Tag : null) + "mods-index.json", LargestIndex); }
                 catch (Exception) { }
                 Keep(source.KeptFolder, tree, index);
+                // Our own mods' signed list, from the same release; kept only when it reads as signed.
+                if (source == Ours)
+                    try
+                    {
+                        byte[] signed = Get(source.Tagged(found.Count > 0 ? found[0].Tag : null) + Mods.TrustedFile, Mods.LargestTrusted);
+                        if (Mods.TrustedIn(signed).Count > 0) Save(Path.Combine(source.KeptFolder, Mods.TrustedFile), signed);
+                    }
+                    catch (Exception) { }
             }
             else
             {
@@ -233,6 +244,8 @@ namespace CapriDesktop
             }
             try { ReadIndex(found, index); }
             catch (Exception) { }
+            // What stays off on this Capri isn't offered.
+            found.RemoveAll(listing => ModsOff.Why(Path.GetFileNameWithoutExtension(listing.FileName)) != null);
             return found;
         }
 
@@ -319,6 +332,10 @@ namespace CapriDesktop
             if (index == null || index.Format != 1) return;
             Dictionary<string, ModListing> listed = new Dictionary<string, ModListing>(StringComparer.Ordinal);
             foreach (ModListing listing in listings) listed[listing.Folder + "/" + listing.FileName] = listing;
+            Dictionary<string, string> pulls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (IndexEntry entry in index.Mods ?? new IndexEntry[0])
+                if (entry != null && entry.File != null && ModsOff.Pulls(entry.Off, entry.Below)) pulls[Path.GetFileNameWithoutExtension(entry.File)] = Plain(entry.Off, 200);
+            ModsOff.Pulled(pulls);
             foreach (IndexEntry entry in index.Mods ?? new IndexEntry[0])
             {
                 if (entry == null || entry.Folder == null || entry.File == null) continue;
@@ -328,7 +345,7 @@ namespace CapriDesktop
                 listing.Author = Plain(entry.Author, 80);
                 listing.About = Plain(entry.About, 600);
                 // Only a settings mod can move, and only to Skins: the index never makes code or a skill look like something else.
-                listing.Colours = entry.Kind == "skin" && string.Equals(Path.GetExtension(listing.FileName), Mods.Extension, StringComparison.OrdinalIgnoreCase);
+                listing.Colours = entry.Kind == "skin" && string.Equals(Mods.Kind(listing.FileName), Mods.Extension, StringComparison.OrdinalIgnoreCase);
             }
         }
 
@@ -375,6 +392,11 @@ namespace CapriDesktop
                 readmes.TryGetValue(match.Groups[1].Value, out readmeName);
                 found.Add(new ModListing { Folder = match.Groups[1].Value, FileName = match.Groups[2].Value, Sha = entry.Sha, Size = entry.Size, PreviewSha = previewSha, ReadmeName = readmeName, Tag = tag });
             }
+            // A folder holding a mod in both kinds (a store carrying ours under their old names for older builds): the new
+            // kind is listed, the old one left for the builds that read only it.
+            HashSet<string> newKind = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (ModListing one in found) if (one.FileName.IndexOf(".neon-", StringComparison.OrdinalIgnoreCase) > 0) newKind.Add(one.Folder);
+            found.RemoveAll(one => newKind.Contains(one.Folder) && one.FileName.IndexOf(".capri-", StringComparison.OrdinalIgnoreCase) > 0);
             found.Sort(delegate(ModListing a, ModListing b) { return Named(a, b); });
             return found;
         }
@@ -597,7 +619,7 @@ namespace CapriDesktop
                 if (mod == null || mod.File == null || mod.Path == null) continue;
                 ModListing listing = listings.Find(delegate(ModListing each)
                 {
-                    return string.Equals(each.Id, mod.File.Id, StringComparison.OrdinalIgnoreCase) && string.Equals(Path.GetExtension(each.FileName), Path.GetExtension(mod.Path), StringComparison.OrdinalIgnoreCase);
+                    return string.Equals(each.Id, mod.File.Id, StringComparison.OrdinalIgnoreCase) && string.Equals(Mods.Kind(each.FileName), Mods.Kind(mod.Path), StringComparison.OrdinalIgnoreCase);
                 });
                 if (listing == null) continue;
                 byte[] bytes;
@@ -609,7 +631,7 @@ namespace CapriDesktop
                 catch (IOException) { continue; }
                 catch (UnauthorizedAccessException) { continue; }
                 if (BlobSha(bytes) == listing.Sha) continue;
-                bool text = !string.Equals(Path.GetExtension(mod.Path), Mods.CodeExtension, StringComparison.OrdinalIgnoreCase) && !string.Equals(Path.GetExtension(mod.Path), Mods.SkinExtension, StringComparison.OrdinalIgnoreCase);
+                bool text = !string.Equals(Mods.Kind(mod.Path), Mods.CodeExtension, StringComparison.OrdinalIgnoreCase) && !string.Equals(Mods.Kind(mod.Path), Mods.SkinExtension, StringComparison.OrdinalIgnoreCase);
                 if (text && listing.Size == bytes.Length + mark.Length)
                 {
                     byte[] marked = new byte[bytes.Length + mark.Length];

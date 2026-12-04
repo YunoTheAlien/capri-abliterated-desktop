@@ -7,7 +7,7 @@ using System.Windows.Forms;
 namespace CapriDesktop
 {
     // Her screensaver's looks by name, and what she asks of a showing. The screensaver itself is a mod of its own,
-    // capri-screensaver, with its look in its own sliders in Toggles.
+    // screensaver, with its look in its own sliders in Toggles.
     internal static class SaverLook
     {
         internal const string Terminals = "terminals", Code = "code", Rain = "rain", Hexes = "hexes";

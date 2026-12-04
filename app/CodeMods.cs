@@ -19,7 +19,7 @@ namespace CapriDesktop
     // its own C# compiler, Mac and Linux with Roslyn (cross/ModCompiler.cs).
     internal sealed partial class Mods
     {
-        internal const string CodeExtension = ".capri-code";
+        internal const string CodeExtension = ".neon-code";
         // A quarter of a megabyte of source was about six thousand lines, which a real mod can pass. Raised
         // now that source nobody can read is said outright rather than guessed from its size: the cap was
         // doing two jobs and only one of them was its own.
@@ -75,6 +75,7 @@ namespace CapriDesktop
         {
             if (string.IsNullOrEmpty(id) || file == null) return false;
             string hash = CheckedHash(file);
+            if (OnTrustedList(id, file)) return true;
             for (int i = 0; i < CheckedList.GetLength(0); i++)
                 if (CheckedList[i, 0] == id && string.Equals(CheckedList[i, 1], hash, StringComparison.OrdinalIgnoreCase)) return true;
             Dictionary<string, string> carried = carriedHashes;
@@ -103,6 +104,140 @@ namespace CapriDesktop
 
         // Mods carried only to be checked against, never laid in.
         private const string CheckedPrefix = "Capri.Checked.";
+
+        // Our own mods on our store (ours by folder), each by id and hash, in mods-trusted.txt on its release and signed
+        // with our key: one that matches runs without asking, its switch kept. Changed on this PC, it counts for nothing.
+        internal const string TrustedFile = "mods-trusted.txt";
+        internal static string TrustedKey = "<RSAKeyValue><Modulus>wxdFNAks8W8Durgz97XlWflEwnfe25vUcsDdlazzficwqeovWsixi/NDTxNHbi4kB99AfvdUJvOSS9fNlDPnbebTmJHCk0i+GGrxCeOz+m+oiiPtUiB1NS1Ho0vUFiOoiBk2nPyIavHSMQQuAEEsdQHd85ArP/UoFv7VXE3Kb+/YsCsA9XY7DB/T55RY5ZjjCgL64mSrq5coAAu/iuhxL99q6MBqNizPiZv/tYHSUGDr7OYj0ReiPDK/i4mB/vtxF1QKxADX3C6y6EkOsG070wg08rylCs7nbu8VVuKo/Us7Jv/Con8EANxZcXcERFdgODb/ApVyo51a0JPk/Fvp2Q==</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
+        private static readonly object trustedGate = new object();
+        private static string trustedRead;
+        private static DateTime trustedAt;
+        private static Dictionary<string, string> trusted = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        internal static string TrustedPath { get { return Path.Combine(ModDirectory.Ours.KeptFolder, TrustedFile); } }
+
+        internal static bool OnTrustedList(string id, byte[] file)
+        {
+            if (string.IsNullOrEmpty(id) || file == null) return false;
+            string hash;
+            return TrustedRows(TrustedPath).TryGetValue(id, out hash) && string.Equals(hash, CheckedHash(file), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static Dictionary<string, string> TrustedRows(string path)
+        {
+            lock (trustedGate)
+            {
+                DateTime at = DateTime.MinValue;
+                try { if (File.Exists(path)) at = File.GetLastWriteTimeUtc(path); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                if (path == trustedRead && at == trustedAt) return trusted;
+                Dictionary<string, string> read = new Dictionary<string, string>(StringComparer.Ordinal);
+                try { if (at != DateTime.MinValue && new FileInfo(path).Length <= LargestTrusted) read = TrustedIn(File.ReadAllBytes(path)); }
+                catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+                catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+                trustedRead = path;
+                trustedAt = at;
+                trusted = read;
+                return read;
+            }
+        }
+
+        internal const int LargestTrusted = 65536;
+#if CHECKS
+        // Our signed list: signed with our key it counts; changed, or signed with another key, it counts for nothing. A mod of
+        // ours on it loads approved, approved here before or never; one off it still asks, approved before or never.
+        internal static void TrustedCheck(List<string> checks)
+        {
+            string keyWas = TrustedKey, keptWas = ModDirectory.KeptFolder;
+            Func<string, bool> heardWas = Hands.AlsoHeard;
+            Func<string> calledWas = Hands.AlsoCalled;
+            string root = Path.Combine(Path.GetTempPath(), "capri-trusted-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                Func<string, byte[]> code = delegate(string id)
+                {
+                    return Encoding.UTF8.GetBytes("// capri-mod: 1\n// id: " + id + "\n// name: Ours\n// version: 2\n// author: Capri\n// description: A test.\nusing CapriDesktop;\n\n"
+                        + "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }");
+                };
+                byte[] ours = code("ours-check"), theirs = code("theirs-check"), fresh = code("fresh-check");
+                string rows = "ours-check " + CheckedHash(ours) + "\nfresh-check " + CheckedHash(fresh);
+                using (RSACryptoServiceProvider key = new RSACryptoServiceProvider(2048), other = new RSACryptoServiceProvider(2048))
+                {
+                    key.PersistKeyInCsp = false;
+                    other.PersistKeyInCsp = false;
+                    Func<RSACryptoServiceProvider, string, byte[]> sign = delegate(RSACryptoServiceProvider by, string text)
+                    {
+                        return Encoding.UTF8.GetBytes(text + "\n" + PluginSettings.Signed + Convert.ToBase64String(by.SignData(Encoding.UTF8.GetBytes(text), "SHA256")) + "\n");
+                    };
+                    TrustedKey = key.ToXmlString(false);
+                    byte[] signed = sign(key, rows);
+                    string changed = Words(signed).Replace("ours-check", "ours-checks");
+                    bool reads = TrustedIn(signed).Count == 2, refused = TrustedIn(Encoding.UTF8.GetBytes(changed)).Count == 0 && TrustedIn(sign(other, rows)).Count == 0
+                        && TrustedIn(Encoding.UTF8.GetBytes(rows + "\n")).Count == 0;
+                    ModDirectory.KeptFolder = Path.Combine(Path.Combine(root, "data"), "mod-directory");
+                    Directory.CreateDirectory(ModDirectory.Ours.KeptFolder);
+                    File.WriteAllBytes(TrustedPath, signed);
+                    string data = Path.Combine(root, "data"), mods = Path.Combine(data, "mods");
+                    Directory.CreateDirectory(mods);
+                    File.WriteAllBytes(Path.Combine(mods, "ours-check" + CodeExtension), ours);
+                    File.WriteAllBytes(Path.Combine(mods, "theirs-check" + CodeExtension), theirs);
+                    File.WriteAllBytes(Path.Combine(mods, "fresh-check" + CodeExtension), fresh);
+                    File.WriteAllBytes(Path.Combine(mods, "stranger-check" + CodeExtension), code("stranger-check"));
+                    WriteApprovedAt(Path.Combine(mods, ApprovedFile), new Dictionary<string, string> { { "ours-check", "older" }, { "theirs-check", "older" } });
+                    Mods list = new Mods(data);
+                    Mod one = list.All.Find(each => each.File.Id == "ours-check"), two = list.All.Find(each => each.File.Id == "theirs-check");
+                    string approvedNow;
+                    bool kept = one != null && one.On && !one.Changed && ApprovedAt(Path.Combine(mods, ApprovedFile)).TryGetValue("ours-check", out approvedNow) && approvedNow == HashOf(ours);
+                    Mod stranger = list.All.Find(each => each.File.Id == "stranger-check");
+                    bool asks = two != null && two.Changed && !two.On && stranger != null && stranger.Changed && !stranger.On;
+                    Mod three = list.All.Find(each => each.File.Id == "fresh-check");
+                    kept = kept && three != null && three.On && !three.Changed;
+                    if (!reads || !refused || !kept || !asks) throw new Exception("Our signed list of mods wasn't read as signed, or a changed one was trusted: reads " + reads + ", changed or other key refused " + refused + ", ours approved and on " + kept + " (" + (one == null ? "not loaded" : "on " + one.On + ", changed " + one.Changed + ", trusted " + OnTrustedList("ours-check", File.ReadAllBytes(one.Path)) + " at " + one.Path) + "), another still asks " + asks);
+                }
+            }
+            finally
+            {
+                TrustedKey = keyWas;
+                ModDirectory.KeptFolder = keptWas;
+                Hands.AlsoHeard = heardWas;
+                Hands.AlsoCalled = calledWas;
+                lock (trustedGate) trustedRead = null;
+                try { Directory.Delete(root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+            checks.Add("PASS our own mods on our signed list (mods-trusted.txt): read only as signed with our key, refused changed or signed with another; one of ours loads approved, approved here before or never, its switch kept; another still asks");
+        }
+#endif
+
+
+        // The list's rows, when its last line signs the rest with our key; none otherwise.
+        internal static Dictionary<string, string> TrustedIn(byte[] bytes)
+        {
+            Dictionary<string, string> found = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (bytes == null) return found;
+            List<string> lines = new List<string>(Words(bytes).Replace("\r\n", "\n").Split('\n'));
+            while (lines.Count > 0 && lines[lines.Count - 1].Length == 0) lines.RemoveAt(lines.Count - 1);
+            if (lines.Count == 0 || !lines[lines.Count - 1].StartsWith(PluginSettings.Signed, StringComparison.Ordinal)) return found;
+            string signature = lines[lines.Count - 1].Substring(PluginSettings.Signed.Length).Trim();
+            lines.RemoveAt(lines.Count - 1);
+            try
+            {
+                using (RSACryptoServiceProvider key = new RSACryptoServiceProvider())
+                {
+                    key.PersistKeyInCsp = false;
+                    key.FromXmlString(TrustedKey);
+                    if (!key.VerifyData(Encoding.UTF8.GetBytes(string.Join("\n", lines.ToArray())), "SHA256", Convert.FromBase64String(signature))) return found;
+                }
+            }
+            catch (FormatException) { return found; }
+            catch (CryptographicException) { return found; }
+            foreach (string line in lines)
+            {
+                string[] parts = line.Split(' ');
+                if (parts.Length == 2 && Regex.IsMatch(parts[1], "^[0-9a-f]{64}$")) found[parts[0]] = parts[1];
+            }
+            return found;
+        }
 
         // A file's hash for the list: its bytes with each CR LF read as LF.
         internal static string CheckedHash(byte[] file)
@@ -150,7 +285,7 @@ namespace CapriDesktop
         private static readonly Regex PrivateReads = new Regex(@"\bChat\s*\.\s*(?:Transcript|Days|LastHeard|LastReply|Sending|Replying|Replied|ToolUsed|ToolUsing)\b|\bMemory\s*\.\s*(?:Notes|Memories)\b|\bVoice\s*\.\s*Heard\b|\bScreen\s*\.\s*(?:Capture|Looked)\b");
         // Capri's trusted sites, the one list: a host, "*." for any host under one, or a host and the path it starts with.
         // Only a release adds to it. The PC itself is never a site.
-        internal static readonly string[] TrustedSites = { "*.endpoints.kepler.ai.cloud.ovh.net", "ai-gateway.kilo.ai", "oai.aihorde.net", "lrclib.net", "github.com/YunoTheAlien" };
+        internal static readonly string[] TrustedSites = { "*.endpoints.kepler.ai.cloud.ovh.net", "ai-gateway.kilo.ai", "oai.aihorde.net", "lrclib.net", "opentdb.com", "music.youtube.com", "open.spotify.com", "github.com/YunoTheAlien" };
 
         // The row naming its sites, which the untrusted-site row's own words also start like.
         internal static bool IsContacts(string row) { return row != null && row.StartsWith(Contacts, StringComparison.Ordinal) && row != UntrustedSite; }
@@ -666,7 +801,7 @@ namespace CapriDesktop
                 File.WriteAllBytes(Path.Combine(place, id + CodeExtension), bytes);
                 approved[id] = HashOf(bytes);
                 // A door put back keeps its switch as it was. // No forced door intros until the new intro is done.
-                if (id != DoorId && id != FrontId) off.Remove(id);
+                if (id != DoorId) off.Remove(id);
             }
             WriteApprovedAt(Path.Combine(folder, ApprovedFile), approved);
             WriteOff(off);
@@ -756,7 +891,7 @@ namespace CapriDesktop
             return said.Count == 0 ? "none" : string.Join(", ", said.ToArray());
         }
 
-        // The screensaver mod running now (capri-screensaver, or another that draws one), or null.
+        // The screensaver mod running now (screensaver, or another that draws one), or null.
         internal ICapriScreensaver Screensaver
         {
             get
@@ -770,7 +905,7 @@ namespace CapriDesktop
             }
         }
 
-        // The pet game running now (capri-tamagotchi, or another), or null.
+        // The pet game running now (tamagotchi, or another), or null.
         internal ICapriPet Pet
         {
             get
@@ -973,8 +1108,10 @@ namespace CapriDesktop
             string hash = HashOf(bytes), approved;
             bool same = Approved().TryGetValue(read.Id, out approved) && approved == hash;
             read.Checked = OnCheckedList(read.Id, bytes);
-            // One dropped into the folder, not approved yet, is refused here if it can't run on this platform.
+            // One dropped into the folder, not approved yet, is refused here if it can't run on this platform; one of ours on
+            // our signed list then runs without asking, approved here before or not.
             if (!same) CheckPlatform(text);
+            if (!same && OnTrustedList(read.Id, bytes)) { Trust(read, hash); same = true; }
             return new Mod { File = read, Path = file, Code = true, Hash = hash, Changed = !same, On = same && !off.Contains(read.Id) };
         }
 
@@ -996,7 +1133,7 @@ namespace CapriDesktop
             RefuseUnchecked(read);
             // A mod on the checked list needs no question, the list being what was asked, unless it was approved here as another
             // file: then it asks, and the question says what changed.
-            bool listed = read.Checked && !ApprovedAsOther(read.Id, hash);
+            bool listed = read.Checked && (!ApprovedAsOther(read.Id, hash) || OnTrustedList(read.Id, bytes));
             ApprovedWhatPath = Path.Combine(folder, ApprovedWhatFile);
 #if !CROSS
             // Built before anyone is asked, so what the compiled code calls is in the question, and code that won't build
@@ -1058,6 +1195,7 @@ namespace CapriDesktop
             // Approved here as this exact file, or never approved here and on the checked list. One approved as another file asks,
             // checked or not.
             bool same = Approved().TryGetValue(mod.File.Id, out approved) ? approved == hash : mod.File.Checked;
+            if (!same && OnTrustedList(mod.File.Id, bytes)) { Trust(mod.File, hash); same = true; }
             CheckPlatform(Words(bytes));
             ApprovedWhatPath = Path.Combine(folder, ApprovedWhatFile);
 #if !CROSS
@@ -1182,6 +1320,13 @@ namespace CapriDesktop
                 + "\n- its fingerprint is different, as it is for any change\n\n";
         }
 
+        private void Trust(ModFile read, string hash)
+        {
+            Approve(read.Id, hash);
+            RememberApproved(read);
+            Brain.Log("mods", -1, read.Id + " " + read.Version + " is ours, on our signed list: approved as this file without asking.");
+        }
+
         private void Approve(string id, string hash)
         {
             Dictionary<string, string> approved = Approved();
@@ -1198,20 +1343,20 @@ namespace CapriDesktop
         }
 
 #if !CROSS
-        // The doors, both carried in her exe, each with its own sound and pictures. Door 2 is the front one: played once
-        // on the first start that has it, whatever the intro setting says. The door is an option set in sys.md.
-        internal const string DoorId = "door-intro", FrontId = "door2-intro";
+        // Door Intro, carried in her exe with both doors' sounds and pictures. Door 2 was a mod of its own once
+        // (RetiredDoorId); an install that has it is moved onto Door Intro.
+        internal const string DoorId = "door-intro", RetiredDoorId = "door2-intro";
         private const string CarriedPrefix = "Capri.Mod.", StockedFile = "stocked.txt";
         private static readonly Dictionary<string, string> ArtPrefixes = new Dictionary<string, string>
         {
-            { DoorId, "Capri.DoorArt." }, { FrontId, "Capri.Door2Art." }, { "neoni", "Capri.NeoniArt." }
+            { DoorId, "Capri.DoorArt." }, { "neoni", "Capri.NeoniArt." }
         };
 
         // Each door's pack number. A pack that gains files gets the next number, and an install that has an older one
         // is laid the new files beside what it has: nothing already there is replaced or taken away.
         private static readonly Dictionary<string, int> PackOf = new Dictionary<string, int>
         {
-            { DoorId, 1 }, { FrontId, 3 }, { "neoni", 1 }
+            { DoorId, 2 }, { "neoni", 1 }
         };
 
         // The mods she carries, laid in and approved, once per version: one they deleted stays deleted until a newer
@@ -1229,7 +1374,7 @@ namespace CapriDesktop
 
         // Carried mods laid in off the first time: after that their switch is theirs. // No forced door intros until the new intro is done.
         // Neoni is laid on, in beta, in Tamagotchi's place, so people try it.
-        internal static readonly string[] LaidOff = { "capri-tamagotchi", DoorId, FrontId };
+        internal static readonly string[] LaidOff = { "tamagotchi", DoorId };
 #if CHECKS
         // For a check: lay mods in as they ship, even inside a check run.
         internal static bool LayAsShipped;
@@ -1237,7 +1382,7 @@ namespace CapriDesktop
 
         // Startup Intros is carried to be checked against, and laid in too, so every install has all its intros without
         // fetching it from the directory.
-        private static bool LaidToo(string name) { return name == CheckedPrefix + "startup-intros" + CodeExtension; }
+        private static bool LaidToo(string name) { return name == CheckedPrefix + "startup-intros" + OldKind(CodeExtension); }
 
         // This build's own copy of a mod it carries, or null for a mod it does not carry.
         internal static byte[] CarriedBytes(string id)
@@ -1263,6 +1408,9 @@ namespace CapriDesktop
             string folder = Path.Combine(data, "mods");
             try
             {
+                LayLegacy(folder);
+                CarryIds(folder);
+                RetireDoor2(folder);
                 Assembly own = typeof(Mods).Assembly;
                 foreach (string name in own.GetManifestResourceNames())
                 {
@@ -1289,8 +1437,9 @@ namespace CapriDesktop
                         Directory.CreateDirectory(folder);
                         WritePairs(Path.Combine(folder, StockedFile), stocked);
                     }
-                    string was;
-                    string place = CarriedHome(folder, carried.Id, carried.Id + CodeExtension, Words(bytes)), home = Path.Combine(place, carried.Id + CodeExtension);
+                    // Someone else's mod keeps the kind it was made with.
+                    string was, kind = name.EndsWith(OldKind(CodeExtension), StringComparison.Ordinal) ? OldKind(CodeExtension) : CodeExtension;
+                    string place = CarriedHome(folder, carried.Id, carried.Id + kind, Words(bytes)), home = Path.Combine(place, carried.Id + kind);
                     bool lay = true;
                     if (File.Exists(home))
                     {
@@ -1345,30 +1494,67 @@ namespace CapriDesktop
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
         }
 
-        // Skills she carries with her tools (the Planner's), laid into her mods folder once, and again only for a newer version;
-        // one they changed or took out at the same version is left as they left it.
+        // Legacy Names, laid once at its version; taken out, it stays out.
+        private static void LayLegacy(string folder)
+        {
+            using (Stream from = typeof(Mods).Assembly.GetManifestResourceStream("Capri.Legacy." + LegacyNames + Extension))
+            {
+                if (from == null) return;
+                string text = new StreamReader(from, Encoding.UTF8).ReadToEnd();
+                ModFile carried = Read(text);
+                Dictionary<string, string> stocked = Pairs(Path.Combine(folder, StockedFile));
+                string was;
+                if (stocked.TryGetValue(LegacyNames, out was) && !Newer(carried.Version, was)) return;
+                string place = CarriedHome(folder, LegacyNames, LegacyNames + Extension, text);
+                Directory.CreateDirectory(place);
+                File.WriteAllText(Path.Combine(place, LegacyNames + Extension), text, new UTF8Encoding(false));
+                string aside = Path.Combine(place, LegacyNames + OldKind(Extension));
+                if (File.Exists(aside)) File.Delete(aside);
+                stocked[LegacyNames] = carried.Version;
+                WritePairs(Path.Combine(folder, StockedFile), stocked);
+                Brain.Log("mods", -1, "Laid in " + LegacyNames + " " + carried.Version + ".");
+            }
+        }
+
+        // Door 2 lives in Door Intro now: an install's own door2-intro goes, its laid copies of the art with it, and if it
+        // was on, Door Intro is on in its place so the switch they set in Toggles > Intros still plays it.
+        private static void RetireDoor2(string folder)
+        {
+            if (!Directory.Exists(folder)) return;
+            string home = HomeIn(folder, RetiredDoorId), file = Path.Combine(home, RetiredDoorId + CodeExtension);
+            if (!File.Exists(file)) return;
+            string offFile = Path.Combine(folder, OffFile);
+            List<string> off = new List<string>(File.Exists(offFile) ? File.ReadAllLines(offFile) : new string[0]);
+            bool wasOn = !off.Contains(RetiredDoorId);
+            File.Delete(file);
+            string itsData = Path.Combine(home, RetiredDoorId + "-data");
+            if (Directory.Exists(itsData)) Directory.Delete(itsData, true);
+            off.RemoveAll(id => id == RetiredDoorId || (wasOn && id == DoorId));
+            File.WriteAllLines(offFile, off.ToArray());
+            Dictionary<string, string> approved = ApprovedAt(Path.Combine(folder, ApprovedFile));
+            if (approved.Remove(RetiredDoorId)) WriteApprovedAt(Path.Combine(folder, ApprovedFile), approved);
+            Dictionary<string, string> stocked = Pairs(Path.Combine(folder, StockedFile));
+            if (stocked.Remove(RetiredDoorId) | stocked.Remove(RetiredDoorId + "+pack")) WritePairs(Path.Combine(folder, StockedFile), stocked);
+            Brain.Log("mods", -1, "Door 2 is part of Door Intro now: took out door2-intro" + (wasOn ? " and turned Door Intro on in its place." : "."));
+        }
+
+        // Skills she carries are hers (HerSkills), not mods: a copy an earlier build laid into her mods folder is taken out.
         internal const string SkillPrefix = "Capri.Skill.";
 
         private static void StockSkills(Assembly own, string folder)
         {
-            foreach (string name in own.GetManifestResourceNames())
+            Dictionary<string, string> stocked = Pairs(Path.Combine(folder, StockedFile));
+            foreach (Mod skill in HerSkills())
             {
-                if (!name.StartsWith(SkillPrefix, StringComparison.Ordinal)) continue;
+                string id = skill.File.Id;
                 try
                 {
-                    byte[] bytes;
-                    using (Stream from = own.GetManifestResourceStream(name))
-                    using (MemoryStream copy = new MemoryStream()) { from.CopyTo(copy); bytes = copy.ToArray(); }
-                    ModFile carried = ReadSkill(Words(bytes));
-                    Dictionary<string, string> stocked = Pairs(Path.Combine(folder, StockedFile));
-                    string was;
-                    if (stocked.TryGetValue(carried.Id, out was) && !Newer(carried.Version, was)) continue;
-                    string place = CarriedHome(folder, carried.Id, carried.Id + SkillExtension, Words(bytes));
-                    Directory.CreateDirectory(place);
-                    File.WriteAllBytes(Path.Combine(place, carried.Id + SkillExtension), bytes);
-                    stocked[carried.Id] = carried.Version;
-                    WritePairs(Path.Combine(folder, StockedFile), stocked);
-                    Brain.Log("mods", -1, "Laid in the skill " + carried.Id + " " + carried.Version + ".");
+                    foreach (string laid in Directory.Exists(folder) ? Directory.GetFiles(folder, id + SkillExtension, SearchOption.AllDirectories) : new string[0])
+                    {
+                        File.Delete(laid);
+                        Brain.Log("mods", -1, "Took out the laid-in skill " + id + ": it's hers now, not a mod.");
+                    }
+                    if (stocked.Remove(id)) WritePairs(Path.Combine(folder, StockedFile), stocked);
                 }
                 catch (Exception caughtOne) { Brain.Caught(caughtOne); }
             }
@@ -2546,7 +2732,7 @@ namespace CapriDesktop
                 throw new Exception("A tray balloon showed over an intro instead of after it: held " + balloonHeld + ".");
             veilUntil = 0;
             checks.Add("PASS mod intros: a remark made during an intro waits for it to end, then is said, and so does a tray balloon");
-            string real = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "..", "..", "mods", "startup-intros" + Mods.CodeExtension));
+            string real = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "..", "..", "mods", "startup-intros" + Mods.OldKind(Mods.CodeExtension)));
             if (!File.Exists(real)) { checks.Add("LIMIT mod intros: the Startup Intros file isn't beside this build, so its frames weren't drawn"); return; }
             Mod mod = ModList.Import(real, delegate { return true; });
             ICapriIntro intros = mod == null ? null : ModList.IntroOf(mod.File.Id);
@@ -2762,7 +2948,7 @@ namespace CapriDesktop
             {
                 for (int i = 0; i < held.GetLength(0); i++)
                 {
-                    string from = Directory.GetFiles(Path.Combine(adapted, "_held", held[i, 0]), "*" + Mods.CodeExtension)[0];
+                    string from = Mods.FilesOf(Path.Combine(adapted, "_held", held[i, 0]), Mods.CodeExtension)[0];
                     string copy = Path.Combine(output, "held-" + Path.GetFileName(from));
                     File.Copy(from, copy, true);
                     asked = null;
@@ -2779,7 +2965,7 @@ namespace CapriDesktop
                 // into her chat with AddContext reads nothing of hers.
                 foreach (string lyrics in new[] { "music-deck", "capriplus-lyrics" })
                 {
-                    string[] found = Directory.Exists(Path.Combine(adapted, lyrics)) ? Directory.GetFiles(Path.Combine(adapted, lyrics), "*" + Mods.CodeExtension) : new string[0];
+                    string[] found = Directory.Exists(Path.Combine(adapted, lyrics)) ? Mods.FilesOf(Path.Combine(adapted, lyrics), Mods.CodeExtension) : new string[0];
                     if (found.Length == 0) throw new Exception(lyrics + " isn't in the adapted store mods");
                     string copy = Path.Combine(output, "lyrics-" + Path.GetFileName(found[0]));
                     File.Copy(found[0], copy, true);
@@ -2794,7 +2980,7 @@ namespace CapriDesktop
                 foreach (string folder in Directory.GetDirectories(adapted))
                 {
                     if (Path.GetFileName(folder).StartsWith("_", StringComparison.Ordinal)) continue;
-                    foreach (string file in Directory.GetFiles(folder, "*" + Mods.CodeExtension))
+                    foreach (string file in Mods.FilesOf(folder, Mods.CodeExtension))
                     {
                         string text = File.ReadAllText(file);
                         ModFile read = Mods.ReadCode(text);
@@ -2835,7 +3021,7 @@ namespace CapriDesktop
                     foreach (string here in new[] { Path.Combine(up.FullName, "mods", "forks"), Path.Combine(up.FullName, "CapriSourceFiles", "mods", "forks") })
                         if (forks == null && Directory.Exists(here)) forks = here;
                 if (forks != null)
-                    foreach (string file in Directory.GetFiles(forks, "*" + Mods.CodeExtension))
+                    foreach (string file in Mods.FilesOf(forks, Mods.CodeExtension))
                     {
                         byte[] bytes = File.ReadAllBytes(file);
                         string forkId = Mods.ReadCode(Mods.Words(bytes)).Id;
@@ -2850,7 +3036,7 @@ namespace CapriDesktop
                         }
                         if (!Mods.OnCheckedList(forkId, other.ToArray())) throw new Exception(Path.GetFileName(file) + " with its line ends changed isn't on the checked list.");
                     }
-                foreach (string door in new[] { Mods.DoorId, Mods.FrontId })
+                foreach (string door in new[] { Mods.DoorId })
                 {
                     byte[] bytes = Mods.CarriedBytes(door);
                     if (bytes == null || !Mods.OnCheckedList(door, bytes) || Mods.OnCheckedList(door, Encoding.UTF8.GetBytes("other"))) throw new Exception(door + " isn't on the checked list as this build carries it, or another copy of it is.");
@@ -2860,8 +3046,9 @@ namespace CapriDesktop
                 List<string> carriedHere = new List<string>(typeof(Mods).Assembly.GetManifestResourceNames());
                 foreach (string carriedOnly in new[] { "startup-intros", "grammar" })
                 {
-                    string source = forks == null ? null : Path.Combine(Path.GetDirectoryName(forks), carriedOnly + Mods.CodeExtension);
-                    bool carries = carriedHere.Contains("Capri.Checked." + carriedOnly + Mods.CodeExtension);
+                    string carriedKind = carriedOnly == "grammar" ? Mods.CodeExtension : Mods.OldKind(Mods.CodeExtension);
+                    string source = forks == null ? null : Path.Combine(Path.GetDirectoryName(forks), carriedOnly + carriedKind);
+                    bool carries = carriedHere.Contains("Capri.Checked." + carriedOnly + carriedKind);
                     if (!carries && carriedOnly == "startup-intros") throw new Exception("This build doesn't carry Startup Intros to check against.");
                     if (carries && source != null && File.Exists(source) && !Mods.OnCheckedList(carriedOnly, File.ReadAllBytes(source))) throw new Exception(carriedOnly + " as the source has it isn't on the checked list.");
                     if (Mods.OnCheckedList(carriedOnly, Encoding.UTF8.GetBytes("other"))) throw new Exception("Another copy of " + carriedOnly + " is on the checked list.");
@@ -2897,7 +3084,7 @@ namespace CapriDesktop
 
                 // A listed one is never asked, with untested mods off: the speech glass fork, as the source has it, goes
                 // straight in, and comes out again.
-                string glass = forks == null ? null : Path.Combine(forks, "hologram-speech-glass" + Mods.CodeExtension);
+                string glass = forks == null ? null : Path.Combine(forks, "hologram-speech-glass" + Mods.OldKind(Mods.CodeExtension));
                 int before = asked;
                 Mods.UntestedForChecks = false;
                 if (glass != null && File.Exists(glass) && mods.All.Find(each => each.File.Id == "hologram-speech-glass") == null)
@@ -3051,7 +3238,7 @@ namespace CapriDesktop
         private void CheckChangedChecked(List<string> checks, Mods mods, string forks)
         {
             const string id = "hologram-speech-glass";
-            string glass = forks == null ? null : Path.Combine(forks, id + Mods.CodeExtension);
+            string glass = forks == null ? null : Path.Combine(forks, id + Mods.OldKind(Mods.CodeExtension));
             if (glass == null || !File.Exists(glass) || mods.All.Find(each => each.File.Id == id) != null)
             {
                 checks.Add("SKIP a changed checked mod asks again: no speech glass fork in the source beside this build");
@@ -3237,6 +3424,25 @@ namespace CapriDesktop
                 if (named != "crasher") throw new Exception("A crash in a mod's code didn't name the mod: " + (named ?? "nobody"));
                 checks.Add("PASS mod guard: a crash in a mod's code names that mod from the crash's own stack");
 
+                // A mod that shrinks one of her windows to nothing is named from inside the resize, and asked about.
+                ICapriMod shrinker = (ICapriMod)compile.Invoke(null, new object[] { code("shrinker", "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { foreach (System.Windows.Forms.Form f in System.Windows.Forms.Application.OpenForms) if (f.Text == w) f.Size = new System.Drawing.Size(2, 2); return true; } public void Stop() { } }") });
+                ModGuard.Loaded(shrinker.GetType().Assembly, "shrinker");
+                Action<string, string> askWas = SizeTrap.ModShrank;
+                string shrankBy = null;
+                bool regrown = false;
+                Overlay trapped = new Overlay("size trap check") { SizeWatched = "The size trap check" };
+                trapped.Regrow = delegate { regrown = true; };
+                try
+                {
+                    SizeTrap.ModShrank = delegate(string id, string window) { shrankBy = id; };
+                    using (Bitmap plate = new Bitmap(200, 120)) trapped.Present(new Bitmap(plate), new Point(40, 40));
+                    shrinker.Heard("size trap check");
+                    for (int pump = 0; pump < 20 && !regrown; pump++) { Application.DoEvents(); Thread.Sleep(10); }
+                    if (shrankBy != "shrinker" || !regrown) throw new Exception("A mod shrinking her window wasn't named or the window wasn't put back: named " + (shrankBy ?? "nobody") + ", put back " + regrown);
+                }
+                finally { SizeTrap.ModShrank = askWas; trapped.Close(); trapped.Dispose(); }
+                checks.Add("PASS mod guard: a mod that shrinks one of her windows to nothing is named from inside the resize, asked about, and the window put back");
+
                 Func<bool, string[], List<KeyValuePair<string, string>>> start = delegate(bool badly, string[] on)
                 {
                     ModGuard.ClosedBadly = badly;
@@ -3310,13 +3516,13 @@ namespace CapriDesktop
 
                 // Stage 1: rows grouped by how serious, counted on the question's face, behind a handle that is open when anything is High.
                 string[,] table = { { "chat", "H" }, { "transcripts", "H" }, { "screen", "H" }, { "voice", "H" }, { "tools", "H" }, { "hotkeys", "H" }, { "memory", "M" }, { "brain", "M" }, { "personality", "M" },
-                    { "settings", "M" }, { "system", "M" }, { "mood", "M" }, { "slots", "M" }, { "skins", "L" }, { "music", "L" }, { "pet", "L" }, { "starts programs", "H" }, { "reads the keyboard", "H" }, { "calls Windows directly", "H" }, { "unlocks saved secrets", "H" }, { "reads plug-in sign-ins", "H" }, { Mods.ChangesSecurity, "H" },
+                    { "settings", "M" }, { "system", "M" }, { "mood", "M" }, { "slots", "M" }, { "models", "M" }, { "skins", "L" }, { "music", "L" }, { "pet", "L" }, { "starts programs", "H" }, { "reads the keyboard", "H" }, { "calls Windows directly", "H" }, { "unlocks saved secrets", "H" }, { "reads plug-in sign-ins", "H" }, { Mods.ChangesSecurity, "H" },
                     { Mods.PrivateCode, "H" }, { Mods.ChatHistory, "H" }, { Mods.NotesMemories, "H" }, { Mods.BrainDirect, "H" }, { Mods.OtherMods, "H" },
                     { Mods.FindsAddress, "H" }, { Mods.UntrustedSite, "H" }, { Mods.SendsPrivate, "H" },
                     { "calls code by its name", "M" }, { Mods.WritesFiles, "M" }, { "reaches outside her folder", "M" }, { "uses the network", "M" }, { Mods.Pieces, "M" }, { "changes what her brain is told", "L" } };
                 for (int i = 0; i < table.GetLength(0); i++)
                     if (Mods.GroupOf(table[i, 0]) != table[i, 1][0]) throw new Exception("\"" + table[i, 0] + "\" is in group " + Mods.GroupOf(table[i, 0]) + ", not " + table[i, 1]);
-                if (Mods.PermissionWords.GetLength(0) != 16) throw new Exception("A permission was added or taken away without a group in this check.");
+                if (Mods.PermissionWords.GetLength(0) != 17) throw new Exception("A permission was added or taken away without a group in this check.");
                 Func<ModFile, string> counted = delegate(ModFile mod)
                 {
                     string made = Mods.Grouped(mod);
@@ -3384,7 +3590,7 @@ namespace CapriDesktop
             foreach (string folder in Directory.GetDirectories(found))
                 foreach (string file in Directory.GetFiles(folder))
                 {
-                    string kind = Path.GetExtension(file).ToLowerInvariant();
+                    string kind = Mods.Kind(file).ToLowerInvariant();
                     if (kind != Mods.CodeExtension && kind != Mods.SkinExtension && kind != Mods.SkillExtension && kind != Mods.Extension) continue;
                     string name = Path.GetFileName(folder);
                     Section(checks, "DirectoryMod-" + name, delegate
@@ -3409,6 +3615,7 @@ namespace CapriDesktop
                             while (settle.ElapsedMilliseconds < 1000) { Application.DoEvents(); Thread.Sleep(15); }
                             logged = LogSince(logAt, name);
                             if (limit != null) { result = "limit"; reason = limit; }
+                            else if (made != null && !made.On && ModsOff.Why(made.File.Id) != null) { result = "limit"; reason = "off by her list: " + ModsOff.Why(made.File.Id); }
                             else if (made == null || !made.On) { result = "breaks"; reason = "imported but not on"; }
                             else if (logged.Length > 0 && Regex.IsMatch(logged, @"couldn't|could not|failed|exception|error|not found|missing|null", RegexOptions.IgnoreCase)) { result = "breaks"; reason = "its log: " + logged; }
                             else reason = logged.Length > 0 ? "on; its log: " + logged : "on, nothing in the log";
@@ -3428,7 +3635,7 @@ namespace CapriDesktop
                         else if (result == "refused") refused++;
                         else breaks++;
                         if (result == "breaks") checks.Add("FAIL directory mod " + name + ": " + reason);
-                        File.AppendAllText(table, name + "\t" + kind.Substring(7) + "\t" + result + "\t" + reason.Replace('\t', ' ').Replace('\n', ' ') + "\n", new UTF8Encoding(false));
+                        File.AppendAllText(table, name + "\t" + kind.Substring(kind.IndexOf('-') + 1) + "\t" + result + "\t" + reason.Replace('\t', ' ').Replace('\n', ' ') + "\n", new UTF8Encoding(false));
                     });
                 }
             was.Load();

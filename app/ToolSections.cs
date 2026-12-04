@@ -241,9 +241,7 @@ namespace CapriDesktop
             List<SectionApp> made2 = new List<SectionApp>(apps);
             apps.Sort(delegate(SectionApp x, SectionApp y)
             {
-                int a = order.IndexOf(x.Id), b = order.IndexOf(y.Id);
-                if (a < 0) a = int.MaxValue;
-                if (b < 0) b = int.MaxValue;
+                long a = Mainframe.OrderAt(order, x.Id), b = Mainframe.OrderAt(order, y.Id);
                 return a != b ? a.CompareTo(b) : made2.IndexOf(x).CompareTo(made2.IndexOf(y));
             });
             return apps;
@@ -276,6 +274,13 @@ namespace CapriDesktop
 
         internal void SectionsChanged()
         {
+            Mods.TileSection = delegate(string app, string asks)
+            {
+                string id = PlaceOf(app, asks);
+                if (id == Uncategorised) return UncategorisedName;
+                KeyValuePair<string, string> named = Sections.Find(section => section.Key == id);
+                return named.Value;
+            };
             if (togglesMenu == null || introsMenu == null) return;
             foreach (ToolStripMenuItem old in secFolds)
             {
@@ -346,6 +351,16 @@ namespace CapriDesktop
                 row.DropDownItems.Add(playerKeepsItem);
                 row.DropDownOpening += delegate { playerKeepsItem.Checked = preferences.PlayerCloseKeepsMusic; };
             }
+            if (id == "languages")
+            {
+                ToolStripMenuItem checking = new ToolStripMenuItem("Check new cards with a second brain", null, delegate { LearnBook book = Learn.Book; book.CheckByBrain = !book.CheckByBrain; Learn.Save(); }) { Checked = Learn.Book.CheckByBrain };
+                checking.ToolTipText = "A second free brain reads each new batch of cards and drops a wrong one. Cards come a little slower";
+                row.DropDownItems.Add(checking);
+                ToolStripMenuItem looking = new ToolStripMenuItem("Check new cards with JMdict", null, delegate { Learn.SetDictionary(!Learn.Book.CheckByDictionary, null); }) { Checked = Learn.Book.CheckByDictionary };
+                looking.ToolTipText = "Each new card's word and meaning looked up in JMdict; one it doesn't know is dropped. About 11 MB, fetched once";
+                row.DropDownItems.Add(looking);
+                row.DropDownOpening += delegate { checking.Checked = Learn.Book.CheckByBrain; looking.Checked = Learn.Book.CheckByDictionary; };
+            }
             if (id == "circuit")
                 row.DropDownItems.Add(new ToolStripMenuItem("Advanced circuits package: a download, off until turned on, its size shown first. It comes with the designer.") { Tag = Mainframe.TextTag });
             return row;
@@ -383,14 +398,14 @@ namespace CapriDesktop
                 string side = mainframe.SectionsText ?? "";
                 // A running mod's own tile (Neoni, on by default) may follow her four boards in Fun.
                 string sideBare = side.Replace(" Rock, paper, scissors Neoni [Homelab]", " Rock, paper, scissors [Homelab]");
-                if (!sideBare.StartsWith("[CAPRI] Toggles Colours Personality Security MD editor Memory Growth [Fun] ", StringComparison.Ordinal) || sideBare.IndexOf("Music Chess Connect four Tic-tac-toe Rock, paper, scissors [Homelab] [Learning] Circuit designer Coding teacher [Productivity] Planner Budget Workspace [Utility] Modding Streaming", StringComparison.Ordinal) < 0 || sideBare.IndexOf("[Uncategorised]", StringComparison.Ordinal) < 0)
+                if (!sideBare.StartsWith("[CAPRI] Toggles Colours Personality Security MD editor Memory Growth [Fun] ", StringComparison.Ordinal) || sideBare.IndexOf("Music Chess Connect four Tic-tac-toe Rock, paper, scissors [Homelab] [Learning] Languages Circuit designer Coding teacher [Productivity] Game planner Project planner Budget Workspace [Utility] Modding Streaming", StringComparison.Ordinal) < 0 || sideBare.IndexOf("[Uncategorised]", StringComparison.Ordinal) < 0)
                     wrong.Add("the Sections side: " + side);
                 using (System.Drawing.Bitmap shot = mainframe.PictureToggles()) shot.Save(System.IO.Path.Combine(output, "toggles-sections.png"), System.Drawing.Imaging.ImageFormat.Png);
                 mainframe.OpenSections();
-                mainframe.DragSection("Music", "Planner", false);
+                mainframe.DragSection("Music", "Game planner", false);
                 List<SectionApp> apps = SectionApps();
                 int music = apps.FindIndex(app => app.Id == "music"), planner = apps.FindIndex(app => app.Id == "planner");
-                if (PlaceOf("music", "fun") != "productivity" || music < 0 || music > planner) wrong.Add("Music dragged above the Planner: " + PlaceOf("music", "fun") + ", " + music + " / " + planner);
+                if (PlaceOf("music", "fun") != "productivity" || music < 0 || music > planner) wrong.Add("Music dragged above the Game planner: " + PlaceOf("music", "fun") + ", " + music + " / " + planner);
                 mainframe.DragSection("Chess", "Homelab", false);
                 ToolSection = "homelab";
                 mainframe.FillTools();
@@ -408,8 +423,9 @@ namespace CapriDesktop
                 List<SectionApp> funNow = SectionApps().FindAll(app => app.Section == "fun");
                 if (funNow.FindIndex(app => app.Id == "tic_tac_toe") > funNow.FindIndex(app => app.Id == "connect_four")) wrong.Add("Ctrl+Up on Tic-tac-toe didn't pass Connect four");
                 mainframe.OpenSections();
-                mainframe.ShiftSection("circuit", -1);
-                if (PlaceOf("circuit", "learning") != "homelab") wrong.Add("Ctrl+Up on Learning's first app went to " + PlaceOf("circuit", "learning"));
+                string firstLearning = SectionApps().Find(app => app.Section == "learning").Id;
+                mainframe.ShiftSection(firstLearning, -1);
+                if (PlaceOf(firstLearning, "learning") != "homelab") wrong.Add("Ctrl+Up on Learning's first app (" + firstLearning + ") went to " + PlaceOf(firstLearning, "learning"));
                 List<KeyValuePair<string, string>> renamed = Sections;
                 renamed[renamed.FindIndex(one => one.Key == "fun")] = new KeyValuePair<string, string>("fun", "Games");
                 SaveSections(renamed);
@@ -485,7 +501,7 @@ namespace CapriDesktop
                 if (AppAbsent("kind-app") != "kind-app") wrong.Add("an app switched off didn't hold its plug-in back");
                 app.On = true;
                 SetToolOn("planner", false);
-                if (AppAbsent("planner") != "Planner") wrong.Add("the Planner off didn't hold its plug-in back");
+                if (AppAbsent("planner") != "Game planner") wrong.Add("the Game planner off didn't hold its plug-in back: " + AppAbsent("planner"));
                 SetToolOn("planner", true);
                 if (AppAbsent("email") != null && AppNamed("email") != null) wrong.Add("Email is installed but read as missing");
                 string made = mainframe.ModHelperKinds();

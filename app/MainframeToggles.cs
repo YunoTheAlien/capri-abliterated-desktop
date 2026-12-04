@@ -48,6 +48,19 @@ namespace CapriDesktop
         internal void PickToggleRow(string text) { if (toggleSheet != null && !toggleSheet.IsDisposed) toggleSheet.PickRow(text); }
 
 #if CHECKS
+#if CHECKS
+        // For checks: every row of Toggles, its group, whether it opens more (a blue >), and its tip.
+        internal List<string> ToggleTips()
+        {
+            OpenToggles();
+            List<string> rows = new List<string>();
+            foreach (KeyValuePair<string, List<ToolStripMenuItem>> group in toggleSheet.Groups())
+                foreach (ToolStripMenuItem item in group.Value)
+                    rows.Add(group.Key + "	" + item.Text + "	" + (item.HasDropDownItems ? ">" : "") + "	" + (item.ToolTipText ?? ""));
+            return rows;
+        }
+#endif
+
         internal List<string> PressEveryToggle(Func<string> watch, Func<bool> tidy) { OpenToggles(); return toggleSheet.PressAll(watch, tidy); }
 
         internal string TogglesPetRow() { OpenToggles(); toggleSheet.UnfoldAll(); return toggleSheet.PetRow(); }
@@ -124,6 +137,67 @@ namespace CapriDesktop
                 ResumeLayout(false);
             }
 
+            // Short tips for rows whose words alone are unclear, or whose tip didn't say what the row is; a row with its own
+            // more specific tip keeps it.
+            private static readonly Dictionary<string, string> PlainTips = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "Toggles", "This list of switches. Off hides its tile in TOOLS" },
+                { "Custom colours", "Recolour her and her windows. Off hides its tile in TOOLS" },
+                { "Personality settings", "Her personalities, moods and topics. Off hides its tile in TOOLS" },
+                { "Security", "What mods and plug-ins may reach. Off hides its tile in TOOLS" },
+                { "MD editor", "Edit her .md files. Off hides its tile in TOOLS" },
+                { "Her memory", "What she remembers about you. Off hides its tile in TOOLS" },
+                { "Growth", "Her lines as they grow. Off hides its tile in TOOLS" },
+                { "Music", "Her music player. Off hides its tile in TOOLS" },
+                { "Chess", "Play chess with her. Off hides its tile in TOOLS" },
+                { "Connect four", "Play Connect four with her. Off hides its tile in TOOLS" },
+                { "Tic-tac-toe", "Play tic-tac-toe with her. Off hides its tile in TOOLS" },
+                { "Rock, paper, scissors", "Play rock, paper, scissors with her. Off hides its tile in TOOLS" },
+                { "Circuit designer", "Draw circuits and boards. Off hides its tile in TOOLS" },
+                { "Coding teacher", "She teaches you to code. Off hides its tile in TOOLS" },
+                { "Game planner", "Plan a game or a visual novel in cards. Off hides its tile in TOOLS" },
+                { "Project planner", "Plan a project in notes and cards. Off hides its tile in TOOLS" },
+                { "Budget", "Your pay, bills, spending and saving. Off hides its tile in TOOLS" },
+                { "Workspace", "Her workspace window. Off hides its tile in TOOLS" },
+                { "Modding", "Make and sort mods. Off hides its tile in TOOLS" },
+                { "Streaming", "Streaming mode and Twitch chat. Off hides its tile in TOOLS" },
+                { "Shatter", "The Shatter intro as she starts" },
+                { "Hijack", "The Hijack intro as she starts" },
+                { "Wake", "The Wake intro as she starts" },
+                { "Door", "The Door intro as she starts" },
+                { "Door 2", "The second door intro as she starts" },
+                { "After 5 min", "Her screensaver after 5 minutes left alone" },
+                { "After 10 min", "Her screensaver after 10 minutes left alone" },
+                { "After 15 min", "Her screensaver after 15 minutes left alone" },
+                { "After 30 min", "Her screensaver after 30 minutes left alone" },
+                { "After 60 min", "Her screensaver after an hour left alone" },
+                { "Off", "No pulse to the music" },
+                { "Soft", "A soft pulse to the music's beat" },
+                { "Medium", "A medium pulse to the music's beat" },
+                { "Strong", "A strong pulse to the music's beat" },
+                { "Glow", "A glow that pulses with the beat" },
+                { "Steady glow", "A glow that stays lit while music plays" },
+                { "0%", "Her screensaver 0% see-through" },
+                { "10%", "Her screensaver 10% see-through" },
+                { "20%", "Her screensaver 20% see-through" },
+                { "30%", "Her screensaver 30% see-through" },
+                { "40%", "Her screensaver 40% see-through" },
+                { "50%", "Her screensaver 50% see-through" },
+                { "60%", "Her screensaver 60% see-through" },
+                { "70%", "Her screensaver 70% see-through" },
+                { "80%", "Her screensaver 80% see-through" },
+                { "90%", "Her screensaver 90% see-through" }
+            };
+            private const string ToolsOnlyTip = "Off hides it from TOOLS; nothing it holds is removed";
+
+            private static void Tipped(ToolStripMenuItem item)
+            {
+                string tip;
+                if (!PlainTips.TryGetValue(item.Text ?? "", out tip)) return;
+                string had = item.ToolTipText ?? "";
+                if (had.Length == 0 || had == ToolsOnlyTip || had == "See through" || had.Length > 70) item.ToolTipText = tip;
+            }
+
             // Her menu's groups: the plain switches under General, and each item that holds its own a fold of its own.
             internal List<KeyValuePair<string, List<ToolStripMenuItem>>> Groups()
             {
@@ -136,10 +210,11 @@ namespace CapriDesktop
                 {
                     ToolStripMenuItem item = one as ToolStripMenuItem;
                     if (item == null) continue;
+                    Tipped(item);
                     if (!item.HasDropDownItems || Equals(item.Tag, GeneralTag)) { plain.Add(item); continue; }
                     Tick(item);
                     List<ToolStripMenuItem> inside = new List<ToolStripMenuItem>();
-                    foreach (ToolStripItem sub in item.DropDownItems) { ToolStripMenuItem each = sub as ToolStripMenuItem; if (each != null) inside.Add(each); }
+                    foreach (ToolStripItem sub in item.DropDownItems) { ToolStripMenuItem each = sub as ToolStripMenuItem; if (each != null) { Tipped(each); inside.Add(each); } }
                     groups.Add(new KeyValuePair<string, List<ToolStripMenuItem>>(item.Text, inside));
                 }
                 return groups;
@@ -815,11 +890,13 @@ namespace CapriDesktop
                 Application.DoEvents();
                 overflowed = toggleSheet.Overflows;
                 look(toggleSheet, "Toggles");
-                // And by eye: a Windows bar is light down that edge, her list is dark there.
+                // And by eye: a Windows bar is light down that edge, her list is dark there. Read from the window's own
+                // picture, never the screen: on the checks' hidden desktop there is no screen to copy.
                 Rectangle edge = toggleSheet.EdgeOnScreen;
-                using (Bitmap seen = new Bitmap(edge.Width, edge.Height))
+                edge.Offset(-toggleSheet.Left, -toggleSheet.Top);
+                using (Bitmap whole = WindowShot(toggleSheet))
+                using (Bitmap seen = whole.Clone(Rectangle.Intersect(edge, new Rectangle(Point.Empty, whole.Size)), whole.PixelFormat))
                 {
-                    using (Graphics copy = Graphics.FromImage(seen)) copy.CopyFromScreen(edge.Location, Point.Empty, edge.Size);
                     int light = 0;
                     for (int y = 0; y < seen.Height; y++) for (int x = 0; x < seen.Width; x++) { Color one = seen.GetPixel(x, y); if (one.R + one.G + one.B > 540) light++; }
                     if (light * 3 > seen.Width * seen.Height) found.Add("Toggles: its list's right edge is light, as a Windows bar is (" + light + " of " + seen.Width * seen.Height + " pixels)");

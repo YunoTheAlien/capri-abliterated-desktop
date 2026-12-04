@@ -14,14 +14,14 @@ namespace CapriDesktop
         // Her own tools, each a fold in Toggles: its id and full name. The pet game is a mod, switched on Mods.
         internal static readonly string[,] OwnTools =
         {
-            { "planner", "Game / project planner" }, { "circuit", "Circuit designer" }, { "coding", "Coding teacher" }, { "music", "Music" },
+            { "planner", "Game planner" }, { "circuit", "Circuit designer" }, { "coding", "Coding teacher" }, { "music", "Music" },
             { "chess", "Chess" }, { "connect_four", "Connect four" }, { "tic_tac_toe", "Tic-tac-toe" }, { "rock_paper_scissors", "Rock, paper, scissors" },
             { "toggles", "Toggles" }, { "colours", "Custom colours" }, { "personality", "Personality settings" }, { "security", "Security" }, { "md_editor", "MD editor" },
             { "memory", "Her memory" }, { "growth", "Growth" }, { "modding", "Modding" }, { "streaming", "Streaming" }, { "workspace", "Workspace" },
-            { "budget", "Budget" }
+            { "budget", "Budget" }, { "project_planner", "Project planner" }, { "languages", "Languages" }
         };
         // Her windows as tiles, from OwnTools' "toggles" on: the tile's name, its section and its icon.
-        private const int FirstWindow = 8, BudgetTool = 18;
+        private const int FirstWindow = 8, BudgetTool = 18, ProjectPlannerTool = 19, LearnTool = 20;
         private static readonly string[,] WindowTiles =
         {
             { "Toggles", "capri", "toggles" }, { "Colours", "capri", "colours" }, { "Personality", "capri", "brain" }, { "Security", "capri", "shield" },
@@ -83,8 +83,15 @@ namespace CapriDesktop
         internal List<Tool> Tools()
         {
             List<Tool> all = new List<Tool>();
-            all.Add(new Tool { Id = "planner", Short = "Planner", Full = OwnTools[0, 1], Section = "productivity", Icon = "planner", On = delegate { return capri.ToolOn("planner"); }, Open = delegate { OpenPlanner(); } });
-            all.Add(new Tool { Id = "budget", Short = "Budget", Full = OwnTools[BudgetTool, 1], Section = "productivity", Icon = "budget", On = delegate { return capri.ToolOn("budget"); }, Open = delegate { OpenBudget(); } });
+            // The Planner is a plug-in: its tile shows while its plug-in is on.
+            all.Add(new Tool { Id = "planner", Short = "Game planner", Full = OwnTools[0, 1], Section = "productivity", Icon = "planner", On = delegate { return capri.ToolOn("planner") && capri.ModList.PlannerOn; }, Open = delegate { OpenPlanner(false); } });
+            all.Add(new Tool
+            {
+                Id = "project_planner", Short = "Project planner", Full = OwnTools[ProjectPlannerTool, 1], Section = "productivity", Icon = "project_planner",
+                On = delegate { return capri.ToolOn("project_planner") && capri.ModList.PlannerOn; }, Open = delegate { OpenPlanner(true); }
+            });
+            all.Add(new Tool { Id = "budget", Short = "Budget", Full = OwnTools[BudgetTool, 1], Section = "productivity", Icon = "budget", On = delegate { return capri.ToolOn("budget") && capri.ModList.BudgetOn; }, Open = delegate { OpenBudget(); } });
+            all.Add(new Tool { Id = "languages", Short = "Languages", Full = OwnTools[LearnTool, 1], Section = "learning", Icon = "languages", On = delegate { return capri.ToolOn("languages") && capri.ModList.LearnOn; }, Open = delegate { OpenLearn(); } });
             all.Add(new Tool { Id = "circuit", Short = "Circuit designer", Full = OwnTools[1, 1], Section = "learning", Icon = "chip", Soon = true, On = delegate { return capri.ToolOn("circuit"); } });
             all.Add(new Tool { Id = "coding", Short = "Coding teacher", Full = OwnTools[2, 1], Section = "learning", Icon = "code", Soon = true, On = delegate { return capri.ToolOn("coding"); } });
             // Fun: the pet game's window while its mod runs, then what her Play menu opens.
@@ -116,7 +123,7 @@ namespace CapriDesktop
             // section of hers shows in none, Email in Productivity.
             foreach (Mod mod in capri.ModList.All)
             {
-                if (mod.Plugin == null || mod.Plugin.Id == Keyless.PluginId) continue;
+                if (mod.Plugin == null || mod.Plugin.Id == Keyless.PluginId || mod.Plugin.Id == Mods.PlannerStarter || mod.Plugin.Id == Mods.BudgetStarter) continue;
                 Mod each = mod;
                 bool mail = Array.Exists(mod.Plugin.Servers, server => server.BuiltIn == "mail");
                 all.Add(new Tool
@@ -147,12 +154,19 @@ namespace CapriDesktop
             List<string> order = capri.ToolOrder;
             all.Sort(delegate(Tool x, Tool y)
             {
-                int a = order.IndexOf(x.Id), b = order.IndexOf(y.Id);
-                if (a < 0) a = int.MaxValue;
-                if (b < 0) b = int.MaxValue;
+                long a = OrderAt(order, x.Id), b = OrderAt(order, y.Id);
                 return a != b ? a.CompareTo(b) : all.IndexOf(x).CompareTo(all.IndexOf(y));
             });
             return all;
+        }
+
+        // Where a tool sits in the order dragging saved; one not in it goes last, except the project planner, new beside an
+        // order saved before it, which goes after the game planner.
+        internal static long OrderAt(List<string> order, string id)
+        {
+            int at = order.IndexOf(id);
+            if (at < 0 && id == "project_planner" && order.IndexOf("planner") >= 0) return order.IndexOf("planner") * 2L + 1;
+            return at < 0 ? long.MaxValue : at * 2L;
         }
 
         // The section showing, by id: the one picked last, else their first.
@@ -449,18 +463,34 @@ namespace CapriDesktop
                 toolFirst = 0;
                 FillTools();
                 if (ClientSize.Width != Scaled(Wide)) wrong.Add("the front page is " + ClientSize.Width + " px wide, not today's " + Scaled(Wide));
-                if (!toolTiles[0].Visible || toolTiles[0].Shown.Id != "planner" || toolTiles[0].Text != "Planner" || toolTiles[0].Shown.Soon) wrong.Add("Productivity doesn't start with the Planner");
+                if (!toolTiles[0].Visible || toolTiles[0].Shown.Id != "planner" || toolTiles[0].Text != "Game planner" || toolTiles[0].Shown.Soon
+                    || !toolTiles[1].Visible || toolTiles[1].Shown.Id != "project_planner" || toolTiles[1].Text != "Project planner")
+                    wrong.Add("Productivity doesn't start with the Game planner and the Project planner");
+                if (OrderAt(new List<string> { "budget", "planner", "workspace" }, "project_planner") != 3) wrong.Add("the Project planner doesn't follow the Game planner in an order saved before it");
+                using (Bitmap picture = new Bitmap(Width, Height))
+                {
+                    DrawToBitmap(picture, new Rectangle(Point.Empty, picture.Size));
+                    Rectangle tiles = Rectangle.Union(toolTiles[0].Bounds, toolTiles[1].Bounds);
+                    tiles.Inflate(Scaled(12), Scaled(12));
+                    tiles.Intersect(new Rectangle(Point.Empty, picture.Size));
+                    using (Bitmap cut = picture.Clone(tiles, picture.PixelFormat)) cut.Save(System.IO.Path.Combine(output, "tools-planners.png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
                 PickSection("learning");
-                bool soon = toolTiles[0].Visible && toolTiles[0].Shown.Id == "circuit" && toolTiles[0].Shown.Soon && toolTiles[1].Visible && toolTiles[1].Shown.Id == "coding" && toolTiles[1].Shown.Soon && !toolTiles[2].Visible;
+                // The two SOON tiles side by side, wherever they fall: with Languages on, its tile comes first.
+                int circuitAt = Array.FindIndex(toolTiles, one => one != null && one.Visible && one.Shown != null && one.Shown.Id == "circuit");
+                ToolTile soonFirst = circuitAt >= 0 ? toolTiles[circuitAt] : toolTiles[0], soonSecond = circuitAt >= 0 && circuitAt + 1 < toolTiles.Length ? toolTiles[circuitAt + 1] : toolTiles[1];
+                bool soon = circuitAt >= 0 && soonFirst.Shown.Soon && soonSecond.Visible && soonSecond.Shown != null && soonSecond.Shown.Id == "coding" && soonSecond.Shown.Soon;
                 // Within a pixel: at 125% and the like an edge and a width round apart, so a 98 tile can come out 123 against 122.
-                bool row = toolTiles[1].Top == toolTiles[0].Top && Math.Abs(toolTiles[1].Left - toolTiles[0].Right - Scaled(TileGap)) <= 1
-                    && Math.Abs(toolTiles[0].Width - Scaled(Tile)) <= 1 && Math.Abs(toolTiles[0].Height - Scaled(Tile)) <= 1;
-                if (!soon || !row) wrong.Add("Learning: the two SOON tiles " + soon + ", in a row " + row + " (" + toolTiles[0].Bounds + ", " + toolTiles[1].Bounds + ", tile " + Scaled(Tile) + ", gap " + Scaled(TileGap) + ")");
+                bool row = soonSecond.Top == soonFirst.Top && Math.Abs(soonSecond.Left - soonFirst.Right - Scaled(TileGap)) <= 1
+                    && Math.Abs(soonFirst.Width - Scaled(Tile)) <= 1 && Math.Abs(soonFirst.Height - Scaled(Tile)) <= 1;
+                if (!soon || !row) wrong.Add("Learning: the two SOON tiles " + soon + ", in a row " + row + " (" + soonFirst.Bounds + ", " + soonSecond.Bounds + ", tile " + Scaled(Tile) + ", gap " + Scaled(TileGap) + ")");
                 if (toolTiles[TilesShown - 1].Bottom > Scaled(CapriTop)) wrong.Add("the tiles reach CAPRI");
                 toolTiles[0].Focus();
-                MoveTool("circuit", 2);
-                if (PositionOf("circuit") != 2 || toolTiles[1].Shown.Id != "circuit" || capri.ToolOrder.IndexOf("circuit") < capri.ToolOrder.IndexOf("coding")) wrong.Add("moved: circuit at " + PositionOf("circuit"));
-                DropTool(toolTiles[1].Shown, toolTiles[0].PointToScreen(new Point(toolTiles[0].Width / 2, toolTiles[0].Height / 2)));
+                // Circuit moved to where Coding is, so it comes after it wherever the pair sits.
+                int codingAt = PositionOf("coding");
+                MoveTool("circuit", codingAt);
+                if (PositionOf("circuit") != codingAt || toolTiles[codingAt - 1].Shown.Id != "circuit" || capri.ToolOrder.IndexOf("circuit") < capri.ToolOrder.IndexOf("coding")) wrong.Add("moved: circuit at " + PositionOf("circuit") + ", coding was at " + codingAt);
+                DropTool(toolTiles[PositionOf("circuit") - 1].Shown, toolTiles[0].PointToScreen(new Point(toolTiles[0].Width / 2, toolTiles[0].Height / 2)));
                 if (PositionOf("circuit") != 1) wrong.Add("a tile dropped onto the first didn't take its place: circuit at " + PositionOf("circuit"));
                 for (int i = 0; i < 30; i++) ExtraTools.Add(new Tool { Id = "stand-in-" + i, Short = "Stand-in " + i, Full = "Stand-in " + i, Section = "Learning", Icon = "plugin" });
                 FillTools();
@@ -542,7 +572,7 @@ namespace CapriDesktop
                 capri.SetToolOn("planner", true);
                 if (PositionOf("planner") != 1) wrong.Add("the planner turned back on isn't first");
                 // Her windows' tiles: CAPRI's six, Utility's two, and Workspace after the Planner.
-                foreach (string[] wanted in new[] { new[] { "capri", "toggles colours personality security md_editor memory growth" }, new[] { "utility", "modding streaming" }, new[] { "productivity", "planner budget workspace" } })
+                foreach (string[] wanted in new[] { new[] { "capri", "toggles colours personality security md_editor memory growth" }, new[] { "utility", "modding streaming" }, new[] { "productivity", "planner project_planner budget workspace" } })
                 {
                     PickSection(wanted[0]);
                     List<string> shown = new List<string>();
@@ -644,12 +674,17 @@ namespace CapriDesktop
                 using (Brush ground = new SolidBrush(under))
                 using (Brush dot = new SolidBrush(greyed ? Neon.Edge : Neon.Hot))
                 {
-                    if (Kind == "planner")
+                    if (Kind == "planner" || Kind == "project_planner")
                     {
+                        // The game planner's page has a joystick on it; the project planner's is a page of notes.
+                        bool game = Kind == "planner";
                         float x0 = s * 0.16f, y0 = s * 0.05f, x1 = s * 0.90f, y1 = s * 0.95f, fold = s * 0.16f;
                         g.DrawPolygon(cyan, new[] { new PointF(x0, y0), new PointF(x1 - fold, y0), new PointF(x1, y0 + fold), new PointF(x1, y1), new PointF(x0, y1) });
                         g.DrawLines(cyan, new[] { new PointF(x1 - fold, y0), new PointF(x1 - fold, y0 + fold), new PointF(x1, y0 + fold) });
-                        for (int i = 0; i < 4; i++) g.DrawLine(cyan, x0 + s * 0.10f, y0 + s * (0.24f + i * 0.14f), i == 3 ? x0 + s * 0.42f : x1 - s * 0.10f, y0 + s * (0.24f + i * 0.14f));
+                        int rows = game ? 4 : 6;
+                        float step = game ? 0.14f : 0.12f;
+                        for (int i = 0; i < rows; i++) g.DrawLine(game || i < rows - 1 ? cyan : red, x0 + s * 0.10f, y0 + s * (0.24f + i * step), i == rows - 1 ? x0 + s * 0.42f : x1 - s * 0.10f, y0 + s * (0.24f + i * step));
+                        if (!game) return;
                         RectangleF pad = new RectangleF(s * 0.04f, s * 0.70f, s * 0.46f, s * 0.25f);
                         PointF stem = new PointF(pad.X + pad.Width / 2, pad.Top), top = new PointF(stem.X - s * 0.03f, s * 0.54f);
                         g.FillRectangle(ground, pad);
@@ -930,6 +965,15 @@ namespace CapriDesktop
                         g.DrawRectangle(red, s * 0.60f, s * 0.62f, s * 0.16f, s * 0.28f);
                         g.DrawEllipse(red, s * 0.62f, s * 0.08f, s * 0.3f, s * 0.3f);
                         g.DrawLine(red, s * 0.77f, s * 0.15f, s * 0.77f, s * 0.31f);
+                    }
+                    else if (Kind == "languages")
+                    {
+                        // Two cards fanned, the front one with a mark on it, and a speech tail.
+                        g.DrawRectangle(cyan, s * 0.10f, s * 0.20f, s * 0.48f, s * 0.62f);
+                        g.DrawRectangle(red, s * 0.40f, s * 0.10f, s * 0.48f, s * 0.62f);
+                        g.DrawLine(red, s * 0.52f, s * 0.32f, s * 0.76f, s * 0.32f);
+                        g.DrawLine(red, s * 0.64f, s * 0.24f, s * 0.64f, s * 0.56f);
+                        g.DrawLines(cyan, new[] { new PointF(s * 0.20f, s * 0.82f), new PointF(s * 0.16f, s * 0.95f), new PointF(s * 0.34f, s * 0.82f) });
                     }
                     else if (Kind == "workspace")
                     {

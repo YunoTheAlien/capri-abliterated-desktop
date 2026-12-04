@@ -9,7 +9,7 @@ namespace CapriDesktop
     // lines like a code mod's: "// capri-tree: 1", then id, name, author, version and description.
     internal sealed partial class Mods
     {
-        internal const string TreeExtension = ".capri-tree";
+        internal const string TreeExtension = ".neon-tree";
 
         private Mod LoadTree(string file, HashSet<string> off)
         {

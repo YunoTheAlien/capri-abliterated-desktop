@@ -84,7 +84,7 @@ namespace CapriDesktop
                     DrawToBitmap(shot, new Rectangle(Point.Empty, Size));
                     shot.Save(page, System.Drawing.Imaging.ImageFormat.Png);
                 }
-                if (email.On || switched != "Off" || !row.StartsWith("STARTER, off. Turn it on, then give her an app password.", StringComparison.Ordinal))
+                if (email.On || switched != "Off" || !row.StartsWith("STARTER, off. by Lachy (adapted). Turn it on, then give her an app password.", StringComparison.Ordinal))
                     throw new Exception("Her Email starter's row didn't show it off with what turning it on asks: " + switched + " / " + row);
                 string key, crowded;
                 using (OverridesSheet cog = CogFor(email, 1f))

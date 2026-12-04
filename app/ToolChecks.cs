@@ -892,9 +892,9 @@ namespace CapriDesktop
                 throw new Exception("An older build's view of the release tags changed.");
             if (ReleaseFile.Own("0.9.427pi") != "0.9.427" || ReleaseFile.Own("0.9.426") != "0.9.426" || ReleaseFile.Own("0.9.070") != "0.9.070"
                 || !ReleaseFile.Address("capri-codex-1.pack", "0.9.425").EndsWith("/releases/download/v0.9.425/capri-codex-1.pack", StringComparison.Ordinal)
-                || !ReleaseFile.Address(Codex.NameFor("0.9.432test"), "0.9.432test").EndsWith("/releases/download/v0.9.432/capri-codex-0.9.432test.pack", StringComparison.Ordinal))
+                || !ReleaseFile.Address(Codex.NameFor("0.9.432test"), "0.9.432test").EndsWith("/releases/download/v0.9.432/desktopneon-codex-0.9.432test.pack", StringComparison.Ordinal))
                 throw new Exception("A release file was looked for under the wrong tag.");
-            if (Codex.Name != Codex.NameFor(string.IsNullOrEmpty(CodexSum.Tag) ? Companion.Built : CodexSum.Tag) || Codex.NameFor("0.9.433") != "capri-codex-0.9.433.pack")
+            if (Codex.Name != Codex.NameFor(string.IsNullOrEmpty(CodexSum.Tag) ? Companion.Built : CodexSum.Tag) || Codex.NameFor("0.9.433") != "desktopneon-codex-0.9.433.pack")
                 throw new Exception("Her codex isn't named for the release that carries it: " + Codex.Name);
             checks.Add("PASS release tags: 0.9.427pi is 0.9.427 to her update check, so v0.9.428 replaces it; an older build sees v0.9.427 and not v0.9.427pi; her own files come from the numbers-only tag; her codex is named for its release, capri-codex-0.9.432test.pack from v0.9.432");
         }
@@ -2074,6 +2074,14 @@ namespace CapriDesktop
                     Personalities.Split(pack, out plain, out senpai);
                     if (string.IsNullOrEmpty(plain)) continue;
                     foreach (string raw in plain.Replace("\r\n", "\n").Split('\n')) plainLines.Add(raw.Trim());
+                }
+                // The newer personalities' plain lines, carried in her as files of their own, are shipped to the plain half too.
+                System.Reflection.Assembly own = typeof(Personalities).Assembly;
+                foreach (string name in own.GetManifestResourceNames())
+                {
+                    if (!name.StartsWith("Capri.Lines.", StringComparison.Ordinal) || name.IndexOf(".sfw.", StringComparison.Ordinal) < 0) continue;
+                    using (System.IO.StreamReader reader = new System.IO.StreamReader(own.GetManifestResourceStream(name)))
+                        foreach (string raw in reader.ReadToEnd().Replace("\r\n", "\n").Split('\n')) plainLines.Add(raw.Trim());
                 }
                 foreach (string pack in Personalities.Shipped())
                 {

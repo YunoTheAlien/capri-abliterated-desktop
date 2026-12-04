@@ -432,31 +432,31 @@ namespace CapriDesktop
 
                 // The template she carries reads as a pack with a menu, goes to the layouts' folder, and is laid where mods aren't read.
                 string template;
-                if (!ModTemplates.Carried().TryGetValue("menu-layout.capri-mod", out template)) wrong.Add("no menu-layout template carried");
+                if (!ModTemplates.Carried().TryGetValue("menu-layout.neon-mod", out template)) wrong.Add("no menu-layout template carried");
                 else
                 {
                     ModFile read = Mods.Read(template);
-                    if (read.Menu == null || read.Menu.Length < 2 || Mods.TypeOf("menu-layout.capri-mod", template) != Mods.MainframeLayout) wrong.Add("the template didn't read as a menu layout pack");
+                    if (read.Menu == null || read.Menu.Length < 2 || Mods.TypeOf("menu-layout.neon-mod", template) != Mods.MainframeLayout) wrong.Add("the template didn't read as a menu layout pack");
                     LayMenu(string.Join("\n", read.Menu), "template");
                     if (MenuLayoutSkipped.Count > 0 || !MenuNow().Contains("-" + GatherFolder + "\n--Feed her\n")) wrong.Add("the template's lines: " + string.Join(" / ", MenuLayoutSkipped.ToArray()));
                     LayMenu(null, "stock");
                     ModTemplates.Kept = System.IO.Path.Combine(output, "mods");
-                    string laidAt = System.IO.Path.Combine(ModTemplates.Kept, ModTemplates.FolderName, "menu-layout.capri-mod");
+                    string laidAt = System.IO.Path.Combine(ModTemplates.Kept, ModTemplates.FolderName, "menu-layout.neon-mod");
                     if (ModTemplates.Lay() != null || !System.IO.File.Exists(laidAt) || Array.IndexOf(Mods.TypeFolders, ModTemplates.FolderName) >= 0 || !Mods.Templates(System.IO.Path.GetDirectoryName(laidAt))
                         || !Mods.Templates(System.IO.Path.Combine(ModTemplates.Kept, Mods.PluginsApps, ModTemplates.FolderName)))
                         wrong.Add("the templates weren't laid in mods\\templates, or a templates folder would be read as mods");
-                    if (!System.IO.File.Exists(System.IO.Path.Combine(ModTemplates.Kept, ModTemplates.FolderName, "night-owl.capri-mod")) || !System.IO.File.Exists(System.IO.Path.Combine(ModTemplates.Kept, ModTemplates.FolderName, "parts", "1-heading.md")))
+                    if (!System.IO.File.Exists(System.IO.Path.Combine(ModTemplates.Kept, ModTemplates.FolderName, "night-owl.neon-mod")) || !System.IO.File.Exists(System.IO.Path.Combine(ModTemplates.Kept, ModTemplates.FolderName, "parts", "1-heading.md")))
                         wrong.Add("the night-owl template pack and its parts weren't laid in mods\\templates");
                     // An older mods\template is carried into templates once, nothing there written over, then gone.
                     string old = System.IO.Path.Combine(ModTemplates.Kept, Mods.OldTemplates);
                     System.IO.Directory.CreateDirectory(System.IO.Path.Combine(old, "parts"));
                     System.IO.File.WriteAllText(System.IO.Path.Combine(old, "theirs.capri-mod"), "theirs");
                     System.IO.File.WriteAllText(System.IO.Path.Combine(old, "parts", "extra.md"), "extra");
-                    System.IO.File.WriteAllText(System.IO.Path.Combine(old, "night-owl.capri-mod"), "older");
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(old, "night-owl.neon-mod"), "older");
                     Mods.SettleIn(ModTemplates.Kept, new List<string>());
                     string now = System.IO.Path.Combine(ModTemplates.Kept, ModTemplates.FolderName);
                     if (System.IO.Directory.Exists(old) || !System.IO.File.Exists(System.IO.Path.Combine(now, "theirs.capri-mod")) || !System.IO.File.Exists(System.IO.Path.Combine(now, "parts", "extra.md"))
-                        || System.IO.File.ReadAllText(System.IO.Path.Combine(now, "night-owl.capri-mod")) == "older")
+                        || System.IO.File.ReadAllText(System.IO.Path.Combine(now, "night-owl.neon-mod")) == "older")
                         wrong.Add("an older mods\\template wasn't carried into templates once");
                 }
 

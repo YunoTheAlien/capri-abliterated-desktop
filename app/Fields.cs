@@ -107,6 +107,10 @@ namespace CapriDesktop
         // The ones of her list on the other side that her set pulled in (the chain's step 6), each at a %.
         internal const string Into = "into";
 
+        // One she isn't into, rolled on the zones: anywhere in mild, or hated when that roll says so. Love languages and
+        // topics both roll this way.
+        internal static int NotInto(Random dice, bool hated) { return hated ? -(StrongZone + dice.Next(31)) : dice.Next(-MildZone, MildZone + 1); }
+
         // -2 hated, -1 disliked, 0 mild, 1 liked, 2 loved.
         internal static int Zone(double level) { return level <= -StrongZone ? -2 : level < -MildZone ? -1 : level <= MildZone ? 0 : level < StrongZone ? 1 : 2; }
 
@@ -221,6 +225,22 @@ namespace CapriDesktop
                 row.Out = false;
                 row.Hand = true;
                 row.Level = Math.Max(row.Level, Math.Min(Most, start));
+                Save();
+            }
+        }
+
+        // Leaned by what they did, not set: a new one starts at start, one there moves by, within its bounds. One they took
+        // out, or set by hand, is left as they have it.
+        internal static void Leaned(string kind, string whose, string name, double start, double by)
+        {
+            if (string.IsNullOrEmpty(whose) || string.IsNullOrEmpty(name)) return;
+            lock (gate)
+            {
+                Load();
+                bool had = Find(kind, whose, name, 0, false) != null;
+                Row row = Find(kind, whose, name, 0, true);
+                if (row.Out || row.Hand) return;
+                row.Level = Math.Max(Least(kind), Math.Min(Most, had ? row.Level + by : start));
                 Save();
             }
         }
@@ -349,6 +369,8 @@ namespace CapriDesktop
                 List<string> shown = Shown(Love, Yours);
                 bool yours = shown.Count == 2 && shown[0] == "Physical touch" && shown[1] == "Quality time";
                 bool acts = LanguageOf("praised", "words") == "Words of affirmation" && LanguageOf("flowers", "gift") == "Receiving gifts" && LanguageOf("snack", "food") == "Acts of service" && LanguageOf("insulted", "words") == null;
+                // Counted from none: chat lines of earlier checks today don't count here.
+                lock (gate) { lines = 0; linesDay = DayOf(Today()); }
                 int together = 0;
                 for (int i = 0; i < 25; i++) if (TimeTogether()) together++;
                 if (first != 50 || !kept || !aged || !fallen || !yours || !acts || together != 2)

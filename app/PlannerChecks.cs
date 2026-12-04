@@ -72,6 +72,68 @@ namespace CapriDesktop
             finally { mainframe.ClosePlanner(); }
         }
 
+        // The Game planner and the Project planner, each its own window and bundle; the project planner on a project of its
+        // own, empty to start, without the game's parts or its template; a picture of each.
+        private void SmokePlannerSplit(List<string> checks, string output)
+        {
+            string problem;
+            PlannerHost host = PlannerServer(out problem);
+            if (host == null) { checks.Add("LIMIT planner split: " + problem); return; }
+            if (!PlannerWeb.Ready()) { checks.Add("LIMIT planner split: no WebView2 here, so neither page was read"); return; }
+            // Its own class on the page, the toolbar's Scene key, the Media tab, the Missions link, Start All showing, a
+            // Scene on the rail, scene cards, and the stages drawn on them.
+            const string probe = "(function(){var q=function(s){return document.querySelectorAll(s).length;};var b=document.getElementById('btn-play');"
+                + "var rail=[].some.call(document.querySelectorAll('.railLabel'),function(e){return e.textContent==='Scene';});"
+                + "return [document.body.classList.contains('projectPlanner')?1:0,q('.tb-scene'),q('.tab[data-tab=\"assets\"]'),q('.sidebarFoot'),"
+                + "b&&getComputedStyle(b).display!=='none'?1:0,rail?1:0,q('.card.scene'),q('.card.scene .cardStage'),"
+                // Its own project: its name, and none of the template's story, groups or character hint on the page.
+                + "(/My project/.test(document.body.innerText)||[].some.call(document.querySelectorAll('input'),function(e){return e.value==='My project';}))?1:0,/StoryBoard template|Locations|Globals|Drag a character|isn.t the story/i.test(document.body.innerText)?1:0].join(',');})()";
+            List<string> wrong = new List<string>();
+            string game = null, project = null;
+            try
+            {
+                mainframe.ClosePlanner();
+                // The project planner's own project with one dated card, for its Sheet and Gantt.
+                string seeded = Path.Combine(ProjectPlannerFolder, "project", "project.json");
+                Directory.CreateDirectory(Path.GetDirectoryName(seeded));
+                File.WriteAllText(seeded, ProjectStarter.Replace("\"nodes\":[]", "\"nodes\":[{\"id\":\"n1\",\"type\":\"note\",\"x\":0,\"y\":0,\"w\":240,\"h\":160,\"title\":\"Launch\",\"text\":\"\",\"start\":\"2026-12-01\",\"end\":\"2026-12-05\",\"doing\":\"Alex\"}]"));
+                mainframe.OpenPlanner(false);
+                mainframe.OpenPlanner(true);
+                foreach (bool which in new[] { false, true })
+                {
+                    string title = mainframe.PlannerTitle(which);
+                    if (title != (which ? "Project planner" : "Game planner")) wrong.Add("the " + (which ? "project" : "game") + " planner's window is called " + title);
+                    string read = mainframe.PlannerPage(which, probe, 20000);
+                    if (read == null) { checks.Add("LIMIT planner split: the " + (which ? "project" : "game") + " planner's page didn't load in 20 s (" + PlannerWeb.Stage + ")"); return; }
+                    if (which) project = read; else game = read;
+                    mainframe.PicturePlanner(Path.Combine(output, which ? "planner-project.png" : "planner-game.png"), which);
+                }
+                // The project planner's views: Board, Sheet and Gantt keys; a dated card in the Sheet and as a bar in the Gantt.
+                const string views = "(function(){var keys=document.querySelectorAll('.viewKey');if(keys.length!==3)return -1;keys[1].click();"
+                    + "var rows=document.querySelectorAll('.planSheet tbody tr').length;keys[2].click();var bars=document.querySelectorAll('.ganttBar').length;"
+                    + "keys[0].click();return [rows,bars,document.querySelector('.planView').hidden?1:0].join(',');})()";
+                string viewsGame = mainframe.PlannerPage(false, "document.querySelectorAll('.viewKey').length", 5000);
+                string viewRead = mainframe.PlannerPage(true, views, 5000);
+                if (viewsGame != "0" || viewRead != "1,1,1") wrong.Add("the views: game " + viewsGame + ", project " + viewRead);
+                mainframe.PicturePlanner(Path.Combine(output, "planner-project-views.png"), true);
+                // The Sheet with its card picked (its panel beside it), then the Gantt, pictured.
+                mainframe.PlannerPage(true, "(function(){document.querySelectorAll('.viewKey')[1].click();var r=document.querySelector('.planSheet tbody tr');if(r)r.click();return 1;})()", 5000);
+                mainframe.PicturePlanner(Path.Combine(output, "planner-project-sheet.png"), true);
+                mainframe.PlannerPage(true, "(function(){document.querySelectorAll('.viewKey')[2].click();return 1;})()", 5000);
+                mainframe.PicturePlanner(Path.Combine(output, "planner-project-gantt.png"), true);
+                mainframe.PlannerPage(true, "(function(){document.querySelectorAll('.viewKey')[0].click();return 1;})()", 5000);
+                // Game: no class, the Scene key, Media, Missions, Start All, Scene on the rail, scenes with stages.
+                string[] g = game.Split(','), p = project.Split(',');
+                if (g.Length != 10 || g[0] != "0" || g[1] == "0" || g[2] == "0" || g[3] == "0" || g[4] != "1" || g[5] != "1" || g[6] == "0" || g[7] == "0")
+                    wrong.Add("the game planner lost a game part: " + game);
+                if (p.Length != 10 || p[0] != "1" || p[1] != "0" || p[2] != "0" || p[3] != "0" || p[4] != "0" || p[5] != "0" || p[6] != "0" || p[7] != "0" || p[8] != "1" || p[9] != "0")
+                    wrong.Add("the project planner shows a game part or the template's content, or not its own project: " + project);
+            }
+            finally { mainframe.ClosePlanner(); }
+            if (wrong.Count > 0) throw new Exception("The planner split went wrong: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS the planner split: the Game planner and the Project planner each open their own window; the game planner keeps play mode, missions, media and the story cards; the project planner has none of them and opens its own project, My project, with no story, Locations, Globals or character hint; its Board, Sheet and Gantt keys, a dated card a Sheet row and a Gantt bar (planner-game.png, planner-project.png, planner-project-views.png)");
+        }
+
         // How fast the editor opens in her window and in an Edge app window, three runs each, and her window's frame time;
         // written to planner-speed.txt for the report, nothing shipped.
         private void SmokePlannerSpeed(List<string> checks, string output)
@@ -138,6 +200,45 @@ namespace CapriDesktop
 
         internal string PlannerLine { get { return plannerSheet == null || plannerSheet.IsDisposed ? null : plannerSheet.LineShown; } }
 
+        private PlannerSheet SheetOf(bool project) { return project ? projectSheet : plannerSheet; }
+
+        internal string PlannerTitle(bool project) { PlannerSheet sheet = SheetOf(project); return sheet == null || sheet.IsDisposed ? null : sheet.Text; }
+
+        // A script's answer from the planner's page, asked again until it says the project's cards are drawn or the time is
+        // up; null if the page never loaded.
+        internal string PlannerPage(bool project, string script, int most)
+        {
+#if WEBVIEW2
+            PlannerSheet sheet = SheetOf(project);
+            Stopwatch waited = Stopwatch.StartNew();
+            string said = null;
+            while (waited.ElapsedMilliseconds < most)
+            {
+                if (sheet != null && !sheet.IsDisposed && sheet.Shown && sheet.View != null)
+                {
+                    System.Threading.Tasks.Task<string> asked = PlannerPage(sheet.View, script);
+                    while (!asked.IsCompleted && waited.ElapsedMilliseconds < most) { Application.DoEvents(); Thread.Sleep(10); }
+                    said = asked.IsCompleted && asked.Exception == null ? (asked.Result ?? "").Trim('"') : null;
+                    string[] parts = said == null ? new string[0] : said.Split(',');
+                    if (parts.Length == 8 && parts[6] != "0") return said;
+                }
+                Application.DoEvents();
+                Thread.Sleep(100);
+            }
+            return said;
+#else
+            return null;
+#endif
+        }
+
+#if WEBVIEW2
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static System.Threading.Tasks.Task<string> PlannerPage(Control view, string script)
+        {
+            return ((Microsoft.Web.WebView2.WinForms.WebView2)view).ExecuteScriptAsync(script);
+        }
+#endif
+
         internal bool PlannerLoaded { get { return plannerSheet != null && !plannerSheet.IsDisposed && plannerSheet.Shown; } }
 
         internal static void PlannerNoRuntime(bool on) { PlannerSheet.NoRuntime = on; }
@@ -146,8 +247,9 @@ namespace CapriDesktop
 
         // Her window drawn by itself, and the editor's own picture from WebView2 laid in its place: never the screen, so
         // nothing else on it can end up in the picture.
-        internal void PicturePlanner(string path)
+        internal void PicturePlanner(string path, bool project = false)
         {
+            PlannerSheet plannerSheet = SheetOf(project);
             if (plannerSheet == null || plannerSheet.IsDisposed) return;
             using (Bitmap shot = new Bitmap(plannerSheet.Width, plannerSheet.Height, PixelFormat.Format24bppRgb))
             {

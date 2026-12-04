@@ -1,7 +1,7 @@
 # A switch of its own, and a multiplier
 
 A pack can't run code, so a switch in her Toggles window, or a multiplier on an act, comes from a small
-code mod beside it. `night-owl-switch.capri-code` does both:
+code mod beside it. `night-owl-switch.neon-code` does both:
 
 ```csharp
 capri.Toggles.Add("Sleepy pats", false, Changed);

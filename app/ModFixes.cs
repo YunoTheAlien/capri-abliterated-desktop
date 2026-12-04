@@ -162,11 +162,11 @@ namespace CapriDesktop
         {
             if (!Directory.Exists(his)) return null;
             Fix fix;
-            if (!Loaded().TryGetValue("voice-trivia", out fix)) return "voice-trivia isn't in the fix book";
-            Outcome made = Apply(Path.Combine(his, "voice-trivia", fix.File));
+            if (!Loaded().TryGetValue("music-deck", out fix)) return "music-deck isn't in the fix book";
+            Outcome made = Apply(Path.Combine(his, "music-deck", fix.File));
             try
             {
-                if (!made.Translated || made.Folder == null) return "his voice-trivia wasn't fixed: " + (made.Mark ?? "unmarked");
+                if (!made.Translated || made.Folder == null) return "his music-deck wasn't fixed: " + (made.Mark ?? "unmarked");
                 Directory.CreateDirectory(folder);
                 string copy = Path.Combine(folder, fix.File);
                 File.Copy(made.File, copy, true);
@@ -392,7 +392,7 @@ namespace CapriDesktop
             foreach (ModFixes.Fix one in book.Values) verdicts[one.Verdict] = (verdicts.ContainsKey(one.Verdict) ? verdicts[one.Verdict] : 0) + 1;
             Func<string, int> counted = delegate(string verdict) { return verdicts.ContainsKey(verdict) ? verdicts[verdict] : 0; };
             if (ModFixes.HisServer().ToString() == "(?!)") wrong.Add("the fix book carries none of his addresses");
-            if (book.Count != 113 || counted("adapted") != 71 || counted("held") != 2 || counted("rejected") != 27 || counted("superseded") != 5 || counted("shipped") != 8)
+            if (book.Count != 121 || counted("adapted") != 78 || counted("held") != 2 || counted("rejected") != 28 || counted("superseded") != 5 || counted("shipped") != 8)
                 wrong.Add("the fix book: " + book.Count + " mods, " + counted("adapted") + " adapted, " + counted("held") + " held, " + counted("rejected") + " set aside");
             string room = Path.Combine(output, "mod-fixes");
             Directory.CreateDirectory(room);
@@ -459,11 +459,15 @@ namespace CapriDesktop
             }
             finally { ModFixes.Loaded = loadedWas; }
             // His mods' snapshot, when this PC has it (never shipped, never in git).
-            string snapshot = null, adapted = null;
+            string snapshot = null, adapted = null, newest = null;
             for (DirectoryInfo up = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); up != null && snapshot == null; up = up.Parent)
             {
                 string found = Path.Combine(up.FullName, "agents", "mods-survey", "lachydotmcg-capri-mods-0ba7a7d", "mods");
-                if (Directory.Exists(found)) { snapshot = found; adapted = Path.Combine(up.FullName, "Inbox", "Saph_Mods_main", "adapted"); }
+                if (!Directory.Exists(found)) continue;
+                snapshot = found;
+                adapted = Path.Combine(up.FullName, "Inbox", "Saph_Mods_main", "adapted");
+                // His newer files as he stores them, for a fix moved on to his newer version.
+                newest = Path.Combine(up.FullName, "upstream", "capri-mods-lf", "mods");
             }
             int translatedCount = 0, sameCount = 0, rewrittenCount = 0, imported = 0, refusedCount = 0;
             if (snapshot != null)
@@ -472,7 +476,8 @@ namespace CapriDesktop
                 {
                     foreach (KeyValuePair<string, ModFixes.Fix> one in book)
                     {
-                        string his = Path.Combine(snapshot, one.Key, one.Value.File);
+                        string his = Path.Combine(snapshot, one.Key, one.Value.File), later = Path.Combine(newest, one.Key, one.Value.File);
+                        if (File.Exists(later) && (!File.Exists(his) || ModFixes.Sha256(File.ReadAllBytes(his)) != one.Value.Sha256) && ModFixes.Sha256(File.ReadAllBytes(later)) == one.Value.Sha256) his = later;
                         if (!File.Exists(his)) { wrong.Add("not in the snapshot: " + one.Key); continue; }
                         if (one.Value.Verdict != "adapted")
                         {
@@ -489,9 +494,11 @@ namespace CapriDesktop
                             translatedCount++;
                             string theirs = adapted == null ? null : Path.Combine(adapted, one.Key, one.Value.File);
                             if (one.Value.Rewritten) rewrittenCount++;
+                            // A fix that changes nothing: his file as he wrote it.
+                            else if (one.Value.Result == one.Value.Sha256 && made.File == his) sameCount++;
                             else if (theirs != null && File.Exists(theirs) && ModFixes.Sha256(File.ReadAllBytes(theirs)) == ModFixes.Sha256(File.ReadAllBytes(made.File))) sameCount++;
                             else wrong.Add(one.Key + " came out other than the adaption layer's file");
-                            if (one.Value.File.EndsWith(Mods.CodeExtension, StringComparison.OrdinalIgnoreCase))
+                            if (string.Equals(Mods.Kind(one.Value.File), Mods.CodeExtension, StringComparison.OrdinalIgnoreCase))
                             {
                                 string broke = Mods.CompilesForChecks(File.ReadAllBytes(made.File));
                                 if (broke == null) imported++; else wrong.Add(one.Key + " didn't compile: " + broke);
@@ -503,9 +510,9 @@ namespace CapriDesktop
                 }
             }
             if (wrong.Count > 0) throw new Exception("Lachy's store mods went wrong through the importer: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS his store mods through the importer: our fix book holds 113 (71 to translate, 2 held, 27 set aside, 13 ours already); a fix runs only on the exact file it was made for and comes out as checked, another version comes in untouched and marked untested unless it names his servers, a step that misses its place stops with nothing written, a held one is refused with its reason, and ours or an unknown mod come in as before");
-            if (snapshot == null) checks.Add("LIMIT his store mods' snapshot isn't on this PC (agents\\mods-survey), so the 71 weren't run through the importer here");
-            else checks.Add("PASS each of his 71 store mods we translate came out as checked: " + sameCount + " byte for byte as the adaption layer made them and " + rewrittenCount + " with their settings moved to her Toggles, of " + translatedCount + "; the code ones compiled with their calls read (" + imported + "), and the 42 others were refused (" + refusedCount + ")");
+            checks.Add("PASS his store mods through the importer: our fix book holds 121 (78 to translate, 2 held, 28 set aside, 13 ours already); a fix runs only on the exact file it was made for and comes out as checked, another version comes in untouched and marked untested unless it names his servers, a step that misses its place stops with nothing written, a held one is refused with its reason, and ours or an unknown mod come in as before");
+            if (snapshot == null) checks.Add("LIMIT his store mods' snapshot isn't on this PC (agents\\mods-survey), so the 78 weren't run through the importer here");
+            else checks.Add("PASS each of his 78 store mods we translate came out as checked: " + sameCount + " byte for byte as the adaption layer made them or as he wrote them and " + rewrittenCount + " with their settings moved to her Toggles, of " + translatedCount + "; the code ones compiled with their calls read (" + imported + "), and the 43 others were refused (" + refusedCount + ")");
         }
     }
 

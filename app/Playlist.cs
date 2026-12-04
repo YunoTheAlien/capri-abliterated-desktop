@@ -482,6 +482,19 @@ namespace CapriDesktop
 
         private static bool Finished { get { EngineTune own = Engine; return own != null ? own.Ended : ended; } }
 
+        // Ended, for the play key: a song that finished starts the next rather than saying it plays.
+        internal static bool Over { get { return Finished; } }
+
+#if CHECKS
+        // For the checks: the song stopped under her without her knowing, as a sound device going away leaves it.
+        internal static void HoldForCheck()
+        {
+            EngineTune own = Engine;
+            if (own != null) { own.Pause(); return; }
+            OnLoop(delegate { try { player.Pause(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } });
+        }
+#endif
+
         // Held, rather than stopped or finished. Mode keeps saying "playing" for a paused song on purpose: the next
         // song check reads it, and a paused song must not count as one that ended and move the playlist on.
         internal static bool Paused { get { bool done = Finished; lock (gate) return playing != null && paused && !done; } }
@@ -540,6 +553,7 @@ namespace CapriDesktop
 
         internal static bool Play(string file, double volume)
         {
+            if (Speaker.Muted) return false;
             if (EngineTune.PlayerMissing())
             {
                 EngineTune one;

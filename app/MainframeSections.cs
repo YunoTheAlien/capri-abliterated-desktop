@@ -38,12 +38,12 @@ namespace CapriDesktop
             private void SectionsSide()
             {
                 int y = ListTop, wide = Wide - SideLeft - 16;
-                Label heading = new Note { Text = "SECTIONS", Font = Type(10f * Zoom, true), ForeColor = Hot, BackColor = Ground, AutoSize = false, Bounds = Box(SideLeft, y, wide, 22) };
+                Label heading = new Note { Text = "SECTIONS", Font = Type(10f * Zoom, true), ForeColor = Hot, BackColor = Ground, AutoSize = false, Bounds = Box(SideLeft, y, wide - 76, 22) };
                 Controls.Add(heading);
                 side.Add(heading);
                 y += 32;
-                // The frame from SideLeft to the heading's right edge, Add pinned under it at the window's bottom margin.
-                int addAt = Tall - 28 - 26, boxTop = y + 4, boxTall = addAt - 12 - boxTop;
+                // The frame down to the left list's bottom, Add on the heading's row at the frame's right edge, sized as her other windows' Add.
+                int boxTop = y + 4, boxTall = Tall - 28 - boxTop;
                 sectionBox = new ScrollPanel { BackColor = Ground, Bounds = Box(SideLeft + 4, boxTop, wide - 16, boxTall) };
                 sectionBar = new SlimBar();
                 sectionBar.Bounds = new Rectangle(sectionBox.Right + Z(3), sectionBox.Top + Z(2), Z(SlimBar.Thin), sectionBox.Height - Z(4));
@@ -64,7 +64,7 @@ namespace CapriDesktop
                 side.Add(sectionBox);
                 Invalidate();
                 if (focused) BeginInvoke((Action)delegate { if (sectionList != null && !sectionList.IsDisposed) sectionList.Focus(); });
-                Key add = new Key { Text = "Add", Font = Font, Bounds = Box(SideLeft, addAt, 80, 26) };
+                Key add = new Key { Text = "Add", Font = Type(9f * Zoom, true), Bounds = Box(SideLeft + wide - 62, ListTop - 4, 62, 22) };
                 add.AccessibleName = "Add a section";
                 add.Click += delegate
                 {

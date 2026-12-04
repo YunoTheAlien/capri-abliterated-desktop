@@ -38,10 +38,17 @@ namespace CapriDesktop
         // From her right-click menu: put where MainframeSpot says, then brought up.
         internal void OpenMainframeByHer()
         {
+            // One already gone can't be shown again; her log says so instead of a crash.
+            if (mainframe == null || mainframe.IsDisposed) { Brain.Log("PROBLEM", -1, "Her Mainframe was asked to open after it had been closed for good."); return; }
             Rectangle spot = MainframeSpot();
             if (mainframe.WindowState != FormWindowState.Normal) mainframe.WindowState = FormWindowState.Normal;
             mainframe.Location = spot.Location;
             mainframe.Restore();
+            // Where it went, each time: on one PC it opened where nobody could see it.
+            List<string> screens = new List<string>();
+            foreach (Screen one in Screen.AllScreens) screens.Add(one.Bounds.ToString());
+            Brain.Log("mainframe", -1, "Opened from her menu at " + mainframe.Bounds + " (asked " + spot + "), " + mainframe.WindowState + (mainframe.Visible ? "" : ", not visible")
+                + (preferences.RememberPanel ? ", its saved spot" : ", beside her") + "; she is at " + HerForPanel() + "; screens " + string.Join(" ", screens.ToArray()) + ".");
         }
 
         // Its pinned spot while Save Mainframe position is on and that spot is still on a screen, kept wholly on it. Otherwise

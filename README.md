@@ -37,6 +37,9 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 > [!NOTE]
 > Capri is an unofficial fan project and is not approved or endorsed by CD PROJEKT RED, the anime's rights holders or its voice actors.
 
+> [!TIP]
+> Capri's files are called DesktopNeon now (DesktopNeon.exe, DesktopNeon-Setup). Run the setup over an older install and everything of hers moves over. She is still Capri.
+
 ## What this build adds
 
 <p align="center"><sub>Everything in this part is in this build and not in Lachy's 0.9.7. For his own features, see <a href="https://github.com/lachydotmcg/capri-desktop">his original</a>.</sub></p>
@@ -113,6 +116,31 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 - **Points build while she runs.** Feed her and give her gifts she remembers, each personality with its own likes
 - **Touch that means something.** Head pats only on her head, her top, middle and bottom each their own reaction, and Ctrl and a click is a high five
 
+<h3 align="center">Neoni</h3>
+
+<p align="center">
+  <img src="assets/readme/ours/neoni.png" alt="Neoni's house with what she's thinking and planning joined beside it" width="720">
+</p>
+
+- **A life of her own at home.** She walks her own way through her house, stays at what she's doing, and keeps a real rhythm of chores: dishes after meals, the bed each morning, washing weekly, the garden and the hens
+- **Work and money.** She finds jobs she's suited to, applies and is paid, saves for her bills first and her wants after, and prices rise each year
+- **Her writing.** In Craft Corner she plans and writes stories in sessions while your PC is idle, and sells what she finishes
+- **Her thoughts, joined to her house.** A key opens what she's thinking and planning, beside her house, and a Brain map shows the step she is on
+- **She learns as she goes.** Each task keeps what happened so far and what could come next, and the ways that worked rise while the rest drop away; an editor judges her articles, drawing lessons come from videos, and 3D printing makes real models once you turn it on
+- **Her journal,** written on her breaks about her days and how you treat her
+
+<h3 align="center">Budget</h3>
+
+<p align="center">
+  <img src="assets/readme/ours/budget.png" alt="The Budget window with pay, bills and spending this week" width="460">
+  <img src="assets/readme/ours/budget-saving.png" alt="The Budget's Saving tab with the fund, needs and wants" width="460">
+</p>
+
+- **Your week at a glance.** Pay, bills and spending, what's left over, and where it went
+- **Saving.** Your fund keeps three months of bills and spending first; every need and want shows how many weeks away it is, with its price checked weekly where you live
+- **Every dollar a job.** A Plan tab, a Bills tab with the month's calendar, Accounts with net worth month by month, and named savings pots
+- **Hers beside yours.** Neoni's own pocket, bills and what she saves for
+
 <h3 align="center">Mods</h3>
 
 <p align="center">
@@ -125,13 +153,17 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 - **Make your own.** The Mod maker changes a part of her and puts it in your pack; Send it shares it with us for the directory
 - **Our mods ride on every release,** and Lachy's store mods are translated for this build when you import them
 
-<h3 align="center">Coming next</h3>
+<h3 align="center">Planners</h3>
 
 <p align="center">
   <img src="assets/readme/ours/planner.png" alt="The Planner with a StoryBoard template" width="560">
 </p>
 
-- **The Planner.** Plan a project or a game in cards, lines and workspaces, and plan it with her
+- **Game planner and Project planner.** One for visual novels and games, one for projects with Board, Sheet and Gantt views and who is doing each card, and plan either with her; plug-ins, off until you turn them on
+
+<h3 align="center">Coming next</h3>
+
+- **The animation editor.** Her skins' strips and moves, audio layers and video on one timeline, in its own window
 
 <details>
 <summary><b>And more</b></summary>
@@ -144,6 +176,11 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 - **Meme lines,** said exactly as written
 - **Abliterated mode,** opt-in behind its own terms
 - **Your files stay yours.** Everything you edit is kept in personalSettings, an update keeps your edits, and Export and Import carry all of it
+- **Calls.** Talking over her lowers her voice instead of cutting her off
+- **Topics you care about.** From your searches and your own posts, through her eyes, each with its own switch, off to start
+- **Our own mods update by themselves.** A signed list on our store; anyone else's mod still asks
+- **Languages.** Learn Japanese as a card fight, its cards checked by a second brain or JMdict; a plug-in, off until you turn it on
+- **"use" an app.** Say "use" and an open app's name and she works in it until you release it, press Esc or close it
 
 </details>
 
@@ -157,9 +194,9 @@ Press **Mods** at the top of the Capri Mainframe, beside Settings. Browse the mo
 The directory has our own mods: Tamagotchi, her Screensaver, Planning in the Planner and the hologram and bezel mods. Her door intros come with her.
 
 
-- **Settings mods** (`.capri-mod`) only change her settings, and **skins** (`.capri-skin`) change how she looks. Skins **stack**: turn on several and each goes on top, so a cat ears skin goes over any outfit
-- **Code mods** (`.capri-code`) run code on your PC, so she asks before one runs. One that has changed since you approved it asks again and shows what changed, and the approve box groups what it can do by risk. They can hook her chat, voice, memory, settings, skins, menu and drawing, give her brain new tools, add hotkeys and react when you're away. See [mods/MODDING.md](mods/MODDING.md)
-- A mod that stops her starting is switched off, and `Capri.exe --no-mods` starts her with none
+- **Settings mods** (`.neon-mod`) only change her settings, and **skins** (`.neon-skin`) change how she looks. Skins **stack**: turn on several and each goes on top, so a cat ears skin goes over any outfit
+- **Code mods** (`.neon-code`) run code on your PC, so she asks before one runs. One that has changed since you approved it asks again and shows what changed, and the approve box groups what it can do by risk. They can hook her chat, voice, memory, settings, skins, menu and drawing, give her brain new tools, add hotkeys and react when you're away. See [mods/MODDING.md](mods/MODDING.md)
+- A mod that stops her starting is switched off, and `DesktopNeon.exe --no-mods` starts her with none. Older `.capri-*` mods are still read as they are
 - **The directory is ours.** It lists the mods on this build's latest release, each checked against its listing before it installs. Lachy's store mods still work: import one and it's translated for this build. Her mod panel shows an issue on the spot when she catches one
 - **Recolour her yourself:** press Custom colours on the Mods page and pick a colour for her Hair, Accents, Eyes, Edges or Body in the CAPRI fold. She saves it as a My Colors mod you can share
 - **Share yours:** press Publish on its row, then Send it: a form opens on this repository, where you drop the mod zipped. It's checked before it goes in, and nothing goes in without our yes
@@ -241,7 +278,7 @@ She becomes Claude Code's, Codex's and OpenCode's body while they work. Leave th
 <details>
 <summary><a name="getting-started-1"><img src="site/assets/presence/plugged.gif" alt="Capri glitching as she powers up" width="96" align="left"></a><h2><a name="getting-started"></a>Getting started</h2><br>Three steps, and what your PC needs<br clear="left"></summary>
 
-1. Download **Capri-Setup** from this overhaul's **[latest release](https://github.com/YunoTheAlien/capri-abliterated-desktop/releases/latest)** and run it, or the capri-<version>.zip there: unzip it and run Capri.exe. Lachy's original is at **[his releases](https://github.com/lachydotmcg/capri-desktop/releases)**
+1. Download **DesktopNeon-Setup** from this overhaul's **[latest release](https://github.com/YunoTheAlien/capri-abliterated-desktop/releases/latest)**, unzip it and run **DesktopNeon-Setup.exe** inside: it installs her from the two files beside it. Lachy's original is at **[his releases](https://github.com/lachydotmcg/capri-desktop/releases)**
 2. In the Capri Mainframe, press **Set up her brain**, or press **Free key** to use a free NVIDIA key
 3. Optional: pick another voice under **VOICE** (see [Her voice](#her-voice))
 

@@ -38,8 +38,8 @@ namespace CapriDesktop
 
         // For the checks: acts as a PC whose Direct3D won't start.
         internal static bool Refused;
-        // A sharper copy of her art when she is drawn smaller: -0.25 came nearest her CPU drawing at sizes 140 to 241.
-        internal static float LodBias = -0.25f;
+        // Her art drawn smaller as it comes, no sharpening; the probe below measures other biases.
+        internal static float LodBias = 0f;
 
         private const string Shader =
             "cbuffer Quad : register(b0) { float4 pos[4]; float4 uv[4]; float4 tint; };\n" +
@@ -52,6 +52,7 @@ namespace CapriDesktop
         {
             if (Refused) throw new ExternalException("Direct3D failed", unchecked((int)0x887A0004));
             int level;
+            System.Threading.Interlocked.Increment(ref Made);
             Check(D3D11CreateDevice(IntPtr.Zero, Hardware, IntPtr.Zero, BgraSupport, IntPtr.Zero, 0, SdkVersion, out device, out level, out context));
             IntPtr code = Compile("vs", "vs_4_0"), pcode = Compile("ps", "ps_4_0");
             try
@@ -358,8 +359,12 @@ namespace CapriDesktop
             return atlas;
         }
 
+        // Devices made and let go of, for the checks.
+        internal static int Made, Freed;
+
         public void Dispose()
         {
+            if (device != IntPtr.Zero) System.Threading.Interlocked.Increment(ref Freed);
             Forget();
             Release(ref staging);
             Release(ref targetView);
@@ -370,6 +375,7 @@ namespace CapriDesktop
             Release(ref constants);
             Release(ref pixel);
             Release(ref vertex);
+            Settle(context);
             Release(ref context);
             Release(ref device);
         }
@@ -391,6 +397,16 @@ namespace CapriDesktop
 
         private static IntPtr BlobData(IntPtr blob) { return Method<BlobPointerFn>(blob, 3)(blob); }
         private static UIntPtr BlobSize(IntPtr blob) { return Method<BlobSizeFn>(blob, 4)(blob); }
+
+        // Its work let go of before the device is: released unflushed, Windows can hold on to the device a while.
+        private static void Settle(IntPtr context)
+        {
+            if (context == IntPtr.Zero) return;
+            Method<PlainFn>(context, 110)(context);
+            Method<PlainFn>(context, 111)(context);
+        }
+
+        private delegate void PlainFn(IntPtr self);
 
         private static void Release(ref IntPtr value) { if (value != IntPtr.Zero) { Marshal.Release(value); value = IntPtr.Zero; } }
 

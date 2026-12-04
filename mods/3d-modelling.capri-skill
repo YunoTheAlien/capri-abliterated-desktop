@@ -1,0 +1,65 @@
+---
+capri-skill: 1
+id: 3d-modelling
+name: Modelling in 3D from the ground up
+version: 1.0.0
+author: Capri
+description: Learning to model printable things in OpenSCAD from scratch, in our own words, with ideas from sprintberlin's (MIT) and mitsuhiko's (Apache-2.0) OpenSCAD skills.
+---
+The order
+
+• Start with single shapes, then moving and turning them, then joining and cutting, then smooth joins, then repeats.
+  Whole figures come last, built from all of those.
+• Each step is a few small models. Move on once three in a row come out whole: one piece, standing on its base, the
+  size it was meant to be.
+
+Shapes
+
+• cube([x, y, z]) is a box from its corner; cube([x, y, z], center = true) sits on its middle.
+• sphere(r = 5) is a ball; cylinder(h = 10, r = 4) a rod; cylinder(h = 10, r1 = 4, r2 = 0) a cone.
+• $fn = 32 at the top makes curves smooth enough; more is slower and rarely needed.
+• Sizes are in millimetres. A small figure is 30 to 80 mm tall.
+
+Moving and turning
+
+• translate([x, y, z]) moves what follows it; rotate([x, y, z]) turns it in degrees round each axis; scale([x, y, z])
+  stretches it, so a scaled sphere makes an egg or a body.
+• rotate([0, a, 0]) with a positive a tips the +x end down and the -x end up. Turn first, then move: the order is read
+  from the shape outwards.
+• mirror([0, 1, 0]) copies a part to the other side, for ears, eyes and legs.
+
+Joining and cutting
+
+• Shapes written one after another join into one. They must overlap by a millimetre or two, not just touch: parts that
+  only touch, or float apart, print as separate pieces or not at all.
+• difference() { a(); b(); } cuts b out of a. Make the cutting shape poke a little past the surface, or a paper-thin
+  skin is left behind.
+• intersection() keeps only where shapes overlap.
+
+Smooth joins
+
+• hull() { a(); b(); } wraps one smooth skin round its shapes: two spheres make a capsule, a sphere and a small ball
+  make a tapering tail or a snout.
+• Build a body as a few hulls joined together rather than one complicated shape.
+
+Repeats
+
+• for (i = [0 : 3]) repeats what follows with i from 0 to 3; for (x = [-7, 7]) for (y = [-4, 4]) places four legs.
+• module leg() { ... } names a part; leg(); uses it again. A figure reads best as a few named parts.
+
+Whole figures
+
+• Start with the biggest part, the body, then add the head, then the smaller parts outwards.
+• Everything stands on z = 0: legs or a base at the bottom, nothing below it, nothing hanging in the air with no
+  support.
+• Keep thin parts at least 2 mm thick, or they snap when printed.
+
+Looking at your own model
+
+• After each model, look at what came out: how many pieces, its size, whether it stands on its base, and any error.
+• More than one piece means a part floats or only touches: find it and push it in.
+• An error names its line: a missing ; or a comma between numbers is the usual cause.
+• Name the one thing to do better next time and do only that.
+• Looking at the numbers isn't enough: show its picture to someone and ask what it looks like, what is wrong with it,
+  and the one change to make. A part can look joined in a picture and still float.
+• Use hull() rather than minkowski(): minkowski is slow.

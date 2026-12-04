@@ -6,11 +6,11 @@ using System.Windows.Forms;
 
 namespace CapriDesktop
 {
-    // Her side of a pet game, which is a mod (capri-tamagotchi, laid in off). With one running she gets hungry and it
+    // Her side of a pet game, which is a mod (tamagotchi, laid in off). With one running she gets hungry and it
     // prices her food; without one, Feed her is a free kindness like a headpat and nothing is kept.
     internal sealed partial class Companion
     {
-        internal const string TamagotchiMod = "capri-tamagotchi";
+        internal const string TamagotchiMod = "tamagotchi";
 
         private ToolStripMenuItem tamagotchiItem, pointsLine, nuggiesItem;
         private ToolStripSeparator pointsRule;
@@ -114,7 +114,7 @@ namespace CapriDesktop
                 top.Insert(Math.Max(0, at), feedItem);
             }
             // Never on her right-click menu: its points, Feed her and the pet game's items come up from the Mainframe strip's
-            // rings and the Tamagotchi page's buttons (375). Without a pet game Feed her is on her menu as before.
+            // rings and the Tamagotchi page's buttons. Without a pet game Feed her is on her menu as before.
             tamagotchiItem.Visible = false;
             string heading = on ? AskPet(pet => pet.Heading, "") ?? "" : "";
             pointsLine.Visible = pointsRule.Visible = heading.Length > 0;

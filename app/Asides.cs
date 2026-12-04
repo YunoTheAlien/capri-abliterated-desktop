@@ -602,9 +602,72 @@ namespace CapriDesktop
             told.Tell(Asides.Brief(running.Report()));
         }
 
+        // On a call, them or someone on it talking over her lowers her voice under them rather than stopping her; a long
+        // stretch of it still stops her, and now and then she talks straight over them.
+        internal const double DuckGain = 0.35;
+        internal const int DuckBack = 10, DuckStop = 30;
+        private int duckAudio = -1, duckLoud, duckQuiet;
+        private bool bulldozing;
+        private readonly Random duckRoll = new Random();
+
+        // The chance she talks over them this answer: more the more forward she is, up to three in ten.
+        private double BulldozeChance { get { return Math.Max(0, Math.Min(10, Forward)) / 10.0 * 0.3; } }
+
+        // One chunk of talking (or not) over her on a call. True once it has gone on long enough to stop her.
+        private bool CallOverHer(bool loud, int ticket, int audio, string source)
+        {
+            lock (duckRoll)
+            {
+                if (audio != duckAudio) { duckAudio = audio; duckLoud = 0; duckQuiet = DuckBack; bulldozing = duckRoll.NextDouble() < BulldozeChance; }
+                if (loud) { duckLoud++; duckQuiet = 0; }
+                else if (++duckQuiet >= DuckBack) duckLoud = 0;
+                if (bulldozing) return false;
+                Ducked(duckQuiet < DuckBack);
+                if (duckLoud < DuckStop) return false;
+                duckLoud = 0;
+            }
+            Ducked(false);
+            QueueBargeIn(ticket, audio, source);
+            return true;
+        }
+
+#if CHECKS
+        // On a call: talking over her lowers her voice and quiet brings it back; a long stretch stops her; bulldozing she
+        // stays at full voice.
+        private void SmokeCallDuck(System.Collections.Generic.List<string> checks)
+        {
+            System.Collections.Generic.List<string> wrong = new System.Collections.Generic.List<string>();
+            int stopsBefore = bargeIns;
+            lock (duckRoll) { duckAudio = 9001; bulldozing = false; duckLoud = 0; duckQuiet = DuckBack; }
+            CallOverHer(true, -1, 9001, "check");
+            if (Math.Abs(voice.Gain - DuckGain) > 0.01) wrong.Add("talked over, her voice was at " + voice.Gain);
+            for (int i = 0; i < DuckBack; i++) CallOverHer(false, -1, 9001, "check");
+            if (Math.Abs(voice.Gain - 1) > 0.01) wrong.Add("quiet again, her voice stayed at " + voice.Gain);
+            bool stopped = false;
+            for (int i = 0; i < DuckStop && !stopped; i++) stopped = CallOverHer(true, -1, 9001, "check");
+            if (!stopped || Math.Abs(voice.Gain - 1) > 0.01) wrong.Add("a long stretch over her didn't stop her: " + stopped);
+            lock (duckRoll) { duckAudio = 9002; bulldozing = true; duckLoud = 0; duckQuiet = DuckBack; }
+            bool held = false;
+            for (int i = 0; i < DuckStop + 5; i++) held |= CallOverHer(true, -1, 9002, "check");
+            if (held || Math.Abs(voice.Gain - 1) > 0.01) wrong.Add("bulldozing, she was lowered or stopped");
+            Ducked(false);
+            Application.DoEvents();
+            if (wrong.Count > 0) throw new Exception("Her voice on a call: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS on a call someone talking over her lowers her voice to a third and quiet brings it back; about three seconds of it stops her; when she bulldozes she stays at full voice");
+        }
+#endif
+
+        private void Ducked(bool lower)
+        {
+            double to = lower ? DuckGain : 1;
+            if (Math.Abs(voice.Gain - to) > 0.01) voice.Gain = to;
+            if (Math.Abs(speaker.Gain - to) > 0.01) speaker.Gain = to;
+        }
+
         // They've started talking, or typed: she stops that instant in whatever voice she's using, and her hands carry on.
         private void BargeIn(string source = "explicit input")
         {
+            Ducked(false);
             LogVoiceInterruption(source, audioTurn, false);
             CancelAnswerAudio();
             voicePreview = null;
@@ -743,7 +806,15 @@ namespace CapriDesktop
                 // On a call it takes about a second to know they're really talking, so more of their line's start is kept.
                 int keep = CallModeOn ? TalkOver.CallWindow + 2 : TalkOver.Held + 2;
                 if (preroll.Count > keep) PastChimeRoll(keep);
-                if (echo || !talkOver.Heard(level, SpokenLevel(now), room < 0 ? WakeLevel : RoomWake(), CallModeOn)) return true;
+                double wake = room < 0 ? WakeLevel : RoomWake();
+                if (CallModeOn && !echo)
+                {
+                    bool over = talkOver.Above(level, SpokenLevel(now), wake);
+                    talkOver.Heard(level, SpokenLevel(now), wake, true);
+                    if (CallOverHer(over, ticket, audio, "call mic talk-over")) talkOver.Reset();
+                    return true;
+                }
+                if (echo || !talkOver.Heard(level, SpokenLevel(now), wake, CallModeOn)) return true;
             }
             overHeld = false;
             // Listen for Capri waits to hear whether the line was for her. On a call every line is, so talking over her stops

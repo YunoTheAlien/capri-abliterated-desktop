@@ -717,6 +717,8 @@ namespace CapriDesktop
     {
         // Makes Open act as if Windows' wave API failed, so a test can try her WASAPI speakers.
         internal static bool SkipWave;
+        // Set for a start a test makes: her voice and sounds play to nothing.
+        internal static bool Muted;
         internal static string Chosen;
         internal static string DefaultId;
         internal static string WaveDefaultId;
@@ -987,6 +989,20 @@ namespace CapriDesktop
             lock (PcEars.VoiceGate) if (!PcEars.Capturing) Write(samples);
         }
 
+        // How loud she plays from here on, 1 as she is: her WASAPI feed from the next part it hands Windows, the wave API
+        // from the next clip written. Lowered under someone talking on a call, then back.
+        private double gain = 1;
+        internal double Gain
+        {
+            get { return gain; }
+            set
+            {
+                gain = Math.Max(0, Math.Min(1, value));
+                SoundOut feed = modern;
+                if (feed != null) feed.Gain = (float)gain;
+            }
+        }
+
         internal void BeginAnswer()
         {
             EndAnswer();
@@ -1044,6 +1060,8 @@ namespace CapriDesktop
                 Action<short[], int> tap = Tap;
                 if (tap != null) tap(samples, rate);
                 samples = Voice.Louder(samples);
+                double scale = gain;
+                if (scale < 0.999) { short[] lowered = new short[samples.Length]; for (int i = 0; i < samples.Length; i++) lowered[i] = (short)(samples[i] * scale); samples = lowered; }
             }
             Send(samples);
         }
@@ -1257,9 +1275,12 @@ namespace CapriDesktop
             lock (gate) { chunks.Clear(); headAt = 0; flush = true; }
         }
 
+        internal volatile float Gain = 1;
+
         private int Take(short[] into, int wanted)
         {
             int got = 0;
+            float scale = Gain;
             lock (gate)
             {
                 if (flush) return 0;
@@ -1268,6 +1289,7 @@ namespace CapriDesktop
                     short[] head = chunks.Peek();
                     int count = Math.Min(wanted - got, head.Length - headAt);
                     Array.Copy(head, headAt, into, got, count);
+                    if (scale < 0.999f) for (int i = got; i < got + count; i++) into[i] = (short)(into[i] * scale);
                     got += count;
                     headAt += count;
                     if (headAt >= head.Length) { chunks.Dequeue(); headAt = 0; }

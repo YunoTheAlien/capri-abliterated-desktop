@@ -846,12 +846,10 @@ namespace CapriDesktop
             if (clock.Elapsed.TotalSeconds < voiceUntil)
             {
                 int ticket = asking, audio = audioTurn;
+                // Someone on the call over her: she goes under them, and only a long stretch of it stops her.
                 if (callOver.Fired && callOverAudio != audio) callOver.Rearm();
-                if (callOver.Heard(part.Discord, VoiceLevel(part.Discord), WakeLevel))
-                {
-                    callOverAudio = audio;
-                    QueueBargeIn(ticket, audio, "call talk-over");
-                }
+                callOver.Heard(part.Discord, VoiceLevel(part.Discord), WakeLevel);
+                if (CallOverHer(VoiceLevel(part.Discord) >= WakeLevel, ticket, audio, "call talk-over")) callOverAudio = audio;
                 part = new CallChunk(part.User, new short[chunk.Length], false, part.Echo);
                 CallKeep(part);
                 Gather(part.Samples);

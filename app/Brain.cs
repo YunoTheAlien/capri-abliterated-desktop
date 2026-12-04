@@ -4226,7 +4226,8 @@ namespace CapriDesktop
 #if !CROSS
             if (callContext == null) callContext = CallSession.Tools;
 #endif
-            asking.Add(new ChatMessage("system", (native ? steady : steady + kit.Listing) + game + callContext) { Steady = steady.Length });
+            Func<string> usingNote = UsingNote;
+            asking.Add(new ChatMessage("system", (native ? steady : steady + kit.Listing) + game + (usingNote == null ? "" : usingNote()) + callContext) { Steady = steady.Length });
             asking.AddRange(recent);
             asking.Add(new ChatMessage("user", text));
             string raw;
@@ -4377,12 +4378,16 @@ namespace CapriDesktop
             + "answer, asking to ask or tell it something, or talk about something that already happened, even when it mentions "
             + "apps or computer words.";
         private static readonly string[,] RouteShots = { { "open discord", "tool" }, { "I opened discord earlier and it crashed", "chat" }, { "could you turn it down a bit", "tool" }, { "how are you today", "chat" },
-            { "can I tell you a secret", "chat" }, { "what's 12 times 8", "chat" }, { "set a timer for ten minutes", "tool" }, { "why did you say that", "chat" } };
+            { "can I tell you a secret", "chat" }, { "what's 12 times 8", "chat" }, { "set a timer for ten minutes", "tool" }, { "why did you say that", "chat" },
+            { "walk over to that house", "tool" }, { "that game was so hard yesterday", "chat" } };
 
         // A small brain's reply cap in tokens: about 25 words and room to end the sentence.
         internal const int SmallLimit = 60;
 
         private static string Framed(string text) { return "Message: \"" + (text ?? "").Replace("\"", "'") + "\"\nAnswer tool or chat."; }
+
+        // Set by her: while they have her using an app, what her brain is told about it.
+        internal static Func<string> UsingNote;
 
         internal string Route(string text)
         {
@@ -4396,7 +4401,7 @@ namespace CapriDesktop
             return low.Contains("tool") ? "tool" : low.Contains("chat") ? "chat" : null;
         }
 
-        // Set by her: an aside while her toothpick stands in for a local main brain goes to it (372).
+        // Set by her: an aside while her toothpick stands in for a local main brain goes to it.
         internal static Func<Func<string>, string> IdleAside;
         // Set by her: her local main brain is about to be asked, so a toothpick standing in for it lets go first.
         internal static Action MainAsked;
@@ -6205,6 +6210,7 @@ namespace CapriDesktop
                 { "*sighs* Fine, you win.", "Fine, you win." },
                 { "I love it ✨ so much.", "I love it so much." },
                 { "Nice one 😊", "Nice one" },
+                { "Seriously? You want me to polish garbage?<silent> It's winning, and it knows.", "Seriously? You want me to polish garbage? It's winning, and it knows." },
             };
             List<string> wrong = new List<string>();
             for (int i = 0; i < cases.GetLength(0); i++)
@@ -6258,6 +6264,8 @@ namespace CapriDesktop
             // A refusal in place of a scene's part: her quiet close, and the scene ends.
             if (spoken) text = Scenes.Spoken(text);
             if (spoken) text = Leaks.Spoken(text);
+            // Her silent mark written as a tag (<silent>) is never hers to say; other tags may be what a reply is about.
+            text = Regex.Replace(text, @"(?<!`)</?silent\s*/?>(?!`)", " ", RegexOptions.IgnoreCase);
             // The silent tag round a text face is kept whole through the stage-direction cut, so her voice skips the face
             // instead of saying "silent".
             text = Regex.Replace(text, @"\*\*(/?)silent\*\*", "\u0002$1silent\u0002", RegexOptions.IgnoreCase);
@@ -7342,10 +7350,13 @@ namespace CapriDesktop
             List<string> keys = Keys(said, nickname);
             List<string> content = new List<string>();
             foreach (string word in Spoken(said, out capital, out opening)) if (Content(word, own)) Key(content, word);
+            List<string> runs = Runs(said, 5);
             foreach (string old in before)
             {
                 string then = " " + string.Join(" ", Spoken(old, out capital, out opening)) + " ";
                 if (then == spoken) return true;
+                // The same five words in a row, small ones too: "makes me want to pin you down" said of every screen.
+                foreach (string run in runs) if (then.IndexOf(" " + run + " ", StringComparison.Ordinal) >= 0) return true;
                 foreach (string key in keys) if (then.IndexOf(" " + key + " ", StringComparison.Ordinal) >= 0) return true;
                 foreach (string key in Keys(old, nickname)) if (spoken.IndexOf(" " + key + " ", StringComparison.Ordinal) >= 0) return true;
                 int shared = 0;
@@ -7353,6 +7364,21 @@ namespace CapriDesktop
                 if (shared >= 2 && shared * 5 >= content.Count * 3) return true;
             }
             return false;
+        }
+
+        // Every run of this many words in a row within one sentence, spelled as Spoken gives them.
+        internal static List<string> Runs(string line, int length)
+        {
+            bool[] capital, opening;
+            string[] words = Spoken(line, out capital, out opening);
+            List<string> runs = new List<string>();
+            for (int i = 0; i + length <= words.Length; i++)
+            {
+                bool whole = true;
+                for (int j = i; j < i + length; j++) if (words[j] == "." || words[j] == "!" || words[j] == "?") { whole = false; break; }
+                if (whole) runs.Add(string.Join(" ", words, i, length));
+            }
+            return runs;
         }
 
         // Name-like runs ("King of Curses"), names mid-sentence, numbers and two-word phrases: what a glance line is about.

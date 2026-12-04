@@ -15,10 +15,10 @@ namespace CapriDesktop
         // yours, theirs (their words that say one) and does (their act that says one).
         internal static string SenpaiSet = "";
         internal const int Start = 3;
-        internal const double Joins = 8, OwnGrowth = 0.25, NamedGrowth = 1, StartLevel = 4;
+        internal const double Joins = 8, NamedGrowth = 1, StartLevel = 4;
         private static readonly object gate = new object();
         private static string parsedFrom;
-        private static string title, note, yours, switcher, begs, intoTitle;
+        private static string title, note, yours, switcher, begs;
         // From the side's data: how she is with one past each mark, and the moods she can be all in.
         private static readonly SortedDictionary<double, string> tiers = new SortedDictionary<double, string>();
         private static readonly List<string> fits = new List<string>();
@@ -51,7 +51,7 @@ namespace CapriDesktop
             string text = SenpaiSet ?? "";
             if (text == parsedFrom) return;
             parsedFrom = text;
-            title = note = yours = switcher = begs = intoTitle = null;
+            title = note = yours = switcher = begs = null;
             tiers.Clear();
             fits.Clear();
             pleads.Clear();
@@ -78,7 +78,6 @@ namespace CapriDesktop
                 else if (p.Length == 4 && p[0] == "lean" && double.TryParse(p[3], NumberStyles.Float, CultureInfo.InvariantCulture, out w)) Link(leans, p[1], p[2], w);
                 else if (p.Length == 4 && p[0] == "turns" && double.TryParse(p[3], NumberStyles.Float, CultureInfo.InvariantCulture, out w)) Link(turns, p[2], p[1], w);
                 else if (p.Length == 2 && p[0] == "role" && p[1].Trim().Length > 0) roles.Add(p[1].Trim());
-                else if (p.Length == 2 && p[0] == "intotitle") intoTitle = p[1].Trim();
                 else if (p.Length == 3 && p[0] == "depth" && double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out w)) depth[p[1].Trim()] = w;
                 else if (p.Length == 4 && p[0] == "likes" && double.TryParse(p[3], NumberStyles.Float, CultureInfo.InvariantCulture, out w)) Link(likes, p[2], p[1], w);
                 else if (p.Length == 4 && p[0] == "pulls" && double.TryParse(p[3], NumberStyles.Float, CultureInfo.InvariantCulture, out w)) Link(pulls, p[1], p[2], w);
@@ -421,24 +420,6 @@ namespace CapriDesktop
             return NamesFor(personality).ToArray();
         }
 
-        // The fold of what her set pulled in, its title from the side's data, and the names it can suggest.
-        internal static string IntoTitle { get { lock (gate) { Parse(); return intoTitle; } } }
-
-        internal static string[] IntoItems
-        {
-            get
-            {
-                List<string> found = new List<string>();
-                lock (gate)
-                {
-                    Parse();
-                    foreach (Dictionary<string, double> by in pulls.Values) foreach (string one in by.Keys) if (!found.Contains(one)) found.Add(one);
-                }
-                found.Sort(StringComparer.OrdinalIgnoreCase);
-                return found.ToArray();
-            }
-        }
-
         // One of hers from step 6 for a line, by its %: null when none.
         internal static string IntoPick(string personality)
         {
@@ -628,8 +609,8 @@ namespace CapriDesktop
 
         private static double Weight(Dictionary<string, double> lean, string one) { double w; return lean != null && lean.TryGetValue(one, out w) ? Math.Max(0, w) : 1; }
 
-        // A line of theirs as she replies: hers grow a little as she does, one named grows more, and each pulls its
-        // neighbours by nearness; a neighbour pulled past the mark joins hers, while some always stay out.
+        // A line of theirs as she replies: only one named grows, and pulls its neighbours by nearness; a neighbour pulled
+        // past the mark joins hers, while some always stay out.
         internal static void Heard(string said, string personality)
         {
             if (!Shown || string.IsNullOrEmpty(personality)) return;
@@ -638,8 +619,6 @@ namespace CapriDesktop
                 Dictionary<string, Row> rows = Read(personality);
                 if (rows.Count == 0) return;
                 Dictionary<string, double> gains = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-                // What was done for one this week grows it faster: up to three times at 20.
-                foreach (Row one in rows.Values) if (one.In) Gain(gains, one.Name, OwnGrowth * (1 + Math.Min(20, Recent(one)) / 10.0));
                 foreach (string one in items)
                     if (Names(said, one))
                     {
@@ -648,26 +627,33 @@ namespace CapriDesktop
                         if (!rows.TryGetValue(one, out row)) rows[one] = row = new Row { Name = one };
                         Count(row);
                     }
-                Dictionary<string, double> pulled = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-                foreach (KeyValuePair<string, double> grown in gains)
-                {
-                    Gain(pulled, grown.Key, grown.Value);
-                    Dictionary<string, double> by;
-                    if (near.TryGetValue(grown.Key, out by)) foreach (KeyValuePair<string, double> other in by) Gain(pulled, other.Key, grown.Value * other.Value);
-                }
-                int members = 0;
-                foreach (Row one in rows.Values) if (one.In) members++;
-                int most = Math.Max(Start, items.Count - Math.Max(1, items.Count / 4));
-                foreach (KeyValuePair<string, double> one in pulled)
-                {
-                    if (!items.Exists(i => string.Equals(i, one.Key, StringComparison.OrdinalIgnoreCase)) && !rows.ContainsKey(one.Key)) continue;
-                    Row row;
-                    if (!rows.TryGetValue(one.Key, out row)) rows[one.Key] = row = new Row { Name = one.Key };
-                    Grow(row, one.Value);
-                    if (!row.In && !row.Out && row.Level >= Joins && members < most && !Blocked(rows, one.Key)) { row.In = true; members++; }
-                }
+                Spread(rows, gains);
                 Write(personality, rows);
                 Theirs(said);
+            }
+        }
+
+        // Each one grown pulls the ones of the same sort up with it, by nearness; one pulled past the mark joins, while some
+        // always stay out.
+        private static void Spread(Dictionary<string, Row> rows, Dictionary<string, double> gains, bool theirs = false)
+        {
+            Dictionary<string, double> pulled = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, double> grown in gains)
+            {
+                Gain(pulled, grown.Key, grown.Value);
+                Dictionary<string, double> by;
+                if (near.TryGetValue(grown.Key, out by)) foreach (KeyValuePair<string, double> other in by) Gain(pulled, other.Key, grown.Value * other.Value);
+            }
+            int members = 0;
+            foreach (Row one in rows.Values) if (one.In) members++;
+            int most = Math.Max(Start, items.Count - Math.Max(1, items.Count / 4));
+            foreach (KeyValuePair<string, double> one in pulled)
+            {
+                if (!items.Exists(i => string.Equals(i, one.Key, StringComparison.OrdinalIgnoreCase)) && !rows.ContainsKey(one.Key)) continue;
+                Row row;
+                if (!rows.TryGetValue(one.Key, out row)) rows[one.Key] = row = new Row { Name = one.Key };
+                Grow(row, one.Value);
+                if (!row.In && !row.Out && row.Level >= Joins && (theirs || members < most && !Blocked(rows, one.Key))) { row.In = true; members++; }
             }
         }
 
@@ -676,22 +662,22 @@ namespace CapriDesktop
         {
             if (string.IsNullOrEmpty(said) || theirs.Count == 0) return;
             Dictionary<string, Row> rows = null;
+            Dictionary<string, double> gains = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             foreach (KeyValuePair<string, Regex> one in theirs)
             {
                 if (!one.Value.IsMatch(said)) continue;
                 if (rows == null) rows = Read(Yours);
-                Mark(rows, one.Key);
+                Mark(rows, gains, one.Key);
             }
-            if (rows != null) Write(Yours, rows);
+            if (rows != null) { Spread(rows, gains, true); Write(Yours, rows); }
         }
 
-        private static void Mark(Dictionary<string, Row> rows, string name)
+        private static void Mark(Dictionary<string, Row> rows, Dictionary<string, double> gains, string name)
         {
             Row row;
             if (!rows.TryGetValue(name, out row)) rows[name] = row = new Row { Name = name };
             Count(row);
-            Grow(row, NamedGrowth * 3);
-            if (!row.In && !row.Out && row.Level >= Joins) row.In = true;
+            Gain(gains, name, NamedGrowth * 3);
         }
 
         // Something they did to her that says what they're into.
@@ -703,13 +689,15 @@ namespace CapriDesktop
                 List<string> into;
                 if (!does.TryGetValue(act, out into)) return;
                 Dictionary<string, Row> rows = Read(Yours);
-                foreach (string one in into) Mark(rows, one);
+                Dictionary<string, double> gains = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                foreach (string one in into) Mark(rows, gains, one);
+                Spread(rows, gains, true);
                 Write(Yours, rows);
             }
         }
 
-        // An act turned by the ones of hers that cover it, by % and how willing she is, so in a bad way it still hurts.
-        // Only an act that landed counts and grows them; a look ahead just reads.
+        // An act turned by the ones of hers that cover it, by % and how willing she is; one that landed grows them and
+        // their kind, a look ahead just reads.
         internal static int Turned(string act, int worth, string personality, bool landed, out string why)
         {
             why = null;
@@ -724,16 +712,18 @@ namespace CapriDesktop
                 Dictionary<string, Row> rows = Read(personality);
                 double shift = 0;
                 List<string> named = new List<string>();
+                Dictionary<string, double> gains = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
                 foreach (KeyValuePair<string, double> one in by)
                 {
                     Row row;
+                    if (landed && !(rows.TryGetValue(one.Key, out row) && row.Out)) Gain(gains, one.Key, NamedGrowth);
                     if (!rows.TryGetValue(one.Key, out row) || !row.In) continue;
                     shift += one.Value * row.Level / Most * willing;
                     named.Add(one.Key + " " + Math.Round(row.Level) + "%");
-                    if (landed) { Count(row); Grow(row, NamedGrowth); }
+                    if (landed) Count(row);
                 }
+                if (landed && gains.Count > 0) { Spread(rows, gains); Write(personality, rows); }
                 if (named.Count == 0) return worth;
-                if (landed) Write(personality, rows);
                 why = string.Join(", ", named.ToArray());
                 return Math.Max(-5, Math.Min(5, (int)Math.Round(worth + shift)));
             }
@@ -826,10 +816,10 @@ namespace CapriDesktop
             return said.ToString();
         }
 
-        // All in on one of hers right now: at the top mark, willing 9 or more and in a mood that fits.
+        // All in on one of hers right now: at the top mark, willing 8 or more and in a mood that fits.
         internal static bool AllIn(string personality, string mood)
         {
-            if (!Shown || string.IsNullOrEmpty(personality) || Willing() < 9) return false;
+            if (!Shown || string.IsNullOrEmpty(personality) || Willing() < 8) return false;
             List<KeyValuePair<string, double>> hers = Hers(personality);
             lock (gate)
             {
@@ -840,11 +830,13 @@ namespace CapriDesktop
         }
 
         // Left quiet: now and then she asks for one she is all in on, at the top mark, willing 8 or more and in a mood that
-        // fits; a roll every few minutes, never two close together. Her lines for it grow like her others. Null otherwise.
+        // fits; 25 minutes to 2 hours apart, rolled each time. Her lines for it grow like her others. Null otherwise.
         internal static Func<string, string, string, string[], string[]> Grown = delegate(string who, string mood, string set, string[] stock) { return stock; };
         internal static Func<DateTime> BegClock = delegate { return SimTime.UtcNow; };
-        internal const int BegRollMinutes = 5, BegRestMinutes = 20, BegChance = 3;
-        private static DateTime begRolled = DateTime.MinValue, begged = DateTime.MinValue;
+        internal const int BegLeast = 25, BegMost = 120;
+        private static DateTime begDue = DateTime.MinValue;
+
+        private static DateTime NextBeg(DateTime now) { return now.AddMinutes(BegLeast + Dice.Next(BegMost - BegLeast + 1)); }
 
         internal static string Beg(string personality, string mood)
         {
@@ -853,10 +845,9 @@ namespace CapriDesktop
             List<string> wanted = new List<string>();
             lock (gate)
             {
-                if (now - begRolled < TimeSpan.FromMinutes(BegRollMinutes) || now - begged < TimeSpan.FromMinutes(BegRestMinutes)) return null;
+                if (begDue == DateTime.MinValue) { begDue = NextBeg(now); return null; }
+                if (now < begDue) return null;
                 if (tiers.Count == 0 || mood == null || !fits.Exists(f => string.Equals(f, mood, StringComparison.OrdinalIgnoreCase))) return null;
-                begRolled = now;
-                if (Dice.Next(BegChance) != 0) return null;
             }
             double top;
             lock (gate) top = LastTier();
@@ -868,7 +859,7 @@ namespace CapriDesktop
             lock (gate) stock = pleads[pick].ToArray();
             string[] lines = Grown(personality, mood, "When she begs for " + pick, stock);
             if (lines == null || lines.Length == 0) return null;
-            lock (gate) begged = now;
+            lock (gate) begDue = NextBeg(now);
             return lines[Dice.Next(lines.Length)];
         }
 
@@ -947,7 +938,24 @@ namespace CapriDesktop
                 double alpha = Hers("Turner").Find(one => one.Key == "Alpha").Value;
                 Willing = delegate { return 10; };
                 string why;
+                // Only what is done or named grows: a line naming none moves nothing; an act grows the ones it belongs to and
+                // those near them; all in needs willing 8 and one at the top, whatever her mood.
+                string levelsBefore = File.ReadAllText(Kept);
+                Heard("nothing of it here", "Turner");
+                bool stillAll = File.ReadAllText(Kept) == levelsBefore;
+                SenpaiSet += "near\tAlpha\tEpsilon\t0.5\n";
+                Row nearBefore;
+                double epsilonBefore = Read("Turner").TryGetValue("Epsilon", out nearBefore) ? nearBefore.Level : 0;
                 int warm = Turned("thrown", -2, "Turner", true, out why);
+                Row nearAfter;
+                bool pulledNear = Read("Turner").TryGetValue("Epsilon", out nearAfter) && nearAfter.Level > epsilonBefore;
+                Willing = delegate { return 8; };
+                bool allInAnyMood = AllIn("Turner", "Clingy") && !AllIn("Turner", "Sleepy");
+                Willing = delegate { return 7; };
+                bool notAllInBelow = !AllIn("Turner", "Clingy");
+                if (!stillAll || !pulledNear || !allInAnyMood || !notAllInBelow)
+                    wrong.Add("a line naming none left all as they were " + stillAll + ", an act pulled one near " + pulledNear + " (" + epsilonBefore + "), all in at willing 8 in a mood that fits " + allInAnyMood + ", not at 7 " + notAllInBelow);
+                Willing = delegate { return 10; };
                 Willing = delegate { return 1; };
                 string cold;
                 int sore = Turned("thrown", -2, "Turner", true, out cold);
@@ -966,28 +974,32 @@ namespace CapriDesktop
                 string allIn = Note("Turner", "Clingy"), calm = Note("Turner", "Sleepy");
                 Willing = delegate { return 4; };
                 string cool = Note("Turner", "Clingy");
-                // Asking for one she is all in on: only at the top mark, willing 8 or more, in a mood that fits, then resting.
+                // Asking for one she is all in on: only at the top mark, willing 8 or more, in a mood that fits, 25 minutes to
+                // 2 hours apart.
                 SenpaiSet += "plead\tAlpha\tASK FOR ALPHA\n";
                 Func<DateTime> clockWas = BegClock;
                 DateTime when = new DateTime(2026, 11, 27, 12, 0, 0);
                 BegClock = delegate { return when; };
                 Random diceBeg = Dice;
                 Dice = new Random(1);
+                begDue = DateTime.MinValue;
                 Willing = delegate { return 9; };
                 string begged = null;
-                for (int i = 0; i < 30 && begged == null; i++) { when = when.AddMinutes(BegRollMinutes); begged = Beg("Turner", "Clingy"); }
-                string soon = Beg("Turner", "Clingy");
-                when = when.AddMinutes(BegRestMinutes + BegRollMinutes);
+                int waited = -1;
+                for (int i = 0; i < 40 && begged == null; i++) { begged = Beg("Turner", "Clingy"); if (begged == null) { when = when.AddMinutes(5); waited += 5; } }
+                waited = Math.Max(0, waited + 1);
+                string soon = null;
+                for (int i = 0; i < BegLeast - 1 && soon == null; i++) { when = when.AddMinutes(1); soon = Beg("Turner", "Clingy"); }
+                when = when.AddMinutes(BegMost + 1);
                 Willing = delegate { return 5; };
-                string unwilling = null;
-                for (int i = 0; i < 20 && unwilling == null; i++) { when = when.AddMinutes(BegRestMinutes + BegRollMinutes); unwilling = Beg("Turner", "Clingy"); }
+                string unwilling = Beg("Turner", "Clingy");
                 Willing = delegate { return 9; };
-                string wrongMood = null;
-                for (int i = 0; i < 20 && wrongMood == null; i++) { when = when.AddMinutes(BegRestMinutes + BegRollMinutes); wrongMood = Beg("Turner", "Sleepy"); }
-                bool beggedRight = begged == "ASK FOR ALPHA" && soon == null && unwilling == null && wrongMood == null;
+                string wrongMood = Beg("Turner", "Sleepy");
+                string due = Beg("Turner", "Clingy");
+                bool beggedRight = begged == "ASK FOR ALPHA" && waited >= BegLeast && waited <= BegMost + 5 && soon == null && unwilling == null && wrongMood == null && due == "ASK FOR ALPHA";
                 BegClock = clockWas;
                 Dice = diceBeg;
-                if (!beggedRight) wrong.Add("asking for one she is all in on: " + begged + ", again too soon " + soon + ", not willing " + unwilling + ", wrong mood " + wrongMood);
+                if (!beggedRight) wrong.Add("asking for one she is all in on: " + begged + " after " + waited + " minutes, again too soon " + soon + ", not willing " + unwilling + ", wrong mood " + wrongMood + ", due again " + due);
                 // Unused for a week, it falls once a day she runs and not twice the same day.
                 day = day.AddDays(Week);
                 double before = Hers(Yours).Find(one => one.Key == "Beta").Value;
@@ -1027,7 +1039,7 @@ namespace CapriDesktop
             }
             finally { SenpaiSet = setWas; Brain.SenpaiOn = sideWas; Brain.OnAir = airWas; Folder = folderWas; Dice = diceWas; Today = todayWas; Willing = willingWas; }
             if (wrong.Count > 0) throw new Exception("Her own set went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS her other side's own set with stand-in data: the chain rolls a role at a leaned depth and its near ones, fixed once rolled, an untouched set re-rolled once, acts worked out from hers; nothing of it on the plain side; three to start, leaning by personality and kept; a named one grows and pulls its neighbour in past the mark; never all of them; one taken out stays out; one added is hers; her note lists hers strongest first; a reroll by hand keeps the added and the taken out, and lands fresh ones anywhere from low to high; one at 100 turns a throw to liked while she's willing and not when she isn't, stops at 100, is counted for the week and let go after it; an opposite stays out; theirs come from their words and acts; unused for a week, one falls once a day she runs; her note says how she is with each past its mark, and asks outright only at the top one, willing and in a mood that fits; left quiet she asks for one she is all in on now and then, never too soon again, never unwilling or in a mood that doesn't fit");
+            checks.Add("PASS her other side's own set with stand-in data: the chain rolls a role at a leaned depth and its near ones, fixed once rolled, an untouched set re-rolled once, acts worked out from hers; nothing of it on the plain side; three to start, leaning by personality and kept; a named one grows and pulls its neighbour in past the mark; never all of them; one taken out stays out; one added is hers; her note lists hers strongest first; a reroll by hand keeps the added and the taken out, and lands fresh ones anywhere from low to high; one at 100 turns a throw to liked while she's willing and not when she isn't, stops at 100, is counted for the week and let go after it; an opposite stays out; theirs come from their words and acts; unused for a week, one falls once a day she runs; her note says how she is with each past its mark, and asks outright only at the top one, willing and in a mood that fits; left quiet she asks for one she is all in on 25 minutes to 2 hours apart, never unwilling or in a mood that doesn't fit; only what is done or named grows, an act pulling up the ones near it; all in at willing 8 in a mood that fits");
         }
 #endif
     }

@@ -43,7 +43,8 @@ namespace CapriDesktop
             if (plugin.Changed) return "CHANGED, approve it again. " + (plugin.Description ?? "");
             // One of her starters, off as it was laid in: what turning it on asks of them.
             string starter = plugin.Off ? Mods.StarterAbout(plugin) : null;
-            if (starter != null) return ("STARTER, off. " + starter + " " + (plugin.Description ?? "")).Trim();
+            // A starter someone else made says who, as any plug-in does.
+            if (starter != null) return ("STARTER, off. " + (string.IsNullOrEmpty(plugin.Author) || plugin.Author == "Capri" ? "" : "by " + plugin.Author + ". ") + starter + " " + (plugin.Description ?? "")).Trim();
             if (plugin.Off) return ("PLUG-IN, off. " + (string.IsNullOrEmpty(plugin.Author) ? "" : "by " + plugin.Author + ". ") + (plugin.Description ?? "")).Trim();
             bool online = Array.Exists(plugin.Servers, one => one.Online), local = Array.Exists(plugin.Servers, one => !one.Online && one.BuiltIn == null), own = Array.Exists(plugin.Servers, one => one.BuiltIn != null);
             string where = online && local ? "on this PC and online" : online ? "online" : local ? "on this PC" : own ? "her own tools" : "skills only";
@@ -346,8 +347,8 @@ namespace CapriDesktop
                 // A code mod whose code names a website, the front door as this build carries it, and a skin.
                 Mod code = new Mod { File = Mods.ReadCode("// capri-mod: 1\n// id: smoke-weather\n// name: Smoke weather\n// version: 1.0.0\n// author: Smoke\n// description: Says the weather.\n// permissions: chat\n"
                     + "using System; using CapriDesktop;\npublic class M : ICapriMod { string at = \"https://api.example-weather.invalid/today\"; public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }"), Path = "smoke-weather" + Mods.CodeExtension, Code = true, On = true };
-                byte[] doorBytes = Mods.CarriedBytes(Mods.FrontId);
-                Mod door = doorBytes == null ? null : new Mod { File = Mods.ReadCode(Mods.Words(doorBytes)), Path = Mods.FrontId + Mods.CodeExtension, Code = true, On = true };
+                byte[] doorBytes = Mods.CarriedBytes(Mods.DoorId);
+                Mod door = doorBytes == null ? null : new Mod { File = Mods.ReadCode(Mods.Words(doorBytes)), Path = Mods.DoorId + Mods.CodeExtension, Code = true, On = true };
                 Mod skin = new Mod { File = new ModFile { Id = "smoke-skin", Name = "Smoke skin", Version = "1.0", Author = "Smoke", Description = "A test skin.", WakeNames = new string[0] }, Path = "smoke-skin" + Mods.SkinExtension, Skin = true };
                 List<Mod> listed = new List<Mod> { code, skin };
                 if (door != null) listed.Insert(1, door);

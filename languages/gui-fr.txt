@@ -552,3 +552,17 @@ Random	Aléatoire
 Budget	Budget
 Yours	Le vôtre
 Hers	Le sien
+Topics from your searches	Sujets de tes recherches
+Topics from your posts and follows	Sujets de tes publications et abonnements
+Saving	Epargne
+Adventure	Aventure
+Cards	Cartes
+Fight this deck	Combattre ce paquet
+Languages	Langues
+Places	Lieux
+Check new cards with a second brain	Vérifier les nouvelles cartes avec un second cerveau
+4 weeks	4 semaines
+6 months	6 mois
+Switch on	Activer
+Switch off	Désactiver
+Check new cards with JMdict	Vérifier les nouvelles cartes avec JMdict

@@ -20,7 +20,40 @@ namespace CapriSetup
     {
         internal static string InstallPath { get { return InstallFolder(); } }
         // Stand-ins for the checks: an install into a folder of theirs, listed under a key of theirs, never the PC's own.
-        internal static Func<string> InstallFolder = delegate { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Capri"); };
+        // Her program in Program Files by default; her files stay in LocalAppData (Packaged.Home).
+        internal static Func<string> InstallFolder = delegate { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "DesktopNeon"); };
+        // Her files' folder, where an old Capri of ours moves to.
+        internal static Func<string> DataFolder = delegate { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopNeon"); };
+        // A folder this Windows user can write in, and, for one they can't, her program laid there by a copy of the setup
+        // started as administrator. Stood in by the checks, which never ask Windows for administrator.
+        internal static Func<string, bool> CanWrite = Writable;
+        internal static Action<string> LayElevated = LayAsAdmin;
+        // Her folder and files before DesktopNeon; her name inside stays Capri for now.
+        internal static string OldInstallPath { get { return OldInstallFolder(); } }
+        internal static Func<string> OldInstallFolder = delegate { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Capri"); };
+        internal const string AppFile = "DesktopNeon.exe", OldAppFile = "Capri.exe", SetupFile = "DesktopNeon-Setup.exe";
+        // Her install marker, and its name before DesktopNeon: either marks her folder; the old one is renamed when seen.
+        internal const string Marker = ".neon-install", OldMarker = ".capri-install";
+
+        internal static bool Marked(string folder)
+        {
+            if (string.IsNullOrEmpty(folder)) return false;
+            string now = Path.Combine(folder, Marker), old = Path.Combine(folder, OldMarker);
+            if (File.Exists(now)) return true;
+            if (!File.Exists(old)) return false;
+            try { File.Move(old, now); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return true;
+        }
+
+        // The files folder a copy run as administrator was given: taken only when it holds her personalities. Any other folder
+        // named there is left alone, her program's own folder standing in, so nothing apart from it is removed.
+        internal static Func<string> TheirData(string theirs, string program)
+        {
+            string kept = CapriDesktop.Packaged.Ours(theirs) ? theirs : program;
+            return delegate { return kept; };
+        }
+
+        internal static string MarkerIn(string folder) { Marked(folder); return File.Exists(Path.Combine(folder, Marker)) ? Path.Combine(folder, Marker) : Path.Combine(folder, OldMarker); }
         internal static string EntryPath = RegistryPath;
         internal const string RegistryPath = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Capri.Desktop";
         internal static readonly string[] Packs = { "brain", "voice", "ears", "wake" };
@@ -28,9 +61,9 @@ namespace CapriSetup
         internal static bool Wanted(string file, string[] args)
         {
             // A split build run from where it was unzipped, with no install there: the install window, as Setup was.
-            if (args.Length == 0 && CapriDesktop.Updater.Split && !File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), ".capri-install"))) return true;
+            if (args.Length == 0 && CapriDesktop.Updater.Split && !Marked(Path.GetDirectoryName(Path.GetFullPath(file)))) return true;
             if (Array.IndexOf(args, "--silent") >= 0 || Array.IndexOf(args, "--package") >= 0) return true;
-            if (args.Length > 0 && Array.IndexOf(new[] { "--close", "--update", "--verify", "--verify-voice", "--remove-files", "--uninstall", "--apply-update" }, args[0]) >= 0) return true;
+            if (args.Length > 0 && Array.IndexOf(new[] { "--close", "--update", "--verify", "--verify-voice", "--remove-files", "--uninstall", "--apply-update", "--lay-files" }, args[0]) >= 0) return true;
             string name = Path.GetFileNameWithoutExtension(file);
             return name.IndexOf("setup", StringComparison.OrdinalIgnoreCase) >= 0 || Uninstaller(file)
                 || string.Equals(name, "Updater", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "Update", StringComparison.OrdinalIgnoreCase);
@@ -85,7 +118,7 @@ namespace CapriSetup
         // The oldest spares removed until MostSpares are left. Ordered by when each was written rather than by the
         // number in its name, so one put back or copied in by hand is not taken for the oldest.
 
-        private static readonly string[] Programs = { "Capri.exe", "Uninstall.exe", "Capri-Setup.exe", "Updater.exe" };
+        private static readonly string[] Programs = { AppFile, OldAppFile, "Uninstall.exe", SetupFile, "Capri-Setup.exe", "Updater.exe" };
 
         [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindow found, IntPtr nothing);
         [DllImport("user32.dll")] private static extern int GetWindowThreadProcessId(IntPtr window, out int process);
@@ -109,14 +142,14 @@ namespace CapriSetup
 
         private static int ApplyUpdate(bool quiet)
         {
-            string destination = InstallPath;
-            string app = Path.Combine(destination, "Capri.exe");
+            string destination = HerFolder();
+            string app = Path.Combine(destination, AppFile);
             string version = Companion.Built;
             try
             {
                 if (!File.Exists(app))
                 {
-                    string missing = "Capri isn't installed for this Windows user yet, so there's nothing to update. Run Capri-Setup.exe first.";
+                    string missing = "Capri isn't installed for this Windows user yet, so there's nothing to update. Run " + SetupFile + " first.";
                     if (quiet) { Console.Error.WriteLine(missing); return 1; }
                     using (Notice tell = new Notice(missing, "Capri", true)) tell.ShowDialog();
                     return 1;
@@ -124,7 +157,7 @@ namespace CapriSetup
                 // Whether she was up decides whether she is started again, so an update from the tray feels like a restart
                 // and one run on its own does not open her behind their back.
                 bool wasUp = false;
-                foreach (Process process in Process.GetProcessesByName("Capri"))
+                foreach (Process process in Hers())
                     using (process)
                     {
                         bool held;
@@ -148,7 +181,7 @@ namespace CapriSetup
                 if (failed != null) throw new IOException(failed);
                 // The other two tools are refreshed too, so the next update is applied by this build's updater, not an old one.
                 // A split install has neither: its core updates itself.
-                foreach (string tool in PairNow() != null ? new string[0] : new[] { "Capri-Setup.exe", "Updater.exe" })
+                foreach (string tool in PairNow() != null ? new string[0] : new[] { SetupFile, "Updater.exe" })
                 {
                     try { File.Copy(Application.ExecutablePath, Path.Combine(destination, tool), true); }
                     catch (IOException) { }
@@ -180,6 +213,12 @@ namespace CapriSetup
 
         internal static int Run(string[] args)
         {
+            // The copy started as administrator only lays her program files; everything of the user's stays with the setup that asked.
+            if (args.Length == 2 && args[0] == "--lay-files")
+            {
+                try { LayFiles(args[1]); return 0; }
+                catch (Exception error) { Console.Error.WriteLine(error.Message); return 1; }
+            }
             string closing = Closing(args);
             if (closing != null) return CloseFolder(closing);
             if (Updating(Application.ExecutablePath, args)) return ApplyUpdate(Array.IndexOf(args, "--silent") >= 0);
@@ -207,14 +246,19 @@ namespace CapriSetup
             if (args.Length > 0 && args[0] == "--update") return Update(args);
             if (args.Length == 2 && args[0] == "--verify") return Verify(args[1]);
             if (args.Length == 2 && args[0] == "--verify-voice") return VerifyVoice(args[1]);
-            if (args.Length == 1 && args[0] == "--remove-files") return RemoveFiles(false, InstallPath);
-            if (args.Length >= 2 && args[0] == "--remove-files") return RemoveFiles(false, args[1], args.Length >= 3 ? args[2] : "");
+            if (args.Length == 1 && args[0] == "--remove-files") return RemoveFiles(false, HerFolder());
+            if (args.Length >= 2 && args[0] == "--remove-files")
+            {
+                // From the copy run as administrator: the person's own files folder, as they picked it, not this account's.
+                if (args.Length >= 4 && args[3].Length > 0) DataFolder = TheirData(args[3], args[1]);
+                return RemoveFiles(false, args[1], args.Length >= 3 ? args[2] : "");
+            }
 #if CHECKS
             if (args.Length == 3 && args[0] == "--fit-check") return FitCheck(args[1], args[2]);
 #endif
             bool removing = (args.Length == 1 && args[0] == "--uninstall") || (args.Length == 0 && Uninstaller(Application.ExecutablePath));
             // A download of the uninstaller on a PC with no Capri of this Windows user's: said, and nothing else.
-            if (removing && !File.Exists(Path.Combine(HerFolder(), ".capri-install")))
+            if (removing && !Marked(HerFolder()))
             {
                 using (Notice tell = new Notice("Capri isn't installed for this Windows user, so there's nothing to remove.", "Uninstall Capri", true)) tell.ShowDialog();
                 return 1;
@@ -284,7 +328,7 @@ namespace CapriSetup
                         if (same && !process.WaitForExit(60000)) throw new IOException("Capri is still closing. Try the update again.");
                     }
                 Install(false);
-                using (Process launched = Process.Start(new ProcessStartInfo(Path.Combine(InstallPath, "Capri.exe")) { UseShellExecute = true, WorkingDirectory = InstallPath }))
+                using (Process launched = Process.Start(new ProcessStartInfo(Path.Combine(InstallPath, AppFile)) { UseShellExecute = true, WorkingDirectory = InstallPath }))
                     if (launched == null) throw new IOException("Capri updated but couldn't restart. Open her from the Start menu.");
                 return 0;
             }
@@ -293,7 +337,7 @@ namespace CapriSetup
 
         internal static byte[] Payload() { return File.ReadAllBytes(Application.ExecutablePath); }
 
-        // Under the split, her code is CapriCore.dll beside her starter, and an install, a removal or an update carries both.
+        // Under the split, her code is DesktopNeonCore.dll beside her starter, and an install, a removal or an update carries both.
         internal static string CoreFile { get { return typeof(CapriDesktop.Updater).Assembly.Location; } }
 
         private static void LayCore(string destination, string from)
@@ -308,7 +352,7 @@ namespace CapriSetup
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
 
-        // The bridge to the split: an installer of one program lays down its release's starter and CapriCore.dll instead of
+        // The bridge to the split: an installer of one program lays down its release's starter and core instead of
         // itself, fetched and checked as an update is. Null with no such release or no network: it installs as it always has.
         internal static Func<string[]> SplitPair = FetchSplitPair;
         private static string[] pair;
@@ -338,9 +382,9 @@ namespace CapriSetup
                 Directory.CreateDirectory(output);
                 byte[] bytes = Payload();
                 if (bytes.Length < 1024 || bytes[0] != 77 || bytes[1] != 90) throw new InvalidDataException("Application payload is not a Windows executable.");
-                File.WriteAllBytes(Path.Combine(output, "Capri.exe"), bytes);
+                File.WriteAllBytes(Path.Combine(output, AppFile), bytes);
                 using (SHA256 sha = SHA256.Create()) File.WriteAllText(Path.Combine(output, "payload.sha256"), BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant());
-                if (!Ours(Path.Combine(output, "Capri.exe"))) throw new InvalidDataException("The installer doesn't recognise its own Capri.exe.");
+                if (!Ours(Path.Combine(output, AppFile))) throw new InvalidDataException("The installer doesn't recognise its own " + AppFile + ".");
                 if (Ours(Path.Combine(Environment.SystemDirectory, "notepad.exe")) || Ours(Path.Combine(output, "missing.exe"))) throw new InvalidDataException("The installer takes other programs for Capri.");
                 // Starting fresh, on a folder built for it: her packs must still be there afterwards and every
                 // file of theirs must be in the dated folder, because this is the one path that moves their
@@ -375,14 +419,14 @@ namespace CapriSetup
                 if (!Started(Path.Combine(output, "nowhere")) == false) throw new InvalidDataException("A folder that is not there read as started.");
 
                 string home = Path.Combine(output, "Capri");
-                if (!Inside(Path.Combine(home, "Capri.exe"), home) || !Inside(Path.Combine(home, "brain", "llama-server.exe"), home + "\\") || Inside(Path.Combine(output, "Capri2", "Capri.exe"), home) || Inside(Path.Combine(Environment.SystemDirectory, "notepad.exe"), home) || Inside(home, home)) throw new InvalidDataException("The uninstaller would close the wrong programs.");
+                if (!Inside(Path.Combine(home, AppFile), home) || !Inside(Path.Combine(home, "brain", "llama-server.exe"), home + "\\") || Inside(Path.Combine(output, "Capri2", "Capri.exe"), home) || Inside(Path.Combine(Environment.SystemDirectory, "notepad.exe"), home) || Inside(home, home)) throw new InvalidDataException("The uninstaller would close the wrong programs.");
                 string link = Path.Combine(output, "Capri.lnk");
                 File.WriteAllText(link, "an old shortcut");
                 File.SetAttributes(link, FileAttributes.ReadOnly);
-                string unsaved = Shortcut(link, Path.Combine(output, "Capri.exe"));
-                if (unsaved != null || !string.Equals(LinkTarget(link), Path.Combine(output, "Capri.exe"), StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The installer can't save her shortcut. " + unsaved);
+                string unsaved = Shortcut(link, Path.Combine(output, AppFile));
+                if (unsaved != null || !string.Equals(LinkTarget(link), Path.Combine(output, AppFile), StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The installer can't save her shortcut. " + unsaved);
                 File.Delete(link);
-                if (Shortcut(Path.Combine(output, "missing", "Capri.lnk"), Path.Combine(output, "Capri.exe")) == null) throw new InvalidDataException("A shortcut Windows can't save counts as saved.");
+                if (Shortcut(Path.Combine(output, "missing", "Capri.lnk"), Path.Combine(output, AppFile)) == null) throw new InvalidDataException("A shortcut Windows can't save counts as saved.");
                 using (SetupWindow preview = new SetupWindow(false))
                 {
                     preview.Show();
@@ -403,7 +447,7 @@ namespace CapriSetup
                 }
                 // Her notices, which stand in for Windows' grey boxes, fit their message under their title with OK below it.
                 using (Notice told = new Notice("Capri has been removed.\n\nYour position and size settings were kept in " + InstallPath + ".", "Capri", false))
-                using (Notice failed = new Notice("There's a Capri.exe in " + InstallPath + " that isn't this Capri. Move it out of that folder, then install again.", "Capri couldn't install", true))
+                using (Notice failed = new Notice("There's a " + AppFile + " in " + InstallPath + " that isn't this Capri. Move it out of that folder, then install again.", "Capri couldn't install", true))
                 {
                     told.Show();
                     failed.Show();
@@ -415,7 +459,7 @@ namespace CapriSetup
                     failed.Close();
                 }
                 if (Array.IndexOf(Packs, "brain") < 0 || Array.IndexOf(Packs, "voice") < 0 || Array.IndexOf(Packs, "ears") < 0 || Array.IndexOf(Packs, "wake") < 0) throw new InvalidDataException("The uninstaller would leave one of her packs behind.");
-                File.WriteAllText(Path.Combine(output, "packaging-test.txt"), "PASS the installer wrote itself as Capri.exe\nPASS PE signature\nPASS SHA-256 computed\nPASS an unmarked Capri.exe is recognised as Capri, other programs aren't\nPASS installer and uninstaller windows rendered\nPASS her notices show their title, message and OK in her look, sized to fit the message\nPASS the installer says it's installing the local speech model, that it may take some time, and that an API key gives a better, faster voice\nPASS the uninstaller closes Capri and anything running from her folder, like her brain, and nothing else\nPASS her shortcut is saved through Windows' own shell link, even over an old read-only one, and points at Capri.exe\nPASS a shortcut Windows won't save comes back as its reason instead of stopping the install\nPASS the uninstaller removes her brain, voice, ears and wake packs\nLIMIT installation and uninstallation were not performed\n");
+                File.WriteAllText(Path.Combine(output, "packaging-test.txt"), "PASS the installer wrote itself as " + AppFile + "\nPASS PE signature\nPASS SHA-256 computed\nPASS an unmarked Capri.exe is recognised as Capri, other programs aren't\nPASS installer and uninstaller windows rendered\nPASS her notices show their title, message and OK in her look, sized to fit the message\nPASS the installer says it's installing the local speech model, that it may take some time, and that an API key gives a better, faster voice\nPASS the uninstaller closes Capri and anything running from her folder, like her brain, and nothing else\nPASS her shortcut is saved through Windows' own shell link, even over an old read-only one, and points at Capri.exe\nPASS a shortcut Windows won't save comes back as its reason instead of stopping the install\nPASS the uninstaller removes her brain, voice, ears and wake packs\nLIMIT installation and uninstallation were not performed\n");
                 return 0;
             }
             catch (Exception error) { Directory.CreateDirectory(output); File.WriteAllText(Path.Combine(output, "failure.txt"), error.ToString()); return 1; }
@@ -443,7 +487,7 @@ namespace CapriSetup
         internal static bool LaidFresh(string name)
         {
             string lower = name.ToLowerInvariant();
-            if (lower == ".capri-install" || lower.EndsWith(".new", StringComparison.Ordinal) || lower.Contains(".exe.old")) return true;
+            if (lower == Marker || lower == OldMarker || lower.EndsWith(".new", StringComparison.Ordinal) || lower.Contains(".exe.old")) return true;
             // Any program file loose in her folder is an old build's; her mods keep theirs in mods\.
             if (lower.EndsWith(".exe", StringComparison.Ordinal) || lower.EndsWith(".dll", StringComparison.Ordinal) || lower.EndsWith(".pdb", StringComparison.Ordinal)) return true;
             foreach (string program in Programs)
@@ -458,7 +502,7 @@ namespace CapriSetup
         {
             try
             {
-                string mark = File.ReadAllText(Path.Combine(home, ".capri-install")).Trim();
+                string mark = File.ReadAllText(MarkerIn(home)).Trim();
                 string version = mark.Substring(mark.LastIndexOf(' ') + 1);
                 return System.Text.RegularExpressions.Regex.IsMatch(version, @"^[\w.\-]+$") ? version : "before";
             }
@@ -534,11 +578,11 @@ namespace CapriSetup
                 Directory.CreateDirectory(Path.Combine(home, "personalSettings", "censored"));
                 Directory.CreateDirectory(Path.Combine(home, "mods"));
                 Directory.CreateDirectory(Path.Combine(home, "brain"));
-                File.WriteAllText(Path.Combine(home, "Capri.exe"), "old");
-                File.WriteAllText(Path.Combine(home, "Capri.exe.1.bak"), "older");
+                File.WriteAllText(Path.Combine(home, AppFile), "old");
+                File.WriteAllText(Path.Combine(home, AppFile + ".1.bak"), "older");
                 File.WriteAllText(Path.Combine(home, "Uninstall.exe"), "old");
                 File.WriteAllText(Path.Combine(home, "old.dll"), "stray");
-                File.WriteAllText(Path.Combine(home, ".capri-install"), "Capri desktop companion 0.9.500");
+                File.WriteAllText(Path.Combine(home, Marker), "Capri desktop companion 0.9.500");
                 File.WriteAllText(Path.Combine(home, "settings.json"), "{\"TermsAnswer\":1}");
                 File.WriteAllText(Path.Combine(home, "personalSettings", "censored", "lines.md"), "their edit");
                 File.WriteAllText(Path.Combine(home, "mods", "a.capri-mod"), "mod");
@@ -546,9 +590,9 @@ namespace CapriSetup
             };
             Action lay = delegate
             {
-                File.WriteAllText(Path.Combine(home, "Capri.exe"), "new");
+                File.WriteAllText(Path.Combine(home, AppFile), "new");
                 File.WriteAllText(Path.Combine(home, "Uninstall.exe"), "new");
-                File.WriteAllText(Path.Combine(home, ".capri-install"), "Capri desktop companion 0.9.600");
+                File.WriteAllText(Path.Combine(home, Marker), "Capri desktop companion 0.9.600");
             };
             try
             {
@@ -557,19 +601,19 @@ namespace CapriSetup
                 List<string> left = new List<string>();
                 string backup;
                 string failed = CleanLay(home, OldVersion(home), lay, out backup, left);
-                bool fresh = failed == null && left.Count == 0 && File.ReadAllText(Path.Combine(home, "Capri.exe")) == "new" && !File.Exists(Path.Combine(home, "Capri.exe.1.bak")) && !File.Exists(Path.Combine(home, "old.dll"));
+                bool fresh = failed == null && left.Count == 0 && File.ReadAllText(Path.Combine(home, AppFile)) == "new" && !File.Exists(Path.Combine(home, AppFile + ".1.bak")) && !File.Exists(Path.Combine(home, "old.dll"));
                 bool carried = File.Exists(Path.Combine(home, "settings.json")) && File.ReadAllText(Path.Combine(home, "personalSettings", "censored", "lines.md")) == "their edit"
                     && File.Exists(Path.Combine(home, "mods", "a.capri-mod")) && File.Exists(Path.Combine(home, "brain", "model.bin"));
-                bool aside = Path.GetFileName(backup) == UpdateBackup + "0.9.500" && File.ReadAllText(Path.Combine(backup, "Capri.exe")) == "old" && File.Exists(Path.Combine(backup, "old.dll")) && !File.Exists(Path.Combine(backup, "settings.json"));
+                bool aside = Path.GetFileName(backup) == UpdateBackup + "0.9.500" && File.ReadAllText(Path.Combine(backup, AppFile)) == "old" && File.Exists(Path.Combine(backup, "old.dll")) && !File.Exists(Path.Combine(backup, "settings.json"));
                 if (!fresh || !carried || !aside) wrong.Add("a clean update: laid fresh " + fresh + ", hers carried back " + carried + ", the old programs aside " + aside + " (" + failed + ")");
-                if (PutBack(home) != null || File.ReadAllText(Path.Combine(home, "Capri.exe")) != "old" || !File.Exists(Path.Combine(home, "old.dll")) || UpdateBackups(home).Count != 0 || !File.Exists(Path.Combine(home, "settings.json")))
+                if (PutBack(home) != null || File.ReadAllText(Path.Combine(home, AppFile)) != "old" || !File.Exists(Path.Combine(home, "old.dll")) || UpdateBackups(home).Count != 0 || !File.Exists(Path.Combine(home, "settings.json")))
                     wrong.Add("putting the version from before back didn't");
                 failed = CleanLay(home, OldVersion(home), lay, out backup, left);
                 ClearUpdateBackups(home);
                 if (failed != null || Directory.Exists(backup)) wrong.Add("a clean start didn't clear the folder aside");
                 stand();
                 failed = CleanLay(home, OldVersion(home), delegate { lay(); throw new IOException("a stand-in failure"); }, out backup, left);
-                if (failed == null || File.ReadAllText(Path.Combine(home, "Capri.exe")) != "old" || !File.Exists(Path.Combine(home, "settings.json")) || !File.Exists(Path.Combine(home, "old.dll")) || Directory.Exists(backup))
+                if (failed == null || File.ReadAllText(Path.Combine(home, AppFile)) != "old" || !File.Exists(Path.Combine(home, "settings.json")) || !File.Exists(Path.Combine(home, "old.dll")) || Directory.Exists(backup))
                     wrong.Add("a lay that failed didn't put her folder back as it was: " + failed);
                 if (wrong.Count > 0) throw new Exception("A clean update went wrong: " + string.Join("; ", wrong.ToArray()));
                 checks.Add("PASS a clean update: her folder moved aside beside her real one, the programs laid fresh, her settings, edited files, mods and packs carried back, old programs, spares and a stray library left aside; the version from before put back whole; a clean start clears what was aside; a lay that fails puts everything back");
@@ -694,35 +738,17 @@ namespace CapriSetup
             return moved > 0 ? into : null;
         }
 
-        internal static string Install(bool desktop, bool quiet = false)
+        // Her program files in their folder: marker, starter, core, uninstaller, and what the build leaves beside it.
+        internal static void LayFiles(string destination)
         {
-            string destination = InstallPath;
-            string marker = Path.Combine(destination, ".capri-install");
-            string existing = Path.Combine(destination, "Capri.exe");
-            if (Directory.Exists(destination) && !File.Exists(marker) && File.Exists(existing) && !Ours(existing)) throw new IOException("There's a Capri.exe in " + destination + " that isn't this Capri. Move it out of that folder, then install again.");
-            // Her input helper lives a moment after she closes, so a copy on its way out gets a few seconds. A copy started as
-            // administrator can't be closed from here, so Windows is asked to close it as administrator (Splinter).
-            foreach (Process process in Process.GetProcessesByName("Capri"))
-            {
-                using (process)
-                {
-                    bool held;
-                    if (!string.Equals(SetupFiles.FileOf(process, out held), existing, StringComparison.OrdinalIgnoreCase)) continue;
-                    if (Gone(process, 3000)) continue;
-                    if (!held) throw new IOException("Quit Capri from her tray menu, then install again.");
-                    if (quiet) throw new IOException(AdminCopy);
-                    CloseAsAdmin(destination);
-                    if (!Gone(process, 5000)) throw new IOException(AdminCopy);
-                }
-            }
             Directory.CreateDirectory(destination);
             // Best-effort: an uninstaller still exiting, or antivirus holding its old copy, mustn't fail the install.
             try { SetupFiles.ClearOld(Path.Combine(destination, "Uninstall.exe")); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-            string version = Companion.Built;
+            string version = Companion.Built, marker = Path.Combine(destination, Marker);
             File.WriteAllText(marker, "Capri desktop companion " + version);
-            string target = Path.Combine(destination, "Capri.exe");
+            string target = Path.Combine(destination, AppFile);
             string temporary = target + ".new";
             string[] split = PairNow();
             try
@@ -747,6 +773,71 @@ namespace CapriSetup
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
             }
+        }
+
+        internal static bool Writable(string folder)
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                string probe = Path.Combine(folder, ".write-" + Guid.NewGuid().ToString("N"));
+                File.WriteAllText(probe, "");
+                File.Delete(probe);
+                return true;
+            }
+            catch (UnauthorizedAccessException) { return false; }
+            catch (IOException) { return false; }
+        }
+
+        // Windows asks them for administrator once; turned down, the install says so and nothing is laid.
+        private static void LayAsAdmin(string destination)
+        {
+            try
+            {
+                using (Process laying = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--lay-files " + (char)34 + destination.TrimEnd((char)92) + (char)34) { Verb = "runas", UseShellExecute = true }))
+                {
+                    laying.WaitForExit();
+                    if (laying.ExitCode != 0) throw new IOException("Capri's files couldn't be put in " + destination + ".");
+                }
+            }
+            catch (System.ComponentModel.Win32Exception) { throw new IOException("Windows didn't allow installing into " + destination + ". Pick another folder with Change."); }
+        }
+
+        internal static string Install(bool desktop, bool quiet = false)
+        {
+            string destination = InstallPath;
+            string marker = Path.Combine(destination, Marker);
+            string existing = Path.Combine(destination, AppFile);
+            if (Directory.Exists(destination) && !File.Exists(marker) && File.Exists(existing) && !Ours(existing)) throw new IOException("There's a " + AppFile + " in " + destination + " that isn't this Capri. Move it out of that folder, then install again.");
+            // Her input helper lives a moment after she closes, so a copy on its way out gets a few seconds. A copy started as
+            // administrator can't be closed from here, so Windows is asked to close it as administrator (Splinter).
+            foreach (Process process in Hers())
+            {
+                using (process)
+                {
+                    bool held;
+                    if (!string.Equals(SetupFiles.FileOf(process, out held), existing, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (Gone(process, 3000)) continue;
+                    if (!held) throw new IOException("Quit Capri from her tray menu, then install again.");
+                    if (quiet) throw new IOException(AdminCopy);
+                    CloseAsAdmin(destination);
+                    if (!Gone(process, 5000)) throw new IOException(AdminCopy);
+                }
+            }
+            ClearTempCopies();
+            if (CanWrite(destination)) LayFiles(destination);
+            else if (quiet) throw new IOException("Installing into " + destination + " needs administrator. Run the setup as administrator, or pick another folder.");
+            else LayElevated(destination);
+            string version = Companion.Built;
+            string target = Path.Combine(destination, AppFile);
+            // An older Capri of ours in her old folder moves over, so a fresh setup keeps their settings and packs;
+            // upstream's Capri in that folder is left where it is. Her files go to her files' folder, never Program Files.
+            string oldHome = OldInstallPath, dataHome = DataFolder();
+            if (!Same(oldHome, dataHome) && Marked(oldHome) && CapriDesktop.Packaged.Ours(oldHome))
+            {
+                Directory.CreateDirectory(dataHome);
+                CapriDesktop.Switchover.Moved(oldHome, dataHome, destination);
+            }
             string unsaved = StartMenu(destination);
             string onDesktop = desktop ? Shortcut(Path.Combine(Desktop(), "Capri.lnk"), target) : null;
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(EntryPath))
@@ -755,7 +846,7 @@ namespace CapriSetup
                 key.SetValue("DisplayVersion", version);
                 key.SetValue("Publisher", "Capri fan project");
                 key.SetValue("InstallLocation", destination);
-                key.SetValue("DisplayIcon", Path.Combine(destination, "Capri.exe"));
+                key.SetValue("DisplayIcon", Path.Combine(destination, AppFile));
                 key.SetValue("UninstallString", "\"" + Path.Combine(destination, "Uninstall.exe") + "\" --uninstall");
                 // Package managers like winget remove her through this one, with no window.
                 key.SetValue("QuietUninstallString", "\"" + Path.Combine(destination, "Uninstall.exe") + "\" --silent --uninstall");
@@ -877,12 +968,34 @@ namespace CapriSetup
             File.Delete(zip);
         }
 
+        // Her running copies under either name, old or new.
+        private static Process[] Hers()
+        {
+            List<Process> found = new List<Process>(Process.GetProcessesByName("DesktopNeon"));
+            found.AddRange(Process.GetProcessesByName("Capri"));
+            return found.ToArray();
+        }
+
+        private static bool Holds(byte[] all, byte[] part)
+        {
+            for (int at = 0; at + part.Length <= all.Length; at++)
+            {
+                int i = 0;
+                while (i < part.Length && all[at + i] == part[i]) i++;
+                if (i == part.Length) return true;
+            }
+            return false;
+        }
+
         internal static bool Ours(string path)
         {
             try
             {
                 FileVersionInfo info = FileVersionInfo.GetVersionInfo(path);
-                return info.ProductName == "Capri" && string.Equals(info.OriginalFilename, "Capri.exe", StringComparison.OrdinalIgnoreCase);
+                if (info.ProductName == "Capri" && string.Equals(info.OriginalFilename, OldAppFile, StringComparison.OrdinalIgnoreCase)) return true;
+                // Her DesktopNeon starter carries no version text (VirusTotal read any as a flag): known by the core it names.
+                FileInfo file = new FileInfo(path);
+                return file.Length < 4L * 1024 * 1024 && Holds(File.ReadAllBytes(path), System.Text.Encoding.Unicode.GetBytes(CapriDesktop.Updater.Core));
             }
             catch (FileNotFoundException) { return false; }
         }
@@ -953,6 +1066,7 @@ namespace CapriSetup
 
         internal static void BeginUninstall(string also)
         {
+            ClearTempCopies();
             string temporary = Path.Combine(Path.GetTempPath(), "Capri-Uninstall-" + Guid.NewGuid().ToString("N") + ".exe");
             // Split, the starter can't start without her code beside it, so the two go into a folder of their own.
             if (CapriDesktop.Updater.Split)
@@ -967,7 +1081,7 @@ namespace CapriSetup
         }
 
 #if CHECKS
-        // A split install into stand-ins: the starter as Capri.exe and Uninstall.exe, her code as CapriCore.dll, the marker
+        // A split install into stand-ins: the starter as DesktopNeon.exe and Uninstall.exe, her code as DesktopNeonCore.dll, the marker
         // and an Apps entry removing her through Uninstall.exe. Then the bridge, laying down its release's pair instead.
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr LoadLibrary(string file);
         [DllImport("kernel32.dll")] private static extern bool FreeLibrary(IntPtr module);
@@ -998,7 +1112,7 @@ namespace CapriSetup
             {
                 string swapHome = Path.Combine(Path.GetTempPath(), "capri-swap-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                 Directory.CreateDirectory(swapHome);
-                string swapCore = Path.Combine(swapHome, CapriDesktop.Updater.Core), swapOld = Path.Combine(swapHome, "CapriCore.old.dll");
+                string swapCore = Path.Combine(swapHome, CapriDesktop.Updater.Core), swapOld = Path.Combine(swapHome, "DesktopNeonCore.old.dll");
                 File.WriteAllText(swapCore, "running");
                 File.WriteAllText(Path.Combine(swapHome, CapriDesktop.Updater.NextCore), "staged");
                 File.WriteAllText(swapOld, "last");
@@ -1007,7 +1121,7 @@ namespace CapriSetup
                 {
                     bool swapped = CapriDesktop.Program.SwapCore(swapCore);
                     bool aside = false;
-                    foreach (string one in Directory.GetFiles(swapHome, "CapriCore.old*.dll")) if (File.ReadAllText(one) == "running") aside = true;
+                    foreach (string one in Directory.GetFiles(swapHome, "DesktopNeonCore.old*.dll")) if (File.ReadAllText(one) == "running") aside = true;
                     if (!swapped || File.ReadAllText(swapCore) != "staged" || File.Exists(Path.Combine(swapHome, CapriDesktop.Updater.NextCore)) || !aside)
                         throw new Exception("The update swap didn't go in" + (hold ? " with the last core held" : "") + ": " + string.Join(", ", Array.ConvertAll(Directory.GetFiles(swapHome), Path.GetFileName)));
                 }
@@ -1035,14 +1149,89 @@ namespace CapriSetup
                 if (loaded != IntPtr.Zero) FreeLibrary(loaded);
                 foreach (string one in new[] { held, parked }) try { if (one != null) File.Delete(one); } catch (Exception) { }
             }
-            checks.Add("PASS a split install into stand-ins lays down her starter as Capri.exe and Uninstall.exe, her code as CapriCore.dll beside them, the marker and a desktop shortcut, and an Apps entry naming the folder that removes her through Uninstall.exe, and a silent removal takes all three, a library in use is parked rather than deleted, the update swap goes in with the last core free or held, an install of one program told why when a release has only the split; an installer of one program, given its release's starter and core, lays those down the same way instead of itself");
+            checks.Add("PASS a split install into stand-ins lays down her starter as DesktopNeon.exe and Uninstall.exe, her code as DesktopNeonCore.dll beside them, the marker and a desktop shortcut, and an Apps entry naming the folder that removes her through Uninstall.exe, and a silent removal takes all three, a library in use is parked rather than deleted, the update swap goes in with the last core free or held, an install of one program told why when a release has only the split; an installer of one program, given its release's starter and core, lays those down the same way instead of itself");
+        }
+
+        // A folder they can't write in (Program Files): a quiet install says it needs administrator, a shown one asks Windows
+        // for a copy run as administrator to lay the files (stood in here, so nothing asks), and her files' folder is apart.
+        internal static void CheckAdminLay(List<string> checks)
+        {
+            string scratch = Path.Combine(Path.GetTempPath(), "capri-admin-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            string home = Path.Combine(scratch, "Program Files", "DesktopNeon");
+            Func<string> folderWas = InstallFolder, oldWas = OldInstallFolder, dataWas = DataFolder, startWas = StartFolder, deskWas = Desktop;
+            Func<string, bool> writeWas = CanWrite;
+            Action<string> elevatedWas = LayElevated;
+            string entryWas = EntryPath, asked = null;
+            List<string> wrong = new List<string>();
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(scratch, "start"));
+                Directory.CreateDirectory(Path.Combine(scratch, "desk"));
+                InstallFolder = delegate { return home; };
+                OldInstallFolder = delegate { return Path.Combine(scratch, "old"); };
+                DataFolder = delegate { return Path.Combine(scratch, "data"); };
+                StartFolder = delegate { return Path.Combine(scratch, "start"); };
+                Desktop = delegate { return Path.Combine(scratch, "desk"); };
+                EntryPath = RegistryPath + ".Check" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                CanWrite = delegate(string folder) { return !Same(folder, home); };
+                LayElevated = delegate(string folder) { asked = folder; LayFiles(folder); };
+                try { Install(false, true); wrong.Add("a quiet install into a folder it can't write didn't say it needs administrator"); }
+                catch (IOException error) { if (error.Message.IndexOf("administrator", StringComparison.Ordinal) < 0) wrong.Add("a quiet install's reason: " + error.Message); }
+                if (asked != null) wrong.Add("a quiet install asked for administrator");
+                // The administrator copy's files folder: hers is taken, any other folder named there is not.
+                string hersAt = Path.Combine(scratch, "hers"), elsewhere = Path.Combine(scratch, "elsewhere");
+                Directory.CreateDirectory(Path.Combine(hersAt, CapriDesktop.Personalities.SettingsName, CapriDesktop.Personalities.FolderName));
+                Directory.CreateDirectory(elsewhere);
+                if (TheirData(hersAt, home)() != hersAt || TheirData(elsewhere, home)() != home) wrong.Add("the administrator copy took a files folder that isn't hers");
+                Install(false, false);
+                if (!Same(asked ?? "", home)) wrong.Add("a shown install didn't ask for administrator for its folder: " + asked);
+                if (!File.Exists(Path.Combine(home, AppFile)) || !Marked(home)) wrong.Add("the files weren't laid by the administrator copy");
+                if (File.Exists(Path.Combine(home, "settings.json"))) wrong.Add("her files went in the program folder");
+                Func<string, bool> elevateWas = Elevate;
+                string removing = null;
+                Elevate = delegate(string folder) { removing = folder; return true; };
+                try
+                {
+                    if (RemoveFiles(true, home) == 0 || !File.Exists(Path.Combine(home, AppFile)) || removing != null) wrong.Add("a silent removal from a folder that needs administrator went ahead");
+                    if (RemoveFiles(false, home, "settings") != 0 || !Same(removing ?? "", home) || elevatingAlso != "settings") wrong.Add("a removal didn't ask for administrator for its folder with its picks: " + removing + ", " + elevatingAlso);
+                    if (!File.Exists(Path.Combine(home, AppFile))) wrong.Add("files went before administrator was given");
+                    // The administrator another account: its copy takes the files, and their own shortcuts go here after it.
+                    int linksBefore = LinksTo(home);
+                    string mark = Path.Combine(home, Marker);
+                    byte[] marked = File.Exists(mark) ? File.ReadAllBytes(mark) : null;
+                    Elevate = delegate(string folder) { File.Delete(Path.Combine(folder, Marker)); return true; };
+                    if (marked == null || RemoveFiles(false, home, "settings") != 0 || (linksBefore > 0 && LinksTo(home) != 0)) wrong.Add("their own shortcuts stayed after the administrator's copy removed her: " + linksBefore + " then " + LinksTo(home));
+                    if (marked != null) File.WriteAllBytes(mark, marked);
+                }
+                finally { Elevate = elevateWas; }
+                CanWrite = delegate { return true; };
+                File.WriteAllText(Path.Combine(home, "lore.md"), "laid copy");
+                RemoveFiles(true, home);
+                if (Directory.Exists(home)) wrong.Add("the program folder stayed after a removal: " + string.Join(", ", Directory.GetFileSystemEntries(home)));
+                string stale = Path.Combine(Path.GetTempPath(), "Capri-Uninstall-" + Guid.NewGuid().ToString("N") + ".exe");
+                File.WriteAllText(stale, "old copy");
+                File.SetCreationTimeUtc(stale, DateTime.UtcNow.AddHours(-1));
+                ClearTempCopies();
+                if (File.Exists(stale)) { wrong.Add("an old uninstaller copy in %TEMP% wasn't cleared"); File.Delete(stale); }
+            }
+            catch (Exception error) { wrong.Add(error.GetType().Name + ": " + error.Message); }
+            finally
+            {
+                InstallFolder = folderWas; OldInstallFolder = oldWas; DataFolder = dataWas; StartFolder = startWas; Desktop = deskWas;
+                CanWrite = writeWas; LayElevated = elevatedWas;
+                try { Registry.CurrentUser.DeleteSubKeyTree(EntryPath, false); } catch (Exception) { }
+                EntryPath = entryWas;
+                try { Directory.Delete(scratch, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+            if (wrong.Count > 0) throw new Exception("Installing into a folder that needs administrator: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS a folder they can't write in (Program Files): a quiet install says it needs administrator, a shown one has a copy run as administrator lay her files, and her own files stay apart; removing her asks for administrator first, and a silent removal says it needs it; a removal leaves no program folder, and old uninstaller copies in %TEMP% are cleared; a files folder named to the administrator copy is taken only when it is hers");
         }
 
         private static void SplitInstallCase(bool bridge)
         {
             string scratch = Path.Combine(Path.GetTempPath(), "capri-split-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             string home = Path.Combine(scratch, "Capri"), start = Path.Combine(scratch, "start"), desk = Path.Combine(scratch, "desk");
-            Func<string> folderWas = InstallFolder, startWas = StartFolder, deskWas = Desktop;
+            Func<string> folderWas = InstallFolder, oldWas = OldInstallFolder, dataWas = DataFolder, startWas = StartFolder, deskWas = Desktop;
             string entryWas = EntryPath;
             bool? splitWas = CapriDesktop.Updater.SplitAs;
             Func<string[]> pairWas = SplitPair;
@@ -1063,6 +1252,8 @@ namespace CapriSetup
                 Directory.CreateDirectory(start);
                 Directory.CreateDirectory(desk);
                 InstallFolder = delegate { return home; };
+                OldInstallFolder = delegate { return Path.Combine(scratch, "old"); };
+                DataFolder = delegate { return Path.Combine(scratch, "data"); };
                 StartFolder = delegate { return start; };
                 Desktop = delegate { return desk; };
                 EntryPath = RegistryPath + ".Check" + Guid.NewGuid().ToString("N").Substring(0, 8);
@@ -1074,10 +1265,10 @@ namespace CapriSetup
                     if (!File.Exists(a) || !File.Exists(b)) return false;
                     using (SHA256 sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(a))) == BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(b)));
                 };
-                if (!same(Path.Combine(home, "Capri.exe"), starter)) wrong.Add("Capri.exe isn't her starter");
-                if (!same(Path.Combine(home, CapriDesktop.Updater.Core), core)) wrong.Add("CapriCore.dll isn't her code");
+                if (!same(Path.Combine(home, AppFile), starter)) wrong.Add(AppFile + " isn't her starter");
+                if (!same(Path.Combine(home, CapriDesktop.Updater.Core), core)) wrong.Add(CapriDesktop.Updater.Core + " isn't her code");
                 if (!same(Path.Combine(home, "Uninstall.exe"), starter)) wrong.Add("Uninstall.exe isn't her starter");
-                if (!File.Exists(Path.Combine(home, ".capri-install"))) wrong.Add("no install marker");
+                if (!Marked(home)) wrong.Add("no install marker");
                 if (!File.Exists(Path.Combine(desk, "Capri.lnk"))) wrong.Add("no desktop shortcut in the stand-in");
                 using (RegistryKey key = Registry.CurrentUser.OpenSubKey(EntryPath))
                 {
@@ -1087,13 +1278,13 @@ namespace CapriSetup
                 }
                 // A silent removal takes her code too, not only the starter.
                 int removed = RemoveFiles(true, home);
-                foreach (string program in new[] { "Capri.exe", "Uninstall.exe", CapriDesktop.Updater.Core })
+                foreach (string program in new[] { AppFile, "Uninstall.exe", CapriDesktop.Updater.Core })
                     if (File.Exists(Path.Combine(home, program))) wrong.Add("a silent removal left " + program + " (exit " + removed + ")");
             }
             catch (Exception error) { wrong.Add(error.GetType().Name + ": " + error.Message); }
             finally
             {
-                InstallFolder = folderWas; StartFolder = startWas; Desktop = deskWas;
+                InstallFolder = folderWas; OldInstallFolder = oldWas; DataFolder = dataWas; StartFolder = startWas; Desktop = deskWas;
                 try { Registry.CurrentUser.DeleteSubKeyTree(EntryPath, false); } catch (Exception) { }
                 EntryPath = entryWas;
                 CapriDesktop.Updater.SplitAs = splitWas;
@@ -1121,9 +1312,9 @@ namespace CapriSetup
                 using (Process made = Process.Start(new ProcessStartInfo("cmd.exe", "/c mklink /J \"" + link + "\" \"" + real + "\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }))
                     made.WaitForExit(10000);
                 if (!Directory.Exists(link)) { checks.Add("LIMIT uninstall paths: no junction could be made here, so the two-path cases weren't checked"); return; }
-                File.WriteAllText(Path.Combine(real, "Capri.exe"), "");
+                File.WriteAllText(Path.Combine(real, AppFile), "");
                 File.WriteAllText(Path.Combine(real, "Uninstall.exe"), "");
-                if (!Same(link, real) || !Inside(Path.Combine(real, "Capri.exe"), link) || !Inside(Path.Combine(link, "Capri.exe"), real) || Inside(Path.Combine(scratch, "Capri.exe"), link))
+                if (!Same(link, real) || !Inside(Path.Combine(real, AppFile), link) || !Inside(Path.Combine(link, AppFile), real) || Inside(Path.Combine(scratch, "Capri.exe"), link))
                     wrong.Add("a junction and its real folder weren't read as one");
                 // A program started by the real path is found, and closed, given the junction.
                 string stand = Path.Combine(real, "capri-test-wait.exe");
@@ -1136,8 +1327,8 @@ namespace CapriSetup
                 // Her Start menu folder replaces the loose shortcut, and every shortcut of hers goes by either path.
                 StartFolder = delegate { return start; };
                 Desktop = delegate { return desk; };
-                Shortcut(Path.Combine(start, "Capri.lnk"), Path.Combine(real, "Capri.exe"));
-                Shortcut(Path.Combine(desk, "Capri (2).lnk"), Path.Combine(link, "Capri.exe"));
+                Shortcut(Path.Combine(start, "Capri.lnk"), Path.Combine(real, AppFile));
+                Shortcut(Path.Combine(desk, "Capri (2).lnk"), Path.Combine(link, AppFile));
                 Shortcut(Path.Combine(desk, "Other.lnk"), Path.Combine(Environment.SystemDirectory, "notepad.exe"));
                 string menuMade = StartMenu(link);
                 string menu = Path.Combine(start, MenuFolder);
@@ -1148,15 +1339,17 @@ namespace CapriSetup
                 if (left.Count > 0 || Directory.Exists(menu) || File.Exists(Path.Combine(desk, "Capri (2).lnk")) || !File.Exists(Path.Combine(desk, "Other.lnk")))
                     wrong.Add("her shortcuts didn't all go, or another's went: left " + string.Join(", ", left.ToArray()));
                 // The uninstaller finds her folder from its own place.
-                File.WriteAllText(Path.Combine(real, ".capri-install"), "Capri desktop companion");
-                if (!Same(HerFolderOf(link), real) || HerFolderOf(scratch) != InstallPath) wrong.Add("her folder wasn't found from the uninstaller's own place");
+                File.WriteAllText(Path.Combine(real, Marker), "Capri desktop companion");
+                // From elsewhere: her uninstall entry's folder when one is installed (an older one may still be in Capri), else hers.
+                string fromElsewhere = HerFolderOf(scratch);
+                if (!Same(HerFolderOf(link), real) || (fromElsewhere != InstallPath && !Marked(fromElsewhere))) wrong.Add("her folder wasn't found from the uninstaller's own place");
                 Func<string, bool> askWas = AskAdmin, elevateWas = Elevate;
                 List<string> asked = new List<string>(), raised = new List<string>();
                 try
                 {
                     AskAdmin = delegate(string message) { asked.Add(message); return true; };
                     Elevate = delegate(string folder) { raised.Add(folder); return true; };
-                    int code = Finish(real, "These couldn't be removed:\nCapri.exe", true, 1);
+                    int code = Finish(real, "These couldn't be removed:\n" + AppFile, true, 1);
                     bool offered = code == 0 && (Elevated() ? asked.Count == 0 : asked.Count == 1 && raised.Count == 1 && Same(raised[0], real) && asked[0].Contains(real));
                     if (!offered) wrong.Add("what was left didn't offer to try again as administrator for the same folder");
                 }
@@ -1229,7 +1422,7 @@ namespace CapriSetup
                 RemoveHers(scratch, "md");
                 if (File.Exists(Path.Combine(mine, "censored", "lines.md")) || File.Exists(Path.Combine(mine, "censored", "lines.md.1700000000.bak")) || !File.Exists(Path.Combine(mine, "me.md")) || !File.Exists(Path.Combine(mine, "memories.md"))) wrong.Add(".md files took the wrong files");
                 mine = lay();
-                File.WriteAllText(Path.Combine(scratch, ".capri-install"), "x");
+                File.WriteAllText(Path.Combine(scratch, Marker), "x");
                 RemoveHers(scratch, "everything");
                 if (Directory.GetFileSystemEntries(scratch).Length != 1) wrong.Add("Everything left " + Directory.GetFileSystemEntries(scratch).Length + " things");
                 mine = lay();
@@ -1248,14 +1441,14 @@ namespace CapriSetup
 
         internal static string HerFolderOf(string own)
         {
-            if (File.Exists(Path.Combine(own, ".capri-install")) && File.Exists(Path.Combine(own, "Capri.exe"))) return own;
+            if (Marked(own) && (File.Exists(Path.Combine(own, AppFile)) || File.Exists(Path.Combine(own, OldAppFile)))) return own;
             // Run from elsewhere (a downloaded Capri-Uninstall.exe): where her uninstall entry says she is, if she is there.
             try
             {
                 using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(EntryPath))
                 {
                     string listed = entry == null ? null : entry.GetValue("InstallLocation") as string;
-                    if (!string.IsNullOrEmpty(listed) && File.Exists(Path.Combine(listed, ".capri-install"))) return listed;
+                    if (!string.IsNullOrEmpty(listed) && Marked(listed)) return listed;
                 }
             }
             catch (System.Security.SecurityException) { }
@@ -1266,13 +1459,56 @@ namespace CapriSetup
 
         private static int RemoveFiles(bool silent, string folder) { return RemoveFiles(silent, folder, ""); }
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool MoveFileEx(string from, string to, int flags);
+
+        // The uninstaller's copies in %TEMP%: ones older than ten minutes cleared by the next setup or uninstall, and the one
+        // running now left for Windows to remove at the next restart when it runs as administrator.
+        internal static void ClearTempCopies()
+        {
+            try
+            {
+                string temp = Path.GetTempPath(), self = Path.GetFullPath(Application.ExecutablePath);
+                DateTime old = DateTime.UtcNow.AddMinutes(-10);
+                foreach (string file in Directory.GetFiles(temp, "Capri-Uninstall-*.exe"))
+                    if (!Same(file, self) && File.GetCreationTimeUtc(file) < old) try { File.Delete(file); } catch (Exception) { }
+                foreach (string folder in Directory.GetDirectories(temp, "Capri-Uninstall-*"))
+                    if (!self.StartsWith(Path.GetFullPath(folder).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) && Directory.GetCreationTimeUtc(folder) < old) try { Directory.Delete(folder, true); } catch (Exception) { }
+            }
+            catch (Exception) { }
+        }
+
+        private static void GoneAtRestart()
+        {
+            string self = Path.GetFullPath(Application.ExecutablePath), temp = Path.GetFullPath(Path.GetTempPath());
+            if (!self.StartsWith(temp, StringComparison.OrdinalIgnoreCase) || !Path.GetFileName(self).StartsWith("Capri-Uninstall", StringComparison.OrdinalIgnoreCase) || !Elevated()) return;
+            MoveFileEx(self, null, 4);
+            string folder = Path.GetDirectoryName(self);
+            if (Path.GetFileName(folder).StartsWith("Capri-Uninstall-", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (string file in Directory.GetFiles(folder)) if (!Same(file, self)) MoveFileEx(file, null, 4);
+                MoveFileEx(folder, null, 4);
+            }
+        }
+
         private static int RemoveFiles(bool silent, string folder, string also)
         {
+            try { GoneAtRestart(); } catch (Exception) { }
             string destination = folder;
             try
             {
                 destination = Path.GetFullPath(folder);
-                if (!File.Exists(Path.Combine(destination, ".capri-install"))) throw new IOException("The Capri install marker could not be verified in " + destination + ".");
+                if (!Marked(destination)) throw new IOException("The Capri install marker could not be verified in " + destination + ".");
+                // Program Files: removed by a copy run as administrator, asked once before anything is touched.
+                elevatingAlso = also ?? "";
+                if (!Elevated() && !CanWrite(destination))
+                {
+                    if (silent) throw new IOException("Removing Capri from " + destination + " needs administrator.");
+                    if (!Elevate(destination)) return 1;
+                    // The administrator may be another account: its copy reaches only that account's shortcuts and entry, so
+                    // theirs go here, once their files are gone.
+                    if (!Marked(destination)) RemoveTheirOwn(destination);
+                    return 0;
+                }
                 if (CloseEverything(destination))
                 {
                     if (silent) throw new IOException(AdminCopy);
@@ -1294,7 +1530,8 @@ namespace CapriSetup
                 catch { SetupFiles.Unretire(uninstaller, Application.ExecutablePath); throw; }
                 try
                 {
-                    SetupFiles.RemoveApp(Path.Combine(destination, "Capri.exe"));
+                    SetupFiles.RemoveApp(Path.Combine(destination, AppFile));
+                    if (File.Exists(Path.Combine(destination, OldAppFile))) SetupFiles.RemoveApp(Path.Combine(destination, OldAppFile));
                     foreach (string pack in Packs)
                     {
                         string packed = Path.Combine(destination, pack);
@@ -1302,6 +1539,9 @@ namespace CapriSetup
                     }
                     left = RemoveShortcuts(destination);
                     left.AddRange(RemoveHers(destination, also));
+                    // Her files kept apart from her program (LocalAppData) go the same way.
+                    string data = DataFolder();
+                    if (!Same(data, destination) && Directory.Exists(data)) left.AddRange(RemoveHers(data, also));
                     SetupFiles.Unmark(destination);
                 }
                 catch
@@ -1319,10 +1559,22 @@ namespace CapriSetup
                     string listed = entry == null ? null : entry.GetValue("InstallLocation") as string;
                     if (entry != null && (listed == null || Same(listed, destination))) { entry.Close(); Registry.CurrentUser.DeleteSubKeyTree(EntryPath, false); }
                 }
-                File.Delete(Path.Combine(destination, ".capri-install"));
+                File.Delete(Path.Combine(destination, Marker));
+                if (File.Exists(Path.Combine(destination, OldMarker))) File.Delete(Path.Combine(destination, OldMarker));
+                // A program folder apart from her files (Program Files): the copies laid beside her go, then the folder once empty.
+                if (!Same(destination, DataFolder()) && !CapriDesktop.Packaged.Ours(destination))
+                {
+                    foreach (string spare in new[] { "lore.md", "NOTICE.txt" })
+                        try { if (File.Exists(Path.Combine(destination, spare))) File.Delete(Path.Combine(destination, spare)); }
+                        catch (IOException) { left.Add(Path.Combine(destination, spare)); }
+                        catch (UnauthorizedAccessException) { left.Add(Path.Combine(destination, spare)); }
+                    try { if (Directory.Exists(destination) && Directory.GetFileSystemEntries(destination).Length == 0) Directory.Delete(destination); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
                 string notGone = left.Count == 0 ? "" : "\n\nThese couldn't be removed:\n" + string.Join("\n", left.ToArray());
                 if (silent && left.Count > 0) Console.Error.WriteLine(notGone.Trim());
-                string kept = (also ?? "").Contains("everything") ? "Capri and all her files have been removed." : string.IsNullOrEmpty(also) ? "Capri has been removed.\n\nYour position and size settings were kept in " + destination + "." : "Capri has been removed, with her " + also.Replace("md", ".md files").Replace(",", ", ") + ".";
+                string kept = (also ?? "").Contains("everything") ? "Capri and all her files have been removed." : string.IsNullOrEmpty(also) ? "Capri has been removed.\n\nYour position and size settings were kept in " + (Directory.Exists(DataFolder()) && !Same(DataFolder(), destination) ? DataFolder() : destination) + "." : "Capri has been removed, with her " + also.Replace("md", ".md files").Replace(",", ", ") + ".";
                 if (!silent) return Finish(destination, kept + notGone, left.Count > 0, 0);
                 return 0;
             }
@@ -1332,11 +1584,32 @@ namespace CapriSetup
         // Her last word: with anything left and not yet as administrator, one key tries again as administrator, for this
         // same folder only. Checks stand in for both.
         internal static Func<string, bool> AskAdmin = delegate(string message) { return Question.Ask(null, message, "Capri", "Try as administrator", "Close"); };
+        private static string elevatingAlso = "";
         internal static Func<string, bool> Elevate = delegate(string folder)
         {
-            try { using (Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--remove-files \"" + folder.TrimEnd('\\') + "\"") { UseShellExecute = true, Verb = "runas" })) { } return true; }
+            try
+            {
+                using (Process copy = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--remove-files \"" + folder.TrimEnd('\\') + "\" \"" + elevatingAlso + "\" \"" + DataFolder().TrimEnd('\\') + "\"") { UseShellExecute = true, Verb = "runas" }))
+                    if (copy != null) while (!copy.WaitForExit(100)) Application.DoEvents();
+                return true;
+            }
             catch (System.ComponentModel.Win32Exception) { return false; }
         };
+
+        // Their Start menu and desktop shortcuts and their Apps & Features entry, as the account that installed her.
+        private static void RemoveTheirOwn(string destination)
+        {
+            try { RemoveShortcuts(destination); } catch (Exception) { }
+            try
+            {
+                using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(EntryPath))
+                {
+                    string listed = entry == null ? null : entry.GetValue("InstallLocation") as string;
+                    if (entry != null && (listed == null || Same(listed, destination))) { entry.Close(); Registry.CurrentUser.DeleteSubKeyTree(EntryPath, false); }
+                }
+            }
+            catch (Exception) { }
+        }
 
         internal static bool Elevated()
         {
@@ -1365,7 +1638,7 @@ namespace CapriSetup
             };
             if (all)
             {
-                foreach (string one in Directory.GetFileSystemEntries(folder)) if (!string.Equals(Path.GetFileName(one), ".capri-install", StringComparison.OrdinalIgnoreCase)) gone(one);
+                foreach (string one in Directory.GetFileSystemEntries(folder)) if (!string.Equals(Path.GetFileName(one), Marker, StringComparison.OrdinalIgnoreCase) && !string.Equals(Path.GetFileName(one), OldMarker, StringComparison.OrdinalIgnoreCase)) gone(one);
                 return left;
             }
             if (Array.IndexOf(picked, "settings") >= 0)
@@ -1607,13 +1880,26 @@ namespace CapriSetup
         {
             string menu = Path.Combine(StartFolder(), MenuFolder);
             Directory.CreateDirectory(menu);
-            string made = Shortcut(Path.Combine(menu, "Capri.lnk"), Path.Combine(destination, "Capri.exe")) ?? Shortcut(Path.Combine(menu, UninstallLink), Path.Combine(destination, "Uninstall.exe"), "--uninstall");
+            string made = Shortcut(Path.Combine(menu, "Capri.lnk"), Path.Combine(destination, AppFile)) ?? Shortcut(Path.Combine(menu, UninstallLink), Path.Combine(destination, "Uninstall.exe"), "--uninstall");
             if (made == null) DeleteShortcut(Path.Combine(StartFolder(), "Capri.lnk"), destination);
             return made;
         }
 
         // Every shortcut of hers that leads into her folder, by either path, in the Start menu, her folder there and on
         // the desktop, then the folder itself when it is empty. What couldn't go is named.
+#if CHECKS
+        // For the checks: the shortcuts in the Start menu and on the desktop that open something in that folder.
+        internal static int LinksTo(string destination)
+        {
+            int count = 0;
+            foreach (string folder in new[] { StartFolder(), Path.Combine(StartFolder(), MenuFolder), Desktop() })
+                if (Directory.Exists(folder))
+                    foreach (string link in Directory.GetFiles(folder, "*.lnk"))
+                        try { if (Inside(LinkTarget(link), destination)) count++; } catch (Exception) { }
+            return count;
+        }
+#endif
+
         internal static List<string> RemoveShortcuts(string destination)
         {
             List<string> left = new List<string>();
@@ -1641,7 +1927,7 @@ namespace CapriSetup
     internal sealed class SetupWindow : Form
     {
         private readonly bool removing;
-        internal const int Wide = 680, Tall = 470;
+        internal const int Wide = 680, Tall = 520;
         // The uninstall window is narrow, its picks one to a line.
         internal const int Narrow = 400;
         private readonly int wide;
@@ -1657,6 +1943,9 @@ namespace CapriSetup
         private readonly Label stage;
         private readonly Label note;
         private readonly Plate cancel;
+        // Where she goes: shown with a key to pick another folder.
+        private readonly Label folder;
+        private readonly Plate change;
         private long got, total;
         private string noShortcut;
         private bool fetching;
@@ -1726,7 +2015,19 @@ namespace CapriSetup
             mdTick = Pick(".md files", 34, 312);
             everything.CheckedChanged += delegate { foreach (Tick one in new[] { settingsTick, modsTick, mdTick }) { one.Enabled = !everything.Checked; if (everything.Checked) one.Checked = true; } Said(); };
             foreach (Tick one in new[] { settingsTick, modsTick, mdTick }) one.CheckedChanged += delegate { Said(); };
-            status = LabelAt(removing ? "Your saved position and size will be kept." : "", 34, removing ? 350 : 374, wide - 76, 22, Neon.Type(9.5f * text), Neon.Faint);
+            folder = LabelAt("", 34, 400, wide - 200, 24, Neon.Type(10f * text), Neon.White);
+            folder.AutoEllipsis = true;
+            folder.Visible = !removing;
+            change = new Plate();
+            change.Unit = s;
+            change.Text = "Change";
+            change.Font = Neon.Type(10f * text, true);
+            change.Bounds = Box(wide - 152, 396, 116, 30);
+            change.Visible = !removing;
+            change.Click += delegate { PickFolder(); };
+            Controls.Add(change);
+            ShowFolder();
+            status = LabelAt(removing ? "Your saved position and size will be kept." : "", 34, removing ? 350 : 436, wide - 76, 22, Neon.Type(9.5f * text), Neon.Faint);
             stage = LabelAt("", 34, 282, 604, 28, Neon.Type(13f * text, true), Neon.White);
             stage.Visible = false;
             note = LabelAt("", 34, 314, 604, 22, Neon.Type(10f * text), Neon.Faint);
@@ -1737,14 +2038,14 @@ namespace CapriSetup
             primary.Accent = removing ? Neon.Hot : Neon.Cyan;
             primary.Solid = true;
             primary.Font = Neon.Type(11.5f * text, true);
-            primary.Bounds = Box(wide - 230, 400, 194, 42);
+            primary.Bounds = Box(wide - 230, removing ? 400 : 458, 194, 42);
             primary.Click += Perform;
             Controls.Add(primary);
             cancel = new Plate();
             cancel.Unit = s;
             cancel.Text = "Cancel";
             cancel.Font = Neon.Type(11f * text, true);
-            cancel.Bounds = Box(wide - 362, 400, 116, 42);
+            cancel.Bounds = Box(wide - 362, removing ? 400 : 458, 116, 42);
             cancel.Click += delegate
             {
                 if (!fetching) { Close(); return; }
@@ -1767,6 +2068,27 @@ namespace CapriSetup
                 CreateParams value = base.CreateParams;
                 value.Style = (value.Style | 0x00020000 | 0x00080000) & ~0x00010000;
                 return value;
+            }
+        }
+
+        private readonly ToolTip folderTip = new ToolTip();
+
+        private void ShowFolder()
+        {
+            folder.Text = "Install to:  " + Program.InstallPath;
+            folderTip.SetToolTip(folder, Program.InstallPath);
+        }
+
+        // Another folder they can write to; she goes in a DesktopNeon folder inside it unless it already is one.
+        private void PickFolder()
+        {
+            using (FolderBrowserDialog pick = new FolderBrowserDialog { SelectedPath = Program.InstallPath, ShowNewFolderButton = true })
+            {
+                if (pick.ShowDialog(this) != DialogResult.OK || string.IsNullOrEmpty(pick.SelectedPath)) return;
+                string chosen = pick.SelectedPath;
+                if (!string.Equals(Path.GetFileName(chosen.TrimEnd('\\')), "DesktopNeon", StringComparison.OrdinalIgnoreCase)) chosen = Path.Combine(chosen, "DesktopNeon");
+                Program.InstallFolder = delegate { return chosen; };
+                ShowFolder();
             }
         }
 
@@ -1879,6 +2201,7 @@ namespace CapriSetup
         private void Perform(object sender, EventArgs e)
         {
             primary.Enabled = false;
+            folder.Visible = change.Visible = false;
             try
             {
                 if (removing) { Program.BeginUninstall(Also); Close(); return; }
@@ -1895,7 +2218,7 @@ namespace CapriSetup
                 while (fetch.IsAlive) { Application.DoEvents(); Thread.Sleep(15); }
                 status.Text = "Making a little room for Capri...";
                 noShortcut = Program.Install(desktop.Checked);
-                try { SetupFiles.Mark(Program.InstallPath, "manual"); }
+                try { if (Program.CanWrite(Program.InstallPath)) SetupFiles.Mark(Program.InstallPath, "manual"); }
                 catch (Exception error) { Notice.Tell(this, "Capri is installed, but the package marker couldn't be cleared. Delete " + SetupFiles.Marker + " in " + Program.InstallPath + " to let her update herself. " + error.Message, "Capri", true); }
             }
             catch (Exception error) { status.Text = "Capri could not finish. Your files are still here."; primary.Enabled = true; Notice.Tell(this, error.Message, "Capri couldn't install", true); return; }
@@ -1903,21 +2226,26 @@ namespace CapriSetup
             Finish();
         }
 
-        // Without her shortcut she's still installed, so they're told why and shown Capri.exe to pin.
+        // Without her shortcut she's still installed, so they're told why and shown her exe to pin.
         private void Finish()
         {
-            string app = Path.Combine(Program.InstallPath, "Capri.exe");
+            string app = Path.Combine(Program.InstallPath, Program.AppFile);
             if (noShortcut != null)
             {
-                Notice.Tell(this, "Capri is installed, but Windows wouldn't let the installer save her shortcut:\n" + noShortcut + "\n\nShe's in " + Program.InstallPath + ". Right-click Capri.exe there and pick Pin to Start.", "Capri", false);
+                Notice.Tell(this, "Capri is installed, but Windows wouldn't let the installer save her shortcut:\n" + noShortcut + "\n\nShe's in " + Program.InstallPath + ". Right-click " + Program.AppFile + " there and pick Pin to Start.", "Capri", false);
                 try { using (Process.Start("explorer.exe", "/select,\"" + app + "\"")) { } }
                 catch (System.ComponentModel.Win32Exception) { }
             }
-            if (launch.Checked) Process.Start(new ProcessStartInfo(app) { UseShellExecute = true });
+            if (launch.Checked)
+            {
+                if (Program.Elevated()) { using (Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + app + "\"") { UseShellExecute = false })) { } }
+                else Process.Start(new ProcessStartInfo(app) { UseShellExecute = true });
+            }
             Close();
         }
 
-        // Her local speech model comes with the install, and the window says so plainly while it downloads.
+        // Her local speech model comes with the install, into her files folder where she looks for it, and the window says so
+        // plainly while it downloads.
         private void FetchVoice()
         {
             Speaking(0, VoicePack.Size, "Starting the download...");
@@ -1926,7 +2254,7 @@ namespace CapriSetup
                 string failed = null;
                 try
                 {
-                    Program.FetchVoice(Program.InstallPath, delegate(string what, long have, long size)
+                    Program.FetchVoice(Program.DataFolder(), delegate(string what, long have, long size)
                     {
                         string detail = what == "Downloading" ? Program.Megabytes(have) + " of " + Program.Megabytes(size) : what == "Checking" ? "Checking the download..." : "Unpacking...";
                         Post(delegate { Speaking(have, size, detail); });

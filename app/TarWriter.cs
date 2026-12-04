@@ -44,7 +44,7 @@ namespace CapriDesktop
         private static void Header(Stream into, string name, long size, char kind)
         {
             byte[] header = new byte[512];
-            // A name over 100 bytes is split at a slash: the folders into ustar's prefix (155), the rest in the name.
+            // A name over 100 bytes is split at a slash: the folders into ustar's prefix (155 bytes), the rest in the name.
             string prefix = "";
             if (Encoding.UTF8.GetByteCount(name) > 100)
             {

@@ -1,5 +1,5 @@
-// Capri-Setup.exe: takes Capri.exe and CapriCore.dll from Capri's latest GitHub release, checks both against that
-// release's SHA256SUMS.txt (and Capri.exe against its one known hash), and runs her own installer from them, passing
+// DesktopNeon-Setup.exe: takes DesktopNeon.exe and DesktopNeonCore.dll from Capri's latest GitHub release, checks both
+// against that release's SHA256SUMS.txt (and DesktopNeon.exe against its one known hash), and runs her own installer from them, passing
 // its command line on. Built only when its source changes, so its hash holds from release to release as the starter's does.
 #include <windows.h>
 #include <winhttp.h>
@@ -11,7 +11,7 @@
 
 static const wchar_t* Host = L"github.com";
 static const wchar_t* Base = L"/YunoTheAlien/capri-abliterated-desktop/releases/latest/download/";
-static const char* StarterSha = "c0fff2ab9b99998f8cfc30d43bc6d8a197cde5f84bbf2c77db7303ebce179065";
+static const char* StarterSha = "ec863d6af9fa4d82aa3b71b3b272c089d451180aab2619203f7a29780d22041e";
 
 static HWND window, label;
 static bool quiet;
@@ -115,17 +115,17 @@ static DWORD WINAPI Work(LPVOID)
     DWORD result = 1;
     std::vector<char> sums, starter, core;
     Show(L"Getting Capri...");
-    if (!Get(L"SHA256SUMS.txt", sums, 1 << 20) || !Get(L"Capri.exe", starter, 16 << 20) || !Get(L"CapriCore.dll", core, 512u << 20))
+    if (!Get(L"SHA256SUMS.txt", sums, 1 << 20) || !Get(L"DesktopNeon.exe", starter, 16 << 20) || !Get(L"DesktopNeonCore.dll", core, 512u << 20))
         Say(L"Capri's files couldn't be downloaded. Check your connection, then run this again.");
-    else if (Sum(starter) != StarterSha || Sum(starter) != Listed(sums, "Capri.exe") || Sum(core) != Listed(sums, "CapriCore.dll"))
+    else if (Sum(starter) != StarterSha || Sum(starter) != Listed(sums, "DesktopNeon.exe") || Sum(core) != Listed(sums, "DesktopNeonCore.dll"))
         Say(L"Capri's files didn't match their checksums, so they weren't run. Try again later.");
     else
     {
         wchar_t temp[MAX_PATH];
         DWORD length = GetTempPathW(MAX_PATH, temp);
-        std::wstring folder = std::wstring(temp, length) + L"Capri-Setup-" + std::to_wstring(GetCurrentProcessId());
+        std::wstring folder = std::wstring(temp, length) + L"DesktopNeon-Setup-" + std::to_wstring(GetCurrentProcessId());
         CreateDirectoryW(folder.c_str(), nullptr);
-        std::wstring setup = folder + L"\\Capri-Setup.exe", library = folder + L"\\CapriCore.dll";
+        std::wstring setup = folder + L"\\DesktopNeon-Setup.exe", library = folder + L"\\DesktopNeonCore.dll";
         if (!Write(setup, starter) || !Write(library, core)) Say(L"Capri's files couldn't be saved to your temp folder.");
         else
         {

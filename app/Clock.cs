@@ -193,8 +193,15 @@ namespace CapriDesktop
             Job job = (Job)what;
             long started = Now;
             Stopwatch took = Stopwatch.StartNew();
+            // A repeat stopped after it was queued doesn't run once more.
+            if (job.Every > 0) { Job live; lock (gate) if (!jobs.TryGetValue(job.Name, out live) || live != job) { job.Queued = false; return; } }
             try { job.Run(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne)
+            {
+                // Which job threw, for her log: the caught line alone names only this file.
+                CapriDesktop.Brain.Log("clock", -1, "The job " + job.Name + " threw " + caughtOne.GetType().Name + ".");
+                CapriDesktop.Brain.Caught(caughtOne);
+            }
             // Run: counted back in. A window repeat waits YieldMs before the next, so her window's queue empties now
             // and then: Windows only sends a window timer's tick (Door 2's other screens) when nothing waits.
             lock (gate)
@@ -270,6 +277,19 @@ namespace CapriDesktop
             for (int i = 0; i < most.Count && i < 3; i++) said.Add(most[i].Key);
             return "back to back: " + string.Join(", ", said.ToArray()) + (most.Count > 3 ? " and " + (most.Count - 3) + " more" : "");
         }
+
+#if CHECKS
+        // For the stall guard's check: three short entries recorded back to back in a span no live run reaches, and what
+        // a late entry behind them is named.
+        internal static string BackToBackSaid()
+        {
+            long ms = Stopwatch.Frequency / 1000, from = Now + Stopwatch.Frequency * 3600;
+            Ran("queued stand-in a", from, from + 35 * ms);
+            Ran("queued stand-in b", from + 35 * ms, from + 70 * ms);
+            Ran("queued stand-in c", from + 70 * ms, from + 105 * ms);
+            return BackToBack(from, from + 105 * ms, 105);
+        }
+#endif
 
         // Her window's budget: a run past StallMs is a stall, named by what ran, logged once a minute a name; a window
         // entry starting StallMs late names what held it by the message before.

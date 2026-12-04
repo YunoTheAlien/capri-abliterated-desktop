@@ -25,19 +25,22 @@ namespace CapriDesktop
         internal static CapriBudget Now()
         {
             Func<CapriBudget> asked;
-            lock (gate) asked = read;
+            string who;
+            lock (gate) { asked = read; who = from; }
             if (asked == null) return null;
             try
             {
+                // A copy: the mod's own lists are never changed under it.
                 CapriBudget got = asked();
                 if (got == null) return null;
-                if (got.Bills == null) got.Bills = new List<CapriBudgetLine>();
-                if (got.Bought == null) got.Bought = new List<CapriBudgetLine>();
-                got.Bills.RemoveAll(one => one == null);
-                got.Bought.RemoveAll(one => one == null);
-                return got;
+                return new CapriBudget
+                {
+                    Unit = got.Unit, Pocket = got.Pocket, PerWeek = got.PerWeek, Owing = got.Owing, RainyDay = got.RainyDay, SavingFor = got.SavingFor, SavingPrice = got.SavingPrice,
+                    Bills = got.Bills == null ? new List<CapriBudgetLine>() : got.Bills.FindAll(one => one != null),
+                    Bought = got.Bought == null ? new List<CapriBudgetLine>() : got.Bought.FindAll(one => one != null)
+                };
             }
-            catch (Exception caughtOne) { Brain.Log("budget", -1, "Her budget from " + from + " couldn't be read: " + caughtOne.Message); return null; }
+            catch (Exception caughtOne) { Brain.Log("budget", -1, "Her budget from " + who + " couldn't be read: " + caughtOne.Message); return null; }
         }
     }
 

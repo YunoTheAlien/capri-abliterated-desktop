@@ -18,6 +18,34 @@ namespace CapriDesktop
         private string plannerProblem;
 
         internal string PlannerFolder { get { return Path.Combine(Logs.DataOf(Brain.LogPath), PlannerHost.FolderName); } }
+        // The project planner's own project, apart from the game planner's story.
+        internal string ProjectPlannerFolder { get { return Path.Combine(PlannerFolder, "project-planner"); } }
+        private PlannerHost projectPlanner;
+
+        // An empty project: its name, one board, nothing of the game planner's story, groups or Globals.
+        internal const string ProjectStarter = "{\"version\":2,\"meta\":{\"title\":\"My project\"},\"settings\":{\"globalsAdded\":true,\"gridSnap\":false,\"grid\":20,\"edgeStyle\":\"ortho\",\"flowArrows\":true,\"groups\":[],\"names\":{},\"templates\":{},\"starterAudio\":false},"
+            + "\"folders\":[],\"characters\":[],\"items\":[],\"folios\":[],\"docs\":[],\"backgrounds\":[],\"audio\":[],\"boards\":[{\"id\":\"board1\",\"code\":\"W1\",\"name\":\"Board 1\",\"folderId\":null,\"status\":\"\",\"nodes\":[],\"edges\":[]}]}";
+
+        // The project planner's server: the same editor files, its own project, laid empty the first time.
+        internal PlannerHost ProjectPlannerServer(out string problem)
+        {
+            problem = null;
+            if (projectPlanner != null) return projectPlanner;
+            try
+            {
+                if (!LayPlanner(PlannerFolder)) { problem = "Planner not in this build"; return null; }
+                string project = Path.Combine(ProjectPlannerFolder, "project", "project.json");
+                if (!File.Exists(project)) { Directory.CreateDirectory(Path.GetDirectoryName(project)); File.WriteAllText(project, ProjectStarter, new System.Text.UTF8Encoding(false)); }
+                // One token for both, as the editor's browser keeps one cookie for 127.0.0.1 whatever the port.
+                string unused;
+                PlannerHost game = PlannerServer(out unused);
+                projectPlanner = new PlannerHost(Path.Combine(PlannerFolder, "app"), ProjectPlannerFolder);
+                if (game != null) projectPlanner.Token = game.Token;
+                projectPlanner.Start();
+                return projectPlanner;
+            }
+            catch (Exception error) { projectPlanner = null; problem = "The planner couldn't start: " + error.Message; Brain.Caught(error); return null; }
+        }
 
         // The editor's files laid from this build (again when its copy changes), the starter project only where there is
         // none, and the server started once.
@@ -82,25 +110,34 @@ namespace CapriDesktop
 
     internal sealed partial class Mainframe
     {
-        private PlannerSheet plannerSheet;
+        private PlannerSheet plannerSheet, projectSheet;
 
-        internal void OpenPlanner()
+        // The game planner, or the project planner: the one editor on its own bundle (?planner=project), each in a window
+        // of its own over the same project.
+        internal void OpenPlanner(bool project = false)
         {
-            if (plannerSheet != null && !plannerSheet.IsDisposed)
+            PlannerSheet open = project ? projectSheet : plannerSheet;
+            if (open != null && !open.IsDisposed)
             {
-                if (plannerSheet.WindowState == FormWindowState.Minimized) plannerSheet.WindowState = FormWindowState.Normal;
-                plannerSheet.Show();
-                plannerSheet.Activate();
+                if (open.WindowState == FormWindowState.Minimized) open.WindowState = FormWindowState.Normal;
+                open.Show();
+                open.Activate();
                 return;
             }
             string problem;
-            PlannerHost host = capri.PlannerServer(out problem);
-            plannerSheet = new PlannerSheet(this, SheetZoom(PlannerSheet.Wide, PlannerSheet.Tall), host, problem);
-            plannerSheet.Show();
-            plannerSheet.Activate();
+            PlannerHost host = project ? capri.ProjectPlannerServer(out problem) : capri.PlannerServer(out problem);
+            open = new PlannerSheet(this, SheetZoom(PlannerSheet.Wide, PlannerSheet.Tall), host, problem, project);
+            if (project) projectSheet = open;
+            else plannerSheet = open;
+            open.Show();
+            open.Activate();
         }
 
-        internal void ClosePlanner() { if (plannerSheet != null && !plannerSheet.IsDisposed) plannerSheet.Close(); }
+        internal void ClosePlanner()
+        {
+            if (plannerSheet != null && !plannerSheet.IsDisposed) plannerSheet.Close();
+            if (projectSheet != null && !projectSheet.IsDisposed) projectSheet.Close();
+        }
 
         private sealed class PlannerSheet : ModSheet
         {
@@ -114,16 +151,21 @@ namespace CapriDesktop
             // For the checks: as if this PC had no WebView2 runtime.
             internal static bool NoRuntime;
 
-            internal PlannerSheet(Mainframe owner, float zoom, PlannerHost served, string problem) : base(owner, zoom, "Game / project planner", "GAME / PROJECT PLANNER", Wide, Tall)
+            internal readonly bool Project;
+
+            internal PlannerSheet(Mainframe owner, float zoom, PlannerHost served, string problem, bool project)
+                : base(owner, zoom, project ? "Project planner" : "Game planner", project ? "PROJECT PLANNER" : "GAME PLANNER", Wide, Tall)
             {
                 host = served;
+                Project = project;
+                string address = host == null ? null : host.Address + (project ? "&planner=project" : "");
                 ShowInTaskbar = true;
                 MinimumSize = new Size(Z(720), Z(420));
                 export = Make("Export", 380, 18, 70, 24, delegate { Export(); });
                 export.AccessibleName = "Export: the project as one zip";
-                boards = Make("Boards folder", 458, 18, 104, 24, delegate { Frame.capri.OpenPlannerFolder(); });
+                boards = Make("Boards folder", 458, 18, 104, 24, delegate { Frame.capri.OpenPlannerFolder(project); });
                 boards.AccessibleName = "Boards folder: her Planner folder in Explorer";
-                browser = Make("Open in browser", 570, 18, 118, 24, delegate { if (host != null) Process.Start(new ProcessStartInfo { FileName = host.Address, UseShellExecute = true }); });
+                browser = Make("Open in browser", 570, 18, 118, 24, delegate { if (address != null) OpenInBrowser(address); });
                 browser.AccessibleName = "Open in browser";
                 browser.AccessibleDescription = "Opens the planner in your browser";
                 browser.Enabled = host != null;
@@ -142,7 +184,7 @@ namespace CapriDesktop
                 else if (NoRuntime || !PlannerWeb.Ready()) Say("WebView2 not found");
                 else
                 {
-                    View = PlannerWeb.Show(well, Frame.capri.PlannerFolder, host.Address, delegate { Shown = true; line.Visible = false; }, Unstarted);
+                    View = PlannerWeb.Show(well, Frame.capri.PlannerFolder, address, delegate { Shown = true; line.Visible = false; }, Unstarted);
                     // A runtime that is there but never starts leaves the window blank otherwise.
                     starting = new Clock.Ticker("planner start") { Interval = StartMost };
                     starting.Tick += delegate { starting.Stop(); if (!Shown) Unstarted("nothing shown in " + StartMost / 1000 + " s, at " + PlannerWeb.Stage); };
@@ -174,12 +216,19 @@ namespace CapriDesktop
                 line.Visible = true;
             }
 
+            // With no browser set up to open links, Windows refuses: said on the window, not a crash.
+            private void OpenInBrowser(string address)
+            {
+                try { Process.Start(new ProcessStartInfo { FileName = address, UseShellExecute = true }); }
+                catch (System.ComponentModel.Win32Exception) { Say("No browser opened it. Its address: " + address); }
+            }
+
             private void Export()
             {
                 using (SaveFileDialog where = new SaveFileDialog { Filter = "Zip (*.zip)|*.zip", FileName = "planner-project-" + DateTime.Now.ToString("yyyy-MM-dd") + ".zip" })
                 {
                     if (where.ShowDialog(this) != DialogResult.OK) return;
-                    try { Companion.ExportPlanner(Frame.capri.PlannerFolder, where.FileName); }
+                    try { Companion.ExportPlanner(Project ? Frame.capri.ProjectPlannerFolder : Frame.capri.PlannerFolder, where.FileName); }
                     catch (Exception error) { Notice.Tell(this, "The project couldn't be saved: " + error.Message, "Planner", false); }
                 }
             }
@@ -227,7 +276,7 @@ namespace CapriDesktop
             {
                 if (starting != null) starting.Dispose();
                 Rectangle kept = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-                if (Frame.plannerSheet == this) Frame.capri.PlannerPlace =kept.X + "," + kept.Y + "," + kept.Width + "," + kept.Height + (WindowState == FormWindowState.Maximized ? ",max" : "");
+                if (Frame.plannerSheet == this || Frame.projectSheet == this) Frame.capri.PlannerPlace = kept.X + "," + kept.Y + "," + kept.Width + "," + kept.Height + (WindowState == FormWindowState.Maximized ? ",max" : "");
                 base.OnFormClosing(e);
             }
 

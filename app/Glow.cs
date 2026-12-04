@@ -464,6 +464,15 @@ namespace CapriDesktop
                 CloseTalk();
                 if (FolderTunes.Playing != first || FolderTunes.At + 0.2 < before || !shown()) wrong.Add("Play with the song still going restarted it or left the player away: " + FolderTunes.At.ToString("0.0") + " s from " + before.ToString("0.0") + " s, player " + player.Visible);
 
+                // The song stopped under her, as a sound device going away leaves it: Play starts it again where it was.
+                FolderTunes.HoldForCheck();
+                System.Threading.Thread.Sleep(400);
+                double held = FolderTunes.At;
+                PlayMyMusic();
+                CloseTalk();
+                System.Threading.Thread.Sleep(800);
+                if (FolderTunes.Playing != first || FolderTunes.At < held + 0.3 || FolderTunes.At > held + 3) wrong.Add("Play with the song stopped under her didn't carry it on from where it was: " + FolderTunes.At.ToString("0.0") + " s, held at " + held.ToString("0.0") + " s");
+
                 // Show music player while it plays: the window only, nothing restarted.
                 player.Press(PlayerPart.Close);
                 before = FolderTunes.At;

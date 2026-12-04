@@ -48,6 +48,8 @@ namespace CapriDesktop
         ICapriSlots Slots { get; }
         ICapriToggles Toggles { get; }
         ICapriBudget Budget { get; }
+        // OpenSCAD for 3D models; needs the models permission. API 17.
+        ICapriModels Models { get; }
 #if !CROSS
         ICapriPetHost Pet { get; }
 #endif
@@ -99,6 +101,8 @@ namespace CapriDesktop
     public interface ICapriToggles
     {
         void Add(string name, bool on, Action<bool> changed);
+        // One of the mod's own switch rows turned on or off, as a click on it would: saved, and its changed told. API 17.
+        void Set(string name, bool on);
         void AddSlider(string name, string[] steps, int at, Action<int> changed);
         void Add(string item, string name, bool on, Action<bool> changed);
         void AddSlider(string item, string name, string[] steps, int at, Action<int> changed);
@@ -249,7 +253,10 @@ namespace CapriDesktop
     // of the mod's own (or hers when empty), and a small mark at its end. API 13.
     public sealed class CapriRow
     {
-        public string Text, Note;
+        // Line: a dim second line under Text, for a row tall enough for two. API 16.
+        public string Text, Note, Line;
+        // Tip: the words shown when the pointer rests on the row. API 16.
+        public string Tip;
         public Image Picture, Mark;
         public Color NoteColour = Color.Empty;
     }
@@ -359,11 +366,17 @@ namespace CapriDesktop
         // picking it again slides it shut, picking another swaps it; the window grows with it. Names up to 30 characters,
         // 8 keys at most. API 12.
         Control Drawers(string[] names, Image[] pictures, Func<int, Control> contents);
+        // The same row of picture keys without the drawer: picking a key lights it and tells picked(key); picking it again
+        // puts it out and tells -1. For a mod that shows what a key holds elsewhere, like a joined window. API 16.
+        Control PictureKeys(string[] names, Image[] pictures, Action<int> picked);
         // Her tab keys, as Settings and Brain: the picked one lit, chosen(i) told on a pick. One name alone is a key that
         // lights while on; picking it again turns it off, told as -1. Names up to 30 characters, 8 at most. API 13.
         Control Tabs(string[] names, int picked, Action<int> chosen);
         // Her search field, as Search settings: the cue shown while empty, changed(words) told as they type. API 13.
         Control Field(string cue, Action<string> changed);
+        // Her text box for longer words, framed like her lists with her slim bar, never Windows' scrollbar: text to start
+        // with, readOnly for words only to read and copy, changed(words) told as they type. Its Text is the words. API 16.
+        Control TextArea(string text, bool readOnly, Action<string> changed);
         // Her list, as the Personality list's: items() gives the rows (an empty one a small break), ticks gives each a tick
         // box, else one is picked at a time; on(i) says if row i is on, clicked(i) is told. Refresh() reads items(). API 13.
         Control List(Func<string[]> items, bool ticks, Func<int, bool> on, Action<int> clicked);
@@ -371,6 +384,9 @@ namespace CapriDesktop
         Control List(Func<string[]> items, bool ticks, Func<int, bool> on, Action<int> clicked, Func<int, Image> marks);
         // The same with rows of more than words (CapriRow; a null row is a small break) at a height of 22 to 60. API 13.
         Control List(Func<CapriRow[]> rows, bool ticks, Func<int, bool> on, Action<int> clicked, int high);
+        // Her lists' two row heights, one for every list: a row of one line, and a row of two (or with a picture). API 16.
+        int RowOne { get; }
+        int RowTwo { get; }
         // A colour of the mod's own, named for what it colours (40 characters, 16 a mod): the one set in Custom colours
         // under the mod's fold-down, or usual, following Mainframe colours. Ask first in Start; ColoursChanged says
         // when to ask again. API 5.
@@ -394,6 +410,9 @@ namespace CapriDesktop
         void ShowMods();
 #if !CROSS
         void ShowPage(string title, Func<Control> make);
+        // A window joined to the mod's page, "right" or "below" it, moving and closing with it; make null shuts it; most:
+        // how tall before it scrolls (0, up to 400). API 16.
+        void ShowJoined(string side, Func<Control> make, int most = 0);
         // A panel of the mod's own on her Settings page: its title and control, at slot (1 is the top) in the "left" or
         // "right" column; the first loaded keeps a shared slot. simple is taken and ignored: Settings has one view. API 4.
         void AddPanel(string title, string column, int slot, Func<Control> make, bool simple = false);
@@ -451,6 +470,11 @@ namespace CapriDesktop
         string[] Topics { get; }
         // Her drive, passion and interest on one of her topics, each 0 to 100, or null when it isn't one of hers. API 13.
         int[] Dpi(string topic);
+        // Her drive, passion and interest on any topic of her life, a chore or a game as much as one of hers, rolled the
+        // first time and leaned by her personality, each 0 to 100. API 17.
+        int[] LifeDpi(string topic);
+        // She did something on a topic: its drive eases and its interest grows, day by day, as her own topics do. API 17.
+        void DidTopic(string topic);
     }
 
     public interface ICapriSettings
@@ -502,14 +526,55 @@ namespace CapriDesktop
         void Ask(string instructions, string question, Action<string> answered);
         // The free online brains, then her own local one, never a paid one: for background work of a mod's. API 14.
         void AskFree(string instructions, string question, Action<string> answered);
+        // The same, told which brain answered and how many milliseconds it took: answered(said, who, ms), said null when none
+        // did. For a mod that shows its own asks (Neoni's brain map). API 17.
+        void AskFreeTold(string instructions, string question, Action<string, string, long> answered);
+        // The same, skipping the brain named (as AskFreeTold named it), for a second brain's word on what that one made. API 17.
+        void AskFreeBesides(string instructions, string question, string besides, Action<string, string, long> answered);
+        // Her own local brain alone, when it is installed and running: answered(said) on her thread, null when it isn't.
+        // Nothing goes online. API 17.
+        void AskOwn(string instructions, string question, Action<string> answered);
+        // A picture from AI Horde for the words, safe for all ages, one at a time and only while her free brains are on:
+        // got(picture) on her thread, null when none came (up to ten minutes). Only the words go out. API 16.
+        void Picture(string words, Action<Image> got);
+        // Her free online brains (the Cognition engine) on, and a mod that can't work without them asking for them: the
+        // user is asked, at most every ten minutes for a mod, with what they are, and says yes or no. API 16.
+        bool FreeOn { get; }
+        void AskFreeOn(string why);
         // Her grammar engine over a piece of text: the mended copy, nothing sent anywhere. API 14.
         string Proofread(string text);
-        // Today's headlines from a public news feed (ABC News, Just In), each "title: summary", up to 20, read off her
-        // thread and kept an hour; none while her free brains are off. Nothing of theirs is sent. API 15.
+        // Today's headlines from free public news feeds, each "title: summary (source)", up to 20 taken from each in turn,
+        // kept an hour; none while her free brains are off. Nothing of theirs is sent. API 15.
         void News(Action<string[]> got);
+        // Up to three videos on YouTube for the words, each "title", or "title: its captions" (as plain words, cut short)
+        // where YouTube gives them; none while her free brains are off. Only the words go out. API 17.
+        void Videos(string words, Action<string[]> got);
+        // A picture file in the mod's own folder put to a free model that sees, with a question: got(its answer), or null when
+        // none answered or it isn't the mod's. Only that picture and the question go, while free brains are on. API 17.
+        void LookAt(string picture, string question, Action<string> got);
+        // The know-how of one of the skills she carries herself (her own, not the Mods list's), by its id, or null. API 17.
+        string Skill(string id);
         bool AddTool(string name, string description, string takes, Func<string, string> run);
         void RemoveTool(string name);
         string[] Tools { get; }
+    }
+
+    // OpenSCAD for a mod's 3D models (needs models): fetched only once Get is called, from its own site, its size and
+    // sha256 checked, unpacked into her folder. API 17.
+    public interface ICapriModels
+    {
+        // Laid and ready to make models.
+        bool Ready { get; }
+        // Fetched and laid, once; done(null) on her thread when ready, else why not. Nothing of theirs is sent.
+        void Get(Action<string> done);
+        // A model from an OpenSCAD script, made with no window and kept in the mod's own models folder under the name:
+        // made(the .stl's path, its picture) on her thread, (null, null) when none was made.
+        void Make(string script, string name, Action<string, Image> made);
+        // What a made model is, read from its .stl: its pieces, its size in mm and whether it stands on its base, as words;
+        // null when it can't be read. API 17.
+        string Look(string stl);
+        // Why the mod's last model wasn't made (OpenSCAD's own error line), or null. API 17.
+        string Why { get; }
     }
 
     // Her own budget, from a mod that keeps one: the Budget window's Hers tab reads it each time it shows. Amounts are in
@@ -676,7 +741,7 @@ namespace CapriDesktop
 
     internal sealed partial class Mods
     {
-        internal const int Api = 15;
+        internal const int Api = 17;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =
@@ -696,7 +761,8 @@ namespace CapriDesktop
             { "music", "see what's playing, control your music apps and their volume, and hear how loud your PC's sound is" },
             { "mood", "add acts and change how much she likes them, and read how she feels" },
             { "slots", "take over parts of her files, the same as a drop-in pack" },
-            { "pet", "charge for her food, add to her Tamagotchi menu, and see when she was fed" }
+            { "pet", "charge for her food, add to her Tamagotchi menu, and see when she was fed" },
+            { "models", "fetch OpenSCAD (22 MB, from its own site) and make 3D models with it on this PC" }
         };
 
         internal static bool KnownPermission(string name)

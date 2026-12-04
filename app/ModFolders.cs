@@ -16,21 +16,21 @@ namespace CapriDesktop
         internal static readonly string[] TypeFolders = { SkinsCapri, MainframeSkin, MainframeLayout, Intros, Screensavers, Pranks, PluginsApps, Skills, Personas, Moods, Lines, Other };
 
         private const string MovedFile = "moved.txt";
-        private static readonly string[] ModExtensions = { Extension, CodeExtension, SkinExtension, SkillExtension, TreeExtension };
+        private static readonly string[] ModExtensions = { Extension, CodeExtension, SkinExtension, SkillExtension, TreeExtension, ".capri-mod", ".capri-code", ".capri-skin", ".capri-skill", ".capri-tree" };
 
         // Her own pieces whose data has a folder before any mod of theirs is installed, and where each goes.
         private static readonly Dictionary<string, string> Known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            { "startup-intros", Intros }, { "door-intro", Intros }, { "door2-intro", Intros }, { "capri-screensaver", Screensavers },
-            { "capri-tear", Pranks }, { "capri-shatter", Pranks }, { "capri-takeover", Pranks }, { "capri-bolts", Pranks },
-            { "capri-tamagotchi", PluginsApps + @"\tamagotchi" }, { "neoni", PluginsApps + @"\neoni" }, { "grammar", Other }
+            { "startup-intros", Intros }, { "door-intro", Intros }, { "screensaver", Screensavers },
+            { "tear", Pranks }, { "shatter", Pranks }, { "takeover", Pranks }, { "bolts", Pranks },
+            { "tamagotchi", PluginsApps + @"\tamagotchi" }, { "neoni", PluginsApps + @"\neoni" }, { "grammar", Other }
         };
 
         // An app's folder under pluginsApps by the name a mod gives it: the pet game is the Tamagotchi's, email the mail plug-in's.
         internal static string AppFolder(string app)
         {
             string named = (app ?? "").Trim().ToLowerInvariant();
-            if (named == "pet" || named == "capri-tamagotchi") named = "tamagotchi";
+            if (named == "pet" || named == "tamagotchi" || named == "capri-tamagotchi") named = "tamagotchi";
             if (named == "mail") named = "email";
             StringBuilder made = new StringBuilder();
             foreach (char one in named) if (char.IsLetterOrDigit(one) || one == '-') made.Append(one);
@@ -42,6 +42,10 @@ namespace CapriDesktop
         internal static string TypeOf(string file, string text)
         {
             string kind = Path.GetExtension(file) ?? "";
+            // An older install's names are read as today's, so its code mods and skills reach their folders too.
+            if (kind.StartsWith(".capri-", StringComparison.OrdinalIgnoreCase))
+                kind = kind.Equals(".capri-code", StringComparison.OrdinalIgnoreCase) ? CodeExtension : kind.Equals(".capri-skin", StringComparison.OrdinalIgnoreCase) ? SkinExtension
+                    : kind.Equals(".capri-skill", StringComparison.OrdinalIgnoreCase) ? SkillExtension : kind.Equals(".capri-tree", StringComparison.OrdinalIgnoreCase) ? TreeExtension : kind;
             try
             {
                 if (string.Equals(kind, SkinExtension, StringComparison.OrdinalIgnoreCase)) return SkinsCapri;
@@ -86,6 +90,17 @@ namespace CapriDesktop
                 if (!Directory.Exists(place)) continue;
                 foreach (string extension in ModExtensions) found.AddRange(Directory.GetFiles(place, "*" + extension));
             }
+            Dictionary<string, string> single = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string file in found)
+            {
+                string key = Path.Combine(Path.GetDirectoryName(file), Path.GetFileNameWithoutExtension(file) + Kind(file));
+                string had;
+                if (!single.TryGetValue(key, out had)) { single[key] = file; continue; }
+                string older = File.GetLastWriteTimeUtc(had) >= File.GetLastWriteTimeUtc(file) ? file : had;
+                single[key] = older == file ? had : file;
+                Aside(older);
+            }
+            found = new List<string>(single.Values);
             found.Sort(delegate(string one, string other) { return string.Compare(Path.GetFileName(one), Path.GetFileName(other), StringComparison.OrdinalIgnoreCase); });
             return found;
         }
@@ -206,7 +221,8 @@ namespace CapriDesktop
                     foreach (string file in Directory.GetFiles(folder, "*" + extension))
                     {
                         string id = Path.GetFileNameWithoutExtension(file), type;
-                        try { type = TypeOf(file, Words(File.ReadAllBytes(file))); }
+                        bool skin = string.Equals(extension, SkinExtension, StringComparison.OrdinalIgnoreCase) || string.Equals(extension, ".capri-skin", StringComparison.OrdinalIgnoreCase);
+                        try { type = TypeOf(file, skin ? "" : Words(File.ReadAllBytes(file))); }
                         catch (IOException) { continue; }
                         string home = Path.Combine(folder, type), to = Path.Combine(home, Path.GetFileName(file));
                         if (File.Exists(to)) { problems.Add(Path.GetFileName(file) + " stays loose: " + type + " has one of that name"); continue; }

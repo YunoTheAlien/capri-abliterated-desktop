@@ -26,6 +26,9 @@ namespace CapriDesktop
         [DataMember(Name = "accessory")] public bool Accessory;
         // What accessories were called before they had a name of their own.
         [DataMember(Name = "overlay")] public bool Overlay;
+        // His skin format (Lachy, 0.9.7): a strip's own frame count and speed, and named moves she plays when asked.
+        [DataMember(Name = "frames", EmitDefaultValue = false)] public ModFrames[] Frames;
+        [DataMember(Name = "moves", EmitDefaultValue = false)] public ModMove[] Moves;
         // Personalities and moods the mod brings, each a name and the text of its .md file. One marked senpai is
         // only written with the switch at the bottom of sys.md on, into the senpai folder, like her own.
         [DataMember(Name = "personalities")] public ModPack[] Personalities;
@@ -44,7 +47,7 @@ namespace CapriDesktop
         // moves it after that.
         [DataMember(Name = "load_after")] public string[] LoadAfter;
         [DataMember(Name = "load_before")] public string[] LoadBefore;
-        // "// replaces: capri-tamagotchi": a bigger mod that takes another's place. On, it switches that one off, and that
+        // "// replaces: tamagotchi": a bigger mod that takes another's place. On, it switches that one off, and that
         // one never starts while it is on.
         [DataMember(Name = "replaces")] public string[] Replaces;
         // Numbers and switches for her personalities and moods, by name, laid over her stock and their own while it is on.
@@ -53,6 +56,8 @@ namespace CapriDesktop
         [DataMember(Name = "menu")] public string[] Menu;
         // Its Settings panels as tree lines, read as a .capri-tree file's are (plan-panel-trees 9.1).
         [DataMember(Name = "tree")] public string[] TreeLines;
+        // "old > new": an id or a file kind carried to its new name, while the mod is in and on (Legacy Names).
+        [DataMember(Name = "renames")] public string[] Renames;
         internal bool App { get { return Kind == "app"; } }
         internal bool Intro;
         internal string[] Permissions = new string[0];
@@ -142,6 +147,29 @@ namespace CapriDesktop
     }
 
     [DataContract]
+    internal sealed class ModFrames
+    {
+        [DataMember(Name = "strip")] public string Strip;
+        [DataMember(Name = "fps")] public int Fps;
+    }
+
+    [DataContract]
+    internal sealed class ModMove
+    {
+        [DataMember(Name = "name")] public string Name;
+        [DataMember(Name = "strip")] public string Strip;
+        [DataMember(Name = "fps")] public int Fps;
+        [DataMember(Name = "loop")] public bool Loop;
+        // Ours over his: a step in before it, works picked at random each time, a step out after it.
+        [DataMember(Name = "in", EmitDefaultValue = false)] public string In;
+        [DataMember(Name = "works", EmitDefaultValue = false)] public string[] Works;
+        [DataMember(Name = "out", EmitDefaultValue = false)] public string Out;
+        // When it plays: her states it fills, and whether it always does (override) or takes turns with hers (rotation).
+        [DataMember(Name = "when", EmitDefaultValue = false)] public string[] When;
+        [DataMember(Name = "mode", EmitDefaultValue = false)] public string Mode;
+    }
+
+    [DataContract]
     internal sealed class ModColors
     {
         [DataMember(Name = "hair")] public string Hair;
@@ -159,6 +187,8 @@ namespace CapriDesktop
         internal bool On;
         // Own: a skill she was taught here, kept in her own skills folder rather than installed as a mod.
         internal bool Code, Changed, Skin, Skill, Own, Tree;
+        // Hers: a skill she carries as her own know-how, on everywhere and never on the Mods list.
+        internal bool Hers;
         internal string Hash;
         // A skill a plug-in carries: the plug-in's id and name, the skill's folder, and the other files in it read_skill opens.
         internal string Owner, From, Folder;
@@ -174,7 +204,271 @@ namespace CapriDesktop
 
     internal sealed partial class Mods
     {
-        internal const string Extension = ".capri-mod";
+        internal const string Extension = ".neon-mod";
+        // Mods from before DesktopNeon, other people's among them, keep their .capri- kinds: each read as the same kind.
+        internal static string Kind(string path)
+        {
+            string ext = Path.GetExtension(path ?? "") ?? "";
+            return ext.StartsWith(".capri-", StringComparison.OrdinalIgnoreCase) ? ".neon-" + ext.Substring(7) : ext;
+        }
+
+        // The translating mod, Legacy Names: its renames, read while it is in and on, carry our old ids and our
+        // files of an old kind to their new names; one whose new copy is already there is set aside in _old.
+        internal const string LegacyNames = "legacy-names";
+
+        private static List<KeyValuePair<string, string>> oldIds = new List<KeyValuePair<string, string>>(), oldKinds = new List<KeyValuePair<string, string>>();
+        private static string legacyVersion;
+
+        // Its renames read from her mods folder; none while it is out or off.
+        internal static bool Translating(string modsFolder)
+        {
+            List<KeyValuePair<string, string>> ids = new List<KeyValuePair<string, string>>(), kinds = new List<KeyValuePair<string, string>>();
+            string version = null;
+            try
+            {
+                string place = Directory.Exists(modsFolder) ? Located(modsFolder, LegacyNames) : null, file = null;
+                if (place != null)
+                    foreach (string kind in new[] { Extension, OldKind(Extension) })
+                        if (File.Exists(Path.Combine(place, LegacyNames + kind))) { file = Path.Combine(place, LegacyNames + kind); break; }
+                string offFile = Path.Combine(modsFolder, OffFile);
+                bool off = File.Exists(offFile) && Array.IndexOf(File.ReadAllLines(offFile), LegacyNames) >= 0;
+                ModFile read = file != null && !off ? Read(File.ReadAllText(file)) : null;
+                if (read != null)
+                    foreach (string one in read.Renames ?? new string[0])
+                    {
+                        string[] pair = one.Split(new[] { " > " }, StringSplitOptions.None);
+                        (pair[0].StartsWith(".") ? kinds : ids).Add(new KeyValuePair<string, string>(pair[0], pair[1]));
+                    }
+                if (read != null) version = read.Version;
+            }
+            catch (ModException caughtOne) { Brain.Caught(caughtOne); }
+            catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+            catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+            oldIds = ids;
+            oldKinds = kinds;
+            legacyVersion = version;
+            return ids.Count + kinds.Count > 0;
+        }
+
+        // Ours only: other people's mods keep their names. Her plug-in packages are hers, whoever made the app inside.
+        private static readonly HashSet<string> OurNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "screensaver", "tamagotchi", "neoni", "grammar", "door-intro", "menu-layout", "night-owl", "night-owl-switch",
+            "settings-panel", "settings-panel-code"
+        };
+
+        // A row of a list keyed by a mod's id ("id", "id tab ...", "id space ...") under its new id.
+        internal static string NewId(string row)
+        {
+            if (string.IsNullOrEmpty(row)) return row;
+            foreach (KeyValuePair<string, string> pair in oldIds)
+            {
+                string old = pair.Key;
+                if (row == old) return pair.Value;
+                if (row.StartsWith(old, StringComparison.Ordinal) && (row[old.Length] == '\t' || row[old.Length] == ' ')) return pair.Value + row.Substring(old.Length);
+            }
+            return row;
+        }
+
+        internal static bool NewIdsIn(List<string> rows)
+        {
+            if (rows == null) return false;
+            bool changed = false;
+            for (int i = 0; i < rows.Count; i++) { string now = NewId(rows[i]); if (now != rows[i]) { rows[i] = now; changed = true; } }
+            return changed;
+        }
+
+        // Our old ids carried once, before her mods are stocked or read: done is marked so it isn't walked again.
+        internal const string IdsCarriedMark = "ids-carried.txt";
+
+        internal static int CarryIds(string root)
+        {
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root) || !Translating(root)) return 0;
+            string mark = Path.Combine(root, IdsCarriedMark), done = "carried for " + LegacyNames + " " + legacyVersion;
+            try { if (File.Exists(mark) && File.ReadAllText(mark).StartsWith(done, StringComparison.Ordinal)) return 0; }
+            catch (IOException caughtOne) { Brain.Caught(caughtOne); return 0; }
+            int moved = RenamedIds(root);
+            try { File.WriteAllText(mark, done + ", " + moved + " moved\r\n"); }
+            catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+            catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+            if (moved > 0) Brain.Log("mods", -1, "old mod ids: " + moved + " file(s) and list(s) carried to the new ids");
+            return moved;
+        }
+
+        // A row carried onto an id the list already has is dropped; the row that was already new stays.
+        private static bool CarriedRows(List<string> rows)
+        {
+            List<string> before = new List<string>(rows);
+            if (!NewIdsIn(rows)) return false;
+            HashSet<string> had = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < rows.Count; i++) if (rows[i] == before[i]) had.Add(RowId(rows[i]));
+            for (int i = rows.Count - 1; i >= 0; i--) if (rows[i] != before[i] && had.Contains(RowId(rows[i]))) rows.RemoveAt(i);
+            return true;
+        }
+
+        private static string RowId(string row)
+        {
+            int cut = row.IndexOfAny(new[] { ' ', '\t' });
+            return cut < 0 ? row : row.Substring(0, cut);
+        }
+
+        private static int RenamedIds(string root)
+        {
+            int moved = 0;
+            foreach (KeyValuePair<string, string> pair in oldIds)
+            {
+                string old = pair.Key, now = pair.Value;
+                foreach (string dir in Directory.GetDirectories(root, old + "*", SearchOption.AllDirectories))
+                {
+                    string name = Path.GetFileName(dir);
+                    if (name != old && name != old + "-data") continue;
+                    string to = Path.Combine(Path.GetDirectoryName(dir), now + name.Substring(old.Length));
+                    try { if (!Directory.Exists(to)) { Directory.Move(dir, to); moved++; } }
+                    catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+                    catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+                }
+                foreach (string file in Directory.GetFiles(root, old + ".*", SearchOption.AllDirectories))
+                {
+                    if (file.IndexOf(Path.DirectorySeparatorChar + "_old" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    string to = Path.Combine(Path.GetDirectoryName(file), now + Path.GetFileName(file).Substring(old.Length));
+                    try
+                    {
+                        if (!File.Exists(to)) File.Move(file, to);
+                        else
+                        {
+                            string aside = Path.Combine(Path.Combine(root, "_old"), Path.GetFileName(file));
+                            Directory.CreateDirectory(Path.GetDirectoryName(aside));
+                            if (File.Exists(aside)) File.Delete(aside);
+                            File.Move(file, aside);
+                        }
+                        moved++;
+                    }
+                    catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+                    catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+                }
+            }
+            foreach (string list in Directory.GetFiles(root, "*.txt"))
+            {
+                try
+                {
+                    List<string> rows = new List<string>(File.ReadAllLines(list));
+                    // A signed list (approved.txt, plugins-on.txt) is read and signed again by her, never rewritten as text.
+                    if (rows.Exists(row => row.StartsWith(PluginSettings.Signed, StringComparison.Ordinal)))
+                    {
+                        bool good;
+                        rows = PluginSettings.ReadSigned(list, out good, false);
+                        if (good && CarriedRows(rows)) { PluginSettings.WriteSigned(list, rows); moved++; }
+                    }
+                    else if (CarriedRows(rows)) { File.WriteAllLines(list, rows.ToArray()); moved++; }
+                }
+                catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+                catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+            }
+            return moved;
+        }
+
+        internal static int Renamed(string root)
+        {
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root) || !Translating(root)) return 0;
+            int moved = 0;
+            foreach (KeyValuePair<string, string> renaming in oldKinds)
+                foreach (string old in Directory.GetFiles(root, "*" + renaming.Key, SearchOption.AllDirectories))
+                {
+                    string kind = renaming.Value;
+                    if (!string.Equals(Path.GetExtension(old), renaming.Key, StringComparison.OrdinalIgnoreCase) || old.IndexOf(Path.DirectorySeparatorChar + "_old" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    if (kind != PluginExtension && !OurNames.Contains(Path.GetFileNameWithoutExtension(old))) continue;
+                    string renamed = Path.ChangeExtension(old, kind);
+                    try
+                    {
+                        if (!File.Exists(renamed)) File.Move(old, renamed);
+                        else
+                        {
+                            string aside = Path.Combine(Path.Combine(root, "_old"), Path.GetFileName(old));
+                            Directory.CreateDirectory(Path.GetDirectoryName(aside));
+                            if (File.Exists(aside)) File.Delete(aside);
+                            File.Move(old, aside);
+                        }
+                        moved++;
+                    }
+                    catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+                    catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+                }
+            if (moved > 0) Brain.Log("mods", -1, "legacy-names: " + moved + " mod file(s) renamed to their new kind");
+            return moved;
+        }
+
+#if CHECKS
+        // The translating pass renames our old-kind files only; other people's keep their names, and a file whose new copy
+        // is already there goes to _old.
+        internal static void LegacyCheck(List<string> checks)
+        {
+            string root = Path.Combine(Path.GetTempPath(), "capri-legacy-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(root, "other"));
+                LayLegacy(root);
+                foreach (string name in new[] { "neoni.capri-code", "grammar.capri-code", @"other\hello-code.capri-code", "email.capri-plugin" }) File.WriteAllText(Path.Combine(root, name), name);
+                File.WriteAllText(Path.Combine(root, "grammar.neon-code"), "laid anew");
+                int moved = Renamed(root);
+                bool ours = File.Exists(Path.Combine(root, "neoni.neon-code")) && File.Exists(Path.Combine(root, "email.neon-plugin")) && File.Exists(Path.Combine(root, @"_old\grammar.capri-code"));
+                bool theirs = File.Exists(Path.Combine(root, @"other\hello-code.capri-code")) && !File.Exists(Path.Combine(root, @"other\hello-code.neon-code"));
+                File.WriteAllText(Path.Combine(root, "tear.capri-code"), "tear");
+                File.WriteAllLines(Path.Combine(root, OffFile), new[] { LegacyNames });
+                bool stops = Renamed(root) == 0 && File.Exists(Path.Combine(root, "tear.capri-code"));
+                File.Delete(Path.Combine(root, OffFile));
+                if (!stops) throw new Exception("Legacy Names switched off still carried a file to its new name.");
+                if (moved != 3 || !ours || !theirs) throw new Exception("The translating pass renamed someone else's mod, or not ours: moved " + moved + ", ours " + ours + ", theirs kept " + theirs);
+            }
+            finally { try { Directory.Delete(root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            // Our old ids carried once: the file, its data folder, her lists and her settings' rows.
+            string idTop = Path.Combine(Path.GetTempPath(), "capri-ids-" + Guid.NewGuid().ToString("N").Substring(0, 8)), idRoot = Path.Combine(idTop, "mods");
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(idRoot, @"screensavers\capri-screensaver-data"));
+                LayLegacy(idRoot);
+                File.WriteAllText(Path.Combine(idRoot, @"screensavers\capri-screensaver.neon-code"), "old");
+                File.WriteAllLines(Path.Combine(idRoot, "off.txt"), new[] { "capri-tamagotchi", "someone-else" });
+                File.WriteAllLines(Path.Combine(idRoot, "stocked.txt"), new[] { "tamagotchi 1.3.1", "capri-tamagotchi 1.3.0" });
+                WriteApprovedAt(Path.Combine(idRoot, "approved.txt"), new Dictionary<string, string> { { "capri-screensaver", "14ff" }, { "talia-capri", "9aa4" } });
+                int carried = CarryIds(idRoot), again = CarryIds(idRoot);
+                Dictionary<string, string> kept = ApprovedAt(Path.Combine(idRoot, "approved.txt"));
+                string[] stockRows = File.ReadAllLines(Path.Combine(idRoot, "stocked.txt"));
+                bool once = carried > 0 && again == 0 && stockRows.Length == 1 && stockRows[0] == "tamagotchi 1.3.1";
+                List<string> colours = new List<string> { "capri-screensaver\tColour\t\t#5ef0f6", "capri-tear\tRed\t\t#e82440", "better-chat-capri\tX\t\t#000000" };
+                bool listed = NewIdsIn(colours) && colours[0].StartsWith("screensaver\t") && colours[1].StartsWith("tear\t") && colours[2].StartsWith("better-chat-capri\t");
+                bool moved = File.Exists(Path.Combine(idRoot, @"screensavers\screensaver.neon-code")) && Directory.Exists(Path.Combine(idRoot, @"screensavers\screensaver-data"))
+                    && File.ReadAllLines(Path.Combine(idRoot, "off.txt"))[0] == "tamagotchi";
+                bool signed = kept.Count == 2 && kept.ContainsKey("screensaver") && kept.ContainsKey("talia-capri") && kept["screensaver"] == "14ff";
+                if (!listed || !moved || !signed || !once) throw new Exception("Our old mod ids weren't carried once, or someone else's was: rows " + listed + ", files " + moved + ", approvals kept signed " + signed + ", once " + once);
+            }
+            finally { try { Directory.Delete(idTop, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            checks.Add("PASS our old mod ids (capri-screensaver, capri-tamagotchi, the pranks) carried once to their new ones before anything reads them: files, data folders, her mods lists, the signed approvals signed again, her settings' rows; other people's ids untouched");
+            checks.Add("PASS the translating pass (Legacy Names, its renames read from its own mod file, nothing carried while it is off): our old-kind mod files and her plug-in packages renamed to the new kinds once, one whose new copy is there set aside in _old, and other people's mods left with their own names");
+        }
+#endif
+
+        // A copy read in another's place goes to her mods folder's _old, never deleted.
+        internal void Aside(string file)
+        {
+            try
+            {
+                string aside = Path.Combine(Path.Combine(folder, "_old"), Path.GetFileName(file));
+                Directory.CreateDirectory(Path.GetDirectoryName(aside));
+                if (File.Exists(aside)) File.Delete(aside);
+                File.Move(file, aside);
+            }
+            catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+            catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+        }
+
+        internal static string OldKind(string kind) { return ".capri-" + (kind ?? "").Substring(Math.Min((kind ?? "").Length, 6)); }
+
+        internal static string[] FilesOf(string folder, string kind, SearchOption how = SearchOption.TopDirectoryOnly)
+        {
+            List<string> found = new List<string>(Directory.GetFiles(folder, "*" + kind, how));
+            foreach (string old in Directory.GetFiles(folder, "*" + OldKind(kind), how)) if (!found.Contains(old)) found.Add(old);
+            return found.ToArray();
+        }
         // Skills, code mods and skins are format 1. A settings mod's JSON can be format 2, a drop-in pack with overrides,
         // adds and names; a format 1 one reads as it always has.
         internal const int Format = 1, PackFormat = 2;
@@ -194,7 +488,6 @@ namespace CapriDesktop
         // What running code mods tell her fresh each message, like the weather or a timer's time left.
         internal Func<string> ModContext;
         private volatile SoundsLike sounds;
-        private volatile bool logging;
 
         internal Mods(string data)
         {
@@ -246,6 +539,8 @@ namespace CapriDesktop
             string[] files, own = new string[0];
             try
             {
+                CarryIds(folder);
+                Renamed(folder);
                 off = Off();
                 files = new string[0];
                 own = OwnFiles();
@@ -267,10 +562,10 @@ namespace CapriDesktop
                 {
                     try
                     {
-                        if (string.Equals(Path.GetExtension(file), CodeExtension, StringComparison.OrdinalIgnoreCase)) { All.Add(LoadCode(file, off)); continue; }
-                        if (string.Equals(Path.GetExtension(file), SkinExtension, StringComparison.OrdinalIgnoreCase)) { All.Add(LoadSkin(file, off)); continue; }
-                        if (string.Equals(Path.GetExtension(file), SkillExtension, StringComparison.OrdinalIgnoreCase)) { All.Add(LoadSkill(file, off)); continue; }
-                        if (string.Equals(Path.GetExtension(file), TreeExtension, StringComparison.OrdinalIgnoreCase)) { All.Add(LoadTree(file, off)); continue; }
+                        if (string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase)) { All.Add(LoadCode(file, off)); continue; }
+                        if (string.Equals(Mods.Kind(file), SkinExtension, StringComparison.OrdinalIgnoreCase)) { All.Add(LoadSkin(file, off)); continue; }
+                        if (string.Equals(Mods.Kind(file), SkillExtension, StringComparison.OrdinalIgnoreCase)) { All.Add(LoadSkill(file, off)); continue; }
+                        if (string.Equals(Mods.Kind(file), TreeExtension, StringComparison.OrdinalIgnoreCase)) { All.Add(LoadTree(file, off)); continue; }
                         ModFile read = Read(File.ReadAllText(file));
                         if (!string.Equals(read.Id, Path.GetFileNameWithoutExtension(file), StringComparison.OrdinalIgnoreCase)) throw new ModException("its file name doesn't match its id, " + read.Id + ".");
                         All.Add(new Mod { File = read, Path = file, On = !off.Contains(read.Id) });
@@ -280,7 +575,8 @@ namespace CapriDesktop
                         if (!(error is ModException || error is IOException || error is UnauthorizedAccessException)) throw;
                         string problem = Path.GetFileName(file) + ": " + error.Message;
                         Problems.Add(problem);
-                        Brain.Log("mods", -1, problem);
+                        // Once a run: her mods are read again often, and the same line every few seconds buried her log.
+                        if (problemsSaid.Add(problem)) Brain.Log("mods", -1, problem);
                     }
                 }
                 // Skills she was taught here, after the installed ones.
@@ -296,13 +592,32 @@ namespace CapriDesktop
                         if (!(error is ModException || error is IOException || error is UnauthorizedAccessException)) throw;
                         string problem = Path.GetFileName(file) + ": " + error.Message;
                         Problems.Add(problem);
-                        Brain.Log("mods", -1, problem);
+                        // Once a run: her mods are read again often, and the same line every few seconds buried her log.
+                        if (problemsSaid.Add(problem)) Brain.Log("mods", -1, problem);
                     }
                 }
+            }
+            // One that stays off on this Capri is switched off where it was on, and Mods says why; her log, once.
+            if (folder != null && !pulledRead) { ModsOff.Folder(folder); pulledRead = true; }
+            foreach (Mod one in All)
+            {
+                string why = ModsOff.Why(one.File.Id);
+                if (why == null) continue;
+                if (one.On)
+                {
+                    one.On = false;
+                    off.Add(one.File.Id);
+                    try { WriteOff(off); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+                string said = Path.GetFileName(one.Path) + ": switched off, " + why + ".";
+                Problems.Add(said);
+                if (problemsSaid.Add(said)) Brain.Log("mods", -1, said);
             }
             plugged = PluginSkills();
             Apply();
         }
+
+        private bool pulledRead;
 
         // How the last import came in, when it was one of upstream's store mods: translated, or untested on this build.
         internal string LastMark;
@@ -322,14 +637,14 @@ namespace CapriDesktop
 
         private Mod Importing(string file, Func<ModFile, string, bool> ask, HashSet<string> keepOff)
         {
-            if (string.Equals(Path.GetExtension(file), CodeExtension, StringComparison.OrdinalIgnoreCase)) return ImportCode(file, ask, keepOff);
-            if (string.Equals(Path.GetExtension(file), SkinExtension, StringComparison.OrdinalIgnoreCase)) return ImportSkin(file, keepOff == null);
-            if (string.Equals(Path.GetExtension(file), SkillExtension, StringComparison.OrdinalIgnoreCase)) return ImportSkill(file);
-            if (string.Equals(Path.GetExtension(file), TreeExtension, StringComparison.OrdinalIgnoreCase)) return ImportTree(file);
+            if (string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase)) return ImportCode(file, ask, keepOff);
+            if (string.Equals(Mods.Kind(file), SkinExtension, StringComparison.OrdinalIgnoreCase)) return ImportSkin(file, keepOff == null);
+            if (string.Equals(Mods.Kind(file), SkillExtension, StringComparison.OrdinalIgnoreCase)) return ImportSkill(file);
+            if (string.Equals(Mods.Kind(file), TreeExtension, StringComparison.OrdinalIgnoreCase)) return ImportTree(file);
             string text;
             try
             {
-                if (!string.Equals(Path.GetExtension(file), Extension, StringComparison.OrdinalIgnoreCase)) throw new ModException("That isn't a " + Extension + ", " + CodeExtension + ", " + SkinExtension + " or " + SkillExtension + " file.");
+                if (!string.Equals(Mods.Kind(file), Extension, StringComparison.OrdinalIgnoreCase)) throw new ModException("That isn't a " + Extension + ", " + CodeExtension + ", " + SkinExtension + " or " + SkillExtension + " file.");
                 if (new FileInfo(file).Length > Largest) throw new ModException("That mod is too big. A mod is a small settings file.");
                 text = File.ReadAllText(file);
             }
@@ -372,6 +687,8 @@ namespace CapriDesktop
 
         internal bool Set(Mod mod, bool on, Func<ModFile, string, bool> ask)
         {
+            string stays = on ? ModsOff.Why(mod.File.Id) : null;
+            if (stays != null) throw new ModException((mod.File.Name ?? mod.File.Id) + " stays off: " + stays + ".");
             if (mod.Code) return SetCode(mod, on, ask);
             if (mod.Skin) { SetSkin(mod, on); return true; }
             HashSet<string> off = Off();
@@ -465,8 +782,11 @@ namespace CapriDesktop
             if (read.WakeNames.Length == 0 && read.HeardAs.Length == 0 && !read.SoundsLike && !read.HearingLog && read.Colors == null && (read.Zones == null || read.Zones.Count == 0)
                 && (read.Personalities == null || read.Personalities.Length == 0) && (read.Moods == null || read.Moods.Length == 0)
                 && read.Overrides.Length == 0 && read.Adds.Acts.Length == 0 && read.Adds.Mood.Length == 0 && (read.PersonalitySettings == null || read.PersonalitySettings.Length == 0)
-                && (read.Menu == null || read.Menu.Length == 0))
-                throw new ModException("That mod doesn't change anything. It needs wake_names, heard_as, sounds_like, hearing_log, colors, zones, personalities, moods, overrides, adds or menu.");
+                && (read.Menu == null || read.Menu.Length == 0) && (read.Renames == null || read.Renames.Length == 0))
+                throw new ModException("That mod doesn't change anything. It needs wake_names, heard_as, sounds_like, hearing_log, colors, zones, personalities, moods, overrides, adds, menu or renames.");
+            if (read.Renames != null)
+                foreach (string one in read.Renames)
+                    if (!Regex.IsMatch(one ?? "", @"^\.?[a-z0-9][a-z0-9-]* > \.?[a-z0-9][a-z0-9-]*$")) throw new ModException("A rename is \"old > new\", an id or a file kind each.");
             if (read.Menu != null && read.Menu.Length > MostMenuLines) throw new ModException("A menu layout can have " + MostMenuLines + " lines at most.");
             if (read.Colors != null) CheckColours(read.Colors);
             if (read.WakeNames.Length > MostNames) throw new ModException("A mod can add up to " + MostNames + " names.");
@@ -623,13 +943,12 @@ namespace CapriDesktop
             List<string> exact = new List<string>(names);
             List<string> soundsLike = new List<string>(names);
             soundsLike.Add("Capri");
-            bool wantSounds = false, wantLog = false;
+            bool wantSounds = false;
             foreach (Mod mod in All)
             {
                 if (!mod.On) continue;
                 exact.AddRange(mod.File.HeardAs ?? new string[0]);
                 wantSounds |= mod.File.SoundsLike;
-                wantLog |= mod.File.HearingLog;
             }
             // The pools a mod has taken over. Rebuilt whole from the mods that are on, so turning one off is
             // enough to give her own lines back and nothing can be left behind.
@@ -648,8 +967,6 @@ namespace CapriDesktop
             FileSlots.Write();
             called = exact.Count == 0 ? null : new Regex(Pattern(exact.ToArray()), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             sounds = wantSounds ? new SoundsLike(soundsLike) : null;
-            logging = wantLog;
-            if (!wantLog) DeleteLog();
             ApplySkin();
             LayPacks();
             SetSkills();
@@ -755,11 +1072,11 @@ namespace CapriDesktop
 
         internal Action<string, bool> HeardSpeech;
 
+        // Her hearing log, kept like her other logs: what her ears heard and whether it was for her, the last LogLines lines.
         internal void LogHearing(string heard, bool forHer)
         {
             Action<string, bool> tell = HeardSpeech;
             if (tell != null) tell(heard, forHer);
-            if (!logging) return;
             try
             {
                 File.AppendAllText(LogPath, DateTime.Now.ToString("HH:mm:ss") + (forHer ? " | FOR HER | " : " | ignored | ") + heard + Environment.NewLine);
@@ -774,13 +1091,6 @@ namespace CapriDesktop
             catch (UnauthorizedAccessException error) { Brain.Log("mods", -1, error.Message); }
         }
 
-        private void DeleteLog()
-        {
-            try { if (File.Exists(LogPath)) File.Delete(LogPath); }
-            catch (IOException error) { Brain.Log("mods", -1, error.Message); }
-            catch (UnauthorizedAccessException error) { Brain.Log("mods", -1, error.Message); }
-        }
-
         internal static string Listed(string[] names)
         {
             if (names.Length < 2) return string.Join("", names);
@@ -788,6 +1098,8 @@ namespace CapriDesktop
             Array.Copy(names, front, front.Length);
             return string.Join(", ", front) + " or " + names[names.Length - 1];
         }
+
+        private readonly HashSet<string> problemsSaid = new HashSet<string>();
 
         private HashSet<string> Off()
         {
@@ -809,8 +1121,8 @@ namespace CapriDesktop
                 List<string> picked = new List<string>((intros ?? "").ToLowerInvariant().Split(','));
                 string file = Path.Combine(folder, OffFile);
                 List<string> off = new List<string>(File.Exists(file) ? File.ReadAllLines(file) : new string[0]);
-                foreach (string[] door in new[] { new[] { DoorId, "door" }, new[] { FrontId, "door2" } })
-                    if (!off.Contains(door[0]) && !picked.Contains(door[1])) { off.Add(door[0]); turned.Add(door[0]); }
+                // Door Intro holds both doors: off unless one of them is picked.
+                if (!off.Contains(DoorId) && !picked.Contains("door") && !picked.Contains("door2")) { off.Add(DoorId); turned.Add(DoorId); }
                 File.WriteAllLines(file, off.ToArray());
                 File.WriteAllText(mark, "Both doors were turned off once here; picked in Toggles > Intros, a door stays on." + Environment.NewLine);
                 if (turned.Count > 0) Brain.Log("mods", -1, "Turned off " + string.Join(" and ", turned.ToArray()) + ": no door intro starts by itself.");

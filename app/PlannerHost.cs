@@ -37,7 +37,8 @@ namespace CapriDesktop
         private int revision;
         private DateTime lastBackup = DateTime.MinValue;
         private volatile bool stopped;
-        internal string Token { get; private set; }
+        // Set to another host's before Start when two serve one browser: its cookie is kept by address, not by port.
+        internal string Token { get; set; }
         internal int Port { get; private set; }
         // Her log, for the editor's own lines; checks swap it.
         internal Action<string> Logged = delegate(string line) { Brain.Log("planner", -1, line); };
@@ -103,7 +104,7 @@ namespace CapriDesktop
                 {
                     client.ReceiveTimeout = 30000;
                     NetworkStream stream = client.GetStream();
-                    Ask ask = Read(stream);
+                    Ask ask = Read(stream, Allowed);
                     if (ask == null) return;
                     Action<string> asked = Asked;
                     if (asked != null) asked(ask.Method + " " + ask.Path);
@@ -116,8 +117,9 @@ namespace CapriDesktop
             }
         }
 
-        // One request: its line, its headers and a body up to the upload limit.
-        private static Ask Read(Stream stream)
+        // One request: its line, its headers and a body up to the upload limit. A body is read only for an ask that carries
+        // her token; any other is answered from its headers alone, with no room made for what it says it will send.
+        private static Ask Read(Stream stream, Func<Ask, bool> allowed)
         {
             MemoryStream head = new MemoryStream();
             int last = 0, matched = 0;
@@ -154,6 +156,7 @@ namespace CapriDesktop
                 else if (name == "host") ask.Host = value;
             }
             if (length > UploadLimit) throw new IOException("upload too large");
+            if (!allowed(ask)) return ask;
             ask.Body = new byte[length];
             for (int at = 0; at < length; )
             {
@@ -187,9 +190,27 @@ namespace CapriDesktop
             return diff == 0;
         }
 
+        // A page of hers on this server with calls of its own (the animation editor's /api/anim/): method, path, args and
+        // body in, the answer out, or null when it isn't one of them.
+        internal sealed class Reply
+        {
+            internal int Status = 200;
+            internal string Type = "application/json; charset=utf-8";
+            internal byte[] Body = new byte[0];
+        }
+        internal Func<string, string, Dictionary<string, string>, byte[], Reply> Extra;
+
         private void Answer(Stream stream, Ask ask)
         {
             if (!Allowed(ask)) { Json(stream, 403, Map("error", "not hers")); return; }
+            Func<string, string, Dictionary<string, string>, byte[], Reply> calls = Extra;
+            if (calls != null && ask.Path.StartsWith("/api/anim/", StringComparison.Ordinal))
+            {
+                Reply reply;
+                try { reply = calls(ask.Method, ask.Path, ask.Args, ask.Body); }
+                catch (Exception error) { reply = new Reply { Status = 400, Body = Encoding.UTF8.GetBytes(HuskJson.Write(Map("error", error.Message))) }; }
+                if (reply != null) { Send(stream, reply.Status, reply.Type, reply.Body, "Cache-Control: no-store\r\n"); return; }
+            }
             string extra = ask.Args.ContainsKey("token") ? "Set-Cookie: " + Cookie + "=" + Token + "; Path=/; HttpOnly; SameSite=Strict\r\n" : "";
             try
             {
@@ -209,8 +230,13 @@ namespace CapriDesktop
             if (path == "/api/project")
             {
                 int now;
-                lock (gate) now = revision;
-                byte[] body = File.Exists(project) ? File.ReadAllBytes(project) : Encoding.ASCII.GetBytes("null");
+                byte[] body;
+                // Read with a save, so the revision and the file are the same one's.
+                lock (saving)
+                {
+                    lock (gate) now = revision;
+                    body = File.Exists(project) ? File.ReadAllBytes(project) : Encoding.ASCII.GetBytes("null");
+                }
                 Send(stream, 200, "application/json; charset=utf-8", body, "Cache-Control: no-store\r\nX-Rev: " + now + "\r\nX-Session: " + session + "\r\n");
                 return;
             }
@@ -363,6 +389,14 @@ namespace CapriDesktop
                 Json(stream, 200, Map("restored", back));
                 return;
             }
+            if (ask.Path == "/api/obsidian")
+            {
+                string why;
+                string note = ObsidianNote(asked, out why);
+                if (note == null) { Json(stream, 400, Map("error", why)); return; }
+                Json(stream, 200, Map("path", note));
+                return;
+            }
             if (ask.Path == "/api/log")
             {
                 Logged("[page:" + HuskJson.Text(asked, "level") + "] " + HuskJson.Text(asked, "msg"));
@@ -370,6 +404,52 @@ namespace CapriDesktop
                 return;
             }
             Json(stream, 404, Map("error", "not found"));
+        }
+
+        // A card's note in their Obsidian vault: only a folder Obsidian made (it holds .obsidian), the note under the board's
+        // name with the card's fields as its properties, then opened in Obsidian. Checks stand in for the opening.
+        internal static Action<string> OpenUri = delegate(string uri) { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = uri, UseShellExecute = true }); };
+
+        internal static string ObsidianNote(Dictionary<string, object> asked, out string why)
+        {
+            why = null;
+            string vault = (HuskJson.Text(asked, "vault") ?? "").Trim();
+            if (vault.Length == 0 || !Directory.Exists(vault) || !Directory.Exists(Path.Combine(vault, ".obsidian"))) { why = "That folder isn't an Obsidian vault."; return null; }
+            Func<string, string> named = delegate(string words)
+            {
+                string safe = Regex.Replace(words ?? "", "[\\\\/:*?\"<>|\\x00-\\x1f]+", " ").Trim().Trim('.');
+                if (safe.Length > 80) safe = safe.Substring(0, 80).Trim().TrimEnd('.').Trim();
+                return safe.Length == 0 ? "Untitled" : safe;
+            };
+            string root = Path.GetFullPath(vault).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string folder = Path.Combine(root, named(HuskJson.Text(asked, "board"))), file = Path.GetFullPath(Path.Combine(folder, named(HuskJson.Text(asked, "title")) + ".md"));
+            if (!file.StartsWith(root, StringComparison.OrdinalIgnoreCase)) { why = "That note would land outside the vault."; return null; }
+            StringBuilder text = new StringBuilder("---\n");
+            foreach (string key in new[] { "status", "priority", "doing", "answers", "start", "end" })
+            {
+                string value = (HuskJson.Text(asked, key) ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+                if (value.Length > 0) text.Append(key).Append(": \"").Append(value.Replace("\\", "\\\\").Replace("\"", "'")).Append("\"\n");
+            }
+            string card = "planner-card: " + Regex.Replace(HuskJson.Text(asked, "id") ?? "", "[^A-Za-z0-9_-]", "");
+            text.Append(card).Append("\n---\n\n").Append(HuskJson.Text(asked, "text") ?? "").Append("\n");
+            Directory.CreateDirectory(folder);
+            // A note of theirs already under that name is never written over, only this card's own note; another takes the
+            // name with a number after it.
+            string stem = file.Substring(0, file.Length - 3);
+            for (int n = 2; File.Exists(file) && !CardsNote(file, card) && n < 100; n++) file = stem + " (" + n + ").md";
+            if (File.Exists(file) && !CardsNote(file, card)) { why = "Every name for that note is taken in the vault."; return null; }
+            File.WriteAllText(file, text.ToString(), new UTF8Encoding(false));
+            OpenUri("obsidian://open?path=" + Uri.EscapeDataString(file));
+            return file;
+        }
+
+        // Whether a note in the vault is this card's own, by the line its properties carry.
+        private static bool CardsNote(string file, string card)
+        {
+            try { foreach (string line in File.ReadLines(file)) if (line.Trim() == card) return true; }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return false;
         }
 
         // Saved under its name and a hash of its bytes, so the same file brought in twice is kept once.
@@ -382,11 +462,13 @@ namespace CapriDesktop
             using (SHA1 sha = SHA1.Create()) hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant().Substring(0, 8);
             string stored = stem + "_" + hash + Path.GetExtension(name).ToLowerInvariant();
             string target = Path.Combine(assets, stored);
-            if (!File.Exists(target))
-            {
-                File.WriteAllBytes(target + ".part", bytes);
-                File.Move(target + ".part", target);
-            }
+            // Two uploads of the same file at once write it once.
+            lock (saving)
+                if (!File.Exists(target))
+                {
+                    File.WriteAllBytes(target + ".part", bytes);
+                    File.Move(target + ".part", target);
+                }
             return stored;
         }
 
@@ -565,6 +647,19 @@ namespace CapriDesktop
                 KeyValuePair<int, string> script = call("GET", "/js/main.js", null, null);
                 if (!loopback || bare != 403 || other != 403 || opened.Key != 200 || cookie == null || script.Key != 200 || !script.Value.EndsWith("export const planner = 1;", StringComparison.Ordinal) || call("GET", "/../../x", null, null).Key == 200)
                     wrong.Add("the gate: loopback " + loopback + ", bare " + bare + ", another host " + other + ", opened " + opened.Key + ", cookie " + (cookie != null) + ", script " + script.Key);
+                // An ask with no token saying it will send 200 MB is turned away from its headers, before any of it is sent.
+                using (TcpClient raw = new TcpClient("127.0.0.1", host.Port))
+                {
+                    raw.ReceiveTimeout = 5000;
+                    NetworkStream wire = raw.GetStream();
+                    byte[] said = Encoding.ASCII.GetBytes("POST /api/project HTTP/1.1\r\nHost: 127.0.0.1:" + host.Port + "\r\nContent-Length: 200000000\r\n\r\n");
+                    wire.Write(said, 0, said.Length);
+                    byte[] back = new byte[12];
+                    int got = 0;
+                    try { while (got < back.Length) { int one = wire.Read(back, got, back.Length - got); if (one <= 0) break; got += one; } }
+                    catch (IOException) { }
+                    if (Encoding.ASCII.GetString(back, 0, got) != "HTTP/1.1 403") wrong.Add("an ask with no token was made room for before it was turned away: " + Encoding.ASCII.GetString(back, 0, got));
+                }
                 KeyValuePair<int, string> empty = call("GET", "/api/project", null, null);
                 KeyValuePair<int, string> first = call("PUT", "/api/project?rev=0", bytes("{\"boards\":[1]}"), null);
                 KeyValuePair<int, string> stale = call("PUT", "/api/project?rev=0", bytes("{\"boards\":[2]}"), null);
@@ -609,7 +704,42 @@ namespace CapriDesktop
                 if (solo != 404) wrong.Add("whoami answered " + solo + ", so the editor wouldn't run solo");
                 if (wrong.Count > 0) throw new Exception("The Planner's server went wrong: " + string.Join("; ", wrong.ToArray()));
             }
-            checks.Add("PASS the Planner's server: 127.0.0.1 only, her token in the address then a cookie, another host name turned away; the project's revision refuses a stale save and hands back the current one, saves are whole JSON with a backup each " + BackupEvery + " s; uploads kept once by hash and served sandboxed, the bin and its restore, docs kept to .md in her Planner folder and never over a file it didn't write, browse and import inside it only, the page's log in hers, and no sessions so the editor runs solo");
+            // A card's note in an Obsidian vault: a folder without .obsidian refused, the note under the board's name with its
+            // properties, a title that tries to climb out kept inside, Obsidian asked to open it.
+            {
+                List<string> wrong = new List<string>();
+                Action<string> openWas = OpenUri;
+                List<string> opened = new List<string>();
+                try
+                {
+                    OpenUri = delegate(string uri) { opened.Add(uri); };
+                    string vault = Path.Combine(folder, "vault"), why;
+                    Directory.CreateDirectory(vault);
+                    Dictionary<string, object> json = new Dictionary<string, object> { { "vault", vault }, { "board", "Board 1" }, { "id", "n1" }, { "title", "../../Launch: plan" }, { "text", "Book the hall." }, { "status", "In progress" }, { "doing", "Alex" }, { "start", "2026-12-01" } };
+                    string refused = ObsidianNote(json, out why);
+                    Directory.CreateDirectory(Path.Combine(vault, ".obsidian"));
+                    string note = ObsidianNote(json, out why);
+                    string text = note == null ? "" : File.ReadAllText(note);
+                    if (refused != null || note == null || !Path.GetFullPath(note).StartsWith(Path.GetFullPath(vault), StringComparison.OrdinalIgnoreCase) || Path.GetFileName(Path.GetDirectoryName(note)) != "Board 1"
+                        || text.IndexOf("status: \"In progress\"", StringComparison.Ordinal) < 0 || text.IndexOf("doing: \"Alex\"", StringComparison.Ordinal) < 0 || text.IndexOf("planner-card: n1", StringComparison.Ordinal) < 0
+                        || text.IndexOf("Book the hall.", StringComparison.Ordinal) < 0 || opened.Count != 1 || !opened[0].StartsWith("obsidian://open?path=", StringComparison.Ordinal))
+                        wrong.Add("the note: refused " + (refused ?? "yes") + ", written " + (note ?? why) + ", opened " + opened.Count);
+                    // Written again it is this card's own note, so it goes over itself; a note of theirs under another card's
+                    // title is kept, the card's going beside it with a number.
+                    string again = ObsidianNote(json, out why);
+                    string theirs = Path.Combine(vault, "Board 1", "Their note.md");
+                    File.WriteAllText(theirs, "mine, keep it");
+                    json["title"] = "Their note";
+                    json["id"] = "n2";
+                    string beside = ObsidianNote(json, out why);
+                    if (again != note || File.ReadAllText(theirs) != "mine, keep it" || beside == null || Path.GetFileName(beside) != "Their note (2).md")
+                        wrong.Add("a note of theirs: again " + again + ", theirs now " + File.ReadAllText(theirs) + ", the card's at " + (beside ?? why));
+                }
+                finally { OpenUri = openWas; }
+                if (wrong.Count > 0) throw new Exception("The Planner's Obsidian note went wrong: " + string.Join("; ", wrong.ToArray()));
+                checks.Add("PASS a planner card's Obsidian note: only into a folder Obsidian made, under the board's name, its status and people as its properties, a climbing title kept inside the vault, a note of theirs never written over, Obsidian asked to open it");
+            }
+            checks.Add("PASS the Planner's server: 127.0.0.1 only, her token in the address then a cookie, another host name turned away, an ask with no token answered from its headers before its body is sent; the project's revision refuses a stale save and hands back the current one, saves are whole JSON with a backup each " + BackupEvery + " s; uploads kept once by hash and served sandboxed, the bin and its restore, docs kept to .md in her Planner folder and never over a file it didn't write, browse and import inside it only, the page's log in hers, and no sessions so the editor runs solo");
             try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
 #endif

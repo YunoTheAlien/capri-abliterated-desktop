@@ -255,7 +255,7 @@ namespace CapriDesktop
 
         // Her own items that keep colours like a mod's, each a fold under ADD-ONS that doesn't follow the Mainframe's shift.
         // Their colours start as Night City drew them.
-        internal const string Screensaver = "capri-screensaver", Tear = "capri-tear", Shatter = "capri-shatter", Takeover = "capri-takeover", Bolts = "capri-bolts";
+        internal const string Screensaver = "screensaver", Tear = "tear", Shatter = "shatter", Takeover = "takeover", Bolts = "bolts";
 
         private sealed class Item
         {

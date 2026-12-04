@@ -550,3 +550,17 @@ Random	यादृच्छिक
 Budget	बजट
 Yours	आपका
 Hers	उसका
+Topics from your searches	आपकी खोजों से विषय
+Topics from your posts and follows	आपकी पोस्ट और फ़ॉलो से विषय
+Saving	बचत
+Adventure	रोमांच
+Cards	कार्ड
+Fight this deck	इस गड्डी से लड़ें
+Languages	भाषाएँ
+Places	स्थान
+Check new cards with a second brain	नए कार्ड दूसरे दिमाग से जाँचें
+4 weeks	4 हफ़्ते
+6 months	6 महीने
+Switch on	चालू करें
+Switch off	बंद करें
+Check new cards with JMdict	नए कार्ड JMdict से जाँचें

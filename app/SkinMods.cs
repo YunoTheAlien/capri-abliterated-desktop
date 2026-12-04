@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.IO.Compression;
 using System.Text;
 #if CROSS
@@ -15,7 +16,7 @@ namespace CapriDesktop
 {
     internal sealed partial class Mods
     {
-        internal const string SkinExtension = ".capri-skin";
+        internal const string SkinExtension = ".neon-skin";
         private const long LargestSkin = 96L * 1024 * 1024;
         private const long LargestUnpacked = 256L * 1024 * 1024;
         private const long LargestPicture = 32L * 1024 * 1024;
@@ -28,6 +29,285 @@ namespace CapriDesktop
         // Legacy stand's art is her own strip from 0.8.5, in those same old cells. Skins are read first: a skin's idle_legacy.png
         // for Legacy stand, so one skin can carry both stands, then its idle.png, which wins over hers either way.
         internal static string StandArt(string name, bool legacy) { return legacy && name == "Capri.Sprite.idle.png" ? "Capri.Sprite.idle_legacy.png" : name; }
+
+        // His frames (Lachy, 0.9.7): a skin's strip can be any whole number of her cells wide, up to 240, at its own fps up to
+        // 60; her mouth, idle mouth, form and click keep her counts.
+        internal const int MostFrames = 240, WidestStrip = 32767, FastestFps = 60;
+        internal static readonly string[] FixedFrames = { "mouth", "idle_mouth", "form", "click" };
+        private static readonly Dictionary<string, int> ownFrames = new Dictionary<string, int>();
+        private static volatile Dictionary<string, int> rates = new Dictionary<string, int>();
+
+        internal static string StripOf(string name)
+        {
+            string strip = name ?? "";
+            if (strip.StartsWith("Capri.Sprite.", StringComparison.Ordinal)) strip = strip.Substring("Capri.Sprite.".Length);
+            if (strip.EndsWith(".png", StringComparison.Ordinal)) strip = strip.Substring(0, strip.Length - 4);
+            if (strip.EndsWith("_flipped", StringComparison.Ordinal)) strip = strip.Substring(0, strip.Length - "_flipped".Length);
+            return strip;
+        }
+
+        internal static void OwnFrames(string name, int count)
+        {
+            lock (ownFrames) ownFrames[StripOf(name)] = count;
+        }
+
+        internal static int OwnFramesOf(string name)
+        {
+            int count;
+            lock (ownFrames) return ownFrames.TryGetValue(StripOf(name), out count) ? count : 0;
+        }
+
+        internal static bool Reframes(string name)
+        {
+            string strip = StripOf(name);
+            return OwnFramesOf(strip) > 0 && Array.IndexOf(FixedFrames, strip) < 0;
+        }
+
+        // How many frames a strip this size holds, by her own cell; 0 when it isn't whole cells of hers.
+        internal static int FramesIn(string name, int width, int height, int ownWidth, int ownHeight)
+        {
+            int own = OwnFramesOf(name);
+            if (width == ownWidth && height == ownHeight) return Math.Max(1, own);
+            if (!Reframes(name) || height != ownHeight || width > WidestStrip) return 0;
+            int cell = ownWidth / own;
+            if (cell <= 0 || width % cell != 0) return 0;
+            int frames = width / cell;
+            return frames >= 1 && frames <= MostFrames ? frames : 0;
+        }
+
+        internal static int RateOf(string name)
+        {
+            int rate;
+            return rates.TryGetValue(StripOf(name), out rate) ? rate : 0;
+        }
+
+        // The speeds the worn skins give their strips, the top one's over those under it.
+        private static void Retime(List<Mod> stack)
+        {
+            Dictionary<string, int> found = new Dictionary<string, int>();
+            foreach (Mod mod in stack)
+                if (mod.File.Frames != null)
+                    foreach (ModFrames frames in mod.File.Frames)
+                        if (frames != null && frames.Fps >= 1 && frames.Fps <= FastestFps) found[StripOf(frames.Strip)] = frames.Fps;
+            rates = found;
+        }
+
+#if CHECKS
+        // His frames: a strip of whole cells up to 240 takes its count, one past it or off a cell doesn't, her fixed strips
+        // keep their size; a skin's fps from 1 to 60 is used, the top skin's over the one under; skin.json reads both lists.
+        internal static void CheckFrames(List<string> checks)
+        {
+            List<string> wrong = new List<string>();
+            Dictionary<string, int> ratesWas = rates;
+            try
+            {
+                int own = OwnFramesOf("idle");
+                Size idle = Companion.ArtSize("Capri.Sprite.idle.png");
+                if (own <= 0 || idle.Width <= 0) throw new Exception("her idle strip's own count wasn't known: " + own);
+                int cell = idle.Width / own;
+                if (FramesIn("idle", idle.Width, idle.Height, idle.Width, idle.Height) != own) wrong.Add("her own size didn't read as her count");
+                if (FramesIn("idle", cell * 120, idle.Height, idle.Width, idle.Height) != 120) wrong.Add("120 cells didn't read as 120 frames");
+                if (FramesIn("idle", cell * 8, idle.Height, idle.Width, idle.Height) != 8) wrong.Add("8 cells didn't read as 8 frames");
+                if (FramesIn("idle", cell * (MostFrames + 1), idle.Height, idle.Width, idle.Height) != 0) wrong.Add("241 frames were taken");
+                if (FramesIn("idle", cell * 8 + 1, idle.Height, idle.Width, idle.Height) != 0) wrong.Add("a strip off her cell was taken");
+                if (FramesIn("idle", cell * 8, idle.Height + 1, idle.Width, idle.Height) != 0) wrong.Add("a strip of another height was taken");
+                int mouth = OwnFramesOf("mouth");
+                Size mouthSize = Companion.ArtSize("Capri.Sprite.mouth.png");
+                if (mouth > 0 && mouthSize.Width > 0 && FramesIn("mouth", mouthSize.Width / mouth * (mouth + 1), mouthSize.Height, mouthSize.Width, mouthSize.Height) != 0) wrong.Add("her mouth took another count");
+                ModFile under = new ModFile { Frames = new[] { new ModFrames { Strip = "idle", Fps = 12 }, new ModFrames { Strip = "walk", Fps = 20 } } };
+                ModFile top = new ModFile { Frames = new[] { new ModFrames { Strip = "idle", Fps = 30 }, new ModFrames { Strip = "perch", Fps = 61 } } };
+                Retime(new List<Mod> { new Mod { File = under }, new Mod { File = top } });
+                if (RateOf("idle") != 30 || RateOf("Capri.Sprite.walk.png") != 20 || RateOf("perch") != 0) wrong.Add("speeds read as idle " + RateOf("idle") + ", walk " + RateOf("walk") + ", perch " + RateOf("perch"));
+                ModFile read = ReadSkin("{\"format\":1,\"id\":\"framed\",\"name\":\"Framed\",\"frames\":[{\"strip\":\"idle\",\"fps\":15}],\"moves\":[{\"name\":\"wave\",\"strip\":\"wave.png\",\"fps\":12,\"loop\":true}]}");
+                if (read.Frames == null || read.Frames.Length != 1 || read.Frames[0].Fps != 15 || read.Moves == null || read.Moves[0].Name != "wave" || !read.Moves[0].Loop) wrong.Add("skin.json's frames and moves didn't read");
+            }
+            catch (Exception error) { wrong.Add(error.GetType().Name + ": " + error.Message); }
+            finally { rates = ratesWas; }
+            if (wrong.Count > 0) throw new Exception("His skin frames: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS his skin frames (chapter 49): a strip of whole cells up to 240 takes its count, 241 or off her cell or height doesn't, her mouth keeps hers; a skin's fps up to 60 is used, the top skin's first; skin.json reads frames and moves");
+        }
+#endif
+
+        // His moves (Lachy, 0.9.7): named strips of a skin's own she plays when asked, up to 16 a skin, 32 shown.
+        internal const int MostMoves = 16, MostShownMoves = 32, MoveFps = 12;
+        private static readonly Regex MoveWords = new Regex(@"\A[a-z][a-z0-9]*(?:_[a-z0-9]+)*\z");
+        private static readonly Regex MoveFile = new Regex(@"\A[a-z0-9][a-z0-9_-]{0,47}\.png\z");
+        private static readonly string[] OwnMoveNames = { "idle", "glitch", "grin", "smile", "blink", "dance", "dancing", "stop", "stop_dancing", "chair", "heart", "hearts" };
+        private static Size moveCell;
+
+        internal static Size MoveCell
+        {
+            get
+            {
+                if (moveCell.Width > 0) return moveCell;
+                Size own = Companion.ArtSize("Capri.Sprite.idle.png");
+                int frames = OwnFramesOf("idle");
+                moveCell = new Size(own.Width / (frames > 0 ? frames : 60), own.Height);
+                return moveCell;
+            }
+        }
+
+        internal static bool OwnMove(string name)
+        {
+            return Array.IndexOf(OwnMoveNames, name) >= 0 || Companion.HasArt("Capri.Sprite." + name + ".png") || Companion.HasArt("Capri.Sprite." + name);
+        }
+
+        internal static string MoveNameTrouble(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.Length < 2 || name.Length > 24 || !MoveWords.IsMatch(name)) return "\"" + name + "\" can't be a move's name. Use 2 to 24 lowercase letters or numbers, with _ between words, like happy_wave.";
+            if (OwnMove(name)) return "\"" + name + "\" is one of her own animations. Give your move a name of its own.";
+            return null;
+        }
+
+        private static void CheckMoves(ModFile read)
+        {
+            if (read.Moves == null) return;
+            if (read.Moves.Length > MostMoves) throw new ModException("A skin can add up to " + MostMoves + " moves.");
+            HashSet<string> names = new HashSet<string>(), strips = new HashSet<string>();
+            foreach (ModMove move in read.Moves)
+            {
+                if (move == null) throw new ModException("A move in skin.json is empty.");
+                string trouble = MoveNameTrouble(move.Name);
+                if (trouble != null) throw new ModException(trouble);
+                if (!names.Add(move.Name)) throw new ModException("The skin has two moves called " + move.Name + ".");
+                string strip = string.IsNullOrEmpty(move.Strip) ? move.Name + ".png" : move.Strip;
+                if (!MoveFile.IsMatch(strip) || OwnMove(strip)) throw new ModException("\"" + strip + "\" can't be the strip for " + move.Name + ". Call it " + move.Name + ".png and keep it at the top of the zip.");
+                if (!strips.Add(strip)) throw new ModException("Two moves can't share " + strip + ".");
+                if (move.Fps == 0) move.Fps = MoveFps;
+                if (move.Fps < 1 || move.Fps > FastestFps) throw new ModException("\"" + move.Name + "\" needs a speed from 1 to " + FastestFps + " frames a second.");
+                move.Strip = strip;
+                if (move.Works != null && move.Works.Length > 8) throw new ModException("\"" + move.Name + "\" can pick from up to 8 works.");
+                foreach (string part in MoveParts(move))
+                    if (part != strip && (!MoveFile.IsMatch(part) || OwnMove(part))) throw new ModException("\"" + part + "\" can't be a strip for " + move.Name + ". Name it like " + move.Name + "_in.png and keep it at the top of the zip.");
+                if (move.When != null)
+                    foreach (string state in move.When)
+                        if (state == null || Array.IndexOf(MoveStates, state.Trim().ToLowerInvariant()) < 0) throw new ModException("\"" + move.Name + "\" can play when " + string.Join(", ", MoveStates) + ", not \"" + state + "\".");
+                if (move.Mode != null && move.Mode != "override" && move.Mode != "rotation") throw new ModException("\"" + move.Name + "\" plays as an override or in rotation, not \"" + move.Mode + "\".");
+            }
+        }
+
+        // Her states a move can fill.
+        internal static readonly string[] MoveStates = { "sitting", "lying down", "sleeping", "music", "walking", "idle", "bored" };
+
+        private static void CheckMove(string file, ModMove move)
+        {
+            byte[] head = new byte[24];
+            using (FileStream reading = new FileStream(file, FileMode.Open, FileAccess.Read))
+                if (reading.Read(head, 0, 24) != 24) throw new ModException("\"" + move.Strip + "\" isn't a PNG.");
+            int width = head[16] << 24 | head[17] << 16 | head[18] << 8 | head[19], height = head[20] << 24 | head[21] << 16 | head[22] << 8 | head[23];
+            if (head[0] != 137 || head[1] != 80 || head[2] != 78 || head[3] != 71) throw new ModException("\"" + move.Strip + "\" isn't a PNG.");
+            if (MoveFrames(width, height) == 0) throw new ModException(MoveMisfit(move.Strip, width, height));
+        }
+
+        internal static int MoveFrames(int width, int height)
+        {
+            Size cell = MoveCell;
+            if (cell.Width <= 0 || height != cell.Height || width > WidestStrip || width % cell.Width != 0) return 0;
+            int frames = width / cell.Width;
+            return frames >= 1 && frames <= MostFrames ? frames : 0;
+        }
+
+        internal static string MoveMisfit(string strip, int width, int height)
+        {
+            Size cell = MoveCell;
+            return "\"" + strip + "\" is " + width + " x " + height + ". A move's frames are " + cell.Width + " x " + cell.Height + " each, like her standing frames, side by side, up to " + Math.Min(MostFrames, WidestStrip / Math.Max(1, cell.Width)) + " of them.";
+        }
+
+        // Every strip file a move uses: its works (or its strip), its step in and its step out.
+        internal static string[] MoveParts(ModMove move)
+        {
+            List<string> parts = new List<string>();
+            if (move.Works != null && move.Works.Length > 0) parts.AddRange(move.Works); else if (!string.IsNullOrEmpty(move.Strip)) parts.Add(move.Strip);
+            if (!string.IsNullOrEmpty(move.In)) parts.Add(move.In);
+            if (!string.IsNullOrEmpty(move.Out)) parts.Add(move.Out);
+            return parts.ToArray();
+        }
+
+        internal sealed class SkinMove
+        {
+            internal string Name, File, Skin;
+            internal int Fps, Frames;
+            internal bool Loop;
+            // When it plays: her states it fills (none: only by name), and whether it takes turns with her own clip.
+            internal string[] When = new string[0];
+            internal bool Rotation;
+            // Its chain: a step in, the works one of which plays each time, a step out; each a file and its frames.
+            internal KeyValuePair<string, int> In, Out;
+            internal List<KeyValuePair<string, int>> Works = new List<KeyValuePair<string, int>>();
+        }
+
+        private static int FramesOfFile(string file)
+        {
+            try
+            {
+                byte[] head = new byte[24];
+                using (FileStream reading = new FileStream(file, FileMode.Open, FileAccess.Read))
+                    if (reading.Read(head, 0, 24) == 24 && head[0] == 137 && head[1] == 80)
+                        return MoveFrames(head[16] << 24 | head[17] << 16 | head[18] << 8 | head[19], head[20] << 24 | head[21] << 16 | head[22] << 8 | head[23]);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return 0;
+        }
+
+        private static volatile SkinMove[] movesNow = new SkinMove[0];
+
+        internal static SkinMove[] MovesNow { get { return movesNow; } }
+
+        // The worn skins' moves, the top skin's first when two share a name.
+        private void GatherMoves(List<Mod> stack)
+        {
+            List<SkinMove> found = new List<SkinMove>();
+            for (int i = stack.Count - 1; i >= 0 && found.Count < MostShownMoves; i--)
+            {
+                ModFile skin = stack[i].File;
+                if (skin.Moves == null) continue;
+                foreach (ModMove move in skin.Moves)
+                {
+                    if (move == null || found.Count >= MostShownMoves || found.Exists(had => had.Name == move.Name)) continue;
+                    string[] parts = MoveParts(move);
+                    string file = Path.Combine(SkinHome(skin.Id), parts.Length > 0 ? parts[0] : move.Name + ".png");
+                    int frames = 0;
+                    try
+                    {
+                        byte[] head = new byte[24];
+                        using (FileStream reading = new FileStream(file, FileMode.Open, FileAccess.Read))
+                            if (reading.Read(head, 0, 24) == 24 && head[0] == 137 && head[1] == 80)
+                                frames = MoveFrames(head[16] << 24 | head[17] << 16 | head[18] << 8 | head[19], head[20] << 24 | head[21] << 16 | head[22] << 8 | head[23]);
+                    }
+                    catch (IOException) { continue; }
+                    catch (UnauthorizedAccessException) { continue; }
+                    if (frames <= 0) continue;
+                    SkinMove made = new SkinMove { Name = move.Name, File = file, Skin = skin.Id, Fps = move.Fps > 0 ? move.Fps : MoveFps, Frames = frames, Loop = move.Loop, Rotation = move.Mode == "rotation" };
+                    if (move.When != null) made.When = Array.ConvertAll(move.When, state => state.Trim().ToLowerInvariant());
+                    string home = SkinHome(skin.Id);
+                    foreach (string work in move.Works != null && move.Works.Length > 0 ? move.Works : new[] { move.Strip ?? (move.Name + ".png") })
+                    {
+                        int count = FramesOfFile(Path.Combine(home, work));
+                        if (count > 0) made.Works.Add(new KeyValuePair<string, int>(Path.Combine(home, work), count));
+                    }
+                    if (!string.IsNullOrEmpty(move.In)) { int count = FramesOfFile(Path.Combine(home, move.In)); if (count > 0) made.In = new KeyValuePair<string, int>(Path.Combine(home, move.In), count); }
+                    if (!string.IsNullOrEmpty(move.Out)) { int count = FramesOfFile(Path.Combine(home, move.Out)); if (count > 0) made.Out = new KeyValuePair<string, int>(Path.Combine(home, move.Out), count); }
+                    if (made.Works.Count == 0) continue;
+                    made.File = made.Works[0].Key;
+                    made.Frames = made.Works[0].Value;
+                    found.Add(made);
+                }
+            }
+            found.Sort((one, other) => string.CompareOrdinal(one.Name, other.Name));
+            movesNow = found.ToArray();
+            if (MovesChanged != null) MovesChanged();
+        }
+
+        internal static Action MovesChanged;
+
+        internal static string Misfit(string name, int width, int height, Size own)
+        {
+            string said = "\"" + name + "\" is " + width + " x " + height + ". ";
+            int count = OwnFramesOf(name);
+            if (!Reframes(name) || count <= 0) return said + "It has to match hers, " + own.Width + " x " + own.Height + ".";
+            return said + "It has to match hers: " + own.Height + " px tall, and " + own.Width / count + " px wide for each frame, up to " + Math.Min(MostFrames, WidestStrip / Math.Max(1, own.Width / count)) + " frames (she has " + count + ").";
+        }
         // Her own strip to compare a stacked skin's strip against, picked by the skin's size: a 0.8.5 idle.png in the old
         // 3840 by 384 cells against her 0.8.5 strip, anything else against her current one, whichever stand she's on.
         internal static string BaseArt(string name, int width, int height) { return StandArt(name, width == OldIdleWide && height == OldIdleHigh); }
@@ -46,10 +326,34 @@ namespace CapriDesktop
         {
             string id = Path.GetFileNameWithoutExtension(file);
             string details = Path.Combine(SkinHome(id), SkinDetails);
-            if (!File.Exists(details)) throw new ModException("its pictures are missing. Import it again.");
+            if (!File.Exists(details)) Relay(file, id);
             ModFile read = ReadSkin(File.ReadAllText(details));
             if (read.Id != id) throw new ModException("its file name doesn't match its id, " + read.Id + ".");
             return new Mod { File = read, Path = file, Skin = true, On = !off.Contains(read.Id) };
+        }
+
+        // Its pictures gone but its own file kept: unpacked from that file again, as an import would.
+        private void Relay(string file, string id)
+        {
+            string unpacking = Path.Combine(folder, "skin-import-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(unpacking);
+                ModFile read = Unpack(file, unpacking);
+                if (read.Id != id) throw new ModException("its file name doesn't match its id, " + read.Id + ".");
+                string home = SkinHome(id);
+                if (Directory.Exists(home)) Directory.Delete(home, true);
+                Directory.Move(unpacking, home);
+                Brain.Log("mods", -1, Path.GetFileName(file) + ": its pictures were missing, so they were unpacked from it again.");
+            }
+            catch (IOException) { throw new ModException("its pictures are missing. Import it again."); }
+            catch (UnauthorizedAccessException) { throw new ModException("its pictures are missing. Import it again."); }
+            finally
+            {
+                try { if (Directory.Exists(unpacking)) Directory.Delete(unpacking, true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         }
 
         // The version a mod file says it is, without importing it, or null when it has none or can't be read.
@@ -82,6 +386,19 @@ namespace CapriDesktop
         {
             ModFile read = ReadJson(text);
             CheckDetails(read);
+            if (read.Frames != null)
+            {
+                if (read.Frames.Length > MostEntries) throw new ModException("A skin can set the speed of up to " + MostEntries + " strips.");
+                foreach (ModFrames frames in read.Frames)
+                {
+                    string strip = frames == null ? null : frames.Strip;
+                    if (string.IsNullOrEmpty(strip) || strip.IndexOfAny(new[] { '/', '\\', ':', '.' }) >= 0 || !Companion.HasArt("Capri.Sprite." + strip + ".png")) throw new ModException("\"" + strip + "\" in frames isn't one of her sprite strips.");
+                    if (Array.IndexOf(FixedFrames, StripOf(strip)) >= 0) throw new ModException("\"" + strip + "\" keeps her own speed.");
+                    if (frames.Fps < 1 || frames.Fps > FastestFps) throw new ModException("\"" + strip + "\" needs a speed from 1 to " + FastestFps + " frames a second.");
+                    frames.Strip = StripOf(strip);
+                }
+            }
+            CheckMoves(read);
             read.WakeNames = new string[0];
             read.HeardAs = new string[0];
             read.Accessory |= read.Overlay;
@@ -132,12 +449,18 @@ namespace CapriDesktop
                 using (ZipArchive zip = ZipFile.OpenRead(file))
                 {
                     if (zip.Entries.Count > MostEntries) throw new ModException("That skin has too many files. It should only hold skin.json and her sprite strips.");
+                    List<ZipArchiveEntry> moving = new List<ZipArchiveEntry>();
                     foreach (ZipArchiveEntry entry in zip.Entries)
                     {
                         string name = entry.FullName;
                         if (name.Length == 0 || name.IndexOfAny(new[] { '/', '\\', ':' }) >= 0 || name.Contains("..")) throw new ModException("\"" + name + "\" can't be in a skin. Keep every file at the top of the zip.");
                         bool isDetails = name == SkinDetails;
-                        if (!isDetails && !(name.EndsWith(".png", StringComparison.Ordinal) && Companion.HasArt("Capri.Sprite." + name))) throw new ModException("\"" + name + "\" isn't one of her sprite strips.");
+                        if (!isDetails && !(name.EndsWith(".png", StringComparison.Ordinal) && Companion.HasArt("Capri.Sprite." + name)))
+                        {
+                            // A move's own strip (his moves, Lachy 0.9.7), checked once skin.json has said which it is.
+                            if (MoveFile.IsMatch(name)) { moving.Add(entry); continue; }
+                            throw new ModException("\"" + name + "\" isn't one of her sprite strips.");
+                        }
                         string target = Path.Combine(into, name);
                         long size = Copy(entry, target, isDetails ? Largest : LargestPicture);
                         total += size;
@@ -149,12 +472,42 @@ namespace CapriDesktop
                             pictures++;
                         }
                     }
+                    if (read == null) throw new ModException("A skin needs a " + SkinDetails + " file.");
+                    foreach (ZipArchiveEntry entry in moving)
+                    {
+                        ModMove move = read.Moves == null ? null : Array.Find(read.Moves, each => Array.IndexOf(MoveParts(each), entry.FullName) >= 0);
+                        if (move == null) throw new ModException("\"" + entry.FullName + "\" isn't one of her sprite strips, or a move's strip in skin.json.");
+                        string target = Path.Combine(into, entry.FullName);
+                        total += Copy(entry, target, LargestPicture);
+                        if (total > LargestUnpacked) throw new ModException("That skin unpacks too big.");
+                        CheckMove(target, move);
+                        pictures++;
+                    }
+                    if (read.Moves != null)
+                        foreach (ModMove move in read.Moves)
+                            foreach (string part in MoveParts(move))
+                                if (!File.Exists(Path.Combine(into, part))) throw new ModException("The move " + move.Name + " needs " + part + " in the skin.");
                 }
             }
-            catch (InvalidDataException) { throw new ModException("That file isn't a valid skin zip."); }
+            catch (InvalidDataException) { throw new ModException(WebPage(file) ? "That's the web page the skin is on, saved in its place. Download the file itself (Download raw file) and import that." : "That file isn't a valid skin zip."); }
             if (read == null) throw new ModException("A skin needs a " + SkinDetails + " file.");
             if (pictures == 0) throw new ModException("That skin has no pictures in it.");
             return read;
+        }
+
+        // A page saved from a site in place of the file: it starts as markup, never as a zip.
+        internal static bool WebPage(string file)
+        {
+            try
+            {
+                byte[] start = new byte[64];
+                int read;
+                using (FileStream opened = File.OpenRead(file)) read = opened.Read(start, 0, start.Length);
+                string text = Encoding.UTF8.GetString(start, 0, read).TrimStart('\uFEFF', ' ', '\r', '\n', '\t');
+                return text.StartsWith("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase) || text.StartsWith("<html", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
         }
 
         private static long Copy(ZipArchiveEntry entry, string target, long limit)
@@ -183,8 +536,9 @@ namespace CapriDesktop
             byte[] mark = { 137, 80, 78, 71, 13, 10, 26, 10 };
             for (int i = 0; i < mark.Length; i++) if (head[i] != mark[i]) throw new ModException("\"" + name + "\" isn't a PNG.");
             int width = head[16] << 24 | head[17] << 16 | head[18] << 8 | head[19], height = head[20] << 24 | head[21] << 16 | head[22] << 8 | head[23];
-            Size wanted = name == "idle.png" && width == OldIdleWide && height == OldIdleHigh ? new Size(width, height) : Companion.ArtSize("Capri.Sprite." + name);
-            if (width != wanted.Width || height != wanted.Height) throw new ModException("\"" + name + "\" is " + width + " x " + height + ". It has to match hers, " + wanted.Width + " x " + wanted.Height + ".");
+            Size own = Companion.ArtSize("Capri.Sprite." + name), wanted = new Size(width, height);
+            bool old = name == "idle.png" && width == OldIdleWide && height == OldIdleHigh;
+            if (!old && FramesIn(name, width, height, own.Width, own.Height) == 0) throw new ModException(Misfit(name, width, height, own));
 #if CROSS
             try { using (Avalonia.Media.Imaging.Bitmap decoded = new Avalonia.Media.Imaging.Bitmap(file)) if (decoded.PixelSize != wanted) throw new ModException("\"" + name + "\" is the wrong size."); }
 #else
@@ -267,6 +621,8 @@ namespace CapriDesktop
 
         private void ApplySkin()
         {
+            Retime(SkinStack);
+            GatherMoves(SkinStack);
             string wanted = WantedSkin();
             string colours = string.Join(",", ColoursNow), layers = string.Join("|", WantedAccessories());
             if (wanted != Companion.SkinFolder || lastSkin != wanted || colours != lastColours || layers != string.Join("|", Companion.SkinAccessories) || layers != lastAccessories) Reskin(wanted);
@@ -396,6 +752,49 @@ namespace CapriDesktop
             for (int i = 0; i < count; i++) if (keep[i] && ((top[i] >> 24) & 255) > 0) result[i] = top[i];
             return result;
         }
+
+        // What a whole skin takes away from her art, like her spiky hair under a hair-down sheet: where her own art is solid
+        // and the skin is clear, specks dropped, a pixel wider for the soft edge of the look under it, cut before Changed.
+        internal static bool[] Removed(int[] top, int[] under, int width, int height)
+        {
+            int count = width * height;
+            bool[] cut = new bool[count], seen = new bool[count];
+            for (int i = 0; i < count; i++) cut[i] = ((under[i] >> 24) & 255) >= 64 && ((top[i] >> 24) & 255) < 32;
+            int[] queue = new int[count];
+            for (int start = 0; start < count; start++)
+            {
+                if (!cut[start] || seen[start]) continue;
+                int head = 0, tail = 0;
+                queue[tail++] = start;
+                seen[start] = true;
+                while (head < tail)
+                {
+                    int at = queue[head++], x = at % width, y = at / width;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int nx = x + dx, ny = y + dy;
+                            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+                            int next = ny * width + nx;
+                            if (cut[next] && !seen[next]) { seen[next] = true; queue[tail++] = next; }
+                        }
+                }
+                if (tail < 24) for (int i = 0; i < tail; i++) cut[queue[i]] = false;
+            }
+            bool[] wider = (bool[])cut.Clone();
+            for (int at = 0; at < count; at++)
+            {
+                if (cut[at] || ((top[at] >> 24) & 255) >= 32) continue;
+                int x = at % width, y = at / width;
+                for (int dy = -1; dy <= 1 && !wider[at]; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx >= 0 && ny >= 0 && nx < width && ny < height && cut[ny * width + nx]) { wider[at] = true; break; }
+                    }
+            }
+            return wider;
+        }
     }
 
 #if !CROSS
@@ -453,7 +852,8 @@ namespace CapriDesktop
             {
                 bool whole = entry.StartsWith("~", StringComparison.Ordinal);
                 string folder = entry.TrimStart('=', '~');
-                using (Bitmap layer = whole ? Changes(folder, name) : SkinPicture(Path.Combine(folder, name.Substring(SpriteLead.Length)), name))
+                byte[] cut = null;
+                using (Bitmap layer = whole ? Changes(folder, name, out cut) : SkinPicture(Path.Combine(folder, name.Substring(SpriteLead.Length)), name))
                 {
                     if (layer == null || layer.Size != original.Size) continue;
                     if (layered == null)
@@ -465,6 +865,7 @@ namespace CapriDesktop
                             paper.DrawImage(original, new Rectangle(0, 0, original.Width, original.Height));
                         }
                     }
+                    if (cut != null) Cut(layered, cut);
                     using (Graphics paper = Graphics.FromImage(layered)) paper.DrawImage(layer, new Rectangle(0, 0, layer.Width, layer.Height));
                 }
             }
@@ -475,16 +876,19 @@ namespace CapriDesktop
 
         // What a whole skin stacked over another changes from her own art, worked out once per strip and kept as a small PNG.
         private static readonly Dictionary<string, byte[]> changes = new Dictionary<string, byte[]>();
+        // And what it takes away, a bit a pixel; null where it takes nothing.
+        private static readonly Dictionary<string, byte[]> cuts = new Dictionary<string, byte[]>();
 
-        private static Bitmap Changes(string folder, string name)
+        private static Bitmap Changes(string folder, string name, out byte[] cut)
         {
+            cut = null;
             string file = Path.Combine(folder, name.Substring(SpriteLead.Length));
             string key;
             try { if (!File.Exists(file)) return null; key = file + "|" + File.GetLastWriteTimeUtc(file).Ticks; }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }
             byte[] kept;
-            lock (changes) changes.TryGetValue(key, out kept);
+            lock (changes) { changes.TryGetValue(key, out kept); cuts.TryGetValue(key, out cut); }
             if (kept == null)
             {
                 using (Bitmap skin = SkinPicture(file, name))
@@ -494,15 +898,21 @@ namespace CapriDesktop
                     using (Bitmap own = new Bitmap(stream))
                     {
                         if (own.Size != skin.Size) return null;
-                        using (Bitmap made = Changed(skin, own))
+                        int[] top = Pixels(skin), under = Pixels(own);
+                        using (Bitmap made = Changed(top, under, skin.Width, skin.Height))
                         using (MemoryStream png = new MemoryStream())
                         {
                             made.Save(png, ImageFormat.Png);
                             kept = png.ToArray();
                         }
+                        bool[] removed = SkinLayers.Removed(top, under, skin.Width, skin.Height);
+                        byte[] bits = new byte[(removed.Length + 7) / 8];
+                        bool any = false;
+                        for (int i = 0; i < removed.Length; i++) if (removed[i]) { bits[i >> 3] |= (byte)(1 << (i & 7)); any = true; }
+                        cut = any ? bits : null;
                     }
                 }
-                lock (changes) changes[key] = kept;
+                lock (changes) { changes[key] = kept; cuts[key] = cut; }
             }
             using (MemoryStream bytes = new MemoryStream(kept))
             using (Bitmap read = new Bitmap(bytes))
@@ -535,15 +945,27 @@ namespace CapriDesktop
         // Pixels of skin clearly differing from own: specks under 24 pixels dropped, a two-pixel soft edge kept,
         // enclosed holes filled only where they changed too, so ears over her hair keep the hair inside but a hat near
         // her hair colour stays solid. As the Skin Kit's.
-        private static Bitmap Changed(Bitmap skin, Bitmap own)
+        private static Bitmap Changed(int[] skin, int[] own, int width, int height)
         {
-            int width = skin.Width, height = skin.Height, count = width * height;
-            int[] result = SkinLayers.Changed(Pixels(skin), Pixels(own), width, height);
+            int count = width * height;
+            int[] result = SkinLayers.Changed(skin, own, width, height);
             Bitmap made = new Bitmap(width, height, PixelFormat.Format32bppArgb);
             BitmapData data = made.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
             try { System.Runtime.InteropServices.Marshal.Copy(result, 0, data.Scan0, count); }
             finally { made.UnlockBits(data); }
             return made;
+        }
+
+        // The pixels a whole skin takes away, cleared from the look under it.
+        private static void Cut(Bitmap layered, byte[] cut)
+        {
+            int count = layered.Width * layered.Height;
+            if (cut.Length * 8 < count) return;
+            int[] pixels = Pixels(layered);
+            for (int i = 0; i < count; i++) if ((cut[i >> 3] & (1 << (i & 7))) != 0) pixels[i] = 0;
+            BitmapData data = layered.LockBits(new Rectangle(0, 0, layered.Width, layered.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+            try { System.Runtime.InteropServices.Marshal.Copy(pixels, 0, data.Scan0, count); }
+            finally { layered.UnlockBits(data); }
         }
 
         internal static Bitmap Finished(Bitmap original)
@@ -568,6 +990,13 @@ namespace CapriDesktop
             Bitmap strip = idle.Strip;
             int width = strip.Width / Math.Max(1, idle.Count);
             return strip.Clone(new Rectangle(0, 0, width, strip.Height), strip.PixelFormat);
+        }
+
+        // A move's own strip from its skin, finished as her art is (his moves, Lachy 0.9.7).
+        internal static Bitmap MoveArt(string file, string name)
+        {
+            using (Bitmap read = SkinPicture(file, "Capri.Sprite." + name + ".png"))
+                return read == null ? null : Finished(read);
         }
 
         private void Reskinned()
@@ -626,6 +1055,53 @@ namespace CapriDesktop
                 blueMod = mods.All.Find(mod => mod.File.Id == "skin-blue");
                 if (shown().R != 255 || mods.SkinStack.Count != 2 || mods.SkinStack[1] != redMod) throw new Exception("The stack's order didn't last a reload.");
                 checks.Add("PASS skins: several stack with the newest on top, on again moves one to the top, off leaves the rest, and the order lasts a reload");
+                // Its pictures gone and its own file kept, as on a PC where only the folder was lost: a reload unpacks it again.
+                string redHome = Path.Combine(Path.GetDirectoryName(redMod.Path), "skin-red-skin");
+                if (!Directory.Exists(redHome)) throw new Exception("The red skin's pictures weren't at " + redHome + ".");
+                Directory.Delete(redHome, true);
+                mods.Load();
+                if (!Directory.Exists(redHome) || mods.All.Find(mod => mod.File.Id == "skin-red") == null || mods.Problems.Exists(one => one.StartsWith("skin-red", StringComparison.Ordinal)))
+                    throw new Exception("A skin whose pictures were gone wasn't unpacked from its own file again: " + string.Join("; ", mods.Problems.ToArray()));
+                redMod = mods.All.Find(mod => mod.File.Id == "skin-red");
+                // A site's page saved in place of a skin is named as one, never "import it again".
+                string page = Path.Combine(output, "skin-page" + Mods.SkinExtension);
+                File.WriteAllText(page, "<!DOCTYPE html><html lang=\"en\"><head><title>skin-page.capri-skin</title></head></html>");
+                string pageSaid = null;
+                try { mods.Import(page, null); }
+                catch (ModException error) { pageSaid = error.Message; }
+                if (pageSaid == null || pageSaid.IndexOf("web page", StringComparison.Ordinal) < 0) throw new Exception("A saved web page in place of a skin wasn't named as one: " + (pageSaid ?? "it was taken"));
+                checks.Add("PASS skins: one whose pictures were lost is unpacked from its own file again on a reload, and a web page saved in its place is named as a web page");
+                // A mod that stays off on this Capri: switched off with why on a read, refused when turned on, never offered.
+                string pulledMod = Path.Combine(output, "better-toolbar-capri" + Mods.Extension);
+                File.WriteAllText(pulledMod, "{\"format\":1,\"id\":\"better-toolbar-capri\",\"name\":\"Better Toolbar\",\"hearing_log\":true}");
+                Mod pulledIn = null;
+                try { pulledIn = mods.Import(pulledMod, null); } catch (ModException) { }
+                mods.Load();
+                pulledIn = mods.All.Find(mod => mod.File.Id == "better-toolbar-capri");
+                string heldOff = null;
+                if (pulledIn != null) { try { mods.Set(pulledIn, true, null); } catch (ModException error) { heldOff = error.Message; } }
+                if (pulledIn == null || pulledIn.On || heldOff == null || heldOff.IndexOf(ModsOff.Breaks, StringComparison.Ordinal) < 0 || !mods.Problems.Exists(one => one.Contains(ModsOff.Breaks)))
+                    throw new Exception("A mod that stays off on this Capri wasn't held off: " + (pulledIn == null ? "not read" : "on " + pulledIn.On) + ", turning it on said " + (heldOff ?? "nothing"));
+                List<ModListing> offered = new List<ModListing> { new ModListing { Folder = "better-toolbar-capri", FileName = "better-toolbar-capri.capri-code" }, new ModListing { Folder = "cat-ears", FileName = "cat-ears.capri-skin" } };
+                offered.RemoveAll(listing => ModsOff.Why(Path.GetFileNameWithoutExtension(listing.FileName)) != null);
+                if (offered.Count != 1 || offered[0].Folder != "cat-ears") throw new Exception("The directory still offered a mod that stays off.");
+                mods.Remove(pulledIn);
+                // The fix book's refusals count by id too, whatever the file's hash; an adapted one doesn't.
+                Func<Dictionary<string, ModFixes.Fix>> bookWas = ModFixes.Loaded;
+                try
+                {
+                    Dictionary<string, ModFixes.Fix> book = new Dictionary<string, ModFixes.Fix>(StringComparer.Ordinal)
+                    {
+                        { "zz-refused", new ModFixes.Fix { File = "zz-refused.capri-code", Sha256 = "00", Verdict = "rejected", Why = "it reaches past her settings." } },
+                        { "zz-held", new ModFixes.Fix { File = "zz-held.capri-code", Sha256 = "00", Verdict = "held", Why = "held for now." } },
+                        { "zz-adapted", new ModFixes.Fix { File = "zz-adapted.capri-code", Sha256 = "00", Verdict = "adapted" } }
+                    };
+                    ModFixes.Loaded = delegate { return book; };
+                    if (ModsOff.Why("zz-refused") != "it reaches past her settings" || ModsOff.Why("zz-held") == null || ModsOff.Why("zz-adapted") != null)
+                        throw new Exception("The fix book's refusals didn't keep a mod off by its id: " + ModsOff.Why("zz-refused") + " / " + ModsOff.Why("zz-adapted"));
+                }
+                finally { ModFixes.Loaded = bookWas; }
+                checks.Add("PASS mods that stay off on this Capri: switched off with why on a read, refused when turned on, and not offered in the directory; one the fix book refuses or holds stays off by its id, an adapted one doesn't");
                 mods.Set(redMod, false, null);
                 string patched = Path.Combine(output, "skin-patch" + Mods.SkinExtension);
                 if (File.Exists(patched)) File.Delete(patched);
@@ -640,19 +1116,23 @@ namespace CapriDesktop
                     {
                         paper.DrawImage(art, new Rectangle(0, 0, art.Width, art.Height));
                         paper.FillRectangle(Brushes.Lime, 100, 40, 24, 24);
+                        // And takes some of her away, as a hair-down skin takes her spiky hair.
+                        paper.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+                        using (Brush clear = new SolidBrush(Color.Transparent)) paper.FillRectangle(clear, 22, 72, 14, 14);
                     }
                     copy.Save(made, ImageFormat.Png);
                     Put(zip, "idle.png", made.ToArray());
                 }
                 Mod patch = mods.Import(patched, null);
-                Color patchShown = idle.Strip.GetPixel(110, 50), outfit = idle.Strip.GetPixel(0, 0), hair = idle.Strip.GetPixel(95, 90);
+                Color patchShown = idle.Strip.GetPixel(110, 50), outfit = idle.Strip.GetPixel(0, 0), hair = idle.Strip.GetPixel(95, 90), taken = idle.Strip.GetPixel(29, 79);
                 if (patch == null || patchShown.G != 255 || patchShown.R != 0 || outfit.B != 255 || hair.B != 255 || hair.R != 0) throw new Exception("A whole skin stacked over another didn't add only what it changes: " + patchShown + " " + outfit + " " + hair);
+                if (taken.A != 0) throw new Exception("A whole skin stacked over another left the outfit under it where it takes her away: " + taken);
                 mods.Remove(patch);
                 mods.Set(mods.All.Find(mod => mod.File.Id == "skin-blue"), false, null);
                 mods.Set(mods.All.Find(mod => mod.File.Id == "skin-red"), true, null);
                 redMod = mods.All.Find(mod => mod.File.Id == "skin-red");
                 if (shown().R != 255 || mods.SkinStack.Count != 1) throw new Exception("The stack didn't settle back to one skin.");
-                checks.Add("PASS skins: a whole skin stacked over another adds only what it changes from her own art, so the outfit under it shows everywhere else");
+                checks.Add("PASS skins: a whole skin stacked over another adds only what it changes from her own art and takes away what it takes from her, so the outfit under it shows everywhere else");
                 Func<string, Color, string> accessory = delegate(string id, Color paint)
                 {
                     string file = Path.Combine(output, id + Mods.SkinExtension);
@@ -718,7 +1198,7 @@ namespace CapriDesktop
                 foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
                 if (shown() != original || Directory.Exists(Path.Combine(mods.Folder, Mods.SkinsCapri)) && Directory.GetDirectories(Path.Combine(mods.Folder, Mods.SkinsCapri), "skin-*").Length != 0) throw new Exception("Removing skins left them behind.");
                 checks.Add("PASS skins: removing a skin deletes it and restores her art");
-                string real = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath), "..", "..", "mods", "maid-suit" + Mods.SkinExtension));
+                string real = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath), "..", "..", "mods", "maid-suit" + Mods.OldKind(Mods.SkinExtension)));
                 if (!File.Exists(real)) { checks.Add("LIMIT skins: the Maid Suit file isn't beside this build, so it wasn't imported"); return; }
                 Mod maid = mods.Import(real, null);
                 // The middle of her first cell, in her old 240-wide cells or her new 116-wide ones.

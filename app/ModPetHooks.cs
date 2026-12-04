@@ -261,7 +261,7 @@ namespace CapriDesktop
         }
 #endif
 
-        // mods/capri-tamagotchi as it ships: laid in off once; old settings move into its store and turn it on; it starts
+        // mods/tamagotchi as it ships: laid in off once; old settings move into its store and turn it on; it starts
         // as her pet with those points, fills her Tamagotchi menu, pays for a gift and counts it, free with points off.
 #if CHECKS
         private void SmokeTamagotchiMod(List<string> checks, string output)
@@ -270,7 +270,7 @@ namespace CapriDesktop
             for (System.IO.DirectoryInfo up = new System.IO.DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); up != null && file == null; up = up.Parent)
                 foreach (string here in new[] { System.IO.Path.Combine(up.FullName, "mods", TamagotchiMod + Mods.CodeExtension), System.IO.Path.Combine(up.FullName, "CapriSourceFiles", "mods", TamagotchiMod + Mods.CodeExtension) })
                     if (file == null && System.IO.File.Exists(here)) file = here;
-            if (file == null) { checks.Add("LIMIT the Tamagotchi mod: mods/capri-tamagotchi isn't beside this build, so it wasn't imported"); return; }
+            if (file == null) { checks.Add("LIMIT the Tamagotchi mod: mods/tamagotchi isn't beside this build, so it wasn't imported"); return; }
             Mods mods = ModList;
             Func<ModFile, string, bool> askWas = mainframe.ModAsk;
             mainframe.ModAsk = delegate { return true; };
@@ -387,6 +387,11 @@ namespace CapriDesktop
                     flips = !giving.Checked && ((ICapriHost)host).Store.Flag("no gifts", false) && ModToggle(TamagotchiMod, null, "Gift giving") == "off";
                     giving.PerformClick();
                     flips = flips && giving.Checked && !((ICapriHost)host).Store.Flag("no gifts", false) && ModToggle(TamagotchiMod, null, "Gift giving") == "on";
+                    // Set turns a row as a click would.
+                    ((ICapriHost)host).Toggles.Set("Gift giving", false);
+                    flips = flips && !giving.Checked && ((ICapriHost)host).Store.Flag("no gifts", false) && ModToggle(TamagotchiMod, null, "Gift giving") == "off";
+                    ((ICapriHost)host).Toggles.Set("Gift giving", true);
+                    flips = flips && giving.Checked && !((ICapriHost)host).Store.Flag("no gifts", false);
                 }
                 if (preferences.ModToggles != null) preferences.ModToggles.RemoveAll(one => one != null && one.StartsWith(TamagotchiMod + "\t", StringComparison.Ordinal));
                 bool opened = rows && flips && find("Tamagotchi...") == null && !HasModOptions(TamagotchiMod);
@@ -488,12 +493,28 @@ namespace CapriDesktop
                         for (int i = 0; i < 60; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                         Form now = mainframe.ModPageShown;
                         if (now == null) throw new Exception("Neoni's " + what + " didn't open.");
+                        // A Back key sits at its page's top right: level with the top, nothing on the page further right.
+                        foreach (Control back in FindAll<Control>(now).FindAll(one => one.Visible && one.Text == "Back" && one.Parent != null))
+                        {
+                            int right = 0;
+                            foreach (Control part in back.Parent.Controls) if (part != back && part.Visible) right = Math.Max(right, part.Right);
+                            if (back.Top != 0 || back.Right < right) throw new Exception("Neoni's " + what + " has its Back key at " + back.Bounds + ", not at the top right (content to " + right + ").");
+                        }
                         return now;
                     };
                     Func<Form, int, Mainframe.Drawers> slid = delegate(Form window, int key)
                     {
                         Mainframe.Drawers found = FindDrawers(window);
                         if (found == null) throw new Exception("Neoni's window has no drawers.");
+                        // Keys whose contents open in a window joined underneath: picked, it's there, nothing slides.
+                        if (found.KeysOnly != null)
+                        {
+                            if (found.Picked == key) found.Pick(key);
+                            found.Pick(key);
+                            for (int i = 0; i < 40; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                            if (found.Picked != key || mainframe.JoinedShown("below") == null) throw new Exception("Neoni's key " + key + " didn't open its window underneath.");
+                            return found;
+                        }
                         found.Pick(key);
                         // Her window takes its height once, as it starts; only the drawer moves while it slides.
                         int tallAtStart = window.Height;
@@ -504,9 +525,16 @@ namespace CapriDesktop
                         return found;
                     };
                     System.Reflection.MethodInfo clickOf = typeof(Control).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    // A window's controls and those of the windows joined to it.
+                    Func<Form, List<Control>> joinedToo = delegate(Form window)
+                    {
+                        List<Control> all = FindAll<Control>(window);
+                        foreach (string side in new[] { "below", "right" }) { Form joined = mainframe.JoinedShown(side); if (joined != null) all.AddRange(FindAll<Control>(joined)); }
+                        return all;
+                    };
                     Action<Form, string> press = delegate(Form window, string name)
                     {
-                        Control cell = FindAll<Control>(window).Find(one => one.Visible && (one.AccessibleName == name || one.Text == name));
+                        Control cell = joinedToo(window).Find(one => one.Visible && (one.AccessibleName == name || one.Text == name));
                         if (cell == null) throw new Exception("Neoni has no " + name + " to press.");
                         clickOf.Invoke(cell, new object[] { EventArgs.Empty });
                     };
@@ -514,13 +542,142 @@ namespace CapriDesktop
                     neoni.Open();
                     Form house = shown("house");
                     Snap(house, System.IO.Path.Combine(output, "neoni-window.png"));
+                    // Her plan: the mouse wheel zooms it in about the mouse and a left drag moves it about.
+                    Control planView = FindAll<Control>(house).Find(one => one.GetType().Name == "PlanView");
+                    if (planView == null) throw new Exception("Neoni's house has no plan view.");
+                    System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+                    Func<string, object> read = delegate(string name) { return planView.GetType().GetProperty(name, any).GetValue(planView, null); };
+                    planView.GetType().GetMethod("Wheel", any).Invoke(planView, new object[] { new Point(planView.Width / 2, planView.Height / 2), 120 });
+                    planView.GetType().GetMethod("Wheel", any).Invoke(planView, new object[] { new Point(planView.Width / 2, planView.Height / 2), 120 });
+                    float zoomed = (float)read("Zoom");
+                    PointF before = (PointF)read("Offset");
+                    planView.GetType().GetMethod("Drag", any).Invoke(planView, new object[] { 40, 25 });
+                    PointF after = (PointF)read("Offset");
+                    if (zoomed <= 1.2f || after.X <= before.X || after.Y <= before.Y) throw new Exception("Neoni's plan didn't zoom and move: zoom " + zoomed + ", from " + before + " to " + after);
+                    for (int i = 0; i < 4; i++) planView.GetType().GetMethod("Wheel", any).Invoke(planView, new object[] { new Point(planView.Width / 2, planView.Height / 2), -120 });
+                    if ((float)read("Zoom") != 1f) throw new Exception("Neoni's plan didn't zoom back out to whole: " + read("Zoom"));
+                    // Her fridge opens in a window joined under her house, which stays its size; picked again, it shuts.
                     int tallWas = house.Height;
                     Mainframe.Drawers drawers = slid(house, 0);
-                    if (house.Height <= tallWas) throw new Exception("Neoni's window didn't grow with its fridge drawer: " + tallWas + " to " + house.Height);
-                    Snap(house, System.IO.Path.Combine(output, "neoni-drawer.png"));
+                    Form below = mainframe.JoinedShown("below");
+                    if (house.Height != tallWas || below.Left != house.Left || below.Top != house.Bottom || below.Width != house.Width)
+                        throw new Exception("Neoni's fridge didn't open joined under her house: house " + house.Bounds + " (was " + tallWas + " tall), fridge " + below.Bounds);
+                    SnapJoined(house, mainframe, System.IO.Path.Combine(output, "neoni-drawer.png"));
                     drawers.Pick(0);
-                    for (int i = 0; i < 200 && drawers.Moving; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(10); }
-                    if (drawers.Picked != -1 || house.Height != tallWas) throw new Exception("Neoni's fridge drawer didn't slide shut: picked " + drawers.Picked + ", window " + house.Height + " of " + tallWas);
+                    for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    if (drawers.Picked != -1 || mainframe.JoinedShown("below") != null) throw new Exception("Neoni's fridge didn't shut: picked " + drawers.Picked);
+                    // Without her free brains she isn't fed or hungry: Neoni's Feeding is off until they're back.
+                    CheckFreeOff = true;
+                    bool feedingWithout = mods.Pet != null && mods.Pet.Feeding;
+                    CheckFreeOff = false;
+                    if (mods.Pet == null || feedingWithout || !mods.Pet.Feeding) throw new Exception("Neoni's feeding didn't follow her free brains: " + (mods.Pet == null ? "no pet" : "on without them " + feedingWithout + ", with them " + mods.Pet.Feeding));
+                    // Her writing sessions: 15 minutes to 4 hours by her passion and energy, ended by hand here.
+                    object pet = mods.Pet;
+                    System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+                    pet.GetType().GetMethod("StartSession", hidden).Invoke(pet, null);
+                    double sessionLong = ((ICapriHost)townHost).Store.Number("session minutes", -1);
+                    bool sitting = (bool)pet.GetType().GetProperty("InSession", hidden).GetValue(pet, null);
+                    string said = (string)pet.GetType().GetMethod("HoursMinutes", hidden).Invoke(null, new object[] { 80.0 });
+                    pet.GetType().GetMethod("EndSession", hidden).Invoke(pet, new object[] { "the check" });
+                    bool stillSitting = (bool)pet.GetType().GetProperty("InSession", hidden).GetValue(pet, null);
+                    if (sessionLong < 15 || sessionLong > 240 || !sitting || stillSitting || said != "1 H 20")
+                        throw new Exception("Neoni's writing session went wrong: " + sessionLong + " minutes, in it " + sitting + ", after ending " + stillSitting + ", 80 minutes said " + said);
+                    // Her thoughts: the Thinking key opens them joined to her house's right; again, they shut. Lonely, it is on
+                    // her mind there.
+                    CapriDesktop.PetStats.Raise("social", -100);
+                    // A thought of hers first, so what she weighed is there too.
+                    for (int tries = 0; townHost != null && tries < 20 && ((ICapriHost)townHost).Store.Get("weighing", "").Length == 0; tries++)
+                    {
+                        CapriDesktop.PetStats.Raise("energy", 100);
+                        ((ICapriHost)townHost).Store.Set("busy until", "");
+                        pet.GetType().GetMethod("ThingsToDo", hidden).Invoke(pet, null);
+                    }
+                    press(house, "Thinking");
+                    for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    Form thoughts = mainframe.JoinedShown("right");
+                    if (thoughts == null || thoughts.Left != house.Right || thoughts.Top != house.Top || thoughts.Height != house.Height) throw new Exception("Neoni's thoughts didn't open joined to her house's right: " + (thoughts == null ? "none" : thoughts.Bounds.ToString()) + " beside " + house.Bounds);
+                    if (!FindAll<Control>(thoughts).Exists(one => one.Text == "NOW") || !FindAll<Control>(thoughts).Exists(one => one.Text == "HER PLAN")) throw new Exception("Neoni's thoughts have no NOW or HER PLAN.");
+                    // What she weighed shows whenever she has weighed something (a thought can end before it, busy or chatting).
+                    if (townHost != null && ((ICapriHost)townHost).Store.Get("weighing", "").Length > 0 && !FindAll<Control>(thoughts).Exists(one => one.Text == "WEIGHING")) throw new Exception("Neoni's thoughts don't show what she weighed.");
+                    if (CapriDesktop.PetStats.Running() && CapriDesktop.PetStats.Level("social") < 40 && !FindAll<Control>(thoughts).Exists(one => one.Text == "Lonely")) throw new Exception("Neoni's thoughts don't say she's lonely with her social at " + CapriDesktop.PetStats.Level("social") + ".");
+                    SnapJoined(house, mainframe, System.IO.Path.Combine(output, "neoni-thoughts.png"));
+                    // Her thoughts' weighing colour and the brain map's two follow her Mainframe palette: each moves when the
+                    // palette does, and the palette is put back as it was.
+                    {
+                        string[] named = { "Weighing", "Brain map rings", "Brain map quiet" };
+                        Color[] usual = { Color.FromArgb(5, 217, 232), Color.FromArgb(64, 64, 86), Color.FromArgb(150, 150, 165) };
+                        Color[] toned = new Color[3];
+                        for (int i = 0; i < 3; i++) toned[i] = AddonColours.Declare("neoni", named[i], usual[i]);
+                        string[] entries = Neon.Names;
+                        Color?[] kept = new Color?[Neon.MainframeEntries];
+                        List<string> stayed = new List<string>();
+                        try
+                        {
+                            for (int i = 0; i < Neon.MainframeEntries; i++) { kept[i] = Neon.TheirOwn(entries[i]); Neon.Theirs(entries[i], Color.FromArgb(255, 200, 120, 20)); }
+                            for (int i = 0; i < 3; i++) if (AddonColours.Declare("neoni", named[i], usual[i]).ToArgb() == toned[i].ToArgb()) stayed.Add(named[i]);
+                        }
+                        finally { for (int i = 0; i < Neon.MainframeEntries; i++) Neon.Theirs(entries[i], kept[i]); }
+                        if (stayed.Count > 0) throw new Exception("Neoni's colours didn't follow her palette: " + string.Join(", ", stayed.ToArray()));
+                    }
+                    // Her keys in front of whatever shares their row: a picture drawn from the window draws siblings in reverse order,
+                    // so this reads the real stacking instead.
+                    {
+                        Control key = FindAll<Control>(house).Find(one => one.Text == "Brain map" && one.Visible);
+                        List<string> over = new List<string>();
+                        for (Control at = key; at != null && at.Parent != null && !(at.Parent is Form); at = at.Parent)
+                            for (int i = 0; i < at.Parent.Controls.GetChildIndex(at); i++)
+                            {
+                                Control front = at.Parent.Controls[i];
+                                if (front.Visible && front.Bounds.IntersectsWith(at.Bounds)) over.Add(front.GetType().Name + " \"" + front.Text + "\"");
+                            }
+                        if (key == null || over.Count > 0) throw new Exception("Neoni's Brain map key is covered on screen" + (key == null ? ": no key" : " by " + string.Join(", ", over.ToArray())));
+                    }
+                    // Her brain map in Thinking's place: her eight, the two circles, her asks; Thinking comes back after it. With a task
+                    // on, its DPI laid out as her eight are, a blank line before them.
+                    ((ICapriHost)townHost).Store.Set("picked", "look for work");
+                    press(house, "Brain map");
+                    for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    Form mapped = mainframe.JoinedShown("right");
+                    if (mapped == null || !FindAll<Control>(mapped).Exists(one => one.Text == "HER ASKS") || !FindAll<Control>(mapped).Exists(one => one.Text == "Stress") || FindAll<Control>(mapped).Exists(one => one.Text == "HER PLAN"))
+                        throw new Exception("Neoni's brain map didn't open in her thoughts' place with her stats and asks");
+                    SnapJoined(house, mainframe, System.IO.Path.Combine(output, "neoni-brain-map.png"));
+                    {
+                        Func<string, Control> at = delegate(string name) { return FindAll<Control>(mapped).Find(one => one.Text == name && one is Label); };
+                        Control drive = at("Drive"), passion = at("Passion"), interest = at("Interest"), energy = at("Energy"), stimulation = at("Stimulation");
+                        if (drive == null || passion == null || interest == null || energy == null || stimulation == null || drive.Left != energy.Left || interest.Left != energy.Left
+                            || passion.Left != stimulation.Left || passion.Top != drive.Top || interest.Top <= drive.Top || energy.Top - interest.Top < 2 * (interest.Top - drive.Top))
+                            throw new Exception("Neoni's brain map DPI isn't laid out as her eight: " + string.Join(", ", Array.ConvertAll(new[] { drive, passion, interest, energy, stimulation }, one => one == null ? "none" : one.Text + " " + one.Location)));
+                    }
+                    // DPI in every task: a game is Gaming, tidying keeping things neat, each with its three, rolled for her.
+                    System.Reflection.MethodInfo topicOf = pet.GetType().GetMethod("TaskTopic", hidden), dpiOf = pet.GetType().GetMethod("TaskDpi", hidden);
+                    double[] gaming = dpiOf == null ? null : (double[])dpiOf.Invoke(pet, new object[] { "game" });
+                    if (topicOf == null || (string)topicOf.Invoke(pet, new object[] { "game" }) != "Gaming" || (string)topicOf.Invoke(pet, new object[] { "tidy" }) != "Keeping things neat"
+                        || gaming == null || gaming.Length != 3 || Array.Exists(gaming, one => one < 0 || one > 1))
+                        throw new Exception("Neoni's tasks don't read their DPI: game " + (topicOf == null ? "none" : topicOf.Invoke(pet, new object[] { "game" })) + ", three " + (gaming == null ? "none" : string.Join(",", Array.ConvertAll(gaming, one => one.ToString("0.00")))));
+                    // Exercise and music are done as the kind she is most driven to; a thing an upgrade added has its own topic.
+                    string exercised = (string)topicOf.Invoke(pet, new object[] { "exercise" }), played = (string)topicOf.Invoke(pet, new object[] { "music" });
+                    if (Array.IndexOf(new[] { "Gym training", "Yoga", "Calisthenics", "Running" }, exercised) < 0 || Array.IndexOf(new[] { "Pop music", "Lo-fi beats", "Synthwave", "Electronic music", "Karaoke" }, played) < 0)
+                        throw new Exception("Neoni's exercise and music aren't the topics that offer them: " + exercised + ", " + played);
+                    if (townHost != null)
+                    {
+                        object addable = null;
+                        foreach (object one in (System.Collections.IEnumerable)pet.GetType().GetField("upgrades", hidden).GetValue(pet))
+                            if ((int)one.GetType().GetField("Tier").GetValue(one) == 0 && (string)one.GetType().GetField("Spot").GetValue(one) != "garden") { addable = one; break; }
+                        if (addable != null)
+                        {
+                            string thingName = (string)addable.GetType().GetField("Name").GetValue(addable), thingsWere = ((ICapriHost)townHost).Store.Get("upgrade things", "");
+                            ((ICapriHost)townHost).Store.Set("upgrade things", thingName);
+                            try
+                            {
+                                if ((string)topicOf.Invoke(pet, new object[] { thingName }) != (string)addable.GetType().GetField("Topic").GetValue(addable) || (double)pet.GetType().GetMethod("Gives", hidden).Invoke(pet, new object[] { thingName }) <= 0 && ((ICapriHost)townHost).Pet.Stat("stimulation") < 70)
+                                    throw new Exception("A thing an upgrade added (" + thingName + ") isn't used as her wants are: topic " + topicOf.Invoke(pet, new object[] { thingName }));
+                            }
+                            finally { ((ICapriHost)townHost).Store.Set("upgrade things", thingsWere); }
+                        }
+                    }
+                    press(house, "Brain map");
+                    for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    if (mainframe.JoinedShown("right") != null) throw new Exception("Neoni's thoughts didn't shut.");
                     // Her computer: its apps, and the groceries she orders from it, a website: kinds on the left, that kind's
                     // stock on the right, her cart under them with today's order.
                     if (townHost != null)
@@ -529,7 +686,7 @@ namespace CapriDesktop
                         ((ICapriHost)townHost).Store.Set("order", "carrot|2|2;garlic|1|1");
                     }
                     slid(house, 1);
-                    Snap(house, System.IO.Path.Combine(output, "neoni-computer.png"));
+                    SnapJoined(house, mainframe, System.IO.Path.Combine(output, "neoni-computer.png"));
                     press(house, "Groceries");
                     Form store = shown("groceries");
                     Snap(store, System.IO.Path.Combine(output, "neoni-store.png"));
@@ -540,12 +697,20 @@ namespace CapriDesktop
                     string firstWas = FindAll<Control>(stockList).Find(one => one.GetType().Name == "WhoRow").Text;
                     Control dairy = FindAll<Control>(kindsList).Find(one => one.GetType().Name == "WhoRow" && one.Text == "Dairy & eggs");
                     if (dairy == null) throw new Exception("Neoni's shop has no Dairy & eggs.");
+                    // Scrolled to the bottom of one aisle, the next aisle's rows start at its top, with no gap above them to scroll up into.
+                    ScrollPanel stockBox = FindAll<ScrollPanel>(stockList)[0];
+                    stockBox.AutoScrollPosition = new Point(0, 100000);
+                    Application.DoEvents();
+                    int scrolledTo = -stockBox.AutoScrollPosition.Y;
                     typeof(Control).GetMethod("OnMouseDown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(dairy, new object[] { new MouseEventArgs(MouseButtons.Left, 1, 40, 10, 0) });
                     for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                     string firstNow = FindAll<Control>(stockList).Find(one => one.GetType().Name == "WhoRow").Text;
                     if (firstNow == firstWas) throw new Exception("Picking Dairy & eggs left the stock as it was: " + firstNow);
+                    Control topRow = FindAll<Control>(stockList).Find(one => one.GetType().Name == "WhoRow");
+                    if (scrolledTo <= 0 || topRow.Top + -stockBox.AutoScrollPosition.Y != 0 || stockBox.DisplayRectangle.Height > Math.Max(stockBox.ClientSize.Height, LowestRow(stockList, stockBox) + 4))
+                        throw new Exception("Neoni's shop list left a gap above its rows after switching aisles: scrolled " + scrolledTo + ", first row at " + topRow.Top + ", list " + stockBox.DisplayRectangle.Height + " tall");
                     Snap(store, System.IO.Path.Combine(output, "neoni-aisle.png"));
-                    // A click puts one in her cart and Buy pays for it from their points, into her fridge (448: her own buys
+                    // A click puts one in her cart and Buy pays for it from their points, into her fridge (her own buys
                     // come from her pocket).
                     ICapriHost shop = (ICapriHost)townHost;
                     shop.Store.Set("points", 100.0);
@@ -574,29 +739,80 @@ namespace CapriDesktop
                     her.Store.Set("bought wants", "");
                     her.Store.Set("saving for", "Neon fridge magnets");
                     her.Store.Set("parcel of", "");
-                    // Her food money kept back (40, up to 60 for a careful one) and the want's price over it.
+                    // Short of her week's bills she doesn't buy it, with food money over.
+                    her.Store.Set("owing", 0);
                     her.Store.Set("pocket", 80);
                     // Her minute's food check off while her pocket is counted, so a meal doesn't spend it.
                     her.Store.Set("no feeding", true);
                     her.Store.Set("pocket minutes", 0);
+                    // Her jobs site: its tile on her computer opens what job boards showed her and the jobs she has.
+                    string jobsFile = System.IO.Path.Combine(her.Folder, "work.md");
+                    System.IO.File.WriteAllText(jobsFile, "# Her work\n\n## Openings\n- Pastel creature adoptables | adoptable | 15 | piece | 5 | A small shop wants five pastel creature designs.\n"
+                        + "- Local news writer, Adelaide | article | 0.30 | word | 600 | A short piece on a local event.\n\n## Jobs\n- Product catalogue data entry | data entry | 31 | hour | 10 | 0 | A shop's products entered.\n");
+                    neoni.Open();
+                    house = shown("house for jobs");
+                    slid(house, 1);
+                    if (joinedToo(house).Find(one => one.AccessibleName == "Jobs") == null) throw new Exception("Neoni's computer has no Jobs.");
+                    press(house, "Jobs");
+                    Form jobsPage = shown("jobs");
+                    Snap(jobsPage, System.IO.Path.Combine(output, "neoni-jobs.png"));
+                    Lined(jobsPage, "Neoni's jobs site");
+                    jobsPage.Close();
+                    // Odd jobs: her text boxes framed with her slim bar, none with Windows' own scrollbar.
+                    neoni.Open();
+                    house = shown("house for odd jobs");
+                    slid(house, 1);
+                    press(house, "Odd jobs");
+                    Form oddJobs = shown("odd jobs");
+                    List<Control> oddParts = FindAll<Control>(oddJobs);
+                    if (oddParts.FindAll(one => one is Mainframe.ModTextBox).Count != 2 || oddParts.Exists(one => one is TextBox && ((TextBox)one).ScrollBars != ScrollBars.None) || oddParts.FindAll(one => one is SlimBar && one.Visible).Count < 2)
+                        throw new Exception("Neoni's odd jobs aren't two of her text boxes with her slim bars.");
+                    Snap(oddJobs, System.IO.Path.Combine(output, "neoni-odd-jobs.png"));
+                    // A job given and done: their text in her box, Ask her, and it comes back done, paid, with Copy.
+                    {
+                        string oddFolder = System.IO.Path.Combine(((ICapriHost)townHost).Folder, "odd-jobs");
+                        if (System.IO.Directory.Exists(oddFolder)) System.IO.Directory.Delete(oddFolder, true);
+                        ((ICapriHost)townHost).Store.Set("points", 500.0);
+                        TextBox typed = FindAll<TextBox>(oddJobs).Find(one => one.Visible && !one.ReadOnly);
+                        if (typed == null) throw new Exception("Neoni's odd jobs have no box to give her text in.");
+                        typed.Text = "teh cat sat on the mat and it were happy";
+                        for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                        press(oddJobs, "Ask her");
+                        for (int i = 0; i < 40; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                        string[] kept = System.IO.Directory.Exists(oddFolder) ? System.IO.Directory.GetFiles(oddFolder, "*.md") : new string[0];
+                        string keptText = kept.Length == 1 ? System.IO.File.ReadAllText(kept[0]) : "";
+                        Control copyKey = FindAll<Control>(oddJobs).Find(one => one.Visible && one.Text == "Copy");
+                        if (kept.Length != 1 || keptText.IndexOf("state: done", StringComparison.Ordinal) < 0 || copyKey == null)
+                            throw new Exception("Neoni's odd job wasn't done and kept with Copy: " + kept.Length + " kept, " + keptText.Replace("\n", " | "));
+                        Snap(oddJobs, System.IO.Path.Combine(output, "neoni-odd-jobs-done.png"));
+                    }
+                    oddJobs.Close();
+                    System.IO.File.Delete(jobsFile);
                     neoni.Open();
                     house = shown("house");
                     slid(house, 1);
-                    if (FindAll<Control>(house).Find(one => one.AccessibleName == "Wants") == null) throw new Exception("Neoni's computer has no Wants.");
+                    if (joinedToo(house).Find(one => one.AccessibleName == "Wants") == null) throw new Exception("Neoni's computer has no Wants.");
                     press(house, "Wants");
                     Form wantsPage = shown("wants");
                     Snap(wantsPage, System.IO.Path.Combine(output, "neoni-wants.png"));
                     Lined(wantsPage, "Neoni's wants");
                     slid(wantsPage, 0);
-                    Snap(wantsPage, System.IO.Path.Combine(output, "neoni-wishlist.png"));
+                    SnapJoined(wantsPage, mainframe, System.IO.Path.Combine(output, "neoni-wishlist.png"));
                     wantsPage.Close();
                     for (int i = 0; i < 10; i++) townHost.RunTimers(60);
+                    if (her.Store.Get("bought wants", "") != "" || her.Store.Number("pocket", -1) < 80)
+                        throw new Exception("Neoni bought a want out of her rent money: bought " + her.Store.Get("bought wants", "") + ", pocket " + her.Store.Number("pocket", -1));
+                    // Her bills and food money kept back (442 and 40, up to 60 for a careful one) and the want's price over it.
+                    her.Store.Set("pocket", 522);
+                    for (int i = 0; i < 10; i++) townHost.RunTimers(60);
                     string boughtNow = her.Store.Get("bought wants", ""), today = DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
-                    if (!boughtNow.StartsWith("Neon fridge magnets|") || her.Store.Get("parcel of", "") != "Neon fridge magnets" || her.Store.Number("pocket", -1) < 68 || her.Store.Number("pocket", -1) > 72)
+                    if (!boughtNow.StartsWith("Neon fridge magnets|") || her.Store.Get("parcel of", "") != "Neon fridge magnets" || her.Store.Number("pocket", -1) < 510 || her.Store.Number("pocket", -1) > 514)
                         throw new Exception("Neoni didn't buy the want she saved for with her pocket: bought " + boughtNow + ", parcel " + her.Store.Get("parcel of", "") + ", pocket " + her.Store.Number("pocket", -1));
+                    // A want bought makes no gift count more for a while: gifts count as they always do.
+                    if (her.Store.Get("glad until", "") != "") throw new Exception("A want bought still makes her gifts count more for a while: until " + her.Store.Get("glad until", ""));
                     // A food she wanted to try: bought from her pocket and eaten, not shelved as a thing.
                     her.Store.Set("saving for", "Dragon fruit");
-                    her.Store.Set("pocket", 70);
+                    her.Store.Set("pocket", 512);
                     her.Store.Set("pocket minutes", 9);
                     townHost.RunTimers(60);
                     if (!her.Store.Get("bought wants", "").Contains("Dragon fruit|")) throw new Exception("Neoni didn't buy the food she saved to try: " + her.Store.Get("bought wants", ""));
@@ -612,6 +828,291 @@ namespace CapriDesktop
                     // The news for her articles: a feed's items as "title: summary", markup and spacing gone, untitled ones dropped.
                     string[] news = ModHost.ReadFeed("<rss><channel><item><title>Rain &amp; wind</title><description>&lt;p&gt;Storms  hit &lt;b&gt;today&lt;/b&gt;&lt;/p&gt;</description></item><item><title></title></item><item><title>Fair opens</title></item></channel></rss>");
                     if (news.Length != 2 || news[0] != "Rain & wind: Storms hit today" || news[1] != "Fair opens") throw new Exception("The news feed read wrong: " + string.Join(" | ", news));
+                    // An Atom feed (The Conversation's) read the same way.
+                    string[] atom = ModHost.ReadFeed("<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><title>Reef study</title><summary>Corals &lt;i&gt;recover&lt;/i&gt;</summary></entry></feed>");
+                    if (atom.Length != 1 || atom[0] != "Reef study: Corals recover") throw new Exception("An Atom news feed read wrong: " + string.Join(" | ", atom));
+                    // A gathering feed names the outlet after its titles and in its summaries: neither reaches her.
+                    string[] gathered = ModHost.ReadFeed("<rss><channel><item><title>Well-known band plays free - Example News</title><description>&lt;a href=\"x\"&gt;Well-known band plays free&lt;/a&gt;&amp;nbsp;&lt;font&gt;Example News&lt;/font&gt;</description></item></channel></rss>", true);
+                    if (gathered.Length != 1 || gathered[0] != "Well-known band plays free") throw new Exception("A gathering feed's outlet was kept: " + string.Join(" | ", gathered));
+                    // Her article judged by a brain other than the one that wrote it, her own brain's word beside it, both named in her
+                    // jobs row, and what they said kept as a lesson for her next piece, with the news-writing know-how she carries.
+                    {
+                        System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+                        ICapriHost me = (ICapriHost)townHost;
+                        Func<bool> freeWas = CapriDesktop.Keyless.On;
+                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
+                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
+                        string writer = CapriDesktop.Keyless.Engines[0].Name, judgedBy = null, ownAsked = null, judgesFile = null;
+                        string judgesStory = "";
+                        for (int i = 0; i < 8; i++) judgesStory += "The storm reached the town on Tuesday and neighbours cleaned up the streets together. ";
+                        try
+                        {
+                            foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                            CapriDesktop.Keyless.On = delegate { return true; };
+                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine one, string system, string words)
+                            {
+                                if (system.StartsWith("You are the editor", StringComparison.Ordinal)) { judgedBy = one.Name; return "ACCURATE: 90\nDECISION: ACCEPT\nPAY: 50\nNOTE: True to the report."; }
+                                if (system.Contains("learning to write news articles")) return "LESSON: lead with what happened on Tuesday.";
+                                return "Okay.";
+                            };
+                            CapriDesktop.Keyless.OwnBrain = delegate(string system, string words)
+                            {
+                                // Her other asks meanwhile can rest every free brain, so her own answers the lesson too.
+                                if (system.Contains("learning to write news articles")) return "LESSON: lead with what happened on Tuesday.";
+                                if (!system.StartsWith("You are the editor", StringComparison.Ordinal)) return null;
+                                ownAsked = words;
+                                return "ACCURATE: 80\nDECISION: ACCEPT\nPAY: 0\nNOTE: The day is right.";
+                            };
+                            Type projectType = pet.GetType().GetNestedType("Project", every);
+                            object made = Activator.CreateInstance(projectType, true);
+                            string folder = (string)pet.GetType().GetProperty("WritingFolder", every).GetValue(pet, null);
+                            System.IO.Directory.CreateDirectory(folder);
+                            judgesFile = System.IO.Path.Combine(folder, "article-check-judges.md");
+                            projectType.GetField("File").SetValue(made, judgesFile);
+                            projectType.GetField("Title").SetValue(made, "Storm Tuesday");
+                            projectType.GetField("Kind").SetValue(made, "article");
+                            projectType.GetField("Topic").SetValue(made, "the news");
+                            projectType.GetField("State").SetValue(made, "finished");
+                            ((List<string>)projectType.GetField("Facts").GetValue(made)).Add("Storm hits the town: Crews clean up on Tuesday");
+                            ((List<string>)projectType.GetField("Parts").GetValue(made)).Add("Article");
+                            ((List<int>)projectType.GetField("Needs").GetValue(made)).Add(1);
+                            ((List<int>)projectType.GetField("Done").GetValue(made)).Add(1);
+                            ((List<string>)projectType.GetField("Written").GetValue(made)).Add(judgesStory);
+                            ((List<int>)projectType.GetField("WrittenIn").GetValue(made)).Add(0);
+                            me.Store.Set("writer " + System.IO.Path.GetFileName(judgesFile), writer);
+                            pet.GetType().GetMethod("Pitch", every, null, new[] { projectType }, null).Invoke(pet, new[] { made });
+                            string notesFile = System.IO.Path.Combine(me.Folder, "skills", "article.md");
+                            for (int i = 0; i < 800 && !(me.Store.Get("editor " + System.IO.Path.GetFileName(judgesFile), "").StartsWith("Accepted", StringComparison.Ordinal)
+                                && System.IO.File.Exists(notesFile) && System.IO.File.ReadAllText(notesFile).Contains("lead with what happened on Tuesday")); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                            string verdict = me.Store.Get("editor " + System.IO.Path.GetFileName(judgesFile), "");
+                            System.Collections.IDictionary work = (System.Collections.IDictionary)pet.GetType().GetMethod("ReadWork", every).Invoke(pet, null);
+                            string[] row = ((List<string[]>)work["Done"]).Find(one => one.Length > 4 && one[0] == "Storm Tuesday");
+                            string know = (string)pet.GetType().GetMethod("Know", every).Invoke(pet, new object[] { "news-articles" });
+                            string notes = System.IO.File.Exists(notesFile) ? System.IO.File.ReadAllText(notesFile) : "";
+                            List<string> missed = new List<string>();
+                            if (judgedBy == null || judgedBy == writer) missed.Add("judged by " + (judgedBy ?? "nobody") + ", the writer being " + writer);
+                            if (ownAsked == null || verdict.IndexOf("her own brain: 80%, The day is right", StringComparison.Ordinal) < 0) missed.Add("her own brain's word missing: " + verdict);
+                            if (verdict.IndexOf("(judged by ", StringComparison.Ordinal) < 0 || row == null || row[4].IndexOf("(judged by ", StringComparison.Ordinal) < 0) missed.Add("the judges aren't named in her jobs row");
+                            if (notes.IndexOf("lead with what happened on Tuesday", StringComparison.Ordinal) < 0) missed.Add("no lesson kept in her article notes");
+                            if (know.IndexOf("The news first", StringComparison.Ordinal) < 0) missed.Add("her news-writing know-how isn't there");
+                            if (missed.Count > 0) throw new Exception("Her article's judges went wrong: " + string.Join("; ", missed.ToArray()));
+                        }
+                        finally
+                        {
+                            CapriDesktop.Keyless.On = freeWas;
+                            CapriDesktop.Keyless.Send = sendWas;
+                            CapriDesktop.Keyless.OwnBrain = ownWas;
+                            if (judgesFile != null) try { System.IO.File.Delete(judgesFile); } catch (System.IO.IOException) { }
+                        }
+                    }
+                    // With her free brains off, her own local brain answers Neoni's asks and its answer is used: a stand-in for it writes
+                    // a piece's blurb, kept in the piece, her brain map naming her own brain, and no free brain asked.
+                    {
+                        System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+                        Func<bool> freeWas = CapriDesktop.Keyless.On;
+                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
+                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
+                        bool freeAsked = false;
+                        string ownFile = null, ownAsked = null;
+                        try
+                        {
+                            CapriDesktop.Keyless.On = delegate { return false; };
+                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine one, string system, string words) { freeAsked = true; return null; };
+                            CapriDesktop.Keyless.OwnBrain = delegate(string system, string words)
+                            {
+                                if (!system.StartsWith("You write the back-cover blurb", StringComparison.Ordinal)) return null;
+                                ownAsked = words;
+                                return "Written offline by her own brain. Her blurb is kept all the same.";
+                            };
+                            Type projectType = pet.GetType().GetNestedType("Project", every);
+                            object made = Activator.CreateInstance(projectType, true);
+                            string folder = (string)pet.GetType().GetProperty("WritingFolder", every).GetValue(pet, null);
+                            System.IO.Directory.CreateDirectory(folder);
+                            ownFile = System.IO.Path.Combine(folder, "check-own-brain.md");
+                            projectType.GetField("File").SetValue(made, ownFile);
+                            projectType.GetField("Title").SetValue(made, "The Quiet Lantern");
+                            projectType.GetField("Kind").SetValue(made, "short story");
+                            projectType.GetField("Topic").SetValue(made, "lighthouses");
+                            ((List<string>)projectType.GetField("Parts").GetValue(made)).Add("The lamp");
+                            ((List<int>)projectType.GetField("Needs").GetValue(made)).Add(2);
+                            ((List<int>)projectType.GetField("Done").GetValue(made)).Add(0);
+                            pet.GetType().GetMethod("SaveProject", every).Invoke(pet, new[] { made });
+                            pet.GetType().GetField("asking", every).SetValue(pet, false);
+                            pet.GetType().GetMethod("Blurb", every).Invoke(pet, new[] { made });
+                            for (int i = 0; i < 400 && !(System.IO.File.Exists(ownFile) && System.IO.File.ReadAllText(ownFile).Contains("Written offline by her own brain")); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                            string who = null;
+                            foreach (object ask in (System.Collections.IEnumerable)pet.GetType().GetField("asks", every).GetValue(pet))
+                                if ((string)ask.GetType().GetField("For", every).GetValue(ask) == "blurb") who = (string)ask.GetType().GetField("Who", every).GetValue(ask);
+                            string kept = System.IO.File.Exists(ownFile) ? System.IO.File.ReadAllText(ownFile) : "";
+                            if (freeAsked || ownAsked == null || ownAsked.IndexOf("The Quiet Lantern", StringComparison.Ordinal) < 0 || kept.IndexOf("blurb: Written offline by her own brain", StringComparison.Ordinal) < 0 || who != "her own")
+                                throw new Exception("With her free brains off, her own brain didn't answer Neoni or its answer wasn't used: free asked " + freeAsked + ", own asked " + (ownAsked != null) + ", brain map " + (who ?? "none") + ", kept " + kept.Length + " chars");
+                        }
+                        finally
+                        {
+                            CapriDesktop.Keyless.On = freeWas;
+                            CapriDesktop.Keyless.Send = sendWas;
+                            CapriDesktop.Keyless.OwnBrain = ownWas;
+                            if (ownFile != null) try { System.IO.File.Delete(ownFile); } catch (System.IO.IOException) { }
+                        }
+                    }
+                    // Her memory of a task: a book's second passage written knowing what happened in the first and what could be ahead;
+                    // methods that did better rise, ones that keep doing worse go, and one said again is merged, not added.
+                    {
+                        System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+                        ICapriHost me = (ICapriHost)townHost;
+                        Type neoniKind = pet.GetType();
+                        Func<bool> freeWas = CapriDesktop.Keyless.On;
+                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
+                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
+                        List<string> passageAsks = new List<string>();
+                        string bookFile = null;
+                        Func<string, string> memoryOf = delegate(string task) { string file = (string)neoniKind.GetMethod("MemoryFile", every).Invoke(pet, new object[] { task }); return System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file) : ""; };
+                        try
+                        {
+                            foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; one.PerMinute = one.PerMinute; }
+                            CapriDesktop.Keyless.On = delegate { return true; };
+                            CapriDesktop.Keyless.OwnBrain = delegate(string system, string words) { return system.StartsWith("You keep Capri's memory", StringComparison.Ordinal) ? "SO FAR: Mara found the old lamp in the lighthouse and lit it for the first time.\nAHEAD: She climbs the tower to find who left it." : "{}"; };
+                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine one, string system, string words)
+                            {
+                                if (system.StartsWith("You are Capri, writing your own", StringComparison.Ordinal)) { passageAsks.Add(words); return "Mara climbed the stairs of the lighthouse and found a lamp waiting, dusty but whole, and she lit it with shaking hands. The light swept the bay."; }
+                                if (system.StartsWith("You keep Capri's memory", StringComparison.Ordinal)) return "SO FAR: Mara found the old lamp in the lighthouse and lit it for the first time.\nAHEAD: She climbs the tower to find who left it.";
+                                return "{}";
+                            };
+                            Type projectType = neoniKind.GetNestedType("Project", every);
+                            object book = Activator.CreateInstance(projectType, true);
+                            string folder = (string)neoniKind.GetProperty("WritingFolder", every).GetValue(pet, null);
+                            System.IO.Directory.CreateDirectory(folder);
+                            bookFile = System.IO.Path.Combine(folder, "check-memory-book.md");
+                            projectType.GetField("File").SetValue(book, bookFile);
+                            projectType.GetField("Title").SetValue(book, "The Lamp Keeper");
+                            projectType.GetField("Kind").SetValue(book, "short story");
+                            projectType.GetField("Topic").SetValue(book, "lighthouses");
+                            projectType.GetField("Blurb").SetValue(book, "A girl finds a lamp that still works.");
+                            ((List<string>)projectType.GetField("Parts").GetValue(book)).Add("The lamp");
+                            ((List<int>)projectType.GetField("Needs").GetValue(book)).Add(3);
+                            ((List<int>)projectType.GetField("Done").GetValue(book)).Add(0);
+                            neoniKind.GetMethod("SaveProject", every).Invoke(pet, new[] { book });
+                            System.Reflection.FieldInfo askingOut = neoniKind.GetField("asking", every);
+                            for (int pass = 0; pass < 2; pass++)
+                            {
+                                for (int i = 0; i < 400 && (bool)askingOut.GetValue(pet); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                                object now = neoniKind.GetMethod("ReadProject", every).Invoke(null, new object[] { bookFile });
+                                neoniKind.GetMethod("Next", every).Invoke(pet, new[] { now });
+                                for (int i = 0; i < 400 && memoryOf("book: The Lamp Keeper").IndexOf("Mara found the old lamp", StringComparison.Ordinal) < 0 || i < 400 && passageAsks.Count < pass + 1; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                            }
+                            for (int i = 0; i < 400 && memoryOf("book: The Lamp Keeper").Split(new[] { "Part 1," }, StringSplitOptions.None).Length < 3; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                            string remembered = memoryOf("book: The Lamp Keeper");
+                            // Methods: two given with a try that beat her usual rise; ones that keep falling go; one said again raises its like.
+                            System.Reflection.MethodInfo learned = neoniKind.GetMethod("TaskMethod", every), recall = neoniKind.GetMethod("TaskRecall", every), remember = neoniKind.GetMethod("TaskTry", every, null, new[] { typeof(string), typeof(string), typeof(double), typeof(string) }, null);
+                            string task = "check task";
+                            System.IO.File.Delete((string)neoniKind.GetMethod("MemoryFile", every).Invoke(pet, new object[] { task }));
+                            learned.Invoke(pet, new object[] { task, "Measure the shelf twice before cutting the wood." });
+                            learned.Invoke(pet, new object[] { task, "Sand every edge before painting it." });
+                            learned.Invoke(pet, new object[] { task, "Measure the shelf twice before you cut any wood." });
+                            recall.Invoke(pet, new object[] { task });
+                            remember.Invoke(pet, new object[] { task, "a first shelf", 0.9, "Lovely." });
+                            string risen = memoryOf(task);
+                            for (int i = 0; i < 5; i++) { recall.Invoke(pet, new object[] { task }); remember.Invoke(pet, new object[] { task, "a wobbly shelf", 0.1, "It wobbles." }); }
+                            string fallen = memoryOf(task);
+                            List<string> missed = new List<string>();
+                            if (passageAsks.Count < 2 || passageAsks[1].IndexOf("What has happened so far: Mara found the old lamp", StringComparison.Ordinal) < 0 || passageAsks[1].IndexOf("What could be ahead: She climbs the tower", StringComparison.Ordinal) < 0)
+                                missed.Add("her second passage wasn't asked with what happened so far and what could be ahead (" + passageAsks.Count + " asked)");
+                            if (remembered.IndexOf("  |", StringComparison.Ordinal) >= 0) missed.Add("her tries' cells grow spaces each time they're kept");
+                            if (remembered.IndexOf("## So far", StringComparison.Ordinal) < 0 || remembered.IndexOf("Mara found the old lamp", StringComparison.Ordinal) < 0 || remembered.IndexOf("- She climbs the tower", StringComparison.Ordinal) < 0)
+                                missed.Add("her memory of the book has no so far or ahead");
+                            if (risen.IndexOf("- 2 | 1 | Measure the shelf twice before cutting the wood.", StringComparison.Ordinal) < 0 || risen.IndexOf("- 1 | 1 | Sand every edge", StringComparison.Ordinal) < 0)
+                                missed.Add("methods didn't rise after a better try (a method said again should be merged into its like): " + risen.Replace(Environment.NewLine, " / "));
+                            if (fallen.IndexOf("Sand every edge", StringComparison.Ordinal) >= 0 || fallen.IndexOf("Measure the shelf", StringComparison.Ordinal) >= 0)
+                                missed.Add("methods that kept doing worse weren't dropped: " + fallen.Replace(Environment.NewLine, " / "));
+                            // Eight methods: after one good try with the first six given, the two never given come next.
+                            string turns = "check turns";
+                            System.IO.File.Delete((string)neoniKind.GetMethod("MemoryFile", every).Invoke(pet, new object[] { turns }));
+                            string[] eight = { "Plan the colours before mixing paint.", "Warm up the glue gun first.", "Keep spare screws in a jar.", "Label every drawer clearly.",
+                                "Photograph each stage for later.", "Clean brushes straight after use.", "Stretch your hands between sessions.", "Write the measurements on tape." };
+                            foreach (string way in eight) learned.Invoke(pet, new object[] { turns, way });
+                            string firstGiven = (string)recall.Invoke(pet, new object[] { turns });
+                            remember.Invoke(pet, new object[] { turns, "a tidy bench", 0.9, "Good." });
+                            string thenGiven = (string)recall.Invoke(pet, new object[] { turns });
+                            List<string> notGiven = new List<string>(Array.FindAll(eight, way => firstGiven.IndexOf(way.TrimEnd('.'), StringComparison.Ordinal) < 0));
+                            if (notGiven.Count != 2 || notGiven.Exists(way => thenGiven.IndexOf(way.TrimEnd('.'), StringComparison.Ordinal) < 0))
+                                missed.Add("the methods past her sixth were never given: first " + firstGiven + " / then " + thenGiven);
+                            // A summary's SO FAR over two lines is kept whole, up to the next field.
+                            string over = (string)neoniKind.GetMethod("Section", every).Invoke(null, new object[] { "SO FAR:\nMara found the lamp.\nShe kept it lit.\nAHEAD: The tower.", "SO FAR" });
+                            if (over != "Mara found the lamp. She kept it lit.") missed.Add("a SO FAR over two lines was cut: " + over);
+                            if (missed.Count > 0) throw new Exception("Her memory of a task went wrong: " + string.Join("; ", missed.ToArray()));
+                        }
+                        finally
+                        {
+                            CapriDesktop.Keyless.On = freeWas;
+                            CapriDesktop.Keyless.Send = sendWas;
+                            CapriDesktop.Keyless.OwnBrain = ownWas;
+                            if (bookFile != null) try { System.IO.File.Delete(bookFile); } catch (System.IO.IOException) { }
+                        }
+                    }
+                    // A declined article: rewritten from her editor's reason and pitched again, the jobs site's one row kept up to date,
+                    // the report's percent in her editor's word, and no news outlet named to her brains or kept.
+                    {
+                        System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+                        Func<bool> onWas = CapriDesktop.Keyless.On;
+                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
+                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
+                        int pitched = 0;
+                        string rewriteAsked = null, firstAsked = null;
+                        string story = "";
+                        for (int i = 0; i < 8; i++) story += "The storm reached the town on Tuesday and neighbours cleaned up the streets together. ";
+                        string file = null;
+                        try
+                        {
+                            // Stand-in free brains, so the one that judges is never the one that wrote it; no local brain here.
+                            foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                            CapriDesktop.Keyless.On = delegate { return true; };
+                            CapriDesktop.Keyless.OwnBrain = null;
+                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine engine, string system, string words)
+                            {
+                                if (system.StartsWith("You are the editor", StringComparison.Ordinal))
+                                {
+                                    pitched++;
+                                    if (pitched == 1) firstAsked = words;
+                                    return pitched == 1 ? "ACCURATE: 40\nDECISION: DECLINE\nPAY: 0\nNOTE: The storm came on Tuesday, not Monday." : "ACCURATE: 95%\nDECISION: ACCEPT\nPAY: 60\nNOTE: Much better.";
+                                }
+                                if (system.Contains("Your editor declined")) { rewriteAsked = words; return "Storm Day\n" + story; }
+                                // Her other asks meanwhile get an answer they take, so no stand-in is rested as failing.
+                                return "{}";
+                            };
+                            Type projectType = pet.GetType().GetNestedType("Project", flags);
+                            object made = Activator.CreateInstance(projectType, true);
+                            string folder = (string)pet.GetType().GetProperty("WritingFolder", flags).GetValue(pet, null);
+                            System.IO.Directory.CreateDirectory(folder);
+                            file = System.IO.Path.Combine(folder, "article-check-storm.md");
+                            projectType.GetField("File").SetValue(made, file);
+                            projectType.GetField("Title").SetValue(made, "Storm Monday");
+                            projectType.GetField("Kind").SetValue(made, "article");
+                            projectType.GetField("Topic").SetValue(made, "the news");
+                            projectType.GetField("State").SetValue(made, "finished");
+                            ((List<string>)projectType.GetField("Facts").GetValue(made)).Add("Storm hits the town: Crews clean up on Tuesday (SBS News)");
+                            ((List<string>)projectType.GetField("Parts").GetValue(made)).Add("Article");
+                            ((List<int>)projectType.GetField("Needs").GetValue(made)).Add(1);
+                            ((List<int>)projectType.GetField("Done").GetValue(made)).Add(1);
+                            ((List<string>)projectType.GetField("Written").GetValue(made)).Add("The storm hit on Monday. " + story);
+                            ((List<int>)projectType.GetField("WrittenIn").GetValue(made)).Add(0);
+                            pet.GetType().GetMethod("Pitch", flags, null, new[] { projectType }, null).Invoke(pet, new[] { made });
+                            string editorSaid = "";
+                            for (int i = 0; i < 400 && !editorSaid.StartsWith("Accepted", StringComparison.Ordinal); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); editorSaid = her.Store.Get("editor " + System.IO.Path.GetFileName(file), ""); }
+                            System.Collections.IDictionary work = (System.Collections.IDictionary)pet.GetType().GetMethod("ReadWork", flags).Invoke(pet, null);
+                            List<string[]> done = ((List<string[]>)work["Done"]).FindAll(row => row.Length > 1 && row[1] == "article" && (row[0] == "Storm Monday" || row[0] == "Storm Day"));
+                            string unsourced = (string)pet.GetType().GetMethod("Unsourced", flags).Invoke(null, new object[] { "Rain: Storms hit (SBS News)" });
+                            if (pitched != 2 || rewriteAsked == null || rewriteAsked.IndexOf("Tuesday, not Monday", StringComparison.Ordinal) < 0 || !editorSaid.StartsWith("Accepted, 95% accurate to the report, try 2", StringComparison.Ordinal)
+                                || done.Count != 1 || done[0][0] != "Storm Day" || unsourced != "Rain: Storms hit" || (firstAsked + rewriteAsked).IndexOf("SBS", StringComparison.Ordinal) >= 0)
+                                throw new Exception("A declined article wasn't rewritten and pitched again as it should be: pitched " + pitched + ", editor " + editorSaid + ", rows " + done.Count + ", unsourced " + unsourced + ", rewrite asked " + (rewriteAsked ?? "never"));
+                        }
+                        finally
+                        {
+                            CapriDesktop.Keyless.On = onWas;
+                            CapriDesktop.Keyless.OwnBrain = ownWas;
+                            CapriDesktop.Keyless.Send = sendWas;
+                            if (file != null) try { System.IO.File.Delete(file); } catch (System.IO.IOException) { }
+                        }
+                    }
                     // With a rooster of hers, a clutch let sit 22 days hatches on her coop's next day: one more hen, named.
                     int hensBefore = her.Store.Get("hens", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Length;
                     her.Store.Set("bought wants", her.Store.Get("bought wants", "") + ";Rooster|" + DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
@@ -630,19 +1131,82 @@ namespace CapriDesktop
                     her.Store.Set("pocket", 100);
                     her.Store.Set("points", 1000.0);
                     her.Store.Set("no feeding", true);
+                    // A book up in her store counts another week at the week's end, kept as it was otherwise.
+                    string workFile = System.IO.Path.Combine(her.Folder, "work.md");
+                    System.IO.File.WriteAllText(workFile, "# Her work\n\n## Store\n- Test book | novel | 4.99 | 70 | 0 | 0 | test-book.md\n");
                     townHost.RunTimers(60);
                     her.Store.Set("no feeding", false);
                     string billed = her.Store.Get("last bills", "");
                     double pocketAfter = her.Store.Number("pocket", -1), pointsAfter = her.Store.Number("points", -1);
-                    if (!billed.StartsWith("rent 400, power 39, water 3", StringComparison.Ordinal) || pocketAfter > 2 || pointsAfter >= 1000 || pointsAfter < 1000 - 342)
+                    // A light globe, fridge or bed can give out in any week, by chance: what it cost is on the bill too.
+                    int billedAll = 0;
+                    foreach (string line in billed.Split(',')) { int cost; if (int.TryParse(line.Trim().Substring(line.Trim().LastIndexOf(' ') + 1), out cost)) billedAll += cost; }
+                    if (!billed.StartsWith("rent 400, power 39, water 3", StringComparison.Ordinal) || pocketAfter > 2 || pointsAfter >= 1000 || pointsAfter < 1000 - (billedAll - 100))
                         throw new Exception("Neoni's week of bills went wrong: " + billed + ", pocket " + pocketAfter + ", their points " + pointsAfter);
+                    string workAfter = System.IO.File.ReadAllText(workFile);
+                    if (!workAfter.Contains("- Test book | novel | 4.99 | 70 | 1 | 0 | test-book.md")) throw new Exception("Neoni's store didn't count her book's week: " + workAfter);
+                    System.IO.File.Delete(workFile);
+                    // Her money worry: still owing from last week, it's high from the week's start; with her bills covered, none.
+                    her.Store.Set("week minutes", 0);
+                    her.Store.Set("owing", 200);
+                    her.Store.Set("pocket", 0);
+                    her.Store.Set("no feeding", true);
+                    townHost.RunTimers(60);
+                    double owingStress = her.Store.Number("stress", -1);
+                    // Covered many times over, so a want bought on the way can't leave her short; her things put back after.
+                    string boughtWas = her.Store.Get("bought wants", ""), savingWas = her.Store.Get("saving for", "");
+                    her.Store.Set("owing", 0);
+                    her.Store.Set("pocket", 20000);
+                    townHost.RunTimers(60);
+                    double coveredStress = her.Store.Number("stress", -1);
+                    her.Store.Set("bought wants", boughtWas);
+                    her.Store.Set("saving for", savingWas);
+                    her.Store.Set("pocket", pocketAfter);
+                    her.Store.Set("no feeding", false);
+                    if (owingStress < 0.7 || coveredStress != 0) throw new Exception("Neoni's money worry read wrong: owing " + owingStress + ", covered " + coveredStress);
+                    // A want that replaces one she owns: bought, the old one goes second-hand and off her wants.
+                    string wantsFile = System.IO.Path.Combine(her.Folder, "wants.md");
+                    string wantsWas = System.IO.File.Exists(wantsFile) ? System.IO.File.ReadAllText(wantsFile) : null;
+                    string ownedWas = her.Store.Get("bought wants", ""), savingBefore = her.Store.Get("saving for", "");
+                    System.IO.File.AppendAllText(wantsFile, "\nOld pen | Drawing | 50 | craft room\nNew pen | Drawing | 60 | craft room | Old pen\n");
+                    her.Store.Set("bought wants", "Old pen|20261201");
+                    her.Store.Set("saving for", "New pen");
+                    her.Store.Set("pocket", 0);
+                    her.Store.Set("no feeding", true);
+                    townHost.RunTimers(90);
+                    her.Store.Set("pocket", 5000);
+                    her.Store.Set("pocket minutes", 9);
+                    townHost.RunTimers(60);
+                    string replacedOwned = her.Store.Get("bought wants", ""), replacedWants = System.IO.File.ReadAllText(wantsFile);
+                    double replacedPocket = her.Store.Number("pocket", -1);
+                    if (wantsWas == null) System.IO.File.Delete(wantsFile); else System.IO.File.WriteAllText(wantsFile, wantsWas);
+                    her.Store.Set("bought wants", ownedWas);
+                    her.Store.Set("saving for", savingBefore);
+                    if (!replacedOwned.Contains("New pen|") || replacedOwned.Contains("Old pen|") || replacedWants.Contains("Old pen |") || replacedPocket < 4960 || replacedPocket > 4963)
+                        throw new Exception("Neoni's new pen didn't replace her old one: owned " + replacedOwned + ", pocket " + replacedPocket);
+                    // Her year: with no brain to answer her yearly review, her rent stays and the review waits to be asked again.
+                    her.Store.Set("weeks", 51);
+                    her.Store.Set("week minutes", 40 * 60 - 1);
+                    her.Store.Set("owing", 0);
+                    her.Store.Set("pocket", 1000);
+                    her.Store.Set("year due", false);
+                    her.Store.Set("to judge", "");
+                    // What the background asked before has its answer first, so it is free for the review.
+                    for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    townHost.RunTimers(60);
+                    for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    bool yearDue = her.Store.Flag("year due", false);
+                    double rentAfter = her.Store.Number("rent", 400);
+                    her.Store.Set("pocket", pocketAfter);
+                    her.Store.Set("no feeding", false);
+                    if (!yearDue || rentAfter != 400) throw new Exception("Neoni's year with no answer went wrong: due " + yearDue + ", rent " + rentAfter);
                     neoni.Open();
                     house = shown("house again");
                     slid(house, 1);
                     press(house, "Wants");
                     wantsPage = shown("wants again");
                     slid(wantsPage, 1);
-                    Snap(wantsPage, System.IO.Path.Combine(output, "neoni-shelf.png"));
+                    SnapJoined(wantsPage, mainframe, System.IO.Path.Combine(output, "neoni-shelf.png"));
                     wantsPage.Close();
                     // With nothing picked, a want for one of her own topics comes before cheaper ones: the one she has most
                     // drive for.
@@ -666,11 +1230,13 @@ namespace CapriDesktop
                     }
                     finally { Topics.Save(Topics.Shared, topicsWas ?? new string[0]); }
                     // Her coop, out the back: two hens to start, its day run as it opens.
+                    // Her starting coop, whatever the checks before bought for it with the pockets they gave her.
+                    if (townHost != null) { ((ICapriHost)townHost).Store.Set("level coop", 1); ((ICapriHost)townHost).Store.Set("hens", ""); }
                     if (townHost != null) ((ICapriHost)townHost).Store.Set("coop day", "");
                     neoni.Open();
                     house = shown("house");
                     slid(house, 4);
-                    Snap(house, System.IO.Path.Combine(output, "neoni-hens.png"));
+                    SnapJoined(house, mainframe, System.IO.Path.Combine(output, "neoni-hens.png"));
                     press(house, "The coop");
                     Form coopWindow = shown("coop");
                     string hens = townHost == null ? "" : ((ICapriHost)townHost).Store.Get("hens", ""), coopDay = townHost == null ? "" : ((ICapriHost)townHost).Store.Get("coop day", "");
@@ -678,21 +1244,22 @@ namespace CapriDesktop
                     Snap(coopWindow, System.IO.Path.Combine(output, "neoni-coop.png"));
                     Lined(coopWindow, "Neoni's coop");
                     coopWindow.Close();
-                    // Her garden: a lettuce sown forty days ago is picked into her fridge and grows again, and the empty slot
-                    // is sown, as her garden's day runs when its drawer opens.
+                    // Her garden: a ripe lettuce (sown 33 days ago, ready at 30) waits in her bed for her to pick it, one left
+                    // past its week goes, and the empty slots are sown, as her garden's day runs when its drawer opens.
                     ICapriHost garden = (ICapriHost)townHost;
-                    int sownLong = (int)(DateTime.Now.Date.Ticks / TimeSpan.TicksPerDay) - 40;
-                    garden.Store.Set("garden", "lettuce|" + sownLong);
+                    int sownLong = (int)(DateTime.Now.Date.Ticks / TimeSpan.TicksPerDay) - 33, leftLong = sownLong - 20;
+                    garden.Store.Set("garden", "lettuce|" + sownLong + ";lettuce|" + leftLong);
+                    garden.Store.Set("fridge", "");
                     garden.Store.Set("garden day", "");
                     garden.Store.Set("points", 123.0);
                     garden.Store.Set("pocket", 50);
                     neoni.Open();
                     house = shown("house for the garden");
                     slid(house, 5);
-                    Snap(house, System.IO.Path.Combine(output, "neoni-garden.png"));
+                    SnapJoined(house, mainframe, System.IO.Path.Combine(output, "neoni-garden.png"));
                     string bed = garden.Store.Get("garden", ""), fridgeNow = garden.Store.Get("fridge", "");
-                    if (bed.Split(';').Length != 24 || !bed.StartsWith("lettuce|") || bed.StartsWith("lettuce|" + sownLong) || fridgeNow.IndexOf("lettuce|", StringComparison.Ordinal) < 0)
-                        throw new Exception("Neoni's garden didn't pick its lettuce into her fridge, grow it again and sow its other 23 slots: bed " + bed + ", fridge " + fridgeNow);
+                    if (bed.Split(';').Length != 24 || !bed.StartsWith("lettuce|" + sownLong + ";") || bed.Contains("lettuce|" + leftLong) || fridgeNow.IndexOf("lettuce|", StringComparison.Ordinal) >= 0)
+                        throw new Exception("Neoni's garden didn't keep its ripe lettuce for her to pick, lose the one left too long, and sow the rest: bed " + bed + ", fridge " + fridgeNow);
                     // Ink & Ember, her shelf: the cookbooks, then one opened as a book, and Back to them.
                     neoni.Open();
                     house = shown("house");
@@ -767,7 +1334,534 @@ namespace CapriDesktop
                     Form dished = shown("a dish's book");
                     Snap(dished, System.IO.Path.Combine(output, "neoni-book-dish.png"));
                     dished.Close();
-                    checks.Add("PASS Neoni: one tile beside Tamagotchi's opens her house; its fridge drawer slides open and shut as the window grows and shrinks; her computer opens her groceries as a website, kinds, stock and her cart, and saves first for a want of her own topics; her garden picks into her fridge and sows again; and her wants, the one she saves for bought from her own pocket when she has enough; the coop starts with two hens and runs its day; her cookbooks, her own search, Filters key and list, find by name, by diet and by ingredient, each with its time, open a book and Back returns (pictured in neoni-tiles, -window, -drawer, -computer, -store, -aisle, -wants, -wishlist, -shelf, -hens, -coop, -books, -books-filter and -book.png)");
+                    // Her writing and Craft Corner in the shelf layout: two pieces of hers, each row with its two circles (red the
+                    // whole piece, yellow the part she is on), the card's blurb or plan, and a piece opened as a book.
+                    string writing = System.IO.Path.Combine(((ICapriHost)townHost).Folder, "writing");
+                    System.IO.Directory.CreateDirectory(writing);
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(writing, "the-lantern-keeper.md"), "# The Lantern Keeper\n\nkind: novel\ntopic: mystery\nstate: writing\n"
+                        + "blurb: A lighthouse keeper's apprentice finds the old lamp has been signalling to something out at sea for a hundred years, and only she can read what it says back.\n\n"
+                        + "## Plan\n\n- 3/3 The lamp\n- 2/5 Low tide\n- 0/4 What the gulls know\n- 0/3 Signals\n\n## Set in stone\n\n- Mara is twelve\n- The lamp turns only in winter\n\n## Written\n\n"
+                        + "### 0\n\nThe lamp had not been lit in eleven years, and yet on the first night of winter Mara saw it turning.\n\n### 0\n\nBy morning the town had an opinion about it, as the town had an opinion about everything.\n\n"
+                        + "### 0\n\nOld Mrs Penhallow said nothing at all, and that was what Mara could not stop thinking about.\n\n### 1\n\nThe tide went out further than anyone had seen it go.\n\n### 1\n\nMara walked the wet sand to the rocks and found the first of the marks.\n");
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(writing, "salt-and-starlight.md"), "# Salt and Starlight\n\nkind: short story\ntopic: the sea\nstate: finished\n"
+                        + "blurb: Two friends row out to count the stars on the water and lose track of the shore.\n\n## Plan\n\n- 2/2 Out\n- 2/2 Back\n\n## Set in stone\n\n- It is summer\n\n## Written\n\n"
+                        + "### 0\n\nThey pushed off after supper.\n\n### 0\n\nThe water held the sky.\n\n### 1\n\nThe shore was a line of lamps.\n\n### 1\n\nThey rowed home by them.\n");
+                    Func<Form, List<Control>> rowsOf = window => FindAll<Control>(window).FindAll(one => one.GetType().Name == "WhoRow" && one.Visible);
+                    Func<Control, Image> markOf = row => (Image)row.GetType().GetField("Mark", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic).GetValue(row);
+                    neoni.Open();
+                    house = shown("house");
+                    slid(house, 2);
+                    press(house, "Her writing");
+                    Form shelfPage = shown("her writing");
+                    List<Control> pieces = rowsOf(shelfPage);
+                    if (pieces.Count != 2 || pieces.Exists(row => markOf(row) == null || markOf(row).Width != 39)) throw new Exception("Neoni's writing shelf doesn't list her two pieces with two circles each: " + pieces.Count + " rows.");
+                    Snap(shelfPage, System.IO.Path.Combine(output, "neoni-writing.png"));
+                    press(shelfPage, "Open book");
+                    Form pieceBook = shown("her piece as a book");
+                    if (FindAll<Control>(pieceBook).Find(one => one.GetType().Name == "Book") == null || FindAll<Control>(pieceBook).Find(one => one.Visible && one.Text == "Read aloud") == null)
+                        throw new Exception("Neoni's piece didn't open as a book with Read aloud.");
+                    Snap(pieceBook, System.IO.Path.Combine(output, "neoni-writing-book.png"));
+                    press(pieceBook, "Back");
+                    shown("her writing again").Close();
+                    neoni.Open();
+                    house = shown("house");
+                    slid(house, 3);
+                    press(house, "Her projects");
+                    Form craft = shown("Craft Corner");
+                    // Her drawing practice and 3D printing sit there too once she has taken them up, which her earlier thoughts may have.
+                    List<Control> onTheGo = rowsOf(craft).FindAll(one => one.Text != "Drawing practice" && one.Text != "3D printing");
+                    if (onTheGo.Count != 1 || markOf(onTheGo[0]).Width != 39) throw new Exception("Neoni's Craft Corner doesn't show the piece on the go with two circles: " + onTheGo.Count + " pieces (" + string.Join(", ", rowsOf(craft).ConvertAll(one => one.Text).ToArray()) + ").");
+                    Snap(craft, System.IO.Path.Combine(output, "neoni-craft.png"));
+                    craft.Close();
+                    // Her drawing practice: sittings drawn by her own code and kept, a piece of Craft Corner's with its
+                    // own key, her hand for lines growing with each sheet, and the drawing skill she carries readable.
+                    {
+                        ICapriHost me = (ICapriHost)townHost;
+                        System.Reflection.MethodInfo practise = pet.GetType().GetMethod("Practise", hidden), hand = pet.GetType().GetMethod("Hand", hidden);
+                        double handBefore = (double)hand.Invoke(pet, new object[] { "lines" });
+                        // Her notes for the lesson she starts, from its videos: stand-in pages and a stand-in brain, nothing sent.
+                        string practice = System.IO.Path.Combine(writing, "drawing-practice.md"), sheets = System.IO.Path.Combine(writing, "drawing");
+                        Func<string, string> pagesWas = LessonVideos.StandIn;
+                        Func<bool> freeWas = Keyless.On;
+                        Func<Keyless.Engine, string, string, string> sendWas = Keyless.Send;
+                        Func<string, string, string> ownWas = Keyless.OwnBrain;
+                        Func<string, byte[], string> seeWas = Keyless.SeeWith;
+                        int perMinuteWas = Keyless.Engines[0].PerMinute;
+                        string notesAsked = null, sheetAsked = null, sheetDrawn = null;
+                        Func<string, Bitmap> hordeWas = HordePictures.StandIn;
+                        try
+                        {
+                            Keyless.Engines[0].PerMinute = 0;
+                            HordePictures.StandIn = delegate(string words) { sheetDrawn = sheetDrawn ?? words; Bitmap made = new Bitmap(64, 64); using (Graphics g = Graphics.FromImage(made)) g.Clear(Color.SkyBlue); return made; };
+                            Keyless.SeeWith = delegate(string question, byte[] png) { sheetAsked = question; return "Lines: weak, they wobble.\nWORST: the lines wobble\nCHANGE: ghost each line first"; };
+                            LessonVideos.StandIn = delegate(string address)
+                            {
+                                if (address.Contains("/results?")) return "{\"videoRenderer\":{\"videoId\":\"lesson00000\",\"title\":{\"runs\":[{\"text\":\"Lesson 0: Getting Ready\"}]}}}";
+                                if (address.Contains("watch?")) return "\"captionTracks\":[{\"baseUrl\":\"https://www.youtube.com/api/timedtext?v=lesson00000\",\"languageCode\":\"en\"}]";
+                                if (address.Contains("timedtext")) return "<transcript><text start=\"0\" dur=\"3\">Draw from your shoulder, not your wrist.</text></transcript>";
+                                throw new System.Net.WebException("not a stand-in page");
+                            };
+                            foreach (Keyless.Engine one in Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                            Keyless.On = delegate { return true; };
+                            Keyless.OwnBrain = null;
+                            Keyless.Send = delegate(Keyless.Engine one, string system, string words)
+                            {
+                                if (words.StartsWith("The lesson:", StringComparison.Ordinal)) notesAsked = words;
+                                return "NOTE: shoulder, not wrist\nNOTE: ghost each line first\nI'll watch that my lines stay smooth from one end to the other.";
+                            };
+                            for (int i = 0; i < 4; i++) practise.Invoke(pet, null);
+                            Func<bool> written = delegate { string had = System.IO.File.Exists(practice) ? System.IO.File.ReadAllText(practice) : ""; return had.IndexOf("- shoulder, not wrist", StringComparison.Ordinal) >= 0 && had.IndexOf("Feedback: the lines wobble; next time, ghost each line first.", StringComparison.Ordinal) >= 0; };
+                            for (int i = 0; i < 800 && !written(); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                        }
+                        finally { LessonVideos.StandIn = pagesWas; Keyless.On = freeWas; Keyless.Send = sendWas; Keyless.OwnBrain = ownWas; Keyless.SeeWith = seeWas; Keyless.Engines[0].PerMinute = perMinuteWas; HordePictures.StandIn = hordeWas; }
+                        // Each sheet looked at as a teacher would (a stand-in, nothing sent), the worst point and the change kept under it and in her notes.
+                        string drawingNotes = System.IO.Path.Combine(((ICapriHost)townHost).Folder, "skills", "drawing-practice.md");
+                        if (sheetAsked == null || sheetAsked.IndexOf("my practice sheet of", StringComparison.Ordinal) < 0 || sheetAsked.IndexOf("WORST:", StringComparison.Ordinal) < 0
+                            || sheetDrawn == null || sheetDrawn.IndexOf("a drawing practice sheet of", StringComparison.Ordinal) < 0 || sheetAsked.IndexOf("The left is a real picture of a drawing practice sheet of", StringComparison.Ordinal) < 0
+                            || System.IO.File.ReadAllText(practice).IndexOf("Feedback: the lines wobble; next time, ghost each line first.", StringComparison.Ordinal) < 0
+                            || !System.IO.File.Exists(drawingNotes) || System.IO.File.ReadAllText(drawingNotes).IndexOf("the lines wobble; next time, ghost each line first", StringComparison.Ordinal) < 0)
+                            throw new Exception("Her drawing sheets weren't looked at for feedback: asked " + (sheetAsked != null));
+                        string notes = System.IO.File.Exists(practice) ? System.IO.File.ReadAllText(practice) : "";
+                        if (notesAsked == null || notesAsked.IndexOf("Lesson 0: Getting Ready: Draw from your shoulder, not your wrist.", StringComparison.Ordinal) < 0 || notesAsked.IndexOf("The know-how:", StringComparison.Ordinal) < 0
+                            || notes.IndexOf("- shoulder, not wrist", StringComparison.Ordinal) < 0 || notes.IndexOf("lines stay smooth", StringComparison.Ordinal) < 0)
+                            throw new Exception("Her lesson notes weren't written from its videos and her skill: asked " + (notesAsked == null ? "nothing" : notesAsked.Substring(0, Math.Min(200, notesAsked.Length))) + "; kept " + notes.Length + " chars");
+                        double handAfter = (double)hand.Invoke(pet, new object[] { "lines" });
+                        int drawn = System.IO.Directory.Exists(sheets) ? System.IO.Directory.GetFiles(sheets, "sheet-*.png").Length : 0;
+                        string kept = System.IO.File.Exists(practice) ? System.IO.File.ReadAllText(practice) : "";
+                        string skill = me.Brain.Skill("drawing-practice");
+                        if (drawn != 4 || kept.IndexOf("kind: drawing practice", StringComparison.Ordinal) < 0 || kept.IndexOf("[sheet] sheet-004.png", StringComparison.Ordinal) < 0 || handAfter <= handBefore || string.IsNullOrEmpty(skill) || skill.IndexOf("ghost", StringComparison.OrdinalIgnoreCase) < 0)
+                            throw new Exception("Neoni's drawing practice went wrong: " + drawn + " sheets, hand " + handBefore + " to " + handAfter + ", skill " + (skill == null ? "none" : skill.Length + " chars") + ", kept " + kept.Length + " chars");
+                        neoni.Open();
+                        house = shown("house");
+                        slid(house, 3);
+                        press(house, "Her projects");
+                        Form drawCorner = shown("Craft Corner with her drawing");
+                        Control drawRow = rowsOf(drawCorner).Find(one => one.Text == "Drawing practice");
+                        if (drawRow == null) throw new Exception("Her drawing practice isn't in Craft Corner: " + string.Join(", ", rowsOf(drawCorner).ConvertAll(one => one.Text).ToArray()));
+                        typeof(Control).GetMethod("OnMouseDown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(drawRow, new object[] { new MouseEventArgs(MouseButtons.Left, 1, 40, 10, 0) });
+                        for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                        if (!FindAll<Control>(drawCorner).Exists(one => one.Visible && one.Text == "Her sheets")) throw new Exception("Her drawing practice's key isn't Her sheets.");
+                        Snap(drawCorner, System.IO.Path.Combine(output, "neoni-drawing.png"));
+                        press(drawCorner, "Her sheets");
+                        Form drawBook = shown("her drawing practice as a book");
+                        Control drawPages = FindAll<Control>(drawBook).Find(one => one.GetType().Name == "Book");
+                        drawPages.GetType().GetMethod("Turn", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public).Invoke(drawPages, new object[] { 1 });
+                        for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                        Snap(drawBook, System.IO.Path.Combine(output, "neoni-drawing-book.png"));
+                        drawBook.Close();
+                    }
+                    // The outlet a news item came from never shows: her feeds' six named in brackets go, anywhere, other brackets stay.
+                    {
+                        System.Reflection.MethodInfo unsourced = pet.GetType().GetMethod("Unsourced", hidden);
+                        Func<string, string> cut = delegate(string item) { return (string)unsourced.Invoke(null, new object[] { item }); };
+                        if (cut("Secret laws: what are they? (SBS News)") != "Secret laws: what are they?" || cut("Heat (ABC News) and rain (The Guardian) today") != "Heat and rain today"
+                            || cut("Lights out (again)") != "Lights out (again)")
+                            throw new Exception("Neoni's news items keep their outlet or lose other brackets: " + cut("Heat (ABC News) and rain (The Guardian) today") + " / " + cut("Lights out (again)"));
+                    }
+                    // OpenSCAD's row in her Toggles fold ships off.
+                    {
+                        ToolStripMenuItem fold, scadRow = null;
+                        if (modFolds.TryGetValue("neoni", out fold)) foreach (ToolStripItem one in fold.DropDownItems) if (one.Text == "OpenSCAD") scadRow = one as ToolStripMenuItem;
+                        if (scadRow == null || scadRow.Checked) throw new Exception("Neoni's OpenSCAD row isn't in her Toggles fold, off: " + (scadRow == null ? "none" : "on"));
+                    }
+                    // Wherever a task takes her she stands by it: each place reached over the floor drawn for her, her feet near the
+                    // thing she uses; pictured with her at every place (neoni-places.png).
+                    {
+                        Type neoniType = pet.GetType();
+                        Dictionary<string, Point> usables = (Dictionary<string, Point>)neoniType.GetField("Usables", hidden).GetValue(null), spots = (Dictionary<string, Point>)neoniType.GetField("Spots", hidden).GetValue(null);
+                        Point feet = (Point)neoniType.GetField("Feet", hidden).GetValue(null);
+                        System.Reflection.FieldInfo routeOf = neoniType.GetField("route", hidden), herAtOf = neoniType.GetField("herAt", hidden);
+                        bool[,] floor = (bool[,])neoniType.GetMethod("Walkable", hidden).Invoke(pet, null);
+                        System.Reflection.MethodInfo goTo = neoniType.GetMethod("GoTo", hidden);
+                        List<string> places = new List<string>(usables.Keys), off = new List<string>();
+                        foreach (string one in spots.Keys) if (!places.Contains(one)) places.Add(one);
+                        // The rooms her wants sit in are places she goes too.
+                        foreach (object want in (System.Collections.IEnumerable)neoniType.GetField("wants", hidden).GetValue(pet))
+                        {
+                            string room = ((string)want.GetType().GetField("Room").GetValue(want) ?? "").Trim().ToLowerInvariant();
+                            if (room.Length > 0 && !places.Contains(room)) off.Add(room + " (a want's room she can't go to)");
+                        }
+                        Point was = (Point)herAtOf.GetValue(pet);
+                        Dictionary<string, Point> stood = new Dictionary<string, Point>();
+                        Func<Point, bool> onFloor = delegate(Point at) { int x = at.X + feet.X, y = at.Y + feet.Y; return x >= 0 && y >= 0 && x < floor.GetLength(0) && y < floor.GetLength(1) && floor[x, y]; };
+                        foreach (string place in places)
+                        {
+                            herAtOf.SetValue(pet, new Point(28, 40));
+                            goTo.Invoke(pet, new object[] { place });
+                            List<Point> route = new List<Point>((List<Point>)routeOf.GetValue(pet));
+                            Point end = route.Count > 0 ? route[route.Count - 1] : (Point)herAtOf.GetValue(pet);
+                            Point thing = usables.ContainsKey(place) ? usables[place] : spots[place];
+                            double far = Math.Sqrt(Math.Pow(end.X + feet.X - thing.X, 2) + Math.Pow(end.Y + feet.Y - thing.Y, 2));
+                            // Over the floor all the way, but for her last steps into what she uses.
+                            int last = route.FindLastIndex(at => onFloor(at));
+                            bool over = route.TrueForAll(at => onFloor(at) || route.IndexOf(at) > last && usables.ContainsKey(place));
+                            bool housed = ((HashSet<string>)neoniType.GetField("Housed", hidden).GetValue(null)).Contains(place);
+                            double most = !usables.ContainsKey(place) ? 8 : housed ? 24 : 0;
+                            stood[place] = end;
+                            if (!over || far > most) off.Add(place + " " + Math.Round(far) + " cells away" + (over ? "" : ", not over her floor"));
+                        }
+                        herAtOf.SetValue(pet, was);
+                        ((List<Point>)routeOf.GetValue(pet)).Clear();
+                        // Where she stands to use a thing is the floor nearest it by straight distance, not a corner as many steps off.
+                        System.Reflection.MethodInfo nearestFloor = neoniType.GetMethod("NearestFloor", hidden);
+                        foreach (KeyValuePair<string, Point> thing in usables)
+                        {
+                            Point stand = (Point)nearestFloor.Invoke(pet, new object[] { thing.Value });
+                            int got = (stand.X - thing.Value.X) * (stand.X - thing.Value.X) + (stand.Y - thing.Value.Y) * (stand.Y - thing.Value.Y), best = int.MaxValue;
+                            for (int dy = -23; dy <= 23; dy++)
+                                for (int dx = -23; dx <= 23; dx++)
+                                {
+                                    int x = thing.Value.X + dx, y = thing.Value.Y + dy;
+                                    if (x >= 0 && y >= 0 && x < floor.GetLength(0) && y < floor.GetLength(1) && floor[x, y]) best = Math.Min(best, dx * dx + dy * dy);
+                                }
+                            if (best != int.MaxValue && got != best) off.Add(thing.Key + " stood " + Math.Round(Math.Sqrt(got), 1) + " off where " + Math.Round(Math.Sqrt(best), 1) + " was free");
+                        }
+                        // Her floor tinted, a yellow line from where she stands to what she uses, her at each place.
+                        using (Bitmap plan = (Bitmap)neoniType.GetMethod("Plan", hidden).Invoke(pet, null))
+                        using (Bitmap placesShown = new Bitmap(floor.GetLength(0) * 5, floor.GetLength(1) * 5 + 24))
+                        using (Graphics g = Graphics.FromImage(placesShown))
+                        using (Brush tint = new SolidBrush(Color.FromArgb(70, 255, 255, 255)))
+                        using (Pen line = new Pen(Color.Gold, 2))
+                        using (Font small = new Font("Segoe UI", 7f))
+                        {
+                            g.Clear(Color.Black);
+                            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+                            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                            g.DrawImage(plan, 0, 0, floor.GetLength(0) * 5, floor.GetLength(1) * 5);
+                            for (int y = 0; y < floor.GetLength(1); y++) for (int x = 0; x < floor.GetLength(0); x++) if (floor[x, y]) g.FillRectangle(tint, x * 5, y * 5, 5, 5);
+                            foreach (KeyValuePair<string, Point> one in stood)
+                            {
+                                Point thing = usables.ContainsKey(one.Key) ? usables[one.Key] : spots[one.Key];
+                                Point foot = new Point((one.Value.X + feet.X) * 5 + 2, (one.Value.Y + feet.Y) * 5 + 2);
+                                g.DrawLine(line, foot, new Point(thing.X * 5 + 2, thing.Y * 5 + 2));
+                                g.FillRectangle(Brushes.DeepPink, one.Value.X * 5 + 2, one.Value.Y * 5, 15, 30);
+                                g.FillEllipse(Brushes.Cyan, foot.X - 3, foot.Y - 3, 7, 7);
+                                TextRenderer.DrawText(g, one.Key, small, new Point(foot.X + 5, foot.Y - 6), Color.White, Color.Black);
+                            }
+                            TextRenderer.DrawText(g, "Pink: her, cyan: her feet, gold: to what she uses. Lit: the floor drawn for her. " + (off.Count == 0 ? "Every place stood by." : off.Count + " off."), small, new Point(4, floor.GetLength(1) * 5 + 4), Color.White);
+                            placesShown.Save(System.IO.Path.Combine(output, "neoni-places.png"), System.Drawing.Imaging.ImageFormat.Png);
+                        }
+                        if (off.Count > 0) throw new Exception("Neoni doesn't stand by what she uses: " + string.Join("; ", off.ToArray()));
+                    }
+                    // Her 3D printing: each print kept in its book, a made model's picture under its name; the book's first
+                    // entry OpenSCAD's warning, lined up as the book's own text, its key under it on the first spread only.
+                    {
+                        ICapriHost me = (ICapriHost)townHost;
+                        System.Reflection.MethodInfo keep = pet.GetType().GetMethod("KeepPrint", hidden), scadIn = pet.GetType().GetMethod("ScadIn", hidden);
+                        // The fox made by OpenSCAD itself, laid from its zip beside the source into this run's folder; none without it.
+                        string models = System.IO.Path.Combine(me.Folder, "models"), stl = null, zip = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(output)), "..", "_tools", "dl", "openscad-2021.01", "openscad.zip");
+                        string scadWas = Modeler.Folder;
+                        try
+                        {
+                            Modeler.Folder = System.IO.Path.Combine(output, "openscad");
+                            string why = System.IO.File.Exists(zip) ? Modeler.Lay(zip) : "no copy of its zip in _tools";
+                            if (why == null) stl = Modeler.Make("$fn = 32;\nscale([1.5, 0.9, 1]) translate([0, 0, 14]) sphere(r = 9);\ntranslate([13, 0, 24]) sphere(r = 7);\n"
+                                + "translate([18, 0, 22]) rotate([0, 90, 0]) cylinder(h = 9, r1 = 4, r2 = 1);\ntranslate([12, -4, 28]) rotate([-12, 0, 0]) cylinder(h = 9, r1 = 3, r2 = 0);\n"
+                                + "translate([12, 4, 28]) rotate([12, 0, 0]) cylinder(h = 9, r1 = 3, r2 = 0);\nfor (x = [-7, 7]) for (y = [-4, 4]) translate([x, y, 0]) cylinder(h = 10, r = 2);\n"
+                                + "translate([-15, 0, 18]) rotate([0, 40, 0]) scale([1.8, 0.7, 0.7]) sphere(r = 7);\ntranslate([-24, 0, 25.5]) sphere(r = 4);\n", "print-001", models, out why);
+                            // Before her first print, her book is listed in Craft Corner, so its warning and its Switch on key can be read.
+                            pet.GetType().GetMethod("Prints", hidden).Invoke(pet, new object[] { true });
+                            bool bookListed = false;
+                            foreach (object piece in (System.Collections.IList)pet.GetType().GetMethod("Projects", hidden).Invoke(pet, null))
+                                if ((string)piece.GetType().GetField("Title").GetValue(piece) == "3D printing") bookListed = true;
+                            if (!bookListed) throw new Exception("Her 3D printing book wasn't listed before her first print.");
+                            if (stl == null) checks.Add("LIMIT Neoni's print kept without its model: " + why);
+                            else if (!Modeler.Look(stl).StartsWith("1 piece,", StringComparison.Ordinal)) throw new Exception("The check's fox isn't one piece: " + Modeler.Look(stl));
+                            keep.Invoke(pet, new object[] { "Neon fox", "A small fox, its tail curled round its paws, painted in neon orange.", stl, stl == null ? null : Modeler.Look(stl) });
+                            // How she learns to model: a sitting at her step's exercise made by OpenSCAD, read back, kept in her book
+                            // and learned from by a stand-in brain; three whole in a row move her on. Nothing sent.
+                            if (stl != null)
+                            {
+                                Func<bool> freeWas = Keyless.On;
+                                Func<Keyless.Engine, string, string, string> sendWas = Keyless.Send;
+                                Func<string, string, string> ownWas = Keyless.OwnBrain;
+                                Func<string, byte[], string> seeWas = Keyless.SeeWith;
+                                int perMinuteWas = Keyless.Engines[0].PerMinute;
+                                string modelAsked = null, modelDrawn = null;
+                                Func<string, Bitmap> hordeWas = HordePictures.StandIn;
+                                string scriptAsked = null, lessonAsked = null, skillFile = System.IO.Path.Combine(me.Folder, "skills", "3d-modelling.md");
+                                try
+                                {
+                                    foreach (Keyless.Engine one in Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                                    Keyless.On = delegate { return true; };
+                                    Keyless.OwnBrain = null;
+                                    Keyless.Send = delegate(Keyless.Engine one, string system, string words)
+                                    {
+                                        if (words.StartsWith("Make:", StringComparison.Ordinal)) { scriptAsked = system + "\n" + words; return "```openscad\ncube([20, 20, 20]);\n```"; }
+                                        if (words.StartsWith("You made:", StringComparison.Ordinal)) { lessonAsked = words; return "LESSON: round the dice's corners with hull next time."; }
+                                        // Her other asks meanwhile get a plain answer, so no stand-in brain is rested as failing.
+                                        return "Okay.";
+                                    };
+                                    Keyless.Engines[0].PerMinute = 0;
+                                    Keyless.SeeWith = delegate(string question, byte[] png) { modelAsked = question; return "WORST: its edges are sharp\nCHANGE: round them with hull"; };
+                                    HordePictures.StandIn = delegate(string words) { modelDrawn = words; Bitmap made = new Bitmap(64, 64); using (Graphics g = Graphics.FromImage(made)) g.Clear(Color.White); return made; };
+                                    // Only a picture in the mod's own folder is looked at: one from elsewhere gets nothing and sends nothing.
+                                    string outsideSaid = "waiting";
+                                    me.Brain.LookAt(System.IO.Path.Combine(Environment.SystemDirectory, "..", "web", "screen", "img100.jpg"), "What is this?", delegate(string heard) { outsideSaid = heard; });
+                                    for (int i = 0; i < 200 && outsideSaid == "waiting"; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(10); }
+                                    if (outsideSaid != null || modelAsked != null) throw new Exception("A picture outside Neoni's folder was looked at: " + (outsideSaid ?? "nothing came back") + " / " + (modelAsked ?? "none sent"));
+                                    me.Store.Set("openscad", true);
+                                    // A sitting waits for her other asks, as her thoughts do.
+                                    System.Reflection.FieldInfo askingOut = pet.GetType().GetField("asking", hidden);
+                                    for (int i = 0; i < 1200 && (bool)askingOut.GetValue(pet); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                                    foreach (Keyless.Engine one in Keyless.Engines) { one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                                    pet.GetType().GetMethod("ModelPractice", hidden).Invoke(pet, null);
+                                    for (int i = 0; i < 2400 && (!System.IO.File.Exists(skillFile) || System.IO.File.ReadAllText(skillFile).IndexOf("round the dice", StringComparison.Ordinal) < 0); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                                }
+                                finally { Keyless.On = freeWas; Keyless.Send = sendWas; Keyless.OwnBrain = ownWas; Keyless.SeeWith = seeWas; Keyless.Engines[0].PerMinute = perMinuteWas; HordePictures.StandIn = hordeWas; me.Store.Set("openscad", false); }
+                                string practised = System.IO.File.ReadAllText(System.IO.Path.Combine(writing, "3d-printing.md"));
+                                System.Reflection.MethodInfo counted = pet.GetType().GetMethod("StepCounted", hidden);
+                                counted.Invoke(pet, new object[] { "1 piece, 30 x 30 x 30 mm, standing on its base" });
+                                counted.Invoke(pet, new object[] { "1 piece, 30 x 30 x 30 mm, standing on its base" });
+                                double stepNow = me.Store.Number("model step", 0);
+                                counted.Invoke(pet, new object[] { "2 separate pieces, 30 x 30 x 30 mm, standing on its base" });
+                                List<string> missed = new List<string>();
+                                string notes = System.IO.File.Exists(skillFile) ? System.IO.File.ReadAllText(skillFile) : "";
+                                if (scriptAsked == null) missed.Add("no script asked");
+                                else
+                                {
+                                    if (scriptAsked.IndexOf("You are on the step: Shapes", StringComparison.Ordinal) < 0) missed.Add("no step in the script ask");
+                                    if (scriptAsked.IndexOf("Make: a dice", StringComparison.Ordinal) < 0) missed.Add("not the step's exercise");
+                                    if (scriptAsked.IndexOf("hull()", StringComparison.Ordinal) < 0) missed.Add("no modelling skill in the script ask");
+                                }
+                                if (lessonAsked == null || lessonAsked.IndexOf("What came out: 1 piece, 20 x 20 x 20 mm, standing on its base", StringComparison.Ordinal) < 0) missed.Add("no lesson asked from what came out");
+                                if (practised.IndexOf("Practice: a dice", StringComparison.Ordinal) < 0 || practised.IndexOf("| 1 piece, 20 x 20 x 20 mm, standing on its base", StringComparison.Ordinal) < 0) missed.Add("the practice isn't in her book with what it came out as");
+                                if (notes.IndexOf("round the dice", StringComparison.Ordinal) < 0) missed.Add("the lesson isn't in her notes (" + notes.Length + " chars)");
+                                if (stepNow != 1) missed.Add("step " + stepNow + " after three whole");
+                                if (modelAsked == null || modelAsked.IndexOf("my model of a dice", StringComparison.Ordinal) < 0) missed.Add("its picture wasn't looked at");
+                                if (modelDrawn == null || !modelDrawn.StartsWith("a dice,", StringComparison.Ordinal) || modelAsked == null || modelAsked.IndexOf("The left is a real picture of a dice", StringComparison.Ordinal) < 0
+                                    || !System.IO.File.Exists(System.IO.Path.Combine(me.Folder, "references", "a-dice.png"))) missed.Add("no real picture of a dice from AI Horde to grade against");
+                                if (practised.IndexOf("Feedback: its edges are sharp; next time, round them with hull.", StringComparison.Ordinal) < 0) missed.Add("the feedback isn't in her book");
+                                if (lessonAsked == null || lessonAsked.IndexOf("A teacher who looked at its picture said: Feedback: its edges are sharp", StringComparison.Ordinal) < 0) missed.Add("the feedback didn't go into what she learns from");
+                                if (me.Store.Number("whole in a row", 0) != 0) missed.Add("one in pieces didn't start the count again");
+                                if (missed.Count > 0) throw new Exception("Neoni didn't learn from her modelling: " + string.Join("; ", missed.ToArray()));
+                                me.Store.Set("model step", 0);
+                                checks.Add("PASS Neoni learns to model: a sitting at her step's exercise (a dice) written from the skill she carries, made by OpenSCAD, read back as one piece standing on its base, kept in her book and a lesson kept in her notes; three whole in a row move her on a step, one in pieces starts the count again");
+                            }
+                        }
+                        finally { Modeler.Folder = scadWas; }
+                        keep.Invoke(pet, new object[] { "Tiny arcade cabinet", "A palm-sized arcade cabinet with a glowing pink screen.", null, null });
+                        string fenced = (string)scadIn.Invoke(null, new object[] { "Here it is:\n```openscad\ncube([10, 10, 20]);\n```" }), none = (string)scadIn.Invoke(null, new object[] { "I can't draw that." });
+                        string kept = System.IO.File.ReadAllText(System.IO.Path.Combine(writing, "3d-printing.md"));
+                        if (fenced != "cube([10, 10, 20]);" || none != null || kept.IndexOf("kind: 3D printing", StringComparison.Ordinal) < 0 || stl != null && (kept.IndexOf("[print] print-001.stl | A small fox", StringComparison.Ordinal) < 0 || !System.IO.File.Exists(System.IO.Path.Combine(writing, "3d-printing.png"))))
+                            throw new Exception("Neoni's prints weren't kept in her 3D printing book: script " + (fenced ?? "none") + ", " + kept.Length + " chars kept");
+                        neoni.Open();
+                        house = shown("house");
+                        slid(house, 3);
+                        press(house, "Her projects");
+                        Form printCorner = shown("Craft Corner with her 3D printing");
+                        Control printRow = rowsOf(printCorner).Find(one => one.Text == "3D printing");
+                        if (printRow == null) throw new Exception("Her 3D printing isn't in Craft Corner: " + string.Join(", ", rowsOf(printCorner).ConvertAll(one => one.Text).ToArray()));
+                        typeof(Control).GetMethod("OnMouseDown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(printRow, new object[] { new MouseEventArgs(MouseButtons.Left, 1, 40, 10, 0) });
+                        for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                        if (!FindAll<Control>(printCorner).Exists(one => one.Visible && one.Text == "Open book")) throw new Exception("Her 3D printing's key isn't Open book.");
+                        Snap(printCorner, System.IO.Path.Combine(output, "neoni-3d-printing.png"));
+                        press(printCorner, "Open book");
+                        Form printBook = shown("her 3D printing as a book");
+                        Control printPages = FindAll<Control>(printBook).Find(one => one.GetType().Name == "Book");
+                        Control scadKey = FindAll<Control>(printBook).Find(one => one.AccessibleName == "OpenSCAD");
+                        if (printPages == null || scadKey == null || scadKey.Text != "Switch on" || !scadKey.Visible || scadKey.Left != printPages.Left + 15)
+                            throw new Exception("Her 3D printing book's first entry has no Switch on key lined up with its text: " + (scadKey == null ? "none" : scadKey.Text + " at " + scadKey.Location));
+                        Snap(printBook, System.IO.Path.Combine(output, "neoni-3d-book.png"));
+                        printPages.GetType().GetMethod("Turn", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public).Invoke(printPages, new object[] { 1 });
+                        for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                        if (scadKey.Visible) throw new Exception("Her 3D printing book's Switch on key stayed past the first spread.");
+                        Snap(printBook, System.IO.Path.Combine(output, "neoni-3d-book-2.png"));
+                        printBook.Close();
+                    }
+                    // A day of hers: full of energy, overstimulated, at whatever hour, rent owed, over many thoughts she gets
+                    // round to her work, her writing, her cookbooks and her journal, not only breaks.
+                    {
+                        ICapriHost me = (ICapriHost)townHost;
+                        CapriDesktop.PetStats.Raise("energy", 100);
+                        CapriDesktop.PetStats.Raise("stimulation", 100);
+                        me.Store.Set("pocket", 0);
+                        me.Store.Set("day", "potter in her garden|look for dinner ideas");
+                        me.Store.Set("day of", DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
+                        me.Store.Set("done today", "");
+                        pet.GetType().GetMethod("StartSession", hidden).Invoke(pet, null);
+                        System.Reflection.FieldInfo askingField = pet.GetType().GetField("asking", hidden);
+                        HashSet<string> picks = new HashSet<string>();
+                        System.Reflection.MethodInfo think = pet.GetType().GetMethod("ThingsToDo", hidden);
+                        // Each thought as one starts: free, rested, and no ask of hers still out.
+                        for (int i = 0; i < 240; i++)
+                        {
+                            me.Store.Set("busy until", "");
+                            me.Store.Set("busy since", "");
+                            askingField.SetValue(pet, false);
+                            CapriDesktop.PetStats.Raise("energy", 100);
+                            think.Invoke(pet, null);
+                            picks.Add(me.Store.Get("picked", ""));
+                        }
+                        pet.GetType().GetMethod("EndSession", hidden).Invoke(pet, new object[] { "the check" });
+                        askingField.SetValue(pet, false);
+                        string[] work = { "work", "article", "offer help", "look for work", "apply", "gig", "adoptables", "blog post", "stream", "patron post", "study", "print", "budget" };
+                        bool worked = Array.Exists(work, one => picks.Contains(one)), wrote = picks.Contains("story"), cooked = picks.Contains("find recipe") || picks.Contains("dinner ideas") || picks.Contains("cook"), journaled = picks.Contains("journal");
+                        if (!worked || !wrote || !cooked || !journaled)
+                            throw new Exception("Neoni's day didn't get round to her things: work " + worked + ", writing " + wrote + ", cookbook " + cooked + ", journal " + journaled + " (" + string.Join(", ", new List<string>(picks).ToArray()) + ")");
+                        // Her day's plan set for today, and her groceries, exercise or hobbies among what she did.
+                        string[] dayPlan = me.Store.Get("day plan", "").Split('|');
+                        bool planned = dayPlan.Length == 2 && dayPlan[0] == DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture) && dayPlan[1].Length > 0;
+                        bool newer = Array.Exists(new[] { "groceries", "exercise", "music", "game" }, one => picks.Contains(one));
+                        if (!planned || !newer)
+                            throw new Exception("Neoni's day had no plan or none of her groceries, exercise and hobbies: plan " + me.Store.Get("day plan", "") + " (" + string.Join(", ", new List<string>(picks).ToArray()) + ")");
+                        // Each task she picked is a try in its own memory with its score once it's done, its summary written at most once today.
+                        {
+                            pet.GetType().GetMethod("TaskDone", hidden).Invoke(pet, null);
+                            string[] todays = me.Store.Get("tasks today", "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
+                            List<string> unkept = new List<string>();
+                            foreach (string task in todays)
+                            {
+                                // Her articles, drawing, modelling and book keep their own scored memory; they aren't tried again by name.
+                                if ((bool)pet.GetType().GetMethod("OwnMemory", hidden).Invoke(pet, new object[] { task })) continue;
+                                string file = (string)pet.GetType().GetMethod("MemoryFile", hidden).Invoke(pet, new object[] { task });
+                                string kept = System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file) : "";
+                                if (kept.IndexOf("## Tries", StringComparison.Ordinal) < 0 || !System.Text.RegularExpressions.Regex.IsMatch(kept, @"\| [01]\.\d\d \| She " + System.Text.RegularExpressions.Regex.Escape(task)) || me.Store.Get("summed " + task, "") != DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture)) unkept.Add(task);
+                            }
+                            if (todays.Length < 3 || unkept.Count > 0) throw new Exception("Neoni's tasks today weren't each kept in her memory with a score: " + todays.Length + " tasks, not kept " + string.Join(", ", unkept.ToArray()));
+                            // Its score: praise lifts it over a complaint, a tidy house over a messy one, and with nothing said
+                            // it is its effect and her mood alone.
+                            System.Reflection.MethodInfo score = pet.GetType().GetMethod("TaskScore", hidden);
+                            Func<string, double, int, double> scored = delegate(string task, double praise, int heard) { return (double)score.Invoke(pet, new object[] { task, 50, praise, heard }); };
+                            double messWas = me.Store.Number("mess", 0), dishesWas = me.Store.Number("dishes", 0), clothesWas = me.Store.Number("clothes", 0), rubbishWas = me.Store.Number("rubbish", 0);
+                            try
+                            {
+                                foreach (string one in new[] { "mess", "dishes", "clothes", "rubbish" }) me.Store.Set(one, 0.0);
+                                double praised = scored("tidy", 5, 1), complained = scored("tidy", -5, 1), tidy = scored("tidy", 0, 0);
+                                me.Store.Set("mess", 20.0); me.Store.Set("dishes", 12.0); me.Store.Set("clothes", 14.0); me.Store.Set("rubbish", 20.0);
+                                double messy = scored("tidy", 0, 0);
+                                if (!(praised > complained) || !(tidy > messy) || tidy < 0 || tidy > 1 || messy < 0)
+                                    throw new Exception("An everyday task's score didn't follow its effect and what was said: praised " + praised + ", complained " + complained + ", tidy " + tidy + ", messy " + messy);
+                            }
+                            finally { me.Store.Set("mess", messWas); me.Store.Set("dishes", dishesWas); me.Store.Set("clothes", clothesWas); me.Store.Set("rubbish", rubbishWas); }
+                            // Their praise while she is at one counts toward it; none once it's done.
+                            me.Store.Set("task now", "tidy|50|She tidy.");
+                            me.Store.Set("task praise", 0.0);
+                            me.Store.Set("task heard", 0.0);
+                            pet.GetType().GetMethod("TaskHeard", hidden).Invoke(pet, new object[] { "praised", 3 });
+                            pet.GetType().GetMethod("TaskHeard", hidden).Invoke(pet, new object[] { "petted", 2 });
+                            if (me.Store.Number("task praise", 0) != 3 || me.Store.Number("task heard", 0) != 1) throw new Exception("Praise while she tidied wasn't counted toward it, or a pat was.");
+                            pet.GetType().GetMethod("TaskDone", hidden).Invoke(pet, null);
+                            pet.GetType().GetMethod("TaskHeard", hidden).Invoke(pet, new object[] { "praised", 3 });
+                            if (me.Store.Get("task now", "").Length > 0 || me.Store.Number("task praise", 0) != 3) throw new Exception("Praise after her task was done still counted toward it.");
+                        }
+                        // Her upgrades, hers to choose: a thing of its own added, a bigger fridge, then a larger one swapped
+                        // in with the old sold second-hand, all from upgrades.md.
+                        System.Reflection.MethodInfo upgrade = pet.GetType().GetMethod("MaybeUpgrade", hidden);
+                        me.Store.Set("pocket", 5000);
+                        me.Store.Set("level fridge", 1);
+                        me.Store.Set("has fridge", "");
+                        me.Store.Set("upgrade things", "");
+                        me.Store.Set("upgrade saving", "an easel");
+                        upgrade.Invoke(pet, null);
+                        me.Store.Set("upgrade saving", "a bigger fridge, about 400 litres");
+                        upgrade.Invoke(pet, null);
+                        double fridgeLevel = me.Store.Number("level fridge", 0);
+                        me.Store.Set("upgrade saving", "a large fridge with a freezer drawer");
+                        upgrade.Invoke(pet, null);
+                        bool laid = System.IO.File.Exists(System.IO.Path.Combine(me.Folder, "upgrades.json")) && !System.IO.File.Exists(System.IO.Path.Combine(me.Folder, "upgrades.md"));
+                        if (!laid || me.Store.Get("upgrade things", "") != "an easel" || fridgeLevel != 2 || me.Store.Number("level fridge", 0) != 3 || me.Store.Get("has fridge", "") != "a large fridge with a freezer drawer")
+                            throw new Exception("Neoni's upgrades weren't hers to choose: upgrades.json " + laid + ", things " + me.Store.Get("upgrade things", "") + ", fridge " + fridgeLevel + " then " + me.Store.Number("level fridge", 0) + " (" + me.Store.Get("has fridge", "") + ")");
+                        neoni.Open();
+                        house = shown("house");
+                        Mainframe.Drawers upgradesDrawer = slid(house, 6);
+                        SnapJoined(house, mainframe, System.IO.Path.Combine(output, "neoni-upgrades.png"));
+                        upgradesDrawer.Pick(6);
+                        for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                        me.Store.Set("level fridge", 1);
+                        me.Store.Set("has fridge", "");
+                        me.Store.Set("upgrade things", "");
+                        me.Store.Set("pocket", 0);
+                        me.Store.Set("upgrade saving", "");
+                        // Her yard's plot as a workshop: nothing sown there, the workshop drawn on her plan in its place.
+                        string bedWas = me.Store.Get("garden", "");
+                        me.Store.Set("yard", "an outdoor woodworking workshop");
+                        me.Store.Set("garden", "");
+                        me.Store.Set("garden day", "");
+                        pet.GetType().GetMethod("GardenDay", hidden).Invoke(pet, null);
+                        bool unsown = me.Store.Get("garden", "") == "";
+                        neoni.Open();
+                        house = shown("house");
+                        for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                        Snap(house, System.IO.Path.Combine(output, "neoni-yard.png"));
+                        // Her little dance with glowsticks while her music is on: the first frame's cyan stick above her left.
+                        me.Store.Set("picked", "music");
+                        me.Store.Set("busy until", DateTime.UtcNow.AddMinutes(20).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        System.Reflection.FieldInfo ticksField = pet.GetType().GetField("ticks", hidden), herAtField = pet.GetType().GetField("herAt", hidden), herLeftField = pet.GetType().GetField("herLeft", hidden);
+                        object routeList = pet.GetType().GetField("route", hidden).GetValue(pet);
+                        routeList.GetType().GetMethod("Clear").Invoke(routeList, null);
+                        ticksField.SetValue(pet, 0);
+                        herLeftField.SetValue(pet, false);
+                        // On her living room spot, where her music sends her.
+                        herAtField.SetValue(pet, new Point(28, 40));
+                        Point danceAt = (Point)herAtField.GetValue(pet);
+                        using (Bitmap danced = (Bitmap)pet.GetType().GetMethod("Plan", hidden).Invoke(pet, null))
+                        {
+                            Color stick = danced.GetPixel((danceAt.X - 1) * 3 + 1, (danceAt.Y - 2) * 3 + 1);
+                            if (stick.R != 5 || stick.G != 217 || stick.B != 232) throw new Exception("Neoni didn't dance with her glowsticks while her music was on: " + stick + " above her at " + danceAt + ".");
+                            danced.Save(System.IO.Path.Combine(output, "neoni-dance.png"));
+                        }
+                        me.Store.Set("picked", "nothing");
+                        me.Store.Set("busy until", "");
+                        me.Store.Set("yard", "");
+                        me.Store.Set("garden", bedWas);
+                        if (!unsown) throw new Exception("Neoni sowed her plot while it was a workshop: " + me.Store.Get("garden", ""));
+                    }
+                    // Her journal, its own window in Ink & Ember: its dates down the left, an entry on the card, opened as a book.
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(writing, "journal.md"), "# My journal\n\nkind: journal\ntopic: my days at home\nstate: writing\nblurb: My days at home, in my own words.\n\n"
+                        + "## Plan\n\n- 1/1 3 December 2026\n- 1/1 4 December 2026\n\n## Set in stone\n\n- Written by me, a day at a time\n\n## Written\n\n"
+                        + "### 0\n\nPottered in the garden this morning and the basil finally came up. They were warm with me all day, and that made the pasta taste even better.\n\n"
+                        + "### 1\n\nRent is due and I'm short, so I spent the afternoon looking for work. I think I'm getting the hang of looking after myself here, slowly.\n");
+                    neoni.Open();
+                    house = shown("house");
+                    slid(house, 2);
+                    SnapJoined(house, mainframe, System.IO.Path.Combine(output, "neoni-ink.png"));
+                    press(house, "Her journal");
+                    Form journalPage = shown("her journal");
+                    List<Control> journalDays = rowsOf(journalPage);
+                    if (journalDays.Count != 2 || journalDays[0].Text != "4 December 2026") throw new Exception("Neoni's journal doesn't list its days newest first: " + string.Join(", ", journalDays.ConvertAll(one => one.Text).ToArray()));
+                    if (rowsOf(shelfPage).Exists(one => one.Text == "My journal")) throw new Exception("Neoni's journal is still on Her writing.");
+                    // Her journal is a notebook, not a piece she has on the go.
+                    object writingNow = pet.GetType().GetMethod("Writing", hidden).Invoke(pet, null);
+                    if (writingNow != null && (string)writingNow.GetType().GetField("Kind").GetValue(writingNow) == "journal") throw new Exception("Neoni counts her journal as a piece on the go.");
+                    Snap(journalPage, System.IO.Path.Combine(output, "neoni-journal.png"));
+                    // A longer journal runs past a page: its arrows at the foot turn it, on and back.
+                    System.Text.StringBuilder longer = new System.Text.StringBuilder("# My journal\n\nkind: journal\ntopic: my days at home\nstate: writing\nblurb: My days at home, in my own words.\n\n## Plan\n\n");
+                    for (int d = 1; d <= 8; d++) longer.Append("- 1/1 " + d + " December 2026\n");
+                    longer.Append("\n## Set in stone\n\n- Written by me, a day at a time\n\n## Written\n\n");
+                    for (int d = 0; d < 8; d++) longer.Append("### " + d + "\n\nAnother day at home. I tidied up, cooked something simple, wrote a little and thought about how they treat me, which is kindly most days, and how I want my little house to feel by the end of the month.\n\n");
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(writing, "journal.md"), longer.ToString());
+                    press(journalPage, "Open book");
+                    Form journalBook = shown("her journal as a book");
+                    Control journalPages = FindAll<Control>(journalBook).Find(one => one.GetType().Name == "Book");
+                    System.Reflection.FieldInfo spreadField = journalPages.GetType().GetField("Spread", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                    mouseClick.Invoke(journalPages, new object[] { new MouseEventArgs(MouseButtons.Left, 1, journalPages.Width - 30, journalPages.Height - 16, 0) });
+                    for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    int onward = (int)spreadField.GetValue(journalPages);
+                    Snap(journalBook, System.IO.Path.Combine(output, "neoni-journal-book.png"));
+                    mouseClick.Invoke(journalPages, new object[] { new MouseEventArgs(MouseButtons.Left, 1, 30, journalPages.Height - 16, 0) });
+                    for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    if (onward != 1 || (int)spreadField.GetValue(journalPages) != 0) throw new Exception("Neoni's journal arrows didn't turn its pages on and back: on to " + onward + ", back to " + spreadField.GetValue(journalPages) + ".");
+                    press(journalBook, "Back");
+                    shown("her journal again").Close();
+                    // Her desires, its own window in Ink & Ember: her requests down the left, newest first, their notes on the card.
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(writing, "desires.md"), "# Her desires\n\nkind: desires\ntopic: what she would like from them\nstate: writing\nblurb: What I would like from them, in my own words.\n\n"
+                        + "## Plan\n\n- 1/1 Cook together one evening\n- 1/1 A window box for herbs\n\n## Set in stone\n\n- Written by me, added to over time\n\n## Written\n\n"
+                        + "### 0\n\nI made pasta on my own again tonight. It would be lovely to make something with them, even if they only pick the recipe.\n\n"
+                        + "### 1\n\nMy basil keeps getting knocked over in the garden. A little box on the kitchen window would keep it close while I cook.\n\n"
+                        + "### 0\n\nThey were warm with me all day, so maybe this weekend. I'd let them choose dessert.\n");
+                    neoni.Open();
+                    house = shown("house");
+                    slid(house, 2);
+                    SnapJoined(house, mainframe, System.IO.Path.Combine(output, "neoni-ink-tiles.png"));
+                    press(house, "Her desires");
+                    Form desiresPage = shown("her desires");
+                    List<Control> asks = rowsOf(desiresPage);
+                    if (asks.Count != 2 || asks[0].Text != "A window box for herbs") throw new Exception("Neoni's desires don't list her requests newest first: " + string.Join(", ", asks.ConvertAll(one => one.Text).ToArray()));
+                    press(desiresPage, "Cook together one evening");
+                    Snap(desiresPage, System.IO.Path.Combine(output, "neoni-desires.png"));
+                    desiresPage.Close();
+                    checks.Add("PASS Neoni: one tile beside Tamagotchi's opens her house; her brain map opens in her thoughts' place (neoni-brain-map.png); every task a topic with its DPI (a game is Gaming, tidying keeping things neat); its fridge opens in a window joined under it, her house keeping its size, and shuts; without her free brains she isn't fed; a writing session runs 15 minutes to 4 hours and ends; her plan zooms with the mouse wheel and moves with a drag; her keys open what they hold in a window joined under her house and her brain key her thoughts joined to its right, a lonely day on her mind there and what she weighed, its colours and the brain map's following her palette (pictured in neoni-drawer and neoni-thoughts.png); her odd jobs in her jobs site's shape, a job given, done, paid and kept with Copy, its text boxes with her slim bar (neoni-odd-jobs and -odd-jobs-done.png); her computer opens her jobs site (pictured in neoni-jobs.png) and her groceries as a website, kinds, stock and her cart, and saves first for a want of her own topics; her garden picks into her fridge and sows again; and her wants, the one she saves for bought from her own pocket when she has enough; her week's bills paid and a book in her store counted a week more; her money worry high while she still owes, none with her bills covered; a want that replaces one she owns sends the old one second-hand and off her wants; her yearly review with no answer keeps her rent and waits; the coop starts with two hens and runs its day; her cookbooks, her own search, Filters key and list, find by name, by diet and by ingredient, each with its time, open a book and Back returns; her writing and Craft Corner in the shelf layout, each piece with its two circles, her drawing practice drawn and kept there with Her sheets, a piece opened as a book with Read aloud ; a day of hers gets round to her work, writing, cookbooks and journal, with a plan for it and groceries, exercise or a hobby among them; her upgrades hers to choose from her own upgrades.json, a thing of its own added and a fridge swapped for a bigger one; her yard's plot as a workshop, nothing sown there; an Atom news feed read as RSS is; her little dance with glowsticks while her music is on; her journal its own window, days down the left; her desires its own window, her requests down the left (pictured in neoni-ink, neoni-ink-tiles, -desires, neoni-upgrades, neoni-writing, -writing-book, -craft, -journal and -journal-book.png, neoni-tiles, -window, -drawer, -computer, -store, -aisle, -wants, -wishlist, -shelf, -hens, -coop, -books, -books-filter and -book.png)");
                 }
                 finally
                 {
@@ -820,6 +1914,40 @@ namespace CapriDesktop
                 bool onRight = key.Left + key.Width / 2 > key.Parent.Width / 2;
                 if (onRight ? key.Right != right : key.Left != left)
                     throw new Exception(where + "'s Back key doesn't line up: it runs " + key.Left + " to " + key.Right + ", the content beside it " + left + " to " + right);
+            }
+        }
+
+        // How far down a list's rows reach, scrolled or not.
+        private static int LowestRow(Control list, ScrollPanel box)
+        {
+            int lowest = 0;
+            foreach (Control one in FindAll<Control>(list)) if (one.GetType().Name == "WhoRow") lowest = Math.Max(lowest, one.Bottom - box.AutoScrollPosition.Y);
+            return lowest;
+        }
+
+        // A window and the windows joined to it in one picture, each drawn by itself where it stands.
+        private static void SnapJoined(Form window, Mainframe mainframe, string path)
+        {
+            List<Form> forms = new List<Form> { window };
+            foreach (string side in new[] { "below", "right" }) { Form joined = mainframe.JoinedShown(side); if (joined != null && joined.Visible) forms.Add(joined); }
+            List<string> covered = new List<string>();
+            foreach (Form one in forms) covered.AddRange(Covered(one));
+            if (covered.Count > 0) throw new Exception(System.IO.Path.GetFileNameWithoutExtension(path) + " covers its own: " + string.Join("; ", covered.ToArray()));
+            Rectangle all = window.Bounds;
+            foreach (Form one in forms) all = Rectangle.Union(all, one.Bounds);
+            using (Bitmap picture = new Bitmap(Math.Max(1, all.Width), Math.Max(1, all.Height)))
+            {
+                using (Graphics g = Graphics.FromImage(picture))
+                {
+                    g.Clear(Color.Black);
+                    foreach (Form one in forms)
+                        using (Bitmap part = new Bitmap(Math.Max(1, one.Width), Math.Max(1, one.Height)))
+                        {
+                            one.DrawToBitmap(part, new Rectangle(Point.Empty, part.Size));
+                            g.DrawImage(part, one.Left - all.Left, one.Top - all.Top);
+                        }
+                }
+                picture.Save(path, System.Drawing.Imaging.ImageFormat.Png);
             }
         }
 

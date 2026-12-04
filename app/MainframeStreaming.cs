@@ -383,6 +383,43 @@ namespace CapriDesktop
         // a resize, a drag and a minimise, the box holding nothing of the side, options doing what the menu does, and
         // closing either closes both.
 #if CHECKS
+        // Her threads counted by the module each started in, most first: which code a pile of them came from.
+        [DllImport("kernel32.dll")] private static extern IntPtr OpenThread(int access, bool inherit, int id);
+        [DllImport("ntdll.dll")] private static extern int NtQueryInformationThread(IntPtr thread, int kind, out IntPtr value, int size, IntPtr returned);
+        [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+        private static string ThreadHomes()
+        {
+            Dictionary<string, int> homes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            using (System.Diagnostics.Process me = System.Diagnostics.Process.GetCurrentProcess())
+            {
+                List<KeyValuePair<long, KeyValuePair<long, string>>> modules = new List<KeyValuePair<long, KeyValuePair<long, string>>>();
+                foreach (System.Diagnostics.ProcessModule module in me.Modules) modules.Add(new KeyValuePair<long, KeyValuePair<long, string>>(module.BaseAddress.ToInt64(), new KeyValuePair<long, string>(module.BaseAddress.ToInt64() + module.ModuleMemorySize, module.ModuleName)));
+                foreach (System.Diagnostics.ProcessThread thread in me.Threads)
+                {
+                    string home = "unknown";
+                    try
+                    {
+                        // Windows' own start for every thread is ntdll's; the code it was started to run is asked for by its id.
+                        long at = 0;
+                        IntPtr handle = OpenThread(0x0040, false, thread.Id);
+                        if (handle != IntPtr.Zero)
+                            try { IntPtr start; if (NtQueryInformationThread(handle, 9, out start, IntPtr.Size, IntPtr.Zero) == 0) at = start.ToInt64(); }
+                            finally { CloseHandle(handle); }
+                        foreach (KeyValuePair<long, KeyValuePair<long, string>> module in modules) if (at >= module.Key && at < module.Value.Key) { home = module.Value.Value; break; }
+                    }
+                    catch (Exception) { }
+                    int had;
+                    homes.TryGetValue(home, out had);
+                    homes[home] = had + 1;
+                }
+            }
+            List<KeyValuePair<string, int>> all = new List<KeyValuePair<string, int>>(homes);
+            all.Sort(delegate(KeyValuePair<string, int> a, KeyValuePair<string, int> b) { return b.Value.CompareTo(a.Value); });
+            List<string> said = new List<string>();
+            for (int i = 0; i < all.Count && i < 6; i++) said.Add(all[i].Key + " " + all[i].Value);
+            return string.Join(", ", said.ToArray());
+        }
+
         private void SmokeStreamingWindow(System.Collections.Generic.List<string> checks, string output)
         {
             bool lockedWas = streamLocked, clearWas = streamClear;

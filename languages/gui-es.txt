@@ -552,3 +552,17 @@ Random	Aleatorio
 Budget	Presupuesto
 Yours	Tuyo
 Hers	Suyo
+Topics from your searches	Temas de tus búsquedas
+Topics from your posts and follows	Temas de tus publicaciones y seguidos
+Saving	Ahorro
+Adventure	Aventura
+Cards	Tarjetas
+Fight this deck	Luchar con este mazo
+Languages	Idiomas
+Places	Lugares
+Check new cards with a second brain	Revisar las tarjetas nuevas con un segundo cerebro
+4 weeks	4 semanas
+6 months	6 meses
+Switch on	Activar
+Switch off	Desactivar
+Check new cards with JMdict	Revisar las tarjetas nuevas con JMdict

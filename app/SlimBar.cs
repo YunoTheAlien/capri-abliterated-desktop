@@ -141,10 +141,10 @@ namespace CapriDesktop
         // Scrolled all the way down, or nothing to scroll.
         internal bool AtEnd { get { return At >= Reach; } }
 
+        // Always shown beside what it watches, the same in every list: with nothing to scroll, its blue fills the track.
         internal void Sync()
         {
-            bool wanted = Reach > 0;
-            if (Visible != wanted) Visible = wanted;
+            if (!Visible) Visible = true;
             Invalidate();
         }
 
@@ -248,8 +248,7 @@ namespace CapriDesktop
             if (watching == null && typing == null) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (Brush track = new SolidBrush(Neon.Field)) Rounded(e.Graphics, track, new Rectangle(0, 0, Width, Height));
-            if (Reach <= 0) return;
-            Rectangle thumb = new Rectangle(0, ThumbTop, Width, Thumb);
+            Rectangle thumb = Reach <= 0 ? new Rectangle(0, 0, Width, Height) : new Rectangle(0, ThumbTop, Width, Thumb);
             using (Brush bar = new SolidBrush(dragging ? Neon.Rose : Neon.Cyan)) Rounded(e.Graphics, bar, thumb);
         }
 

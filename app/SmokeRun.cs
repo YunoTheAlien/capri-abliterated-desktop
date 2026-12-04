@@ -262,7 +262,7 @@ namespace CapriDesktop
                 if (string.Equals(name, item.Trim(), StringComparison.OrdinalIgnoreCase)) whole = true;
             selected.Push(whole);
             outer.Push(new[] { kind, current, limit.ToString(CultureInfo.InvariantCulture) });
-            Begin("section", name, name.StartsWith("Probe", StringComparison.Ordinal) ? 14400 : 180);
+            Begin("section", name, name.StartsWith("Probe", StringComparison.Ordinal) ? 14400 : Longer.Contains(name) ? 420 : 180);
             timings.Push(new SectionTime { Started = Stopwatch.GetTimestamp(), Name = name, Parent = timings.Count == 0 ? "" : timings.Peek().Name, Recovered = RecoveredChildren(name) });
             return true;
         }
@@ -354,6 +354,9 @@ namespace CapriDesktop
             Flush(checks);
         }
 #endif
+
+        // Sections that walk a whole mod through its days take longer than three minutes: Neoni's runs about two and three-quarters.
+        private static readonly HashSet<string> Longer = new HashSet<string> { "SmokeNeoniMod" };
 
         internal static void Begin(string phase, string name, int seconds)
         {

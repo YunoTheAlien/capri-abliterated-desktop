@@ -393,6 +393,60 @@ namespace CapriDesktop
 
         internal static string Woven(bool liked) { return Woven(liked, Item()); }
 
+        // Each like's own grown lines, in that side's expansionLines/interests folder: now and then one in
+        // place of a frame, more asked for when it has fewer than three, and the file kept while the like is hers.
+        internal const string ItemFolder = "interests";
+        private static readonly HashSet<string> growing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static DateTime lastGrow = DateTime.MinValue;
+
+        internal static string ItemOf(string item) { return Path.Combine(ItemFolder, Regex.Replace(item ?? "", @"[^\w\- ]", "").Trim()); }
+
+        internal static string[] Grown(string item, bool liked) { return Expansion.LinesNamed(ItemOf(item), liked ? "pleased" : "cross"); }
+
+        private static void GrowWhenThin(string item)
+        {
+            if (string.IsNullOrEmpty(item) || !Keyless.On() || Grown(item, true).Length >= 3) return;
+            lock (growing)
+            {
+                if (growing.Contains(item) || DateTime.UtcNow - lastGrow < TimeSpan.FromMinutes(1)) return;
+                growing.Add(item);
+                lastGrow = DateTime.UtcNow;
+            }
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    string who;
+                    string reply = Topics.AskFree("Something she is into: " + item + ".\nWrite short lines she would say to them in the moment about it, " +
+                        "in her own voice: five when she is pleased with them and five when she is cross with them. One sentence each, no names.\n\n" +
+                        "Reply with only a JSON object and nothing else: \"pleased\" with five lines, \"cross\" with five lines.\n", out who);
+                    if (reply == null) return;
+                    Dictionary<string, string[]> kept = Blends.Kept(reply, new List<string> { "pleased", "cross" });
+                    Func<string> root = Expansion.Folder;
+                    string folder = root == null ? null : root();
+                    if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(Path.Combine(folder, ItemFolder));
+                    int added = 0;
+                    foreach (KeyValuePair<string, string[]> part in kept) added += Expansion.AddNamed(ItemOf(item), part.Key, part.Value);
+                    CapriDesktop.Brain.Log("conversations", -1, "Interests: " + who + " gave " + added + " new line(s) for one of hers");
+                }
+                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            });
+        }
+
+        // Once a day: a like's growth file stays while it is on her pack's list or the shared one, and goes a month after.
+        internal static int TidyItems(DateTime today)
+        {
+            if (!Brain.SenpaiOn) return 0;
+            HashSet<string> applies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (string one in Personalities.Lines("into", null) ?? new string[0]) applies.Add(Path.GetFileName(ItemOf(Named(one))));
+                foreach (string one in (All("what she is into") ?? "").Split('\n')) if (one.Trim().Length > 0) applies.Add(Path.GetFileName(ItemOf(Named(one))));
+            }
+            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return 0; }
+            return Topics.TidyFolder(ItemFolder, applies, today);
+        }
+
         private static string Woven(bool liked, string what)
         {
             if (!Brain.SenpaiOn) return null;
@@ -408,6 +462,17 @@ namespace CapriDesktop
             string how = For(pool, null, fits) ?? For(pool, null, reads);
             if (how == null) { pool = "how she brings it up"; how = For(pool, null, fits) ?? For(pool, null, reads); }
             if (string.IsNullOrEmpty(how) || string.IsNullOrEmpty(what)) return null;
+            string[] own = Grown(what, liked);
+            GrowWhenThin(what);
+            bool ownTurn;
+            lock (dice) ownTurn = own.Length > 0 && dice.Next(3) == 0;
+            if (ownTurn)
+            {
+                lock (dice) how = own[dice.Next(own.Length)];
+                madeFrom = "interests: grown for " + (itemFrom ?? "an item");
+                madeFrame = how;
+                return how;
+            }
             string said = how.Replace("%it%", what).Replace("%IT%", what);
             if (said == how) return null;
             madeFrom = "interests: " + pool + " \"" + how + "\" with " + (itemFrom ?? "an item");
@@ -578,6 +643,30 @@ namespace CapriDesktop
 #if CHECKS
         internal static void ListCheck(System.Collections.Generic.List<string> checks)
         {
+            // Each like's own grown lines: read for it by mood, kept while the like applies, cleaned a month after.
+            Func<string> folderWas = Expansion.Folder;
+            string grownRoot = Path.Combine(Path.GetTempPath(), "capri-likes-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(grownRoot, ItemFolder));
+                Expansion.Folder = delegate { return grownRoot; };
+                Expansion.AddNamed(ItemOf("zz kept like"), "pleased", new[] { "Pleased line." });
+                Expansion.AddNamed(ItemOf("zz kept like"), "cross", new[] { "Cross line." });
+                Expansion.AddNamed(ItemOf("zz old like"), "pleased", new[] { "Old line." });
+                HashSet<string> applies = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetFileName(ItemOf("zz kept like")) };
+                DateTime day = new DateTime(2026, 3, 1);
+                Topics.TidyFolder(ItemFolder, applies, day);
+                Topics.TidyFolder(ItemFolder, applies, day.AddDays(Topics.ItemKeepDays + 2));
+                bool read = Grown("zz kept like", true).Length == 1 && Grown("zz kept like", false)[0] == "Cross line.";
+                bool kept = File.Exists(Path.Combine(grownRoot, ItemOf("zz kept like") + ".txt")), went = !File.Exists(Path.Combine(grownRoot, ItemOf("zz old like") + ".txt"));
+                if (!read || !kept || !went) throw new Exception("A like's own grown lines weren't read by mood, kept while it applied, or cleaned out after: read " + read + ", kept " + kept + ", went " + went);
+            }
+            finally
+            {
+                Expansion.Folder = folderWas;
+                try { Directory.Delete(grownRoot, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+            checks.Add("PASS each like's own grown lines: read for it, pleased or cross, kept while it is on her lists and cleaned out a month after it isn't");
             string keptWas = Kept, hersWas = HersKept, yoursWas = YoursKept;
             bool senpaiWas = Brain.SenpaiOn;
             string folder = Path.Combine(Path.GetTempPath(), "capri-interests-" + Guid.NewGuid().ToString("N").Substring(0, 8));

@@ -153,7 +153,7 @@ namespace CapriDesktop
             if (pictureQuiet || pagePicture == null || !pieceQueued.Add(control)) return;
             piecesWaiting.Enqueue(control);
             if (!piecesAge.IsRunning) piecesAge.Restart();
-            if (!windowMoving) pictureTimer.Start();
+            if (!windowMoving && WindowState != FormWindowState.Minimized) pictureTimer.Start();
         }
 
         // Changed pieces are drawn into the page picture in one go once 300 ms have passed since the first, not one frame
@@ -254,9 +254,58 @@ namespace CapriDesktop
             return plain && held && back ? null : "plain while moving " + plain + ", picture held " + held + ", composited after " + back;
         }
 
+        // A drag's moves paced to the screen: each move Windows asks for goes to where the mouse is, the size kept, and
+        // waits for a frame of the screen first.
+        internal string PaceCheck()
+        {
+            Func<Point> mouseWas = MouseAt;
+            Func<bool> heldWas = LeftHeld;
+            FormWindowState stateWas = WindowState;
+            if (stateWas == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            IntPtr box = System.Runtime.InteropServices.Marshal.AllocHGlobal(16);
+            try
+            {
+                Point from = Location;
+                LeftHeld = delegate { return true; };
+                MouseAt = delegate { return new Point(from.X + 50, from.Y + 20); };
+                WindowMoving(true);
+                Native.SendMessage(Handle, 0x0231, IntPtr.Zero, IntPtr.Zero);
+                MouseAt = delegate { return new Point(from.X + 50 + 37, from.Y + 20 + 11); };
+                int[] asked = { from.X + 500, from.Y + 500, from.X + 500 + Width, from.Y + 500 + Height };
+                System.Runtime.InteropServices.Marshal.Copy(asked, 0, box, 4);
+                System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
+                Native.SendMessage(Handle, 0x0216, new IntPtr(9), box);
+                double waited = took.Elapsed.TotalMilliseconds;
+                int[] put = new int[4];
+                System.Runtime.InteropServices.Marshal.Copy(box, put, 0, 4);
+                // Moved by the keyboard (no button down): the box Windows asked for stands.
+                LeftHeld = delegate { return false; };
+                System.Runtime.InteropServices.Marshal.Copy(asked, 0, box, 4);
+                Native.SendMessage(Handle, 0x0216, new IntPtr(9), box);
+                int[] keyed = new int[4];
+                System.Runtime.InteropServices.Marshal.Copy(box, keyed, 0, 4);
+                Native.SendMessage(Handle, 0x0232, IntPtr.Zero, IntPtr.Zero);
+                WindowMoving(false);
+                if (keyed[0] != asked[0] || keyed[1] != asked[1]) return "a move by the keyboard was put under the mouse at " + keyed[0] + "," + keyed[1];
+                bool right = put[0] == from.X + 37 && put[1] == from.Y + 11 && put[2] - put[0] == Width && put[3] - put[1] == Height;
+                return right ? null : "a move went to " + put[0] + "," + put[1] + " (" + (put[2] - put[0]) + " x " + (put[3] - put[1]) + "), not under the mouse at " + (from.X + 37) + "," + (from.Y + 11) + " (" + Width + " x " + Height + "), after " + waited.ToString("0.0") + " ms";
+            }
+            finally
+            {
+                MouseAt = mouseWas;
+                LeftHeld = heldWas;
+                System.Runtime.InteropServices.Marshal.FreeHGlobal(box);
+                if (windowMoving) WindowMoving(false);
+                WindowState = stateWas;
+            }
+        }
+
         // 60 moves of the Mainframe as a drag makes them, each followed by what her window then does: ms a move.
         internal string MoveTiming()
         {
+            // Timed on screen, then put back as it was: a minimised Mainframe moved here was left off every screen.
+            FormWindowState stateWas = WindowState;
+            if (stateWas == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Point was = Location;
             Dictionary<string, double> before = Clock.SpentSoFar();
             System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
@@ -265,6 +314,7 @@ namespace CapriDesktop
             Native.SendMessage(Handle, 0x0232, IntPtr.Zero, IntPtr.Zero);
             double each = took.Elapsed.TotalMilliseconds / 60;
             Location = was;
+            WindowState = stateWas;
             return each.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " ms a move; ran: " + Clock.SpentSince(before, 4);
         }
 #endif
@@ -287,7 +337,8 @@ namespace CapriDesktop
             pictureStale = true;
             pictureWaits = true;
             pictureAge.Restart();
-            if (!windowMoving) pictureTimer.Start();
+            // Minimised, the picture waits for her to come back up (SlideSizeChanged starts it), not a wake each change.
+            if (!windowMoving && WindowState != FormWindowState.Minimized) pictureTimer.Start();
         }
 
         private void PictureOpened()

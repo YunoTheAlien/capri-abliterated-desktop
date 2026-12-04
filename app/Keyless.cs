@@ -28,6 +28,9 @@ namespace CapriDesktop
             internal int PerMinute, PerHour, PerDay;
             internal readonly List<DateTime> Sent = new List<DateTime>();
             internal bool LimitSaid;
+            // Its model's answers cut off with nothing said, in a row, and the models passed over for it.
+            internal int Cut;
+            internal readonly List<string> Passed = new List<string>();
         }
 
         // A provider's own "too many": the time it says to wait, or the length of the budget it ran past.
@@ -91,6 +94,46 @@ namespace CapriDesktop
             finally { Now = nowWas; for (int i = 0; i < Engines.Length; i++) Engines[i].WaitUntil = waitWas[i]; }
             if (wrong.Count > 0) throw new Exception("A Cognition engine status does not fit its box: " + string.Join(" | ", wrong.ToArray()));
             checks.Add("PASS every Cognition engine status fits its box at 100 and 150%, a resting service by its short name, the whole sentence in the box's tip");
+        }
+#endif
+
+#if CHECKS
+        // A mod's plain-words ask is kept and rests nothing; her JSON line ask still refuses words with no '{', and a mod's
+        // ask refuses an error page.
+        internal static void FreeAskCheck(List<string> checks)
+        {
+            Func<Engine, string, string, string> sendWas = Send;
+            Func<bool> onWas = On;
+            Func<string, string, string> ownWas = OwnBrain;
+            string answer = "TITLE: The Lantern Keeper\nPART: The lamp\nFACT: Mara is twelve";
+            List<string> wrong = new List<string>();
+            try
+            {
+                foreach (Engine one in Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; one.LimitSaid = false; }
+                On = delegate { return true; };
+                OwnBrain = null;
+                Send = delegate(Engine one, string system, string words) { return answer; };
+                string who, got = AskWith("You plan a piece of writing.", "Plan a novel.", out who);
+                if (got != answer) wrong.Add("a mod's plain answer was dropped");
+                if (Array.Exists(Engines, one => one.Fails > 0 || one.WaitUntil > DateTime.MinValue)) wrong.Add("a plain answer rested an engine");
+                string line = Ask("words", out who);
+                if (line != null) wrong.Add("a line ask kept an answer with no '{'");
+                foreach (Engine one in Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                Send = delegate(Engine one, string system, string words) { return "<!DOCTYPE html><html><body>502 Bad Gateway</body></html>"; };
+                if (AskWith("You plan a piece of writing.", "Plan a novel.", out who) != null) wrong.Add("a mod's ask kept an error page");
+                // The first brain fails outright: a caller's own test never sees its empty answer, and the next brain is asked.
+                foreach (Engine one in Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                Send = delegate(Engine one, string system, string words) { if (one == Engines[0]) throw new Exception("The operation has timed out"); return "{\"ok\":1}"; };
+                got = AskWith("You make cards.", "Ten cards.", out who, reply => reply.IndexOf('{') >= 0);
+                if (got != "{\"ok\":1}" || Engines[0].Fails != 1 || Engines[0].WaitUntil <= DateTime.MinValue) wrong.Add("a brain that failed outright stopped the asking or wasn't rested");
+                if (wrong.Count > 0) throw new Exception("The free ask went wrong: " + string.Join("; ", wrong.ToArray()));
+                checks.Add("PASS a mod's free ask keeps a plain answer and rests nothing; a line ask still refuses one with no '{'; an error page is refused; a brain that fails outright is rested and the next asked");
+            }
+            finally
+            {
+                Send = sendWas; On = onWas; OwnBrain = ownWas;
+                foreach (Engine one in Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; one.LimitSaid = false; }
+            }
         }
 #endif
 
@@ -196,34 +239,55 @@ namespace CapriDesktop
             return null;
         }
 
-        // A mod's background work through the free ones with its own instruction (when their switch is on), then her own
-        // brain; never a paid one. Null when nobody gave a usable reply; a failure rests as above.
-        internal static string AskWith(string system, string words, out string who)
+        // A mod's background work through the free ones (when their switch is on), then her own brain; never a paid one.
+        // Plain words are kept unless the caller says what it needs. Null when nobody answered; a failure rests as above.
+        internal static string AskWith(string system, string words, out string who) { return AskWith(system, words, out who, null); }
+
+        internal static string AskWith(string system, string words, out string who, Func<string, bool> usable) { return AskWith(system, words, out who, usable, null); }
+
+        // The same, skipping the free brain named, for a second brain's word on what that one made.
+        internal static string AskWith(string system, string words, out string who, Func<string, bool> usable, string besides)
         {
             who = null;
+            Func<string, bool> kept = usable ?? Plain;
             if (On())
                 foreach (Engine one in Engines)
                 {
-                    if (Now() < one.WaitUntil || !Slot(one)) continue;
+                    if (one.Name == besides || Now() < one.WaitUntil || !Slot(one)) continue;
                     string reply = null, why = null;
+                    longer = true;
                     try { reply = Send(one, system, words); }
                     catch (Limited limit) { Rested(one, limit); continue; }
                     catch (Exception bad) { why = bad.Message; }
-                    if (Usable(reply)) { one.Fails = 0; one.LimitSaid = false; who = one.Name; return reply; }
+                    finally { longer = false; }
+                    if (reply != null && kept(reply)) { one.Fails = 0; one.LimitSaid = false; who = one.Name; return reply; }
                     one.Fails++;
                     one.WaitUntil = Now().AddMinutes(Math.Min(60, Math.Pow(2, Math.Min(6, one.Fails - 1))));
                     Brain.Log("PROBLEM", -1, "A mod's free ask: " + one.Name + " " + (why ?? (reply == null ? "gave nothing back" : "sent nothing usable")) + "; asking the next.");
                 }
             Func<string, string, string> own = OwnBrain;
-            if (own == null) return null;
+            // Her own brain never gives a second word on what it made itself.
+            if (own == null || besides == "her own brain") return null;
             try
             {
                 string reply = own(system, words);
-                if (Usable(reply)) { who = "her own brain"; return reply; }
+                if (reply != null && kept(reply)) { who = "her own brain"; return reply; }
             }
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
             return null;
         }
+
+        // A mod's answer worth keeping: words, not nothing and not a server's error page.
+        internal static bool Plain(string reply)
+        {
+            if (string.IsNullOrWhiteSpace(reply)) return false;
+            string start = reply.TrimStart();
+            return !start.StartsWith("<!DOCTYPE", StringComparison.OrdinalIgnoreCase) && !start.StartsWith("<html", StringComparison.OrdinalIgnoreCase)
+                && !start.StartsWith("{\"error\"", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // A mod's ask, which wants a longer answer than one of her lines: room for it, and for a model that thinks first.
+        [ThreadStatic] private static bool longer;
 
         // The free ones in turn on either side, for a line of hers only (smoothing): a role-play ask carries the line and
         // nothing of theirs. Null when none gave a usable reply; a failure rests as above.
@@ -281,22 +345,45 @@ namespace CapriDesktop
         private static bool Usable(string reply) { return !string.IsNullOrWhiteSpace(reply) && reply.IndexOf('{') >= 0; }
 
         // The model it lists that matches what is wanted from it, or its first.
-        internal static string Pick(string[] models, string prefer)
+        internal static string Pick(string[] models, string prefer) { return Pick(models, prefer, null); }
+
+        // The same, leaving out the models passed over; with every one passed, the list is tried afresh.
+        internal static string Pick(string[] models, string prefer, List<string> passed)
         {
             if (models == null || models.Length == 0) return null;
-            foreach (string one in models) if (Regex.IsMatch(one ?? "", prefer, RegexOptions.IgnoreCase)) return one;
-            return models[0];
+            string[] left = models;
+            if (passed != null)
+                lock (passed)
+                {
+                    left = Array.FindAll(models, one => !passed.Contains(one));
+                    if (left.Length == 0) { passed.Clear(); left = models; }
+                }
+            foreach (string one in left) if (Regex.IsMatch(one ?? "", prefer, RegexOptions.IgnoreCase)) return one;
+            return left[0];
         }
+
+        // An answer cut off with nothing said: the second in a row passes its model over. True when it was passed.
+        internal static bool Cutoff(Engine one)
+        {
+            if (++one.Cut < 2 || one.Model == null) return false;
+            lock (one.Passed) if (!one.Passed.Contains(one.Model)) one.Passed.Add(one.Model);
+            one.Model = null;
+            one.Cut = 0;
+            return true;
+        }
+
+        // A service turning a model away (bad ask, refused, not found): the model is picked again from its list.
+        internal static bool Gone(int status) { return status == 400 || status == 403 || status == 404; }
 
         private static string Post(Engine one, string system, string words)
         {
-            if (one.Model == null) one.Model = Pick(Brain.ServerModels(one.Address, one.Key), one.Prefer);
+            if (one.Model == null) one.Model = Pick(Brain.ServerModels(one.Address, one.Key), one.Prefer, one.Passed);
             if (one.Model == null) throw new Exception("lists no model to use");
             CompletionRequest body = new CompletionRequest
             {
                 Model = one.Model,
                 Messages = new[] { new ChatMessage("system", system), new ChatMessage("user", words) },
-                Limit = 900,
+                Limit = longer ? 2400 : 900,
                 Temperature = 0.9
             };
             HttpWebRequest request = (HttpWebRequest)WebRequest.Create(one.Address + "/v1/chat/completions");
@@ -313,16 +400,151 @@ namespace CapriDesktop
             try { answered = request.GetResponse(); }
             catch (WebException failed)
             {
-                HttpWebResponse said = failed.Response as HttpWebResponse;
-                if (said != null && (int)said.StatusCode == 429) throw new Limited(ResetOf(one, said));
+                // Its answer is closed whatever it was, so a run of failures never holds her connections open.
+                using (WebResponse failedWith = failed.Response)
+                {
+                    HttpWebResponse said = failedWith as HttpWebResponse;
+                    if (said != null && (int)said.StatusCode == 429) throw new Limited(ResetOf(one, said));
+                    // A model the service no longer takes is picked again on the next ask.
+                    if (said != null && Gone((int)said.StatusCode)) one.Model = null;
+                }
                 throw;
             }
             using (WebResponse response = answered)
             using (Stream back = response.GetResponseStream())
             {
                 CompletionReply reply = (CompletionReply)new DataContractJsonSerializer(typeof(CompletionReply)).ReadObject(back);
-                return reply != null && reply.Choices != null && reply.Choices.Length > 0 && reply.Choices[0].Message != null ? reply.Choices[0].Message.Content : null;
+                CompletionChoice first = reply != null && reply.Choices != null && reply.Choices.Length > 0 ? reply.Choices[0] : null;
+                string said = first != null && first.Message != null ? first.Message.Content : null;
+                // Nothing said: why, for her log (a model that spent its room thinking stops at "length"). Cut off twice in a row,
+                // the model is passed over and the next it lists is picked.
+                if (string.IsNullOrWhiteSpace(said) && first != null)
+                {
+                    bool thought = first.Message != null && (!string.IsNullOrEmpty(first.Message.Thinking) || !string.IsNullOrEmpty(first.Message.Reasoning));
+                    if (first.Stopped == "length" && Cutoff(one)) Brain.Log("PROBLEM", -1, "A mod's free ask: " + one.Name + " keeps thinking past its room, so its next model is used.");
+                    throw new Exception("answered with nothing" + (first.Stopped != null ? ", stopped by " + first.Stopped : "") + (thought ? " after thinking" : ""));
+                }
+                one.Cut = 0;
+                return said;
             }
+        }
+
+        // With a stand-in, nothing sent: her picture and the question are what go, the answer comes back with who said it,
+        // nothing goes while her free brains are off, and a spent minute waits for the next instead of failing.
+#if CHECKS
+        internal static void SeeCheck(List<string> checks)
+        {
+            Func<bool> onWas = On;
+            Func<string, byte[], string> seeWas = SeeWith;
+            Func<DateTime> nowWas = Now;
+            List<string> wrong = new List<string>();
+            try
+            {
+                Engine one = Engines[0];
+                lock (one.Sent) one.Sent.Clear();
+                one.Fails = 0;
+                one.WaitUntil = DateTime.MinValue;
+                string asked = null;
+                int sent = 0;
+                SeeWith = delegate(string question, byte[] png) { asked = question; sent = png.Length; return "WORST: the lid floats\nCHANGE: sink it in by a millimetre"; };
+                On = delegate { return false; };
+                string who;
+                if (See("How does it look?", new byte[] { 1, 2, 3 }, out who) != null || asked != null) wrong.Add("it looked while her free brains were off");
+                On = delegate { return true; };
+                string said = See("How does it look?", new byte[] { 1, 2, 3 }, out who);
+                if (said == null || !said.StartsWith("WORST: the lid floats", StringComparison.Ordinal) || who != one.Name || asked != "How does it look?" || sent != 3) wrong.Add("the answer was " + (said ?? "none") + " from " + (who ?? "none"));
+                // Her text asks spent the minute: the look waits for the next one rather than failing.
+                DateTime clock = DateTime.UtcNow;
+                Now = delegate { return clock; };
+                lock (one.Sent) { one.Sent.Clear(); for (int i = 0; i < Math.Max(1, one.PerMinute); i++) one.Sent.Add(clock); }
+                System.Threading.Thread moves = new System.Threading.Thread(delegate() { System.Threading.Thread.Sleep(200); clock = clock.AddSeconds(61); });
+                moves.Start();
+                said = See("Again?", new byte[] { 4 }, out who);
+                moves.Join();
+                if (said == null) wrong.Add("a spent minute made it fail instead of wait");
+                if (wrong.Count > 0) throw new Exception("Her look at a picture went wrong: " + string.Join("; ", wrong.ToArray()));
+                checks.Add("PASS her picture looked at by a free model that sees, with a stand-in: only the picture and the question go, the answer and who said it come back, nothing while her free brains are off, and a spent minute waits for the next");
+            }
+            finally { On = onWas; SeeWith = seeWas; Now = nowWas; lock (Engines[0].Sent) Engines[0].Sent.Clear(); }
+        }
+#endif
+
+        // Her own picture put to a free model that sees (OVHcloud's, keyless) with a question: its answer, or null. Only the
+        // picture and the question go out, inside that engine's own budget, waited for up to two and a half minutes.
+        internal static string See(string question, byte[] png, out string who)
+        {
+            who = null;
+            if (!On() || png == null) return null;
+            Engine one = Engines[0];
+            DateTime until = Now().AddSeconds(150);
+            while (Now() < one.WaitUntil || !Slot(one))
+            {
+                if (Now() > until) return null;
+                System.Threading.Thread.Sleep(SeeWith == SeeLive ? 5000 : 10);
+            }
+            try
+            {
+                string said = SeeWith(question, png);
+                if (!string.IsNullOrWhiteSpace(said)) { who = one.Name; return said.Trim(); }
+                Brain.Log("PROBLEM", -1, "A look at her picture: " + one.Name + " said nothing.");
+            }
+            catch (Limited limit) { Rested(one, limit); }
+            catch (Exception bad) { Brain.Log("PROBLEM", -1, "A look at her picture: " + one.Name + " " + bad.Message); }
+            return null;
+        }
+
+        // How a picture is sent; checks swap in a stand-in so nothing goes out.
+        internal static readonly Func<string, byte[], string> SeeLive = SeePost;
+        internal static Func<string, byte[], string> SeeWith = SeeLive;
+        private static string seeing;
+
+        private static string SeePost(string question, byte[] png)
+        {
+            Engine one = Engines[0];
+            if (seeing == null) seeing = Array.Find(Brain.ServerModels(one.Address, one.Key) ?? new string[0], model => Regex.IsMatch(model ?? "", @"(?i)qwen2\.5-vl|qwen3-vl|-vl-|vision"));
+            if (seeing == null) throw new Exception("lists no model that sees pictures");
+            string body = "{\"model\":" + Quoted(seeing) + ",\"max_tokens\":600,\"temperature\":0.4,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":"
+                + Quoted(question) + "},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64," + Convert.ToBase64String(png) + "\"}}]}]}";
+            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(one.Address + "/v1/chat/completions");
+            request.Method = "POST";
+            request.ContentType = "application/json";
+            request.Timeout = request.ReadWriteTimeout = 90000;
+            request.AllowAutoRedirect = false;
+            request.UserAgent = "Capri";
+            byte[] bytes = Encoding.UTF8.GetBytes(body);
+            using (Stream into = request.GetRequestStream()) into.Write(bytes, 0, bytes.Length);
+            WebResponse answered;
+            try { answered = request.GetResponse(); }
+            catch (WebException failed)
+            {
+                using (WebResponse failedWith = failed.Response)
+                {
+                    HttpWebResponse said = failedWith as HttpWebResponse;
+                    if (said != null && (int)said.StatusCode == 429) throw new Limited(ResetOf(one, said));
+                    if (said != null && Gone((int)said.StatusCode)) seeing = null;
+                }
+                throw;
+            }
+            using (WebResponse response = answered)
+            using (Stream back = response.GetResponseStream())
+            {
+                CompletionReply reply = (CompletionReply)new DataContractJsonSerializer(typeof(CompletionReply)).ReadObject(back);
+                CompletionChoice first = reply != null && reply.Choices != null && reply.Choices.Length > 0 ? reply.Choices[0] : null;
+                return first != null && first.Message != null ? first.Message.Content : null;
+            }
+        }
+
+        private static string Quoted(string text)
+        {
+            StringBuilder made = new StringBuilder("\"");
+            foreach (char c in text ?? "")
+            {
+                if (c == '"' || c == '\\') made.Append('\\').Append(c);
+                else if (c == '\n') made.Append("\\n");
+                else if (c < ' ') made.Append(' ');
+                else made.Append(c);
+            }
+            return made.Append('"').ToString();
         }
 
         // What is asked: the reaction's name, her personality's name, her mood, how much she wants them, and a few of the
@@ -342,8 +564,8 @@ namespace CapriDesktop
             return words.ToString();
         }
 
-        // Her lines for a reaction: hers, then once hers have gone round, the grown ones too. Thin ones ask for more, one ask a
-        // minute, the most used pair first; how thin, how many and how often follow Growth.cs.
+        // D-010: her lines for a reaction, hers and the grown ones together from the start, as a new roll needs growing into.
+        // Thin ones ask for more, one ask a minute, the most used pair first; how thin, how many and how often follow Growth.cs.
         private static readonly object gate = new object();
         private static readonly Dictionary<string, int> used = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, int> asked = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -359,7 +581,6 @@ namespace CapriDesktop
             string key = personality + "|" + mood + "|" + band + "|" + set;
             int times;
             lock (gate) { used.TryGetValue(key, out times); used[key] = ++times; stockOf[set] = hers; lastUse = Now(); }
-            if (times <= hers.Length) return hers;
             string[] grown = Expansion.Lines(personality, mood, band, set);
             if (grown.Length < Growth.Thin(personality, mood)) Start(personality, mood, band, set, hers);
             Expansion.TidyWhenDue();
@@ -479,7 +700,7 @@ namespace CapriDesktop
 
 #if CHECKS
         // With stand-in services, nothing sent: the order, the next on a failure, resting longer each time, her own brain
-        // last; what the ask holds; lines kept once, rolled over, read back, and joining hers only when on and gone round.
+        // last; what the ask holds; lines kept once, rolled over, read back, and joining hers from the start when on.
         internal static void Check(List<string> checks, string folder)
         {
             Func<Engine, string, string, string> sendWas = Send;
@@ -528,6 +749,13 @@ namespace CapriDesktop
                     throw new Exception("The ask is missing what it should hold.");
                 if (Pick(new[] { "mistral-7b", "Meta-Llama-3_3-70B-Instruct" }, Engines[0].Prefer) != "Meta-Llama-3_3-70B-Instruct" || Pick(new[] { "x/y", "z:free" }, Engines[1].Prefer) != "z:free" || Pick(new string[0], ".") != null)
                     throw new Exception("A service's model wasn't picked from its list as wanted.");
+                // A model cut off twice in a row is passed over for the next; with all passed, the list starts again.
+                Engine trial = new Engine { Name = "trial", Prefer = "think", Model = "a-think" };
+                bool once = Cutoff(trial), twice = Cutoff(trial);
+                string after = Pick(new[] { "a-think", "b-think", "plain" }, trial.Prefer, trial.Passed);
+                trial.Passed.Add("b-think"); trial.Passed.Add("plain");
+                if (once || !twice || trial.Model != null || after != "b-think" || Pick(new[] { "a-think", "b-think", "plain" }, trial.Prefer, trial.Passed) != "a-think" || trial.Passed.Count != 0)
+                    throw new Exception("A model cut off twice running wasn't passed over, or the list didn't start again once all were passed.");
 
                 // The files: grown, kept once, read back, rolled over.
                 string root = Path.Combine(folder, "expansion-check");
@@ -559,11 +787,10 @@ namespace CapriDesktop
                     Blends.Feeling = delegate { return new KeyValuePair<int, int>(5, 0); };
                     int band = Expansion.Band(Blends.Percent());
                     Expansion.Add("Sassy", "Focused", band, "petted", new[] { "Grown one.", "Grown two.", "Grown three." });
-                    if (Grown("Sassy", "Focused", "petted", hers).Length != 2 || Grown("Sassy", "Focused", "petted", hers).Length != 2) throw new Exception("Grown lines came before hers had gone round.");
-                    if (Grown("Sassy", "Focused", "petted", hers).Length != 5) throw new Exception("Grown lines didn't join hers once hers had gone round.");
+                    if (Grown("Sassy", "Focused", "petted", hers).Length != 5) throw new Exception("Grown lines didn't join hers from the start.");
                 }
                 finally { Blends.Feeling = feelingWas; }
-                checks.Add("PASS Cognition engine with stand-in services: asked in turn, the next on a refusal, a drop or a limit, a failed one resting 1 then 2 minutes and the status saying so, her own brain last; the ask holds only the names, the band and her tokens; grown lines kept once, read back, rolled into _1 at the size, repeats cleaned out of the newer file, and joining hers only with the switch on and once hers have gone round");
+                checks.Add("PASS Cognition engine with stand-in services: asked in turn, the next on a refusal, a drop or a limit, a failed one resting 1 then 2 minutes and the status saying so, her own brain last; the ask holds only the names, the band and her tokens; grown lines kept once, read back, rolled into _1 at the size, repeats cleaned out of the newer file, and joining hers from the start with the switch on");
                 // The weekly meme search: one ask a week, its lines filtered, joining her funny lines after hers have gone round.
                 Send = delegate(Engine one, string system, string asked) { return "{\"funny\": [\"Touch grass, choom.\", \"see https://x.com/meme\", \"ok\", \"Skill issue, honestly.\"]}"; };
                 foreach (Engine one in Engines) { one.Fails = 0; one.WaitUntil = DateTime.MinValue; one.Sent.Clear(); }
@@ -833,9 +1060,14 @@ namespace CapriDesktop
             if (!Keyless.On() || Brain.OnAir) return null;
             AskWhenDue();
             string[] grown = Expansion.LinesNamed(Name, Section);
-            lock (gate) said++;
-            if (grown.Length == 0 || said <= hers || dice.Next(3) != 0) return null;
-            string picked = Sayings.Longest(grown, dice);
+            string picked;
+            // Her dice and count under the gate: asked from more than one thread, a shared Random goes wrong for good.
+            lock (gate)
+            {
+                said++;
+                if (grown.Length == 0 || said <= hers || dice.Next(3) != 0) return null;
+                picked = Sayings.Longest(grown, dice);
+            }
             Sayings.Rested(picked, 0, true, Name + ": " + Section);
             return picked;
         }

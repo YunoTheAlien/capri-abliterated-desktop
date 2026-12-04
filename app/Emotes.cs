@@ -29,6 +29,10 @@ namespace CapriDesktop
         private readonly Dictionary<int, Bitmap> ready = new Dictionary<int, Bitmap>();
         private readonly HashSet<int> pending = new HashSet<int>();
         private int generation;
+        // Her layer's pictures come out of the workers already at the size they are drawn, so her thread copies them in.
+        // Only pictures her layer alone shows: the close-up is drawn at its own size.
+        private float herScale = 1;
+        private bool[] herOnly;
 
         private EmoteClip(string name, Stream zip)
         {
@@ -75,6 +79,116 @@ namespace CapriDesktop
             closeAt = closePlaces.ToArray();
             Count = her.Length;
             if (Width <= 0 || Height <= 0 || Count == 0) throw new InvalidDataException("Her " + name + " emote is empty.");
+            herOnly = new bool[pictures.Count];
+            foreach (int index in her) if (index >= 0) herOnly[index] = true;
+            foreach (int index in close) if (index >= 0) herOnly[index] = false;
+        }
+
+        // Sets the size her layer is drawn at for this play; 1 for her checks, which read the pictures as stored.
+        internal void ScaleHer(float scale)
+        {
+            lock (gate)
+            {
+                if (Math.Abs(scale - herScale) < 0.0001f) return;
+                generation++;
+                foreach (Bitmap picture in ready.Values) picture.Dispose();
+                ready.Clear();
+                herScale = scale;
+            }
+        }
+
+        // How much a frame's own picture is already enlarged or shrunk: drawn at the rest of its place's scale.
+        internal float ScaledBy(int frame) { return Empty(frame) || !herOnly[her[frame]] ? 1 : herScale; }
+
+        private Bitmap Decode(int index, float scale)
+        {
+            Bitmap stored = Decode(pictures[index]);
+            if (!herOnly[index] || Math.Abs(scale - 1) < 0.0001f) return stored;
+            using (stored) return Scaled(stored, scale);
+        }
+
+        // Bilinear on the pixels themselves, two channels at a time: GDI+ scaling on a worker held up her drawing thread.
+        private static unsafe Bitmap Scaled(Bitmap from, float scale)
+        {
+            int w = from.Width, h = from.Height, wide = Math.Max(1, (int)Math.Round(w * scale)), high = Math.Max(1, (int)Math.Round(h * scale));
+            Bitmap to = new Bitmap(wide, high, PixelFormat.Format32bppPArgb);
+            int[] x0 = new int[wide], x1 = new int[wide];
+            uint[] wx = new uint[wide];
+            for (int x = 0; x < wide; x++) Spot((x + 0.5f) * w / wide - 0.5f, w, out x0[x], out x1[x], out wx[x]);
+            BitmapData source = from.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+            try
+            {
+                BitmapData target = to.LockBits(new Rectangle(0, 0, wide, high), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+                try
+                {
+                    for (int y = 0; y < high; y++)
+                    {
+                        int y0, y1;
+                        uint wy;
+                        Spot((y + 0.5f) * h / high - 0.5f, h, out y0, out y1, out wy);
+                        uint* top = (uint*)((byte*)source.Scan0 + y0 * source.Stride), bottom = (uint*)((byte*)source.Scan0 + y1 * source.Stride), into = (uint*)((byte*)target.Scan0 + y * target.Stride);
+                        for (int x = 0; x < wide; x++)
+                            into[x] = Mix(Mix(top[x0[x]], top[x1[x]], wx[x]), Mix(bottom[x0[x]], bottom[x1[x]], wx[x]), wy);
+                    }
+                }
+                finally { to.UnlockBits(target); }
+            }
+            finally { from.UnlockBits(source); }
+            return to;
+        }
+
+#if CHECKS
+        // For her checks: a frame's picture scaled the quick way against GDI+'s high quality, the mean and the largest
+        // difference of a channel over its pixels, after both were scaled from the same decoded picture.
+        internal double ScaledAgainstGdi(int frame, float scale, out int most)
+        {
+            using (Bitmap stored = Decode(pictures[her[frame]]))
+            using (Bitmap quick = Scaled(stored, scale))
+            using (Bitmap slow = new Bitmap(quick.Width, quick.Height, PixelFormat.Format32bppPArgb))
+            {
+                using (Graphics graphics = Graphics.FromImage(slow))
+                {
+                    graphics.CompositingMode = CompositingMode.SourceCopy;
+                    graphics.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                    graphics.PixelOffsetMode = PixelOffsetMode.Half;
+                    graphics.DrawImage(stored, new Rectangle(0, 0, slow.Width, slow.Height), 0, 0, stored.Width, stored.Height, GraphicsUnit.Pixel);
+                }
+                int count = quick.Width * quick.Height;
+                int[] a = new int[count], b = new int[count];
+                BitmapData one = quick.LockBits(new Rectangle(0, 0, quick.Width, quick.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+                System.Runtime.InteropServices.Marshal.Copy(one.Scan0, a, 0, count);
+                quick.UnlockBits(one);
+                BitmapData two = slow.LockBits(new Rectangle(0, 0, slow.Width, slow.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+                System.Runtime.InteropServices.Marshal.Copy(two.Scan0, b, 0, count);
+                slow.UnlockBits(two);
+                long total = 0;
+                most = 0;
+                for (int i = 0; i < count; i++)
+                    for (int shift = 0; shift < 32; shift += 8)
+                    {
+                        int differ = Math.Abs(((a[i] >> shift) & 255) - ((b[i] >> shift) & 255));
+                        total += differ;
+                        most = Math.Max(most, differ);
+                    }
+                return total / (4.0 * count);
+            }
+        }
+#endif
+
+        private static void Spot(float at, int length, out int first, out int second, out uint weight)
+        {
+            at = Math.Max(0, Math.Min(length - 1, at));
+            first = (int)at;
+            second = Math.Min(length - 1, first + 1);
+            weight = (uint)((at - first) * 256);
+        }
+
+        private static uint Mix(uint a, uint b, uint weight)
+        {
+            uint keep = 256 - weight;
+            uint redBlue = (((a & 0xFF00FF) * keep + (b & 0xFF00FF) * weight) >> 8) & 0xFF00FF;
+            uint alphaGreen = (((a >> 8) & 0xFF00FF) * keep + ((b >> 8) & 0xFF00FF) * weight) & 0xFF00FF00;
+            return redBlue | alphaGreen;
         }
 
         internal static string Resource(string name) { return "Capri.Emote." + name + ".zip"; }
@@ -115,15 +229,19 @@ namespace CapriDesktop
         {
             if (index < 0) return null;
             Bitmap found;
+            float scale;
+            int version;
             lock (gate)
             {
                 Forget(frame);
                 if (ready.TryGetValue(index, out found)) return found;
+                scale = herScale;
+                version = generation;
             }
-            Bitmap made = Decode(pictures[index]);
+            Bitmap made = Decode(index, scale);
             lock (gate)
             {
-                if (ready.TryGetValue(index, out found)) { made.Dispose(); return found; }
+                if (ready.TryGetValue(index, out found) || version != generation) { made.Dispose(); return found ?? Decoded(index, frame); }
                 ready[index] = made;
                 return made;
             }
@@ -143,7 +261,8 @@ namespace CapriDesktop
         // Her layer's picture in a frame, and where it sits in her layer's frame.
         internal Bitmap Picture(int frame, out Point offset)
         {
-            offset = Empty(frame) ? Point.Empty : herAt[frame];
+            float scale = ScaledBy(frame);
+            offset = Empty(frame) ? Point.Empty : scale == 1 ? herAt[frame] : new Point((int)Math.Round(herAt[frame].X * scale), (int)Math.Round(herAt[frame].Y * scale));
             return Empty(frame) ? null : Decoded(her[frame], frame);
         }
 
@@ -162,17 +281,19 @@ namespace CapriDesktop
                 {
                     if (index < 0) continue;
                     int version;
+                    float scale;
                     lock (gate)
                     {
                         if (ready.ContainsKey(index) || pending.Contains(index)) continue;
                         pending.Add(index);
                         version = generation;
+                        scale = herScale;
                     }
                     int which = index;
                     System.Threading.ThreadPool.QueueUserWorkItem(delegate
                     {
                         Bitmap made = null;
-                        try { made = Decode(pictures[which]); }
+                        try { made = Decode(which, scale); }
                         catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
                         lock (gate)
                         {
@@ -249,6 +370,8 @@ namespace CapriDesktop
         internal const float ChairSize = 240;
         // Frames decoded ahead of the one on the screen.
         internal const int Ahead = 3;
+        // Scaled to the screen as they decode, pictures take the workers longer, so more are started ahead.
+        private int AheadNow { get { return clip != null && clip.ScaledBy(0) != 1 ? 5 : Ahead; } }
         // Her figure in the chair, in her layer's frame: where her ribbons run to and leave from. The clip's sweep into the
         // chair first shows at frame 4; her ribbons take her back from frame 280, as its fade takes her out of the chair.
         internal static readonly Rectangle ChairBody = Rectangle.FromLTRB(534, 205, 692, 416);
@@ -269,7 +392,7 @@ namespace CapriDesktop
         private int leaveFrame = -1;
         private Action leave;
         // For her checks: how many frames reached the screen in the last play, and how long drawing them took on her thread.
-        internal int FramesShown;
+        internal int FramesShown, FramesCopied;
         internal double DrawTotal, DrawWorst;
         // Where her thread's time goes, for her checks: picking the decoded pictures, the surface, painting, and showing it.
         internal double PickTotal, MakeTotal, PaintTotal, ShowTotal;
@@ -335,14 +458,16 @@ namespace CapriDesktop
             done = finished;
             shown = -2;
             last = 0;
-            FramesShown = 0;
+            FramesShown = FramesCopied = 0;
             DrawTotal = DrawWorst = 0;
             PickTotal = MakeTotal = PaintTotal = ShowTotal = 0;
             Plays++;
             LastPlayed = System.Diagnostics.Stopwatch.GetTimestamp();
             LastRanOut = 0;
             Ended = StoppedEarly = null;
-            clip.Ahead(0, Ahead + 1);
+            // Shrunk past three quarters, plain bilinear drops detail; those stay with GDI+ on her thread.
+            clip.ScaleHer(where.Scale >= 0.75f ? where.Scale : 1);
+            clip.Ahead(0, AheadNow + 1);
             watch.Reset();
             watch.Start();
             Step();
@@ -365,7 +490,7 @@ namespace CapriDesktop
             done = null;
             leave = null;
             busy = here = null;
-            if (was != null) was.Release();
+            if (was != null) { was.Release(); was.ScaleHer(1); }
             if (after != null) after();
         }
 
@@ -389,7 +514,7 @@ namespace CapriDesktop
                 FramesShown++;
                 DrawTotal += ms;
                 DrawWorst = Math.Max(DrawWorst, ms);
-                clip.Ahead(frame + 1, Ahead);
+                clip.Ahead(frame + 1, AheadNow);
             }
             // A screen unplugged, no memory for the picture: the emote ends and nothing is left on the screen.
             catch (Exception problem) { Ended = problem.GetType().Name + ": " + problem.Message; Stop(); }
@@ -414,6 +539,9 @@ namespace CapriDesktop
             System.Diagnostics.Stopwatch part = System.Diagnostics.Stopwatch.StartNew();
             Point offset, closeAt;
             Bitmap picture = clip.Picture(frame, out offset), closeup = clip.Closeup(frame, out closeAt);
+            float sized = clip.ScaledBy(frame);
+            EmotePlace place = this.place;
+            if (sized != 1) { place.Scale /= sized; place.Across /= sized; place.Left = (float)Math.Round(place.Left); place.Top = (float)Math.Round(place.Top); }
             PickTotal += part.Elapsed.TotalMilliseconds; part.Restart();
             Rectangle area = Covers(picture, offset, place, closeup, closeAt, closePlace, screen);
             if (area.Width < 2 || area.Height < 2) { if (Visible) Hide(); return; }
@@ -429,6 +557,7 @@ namespace CapriDesktop
             // full frame rate.
             bool both = closePlace.Scale > 0 && closeup != null;
             bool copied = both ? CopyFirst(surface, closeup, closeAt, closePlace, area) : CopyFirst(surface, picture, offset, place, area);
+            if (copied) FramesCopied++;
             if (!copied || both)
                 using (Graphics graphics = Graphics.FromImage(surface.Image))
                 {
@@ -1421,10 +1550,17 @@ namespace CapriDesktop
                     while (!keeper.Done) Starver.Pump(50);
                     string said = keeper.Count + " busy messages, " + probed + " window-timer ticks while it ran; the heart started "
                         + started.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s in and " + (ended < 0 ? "was still going at 7 s" : "ended " + (ended - started).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s later")
-                        + ", " + (emote == null ? 0 : emote.FramesShown) + " of 105 frames shown" + (emote == null || emote.Ended == null ? "" : ", stopped by " + emote.Ended);
+                        + ", " + (emote == null ? 0 : emote.FramesShown) + " of 105 frames shown" + (emote == null || emote.Ended == null ? "" : ", stopped by " + emote.Ended)
+                        + (emote == null ? "" : ", " + string.Join("/", Array.ConvertAll(new[] { emote.DrawTotal, emote.PickTotal, emote.MakeTotal, emote.PaintTotal, emote.ShowTotal }, v => (v / Math.Max(1, emote.FramesShown)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))) + " ms a frame (all/picking/surface/painting/showing), " + emote.FramesCopied + " copied");
                     if (keeper.Count < 50 || probed > 3) list.Add("FAIL the stand-in didn't starve her window timers, so it proves nothing: " + said);
                     else if (emote == null || ended < 0 || ended - started > 4.2 || emote.FramesShown < 90 || emote.Ended != null) list.Add("FAIL her heart didn't play through while her window timers were starved: " + said);
                     else list.Add("PASS her heart plays through while her window timers are starved: " + said);
+                    // Scaled as it decodes, the quick way: within a step of GDI+'s high quality on average (0.02 when built).
+                    EmoteClip heart = EmoteClip.Load("heart");
+                    int most = 0;
+                    double mean = heart == null ? 255 : heart.ScaledAgainstGdi(heart.Count / 2, 4f / 3, out most);
+                    string looks = mean.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " a channel on average, " + most + " at most";
+                    list.Add(mean < 1 ? "PASS her heart scaled as it decodes looks as GDI+ scaled it: " + looks : "FAIL her heart scaled as it decodes differs from GDI+'s: " + looks);
                 }
                 finally
                 {

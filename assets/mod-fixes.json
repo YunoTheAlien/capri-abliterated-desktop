@@ -92,11 +92,10 @@
   },
   "better-toolbar-capri": {
    "file": "better-toolbar-capri.capri-code",
-   "result": "d0b63314c1bc2265ed2eb87e809290882e9e15c2fd34855d5c70c50c477914a9",
    "sha256": "d0b63314c1bc2265ed2eb87e809290882e9e15c2fd34855d5c70c50c477914a9",
-   "steps": [],
-   "verdict": "adapted",
-   "version": "1.0.0"
+   "verdict": "rejected",
+   "version": "1.0.0",
+   "why": "Doesn't work with this build."
   },
   "btd6-strategy": {
    "file": "btd6-strategy.capri-skill",
@@ -332,6 +331,14 @@
    "steps": [],
    "verdict": "adapted",
    "version": "1.1.0"
+  },
+  "dm-capri": {
+   "file": "dm-capri.capri-code",
+   "result": "ee9ac5932ade61af2fed200e18b460fa1f1a3d97b1fb18ff31ec26e48d75f7c8",
+   "sha256": "ee9ac5932ade61af2fed200e18b460fa1f1a3d97b1fb18ff31ec26e48d75f7c8",
+   "steps": [],
+   "verdict": "adapted",
+   "version": "1.0.0"
   },
   "duo-commentary": {
    "file": "duo-commentary.capri-code",
@@ -702,22 +709,10 @@
   },
   "music-deck": {
    "file": "music-deck.capri-code",
-   "result": "676040895daff804d0e891de5579f7b7e46af80530e5d22d8fe6cd0b46990038",
+   "result": "e817bb1dafc0bbfe755f82787b47811cf88d8208854269b4bf72f27fba163258",
    "rewritten": true,
    "sha256": "c2d1e8c848d3dd8cad50c3987c5010385cdd1338655340c44d260124da1bbd6a",
    "steps": [
-    {
-     "from": "    private void Search(Played played)",
-     "op": "cut",
-     "to": "    // ---- Its menu ----",
-     "with": "    private void Search(Played played)\n    {\n    }\n\n"
-    },
-    {
-     "count": -1,
-     "find": "    // A song from the history: Spotify opens its search, anything else searches YouTube Music.\n",
-     "op": "replace",
-     "with": ""
-    },
     {
      "count": 1,
      "find": "private const string Agent = \"Capri Music Deck mod 1.1.0 (https://github.com/lachydotmcg/capri-desktop)\";",
@@ -726,7 +721,9 @@
     },
     {
      "allow": [
-      "lrclib.net"
+      "lrclib.net",
+      "music.youtube.com",
+      "open.spotify.com"
      ],
      "op": "comment-links"
     },
@@ -766,6 +763,14 @@
    "verdict": "adapted",
    "version": "1.1.0"
   },
+  "music-notes": {
+   "file": "music-notes.capri-code",
+   "result": "5f97502b677bfb39550f07b034ca52944b49623c0f3d3e6390a16c48af0a34c8",
+   "sha256": "5f97502b677bfb39550f07b034ca52944b49623c0f3d3e6390a16c48af0a34c8",
+   "steps": [],
+   "verdict": "adapted",
+   "version": "1.0.1"
+  },
   "mute-button": {
    "file": "mute-button.capri-code",
    "result": "c9e032c66bff195733fbeb2d5d67a5b87ec1ccb2320506b9b54bd57f98347bb2",
@@ -786,6 +791,14 @@
    "file": "nicknames.capri-code",
    "result": "d19e5d150275b9275c629a586a2765df1b2809615fa407eeb8745a5890981d0a",
    "sha256": "d19e5d150275b9275c629a586a2765df1b2809615fa407eeb8745a5890981d0a",
+   "steps": [],
+   "verdict": "adapted",
+   "version": "1.0.0"
+  },
+  "no-random-glances": {
+   "file": "no-random-glances.capri-code",
+   "result": "085c6a77a78951c1d9852f4d5e03fd4b28eaf97b919aa245e22369b85b54433f",
+   "sha256": "085c6a77a78951c1d9852f4d5e03fd4b28eaf97b919aa245e22369b85b54433f",
    "steps": [],
    "verdict": "adapted",
    "version": "1.0.0"
@@ -825,6 +838,22 @@
    "version": "1.0.0",
    "why": "Overwrites static readonly fields in Capri internals through emitted IL."
   },
+  "paste-pictures": {
+   "file": "paste-pictures.capri-code",
+   "result": "1f9dcbac826173273c4263e3ba70c104ed316b6587976724d37d7692427fc0a3",
+   "sha256": "1f9dcbac826173273c4263e3ba70c104ed316b6587976724d37d7692427fc0a3",
+   "steps": [],
+   "verdict": "adapted",
+   "version": "1.0.0"
+  },
+  "plain-pointer": {
+   "file": "plain-pointer.capri-code",
+   "result": "de69cf2577c1fd38fcf14a6508512f2a9d8edde77744d1c1f270259d515289d2",
+   "sha256": "de69cf2577c1fd38fcf14a6508512f2a9d8edde77744d1c1f270259d515289d2",
+   "steps": [],
+   "verdict": "adapted",
+   "version": "1.0.0"
+  },
   "prism-overdrive": {
    "file": "prism-overdrive.capri-skin",
    "result": "5fd66b370f710d7c02a4643a7ed93a0e0aa6a5a388108f785cdecabf8445ffd4",
@@ -837,6 +866,22 @@
    "file": "quiet-thinking.capri-code",
    "result": "343430930fcee4b2740aaaabe2566fe76b677cb67de3da317e442ebc2da3d097",
    "sha256": "343430930fcee4b2740aaaabe2566fe76b677cb67de3da317e442ebc2da3d097",
+   "steps": [],
+   "verdict": "adapted",
+   "version": "1.0.0"
+  },
+  "reaction-memory": {
+   "file": "reaction-memory.capri-code",
+   "result": "d8874fb6f87ab4e9240b37a5fa32d2130bd324e9dd9fd0a426383e664550254d",
+   "sha256": "d8874fb6f87ab4e9240b37a5fa32d2130bd324e9dd9fd0a426383e664550254d",
+   "steps": [],
+   "verdict": "adapted",
+   "version": "1.0.0"
+  },
+  "real-music-check": {
+   "file": "real-music-check.capri-code",
+   "result": "1f25d0760b84b2da61f3ff37e27cf727e9d37874ce80045dbec054bed066fb9f",
+   "sha256": "1f25d0760b84b2da61f3ff37e27cf727e9d37874ce80045dbec054bed066fb9f",
    "steps": [],
    "verdict": "adapted",
    "version": "1.0.0"
@@ -1095,44 +1140,19 @@
    "verdict": "adapted",
    "version": null
   },
+  "voice-duck": {
+   "file": "voice-duck.capri-code",
+   "result": "9ccea70fc971959d1aa6c1e46c94b088160e3c6dd698b55c771d45b01fa54205",
+   "sha256": "9ccea70fc971959d1aa6c1e46c94b088160e3c6dd698b55c771d45b01fa54205",
+   "steps": [],
+   "verdict": "adapted",
+   "version": "1.0.0"
+  },
   "voice-trivia": {
    "file": "voice-trivia.capri-code",
-   "result": "baaa1a34a99d794acd1a29276b5861affdb50c6b94953415cf9d665ff395e002",
+   "result": "df5d549accce86c372d987ae8609b026403be4fd57679cf5acbcc8436a6df297",
    "sha256": "df5d549accce86c372d987ae8609b026403be4fd57679cf5acbcc8436a6df297",
-   "steps": [
-    {
-     "from": "    private static string Download(string url)",
-     "op": "cut",
-     "to": "    // With encode=url3986",
-     "with": "    private static string Download(string url)\n    {\n        return null;\n    }\n\n"
-    },
-    {
-     "find": "        string url = \"https://opentdb\\.com/api\\.php[^\\n]*\\n",
-     "op": "regex",
-     "with": "        string url = null;\n"
-    },
-    {
-     "count": 1,
-     "find": "                    say.Add(\"Can't reach the trivia server, so you get my own questions.\");\n",
-     "op": "replace",
-     "with": ""
-    },
-    {
-     "count": -1,
-     "find": "if (problem != null) capri.Log(\"Open Trivia DB: \" + problem);",
-     "op": "replace",
-     "with": "if (problem != null) capri.Log(\"Trivia: \" + problem);"
-    },
-    {
-     "find": "// Questions come from opentdb\\.com[^\\n]*\\n// how many\\. If it can't be reached, she asks her own questions from the list at the bottom\\.\\n",
-     "op": "regex",
-     "with": "// Questions come from the list at the bottom.\n"
-    },
-    {
-     "allow": [],
-     "op": "comment-links"
-    }
-   ],
+   "steps": [],
    "verdict": "adapted",
    "version": "1.0.0"
   },
@@ -1146,11 +1166,11 @@
   },
   "word-filter": {
    "file": "word-filter.capri-code",
-   "result": "59bbab5879dfe27b907c46bf0537eb5f3f9f2f44d0ec34ca49bbb3342ea0949b",
-   "sha256": "59bbab5879dfe27b907c46bf0537eb5f3f9f2f44d0ec34ca49bbb3342ea0949b",
+   "result": "e6ecc09a57976948dcb5827ae8261a8d0da3b6be590e58d60b5073a4b28253a5",
+   "sha256": "e6ecc09a57976948dcb5827ae8261a8d0da3b6be590e58d60b5073a4b28253a5",
    "steps": [],
    "verdict": "adapted",
-   "version": "1.0.0"
+   "version": "1.0.1"
   },
   "workspace-usage-ring": {
    "file": "workspace-usage-ring.capri-code",

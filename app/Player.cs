@@ -608,6 +608,8 @@ namespace CapriDesktop
 
         internal MiniPlayer() : base("Capri mini player")
         {
+            SizeWatched = "Her mini player";
+            Regrow = delegate { if (Visible && Image != null) Present(Image, Location); };
             AccessibleName = "Capri mini player";
             Cursor = Look.Pointer;
             ticks.Interval = 500;

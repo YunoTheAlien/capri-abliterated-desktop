@@ -35,6 +35,13 @@ namespace CapriDesktop
 
         private SpoutSender(ICalls calls) { this.calls = calls; }
 
+        // One library for the run, its sender only released between capture windows: each library closed left its OpenGL's
+        // graphics driver threads behind, about 23 a window. It closes once, as she quits (Quit).
+        private static ICalls kept;
+        private static Func<ICalls> keptFrom;
+        // Libraries opened this run, for the checks.
+        internal static int Started;
+
         // A sender, or null when there is no plugin, no 64-bit Windows under her, or the library won't start: then the
         // Direct3D route is all there is.
         internal static SpoutSender Start(out string why)
@@ -43,8 +50,16 @@ namespace CapriDesktop
             try
             {
                 if (!PluginFound()) { why = "OBS's Spout2 plugin isn't on this PC"; return null; }
-                ICalls made = Calls();
-                if (made == null || !made.Open()) { why = "Spout couldn't start"; return null; }
+                if (kept != null && keptFrom != Calls) Quit();
+                ICalls made = kept;
+                if (made == null)
+                {
+                    made = Calls();
+                    System.Threading.Interlocked.Increment(ref Started);
+                    if (made == null || !made.Open()) { why = "Spout couldn't start"; return null; }
+                    kept = made;
+                    keptFrom = Calls;
+                }
                 made.Name(Name);
                 return new SpoutSender(made);
             }
@@ -71,6 +86,17 @@ namespace CapriDesktop
         {
             ICalls had = calls;
             calls = null;
+            if (had == null) return;
+            try { had.Release(); }
+            catch (Exception caughtOne) { Brain.Caught(caughtOne); }
+        }
+
+        // The run's library closed, as she quits or a check swaps it.
+        internal static void Quit()
+        {
+            ICalls had = kept;
+            kept = null;
+            keptFrom = null;
             if (had == null) return;
             try { had.Release(); had.Close(); }
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
@@ -255,15 +281,20 @@ namespace CapriDesktop
                     streamWindow.Took(her, new Rectangle(0, 0, 80, 60), null);
                 bool started = streamWindow.Spout != null && stand.Named == SpoutSender.Name && stand.Sent > 0 && stand.Wide >= 80 && stand.High >= 60 && ClearLine == SpoutSaid && streamWindow.Clear;
                 SetBackdrop(Color.FromArgb(0, 177, 64));
-                bool stopped = stand.Released && stand.Closed && streamWindow.Spout == null;
+                bool stopped = stand.Released && !stand.Closed && streamWindow.Spout == null;
+                // Transparent again: the same library, its sender named again, never a second one opened.
+                SetTransparent();
+                bool reused = stand.Opens == 1 && stand.Names == 2 && streamWindow.Spout != null;
                 SetStreamWindow();
                 SpoutSender.PluginFound = delegate { return false; };
                 SetTransparent();
                 bool fallback = streamWindow.Spout == null && streamWindow.Clear && ClearLine == ClearSaid;
                 SetStreamWindow();
-                if (!started || !stopped || !fallback)
-                    throw new Exception("Transparent through Spout went wrong: started and sending at her size " + started + ", stopped by a colour " + stopped + ", Direct3D alone with no plugin " + fallback);
-                checks.Add("PASS Transparent with OBS's Spout2 plugin found starts a sender named Capri, sends her frames, at least her own size, and says to add a Spout2 source; a colour stops it; with no plugin it is the Direct3D window alone, saying Game Capture");
+                SpoutSender.Quit();
+                bool closed = stand.Closed;
+                if (!started || !stopped || !reused || !fallback || !closed)
+                    throw new Exception("Transparent through Spout went wrong: started and sending at her size " + started + ", stopped by a colour " + stopped + ", the library kept for the next " + reused + " (" + stand.Opens + " opened, " + stand.Names + " named), Direct3D alone with no plugin " + fallback + ", closed as she quits " + closed);
+                checks.Add("PASS Transparent with OBS's Spout2 plugin found starts a sender named Capri, sends her frames, at least her own size, and says to add a Spout2 source; a colour stops it, keeping the library for the next one, which closes as she quits; with no plugin it is the Direct3D window alone, saying Game Capture");
 
                 if (IntPtr.Size != 8) { checks.Add("LIMIT the real SpoutLibrary: this run is 32-bit, and Spout ships 64-bit only"); return; }
                 SpoutSender.Calls = callsWas;
@@ -280,10 +311,12 @@ namespace CapriDesktop
                     }
                     if (!sent || !real.Sending) throw new Exception("The real SpoutLibrary took no frame: sent " + sent + ", up " + real.Sending);
                 }
+                SpoutSender.Quit();
                 checks.Add("PASS the real SpoutLibrary (2.007.018) laid from her exe opens a sender, takes a 64 x 64 frame with alpha and reports it up, then closes");
             }
             finally
             {
+                SpoutSender.Quit();
                 SpoutSender.PluginFound = foundWas;
                 SpoutSender.Calls = callsWas;
                 if (streamWindow != null && !streamWindow.IsDisposed) SetStreamWindow();
@@ -298,10 +331,10 @@ namespace CapriDesktop
         private sealed class Stand : SpoutSender.ICalls
         {
             internal string Named;
-            internal int Sent, Wide, High;
+            internal int Sent, Wide, High, Opens, Names;
             internal bool Released, Closed;
-            public bool Open() { return true; }
-            public void Name(string name) { Named = name; }
+            public bool Open() { Opens++; return true; }
+            public void Name(string name) { Named = name; Names++; }
             public bool Send(IntPtr pixels, int width, int height) { Sent++; Wide = width; High = height; return true; }
             public bool Ready() { return Sent > 0; }
             public void Release() { Released = true; }

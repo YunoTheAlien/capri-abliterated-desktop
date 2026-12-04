@@ -36,7 +36,7 @@ namespace CapriDesktop
             }
             finally { foreach (Process run in both) Close(run); }
             if (wrong.Count > 0) throw new Exception("A fresh start didn't reach her first frame: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS a fresh start on an empty folder reaches her first frame " + FreshStartTimes + " times in " + FreshStartTimes + ", and two at once on their own folders both do");
+            checks.Add("PASS a fresh start on an empty folder reaches her first frame " + FreshStartTimes + " times in " + FreshStartTimes + " with her sounds muted, and two at once on their own folders both do");
         }
 
         private static string FreshStart(string exe, string folder)
@@ -51,9 +51,9 @@ namespace CapriDesktop
         {
             Directory.CreateDirectory(Path.Combine(folder, "mods", "door-intro-data"));
             File.WriteAllText(Path.Combine(folder, "mods", "door-intro-data", "shown"), "bench");
-            Directory.CreateDirectory(Path.Combine(folder, "mods", "door2-intro-data"));
-            File.WriteAllText(Path.Combine(folder, "mods", "door2-intro-data", "shown"), "bench");
-            return Process.Start(new ProcessStartInfo(exe, "--bench \"" + folder + "\"") { UseShellExecute = false });
+            ProcessStartInfo start = new ProcessStartInfo(exe, "--bench \"" + folder + "\"") { UseShellExecute = false };
+            start.EnvironmentVariables["CAPRI_QUIET"] = "1";
+            return Process.Start(start);
         }
 
         // Null once "First frame on screen" is in her log; else how she ended, or that she never got there.
@@ -68,7 +68,8 @@ namespace CapriDesktop
                     string text;
                     try { text = File.ReadAllText(log); }
                     catch (IOException) { text = ""; }
-                    if (text.IndexOf("First frame on screen", StringComparison.Ordinal) >= 0) return null;
+                    if (text.IndexOf("First frame on screen", StringComparison.Ordinal) >= 0)
+                        return text.IndexOf("Her sounds are muted for a test start.", StringComparison.Ordinal) >= 0 ? null : "her sounds weren't muted, so this start played them out loud";
                 }
                 if (run.HasExited) return "she exited with " + run.ExitCode + " before her first frame" + LastLines(log);
                 Thread.Sleep(200);

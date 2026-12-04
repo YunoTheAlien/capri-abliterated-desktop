@@ -548,3 +548,17 @@ Random	Losowo
 Budget	Budżet
 Yours	Twój
 Hers	Jej
+Topics from your searches	Tematy z twoich wyszukiwań
+Topics from your posts and follows	Tematy z twoich postów i obserwowanych
+Saving	Oszczędności
+Adventure	Przygoda
+Cards	Karty
+Fight this deck	Walcz z tą talią
+Languages	Języki
+Places	Miejsca
+Check new cards with a second brain	Sprawdzaj nowe karty drugim mózgiem
+4 weeks	4 tygodnie
+6 months	6 miesięcy
+Switch on	Włącz
+Switch off	Wyłącz
+Check new cards with JMdict	Sprawdzaj nowe karty w JMdict

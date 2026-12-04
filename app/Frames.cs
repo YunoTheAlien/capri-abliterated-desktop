@@ -690,11 +690,22 @@ namespace CapriDesktop
             }
         }
 
+        // Its work let go of before the device is: released unflushed, Windows can hold on to the device a while.
+        private static void Settle(IntPtr context)
+        {
+            if (context == IntPtr.Zero) return;
+            Method<PlainFn>(context, 110)(context);
+            Method<PlainFn>(context, 111)(context);
+        }
+
+        private delegate void PlainFn(IntPtr self);
+
         private void CloseDuplication()
         {
             ready = false;
             Drop(ref staging);
             Drop(ref duplication);
+            Settle(context);
             Drop(ref context);
             Drop(ref device);
             Drop(ref output);

@@ -2595,9 +2595,28 @@ namespace CapriDesktop
 
         internal static string Name(int i) { return Specs[i, 0]; }
 
-        internal static string Description(int i) { return Specs[i, 1]; }
+        internal static string Description(int i) { return WithMoves(Specs[i, 0], Specs[i, 1], false); }
 
-        internal static string Schema(int i) { return Specs[i, 2]; }
+        // Moves the worn skins add (his moves, Lachy 0.9.7) join the animate tool's names and its description.
+        internal static Func<string[]> AddedMoves = delegate { return new string[0]; };
+
+        private static string WithMoves(string tool, string text, bool schema)
+        {
+            if (tool != "animate") return text;
+            string[] moves = AddedMoves() ?? new string[0];
+            if (moves.Length == 0) return text;
+            if (schema)
+            {
+                StringBuilder names = new StringBuilder();
+                foreach (string move in moves) names.Append(",\"").Append(move).Append('"');
+                return text.Replace("\"stop_dancing\"", "\"stop_dancing\"" + names);
+            }
+            List<string> said = new List<string>();
+            for (int i = 0; i < moves.Length && i < 8; i++) said.Add(moves[i]);
+            return text + " Moves their skins added are in name's list too: " + string.Join(", ", said.ToArray()) + (moves.Length > 8 ? " and more" : "") + ". Do one when they ask for it by name, and stop_dancing ends one that loops.";
+        }
+
+        internal static string Schema(int i) { return WithMoves(Specs[i, 0], Specs[i, 2], true); }
 
         internal static string ElevenLabsTool(int i) { return "{\"tool_config\":{\"type\":\"client\",\"name\":\"" + Specs[i, 0] + "\",\"description\":" + Voice.Quote(Specs[i, 1]) + ",\"parameters\":" + Specs[i, 2] + ",\"expects_response\":true,\"response_timeout_secs\":" + (Specs[i, 0] == "use_computer" || Specs[i, 0] == "stream" || Specs[i, 0] == "listen" || Specs[i, 0] == "play_music" ? 60 : 20) + "}}"; }
 
@@ -3043,7 +3062,7 @@ namespace CapriDesktop
             {
                 string tool = Specs[i, 0], how;
                 if (!kit.Has(tool) || tool == "read_skill" && !skilled || tool == "send_gif" && !gifted || tool == "files" && !filing) continue;
-                string description = Unsaying(kit, tool == "shortcut" && someKeys ? "Press a keyboard shortcut for them: " + Joined(doing, "or") + "." : Specs[i, 1]), schema = Unsaying(kit, Specs[i, 2]);
+                string description = Unsaying(kit, tool == "shortcut" && someKeys ? "Press a keyboard shortcut for them: " + Joined(doing, "or") + "." : WithMoves(tool, Specs[i, 1], false)), schema = Unsaying(kit, WithMoves(tool, Specs[i, 2], true));
                 if (tool == "capri_settings") { description = Unsaying(kit, SettingsDescription(kit)); schema = SettingsSchema(kit); }
                 foreach (string gap in kit.Missing.Keys)
                     if (gap.StartsWith(tool + ":", StringComparison.Ordinal)) schema = Without(schema, gap.Substring(tool.Length + 1));
@@ -3963,8 +3982,24 @@ namespace CapriDesktop
             return null;
         }
 
+        // Their words for a move a skin added: "do your wave", "show me the wave move"; "stop the wave" for one that loops.
+        private static string AddedMoveFor(string text)
+        {
+            string[] moves = AddedMoves() ?? new string[0];
+            if (moves.Length == 0 || string.IsNullOrEmpty(text)) return null;
+            foreach (string move in moves)
+            {
+                string spoken = move.Replace("_", @"[\s_-]?");
+                if (Regex.IsMatch(text, @"^(?:(?:do|show me|show us|show|perform|bust out|pull off|give (?:me|us))(?: (?:your|ur|the|a|an|that|some))? " + spoken + @"(?: (?:animation|anim|move|thing|again))?|(?:your |ur |the )?" + spoken + @" (?:animation|anim|move))" + Hers, RegexOptions.IgnoreCase)) return move;
+                if (Regex.IsMatch(text, @"^(?:stop|quit|enough|no more)(?: (?:the|your|ur|that))? " + spoken + @"(?:ing)?" + Hers, RegexOptions.IgnoreCase)) return "stop_dancing";
+            }
+            return null;
+        }
+
         internal static string AnimationFor(string text)
         {
+            string added = AddedMoveFor((text ?? "").Trim());
+            if (added != null) return added;
             for (int i = 0; i < AnimationWords.Length; i += 2)
             {
                 Match found = Regex.Match(text ?? "", AnimationWords[i], RegexOptions.IgnoreCase);
@@ -5450,7 +5485,7 @@ namespace CapriDesktop
             if (tool == "power") return Regex.IsMatch(args.Action ?? "", @"\A(shut_down|restart|sleep|lock|sign_out|cancel)\z") && (string.IsNullOrEmpty(args.Minutes) || Regex.IsMatch(args.Minutes.Trim(), @"\A\d{1,4}\z"));
             if (tool == "nap") return string.IsNullOrEmpty(args.Action) || args.Action == "sleep" || args.Action == "wake";
             if (tool == "move_yourself") return Regex.IsMatch(args.Action ?? "", @"\A(come_here|other_screen|sit|sit_on|lie_down|sit_up|stand_up|walk_around|wander|hang|ride_cursor|hop_off|hide|show|move_mainframe)\z") && (args.Action != "sit_on" || Named(args.Window));
-            if (tool == "animate") return Regex.IsMatch(args.Name ?? "", @"\A(idle|glitch|grin|blink|dance|stop_dancing" + SecretMoves + @")\z");
+            if (tool == "animate") return Regex.IsMatch(args.Name ?? "", @"\A(idle|glitch|grin|blink|dance|stop_dancing" + SecretMoves + @")\z") || Array.IndexOf(AddedMoves() ?? new string[0], args.Name ?? "") >= 0;
             return tool == "play_music" && Named(args.Song) && (string.IsNullOrEmpty(args.Kind) || Regex.IsMatch(args.Kind, @"\A(song|playlist|album|artist)\z")) && (string.IsNullOrEmpty(args.App) || args.App == "spotify" || args.App == "youtube" || args.App == "applemusic");
         }
 

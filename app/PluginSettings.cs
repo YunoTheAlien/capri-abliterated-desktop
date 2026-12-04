@@ -168,9 +168,16 @@ namespace CapriDesktop
                 string[] parts = line.Split('\t');
                 int level, how;
                 if (parts.Length == 5 && (parts[0] == Tool || parts[0] == Site || parts[0] == Run) && int.TryParse(parts[3], out level) && (how = Array.IndexOf(Words, parts[4])) > Follows)
-                    cells[Key(parts[1], parts[0], parts[2], level)] = how;
-                else if (parts.Length == 3 && parts[0] == "website") Seen(parts[1], parts[2]);
+                    cells[Key(NewId(parts[1]), parts[0], parts[2], level)] = how;
+                else if (parts.Length == 3 && parts[0] == "website") Seen(NewId(parts[1]), parts[2]);
             }
+        }
+
+        // A row kept under one of our old mod ids ("mod:capri-screensaver") reads under its new one.
+        private static string NewId(string id)
+        {
+            const string mark = "mod:";
+            return id != null && id.StartsWith(mark, StringComparison.Ordinal) ? mark + CapriDesktop.Mods.NewId(id.Substring(mark.Length)) : id;
         }
 
         private static string Key(string id, string kind, string name, int level) { return id + "\t" + kind + "\t" + name + "\t" + level; }
@@ -362,7 +369,10 @@ namespace CapriDesktop
             {
                 good = true;
                 if (path == null || !File.Exists(path)) return new List<string>();
-                List<string> lines = Read(path, SealAt(KeysFor(path)), out good);
+                List<string> lines = null;
+                bool read = true;
+                InUse(delegate { lines = Read(path, SealAt(KeysFor(path)), out read); });
+                good = read;
                 if (good) return lines;
                 if (takeOnce && !SignedBefore(path))
                 {
@@ -370,6 +380,20 @@ namespace CapriDesktop
                     WriteSigned(path, lines);
                 }
                 return lines;
+            }
+        }
+
+        // A file another program holds a moment (an antivirus reading what was just written): tried again a few times.
+        private static void InUse(Action work)
+        {
+            for (int tries = 1; ; tries++)
+            {
+                try { work(); return; }
+                catch (IOException busy)
+                {
+                    if (tries >= 5 || busy is FileNotFoundException || busy is DirectoryNotFoundException) throw;
+                    System.Threading.Thread.Sleep(60 * tries);
+                }
             }
         }
 
@@ -382,7 +406,8 @@ namespace CapriDesktop
                 byte[] key = SealAt(KeysFor(path));
                 if (key != null) written.Add(Signed + Sign(string.Join("\n", written.ToArray()), key));
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
-                File.WriteAllText(path, string.Join("\r\n", written.ToArray()) + "\r\n", new UTF8Encoding(false));
+                string text = string.Join("\r\n", written.ToArray()) + "\r\n";
+                InUse(delegate { File.WriteAllText(path, text, new UTF8Encoding(false)); });
                 if (key != null) MarkSigned(path);
             }
         }

@@ -1543,6 +1543,8 @@ namespace CapriDesktop
                 List<Drift> theirDrifts = new List<Drift>();
                 Dictionary<string, string> theirReacts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 Dictionary<string, string[]> found = Read(lines, theirLikes, theirWords, theirDrifts, theirReacts);
+                WithLibrary(found, Library(Under));
+                if (live) WithLibrary(found, Library(Under, true));
                 Overlay(Under, path, theirLikes, theirReacts);
                 lock (gate)
                 {
@@ -2242,6 +2244,7 @@ namespace CapriDesktop
             if (string.IsNullOrEmpty(Folder)) return;
             PetStats.Seed();
             AddFrom(Added, Folder, PlainPathOf);
+            LayLibrary();
             if (Brain.SenpaiOn && !string.IsNullOrEmpty(Senpais) && Directory.Exists(Senpais)) AddFrom(Added, Senpais, SenpaiPathOf);
             string[,] senpai = SenpaiAdded;
             if (Brain.SenpaiOn && senpai != null && !string.IsNullOrEmpty(Senpais) && Directory.Exists(Senpais)) AddFrom(senpai, Senpais, SenpaiPathOf);
@@ -2385,6 +2388,68 @@ namespace CapriDesktop
             }
             if (thin.Count > 0) throw new Exception("A pack or mood is short of its brain-empty lines: " + string.Join(", ", thin.ToArray()));
             checks.Add("PASS every SFW pack has six lines for when her brain comes up empty and every SFW mood three, in her own voice");
+            // The library: her own lines first, a library line she already has not doubled, a set she has none for filled.
+            Dictionary<string, string[]> mine = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) { { "petted", new[] { "Mine.", "Shared." } } };
+            WithLibrary(mine, new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) { { "petted", new[] { "Shared.", "Theirs." } }, { "thrown", new[] { "Wheee." } } });
+            if (string.Join("|", mine["petted"]) != "Mine.|Shared.|Theirs." || !mine.ContainsKey("thrown")) throw new Exception("Library lines didn't join hers as they should: " + string.Join("|", mine["petted"]));
+            string libraryWas = Folder;
+            try
+            {
+                Folder = folder;
+                Directory.CreateDirectory(Plain);
+                LayLibrary();
+                int readBefore;
+                lock (library) readBefore = library.Count;
+                LayLibrary();
+                int readAfter;
+                lock (library) readAfter = library.Count;
+                if (readAfter != readBefore || !Laid(Plain, Folder)) throw new Exception("A start read library files beyond the one in use.");
+                string genkiFile = LibraryOf("Genki");
+                Dictionary<string, string[]> genki = Library("Genki");
+                if (!File.Exists(genkiFile) || genki == null || genki.Count < 18 || !ReferenceEquals(genki, Library("Genki"))) throw new Exception("Genki's library wasn't laid as a file, read once and kept: " + (genki == null ? "none" : genki.Count + " sets"));
+                // One they changed stays theirs on the next version; one as laid is replaced.
+                File.AppendAllText(genkiFile, "\nMine now.\n");
+                File.WriteAllText(LibraryOf("Kuudere"), "# Kuudere\n");
+                List<string> notes = new List<string>(File.ReadAllLines(Path.Combine(Folder, AddedNote)));
+                notes.RemoveAll(one => one.StartsWith("library|", StringComparison.Ordinal) || one.StartsWith("Kuudere|laid:", StringComparison.Ordinal));
+                notes.Add("Kuudere|laid:" + Sum("# Kuudere\n"));
+                File.WriteAllLines(Path.Combine(Folder, AddedNote), notes.ToArray());
+                LayLibrary();
+                if (!File.ReadAllText(genkiFile).Contains("Mine now.") || File.ReadAllText(LibraryOf("Kuudere")).Length < 1000) throw new Exception("A library file they changed wasn't kept, or one as laid wasn't replaced.");
+            }
+            finally { Folder = libraryWas; }
+            // The other side's library: laid in that side's own folder, and carried by the codex when this build has it.
+            string side = Path.Combine(folder, "side");
+            Directory.CreateDirectory(side);
+            LayLibrary(side, side, new List<string> { "# Testpack\n\n## When you come back\nFrom the other side.\n" });
+            if (!File.Exists(Path.Combine(Path.Combine(side, LibraryName), "Testpack.md"))) throw new Exception("The other side's library wasn't laid in its own folder.");
+            Dictionary<string, string> theirs = SenpaiLibrary;
+            if (theirs != null)
+            {
+                string codex = Path.Combine(folder, "codex.pack");
+                Dictionary<string, string> packed = Codex.Write(codex) > 0 ? Codex.Unpack(File.ReadAllBytes(codex)) : null;
+                List<string> missing = new List<string>();
+                foreach (string named in theirs.Keys) if (packed == null || !packed.ContainsKey("library/" + named)) missing.Add(named);
+                if (missing.Count > 0) throw new Exception("The codex didn't carry the other side's library for " + string.Join(", ", missing.ToArray()));
+            }
+            List<string> carried = new List<string>(), short500 = new List<string>();
+            System.Reflection.Assembly own = typeof(Personalities).Assembly;
+            foreach (string name in own.GetManifestResourceNames())
+            {
+                if (!name.StartsWith("Capri.Lines.", StringComparison.Ordinal)) continue;
+                string text;
+                using (StreamReader reader = new StreamReader(own.GetManifestResourceStream(name))) text = reader.ReadToEnd();
+                carried.Add(text.Substring(2, text.IndexOf('\n') - 2).Trim());
+                foreach (Match section in Regex.Matches(text.Replace("\r\n", "\n"), @"## (.+)\n((?:[^#\n].*\n|\n)*)"))
+                {
+                    int lines = Regex.Matches(section.Groups[2].Value, @"(?m)^\S.*$").Count;
+                    if (lines < 500) short500.Add(name + " " + section.Groups[1].Value + " " + lines);
+                }
+            }
+            foreach (string named in new[] { "Genki", "Kuudere", "Dandere", "Bookworm", "Mentor", "Free spirit" })
+                if (!carried.Contains(named)) short500.Add(named + " not carried");
+            if (short500.Count > 0) throw new Exception("A newer personality's carried lines are short: " + string.Join(", ", short500.ToArray()));
+            checks.Add("PASS the newer personalities' lines are a library of .md files laid in her personalities folder (a changed one kept, one as laid replaced by a new version), at least 500 a section for each of the six, read only when she is that one and kept; her own lines come first and a library line she has isn't doubled; the other side's is laid in its own folder and carried in the codex");
         }
 #endif
 
@@ -2392,6 +2457,108 @@ namespace CapriDesktop
         {
             for (int i = 0; i < Sets.GetLength(0); i++) if (string.Equals(Sets[i, 1], heading, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
+        }
+
+        // D-009: the newer personalities' lines, 500 a section: a library of .md files in her personalities folder, a
+        // file a personality, read only when she is that one and kept for the session.
+        internal const string LibraryName = "library";
+        private static readonly Dictionary<string, Dictionary<string, string[]>> library = new Dictionary<string, Dictionary<string, string[]>>(StringComparer.OrdinalIgnoreCase);
+
+        // The other side's library, from whatever attached: laid in its own folder, never in a plain one.
+        internal static Dictionary<string, string> SenpaiLibrary;
+
+        internal static string LibraryOf(string pack, bool senpai = false)
+        {
+            string side = senpai ? Senpais : Plain;
+            return string.IsNullOrEmpty(side) || string.IsNullOrEmpty(pack) ? null : Path.Combine(Path.Combine(side, LibraryName), pack + ".md");
+        }
+
+        internal static Dictionary<string, string[]> Library(string pack, bool senpai = false)
+        {
+            string file = LibraryOf(pack, senpai);
+            if (file == null) return null;
+            lock (library)
+            {
+                Dictionary<string, string[]> kept;
+                if (library.TryGetValue(file, out kept)) return kept;
+                if (File.Exists(file))
+                    kept = Read(Notes.ReadLines(file), new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase), new List<KeyValuePair<string, int>>(), new List<Drift>(), new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                library[file] = kept;
+                return kept;
+            }
+        }
+
+        // Her library laid from the copies in her exe, once a version: a file missing is laid, one as last laid is
+        // replaced by a newer version, and one they changed is theirs and kept.
+        private static void LayLibrary()
+        {
+            // Laid once a version: after that a start reads none of the library, only the one in use when she is it.
+            if (!Laid(Plain, Folder))
+            {
+                List<string> carried = new List<string>();
+                System.Reflection.Assembly own = typeof(Personalities).Assembly;
+                foreach (string name in own.GetManifestResourceNames())
+                    if (name.StartsWith("Capri.Lines.", StringComparison.Ordinal))
+                        using (StreamReader reader = new StreamReader(own.GetManifestResourceStream(name))) carried.Add(reader.ReadToEnd());
+                LayLibrary(Plain, Folder, carried);
+            }
+            Dictionary<string, string> senpai = SenpaiLibrary;
+            if (Brain.SenpaiOn && senpai != null && !string.IsNullOrEmpty(Senpais) && Directory.Exists(Senpais) && !Laid(Senpais, Senpais)) LayLibrary(Senpais, Senpais, new List<string>(senpai.Values));
+        }
+
+        private static bool Laid(string side, string noteIn)
+        {
+            if (string.IsNullOrEmpty(side) || string.IsNullOrEmpty(noteIn) || !Directory.Exists(Path.Combine(side, LibraryName))) return false;
+            string noted = Path.Combine(noteIn, AddedNote);
+            try { return File.Exists(noted) && Array.IndexOf(Notes.ReadLines(noted), "library|" + CapriDesktop.Companion.Built) >= 0; }
+            catch (IOException) { return false; }
+        }
+
+        private static void LayLibrary(string side, string noteIn, List<string> carried)
+        {
+            string folder = string.IsNullOrEmpty(side) ? null : Path.Combine(side, LibraryName);
+            if (folder == null || carried.Count == 0) return;
+            string noted = Path.Combine(noteIn, AddedNote), version = "library|" + CapriDesktop.Companion.Built;
+            try
+            {
+                List<string> done = File.Exists(noted) ? new List<string>(Notes.ReadLines(noted)) : new List<string>();
+                if (done.Contains(version) && Directory.Exists(folder)) return;
+                Directory.CreateDirectory(folder);
+                foreach (string text in carried)
+                {
+                    if (!text.StartsWith("# ", StringComparison.Ordinal) || text.IndexOf('\n') < 0) continue;
+                    string pack = text.Substring(2, text.IndexOf('\n') - 2).Trim(), file = Path.Combine(folder, pack + ".md");
+                    string laid = done.Find(one => one.StartsWith(pack + "|laid:", StringComparison.Ordinal));
+                    if (File.Exists(file) && (laid == null || laid != pack + "|laid:" + Sum(Notes.ReadAll(file)))) continue;
+                    Notes.WriteAll(file, text);
+                    done.RemoveAll(one => one.StartsWith(pack + "|laid:", StringComparison.Ordinal));
+                    done.Add(pack + "|laid:" + Sum(text));
+                }
+                done.RemoveAll(one => one.StartsWith("library|", StringComparison.Ordinal));
+                done.Add(version);
+                File.WriteAllLines(noted, done.ToArray());
+            }
+            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+        }
+
+        private static string Sum(string text)
+        {
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n"))), 0, 8).Replace("-", "");
+        }
+
+        internal static void WithLibrary(Dictionary<string, string[]> found, Dictionary<string, string[]> more)
+        {
+            if (more == null) return;
+            foreach (KeyValuePair<string, string[]> one in more)
+            {
+                string[] had;
+                if (!found.TryGetValue(one.Key, out had) || had == null || had.Length == 0) { found[one.Key] = one.Value; continue; }
+                HashSet<string> seen = new HashSet<string>(had, StringComparer.Ordinal);
+                List<string> all = new List<string>(had);
+                foreach (string line in one.Value) if (seen.Add(line)) all.Add(line);
+                found[one.Key] = all.ToArray();
+            }
         }
 
         private static void AddFrom(string[,] Added, string noteIn, Func<string, string> PathOf)

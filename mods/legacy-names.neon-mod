@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "legacy-names",
+  "name": "Legacy Names",
+  "version": "1.0.0",
+  "author": "Capri",
+  "description": "Carries her mods and lists named for Capri over to their DesktopNeon names. Off or taken out, nothing more is carried.",
+  "renames": [
+    "capri-screensaver > screensaver",
+    "capri-tamagotchi > tamagotchi",
+    "capri-tear > tear",
+    "capri-shatter > shatter",
+    "capri-takeover > takeover",
+    "capri-bolts > bolts",
+    ".capri-mod > .neon-mod",
+    ".capri-code > .neon-code",
+    ".capri-skin > .neon-skin",
+    ".capri-skill > .neon-skill",
+    ".capri-tree > .neon-tree",
+    ".capri-plugin > .neon-plugin"
+  ]
+}

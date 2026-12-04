@@ -44,8 +44,8 @@ namespace CapriDesktop
             List<string> off = new List<string>();
             foreach (Mod mod in list.All) if (mod.File.Id != Id) off.Add(mod.File.Id);
             File.WriteAllLines(Path.Combine(folder, "off.txt"), off.ToArray());
-            // Door 2 counts as shown, so a fresh folder never plays it over the screen.
-            string front = Path.Combine(Mods.HomeIn(folder, Mods.FrontId), Mods.FrontId + "-data");
+            // The doors count as shown, so a fresh folder never plays one over the screen.
+            string front = Path.Combine(Mods.HomeIn(folder, Mods.DoorId), Mods.DoorId + "-data");
             Directory.CreateDirectory(front);
             File.WriteAllText(Path.Combine(front, "shown"), "");
             string log = Path.Combine(data, "errors.txt");

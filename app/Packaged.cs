@@ -55,16 +55,30 @@ namespace CapriDesktop
             }
         }
 
-        // Her data folder under LocalApplicationData. A Store copy uses the package's private AppData by its real path,
-        // so other programs can open it; a folder the website's Capri made is moved into and kept.
+        // Her data folder under LocalApplicationData: DesktopNeon, or an old Capri folder of ours not moved there yet. A Store
+        // copy uses the package's private AppData by its real path, so other programs can open it; a website folder is kept.
         internal static string Home(string local)
         {
-            string usual = Path.Combine(local, "Capri");
+            return Home(local, AppDomain.CurrentDomain.BaseDirectory);
+        }
+
+        // Her own folder first when it holds her things (a copy run from where they keep it); a program folder never does.
+        internal static string Home(string local, string own)
+        {
+            if (FullName == null && !string.IsNullOrEmpty(own) && Ours(own)) return own.TrimEnd('\\');
+            string neon = Path.Combine(local, "DesktopNeon"), old = Path.Combine(local, "Capri");
+            string usual = !File.Exists(Path.Combine(neon, "settings.json")) && Ours(old) ? old : neon;
             string family = Family;
             if (family == null) return usual;
             Directory.CreateDirectory(usual);
             string kept = Path.Combine(local, "Packages", family, "LocalCache", "Local", "Capri");
             return Directory.Exists(kept) ? kept : usual;
+        }
+
+        // A folder of this build's, not upstream's: upstream makes personalSettings too, but never its personalities folder.
+        internal static bool Ours(string folder)
+        {
+            return Directory.Exists(Path.Combine(folder, Personalities.SettingsName, Personalities.FolderName));
         }
 
         // What to start her by. A package's folder changes with every update, so a Store copy goes by the execution alias in her

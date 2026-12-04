@@ -552,3 +552,17 @@ Random	Aleatório
 Budget	Orçamento
 Yours	Seu
 Hers	Dela
+Topics from your searches	Temas das suas pesquisas
+Topics from your posts and follows	Temas dos seus posts e de quem você segue
+Saving	Poupança
+Adventure	Aventura
+Cards	Cartas
+Fight this deck	Lutar com este baralho
+Languages	Idiomas
+Places	Lugares
+Check new cards with a second brain	Conferir os cartões novos com um segundo cérebro
+4 weeks	4 semanas
+6 months	6 meses
+Switch on	Ativar
+Switch off	Desativar
+Check new cards with JMdict	Conferir os cartões novos com o JMdict

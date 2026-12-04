@@ -829,6 +829,85 @@ namespace CapriDesktop
             pageSheet.Activate();
         }
 
+        // A window joined to a mod's page (API 16), right of it or under it, one each side: no title or close of its own,
+        // the mod's items in her red box with her slim bar; it moves, hides and closes with the page. make null shuts it.
+        private readonly Dictionary<string, JoinedSheet> joinedSheets = new Dictionary<string, JoinedSheet>();
+
+        internal void ShowJoined(string id, string side, Control made, int most)
+        {
+            side = side == "below" ? "below" : "right";
+            JoinedSheet had;
+            if (joinedSheets.TryGetValue(side, out had) && !had.IsDisposed) had.Close();
+            joinedSheets.Remove(side);
+            if (made == null) return;
+            if (pageSheet == null || pageSheet.IsDisposed || pageSheet.ModId != id) { made.Dispose(); return; }
+            float zoom = pageSheet.Zoom;
+            Size wanted = made.Width > 0 && made.Height > 0 ? made.Size : made.PreferredSize;
+            int pageWide = (int)Math.Round(pageSheet.Width / zoom), pageTall = (int)Math.Round(pageSheet.Height / zoom);
+            int wide = side == "right" ? Math.Max(240, Math.Min(480, wanted.Width + 64)) : pageWide;
+            int shows = most > 0 ? Math.Min(most, wanted.Height) : wanted.Height;
+            int tall = side == "right" ? pageTall : Math.Max(100, Math.Min(400, shows + 52));
+            JoinedSheet sheet = new JoinedSheet(this, pageSheet, zoom, side, made, wide, tall);
+            joinedSheets[side] = sheet;
+            sheet.Show(pageSheet);
+        }
+
+        internal Form JoinedShown(string side) { JoinedSheet one; return joinedSheets.TryGetValue(side, out one) && !one.IsDisposed ? one : null; }
+
+        private sealed class JoinedSheet : ModSheet
+        {
+            internal readonly string Side;
+            private readonly Form page;
+            private readonly Rectangle box;
+
+            internal JoinedSheet(Mainframe owner, Form page, float zoom, string side, Control made, int wide, int tall)
+                : base(owner, zoom, page.Text, null, wide, tall)
+            {
+                Side = side;
+                this.page = page;
+                ScaleMod(made, zoom, false);
+                box = Box(18, 16, wide - 40, tall - 36);
+                ScrollPanel scroll = new ScrollPanel { BackColor = Ground };
+                scroll.Bounds = new Rectangle(box.X + Z(8), box.Y + Z(8), box.Width - Z(26), box.Height - Z(16));
+                made.Location = Point.Empty;
+                scroll.Controls.Add(made);
+                Controls.Add(scroll);
+                SlimBar bar = new SlimBar { BackColor = Ground };
+                bar.Bounds = new Rectangle(scroll.Right + Z(5), scroll.Top, Z(SlimBar.Thin), scroll.Height);
+                bar.Watch(scroll);
+                scroll.Scrolled += delegate { bar.Invalidate(); };
+                Controls.Add(bar);
+                page.LocationChanged += Follow;
+                page.SizeChanged += Follow;
+                page.VisibleChanged += Shown;
+                page.FormClosed += Gone;
+                Disposed += delegate { page.LocationChanged -= Follow; page.SizeChanged -= Follow; page.VisibleChanged -= Shown; page.FormClosed -= Gone; };
+            }
+
+            private void Gone(object sender, FormClosedEventArgs e) { if (!IsDisposed) Close(); }
+
+            private void Shown(object sender, EventArgs e) { if (!IsDisposed) Visible = page.Visible; }
+
+            private void Follow(object sender, EventArgs e)
+            {
+                if (IsDisposed) return;
+                Location = Side == "right" ? new Point(page.Right, page.Top) : new Point(page.Left, page.Bottom);
+                if (Side == "right") Height = page.Height; else Width = page.Width;
+            }
+
+            protected override void OnLoad(EventArgs e)
+            {
+                base.OnLoad(e);
+                Follow(this, EventArgs.Empty);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                using (Pen pen = new Pen(Edge, Math.Max(1f, ScaleOf(this)))) e.Graphics.DrawRectangle(pen, box);
+            }
+        }
+
         internal void CloseModPage(string id)
         {
             if (pageSheet != null && !pageSheet.IsDisposed && pageSheet.ModId == id) pageSheet.Close();
@@ -1019,7 +1098,7 @@ namespace CapriDesktop
             dropsKnown[file] = hash;
             Brain.Log("mods", -1, Path.GetFileName(file) + ": dropped into the mods folder, so taken in the way Import takes one.");
             // A code mod's question needs them to see it, so her Mainframe comes up for it.
-            if (string.Equals(Path.GetExtension(file), Mods.CodeExtension, StringComparison.OrdinalIgnoreCase) && !Visible) { Show(); Activate(); }
+            if (string.Equals(Mods.Kind(file), Mods.CodeExtension, StringComparison.OrdinalIgnoreCase) && !Visible) { Show(); Activate(); }
             ImportMod(file);
             string after = DropHash(file);
             if (after != null) dropsKnown[file] = after;
@@ -1029,7 +1108,7 @@ namespace CapriDesktop
         // A code mod's hash as her mod list keeps it, which is over the text as read, not the raw bytes.
         private string DropHashOfCode(string file)
         {
-            if (!string.Equals(Path.GetExtension(file), Mods.CodeExtension, StringComparison.OrdinalIgnoreCase)) return null;
+            if (!string.Equals(Mods.Kind(file), Mods.CodeExtension, StringComparison.OrdinalIgnoreCase)) return null;
             try { return Mods.HashOf(File.ReadAllBytes(file)); }
             catch (Exception) { return null; }
         }
@@ -1334,7 +1413,7 @@ namespace CapriDesktop
                 if (ImportMod(sample(bad[i, 0] + Mods.Extension, bad[i, 1])) || mods.All.Count != 1) throw new Exception("A bad mod was let in: " + bad[i, 0]);
             if (ImportMod(sample("wrong.txt", "{}"))) throw new Exception("A file that isn't a mod was let in.");
             // Her templates are loose files to copy, not mods, so their folders aren't counted.
-            if (Array.FindAll(Directory.GetFiles(mods.Folder, "*" + Mods.Extension, SearchOption.AllDirectories), one => !Mods.Templates(Path.GetDirectoryName(one))).Length != 1) throw new Exception("A refused mod was left in her folder.");
+            if (Array.FindAll(Mods.FilesOf(mods.Folder, Mods.Extension, SearchOption.AllDirectories), one => !Mods.Templates(Path.GetDirectoryName(one))).Length != 1) throw new Exception("A refused mod was left in her folder.");
             checks.Add("PASS mods: broken files, bad ids and bad names are refused");
             RemoveMod(0);
             if (mods.All.Count != 0 || Hands.HeardName("hey nova")) throw new Exception("Removing a mod left it behind.");
@@ -1365,15 +1444,19 @@ namespace CapriDesktop
             if (Hands.HeardName("hey coppery") || !Hands.HeardName("hey capri")) throw new Exception("Turning sounds like off left it on.");
             RemoveMod(0);
             checks.Add("PASS mods: sounds like catches her ears' misspellings, skips everyday words and switches off cleanly");
-            string log = sample("log" + Mods.Extension, "{\"format\":1,\"id\":\"log\",\"name\":\"Log\",\"hearing_log\":true}");
+            // Her hearing log is hers: kept with no mod on, through a mod's coming and going, the last lines only.
+            if (File.Exists(mods.LogPath)) File.Delete(mods.LogPath);
             mods.LogHearing("nothing on yet", false);
-            if (File.Exists(mods.LogPath)) throw new Exception("She kept a hearing log with no mod asking.");
-            if (!ImportMod(log)) throw new Exception("A hearing log mod was refused: " + modStatus.Text);
-            mods.LogHearing("hello there", false);
-            if (!File.ReadAllText(mods.LogPath).Contains("ignored | hello there")) throw new Exception("The hearing log didn't record a line.");
+            if (!File.Exists(mods.LogPath) || !File.ReadAllText(mods.LogPath).Contains("ignored | nothing on yet")) throw new Exception("She kept no hearing log of her own.");
+            string log = sample("log" + Mods.Extension, "{\"format\":1,\"id\":\"log\",\"name\":\"Log\",\"hearing_log\":true}");
+            if (!ImportMod(log)) throw new Exception("An old hearing log mod was refused: " + modStatus.Text);
             RemoveMod(0);
-            if (File.Exists(mods.LogPath)) throw new Exception("Removing the hearing log mod left its list behind.");
-            checks.Add("PASS mods: the hearing log only runs while its mod is on, and goes with it");
+            mods.LogHearing("hello there", true);
+            if (!File.ReadAllText(mods.LogPath).Contains("FOR HER | hello there")) throw new Exception("Removing an old hearing log mod took her own log with it.");
+            for (int i = 0; i < 400; i++) mods.LogHearing("line " + i + " " + new string('x', 120), false);
+            int kept = File.ReadAllLines(mods.LogPath).Length;
+            if (kept > 300 || !File.ReadAllText(mods.LogPath).Contains("line 399")) throw new Exception("Her hearing log didn't keep only its last lines: " + kept);
+            checks.Add("PASS her hearing log is built in: kept with no mod on, not taken by a mod's coming or going, its last lines only");
             CheckModCogs(checks, output);
             string statusWrong = StatusAndPickCheck(capri.ModsPluginsSaved);
             if (statusWrong != null) throw new Exception(statusWrong);

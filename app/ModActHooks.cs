@@ -176,7 +176,7 @@ namespace CapriDesktop
                 bool laid = openers != null && openers.Length == 5 && openers[0] == "Mm. Hi." && FileSlots.Holder("chess.md") == read.Name && FileSlots.Holder("personalities/Sassy.md > How she reacts") == read.Name;
                 bool added = coffee != null && coffee.Like == 3 && coffee.Kind == "food" && Personalities.Likes("petted") == Math.Max(-5, pettedWas - 1) && Array.IndexOf(mods.WakeNames, "hey owl") >= 0;
                 if (!laid || !added) throw new Exception("The template pack's parts didn't take hold: overrides " + laid + " (openers " + (openers == null ? "none" : openers.Length + ", " + openers[0]) + ", chess.md " + FileSlots.Holder("chess.md") + ", Sassy's numbers " + FileSlots.Holder("personalities/Sassy.md > How she reacts") + "), act, term and names " + added);
-                checks.Add("PASS the template pack, mods/templates/night-owl.capri-mod: every override is one of her slots and lays (a heading, a whole file and Sassy's numbers), its act, mood terms and wake names land, and each part's own file has something to copy");
+                checks.Add("PASS the template pack, mods/templates/night-owl.neon-mod: every override is one of her slots and lays (a heading, a whole file and Sassy's numbers), its act, mood terms and wake names land, and each part's own file has something to copy");
 
                 SectionsChanged();
                 int pettedPack = Personalities.Likes("petted"), togglesWas = togglesMenu.DropDownItems.Count;
@@ -210,7 +210,7 @@ namespace CapriDesktop
                 until(() => Sayings.Pool("openers warm") != null && openersWas != null && Sayings.Pool("openers warm").Length == openersWas.Length);
                 if (Acts.Find("coffee") != null || Personalities.Likes("petted") != pettedWas || togglesMenu.DropDownItems.Count != togglesWas || FileSlots.Holder("chess.md") != null)
                     throw new Exception("Removing the template left its act, terms, switch or slots behind.");
-                checks.Add("PASS the template's switch mod, night-owl-switch.capri-code, compiles and puts Sleepy pats in Toggles, off; on, a pat counts for half, off it counts as before; removing both leaves her as she was");
+                checks.Add("PASS the template's switch mod, night-owl-switch.neon-code, compiles and puts Sleepy pats in Toggles, off; on, a pat counts for half, off it counts as before; removing both leaves her as she was");
             }
             finally
             {
@@ -311,6 +311,16 @@ namespace CapriDesktop
             void ICapriToggles.Add(string label, bool on, Action<bool> changed) { Switch(null, label, on, changed); }
 
             void ICapriToggles.Add(string item, string label, bool on, Action<bool> changed) { Switch(item, label, on, changed); }
+
+            void ICapriToggles.Set(string label, bool on)
+            {
+                string named = Clean(label, 40);
+                capri.OnWindow(delegate
+                {
+                    ToolStripMenuItem row = toggles.Find(one => one is ToolStripMenuItem && one.Text == named) as ToolStripMenuItem;
+                    if (row != null && row.Checked != on) row.PerformClick();
+                });
+            }
 
             void ICapriToggles.AddSlider(string label, string[] steps, int at, Action<int> changed) { Slider(null, label, steps, at, changed); }
 

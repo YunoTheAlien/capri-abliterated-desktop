@@ -164,7 +164,7 @@ namespace CapriDesktop
                     int days;
                     int.TryParse(parts[1], out days);
                     days++;
-                    string made = one.Name + "|" + days + "|" + day + "|" + (days >= FlagDays ? "yes" : "no");
+                    string made = one.Name + "|" + days + "|" + day + "|" + (days >= FlagDays ? "yes" : "no") + "|" + ScreenTopics.FromSaid;
                     if (at < 0) rows.Add(made); else rows[at] = made;
                     changed = true;
                 }
@@ -235,12 +235,67 @@ namespace CapriDesktop
                 FromNote(line.Groups[1].Value, line.Groups[2].Value);
         }
 
+        // One of theirs from what they do on screen: counted a day at a time, joining once it comes back on another day;
+        // where it came from kept, unless they said it or added it themselves.
+        internal static void FromScreen(string name, string source, DateTime today, string stance = null)
+        {
+            List<string> rows = Theirs();
+            if (rows == null || string.IsNullOrWhiteSpace(name) || Fields.IsOut(Fields.Topic, Fields.Yours, name)) return;
+            string day = today.ToString("yyyy-MM-dd");
+            lock (rows)
+            {
+                int at = rows.FindIndex(row => row.StartsWith(name + "|", StringComparison.OrdinalIgnoreCase));
+                string[] parts = at < 0 ? new[] { name.Trim(), "0", "", "no", source } : rows[at].Split('|');
+                if (parts.Length < 4 || parts[2] == day) return;
+                int days;
+                int.TryParse(parts[1], out days);
+                days++;
+                string kept = parts.Length > 4 && (parts[4] == ScreenTopics.FromSaid || parts[4] == ScreenTopics.FromHand) ? parts[4] : source;
+                string held = !string.IsNullOrEmpty(stance) ? stance : parts.Length > 5 ? parts[5] : "";
+                string made = parts[0] + "|" + days + "|" + day + "|" + (parts[3] == "yes" || days >= 2 ? "yes" : "no") + "|" + kept + (held.Length > 0 ? "|" + held : "");
+                if (at < 0) rows.Add(made); else rows[at] = made;
+            }
+            SaveTheirs();
+        }
+
+        // Ones from the screen they haven't come back to for three weeks go; ones they said or added stay, and so does one
+        // seen on a week of days.
+        internal static int FadeScreen(DateTime today)
+        {
+            List<string> rows = Theirs();
+            if (rows == null) return 0;
+            int gone;
+            lock (rows)
+                gone = rows.RemoveAll(row =>
+                {
+                    string[] parts = row.Split('|');
+                    DateTime last;
+                    int days;
+                    if (parts.Length < 5 || (parts[4] != ScreenTopics.FromSearch && parts[4] != ScreenTopics.FromPost && parts[4] != ScreenTopics.FromFollow)) return false;
+                    if (int.TryParse(parts[1], out days) && days >= 7) return false;
+                    return DateTime.TryParse(parts[2], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out last) && (today.Date - last.Date).TotalDays > ScreenTopics.FadeDays;
+                });
+            if (gone > 0) SaveTheirs();
+            return gone;
+        }
+
         // Their flagged topics, by name.
-        internal static string[] TheirFlagged()
+        internal static string[] TheirFlagged() { return TheirFlagged(false); }
+
+        // With every one, kept-low ones too, for their own page where they can see and remove them.
+        internal static string[] TheirFlagged(bool every)
         {
             List<string> rows = Theirs(), flagged = new List<string>();
             if (rows == null) return flagged.ToArray();
-            lock (rows) foreach (string row in rows) { string[] parts = row.Split('|'); if (parts.Length >= 4 && parts[3] == "yes") flagged.Add(parts[0]); }
+            lock (rows)
+                foreach (string row in rows)
+                {
+                    string[] parts = row.Split('|');
+                    if (parts.Length < 4 || parts[3] != "yes") continue;
+                    // News, politics and wars from the screen wait until they say them.
+                    if (!every && parts.Length > 4 && parts[4] != ScreenTopics.FromSaid && parts[4] != ScreenTopics.FromHand && ScreenTopics.Low(parts[0])) continue;
+                    flagged.Add(parts[0]);
+                }
             return flagged.ToArray();
         }
 
@@ -252,13 +307,14 @@ namespace CapriDesktop
             lock (rows)
             {
                 rows.RemoveAll(row => row.StartsWith(name + "|", StringComparison.OrdinalIgnoreCase));
-                rows.Add(name.Trim() + "|" + FlagDays + "||yes");
+                rows.Add(name.Trim() + "|" + FlagDays + "||yes|" + ScreenTopics.FromHand);
             }
             SaveTheirs();
         }
 
         internal static void Unflag(string name)
         {
+            Fields.Out(Fields.Topic, Fields.Yours, name);
             List<string> rows = Theirs();
             if (rows == null) return;
             lock (rows) rows.RemoveAll(row => row.StartsWith(name + "|", StringComparison.OrdinalIgnoreCase));
@@ -274,7 +330,79 @@ namespace CapriDesktop
         private static bool asking;
         internal static Func<DateTime> Now = delegate { return DateTime.UtcNow; };
 
-        internal static string[] Facts(string name) { return Expansion.LinesNamed(Known, name + " facts"); }
+        internal static string[] Facts(string name) { return KnownOf(name, "facts"); }
+
+        // Each topic's growth in a file of its own (expansionLines' topics folder), so one goes when it no longer applies
+        // without touching the rest; what was grown into the shared topics.txt before is still read.
+        internal const string ItemFolder = "topics";
+        internal const int ItemKeepDays = 30;
+
+        internal static string ItemOf(string name) { return Path.Combine(ItemFolder, Regex.Replace(name ?? "", @"[^\w\- ]", "").Trim()); }
+
+        internal static string[] KnownOf(string name, string part)
+        {
+            string[] own = Expansion.LinesNamed(ItemOf(name), part);
+            return own.Length > 0 ? own : Expansion.LinesNamed(Known, name + " " + part);
+        }
+
+        // Once a day: a topic's growth file is kept while it is hers, theirs or one she dislikes, and goes a month after
+        // it last was (a reroll back within the month finds it still there).
+        internal static int TidyItems(DateTime today)
+        {
+            HashSet<string> applies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string one in Saved(Shared) ?? new string[0]) applies.Add(Path.GetFileName(ItemOf(one)));
+            foreach (string one in Disliked()) applies.Add(Path.GetFileName(ItemOf(one)));
+            List<string> rows = Theirs();
+            if (rows != null) lock (rows) foreach (string row in rows) applies.Add(Path.GetFileName(ItemOf(row.Split('|')[0])));
+            return TidyFolder(ItemFolder, applies, today);
+        }
+
+        // A folder of growth files kept while their item applies, each going a month after it last did.
+        internal static int TidyFolder(string kind, HashSet<string> applies, DateTime today)
+        {
+            Func<string> root = Expansion.Folder;
+            string folder = root == null ? null : root();
+            if (string.IsNullOrEmpty(folder)) return 0;
+            folder = Path.Combine(folder, kind);
+            if (!Directory.Exists(folder)) return 0;
+            string index = Path.Combine(folder, "applied.md"), day = today.ToString("yyyy-MM-dd");
+            Dictionary<string, string> last = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (File.Exists(index))
+                foreach (string row in Notes.ReadLines(index)) { int bar = row.IndexOf('|'); if (bar > 0) last[row.Substring(0, bar)] = row.Substring(bar + 1); }
+            foreach (string file in Directory.GetFiles(folder, "*.txt"))
+            {
+                string name = Path.GetFileNameWithoutExtension(file);
+                int split = name.LastIndexOf('_'), roll;
+                if (split > 0 && int.TryParse(name.Substring(split + 1), out roll)) name = name.Substring(0, split);
+                string seen;
+                if (applies.Contains(name) || !last.TryGetValue(name, out seen)) { last[name] = day; continue; }
+                DateTime then;
+                if (DateTime.TryParse(seen, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out then) && (today.Date - then.Date).TotalDays > ItemKeepDays)
+                {
+                    try { File.Delete(file); }
+                    catch (IOException) { continue; }
+                    catch (UnauthorizedAccessException) { continue; }
+                    last.Remove(name);
+                }
+            }
+            int removed = 0;
+            foreach (string name in new List<string>(last.Keys))
+                if (Directory.GetFiles(folder, name + "*.txt").Length == 0) { last.Remove(name); removed++; }
+            List<string> lines = new List<string>();
+            foreach (KeyValuePair<string, string> one in last) lines.Add(one.Key + "|" + one.Value);
+            Notes.WriteAll(index, string.Join("\n", lines.ToArray()) + "\n");
+            return removed;
+        }
+
+        // A topic they correct themselves on ("not chess, I meant checkers", "I didn't mean chess") isn't counted.
+        internal static bool Corrected(string said, string name)
+        {
+            if (string.IsNullOrEmpty(said) || string.IsNullOrEmpty(name)) return false;
+            string topic = Regex.Escape(name);
+            if (Regex.IsMatch(said, @"\b(not|didn'?t mean|did not mean|wasn'?t talking about|never meant)\s+(the\s+|a\s+)?" + topic + @"\b", RegexOptions.IgnoreCase)) return true;
+            Match meant = Regex.Match(said, @"\bI\s+mean(t)?\b", RegexOptions.IgnoreCase);
+            return meant.Success && Regex.IsMatch(said.Substring(0, meant.Index), @"\b" + topic + @"\b", RegexOptions.IgnoreCase) && Regex.IsMatch(said.Substring(0, meant.Index), @"\b(no|nah|oops|sorry|not)\b", RegexOptions.IgnoreCase);
+        }
 
         internal static string Words(string name, string blurb)
         {
@@ -327,7 +455,11 @@ namespace CapriDesktop
             foreach (string part in new[] { "facts", "starts", "keeps going" })
             {
                 string[] lines;
-                if (kept.TryGetValue(part, out lines)) added += Expansion.AddNamed(Known, name + " " + part, lines);
+                if (!kept.TryGetValue(part, out lines)) continue;
+                Func<string> root = Expansion.Folder;
+                string folder = root == null ? null : root();
+                if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(Path.Combine(folder, ItemFolder));
+                added += Expansion.AddNamed(ItemOf(name), part, lines);
             }
             CapriDesktop.Brain.Log("conversations", -1, "Topics: " + who + " gave " + added + " new line(s) about " + name);
             return added;
@@ -335,7 +467,7 @@ namespace CapriDesktop
 
         // The free services on either side: her own brain knows little of the other side's topics, so it is asked there too,
         // and her own brain only when none of them answers.
-        private static string AskFree(string words, out string who)
+        internal static string AskFree(string words, out string who)
         {
             if (!Brain.SenpaiLive) return Keyless.Ask(words, out who);
             who = "the free services";
@@ -503,7 +635,7 @@ namespace CapriDesktop
         {
             string name = Take(personality, mood, dice);
             if (name == null) return null;
-            string[] grown = Expansion.LinesNamed(Known, name + " starts");
+            string[] grown = KnownOf(name, "starts");
             if (grown.Length > 0 && dice.Next(2) == 0) return grown[dice.Next(grown.Length)];
             return Sayings.TopicStart(name);
         }
@@ -531,13 +663,14 @@ namespace CapriDesktop
             List<Topic> named = Named(said, All());
             foreach (Topic one in named)
             {
+                if (Corrected(said, one.Name)) continue;
                 bool own = Array.Exists(hers, h => string.Equals(h, one.Name, StringComparison.OrdinalIgnoreCase)), hated = !own && IsDisliked(one.Name);
                 // Its zone for her: a dislike's from its %, one of hers liked or loved, anything else mild.
-                int zone = hated ? Math.Min(-1, Fields.Zone(Fields.Level(Fields.Topic, Shared, one.Name, -40))) : own ? Math.Max(1, Fields.Zone(Fields.Level(Fields.Topic, Shared, one.Name, 50))) : 0;
+                int zone = hated ? Math.Min(0, Fields.Zone(Fields.Level(Fields.Topic, Shared, one.Name, 0))) : own ? Math.Max(1, Fields.Zone(Fields.Level(Fields.Topic, Shared, one.Name, 50))) : 0;
                 // Talked about: counted for theirs, and for hers when it is one of hers; one she dislikes softens a little each time.
                 Fields.Did(Fields.Topic, Fields.Yours, one.Name, 2);
                 if (own) { Fields.Did(Fields.Topic, Shared, one.Name, 2); try { HerTopicNamed(one.Name); } catch (Exception caughtOne) { Brain.Caught(caughtOne); } }
-                if (hated) Fields.Did(Fields.Topic, Shared, one.Name, 1);
+                if (hated && Fields.Level(Fields.Topic, Shared, one.Name, 0) < Fields.MildZone) Fields.Did(Fields.Topic, Shared, one.Name, 1);
                 note.Append("\nThey mentioned ").Append(one.Name).Append(TopicZones[zone + 2]);
                 string[] facts = Facts(one.Name);
                 if (facts.Length > 0) note.Append(" What you know about it: ").Append(string.Join(" ", facts, 0, Math.Min(3, facts.Length)));
@@ -564,6 +697,8 @@ namespace CapriDesktop
             }
             // Her dislikes rolled once if she has none yet, as an install from before them; never among hers.
             if (Saved(DislikeKey + Shared) == null) RollDislikes(all, new HashSet<string>(kept, StringComparer.OrdinalIgnoreCase), Personalities.TopicLeans(personality) ?? Lean(Leans, personality), new Random());
+            // Dislikes rolled before the zones' roll was shared (-40% to -90%) rolled again on it, once.
+            else if ((Saved(ZonedKey + Shared) ?? new string[0]).Length == 0) { Random dice = new Random(); bool first = true; foreach (string old in Disliked()) { double at = Fields.Level(Fields.Topic, Shared, old, 0); if (at <= -40 && at >= -90 && !Array.Exists(Saved(DislikeHandKey + Shared) ?? new string[0], h => string.Equals(h, old, StringComparison.OrdinalIgnoreCase))) { Fields.Set(Fields.Topic, Shared, old, Fields.NotInto(dice, first && dice.Next(10) == 0)); first = false; } } Save(ZonedKey + Shared, new[] { "1" }); }
             string[] bad = Disliked();
             foreach (string one in kept) if (!Array.Exists(bad, d => string.Equals(d, one, StringComparison.OrdinalIgnoreCase))) hers.Add(one);
             Dictionary<string, int> moodLean = string.IsNullOrEmpty(mood) ? null : Dynamics.TopicLeans(mood) ?? (MoodLeans.ContainsKey(mood) ? MoodLeans[mood] : null);
@@ -594,9 +729,9 @@ namespace CapriDesktop
         // Topics added by hand, kept apart so a reroll leaves them.
         internal const string ByHand = "hand:";
 
-        // Her dislikes: topics she'd rather not talk about, kept apart from hers, each under nought in her fields
-        // (-40% to -90% when rolled), so they read as easily as her likes. One to three, from topics she doesn't lean to.
-        internal const string DislikeKey = "dislike:";
+        // Her dislikes: one to three topics she isn't into and doesn't lean to, rolled on the zones as her love languages are;
+        // the ones set by hand are kept apart, so a roll never moves them.
+        internal const string DislikeKey = "dislike:", ZonedKey = "dislike-zoned:", DislikeHandKey = "dislike-hand:";
 
         internal static string[] Disliked() { return Saved(DislikeKey + Shared) ?? new string[0]; }
 
@@ -621,6 +756,8 @@ namespace CapriDesktop
             List<string> bad = new List<string>(Disliked());
             if (!bad.Exists(d => string.Equals(d, name, StringComparison.OrdinalIgnoreCase))) bad.Add(name);
             Save(DislikeKey + Shared, bad.ToArray());
+            List<string> hand = new List<string>(Saved(DislikeHandKey + Shared) ?? new string[0]);
+            if (!hand.Exists(d => string.Equals(d, name, StringComparison.OrdinalIgnoreCase))) { hand.Add(name); Save(DislikeHandKey + Shared, hand.ToArray()); }
             foreach (string list in new[] { Shared, ByHand + Shared })
             {
                 List<string> kept = new List<string>(Saved(list) ?? new string[0]);
@@ -635,7 +772,7 @@ namespace CapriDesktop
             if (bad.RemoveAll(d => string.Equals(d, name, StringComparison.OrdinalIgnoreCase)) > 0) Save(DislikeKey + Shared, bad.ToArray());
         }
 
-        // A few she dislikes, from the topics she isn't into and doesn't lean to, each at -40% to -90%.
+        // A few she isn't into, from the topics she doesn't lean to, each rolled on the zones.
         private static void RollDislikes(List<Topic> all, ICollection<string> hers, Dictionary<string, int> lean, Random dice)
         {
             List<Topic> cold = all.FindAll(t => !hers.Contains(t.Name) && !(lean != null && lean.ContainsKey(t.Heading) && lean[t.Heading] > 0));
@@ -645,9 +782,10 @@ namespace CapriDesktop
                 Topic one = cold[dice.Next(cold.Count)];
                 cold.Remove(one);
                 bad.Add(one.Name);
-                Fields.Set(Fields.Topic, Shared, one.Name, -(40 + dice.Next(51)));
+                Fields.Set(Fields.Topic, Shared, one.Name, Fields.NotInto(dice, bad.Count == 1 && dice.Next(10) == 0));
             }
             Save(DislikeKey + Shared, bad.ToArray());
+            Save(ZonedKey + Shared, new[] { "1" });
         }
         // Her topics are one set whoever she is, kept under this name; a personality only leans what is picked.
         internal const string Shared = "~her";
@@ -738,22 +876,35 @@ namespace CapriDesktop
                 if (!stays || !mood || leaning * 2 < picks)
                     throw new Exception("Her own topics went wrong: " + first.Length + " picked, kept " + stays + ", a mood's two for the day " + mood + ", leaning " + leaning + " of " + picks);
                 checks.Add("PASS her topics: " + all.Count + " under " + headings.Count + " headings, none twice, no link, read at the last colon; her own 6 to 10 kept as picked (" + string.Join(", ", first) + "), a mood's two the same all day, " + leaning + " of " + picks + " picks from the headings she leans to");
-                // Her dislikes: one to three rolled with her topics, -40% to -90%, never among hers; named as a dislike when they
-                // bring one up; one of hers set under nought moves over to them.
+                // Her dislikes: one to three rolled on the zones, never among hers, told by zone; an old roll rolled again once.
                 string[] bad = Disliked();
                 bool rolled = bad.Length >= 1 && bad.Length <= 3 && !Array.Exists(bad, b => Array.Exists(first, f => string.Equals(f, b, StringComparison.OrdinalIgnoreCase)))
-                    && Array.TrueForAll(bad, b => Fields.Level(Fields.Topic, Shared, b, 0) <= -40 && Fields.Level(Fields.Topic, Shared, b, 0) >= -90);
+                    && Array.TrueForAll(bad, b => { double lvl = Fields.Level(Fields.Topic, Shared, b, 0); return lvl >= -Fields.MildZone && lvl <= Fields.MildZone || lvl <= -Fields.StrongZone && lvl >= -100; })
+                    && Array.FindAll(bad, b => Fields.Level(Fields.Topic, Shared, b, 0) <= -Fields.StrongZone).Length <= 1;
                 string told = bad.Length == 0 ? "" : Note("I watched some " + bad[0] + " stuff last night", "Her own", null);
                 string moved = first[0];
                 Dislike(moved, -60);
                 bool over = IsDisliked(moved) && !Array.Exists(Hers("Her own", null), h => h == moved) && Fields.Level(Fields.Topic, Shared, moved, 0) == -60;
                 Undislike(moved);
-                bool toldZone = told.IndexOf("which you dislike", StringComparison.Ordinal) >= 0 || told.IndexOf("which you hate", StringComparison.Ordinal) >= 0;
+                bool toldZone = bad.Length > 0 && told.IndexOf(TopicZones[Fields.Zone(Fields.Level(Fields.Topic, Shared, bad[0], 0)) + 2], StringComparison.Ordinal) >= 0;
+                bool freshMarked = (Saved(ZonedKey + Shared) ?? new string[0]).Length > 0;
+                if (!freshMarked) throw new Exception("A fresh roll of her dislikes wasn't marked as on the zones, so it would be rolled again");
+                if (bad.Length > 0)
+                {
+                    Save(DislikeHandKey + Shared, new string[0]);
+                    Fields.Set(Fields.Topic, Shared, bad[0], -60);
+                    Save(ZonedKey + Shared, new string[0]);
+                    Hers("Her own", null);
+                    double rerolled = Fields.Level(Fields.Topic, Shared, bad[0], 0);
+                    if (rerolled == -60 || (Saved(ZonedKey + Shared) ?? new string[0]).Length == 0) throw new Exception("An old dislike at -60% wasn't rolled again on the zones: " + rerolled);
+                    Hers("Her own", null);
+                    if (Fields.Level(Fields.Topic, Shared, bad[0], 0) != rerolled) throw new Exception("An old dislike was rolled again twice");
+                }
                 Fields.Set(Fields.Topic, Shared, first[1], 90);
                 bool loved = Note("I was reading about " + first[1] + " today", "Her own", null).IndexOf("favourite things", StringComparison.Ordinal) >= 0;
                 if (!rolled || !toldZone || !over || !loved)
                     throw new Exception("Her dislikes went wrong: rolled " + rolled + " (" + string.Join(", ", bad) + "), told when named " + toldZone + ", one of hers moved over at -60% " + over + ", one at 90% told as a favourite " + loved);
-                checks.Add("PASS her dislikes: " + bad.Length + " rolled with her topics (" + string.Join(", ", bad) + "), each -40% to -90% and never among hers; one named in their line is told to her as disliked or hated by its zone, one of hers at 90% as a favourite; one of hers set to -60% moves over to them");
+                checks.Add("PASS her dislikes: " + bad.Length + " rolled with her topics (" + string.Join(", ", bad) + "), each on the zones (mild either way, at most one hated) and never among hers; one named in their line is told to her by its zone, an old one at -60% rolled again once, one of hers at 90% as a favourite; one of hers set to -60% moves over to them");
                 // Theirs: a name heard on three days is flagged, once a day counts, only the name is kept; her turn note.
                 List<string> rows = new List<string>();
                 Func<List<string>> theirsWas = Theirs;

@@ -6,7 +6,7 @@ using System.Windows.Forms;
 namespace CapriDesktop
 {
     // Her six need rings above CAPRI whenever the Tamagotchi pet game is on, under a divider and a heading with its points,
-    // where the tiles' room stops; a ring clicked opens what fills its need (374). Off, the tiles reach CAPRI as before.
+    // where the tiles' room stops; a ring clicked opens what fills its need. Off, the tiles reach CAPRI as before.
     internal sealed partial class Mainframe
     {
         // The strip's room above CAPRI: its heading and divider, then the rings.

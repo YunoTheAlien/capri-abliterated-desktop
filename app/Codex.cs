@@ -16,12 +16,12 @@ namespace CapriDesktop
     // first so a changed byte isn't read. Written by a build with the sections attached, read by any.
     internal static class Codex
     {
-        // Named for the release that carries it, so a file says which version it goes with: capri-codex-0.9.433.pack,
-        // capri-codex-0.9.432test.pack. That release is Tag, or this build's own version while Tag is empty.
+        // Named for the release that carries it, so a file says which version it goes with: desktopneon-codex-0.9.433.pack,
+        // desktopneon-codex-0.9.432test.pack. That release is Tag, or this build's own version while Tag is empty.
         internal static string Name { get { return NameFor(string.IsNullOrEmpty(CodexSum.Tag) ? Companion.Built : CodexSum.Tag); } }
-        internal static string NameFor(string version) { return "capri-codex-" + version + ".pack"; }
-        // Every codex file, this build's and older ones (capri-codex-1.pack was the name before versions).
-        internal const string Every = "capri-codex-*.pack";
+        internal static string NameFor(string version) { return "desktopneon-codex-" + version + ".pack"; }
+        // Every codex file, this build's and older ones, named for Capri before DesktopNeon (capri-codex-1.pack before versions).
+        internal static readonly string[] Every = { "desktopneon-codex-*.pack", "capri-codex-*.pack" };
         // In the release for this version, beside the programs, so a build only ever fetches the one its hash
         // names.
         internal static string Url { get { return ReleaseFile.Address(Name, CodexSum.Tag); } }
@@ -123,6 +123,7 @@ namespace CapriDesktop
             Put(s, "touch", Touch.SenpaiTouch);
             Put(s, "extended", Extended.Text);
             if (Personalities.SenpaiAdded != null) s["added"] = Grid(Personalities.SenpaiAdded);
+            if (Personalities.SenpaiLibrary != null) foreach (KeyValuePair<string, string> one in Personalities.SenpaiLibrary) s["library/" + one.Key] = one.Value;
             Put(s, "angles", Angles.SenpaiAngles);
             Put(s, "set", OwnSet.SenpaiSet);
             if (VoiceProfiles.SenpaiVoice != null)
@@ -209,6 +210,9 @@ namespace CapriDesktop
             Extended.Text = Get(s, "extended") ?? "";
             string added = Get(s, "added");
             if (added != null) Personalities.SenpaiAdded = Grid(added);
+            Dictionary<string, string> library = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, string> one in s) if (one.Key.StartsWith("library/", StringComparison.Ordinal)) library[one.Key.Substring(8)] = one.Value;
+            if (library.Count > 0) Personalities.SenpaiLibrary = library;
             Angles.SenpaiAngles = Get(s, "angles") ?? "";
             OwnSet.SenpaiSet = Get(s, "set") ?? "";
             VoiceProfiles.SenpaiVoice = delegate(string named) { return Voice(Get(s, "voice/" + named)); };
@@ -301,7 +305,8 @@ namespace CapriDesktop
         internal static void Remove(string data, string keep)
         {
             if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) return;
-            foreach (string one in Directory.GetFiles(data, Every))
+            foreach (string pattern in Every)
+            foreach (string one in Directory.GetFiles(data, pattern))
                 if (keep == null || !string.Equals(System.IO.Path.GetFileName(one), keep, StringComparison.OrdinalIgnoreCase))
                     try { File.Delete(one); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
         }

@@ -10,5 +10,5 @@ again for 30 to 90 minutes instead of 20 to 60:
 ]
 ```
 
-1. Copy the whole heading from her file and change the numbers you want. The full text is in `night-owl.capri-mod`.
+1. Copy the whole heading from her file and change the numbers you want. The full text is in `night-owl.neon-mod`.
 2. `slots.md` says which headings hold numbers.

@@ -122,6 +122,7 @@ namespace CapriDesktop
         private void BodyWatch()
         {
             if (testing) return;
+            WindowWatch();
             if (MendCanvas()) return;
             string wrong = BodyMissing();
             if (wrong == null) { bodyMisses = 0; return; }
@@ -203,7 +204,34 @@ namespace CapriDesktop
                 RenderFrame();
                 string mended = BodyMissing();
                 if (mended != null || cardRefused != refusedBefore) throw new Exception("A mended canvas left her missing or moved her off the card: " + (mended ?? "card refused " + cardRefused));
-                checks.Add("PASS an emptied canvas is seen by her body's watch (" + emptied + ") and putting her back draws her again; a canvas cut off from her window is made again and she shows, on the card as before");
+                // The Mainframe left on no screen while up: her watch says so and brings it back to a screen.
+                bool frameShown = mainframe.Visible;
+                FormWindowState frameState = mainframe.WindowState;
+                Point frameAt = mainframe.Location;
+                string lost;
+                try
+                {
+                    if (!frameShown) mainframe.Show();
+                    mainframe.WindowState = FormWindowState.Normal;
+                    mainframe.Location = new Point(-30000, -30000);
+                    lost = Watched(mainframe, "the Mainframe", true);
+                    bool back = false;
+                    foreach (Screen one in Screen.AllScreens) if (one.WorkingArea.IntersectsWith(mainframe.Bounds)) back = true;
+                    if (lost == null || lost.IndexOf("off every screen", StringComparison.Ordinal) < 0 || !back) throw new Exception("The Mainframe on no screen wasn't seen or brought back: " + (lost ?? "nothing wrong") + ", at " + mainframe.Bounds);
+                    if (Watched(mainframe, "the Mainframe", true) != null) throw new Exception("The Mainframe brought back still read as wrong.");
+                    // Sized to 2 by 2 while up, as on a tester's PC: put back to its own size straight away.
+                    Size whole = mainframe.Size;
+                    mainframe.Size = new Size(2, 2);
+                    for (int pump = 0; pump < 20 && mainframe.Width < 40; pump++) { Application.DoEvents(); System.Threading.Thread.Sleep(10); }
+                    if (Math.Abs(mainframe.Width - whole.Width) > 4 || Math.Abs(mainframe.Height - whole.Height) > 4) throw new Exception("The Mainframe sized to 2 by 2 wasn't put back: " + mainframe.Size + ", its own " + whole + ".");
+                }
+                finally
+                {
+                    mainframe.Location = frameAt;
+                    mainframe.WindowState = frameState;
+                    if (!frameShown) mainframe.Hide();
+                }
+                checks.Add("PASS an emptied canvas is seen by her body's watch (" + emptied + ") and putting her back draws her again; a canvas cut off from her window is made again and she shows, on the card as before; the Mainframe left on no screen is seen (" + lost + ") and brought back, and one sized to 2 by 2 is put back to its own size");
             }
             finally
             {

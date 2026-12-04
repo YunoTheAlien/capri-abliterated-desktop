@@ -15,8 +15,15 @@ namespace CapriDesktop
             return new Drawers(names, pictures, contents, failed) { Font = Font };
         }
 
+        // The same keys without the drawer (ICapriUi.PictureKeys): a pick lights its key and is told; again, put out, -1.
+        internal Control ModPictureKeys(string[] names, Image[] pictures, Action<int> picked, Action<Exception> failed)
+        {
+            return new Drawers(names, pictures, null, failed) { Font = Font, KeysOnly = picked };
+        }
+
         internal sealed class Drawers : Control
         {
+            internal Action<int> KeysOnly;
             internal const int KeyWide = 86, KeyHigh = 92, KeyGap = 6, Inset = 10;
             private readonly string[] names;
             private readonly Image[] pictures;
@@ -48,6 +55,17 @@ namespace CapriDesktop
 
             // A key's width at scale s: its own, or narrower so every key fits the row it was given.
             private float Wide(float s) { return Math.Min(KeyWide * s, (Width - (names.Length - 1) * KeyGap * s) / Math.Max(1, names.Length)); }
+
+            // Key i's box at scale s, its rim's width taken off both sides: each key starts a gap after the one before.
+            internal RectangleF KeyBox(int i, float s, float line) { float wide = Wide(s); return new RectangleF(i * (wide + KeyGap * s) + line / 2, line / 2, wide - line, KeyHigh * s - line); }
+
+            // A picture on its key: 48 tall in proportion, or the key's width less its margins when wider.
+            internal static RectangleF PictureIn(RectangleF box, Size picture, float s)
+            {
+                float tall = 48 * s, wide = tall * picture.Width / Math.Max(1, picture.Height), room = Math.Max(0, box.Width - 12 * s);
+                if (wide > room) { tall = tall * room / Math.Max(1, wide); wide = room; }
+                return new RectangleF(box.Left + (box.Width - wide) / 2, box.Top + 10 * s + (48 * s - tall) / 2, wide, tall);
+            }
             private int KeyAt(Point at)
             {
                 float s = KeysHigh / (float)KeyHigh;
@@ -61,6 +79,14 @@ namespace CapriDesktop
             internal void Pick(int i)
             {
                 if (i < 0 || i >= names.Length) return;
+                if (KeysOnly != null)
+                {
+                    picked = i == picked ? -1 : i;
+                    Invalidate();
+                    try { KeysOnly(picked); }
+                    catch (Exception error) { failed(error); }
+                    return;
+                }
                 if (i == picked && wanted > 0) { wanted = 0; glide.Start(); Invalidate(); return; }
                 Control made;
                 try { made = contents(i); }
@@ -150,7 +176,7 @@ namespace CapriDesktop
                 float keyWide = Wide(s);
                 for (int i = 0; i < names.Length; i++)
                 {
-                    RectangleF box = new RectangleF(i * (keyWide + KeyGap * s) + line / 2, line / 2, keyWide - line, KeyHigh * s - line);
+                    RectangleF box = KeyBox(i, s, line);
                     bool lit = i == hovered || i == picked;
                     if (i == picked) chosen = box;
                     using (GraphicsPath edge = Neon.Cut(box, cut, 0, i == picked && open > 0 ? 0 : cut, 0))
@@ -164,14 +190,11 @@ namespace CapriDesktop
                     Image picture = pictures != null && i < pictures.Length ? pictures[i] : null;
                     if (picture != null)
                     {
-                        float tall = 48 * s, wide = tall * picture.Width / Math.Max(1, picture.Height);
-                        // A wide picture fits the key's width instead, kept in proportion.
-                        if (wide > box.Width - 12 * s) { tall = tall * (box.Width - 12 * s) / wide; wide = box.Width - 12 * s; }
                         InterpolationMode was = g.InterpolationMode;
                         PixelOffsetMode offset = g.PixelOffsetMode;
                         g.InterpolationMode = InterpolationMode.NearestNeighbor;
                         g.PixelOffsetMode = PixelOffsetMode.Half;
-                        g.DrawImage(picture, new RectangleF(box.Left + (box.Width - wide) / 2, box.Top + 10 * s + (48 * s - tall) / 2, wide, tall));
+                        g.DrawImage(picture, PictureIn(box, picture.Size, s));
                         g.InterpolationMode = was;
                         g.PixelOffsetMode = offset;
                     }
@@ -199,4 +222,33 @@ namespace CapriDesktop
             }
         }
     }
+
+#if CHECKS
+    internal sealed partial class Companion
+    {
+        // Drawer keys at 1 to 12 a row, in a narrow, middle and wide row: each inside the row, none touching the next, its
+        // picture inside it, wide or tall.
+        private void SmokeDrawerKeys(List<string> checks, string output)
+        {
+            List<string> wrong = new List<string>();
+            foreach (int row in new[] { 300, 600, 900 })
+                for (int n = 1; n <= 12; n++)
+                {
+                    string[] names = new string[n];
+                    for (int i = 0; i < n; i++) names[i] = "Key " + i;
+                    using (Mainframe.Drawers drawers = new Mainframe.Drawers(names, null, null, null) { Width = row })
+                        for (int i = 0; i < n; i++)
+                        {
+                            RectangleF box = drawers.KeyBox(i, 1f, 1f);
+                            bool past = box.Right > row || box.Width <= 0 || (i + 1 < n && box.Right >= drawers.KeyBox(i + 1, 1f, 1f).Left);
+                            RectangleF wide = Mainframe.Drawers.PictureIn(box, new Size(200, 40), 1f), tall = Mainframe.Drawers.PictureIn(box, new Size(40, 200), 1f);
+                            bool spills = wide.Left < box.Left || wide.Right > box.Right + 0.01f || tall.Left < box.Left || tall.Right > box.Right + 0.01f;
+                            if (past || spills) { wrong.Add(n + " keys in " + row + ": key " + i + (past ? " overlaps or leaves the row" : " has its picture outside it")); break; }
+                        }
+                }
+            if (wrong.Count > 0) throw new Exception("Drawer keys: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS drawer keys: 1 to 12 a row at 300, 600 and 900 wide, each inside its row, none touching the next, a wide or tall picture inside its key");
+        }
+    }
+#endif
 }

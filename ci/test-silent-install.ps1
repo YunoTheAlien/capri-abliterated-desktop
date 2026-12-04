@@ -7,12 +7,12 @@ $ErrorActionPreference = 'Stop'
 if ($env:CAPRI_DISPOSABLE_USER -ne '1') { throw 'Set CAPRI_DISPOSABLE_USER=1 in a disposable Windows profile.' }
 
 $setup = (Resolve-Path $Setup).Path
-$capriDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Capri'
+$capriDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'DesktopNeon'
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Capri.lnk'
 $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Capri.lnk'
 $arp = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Capri.Desktop'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-foreach ($installed in (Join-Path $capriDir '.capri-install'), (Join-Path $capriDir 'Capri.exe'), (Join-Path $capriDir 'Uninstall.exe'), $link, $desktopLink, $arp) {
+foreach ($installed in (Join-Path $capriDir '.capri-install'), (Join-Path $capriDir 'DesktopNeon.exe'), (Join-Path $capriDir 'Uninstall.exe'), $link, $desktopLink, $arp) {
     if (Test-Path $installed) { throw "Capri is already installed for this user: $installed" }
 }
 function Starts { return (Get-ItemProperty $run -Name Capri -ErrorAction SilentlyContinue).Capri }
@@ -26,7 +26,7 @@ function Run([string]$flags) {
 try {
     $done = Run '--silent'
     if ($done[0] -ne 0) { throw "Capri-Setup.exe --silent exited $($done[0]): $($done[1])" }
-    foreach ($file in 'Capri.exe', 'Uninstall.exe', '.capri-install') {
+    foreach ($file in 'DesktopNeon.exe', 'Uninstall.exe', '.capri-install') {
         if (!(Test-Path (Join-Path $capriDir $file))) { throw "$file is missing after a silent install." }
     }
     if (!(Test-Path $link)) { throw 'The Start menu shortcut is missing.' }
@@ -37,13 +37,13 @@ try {
     if (@(Get-Process Capri -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$capriDir\*" }).Count -ne 0) { throw 'The silent install opened Capri.' }
     # Start with Windows stays off until they turn it on (#199), and an update keeps the entry an older Capri made.
     if ($null -ne (Starts)) { throw 'A new install made her start with Windows.' }
-    $older = '"' + (Join-Path $capriDir 'Capri.exe') + '"'
+    $older = '"' + (Join-Path $capriDir 'DesktopNeon.exe') + '"'
     if (!(Test-Path $run)) { New-Item $run | Out-Null }
     Set-ItemProperty $run -Name Capri -Value $older
 
     $again = Run '--silent'
     if ($again[0] -ne 0) { throw "A second silent install exited $($again[0]): $($again[1])" }
-    if (!(Test-Path (Join-Path $capriDir 'Capri.exe')) -or !(Test-Path $link)) { throw 'A second silent install lost her app or shortcut.' }
+    if (!(Test-Path (Join-Path $capriDir 'DesktopNeon.exe')) -or !(Test-Path $link)) { throw 'A second silent install lost her app or shortcut.' }
     if ((Starts) -ne $older) { throw "Installing over her changed her Start with Windows entry: $(Starts)" }
     Remove-ItemProperty $run -Name Capri
 

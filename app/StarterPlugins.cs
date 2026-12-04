@@ -6,7 +6,7 @@ using System.Text;
 
 namespace CapriDesktop
 {
-    // Capri's own starter plug-ins (Email, Notion, Linear, Cognition engine), recorded in keys\plugins\starters.txt as "id hash" lines,
+    // Capri's own starter plug-ins (Email, Notion, Linear, Cognition engine, the Planner, the Budget), recorded in keys\plugins\starters.txt as "id hash" lines,
     // gated like the sign-ins: only a plug-in on it, unchanged, may name one of her own servers (Plugins.BuiltIns).
     internal sealed partial class Mods
     {
@@ -14,16 +14,36 @@ namespace CapriDesktop
         internal static string StartersFolder;
         // Laid in at her start; the checks make their own.
         internal static bool WithStarters;
-        internal const string MailStarter = "email";
+        internal const string MailStarter = "email", PlannerStarter = "planner", BudgetStarter = "budget", LearnStarter = "languages";
 
-        // id, name, what it does, its server, its permissions, the tools that ask every time.
+        // id, name, what it does, its server, its permissions, and who made it when not Capri.
         private static readonly string[][] Starters =
         {
-            new[] { MailStarter, "Email", "Checks, searches and reads your email, and writes mail for you, asking before every send. Works with Gmail, iCloud, Yahoo, Fastmail and others through an app password.", "\"mail\":{\"type\":\"capri\",\"builtin\":\"mail\"}", "\"accounts\",\"send\",\"network\"" },
-            new[] { "notion", "Notion", "Searches, reads and edits your Notion pages and databases. You sign in to Notion in your browser.", "\"notion\":{\"type\":\"http\",\"url\":\"https://mcp.notion.com/mcp\"}", "\"accounts\",\"network\"" },
-            new[] { "linear", "Linear", "Finds, makes and updates your Linear issues and projects. You sign in to Linear in your browser.", "\"linear\":{\"type\":\"http\",\"url\":\"https://mcp.linear.app/mcp\"}", "\"accounts\",\"network\"" },
-            new[] { Keyless.PluginId, "Cognition engine", "Free online brain: no account, no API key, not privacy focused. Grows her lines; she and her mods think in the background. Not automatically: nothing is sent until on. Nothing personal.", "\"" + Keyless.PluginId + "\":{\"type\":\"capri\",\"builtin\":\"" + Keyless.PluginId + "\"}", "\"network\"" }
+            new[] { MailStarter, "Email", "Checks, searches and reads your email, and writes mail for you, asking before every send. Works with Gmail, iCloud, Yahoo, Fastmail and others through an app password.", "\"mail\":{\"type\":\"capri\",\"builtin\":\"mail\"}", "\"accounts\",\"send\",\"network\"", "Lachy (adapted)" },
+            new[] { "notion", "Notion", "Searches, reads and edits your Notion pages and databases. You sign in to Notion in your browser.", "\"notion\":{\"type\":\"http\",\"url\":\"https://mcp.notion.com/mcp\"}", "\"accounts\",\"network\"", "Lachy (adapted)" },
+            new[] { "linear", "Linear", "Finds, makes and updates your Linear issues and projects. You sign in to Linear in your browser.", "\"linear\":{\"type\":\"http\",\"url\":\"https://mcp.linear.app/mcp\"}", "\"accounts\",\"network\"", "Lachy (adapted)" },
+            new[] { Keyless.PluginId, "Cognition engine", "Free online brain: no account, no API key. Privacy focused: nothing personal is sent. Grows her lines; she and her mods think in the background. Not automatically: nothing is sent until on.", "\"" + Keyless.PluginId + "\":{\"type\":\"capri\",\"builtin\":\"" + Keyless.PluginId + "\"}", "\"network\"" },
+            new[] { PlannerStarter, "Planner", "Plan games and projects as cards, lines and workspaces, built on StoryBoard.", "\"" + PlannerStarter + "\":{\"type\":\"capri\",\"builtin\":\"" + PlannerStarter + "\"}", "", "YunoTheAlien" },
+            new[] { LearnStarter, "Languages", "Learn a language as a card fight: each card a foe, places as decks, a story whose words turn into the language.", "\"" + LearnStarter + "\":{\"type\":\"capri\",\"builtin\":\"" + LearnStarter + "\"}", "", "YunoTheAlien" },
+            new[] { BudgetStarter, "Budget", "Your pay, bills and spending, what is left each week, and a savings fund for your wants.", "\"" + BudgetStarter + "\":{\"type\":\"capri\",\"builtin\":\"" + BudgetStarter + "\"}", "", "YunoTheAlien" }
         };
+
+        // The Planner's and the Budget's plug-ins, laid in and switched on.
+        internal bool PlannerOn { get { return StarterOn(PlannerStarter); } }
+        internal bool BudgetOn { get { return StarterOn(BudgetStarter); } }
+        internal bool LearnOn { get { return StarterOn(LearnStarter); } }
+
+        private bool StarterOn(string id)
+        {
+            PluginInfo starter;
+            try { starter = InstalledPlugins().Find(one => one.Id == id); }
+            catch (IOException) { starter = null; }
+#if CHECKS
+            // A check run lays no starters, so the tile shows for her tools' checks unless one lays its plug-in.
+            if (SmokeRun.Worker && starter == null) return true;
+#endif
+            return starter != null && !starter.Off;
+        }
 
         // Each starter is laid in once, on install or update, never approved by her: off until they turn it on, and an
         // off one starts and asks nothing. One already made, kept or removed is never made again.
@@ -41,7 +61,7 @@ namespace CapriDesktop
                 try
                 {
                     Directory.CreateDirectory(PluginFolder);
-                    string manifest = "{\"name\":\"" + id + "\",\"displayName\":\"" + starter[1] + "\",\"version\":\"1.0.0\",\"author\":{\"name\":\"Capri\"},\"description\":" + PluginJson.Quote(starter[2])
+                    string manifest = "{\"name\":\"" + id + "\",\"displayName\":\"" + starter[1] + "\",\"version\":\"1.0.0\",\"author\":{\"name\":\"" + (starter.Length > 5 ? starter[5] : "Capri") + "\"},\"description\":" + PluginJson.Quote(starter[2])
                         + ",\"capri\":{\"permissions\":[" + starter[4] + "]}}";
                     string servers = "{\"mcpServers\":{" + starter[3] + "}}";
                     byte[] all = StarterZip(manifest, servers);
@@ -82,12 +102,19 @@ namespace CapriDesktop
             }
         }
 
+        // The section a tile sits in now, as they named it (they may have moved it); its stock section's name until known.
+        internal static Func<string, string, string> TileSection;
+        private static string TileIn(string app, string asks, string stock) { string named = TileSection == null ? null : TileSection(app, asks); return string.IsNullOrEmpty(named) ? stock : named; }
+
         // A starter's row, while it is off: what turning it on asks of them.
         internal static string StarterAbout(PluginInfo plugin)
         {
             if (plugin == null || !OwnMade(plugin.Id, plugin.Hash)) return null;
             if (Array.Exists(plugin.Servers, one => one.BuiltIn == "mail")) return "Turn it on, then give her an app password.";
             if (Array.Exists(plugin.Servers, one => one.BuiltIn == Keyless.PluginId)) return "Turn it on to let her grow her lines online. Nothing is sent until then.";
+            if (Array.Exists(plugin.Servers, one => one.BuiltIn == PlannerStarter)) return "Turn it on to put its tile in " + TileIn("planner", "productivity", "Productivity") + ".";
+            if (Array.Exists(plugin.Servers, one => one.BuiltIn == BudgetStarter)) return "Turn it on to put its tile in " + TileIn("budget", "productivity", "Productivity") + ".";
+            if (Array.Exists(plugin.Servers, one => one.BuiltIn == LearnStarter)) return "Turn it on to put its tile in " + TileIn("languages", "learning", "Learning") + ".";
             if (Array.Exists(plugin.Servers, one => one.Online)) return "Turn it on, then sign in, in your browser.";
             return null;
         }
@@ -193,11 +220,23 @@ namespace CapriDesktop
                 List<PluginInfo> fresh = mods.InstalledPlugins();
                 PluginInfo email = fresh.Find(one => one.Id == MailStarter);
                 PluginInfo talk = fresh.Find(one => one.Id == Keyless.PluginId);
-                if (fresh.Count != 4 || email == null || talk == null || !fresh.Exists(one => one.Id == "notion") || !fresh.Exists(one => one.Id == "linear"))
-                    throw new Exception("A fresh install didn't get the four starters: " + string.Join(", ", fresh.ConvertAll(one => one.Id).ToArray()));
+                PluginInfo planner = fresh.Find(one => one.Id == PlannerStarter), budget = fresh.Find(one => one.Id == BudgetStarter);
+                if (fresh.Count != 7 || !fresh.Exists(one => one.Id == LearnStarter) || email == null || talk == null || planner == null || budget == null || !fresh.Exists(one => one.Id == "notion") || !fresh.Exists(one => one.Id == "linear"))
+                    throw new Exception("A fresh install didn't get the seven starters: " + string.Join(", ", fresh.ConvertAll(one => one.Id).ToArray()));
                 foreach (PluginInfo one in fresh)
                     if (!OwnMade(one.Id, one.Hash) || mods.Approved().ContainsKey(ApprovalOf(one.Id)) || StarterAbout(one) == null)
                         throw new Exception("A starter wasn't laid in as hers and off: " + one.Id + ", hers " + OwnMade(one.Id, one.Hash) + ", approved " + mods.Approved().ContainsKey(ApprovalOf(one.Id)));
+                // The Planner is a plug-in of the owner's: off until turned on, its tile hidden until then.
+                if (planner.Author != "YunoTheAlien" || planner.Servers.Length != 1 || planner.Servers[0].BuiltIn != PlannerStarter || !planner.Off || mods.PlannerOn)
+                    throw new Exception("The Planner wasn't laid in as YunoTheAlien's plug-in, off: author " + planner.Author + ", off " + planner.Off + ", on " + mods.PlannerOn);
+                if (!mods.SetPlugin(PlannerStarter, true, delegate { return true; })) throw new Exception("The Planner's plug-in wouldn't turn on.");
+                if (!mods.PlannerOn) throw new Exception("The Planner's plug-in turned on didn't bring its tile.");
+                if (budget.Author != "YunoTheAlien" || budget.Servers.Length != 1 || budget.Servers[0].BuiltIn != BudgetStarter || !budget.Off || mods.BudgetOn)
+                    throw new Exception("The Budget wasn't laid in as YunoTheAlien's plug-in, off: author " + budget.Author + ", off " + budget.Off + ", on " + mods.BudgetOn);
+                if (!mods.SetPlugin(BudgetStarter, true, delegate { return true; }) || !mods.BudgetOn) throw new Exception("The Budget's plug-in turned on didn't bring its tile.");
+                // Email, Notion and Linear came from upstream and were adapted: they carry his credit.
+                foreach (PluginInfo one in new[] { email, fresh.Find(p => p.Id == "notion"), fresh.Find(p => p.Id == "linear") })
+                    if (one.Author != "Lachy (adapted)") throw new Exception(one.Id + " doesn't credit Lachy: " + one.Author);
                 if (email.Servers.Length != 1 || email.Servers[0].BuiltIn != "mail" || !Array.Exists(email.Reaches, one => one.Contains("asks you every time before it sends one")))
                     throw new Exception("Email didn't keep her mail tools: " + string.Join(" / ", email.Reaches));
                 if (talk.Servers.Length != 1 || talk.Servers[0].BuiltIn != Keyless.PluginId || !talk.Off || talk.Description == null || !talk.Description.Contains("Not automatically") || !Array.Exists(talk.Reaches, one => one.Contains("kilo.ai/terms")))
@@ -225,7 +264,7 @@ namespace CapriDesktop
                 if (relaid == null || relaid.Description == null || !relaid.Description.Contains("Free online brain") || relaid.Changed || !OwnMade(relaid.Id, relaid.Hash)
                     || !mods.Approved().TryGetValue(ApprovalOf(Keyless.PluginId), out approvedNow) || approvedNow != relaid.Hash)
                     throw new Exception("An older Cognition engine wasn't laid again with its new words, or didn't stay on: " + (relaid == null ? "gone" : relaid.Description));
-                checks.Add("PASS her starters: a fresh install gets Email, Notion, Linear and Cognition engine (off, her own, saying what it sends), none approved and each on her record as hers, Email with her mail tools; an update lays in nothing again, keeps one they turned on as it was and never brings back one they took out");
+                checks.Add("PASS her starters: a fresh install gets Email, Notion, Linear, Cognition engine and the Planner (off, saying what it sends; the Planner YunoTheAlien's, its tile only while on), none approved and each on her record as hers, Email with her mail tools; an update lays in nothing again, keeps one they turned on as it was and never brings back one they took out");
             }
             finally
             {

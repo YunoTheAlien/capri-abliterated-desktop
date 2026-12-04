@@ -871,8 +871,13 @@ namespace CapriDesktop
             if (old != null && old != image) old.Dispose();
         }
 
+        // Named for windows whose size is watched (her mini player), with how to put it back.
+        internal string SizeWatched;
+        internal Action Regrow;
+
         protected override void WndProc(ref Message message)
         {
+            if (message.Msg == 0x0047 && SizeWatched != null && Regrow != null) { base.WndProc(ref message); SizeTrap.Check(this, SizeWatched, Regrow); return; }
             if (message.Msg == 0x0084 && shown != null)
             {
                 long value = message.LParam.ToInt64();
@@ -1036,7 +1041,10 @@ namespace CapriDesktop
 
         internal static int EdgeWidth(float s) { return Math.Max(1, (int)Math.Round(1.5 * s)); }
 
-        internal static string Label(int part, bool chatting, bool muted, bool listenForName = false) { return part == 1 ? "TYPE" : chatting && muted ? "MUTED" : chatting && listenForName ? "CAPRI" : "TALK"; }
+        // The app she's using ("use Minecraft") on her talk half while it lasts.
+        internal static string Using;
+
+        internal static string Label(int part, bool chatting, bool muted, bool listenForName = false) { if (part == 2 && Using != null && !(chatting && muted)) return Using.Length > 9 ? Using.Substring(0, 8) + "..." : Using; return part == 1 ? "TYPE" : chatting && muted ? "MUTED" : chatting && listenForName ? "CAPRI" : "TALK"; }
 
         // How many of a bar's segments the mic level lights, for a level from 0 to 6.
         internal static int Lit(int bar, int level)
@@ -3493,6 +3501,20 @@ namespace CapriDesktop
 
     internal sealed class SpeechBox : Overlay
     {
+        // D-006: marks in her lines that act and never show in this box. A new mark goes on this list and into Unshown.
+        internal static readonly string[,] NeverShown =
+        {
+            { "#wait0.5s#", "a pause between two parts of a line; each part is said after it (Sayings.Parts)" },
+            { "~", "a meme's mark at the start of its line (Sayings.MemeMark)" },
+            { "{Source} ", "a meme's source after its mark, shown as the line's source instead (Sayings.MemeSource)" },
+            { "(squeaky) [laughing]", "a voice cue, acted in her voice (Voice.Cue)" },
+            { "**silent**...**/silent**", "a silent part's marks; its words show but aren't said (Voice.Unsilenced)" },
+            { "%petname% %gender%", "their name and words for them, filled in (Them.Fill)" },
+        };
+
+        // The last pass before a line shows: a mark the paths before it missed comes out here.
+        internal static string Unshown(string said) { return Voice.Unsilenced(Sayings.Unpaused(Them.Fill(said ?? ""))).Trim(); }
+
         internal event Action Dismissed;
         internal TalkState State;
         internal string Heard;

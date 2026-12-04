@@ -157,18 +157,22 @@ namespace CapriDesktop
         {
             if (!Running()) return;
             string need = NeedOf(act);
-            // Care is never mistreatment: food, a wash or a gift she doesn't much want fills less, never drains a ring.
+            // Care is never mistreatment, but it is still disliked: food or a wash she doesn't want fills its ring a little,
+            // and like a gift she doesn't want takes comfort and social down as any other dislike does.
             bool care = need == "fullness" || need == "cleanliness" || IsGift(act);
-            if (worth < 0 && Array.IndexOf(OnlyByTime, act) < 0 && !care)
+            double hit = 0;
+            if (worth < 0 && Array.IndexOf(OnlyByTime, act) < 0)
             {
-                double hit = Math.Min(MostHit, -worth * Rate("needs gain") * BadWeighs);
+                hit = Math.Min(MostHit, -worth * Rate("needs gain") * BadWeighs);
                 bool social = need == "social";
                 Move(social ? "social" : "comfort", -hit);
                 Move(social ? "comfort" : "social", -hit / 2);
             }
             if (need == null) return;
-            // Eating fills her, a wash cleans her and a gift comforts her whatever she thinks of it; liking it fills more.
-            if (care) { Move(need, Math.Max(1, worth) * Rate("needs gain") * Times(need)); return; }
+            // Eating fills her and a wash cleans her whatever she thinks of it; liking it fills more. A gift she dislikes is
+            // still the thought that counts: it gives back half of what its dislike took.
+            if (care && (worth >= 0 || !IsGift(act))) { Move(need, Math.Max(1, worth) * Rate("needs gain") * Times(need)); return; }
+            if (care) { Move(need, hit / 2); return; }
             if (worth > 0) Move(need, worth * Rate("needs gain") * Times(need));
             // A touch she likes is stimulating too, at half.
             if (worth > 0 && IsTouch(act)) Move("stimulation", worth * Rate("needs gain") * Times("stimulation") / 2);
@@ -193,7 +197,7 @@ namespace CapriDesktop
         internal static DateTime DoingSince = DateTime.MinValue;
 
         // Busy at a task, stimulation falls this many times its rate; one she likes rises for its first quarter hour,
-        // then falls slower, down to a quarter of this for one she loves.
+        // then falls slower, down to a quarter of this for one she loves, and a chore up to 1.75 times it.
         internal const double TaskDrain = 16;
 
         // Over this, stimulation is too much: she wants a break and a break brings it down.
@@ -215,7 +219,7 @@ namespace CapriDesktop
             // A minute at least between looks, so her settings aren't written every frame.
             if (now.Ticks - was < TimeSpan.TicksPerMinute) return;
             Set("at", now.Ticks.ToString(CultureInfo.InvariantCulture));
-            // Closed, her rings stop (447 a): only the time since this start counts, and the hours she was closed are told,
+            // Closed, her rings stop: only the time since this start counts, and the hours she was closed are told,
             // so her fed time skips them too.
             bool closed = was < StartedAt.Ticks;
             if (closed && Closed != null) Closed(new TimeSpan(StartedAt.Ticks - was));
@@ -229,6 +233,7 @@ namespace CapriDesktop
                 if (need == "energy" && (resting || idle)) fall = -Rate("energy rests") * hours * Times(need) * RestFaster;
                 if (need == "comfort" && Low("cleanliness")) fall += Rate("cleanliness falls") * hours;
                 if (need == "stimulation") fall = Busy(fall, now);
+                if (need == "energy" && !resting && !idle) fall = TaskEnergy(fall);
                 if (need == "energy" && Doing == "break" && !resting && !idle) fall = -Rate("energy rests") * hours * Times(need) / 3;
                 if (fall != 0) Move(need, -fall, false);
             }
@@ -244,8 +249,12 @@ namespace CapriDesktop
             if (Doing == "break") return Level("stimulation") > Overstimulated ? fall * 4 : 0;
             if (Doing != "task") return fall;
             if (Likes > 0 && (now - DoingSince).TotalMinutes < 15) return -fall * 4 * Likes;
-            return fall * TaskDrain * (1 - 0.75 * Math.Max(0, Likes));
+            return fall * TaskDrain * (1 - 0.75 * Likes);
         }
+
+        // Energy's fall at a task, by how much she likes it (her passion, the DPI notes: "how much energy she has for it"):
+        // half its rate for one she loves, half again for a chore.
+        internal static double TaskEnergy(double fall) { return Doing == "task" ? fall * (1 - 0.5 * Likes) : fall; }
 
         // How far under low a need is, as a part of low: 1 when it isn't low, less the lower it goes, never under the share
         // her high mark is of her low one, so a need at 0 is a few times sooner, not endlessly.

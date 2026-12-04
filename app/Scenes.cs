@@ -60,6 +60,15 @@ namespace CapriDesktop
         internal static Func<string, string, string> Setting = delegate { return null; };
         internal static Func<bool> AllIn = delegate { return false; };
         internal static Random Dice = new Random();
+        // Whether her voice takes cues (her cloud voice does): then a romantic scene, or the other side's own, can breathe.
+        internal static Func<bool> Cued = delegate { return false; };
+        internal const string Breath = " Your voice can breathe here: start a sentence with [panting], [gasping] or [sighing] where it's real, at most one a sentence.";
+
+        internal static string BreathFor(string sceneKind)
+        {
+            bool close = SenpaiKind.Length > 0 && sceneKind == SenpaiKind;
+            return close && Cued() ? Breath : "";
+        }
         internal static Func<DateTime> Now = delegate { return SimTime.UtcNow; };
 
         internal const string Section = "Scenes";
@@ -110,6 +119,15 @@ namespace CapriDesktop
                 if (casualDay != now.Date) { casualDay = now.Date; casualToday = 0; }
                 if (casualToday >= CasualADay) return null;
                 nextGap = -1;
+                // Wanting, a teasing scene is one of her offers, one time in two, so the side's own scenes still come.
+                if (Teasing.Wanted() && Dice.Next(2) == 0)
+                {
+                    bool otherTease = Teasing.SenpaiStarters.Length > 0 && Teasing.SenpaiKind.Length > 0 && AllIn();
+                    string teased = otherTease
+                        ? Prepare(personality, now, Teasing.SenpaiKind, Grown(personality, MoodNow(), Teasing.Scene[2], Teasing.SenpaiStarters), true, null)
+                        : Prepare(personality, now, Teasing.Scene[0], Grown(personality, MoodNow(), Teasing.Scene[2], new[] { Teasing.Scene[1] }), false, null);
+                    if (teased != null) { casualToday++; return teased; }
+                }
                 bool other = SenpaiStarters.Length > 0 && SenpaiKind.Length > 0 && AllIn();
                 string said = other ? Prepare(personality, now, SenpaiKind, SenpaiAsks(personality), true, null) : PrepareKind(personality, now, Dice.Next(Kinds.GetLength(0)));
                 if (said != null) casualToday++;
@@ -142,6 +160,7 @@ namespace CapriDesktop
                 topic = around ?? "";
                 subject = around == null ? "" : "around " + around;
             }
+            else if (KindOf(kind) == "teasing") subject = "";
             else subject = About(Array.IndexOf(new[] { "poem", "story", "today", "interests", "past" }, KindOf(kind)));
             string mood = MoodNow();
             voice = "as " + personality + (string.IsNullOrEmpty(mood) ? "" : ", in a " + mood.ToLowerInvariant() + " mood");
@@ -203,6 +222,7 @@ namespace CapriDesktop
             if (text.StartsWith("a story", StringComparison.Ordinal)) return "story";
             if (text.StartsWith("what you thought", StringComparison.Ordinal)) return "today";
             if (text.StartsWith("one of your interests", StringComparison.Ordinal)) return "interests";
+            if (text.StartsWith("playful teasing", StringComparison.Ordinal)) return "teasing";
             return text.StartsWith("a bit of history", StringComparison.Ordinal) ? "past" : "";
         }
 
@@ -229,6 +249,15 @@ namespace CapriDesktop
 
         private static readonly Regex Yes = new Regex(@"^\W*(y|yes|yeah|yep|yup|sure|ok|okay|please|go on|go ahead|do it|of course|absolutely|mhm|i'd love|i would love|i'd like|why not|carry on|continue|keep going)\b", RegexOptions.IgnoreCase);
         private static readonly Regex No = new Regex(@"^\W*(n|no|nah|nope|not now|maybe later|not really|i'm good|im good)\b", RegexOptions.IgnoreCase);
+        // A warm answer mid-scene: it's wanted, so she carries straight on rather than asking whether to.
+        private static readonly Regex Warm = new Regex(@"\b(aww+|so sweet|that'?s sweet|cute|beautiful|amazing|wow|love (it|that|this)|i like (it|that|this)|tell me more|more please|and then|what happens|go on|keep going|carry on|don'?t stop|haha+|lol)\b|<3|:\)", RegexOptions.IgnoreCase);
+        private static bool WarmOnly(string said)
+        {
+            string line = said ?? "";
+            return line.IndexOf('?') < 0 && line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Length <= 10
+                && !Regex.IsMatch(line, @"\b(not|don'?t|doesn'?t|isn'?t|never|no)\b", RegexOptions.IgnoreCase);
+        }
+
         private static readonly Regex Stop = new Regex(@"\b(stop|be quiet|shut up|that's enough|thats enough|enough|don'?t want to hear|not interested|boring|quiet please|leave it)\b", RegexOptions.IgnoreCase);
 
         // A line of theirs while a scene is about: where it goes, and what her turn note says. "" when no scene is about.
@@ -244,16 +273,21 @@ namespace CapriDesktop
                 {
                     case Stage.Asked:
                         if (Yes.IsMatch(said) && KindOf(kind) == "poem") { Begin(now); partAsked = now; return "\nThey said yes. Read it now, " + voice + ": " + Piece + ". Two or three sentences, less than a page, in your own voice and true to who you are, then a few words on what it means to you. Leave their screen out of it, and don't end it with a question." + EndWhenDone; }
-                        if (Yes.IsMatch(said)) { Begin(now); partAsked = now; return "\nThey said yes to your scene. Start it now, " + voice + ": " + Piece + ". Think of it as an RPG scene of yours told aloud over a few parts, around " + Minutes + " minutes in all (about " + Minutes * 150 + " words), in your own voice and true to who you are. Leave their screen out of it. Talk at length in your own voice, and don't end it with a question." + EndWhenDone; }
+                        if (Yes.IsMatch(said)) { Begin(now); partAsked = now; return "\nThey said yes to your scene. Start it now, " + voice + ": " + Piece + ". Think of it as an RPG scene of yours told aloud over a few parts, around " + Minutes + " minutes in all (about " + Minutes * 150 + " words), in your own voice and true to who you are. Leave their screen out of it. Talk at length in your own voice, and don't end it with a question." + BreathFor(kind) + EndWhenDone; }
                         stage = Stage.None;
                         lastScene = now;
                         return No.IsMatch(said) ? "\nThey said no to your scene for now; take it lightly." : "";
                     case Stage.Running:
                         if (Stop.IsMatch(said)) { stage = Stage.Sure; return "\nThey sound like they want you to stop your scene. Ask if they're sure, kindly, in a few words."; }
+                        if (Yes.IsMatch(said) || (Warm.IsMatch(said) && WarmOnly(said)))
+                        {
+                            lastPart = now;
+                            return "\nThey're enjoying your scene (" + kind + "): answer them in a few words inside it, then carry straight on where you left off." + BreathFor(kind) + EndWhenDone;
+                        }
                         stage = Stage.Resume;
                         return "\nYou were in the middle of your scene (" + kind + "). Answer what they said, then ask if they'd like you to carry on where you left off.";
                     case Stage.Resume:
-                        if (Yes.IsMatch(said)) { stage = Stage.Running; lastPart = now; return "\nThey want you to carry on with your scene (" + kind + ") where you left off. Carry on now, at length." + EndWhenDone; }
+                        if (Yes.IsMatch(said)) { stage = Stage.Running; lastPart = now; return "\nThey want you to carry on with your scene (" + kind + ") where you left off. Carry on now, at length." + BreathFor(kind) + EndWhenDone; }
                         if (No.IsMatch(said) || Stop.IsMatch(said)) { stage = Stage.Sure; return "\nThey may not want your scene to go on. Ask if they're sure, in a few words."; }
                         return "\nYou paused your scene (" + kind + ") for this. Answer them, then ask once more if they'd like you to carry on.";
                     case Stage.Sure:
@@ -299,7 +333,7 @@ namespace CapriDesktop
                     End(now);
                     return "(Bring your scene, " + kind + ", to its close now, in a few warm lines.)";
                 }
-                return "(Your scene " + voice + ", " + Piece + ", part " + (parts + 1) + "." + (lastSaid.Length > 0 ? " So far you last said: \"" + lastSaid + "\"" : "") + " Carry on from there with the next part, a few sentences, the same piece, around " + Minutes + " minutes in all, nothing about their screen, no question to them." + EndWhenDone + ")";
+                return "(Your scene " + voice + ", " + Piece + ", part " + (parts + 1) + "." + (lastSaid.Length > 0 ? " So far you last said: \"" + lastSaid + "\"" : "") + " Carry on from there with the next part, a few sentences, the same piece, around " + Minutes + " minutes in all, nothing about their screen, no question to them." + EndWhenDone + "" + BreathFor(kind) + ")";
             }
         }
 
@@ -342,6 +376,34 @@ namespace CapriDesktop
         internal static void Heard() { lock (gate) lastPart = Now(); }
 
 #if CHECKS
+        // While she's wanting, her scene offer is a teasing one, titled as such, with no interest made its subject.
+        internal static void CheckTease(List<string> checks)
+        {
+            Func<string, string, string> settingWas = Setting;
+            Func<DateTime> nowWas = Now;
+            Func<int> wantingWas = Teasing.Wanting;
+            try
+            {
+                DateTime at = new DateTime(2026, 12, 4, 12, 0, 0);
+                Now = delegate { return at; };
+                Teasing.Wanting = delegate { return 85; };
+                Setting = delegate(string who, string key) { return key == FromKey || key == ToKey ? "2" : key == "scenes on" ? "yes" : null; };
+                lock (gate) { stage = Stage.None; lastScene = lastRoll = DateTime.MinValue; casualDay = DateTime.MinValue; nextGap = -1; }
+                Primed = true;
+                bool teased = false, other = false;
+                for (int i = 0; i < 40 && !(teased && other); i++)
+                {
+                    lock (gate) { stage = Stage.None; lastScene = lastRoll = DateTime.MinValue; casualDay = DateTime.MinValue; nextGap = -1; }
+                    string asked = Starter("Caregiver");
+                    if (asked == Teasing.Scene[1] && Title == "scene: teasing") teased = true; else if (asked != null) other = true;
+                }
+                lock (gate) stage = Stage.None;
+                if (!teased || !other) throw new Exception("Wanting, her scene offers weren't a teasing one and her others in turn: teased " + teased + ", others " + other);
+            }
+            finally { Setting = settingWas; Now = nowWas; Teasing.Wanting = wantingWas; lock (gate) { stage = Stage.None; lastScene = DateTime.MinValue; } }
+            checks.Add("PASS wanting (70% or more), a teasing scene is one of her offers and her others still come");
+        }
+
         // Asked on a roll, a yes starts it, a question pauses it and a yes carries on, a stop is asked once more and ends
         // it, its parts come no closer than a minute and it closes when its time is up; off asks nothing.
         internal static void Check(List<string> checks)
@@ -349,8 +411,10 @@ namespace CapriDesktop
             Func<string, string, string> settingWas = Setting;
             Func<DateTime> nowWas = Now;
             Random diceWas = Dice;
+            Func<int> wantingWas = Teasing.Wanting;
             try
             {
+                Teasing.Wanting = delegate { return 0; };
                 DateTime at = new DateTime(2026, 11, 27, 12, 0, 0);
                 Now = delegate { return at; };
                 Dice = new Random(3);
@@ -434,9 +498,31 @@ namespace CapriDesktop
                     && Brain.Clean("{\"dialogue\": \"Once upon a time.\"}") == "Once upon a time.";
                 if (!starts || !begun || !tooSoon || !part || !paused || !resumed || !sure || !ended || !closes || !off || !unwrapped || !quiet || !early || !held || !progression)
                     throw new Exception("Her scenes went wrong: asked " + starts + " (" + asked + "), begun " + begun + ", parts spaced " + tooSoon + "/" + part + ", paused " + paused + ", resumed " + resumed + ", asked sure " + sure + ", ended " + ended + ", closes on time " + closes + ", off " + off + ", a JSON reply spoken as its words " + unwrapped + ", a refusal ends it quietly " + quiet + ", ended early by her mark " + early + ", about one of hers and carried on " + held + " (its label " + titled + "), a natural progression " + progression + " (casual " + casual + " a day, pushed romantic " + pushedRomantic + ", rests after " + restsAfter + ", rambles " + rambles + ", a poem one part " + poemOnePart + ")");
+                lock (gate) { stage = Stage.Running; kind = "a story about the sea"; voice = "as Sassy"; lastPart = at; }
+                string warm = Note("aww that's so sweet, tell me more");
+                bool carried = warm.Contains("carry straight on") && Busy;
+                string other = Note("what time is it there?");
+                bool heldBack = other.Contains("ask if they'd like you to carry on");
+                lock (gate) stage = Stage.None;
+                if (!carried || !heldBack) throw new Exception("A warm answer mid-scene didn't carry straight on, or another answer didn't pause it: warm " + carried + ", other " + heldBack);
+                checks.Add("PASS a warm answer mid-scene (aww, tell me more, keep going) carries her straight on; any other answer still pauses it and asks");
+                Func<bool> cuedWas = Cued;
+                try
+                {
+                    Cued = delegate { return true; };
+                    string kindWas = SenpaiKind;
+                    SenpaiKind = "the other side's scene";
+                    bool breathes = BreathFor(SenpaiKind).Contains("[panting]") && BreathFor(Romantic[0]) == "" && BreathFor("a poem about the sea") == "";
+                    Cued = delegate { return false; };
+                    bool plain = BreathFor(SenpaiKind) == "";
+                    SenpaiKind = kindWas;
+                    if (!breathes || !plain) throw new Exception("Her breath in a scene: on a cue-taking voice in a romantic one " + breathes + ", none on another voice " + plain);
+                }
+                finally { Cued = cuedWas; }
+                checks.Add("PASS the other side's own scene may breathe ([panting], [gasping], [sighing]) only on a voice that takes cues; a romantic scene, other scenes and voices don't");
                 checks.Add("PASS her scenes: she asks first (\"" + asked + "\"), a yes starts it, its parts a minute apart, a question pauses it and a yes carries on, a stop is asked once more and ends it, it closes when its time is up, off asks nothing, a part a brain wrapped as JSON is spoken as its words, a refusal in place of a part ends it with a quiet close; its runtime is the most it runs, and she ends it sooner with a mark that never shows; a scene is about one of her interests, told as who she is, and each part carries on from what she last said, the chat box's label naming it (\"scene: Vinyl records\"); four casual ones a day at most, five liked acts in five minutes ask for a romantic one and then rest half an hour, one of her topics named three times asks to ramble about it, and a poem is one part");
             }
-            finally { Setting = settingWas; Now = nowWas; Dice = diceWas; lock (gate) { stage = Stage.None; lastScene = lastRoll = DateTime.MinValue; partAsked = DateTime.MinValue; refused = null; } }
+            finally { Setting = settingWas; Now = nowWas; Dice = diceWas; Teasing.Wanting = wantingWas; lock (gate) { stage = Stage.None; lastScene = lastRoll = DateTime.MinValue; partAsked = DateTime.MinValue; refused = null; } }
         }
 #endif
     }

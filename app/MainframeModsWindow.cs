@@ -264,13 +264,17 @@ namespace CapriDesktop
                 DoubleBuffered = true;
                 KeyPreview = true;
                 ClientSize = new Size(Z(wide), Z(tall));
-                Heading(this, heading, new Point(Z(24), Z(15)), Display(15f * zoom), Rose, 0);
-                Key shut = new Key();
-                shut.Bounds = Box(wide - 54, 20, 26, 22);
-                shut.Glyph = 2;
-                shut.AccessibleName = "Close";
-                shut.Click += delegate { Close(); };
-                Controls.Add(shut);
+                // A joined window has no heading or close of its own: it goes with the window it's joined to.
+                if (heading != null)
+                {
+                    Heading(this, heading, new Point(Z(24), Z(15)), Display(15f * zoom), Rose, 0);
+                    Key shut = new Key();
+                    shut.Bounds = Box(wide - 54, 20, 26, 22);
+                    shut.Glyph = 2;
+                    shut.AccessibleName = "Close";
+                    shut.Click += delegate { Close(); };
+                    Controls.Add(shut);
+                }
                 // Gone, it is let go of, so nothing of it stays reachable from the Mainframe.
                 Disposed += delegate { Frame.Forget(this); };
             }
@@ -340,6 +344,16 @@ namespace CapriDesktop
             protected Rectangle Box(int x, int y, int width, int height) { return new Rectangle(Z(x), Z(y), Z(width), Z(height)); }
 
             protected Font Small() { return Look.Mono(8.5f * Zoom, FontStyle.Regular, GraphicsUnit.Point); }
+
+            // A list row's fonts: the same faces as Type and Small, from her font cache, since a row's label never frees its
+            // font and a list is filled again on every click.
+            protected static Font Held(float points, bool bold = false)
+            {
+                FontFamily family = bold ? Heavy : Plain;
+                return family != null ? Fonts.Of(family, points, FontStyle.Regular, GraphicsUnit.Point) : Fonts.Mono(points - 0.5f, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Point);
+            }
+
+            protected Font HeldSmall() { return Fonts.Mono(8.5f * Zoom, FontStyle.Regular, GraphicsUnit.Point); }
 
             protected Label Words(string text, int x, int y, int width, int height, Font font, Color colour)
             {

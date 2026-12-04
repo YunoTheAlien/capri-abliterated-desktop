@@ -4,11 +4,11 @@ $ErrorActionPreference = 'Stop'
 if ($env:CAPRI_DISPOSABLE_USER -ne '1') { throw 'Set CAPRI_DISPOSABLE_USER=1 in a disposable Windows profile.' }
 
 $setup = (Resolve-Path $Setup).Path
-$capriDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Capri'
+$capriDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'DesktopNeon'
 $marker = Join-Path $capriDir 'Capri.package'
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Capri.lnk'
 $arp = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Capri.Desktop'
-foreach ($installed in (Join-Path $capriDir '.capri-install'), (Join-Path $capriDir 'Capri.exe'), $marker, $link, $arp) {
+foreach ($installed in (Join-Path $capriDir '.capri-install'), (Join-Path $capriDir 'DesktopNeon.exe'), $marker, $link, $arp) {
     if (Test-Path $installed) { throw "Capri is already installed for this user: $installed" }
 }
 

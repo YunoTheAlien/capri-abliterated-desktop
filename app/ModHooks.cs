@@ -1329,7 +1329,7 @@ namespace CapriDesktop
                 menuItems.Clear();
                 optionsMake = null;
                 capri.OnWindow(delegate { contexts.Clear(); });
-                capri.OnWindow(delegate { capri.mainframe.RemoveModPanels(id); capri.mainframe.DropModTiles(id); });
+                capri.OnWindow(delegate { if (capri.mainframe.IsDisposed) return; capri.mainframe.RemoveModPanels(id); capri.mainframe.DropModTiles(id); });
                 capri.OnWindow(delegate { capri.DropModHost(this); });
                 if (treeChanged != null) { AddonColours.Changed -= treeChanged; Neon.Repainted -= repainted; }
                 coloursChanged = null;
@@ -1630,12 +1630,25 @@ namespace CapriDesktop
                 return capri.FromWindow(() => capri.mainframe.ModDrawers(shown, pictures, contents, Failed));
             }
 
+            Control ICapriUi.PictureKeys(string[] names, Image[] pictures, Action<int> picked)
+            {
+                if (names == null || picked == null) throw new ArgumentNullException(names == null ? "names" : "picked");
+                string[] shown = new string[Math.Min(8, names.Length)];
+                for (int i = 0; i < shown.Length; i++) shown[i] = Clean(names[i], 30);
+                return capri.FromWindow(() => capri.mainframe.ModPictureKeys(shown, pictures, picked, Failed));
+            }
+
             Control ICapriUi.Tabs(string[] names, int picked, Action<int> chosen)
             {
                 if (names == null) throw new ArgumentNullException("names");
                 string[] shown = new string[Math.Min(8, names.Length)];
                 for (int i = 0; i < shown.Length; i++) shown[i] = Clean(names[i], 30);
                 return capri.FromWindow(() => capri.mainframe.ModTabs(shown, picked, chosen, Failed));
+            }
+
+            Control ICapriUi.TextArea(string text, bool readOnly, Action<string> changed)
+            {
+                return capri.FromWindow(() => capri.mainframe.ModTextArea(text, readOnly, changed, Failed));
             }
 
             Control ICapriUi.Field(string cue, Action<string> changed)
@@ -1656,8 +1669,12 @@ namespace CapriDesktop
                     for (int i = 0; i < shown.Length; i++) made[i] = string.IsNullOrEmpty(shown[i]) ? null : new CapriRow { Text = shown[i], Mark = marks == null ? null : marks(i) };
                     return made;
                 };
-                return capri.FromWindow(() => capri.mainframe.ModList(rows, ticks, on, clicked, 22, Failed));
+                return capri.FromWindow(() => capri.mainframe.ModList(rows, ticks, on, clicked, Mainframe.RowOne, Failed));
             }
+
+            int ICapriUi.RowOne { get { return Mainframe.RowOne; } }
+
+            int ICapriUi.RowTwo { get { return Mainframe.RowTwo; } }
 
             Control ICapriUi.List(Func<CapriRow[]> rows, bool ticks, Func<int, bool> on, Action<int> clicked, int high)
             {
@@ -1926,6 +1943,22 @@ namespace CapriDesktop
                 });
             }
 
+            void ICapriMainframe.ShowJoined(string side, Func<Control> make, int most)
+            {
+                string where = string.Equals((side ?? "").Trim(), "below", StringComparison.OrdinalIgnoreCase) ? "below" : "right";
+                capri.OnWindow(delegate
+                {
+                    if (over) return;
+                    Control made = null;
+                    if (make != null)
+                    {
+                        try { made = make(); }
+                        catch (Exception error) { Failed(error); return; }
+                    }
+                    capri.mainframe.ShowJoined(id, where, made, most);
+                });
+            }
+
             void ICapriMainframe.AddPanel(string title, string column, int slot, Func<Control> make, bool simple)
             {
                 if (make == null) throw new ArgumentNullException("make");
@@ -2028,6 +2061,30 @@ namespace CapriDesktop
             string[] ICapriPersonality.Notes { get { Need("personality"); return notes.ToArray(); } }
 
             string[] ICapriPersonality.Topics { get { Need("personality"); return capri.FromWindow(() => (string[])(CapriDesktop.Topics.Saved(CapriDesktop.Topics.Shared) ?? new string[0]).Clone()); } }
+
+            int[] ICapriPersonality.LifeDpi(string topic)
+            {
+                Need("personality");
+                string named = LifeTopic(topic);
+                if (named == null) return null;
+                return capri.FromWindow(() => CapriDesktop.Dpi.Of(named));
+            }
+
+            void ICapriPersonality.DidTopic(string topic)
+            {
+                Need("personality");
+                string named = LifeTopic(topic);
+                if (named == null) return;
+                CapriDesktop.Fields.Did(CapriDesktop.Fields.Topic, CapriDesktop.Topics.Shared, named, 0);
+            }
+
+            // A mod's topic made safe for her files: one line, no separators, at most 60 letters; null when nothing is left.
+            private static string LifeTopic(string topic)
+            {
+                string named = System.Text.RegularExpressions.Regex.Replace(topic ?? "", @"[\r\n\t|;=]+", " ").Trim();
+                if (named.Length > 60) named = named.Substring(0, 60).Trim();
+                return named.Length == 0 ? null : named;
+            }
 
             int[] ICapriPersonality.Dpi(string topic)
             {
@@ -2283,6 +2340,13 @@ namespace CapriDesktop
 
             string ICapriBrain.Proofread(string text) { Need("brain"); return CapriDesktop.Grammar.Mend(text ?? "", true); }
 
+            string ICapriBrain.Skill(string id)
+            {
+                Need("brain");
+                Mod found = Array.Find(Mods.HerSkills(), one => string.Equals(one.File.Id, id, StringComparison.OrdinalIgnoreCase));
+                return found == null ? null : found.File.Know;
+            }
+
             void ICapriBrain.News(Action<string[]> got)
             {
                 Need("brain");
@@ -2301,25 +2365,117 @@ namespace CapriDesktop
                 });
             }
 
-            // One public feed, read at most hourly for every mod: its items' titles and summaries, tags stripped.
-            internal const string NewsFeed = "https://www.abc.net.au/news/feed/51120/rss.xml";
+            void ICapriBrain.LookAt(string picture, string question, Action<string> got)
+            {
+                Need("brain");
+                string asked = Clean(question, 2000);
+                if (got == null || asked.Length == 0 || over) return;
+                // Only a picture the mod keeps in its own folder: nothing of theirs, nothing from their screen.
+                string home = Path.GetFullPath(Folder), file;
+                try { file = Path.GetFullPath(picture ?? ""); }
+                catch (Exception) { file = ""; }
+                byte[] png = null;
+                if (file.StartsWith(home + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && File.Exists(file))
+                    try
+                    {
+                        // Sent at most 768 px a side, as a PNG.
+                        using (Image read = Image.FromFile(file))
+                        {
+                            double scale = Math.Min(1.0, 768.0 / Math.Max(read.Width, read.Height));
+                            using (Bitmap small = new Bitmap(read, Math.Max(1, (int)(read.Width * scale)), Math.Max(1, (int)(read.Height * scale))))
+                            using (MemoryStream kept = new MemoryStream()) { small.Save(kept, System.Drawing.Imaging.ImageFormat.Png); png = kept.ToArray(); }
+                        }
+                    }
+                    catch (Exception error) { Brain.Log("mod " + id, -1, "Its picture couldn't be read: " + error.Message); }
+                if (png == null) { Brain.Log("mod " + id, -1, "A picture outside its own folder wasn't looked at."); capri.Post(delegate { if (!over) try { got(null); } catch (Exception error) { Failed(error); } }); return; }
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    string said = null, who;
+                    // A check run sees only through its stand-in.
+                    try { if (!capri.Testing || CapriDesktop.Keyless.SeeWith != CapriDesktop.Keyless.SeeLive) said = CapriDesktop.Keyless.See(asked, png, out who); }
+                    catch (Exception error) { Brain.Log("mod " + id, -1, "Her picture wasn't looked at: " + error.Message); }
+                    capri.Post(delegate
+                    {
+                        if (over) return;
+                        try { got(said); }
+                        catch (Exception error) { Failed(error); }
+                    });
+                });
+            }
+
+            void ICapriBrain.Videos(string words, Action<string[]> got)
+            {
+                Need("brain");
+                string asked = Clean(words, 200);
+                if (got == null || asked.Length == 0 || over) return;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    string[] found = new string[0];
+                    // A check run reads only its stand-in pages.
+                    try { if (CapriDesktop.Keyless.On() && (!capri.Testing || CapriDesktop.LessonVideos.StandIn != null)) found = CapriDesktop.LessonVideos.Find(asked); }
+                    catch (Exception error) { Brain.Log("mod " + id, -1, "No videos came for " + asked + ": " + error.Message); }
+                    capri.Post(delegate
+                    {
+                        if (over) return;
+                        try { got(found); }
+                        catch (Exception error) { Failed(error); }
+                    });
+                });
+            }
+
+            // Free public feeds, read at most hourly for every mod: their items' titles and summaries, tags stripped, taken
+            // from each in turn and named by where they're from.
+            internal static readonly string[][] NewsFeeds =
+            {
+                new[] { "ABC News", "https://www.abc.net.au/news/feed/51120/rss.xml" },
+                new[] { "SBS News", "https://www.sbs.com.au/news/topic/latest/feed" },
+                new[] { "NPR", "https://feeds.npr.org/1001/rss.xml" },
+                new[] { "The Guardian", "https://www.theguardian.com/au/rss" },
+                new[] { "The Conversation", "https://theconversation.com/au/articles.atom" },
+                new[] { "Google News", "https://news.google.com/rss?hl=en-AU&gl=AU&ceid=AU:en" }
+            };
             private static readonly object newsGate = new object();
             private static string[] newsKept;
             private static DateTime newsAt = DateTime.MinValue;
 
-            internal static string[] Headlines() { lock (newsGate) { if (newsKept == null || DateTime.UtcNow - newsAt >= TimeSpan.FromHours(1)) { newsKept = ReadFeed(CapriDesktop.Weather.Download(NewsFeed)); newsAt = DateTime.UtcNow; } return newsKept; } }
+            internal static string[] Headlines()
+            {
+                lock (newsGate)
+                {
+                    if (newsKept != null && DateTime.UtcNow - newsAt < TimeSpan.FromHours(1)) return newsKept;
+                    List<string[]> each = new List<string[]>();
+                    foreach (string[] feed in NewsFeeds)
+                    {
+                        try { each.Add(Array.ConvertAll(ReadFeed(CapriDesktop.Weather.Download(feed[1]), feed[0] == "Google News"), one => one + " (" + feed[0] + ")")); }
+                        catch (Exception error) { Brain.Log("news", -1, feed[0] + " didn't come in: " + error.Message); }
+                    }
+                    List<string> mixed = new List<string>();
+                    for (int at = 0; mixed.Count < 20 && each.Exists(list => list.Length > at); at++)
+                        foreach (string[] list in each) if (at < list.Length && mixed.Count < 20) mixed.Add(list[at]);
+                    newsKept = mixed.ToArray();
+                    newsAt = DateTime.UtcNow;
+                    return newsKept;
+                }
+            }
 
-            internal static string[] ReadFeed(string feed)
+            internal static string[] ReadFeed(string feed) { return ReadFeed(feed, false); }
+
+            // Gathered: a gathering feed (Google News) ends each title with " - " and the outlet and names it again in its
+            // summary, so the title is kept without it and the summary left out; no outlet reaches her brains.
+            internal static string[] ReadFeed(string feed, bool gathered)
             {
                 System.Xml.XmlDocument read = new System.Xml.XmlDocument { XmlResolver = null };
                 using (System.Xml.XmlReader reader = System.Xml.XmlReader.Create(new StringReader(feed), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null }))
                     read.Load(reader);
                 List<string> found = new List<string>();
-                foreach (System.Xml.XmlNode item in read.SelectNodes("//item"))
+                // RSS's items, or Atom's entries.
+                foreach (System.Xml.XmlNode item in read.SelectNodes("//item|//*[local-name()='entry']"))
                 {
-                    System.Xml.XmlNode title = item.SelectSingleNode("title"), about = item.SelectSingleNode("description");
+                    System.Xml.XmlNode title = item.SelectSingleNode("title") ?? item.SelectSingleNode("*[local-name()='title']");
+                    System.Xml.XmlNode about = item.SelectSingleNode("description") ?? item.SelectSingleNode("*[local-name()='summary']") ?? item.SelectSingleNode("*[local-name()='content']");
                     string said = title == null ? "" : Regex.Replace(Regex.Replace(System.Net.WebUtility.HtmlDecode(title.InnerText), "<[^>]*>", " "), @"\s+", " ").Trim();
                     string more = about == null ? "" : Regex.Replace(Regex.Replace(System.Net.WebUtility.HtmlDecode(about.InnerText), "<[^>]*>", " "), @"\s+", " ").Trim();
+                    if (gathered) { said = Regex.Replace(said, @"\s+[-\u2013\u2014]\s+[^-\u2013\u2014]{1,60}$", "").Trim(); more = ""; }
                     if (said.Length == 0) continue;
                     if (more.Length > 400) more = more.Substring(0, 400);
                     found.Add(more.Length > 0 ? said + ": " + more : said);
@@ -2328,7 +2484,48 @@ namespace CapriDesktop
                 return found.ToArray();
             }
 
+            // Check runs count them on, so a mod that pauses without them is still checked, unless a check turns them off.
+            bool ICapriBrain.FreeOn { get { Need("brain"); return capri.BetterConversationsOn || capri.Testing && !capri.CheckFreeOff; } }
+
+            void ICapriBrain.AskFreeOn(string why)
+            {
+                Need("brain");
+                string because = Clean(why, 300);
+                capri.Post(delegate { if (!over) capri.AskForFreeBrains(name ?? id, because); });
+            }
+
+            void ICapriBrain.Picture(string words, Action<Image> got)
+            {
+                Need("brain");
+                string asked = Clean(words, 600);
+                if (asked.Length == 0 || over) return;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    Bitmap made = null;
+                    // A check run draws only through its stand-in.
+                    try { if (!capri.Testing || CapriDesktop.HordePictures.StandIn != null) made = CapriDesktop.HordePictures.Make(asked); }
+                    catch (Exception error) { Brain.Log("mod " + id, -1, "Her picture didn't come: " + error.Message); }
+                    if (got == null) { if (made != null) made.Dispose(); return; }
+                    capri.Post(delegate
+                    {
+                        if (over) { if (made != null) made.Dispose(); return; }
+                        try { got(made); }
+                        catch (Exception error) { Failed(error); }
+                    });
+                });
+            }
+
             void ICapriBrain.AskFree(string instructions, string question, Action<string> answered)
+            {
+                ((ICapriBrain)this).AskFreeTold(instructions, question, answered == null ? null : (Action<string, string, long>)delegate(string said, string who, long ms) { answered(said); });
+            }
+
+            void ICapriBrain.AskFreeBesides(string instructions, string question, string besides, Action<string, string, long> answered)
+            {
+                AskFree(instructions, question, Clean(besides, 80), answered);
+            }
+
+            void ICapriBrain.AskOwn(string instructions, string question, Action<string> answered)
             {
                 Need("brain");
                 string system = Clean(instructions, 4000), asked = Clean(question, 8000);
@@ -2336,14 +2533,42 @@ namespace CapriDesktop
                 ThreadPool.QueueUserWorkItem(delegate
                 {
                     string said = null;
-                    string who;
-                    try { said = CapriDesktop.Keyless.AskWith(system.Length == 0 ? "You answer briefly and plainly." : system, asked, out who); }
+                    Func<string, string, string> own = CapriDesktop.Keyless.OwnBrain;
+                    try { if (own != null) said = own(system.Length == 0 ? "You answer briefly and plainly." : system, asked); }
+                    catch (Exception error) { Brain.Log("mod " + id, -1, "Her own brain didn't answer: " + error.Message); }
+                    if (!CapriDesktop.Keyless.Plain(said)) said = null;
+                    capri.Post(delegate
+                    {
+                        if (over || answered == null) return;
+                        try { answered(said); }
+                        catch (Exception error) { Failed(error); }
+                    });
+                });
+            }
+
+            void ICapriBrain.AskFreeTold(string instructions, string question, Action<string, string, long> answered)
+            {
+                AskFree(instructions, question, null, answered);
+            }
+
+            private void AskFree(string instructions, string question, string besides, Action<string, string, long> answered)
+            {
+                Need("brain");
+                string system = Clean(instructions, 4000), asked = Clean(question, 8000);
+                if (asked.Length == 0 || over) return;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    string said = null;
+                    string who = null;
+                    System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
+                    try { said = CapriDesktop.Keyless.AskWith(system.Length == 0 ? "You answer briefly and plainly." : system, asked, out who, null, besides); }
                     catch (Exception error) { Brain.Log("mod " + id, -1, "Her brain didn't answer: " + error.Message); }
+                    long ms = took.ElapsedMilliseconds;
                     if (answered == null) return;
                     capri.Post(delegate
                     {
                         if (over) return;
-                        try { answered(said); }
+                        try { answered(said, who, ms); }
                         catch (Exception error) { Failed(error); }
                     });
                 });

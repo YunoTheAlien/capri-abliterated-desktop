@@ -96,9 +96,20 @@ namespace CapriDesktop
                 Func<bool> kept = delegate { return brain.History.Count > 0 && Sayings.Unmeme(brain.History[brain.History.Count - 1].Content) == "QUASSO!"; };
                 for (int i = 0; i < 250 && !kept(); i++) { System.Windows.Forms.Application.DoEvents(); System.Threading.Thread.Sleep(20); }
                 if (!kept()) throw new Exception("A meme's voice cue showed or was kept: " + (brain.History.Count > 0 ? brain.History[brain.History.Count - 1].Content : "nothing kept"));
+                CloseTalk();
+                // A treat's meme goes through Remark: its pause splits it there too, and never shows.
+                Remark("", line, true);
+                Func<bool> firstKept = delegate { return brain.History.Count > 0 && Sayings.Unmeme(brain.History[brain.History.Count - 1].Content) == "I went to the store to buy a croissant."; };
+                for (int i = 0; i < 250 && !firstKept(); i++) { System.Windows.Forms.Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                string shownNow = box.Reply ?? "";
+                if (!firstKept() || shownNow.IndexOf("#wait", StringComparison.OrdinalIgnoreCase) >= 0)
+                    throw new Exception("A remark's pause showed or didn't split it: " + shownNow + " | " + (brain.History.Count > 0 ? brain.History[brain.History.Count - 1].Content : "nothing kept"));
+                string stripped = SpeechBox.Unshown("Hold on #wait2s# **silent**:3**/silent** done");
+                if (stripped.IndexOf("#wait", StringComparison.OrdinalIgnoreCase) >= 0 || stripped.Contains("**silent**"))
+                    throw new Exception("SpeechBox.Unshown left a mark: " + stripped);
             }
             finally { preferences.Silent = silentWas; CloseTalk(); }
-            checks.Add("PASS a meme part's voice cue: \"(squeaky)\" and \"(high pitch voice)\" are cues, three semitones up with pace and loudness a little up, Fish Audio's s1 hears its nearest, \"(excited)\"; each part of a line in parts takes its own, the words stay as written, and the cue never shows or is kept");
+            checks.Add("PASS a meme part's voice cue: \"(squeaky)\" and \"(high pitch voice)\" are cues, three semitones up with pace and loudness a little up, Fish Audio's s1 hears its nearest, \"(excited)\"; each part of a line in parts takes its own, the words stay as written, and the cue never shows or is kept; a remark (a treat's meme) splits at its pause too, and the speech box's last pass takes out any pause or silent mark left");
         }
 #endif
 

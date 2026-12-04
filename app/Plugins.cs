@@ -346,6 +346,9 @@ namespace CapriDesktop
             BuiltIns["mail"] = delegate { return new McpBuiltIn("mail", MailTools.List, MailTools.Call); };
             // Cognition engine gives her brain no tools: the plug-in is its switch and its words on the Mods page.
             BuiltIns[Keyless.PluginId] = delegate { return new McpBuiltIn(Keyless.PluginId, delegate { return new List<Dictionary<string, object>>(); }, delegate { return null; }); };
+            // The Planner likewise: the plug-in is its switch, and its tile shows in TOOLS while it's on.
+            BuiltIns[Mods.PlannerStarter] = delegate { return new McpBuiltIn(Mods.PlannerStarter, delegate { return new List<Dictionary<string, object>>(); }, delegate { return null; }); };
+            BuiltIns[Mods.BudgetStarter] = delegate { return new McpBuiltIn(Mods.BudgetStarter, delegate { return new List<Dictionary<string, object>>(); }, delegate { return null; }); };
         }
 
         // A tool that asks every time, whatever its cog or SECURITY says: sending mail from her Email plug-in.

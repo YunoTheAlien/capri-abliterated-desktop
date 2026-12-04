@@ -41,7 +41,7 @@ namespace CapriDesktop
                 string one = Five[i, 0];
                 if (Array.IndexOf(hers, one) >= 0) continue;
                 not.Add(one);
-                Fields.Set(Fields.Love, personality, one, hated ? -(Fields.StrongZone + Dice.Next(31)) : Dice.Next(-Fields.MildZone, Fields.MildZone + 1));
+                Fields.Set(Fields.Love, personality, one, Fields.NotInto(Dice, hated));
                 hated = false;
             }
             Topics.Save(NotKey + personality, not.ToArray());

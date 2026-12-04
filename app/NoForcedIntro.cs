@@ -32,41 +32,61 @@ namespace CapriDesktop
                 Mods.Stock(data);
                 Mods.DoorsOffOnce(data, intros);
                 Mods list = new Mods(data);
-                List<string> on = new List<string>();
-                foreach (string id in new[] { Mods.DoorId, Mods.FrontId })
-                {
-                    Mod door = list.All.Find(one => one.File.Id == id);
-                    if (door == null) return id + " was not laid";
-                    if (door.On) on.Add(id);
-                }
-                return string.Join(",", on.ToArray());
+                Mod door = list.All.Find(one => one.File.Id == Mods.DoorId);
+                if (door == null) return Mods.DoorId + " was not laid";
+                if (list.All.Exists(one => one.File.Id == Mods.RetiredDoorId)) return Mods.RetiredDoorId + " is still installed";
+                return door.On ? Mods.DoorId : "";
+            };
+            // An install from before the doors were one mod, its own Door 2 installed and on or off.
+            Action<string, bool> oldDoor2 = delegate(string data, bool on)
+            {
+                Mods.Stock(data);
+                string mods = Path.Combine(data, "mods"), home = Path.Combine(mods, "intros");
+                Directory.CreateDirectory(Path.Combine(home, Mods.RetiredDoorId + "-data"));
+                File.WriteAllText(Path.Combine(home, Mods.RetiredDoorId + "-data", "shown"), "x");
+                File.WriteAllText(Path.Combine(home, Mods.RetiredDoorId + Mods.CodeExtension), "// capri-mod: 1\n// id: door2-intro\n// name: Door 2 Intro\n// version: 1.29.0\n// author: Yuno\n// description: Door 2.\n");
+                List<string> off = new List<string>(File.ReadAllLines(Path.Combine(mods, "off.txt")));
+                off.Remove(Mods.RetiredDoorId);
+                if (!off.Contains(Mods.DoorId)) off.Add(Mods.DoorId);
+                if (!on) off.Add(Mods.RetiredDoorId);
+                File.WriteAllLines(Path.Combine(mods, "off.txt"), off.ToArray());
             };
             try
             {
-                // A fresh start: neither door on, and again on the next start.
+                // A fresh start: the door off, and again on the next start.
                 string fresh = Path.Combine(root, "fresh");
                 Directory.CreateDirectory(fresh);
                 string first = doors(fresh, null), next = doors(fresh, null);
-                if (first != "" || next != "") wrong.Add("fresh start: doors on " + first + ", next start " + next);
-                // An update over a build that laid both doors in on: both go off once, and stay as they are after.
+                if (first != "" || next != "") wrong.Add("fresh start: door on " + first + ", next start " + next);
+                // An update over a build that laid the door in on: it goes off once, and stays as they set it after.
                 string update = Path.Combine(root, "update");
                 Directory.CreateDirectory(update);
                 Mods.Stock(update);
                 string offFile = Path.Combine(update, "mods", "off.txt");
-                File.WriteAllLines(offFile, new List<string>(File.ReadAllLines(offFile)).FindAll(id => id != Mods.DoorId && id != Mods.FrontId).ToArray());
+                File.WriteAllLines(offFile, new List<string>(File.ReadAllLines(offFile)).FindAll(id => id != Mods.DoorId).ToArray());
                 string updated = doors(update, null);
-                if (updated != "") wrong.Add("update: doors left on " + updated);
-                File.WriteAllLines(offFile, new List<string>(File.ReadAllLines(offFile)).FindAll(id => id != Mods.FrontId).ToArray());
+                if (updated != "") wrong.Add("update: door left on " + updated);
+                File.WriteAllLines(offFile, new List<string>(File.ReadAllLines(offFile)).FindAll(id => id != Mods.DoorId).ToArray());
                 string theirs = doors(update, null);
-                if (theirs != Mods.FrontId) wrong.Add("after the update, Door 2 switched on by hand didn't stay on: " + theirs);
-                // An update where Door 2's intro was picked: Door 2 stays on, door 1 goes off.
+                if (theirs != Mods.DoorId) wrong.Add("after the update, the door switched on by hand didn't stay on: " + theirs);
+                // An update where Door 2's intro was picked: the door stays on.
                 string picked = Path.Combine(root, "picked");
                 Directory.CreateDirectory(picked);
                 Mods.Stock(picked);
                 string pickedOff = Path.Combine(picked, "mods", "off.txt");
-                File.WriteAllLines(pickedOff, new List<string>(File.ReadAllLines(pickedOff)).FindAll(id => id != Mods.DoorId && id != Mods.FrontId).ToArray());
+                File.WriteAllLines(pickedOff, new List<string>(File.ReadAllLines(pickedOff)).FindAll(id => id != Mods.DoorId).ToArray());
                 string kept = doors(picked, "shatter,door2");
-                if (kept != Mods.FrontId) wrong.Add("update with Door 2 picked: doors on " + kept + ", not door2-intro alone");
+                if (kept != Mods.DoorId) wrong.Add("update with Door 2 picked: door " + (kept == "" ? "off" : kept));
+                // Their own Door 2 from before: it goes, and Door Intro takes its switch, on if it was on.
+                foreach (bool wasOn in new[] { true, false })
+                {
+                    string old = Path.Combine(root, wasOn ? "door2-on" : "door2-off");
+                    Directory.CreateDirectory(old);
+                    oldDoor2(old, wasOn);
+                    string after = doors(old, wasOn ? "door2" : "");
+                    if (after != (wasOn ? Mods.DoorId : "")) wrong.Add("their Door 2 " + (wasOn ? "on" : "off") + " before the doors were one: " + (after == "" ? "Door Intro off" : after));
+                    if (Directory.Exists(Path.Combine(old, "mods", "intros", Mods.RetiredDoorId + "-data"))) wrong.Add("their Door 2's folder stayed");
+                }
                 // An intro mod on is only a choice for a start: none of its intros picked, it has no share.
                 NamedIntro named = new NamedIntro();
                 preferences.IntrosAllOff = false;
@@ -86,7 +106,7 @@ namespace CapriDesktop
                 Hands.AlsoCalled = calledWas;
             }
             if (wrong.Count > 0) throw new Exception("No forced door intros until the new intro is done: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS no forced door intros until the new intro is done: neither door is on after a fresh start or the next, an update over doors laid on turns both off once and leaves a door switched on after that alone, a picked Door 2 stays on, and an intro mod with none of its intros picked has no share of a start");
+            checks.Add("PASS no forced door intros until the new intro is done: Door Intro is off after a fresh start or the next, an update over a door laid on turns it off once and leaves it alone once switched on, a picked Door 2 keeps it on, an old Door 2 mod goes with Door Intro taking its switch, and an intro mod with none of its intros picked has no share of a start");
         }
     }
 }

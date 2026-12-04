@@ -4,10 +4,22 @@ Capri reads four kinds of mod. Import any of them from **Mainframe > CAPRI > Mod
 file into her mods folder (**Mods > Mods folder**) while she runs: she takes it in the same way, a code mod
 after her own check and your yes. Take a file out of that folder and its mod comes out of her.
 
-- `.capri-mod`: Settings and drop-in packs: extra names, spellings, colours, the hearing log, and her lines and numbers taken over or added to
-- `.capri-skin`: A zip of her sprite strips that changes how she looks. Several **stack**: each one turned on goes on top
-- `.capri-skill`: Know-how for a game that she follows when she plays it
-- `.capri-code`: C# that runs inside Capri, on Windows, Mac and Linux
+- `.neon-mod`: Settings and drop-in packs: extra names, spellings, colours, and her lines and numbers taken over or added to
+- `.neon-skin`: A zip of her sprite strips that changes how she looks. Several **stack**: each one turned on goes on top
+- `.neon-skill`: Know-how for a game that she follows when she plays it
+- `.neon-code`: C# that runs inside Capri, on Windows, Mac and Linux
+
+Files of the older `.capri-*` kinds (`.capri-code`, `.capri-mod` and so on) are still read as they are; the header line stays `// capri-mod: 1`.
+
+### Mod, plug-in or skill
+
+1. **A mod** adds to Capri: it lays new info or items over what she already has, like her names, colours, lines, skins,
+   startup intros and screensavers. Mods lists it under Mods.
+2. **A plug-in** is a whole module that could be used on its own, with its own window, like Email, Neoni and
+   Tamagotchi. A code mod with `// kind: app` is one: Mods lists it under Plug-ins and it gets a tile on TOOLS. Plug-ins
+   ship off; only you turn one on.
+3. **A skill** is know-how. Her own helpers, like planning, are global: they ship with her as files she uses wherever
+   they fit, and are never mods. A `.neon-skill` is know-how for one game.
 
 Send a finished mod with Publish on its row in her Mods page: it opens the mod-submission form on
 [capri-abliterated-desktop](https://github.com/YunoTheAlien/capri-abliterated-desktop/issues/new?template=mod-submission.yml),
@@ -22,14 +34,14 @@ Her mods folder keeps each mod in its type's folder, with its own data folder (`
 a file dropped loose into the mods folder works at once and moves into its folder on her next start. Your record files
 (approvals, on and off, load order) stay at the top. `templates` holds starting copies as loose files that are never
 loaded (`pluginsApps\templates` for an app's or a plug-in's): copy one up into the mods folder to make it a mod.
-`templates\menu-layout.capri-mod` lays out her right-click menu with a `menu` list, one item a line, a dash per level.
+`templates\menu-layout.neon-mod` lays out her right-click menu with a `menu` list, one item a line, a dash per level.
 
 ## Stacking skins
 
 Turn on several skins and they stack, newest on top. The bottom one is drawn whole. Each skin above it only adds what it
 changes from her own art, so a skin that's her own look plus cat ears puts just the ears over the outfit below.
 
-An accessory is a `.capri-skin` whose `skin.json` has `"accessory": true`. It's see-through except what it adds, and goes on
+An accessory is a `.neon-skin` whose `skin.json` has `"accessory": true`. It's see-through except what it adds, and goes on
 top as it is:
 
 ```json
@@ -43,7 +55,7 @@ top as it is:
 
 ## Personalities and moods
 
-A `.capri-mod` can bring whole personalities and moods. Each one is a name and the text of its `.md` file, written
+A `.neon-mod` can bring whole personalities and moods. Each one is a name and the text of its `.md` file, written
 the same way as hers (open a personality in her editor to see the layout):
 
 ```json
@@ -63,9 +75,9 @@ the same way as hers (open a personality in her editor to see the layout):
 
 ## Drop-in packs
 
-A drop-in pack is a `.capri-mod` with `"format": 2`. It changes her without code: it takes over parts of her files,
+A drop-in pack is a `.neon-mod` with `"format": 2`. It changes her without code: it takes over parts of her files,
 adds to them, or both, and everything goes back to hers when it is off. The template in `mods/templates` has every
-kind in one pack (`night-owl.capri-mod`), with a file for each part explaining it, ready to copy.
+kind in one pack (`night-owl.neon-mod`), with a file for each part explaining it, ready to copy.
 
 **Mainframe > Mods > Make a mod** opens the mod helper: pick one of her files and a part of it, change its text or
 take it from a file, and add it to your pack. Reload lays the pack on her so you see it at once; change a part and
@@ -144,13 +156,13 @@ hers.
 
 A pack can't run code. A switch in her Toggles window, a multiplier, or an act that happens on its own comes from a
 code mod beside it: `capri.Acts`, `capri.Mood`, `capri.Slots` and `capri.Toggles` below (API 6). The template's
-`night-owl-switch.capri-code` is one.
+`night-owl-switch.neon-code` is one.
 
 ## Tree mods
 
-A `.capri-tree` puts a panel on her Settings page with no code: a dash per level, her own pieces in brackets, and what
-each row reaches in round brackets. `mods/templates/settings-panel.capri-tree` has every row explained, and
-`settings-panel-code.capri-code` beside it builds the same panel through the mod API.
+A `.neon-tree` puts a panel on her Settings page with no code: a dash per level, her own pieces in brackets, and what
+each row reaches in round brackets. `mods/templates/settings-panel.neon-tree` has every row explained, and
+`settings-panel-code.neon-code` beside it builds the same panel through the mod API.
 
 ```
 // capri-tree: 1
@@ -207,10 +219,10 @@ She asks before a code mod runs, and asks again whenever the file changes. The a
 
 ### On Mac and Linux
 
-The same `.capri-code` file runs on Windows, Mac and Linux. Mac and Linux compile it as C# 5 too, so a mod that runs on one runs on the others. A few parts use Windows' own pictures and windows, so they're Windows only:
+The same `.neon-code` file runs on Windows, Mac and Linux. Mac and Linux compile it as C# 5 too, so a mod that runs on one runs on the others. A few parts use Windows' own pictures and windows, so they're Windows only:
 
 - `capri.Art`, Startup Intros (`ICapriIntro`, and `ICapriIntroNames` to list more than one in her Test menu), `Ui.Drawing` and `CapriFrame`
-- `Ui.SetOptions`, `Ui.AddMenu`, `Ui.MenuOpening`, `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button`, `Ui.Drawers`, `Ui.Tabs`, `Ui.Field`, `Ui.List`, `Ui.Window`, `Mainframe.ShowPage`, `Mainframe.AddPanel`, `Mainframe.AddTile` and `Mainframe.Window`
+- `Ui.SetOptions`, `Ui.AddMenu`, `Ui.MenuOpening`, `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button`, `Ui.Drawers`, `Ui.PictureKeys`, `Ui.Tabs`, `Ui.Field`, `Ui.TextArea`, `Ui.List`, `Ui.Window`, `Mainframe.ShowPage`, `Mainframe.ShowJoined`, `Mainframe.AddPanel`, `Mainframe.AddTile` and `Mainframe.Window`
 - `Screen.Looked`, `Screen.Capture` and `System.GameInFront`
 - `System.Windows.Forms`, and `System.Drawing` pictures like `Bitmap` and `Graphics`. `Point`, `Rectangle`, `Size` and `Color` work everywhere.
 
@@ -288,9 +300,11 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `DrawScale`: How much bigger she draws, `1` to `1.15`, about her seat or feet like her own beat pulse and on top of it. Her size setting never changes. Set it as often as each frame, for a pulse of the mod's own; it stays at `1` while Motion is off, and goes back to `1` when the mod stops. Needs API 4
 - `Switch(text, on, changed)`, `Button(text, clicked)`: Her own OFF/ON switch and key, in her colours and font and the column's width, to return from `Mainframe.AddPanel`'s `make` so a mod's panel looks like hers and follows Mainframe colours. `changed` gets the new state; a change or click that throws is the mod's failure, not hers. Needs API 4
 - `Drawers(names, pictures, contents)`: A row of picture keys with a drawer under it, for a page from `Mainframe.ShowPage`. Picking a key slides the drawer open with the `Control` that `contents(key)` makes, fresh each time; picking it again slides it shut, picking another swaps it. Her window grows and shrinks with it. Up to 8 keys, names up to 30 characters; with more than the row holds, the keys narrow to fit it and a cut name shows whole in her tip. Pictures are drawn sharp, so small pixel art stays crisp. Needs API 12
+- `PictureKeys(names, pictures, picked)`: The same row of picture keys without the drawer: picking a key lights it and tells `picked(key)`, picking it again puts it out and tells `-1`. For showing what a key holds somewhere else, like `Mainframe.ShowJoined`. Needs API 16
 - `Tabs(names, picked, chosen)`: Her tab keys, as Settings and Brain, the picked one lit; `chosen(i)` is told on a pick. One name alone is a key that lights while on, and picking it again turns it off (told as `-1`). Up to 8, names up to 30 characters. Needs API 13
 - `Field(cue, changed)`: Her search field, as Search settings: `cue` shows while it is empty, and `changed(words)` is told as they type. Needs API 13
-- `List(items, ticks, on, clicked)`: Her list, as the Personality list: rows in a framed box with her slim bar. `items()` gives the rows, an empty one a small break between groups; with `ticks` each row has a tick box and more than one can be on, without them one is picked at a time; `on(i)` says whether row `i` is on now; `clicked(i)` is told on a click. Call `Refresh()` on it to ask `items()` again. `List(items, ticks, on, clicked, marks)` gives each row a small picture at its right end from `marks(i)` (null for none), like a recipe's time. `List(rows, ticks, on, clicked, high)` takes `CapriRow`s, each with `Text`, a `Picture` before it, a `Note` after it in `NoteColour` (hers when empty) and a `Mark` at its end, rows `high` pixels tall (22 to 60); a null row is a small break. Use these rather than drawing your own, so a mod's page follows her look and her colours. Needs API 13
+- `TextArea(text, readOnly, changed)`: Her text box for longer words, framed like her lists with her slim bar, never Windows' scrollbar: `text` to start with, `readOnly` for words only to read and copy, `changed(words)` told as they type. Its `Text` is the words. Needs API 16
+- `List(items, ticks, on, clicked)`: Her list, as the Personality list: rows in a framed box with her slim bar. `items()` gives the rows, an empty one a small break between groups; with `ticks` each row has a tick box and more than one can be on, without them one is picked at a time; `on(i)` says whether row `i` is on now; `clicked(i)` is told on a click. Call `Refresh()` on it to ask `items()` again. `List(items, ticks, on, clicked, marks)` gives each row a small picture at its right end from `marks(i)` (null for none), like a recipe's time. `List(rows, ticks, on, clicked, high)` takes `CapriRow`s, each with `Text`, a `Picture` before it, a `Note` after it in `NoteColour` (hers when empty), a `Mark` at its end and, from API 16, a dim second `Line` under `Text` for rows tall enough, rows `high` pixels tall: `Ui.RowOne` (22) for a row of one line and `Ui.RowTwo` (36) for two lines or a picture, the two every list of hers uses (Needs API 16; any height from 22 to 60 is still taken); a null row is a small break. Use these rather than drawing your own, so a mod's page follows her look and her colours. Needs API 13
 - `BubbleOpacity`: How solid her speech bubble draws, `0.3` to `1`. With more than one mod asking, the most see-through wins. Back to `1` when the mod stops. Needs API 4
 - `AddMenuItem(text, clicked)`: An item under **Mods** in her right-click menu
 - `AddMenu(text)`: A menu of the mod's own under **Mods** in her right-click menu, in her menu's look. It returns an `ICapriMenu`: `Add(text, clicked)`, `AddCheck(text, on, changed)` for an item with a tick (`changed` gets the new state), `AddLine()`, `Clear()` and `Remove()`. `Add` and `AddCheck` return an `ICapriMenuItem` with `Text`, `Checked`, `Enabled` and `Remove()`, which can be changed any time. Up to 30 items and lines, 60 characters each. It goes when the mod stops. Needs API 4. `AddMenu(text)` on an `ICapriMenu` puts a list inside it, dressed as hers the moment it is made; an item's `Note` is words in the right-hand column, like a price, and `Colour` the colour it draws in. Needs API 9
@@ -306,7 +320,7 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 
 `Opened` and `Closed` events, `Open`, `Show()`, `Hide()`, `ShowSettings()`, `ShowMods()` and `Window`, the Mainframe `Form`.
 
-`ShowPage(title, make)` opens a page of the mod's own beside her Mainframe, up to 1200 × 900, for things bigger than options, like a dashboard. `make` returns the `Control`, made fresh each time. One page is open at a time. `ClosePage()` closes it, and it closes by itself when the mod stops.
+`ShowPage(title, make)` opens a page of the mod's own beside her Mainframe, up to 1200 × 900, for things bigger than options, like a dashboard. `make` returns the `Control`, made fresh each time. One page is open at a time. `ClosePage()` closes it, and it closes by itself when the mod stops. `ShowJoined(side, make, most)` opens a window joined to that page, on its `"right"` or `"below"` it: no title or close of its own, `make`'s items in her box with her slim bar, `most` pixels tall before they scroll (0 for as tall as they are, up to 400); it moves, hides and closes with the page, one each side, and `make` null shuts it. Needs API 16.
 
 `AddTile(name, icon, open)` puts a tile of the mod's own in TOOLS, in the section its `// section:` line names (a section of its own while it runs when it names none of hers), drawn with one of her icons by name (`"house"`, `"store"`, `"coop"`, `"books"`, `"pet"`, `"plugin"` and the like); a click calls `open`, usually to `ShowPage`. Neoni's one Neoni tile is made this way. Needs API 12
 
@@ -378,7 +392,17 @@ These are the same switches and sliders her own settings tool uses. API keys and
 - `Ask(instructions, question, answered)` (needs brain): Ask her brain outside her chat. `answered` gets the reply on her thread, or `null` if it failed
 - `Proofread(text)` (needs brain): Her grammar engine over the text, the mended copy back; nothing is sent anywhere. Needs API 14
 - `News(got)` (needs brain): Today's headlines from a public news feed (ABC News, Just In), each `"title: summary"`, up to 20, read off her thread and kept an hour; none while her free brains are off. Nothing of theirs is sent. Needs API 15
+- `Skill(id)` (needs brain): The know-how of one of the skills she carries herself (her own, never the Mods list's), by its id, or null; Neoni reads `drawing-practice` for her drawing practice. Needs API 17
+- `Brain.AskFreeBesides(instructions, question, besides, answered)` (needs brain): as `AskFreeTold`, skipping the brain named as `AskFreeTold` named it, for a second brain's word on what that one made. `Brain.AskOwn(instructions, question, answered)`: her own local brain alone, only when it is installed and running, `null` otherwise; nothing goes online. Needs API 17
+- `Brain.LookAt(picture, question, got)` (needs brain): a picture file in the mod's own folder put to a free model that sees (OVHcloud's), with a question about it; `got(answer)` on her thread, or `null` when none answered or the file isn't in the mod's folder. Only that picture and the question go out, only while her free brains are on. Needs API 17
+- `Brain.Videos(words, got)` (needs brain): up to three videos on YouTube for the words, each `title`, or `title: its captions` (plain words, cut short) where YouTube gives them; none while her free brains are off. Only the words go out. Needs API 17
+- `Models.Look(stl)`, `Models.Why` (needs models): what a made model is, read from its `.stl` (`"1 piece, 61 x 18 x 39 mm, standing on its base"`, or how many separate pieces and whether it floats), only for the mod's own models; and OpenSCAD's own error line when the mod's last model wasn't made. Needs API 17
+- `Models.Ready`, `Models.Get(done)`, `Models.Make(script, name, made)` (needs models): OpenSCAD for 3D models. `Get` fetches it once from files.openscad.org (22 MB), its size and sha256 checked, and lays it in her folder; nothing is fetched until it is called. `Make` runs an OpenSCAD script with no window and keeps its `.scad`, `.stl` and picture in the mod's own `models` folder, telling `made(stl path, picture)` on her thread, or `(null, null)`. Needs API 17
 - `AskFree(instructions, question, answered)` (needs brain): The same through the free online brains (when her Cognition engine is on), then her own local brain, never a paid one, for a mod's background work. Needs API 14
+- `AskFreeTold(instructions, question, answered)` (needs brain): The same, told who answered and how long it took: `answered(said, who, ms)`, `said` null when no brain did. For a mod that shows its own asks. Needs API 17
+- `Picture(words, got)` (needs brain): A picture from AI Horde for `words`, safe for all ages, one at a time and only while her free brains are on; `got(picture)` on her thread, `null` when none came (it can take up to ten minutes). Only the words go out. Needs API 16
+- `FreeOn` (needs brain): Her free online brains (the Cognition engine) are on (always, in check runs). Needs API 16
+- `AskFreeOn(why)` (needs brain): For a mod that can't work without her free brains: the user is asked, at most every ten minutes for your mod, to turn them on, told what they are (no account, no key) and `why` your mod needs them. Nothing happens if they're on already. Needs API 16
 - `AddTool(name, description, takes, run)` (needs tools): A tool her brain can pick by itself, like her own. `name` is letters, numbers and `_`. `description` tells her brain when to use it, and `takes` what its text is, or `""`. `run` gets the text and returns what her brain hears back. Up to 8 per mod. False if another running mod has that name. SECURITY > HER MODS > Use tools your code mods added decides whether she asks first: off on Lockdown and Guarded, on on Trusted and Blackwall
 - `RemoveTool(name)`, `Tools` (needs tools): Take one away, or list this mod's
 
@@ -453,6 +477,8 @@ Her acts and how much each is worth to her. Needs API 6, so a mod using them say
 - `Mood.Personality`: The personality she is now (`"Bratty"`, `"Her own"`), today's mood being `Mood.Today`. Needs API 12
 - `Personality.Topics`: Her topics by name, as the Topics page lists them. Needs the personality permission and API 13
 - `Personality.Dpi(topic)`: Her drive, passion and interest on one of her topics, each 0 to 100 (`[drive, passion, interest]`), or null when it isn't hers: drive is how much she wants to do it now, passion her energy for it, interest how deep she goes. Needs the personality permission and API 13
+- `Personality.LifeDpi(topic)` (needs personality): Her drive, passion and interest on any topic of her life, a chore or a game as much as one of hers, rolled the first time, each 0 to 100. Needs API 17
+- `Personality.DidTopic(topic)` (needs personality): She did something on that topic: its drive eases and its interest grows, day by day. Needs API 17
 
 A value past its limit throws `ArgumentOutOfRangeException`. Everything the mod added goes when it stops.
 
@@ -463,7 +489,7 @@ A value past its limit throws `ArgumentOutOfRangeException`. Everything the mod 
 ### A pet game: `ICapriPet` and `capri.Pet` (pet)
 
 She keeps feeding and hunger; a pet game mod keeps the game. Needs API 9, so it says `// requires: api 9`. Her own
-Tamagotchi is one: `capri-tamagotchi.capri-code`, carried in her and laid in off. Her hunger runs only while a pet
+Tamagotchi is one: `tamagotchi.neon-code`, carried in her and laid in off. Her hunger runs only while a pet
 game runs with `Feeding` on. Without one, Feed her is free like a headpat and nothing about it is kept. A gift she
 likes, given through `Acts.Did` by a pet game, nudges her forwardness when it is set to drift.
 
@@ -475,7 +501,7 @@ likes, given through `Acts.Did` by a pet game, nudges her forwardness when it is
 - `Pet.Stat(need)`, `Pet.StatsChanged`: One of her six needs, 0 to 100 (`energy`, `fullness`, `stimulation`, `social`, `comfort`, `cleanliness`), and told as they move. Needs API 10
 - `Pet.Ate(dish, fills)`: She ate something she made herself, filling her by `fills` (1 a nibble to 10 a feast): her hunger starts over, written in her log (the mod says whatever she tells of it), with no change to her mood toward them. Needs API 12
 - `Pet.Tended(need, fills)`: She saw to one of her other needs herself (`cleanliness` from a shower, `comfort`, `social`, `stimulation` or `energy`), raising it by `fills` (1 to 10), or lowering it (-1 to -10, a mess of hers), with no change to her mood toward them. Food goes through `Pet.Ate`. Needs API 15
-- `Pet.Doing(what, likes)`: What she is doing, for how her rings move: `"break"` (relaxing: stimulation holds and energy comes back at a third of its rest rate), `"task"` with how much she likes it from `-1` (a chore) to `1` (one she loves): stimulation falls 16 times its rate at a task, while one she likes lifts it for its first quarter hour and then falls slower, to a quarter of that for one she loves; `""` for her rings as ever. Back to `""` when the mod stops. Needs API 15
+- `Pet.Doing(what, likes)`: What she is doing, for how her rings move: `"break"` (relaxing: stimulation holds and energy comes back at a third of its rest rate), `"task"` with how much she likes it from `-1` (a chore) to `1` (one she loves): stimulation falls 16 times its rate at a task, while one she likes lifts it for its first quarter hour and then falls slower, to a quarter of that for one she loves, and up to 1.75 times it for a chore; her energy falls at half its rate at a task she loves and half again at a chore; `""` for her rings as ever. Back to `""` when the mod stops. Needs API 15
 - `Pet.RestFaster`: How much faster her energy comes back while she rests, `1` to `2` (a comfier bed). Back to `1` when the mod stops. Needs API 12
 
 ### `capri.Slots` (slots)
@@ -497,6 +523,7 @@ Where each one goes, the same in every group:
 
 The calls:
 - `Add(name, on, changed)`: One of the mod's own switch rows; `changed` gets the new state. Needs API 6
+- `Set(name, on)`: Turns one of the mod's own switch rows on or off as a click on it would, saved, with its `changed` told. Needs API 17
 - `AddSlider(name, steps, at, changed)`: A slider for the whole group, over two to 21 named steps, starting at step `at`; `changed` gets the step picked. Needs API 9
 - `Add(item, name, on, changed)` and `AddSlider(item, name, steps, at, changed)`: The same, in the side area of `item`: one of the mod's own switch rows (add it first), or one of a screensaver mod's looks. Needs API 9
 - `// section: fun` in the header puts the mod in a section by its id: `fun`, `homelab`, `learning`, `productivity` or `uncategorised`; `games` and `play` mean `fun`, `work` and `office` mean `productivity`. A section the user made has its own id; an unknown one lands in Uncategorised. The user's renames change only the shown name, never the id. The user can drag the mod to any section after. A section that names no section but names an app (`email`, `planner`, `pet`) puts the mod's switches inside that app's row, as `// plugs into:` does
@@ -508,11 +535,11 @@ She keeps what was picked in her settings and hands it back as the mod adds the 
 
 ### Screensavers (`ICapriScreensaver`)
 
-A mod that draws a screensaver implements `ICapriScreensaver` beside `ICapriMod`: `Looks` names its looks, `Show(ask)` puts one up and returns whether it did, `Hide()` takes it down, and `Showing` says whether it is up. She decides when: the PC left alone as long as Toggles says, never over full screen, a stream or a job of hers. `ask` carries the look, her sound and her sound volume, how long before a key may end it, and whether any key does; its look is the mod's own, as sliders in Toggles: see through for the group, size, speed and the rest per look (`ask` still carries plain values for a mod from before). It always covers every screen and is silent; a screensaver with a sound ships it inside its own mod. Her own is `capri-screensaver`, carried like the doors; its looks are what Test > Screensavers lists. Needs API 8; its own sliders API 9.
+A mod that draws a screensaver implements `ICapriScreensaver` beside `ICapriMod`: `Looks` names its looks, `Show(ask)` puts one up and returns whether it did, `Hide()` takes it down, and `Showing` says whether it is up. She decides when: the PC left alone as long as Toggles says, never over full screen, a stream or a job of hers. `ask` carries the look, her sound and her sound volume, how long before a key may end it, and whether any key does; its look is the mod's own, as sliders in Toggles: see through for the group, size, speed and the rest per look (`ask` still carries plain values for a mod from before). It always covers every screen and is silent; a screensaver with a sound ships it inside its own mod. Her own is `screensaver`, carried like the doors; its looks are what Test > Screensavers lists. Needs API 8; its own sliders API 9.
 
 ## Plug-ins
 
-A plug-in is a `.capri-plugin` zip (or a folder) with a `plugin.json`, an `.mcp.json` listing its MCP servers, and
+A plug-in is a `.neon-plugin` zip (or a folder) with a `plugin.json`, an `.mcp.json` listing its MCP servers, and
 any `SKILL.md` skills, the way Claude's plug-ins are laid out. Import it like a mod. She asks first, showing what it
 starts, the keys it takes and any website it connects to.
 

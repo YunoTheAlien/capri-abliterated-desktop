@@ -51,6 +51,58 @@ namespace CapriDesktop
             return entry;
         }
 
+        internal Control ModTextArea(string text, bool readOnly, Action<string> changed, Action<Exception> failed)
+        {
+            ModTextBox made = new ModTextBox(readOnly) { Font = Font, Size = new Size(240, 120) };
+            made.Text = text ?? "";
+            made.Box.TextChanged += delegate
+            {
+                if (changed == null) return;
+                try { changed(made.Box.Text); }
+                catch (Exception error) { failed(error); }
+            };
+            return made;
+        }
+
+        // Her text box for a mod: words in a frame like her lists', scrolled by her slim bar, never Windows' own.
+        internal sealed class ModTextBox : Control
+        {
+            internal readonly TextBox Box;
+            private readonly SlimBar bar = new SlimBar { BackColor = Ground };
+
+            internal ModTextBox(bool readOnly)
+            {
+                SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+                BackColor = Ground;
+                Box = new TextBox { Multiline = true, ReadOnly = readOnly, WordWrap = true, BorderStyle = BorderStyle.None, BackColor = Ground, ForeColor = White };
+                Controls.Add(Box);
+                Controls.Add(bar);
+                bar.Watch(Box);
+            }
+
+            public override string Text { get { return Box.Text; } set { Box.Text = (value ?? "").Replace("\r\n", "\n").Replace("\n", "\r\n"); } }
+
+            protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); Box.Font = Font; }
+
+            protected override void OnLayout(LayoutEventArgs e)
+            {
+                base.OnLayout(e);
+                float s = ScaleOf(this);
+                int pad = (int)Math.Round(6 * s), thin = (int)Math.Round(SlimBar.Thin * s);
+                Box.Bounds = new Rectangle(pad, pad, Math.Max(1, Width - pad * 2 - thin - (int)Math.Round(6 * s)), Math.Max(1, Height - pad * 2));
+                bar.Bounds = new Rectangle(Box.Right + (int)Math.Round(4 * s), pad, thin, Math.Max(1, Box.Height));
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                e.Graphics.Clear(Ground);
+                using (Pen edge = new Pen(Neon.Edge)) e.Graphics.DrawRectangle(edge, 0, 0, Width - 1, Height - 1);
+            }
+        }
+
+        // Her lists' two row heights: one line, and two lines or a picture.
+        internal const int RowOne = 22, RowTwo = 36;
+
         internal Control ModList(Func<CapriRow[]> rows, bool ticks, Func<int, bool> on, Action<int> clicked, int high, Action<Exception> failed)
         {
             return new ModListBox(rows, ticks, on, clicked, high, failed) { Font = Font, Size = new Size(240, 300) };
@@ -68,6 +120,9 @@ namespace CapriDesktop
             private readonly ScrollPanel box = new ScrollPanel { BackColor = Ground, AutoScroll = true };
             private readonly SlimBar bar = new SlimBar { BackColor = Ground };
             private readonly List<WhoRow> rows = new List<WhoRow>();
+            private readonly ToolTip tips = new ToolTip();
+
+            protected override void Dispose(bool disposing) { if (disposing) tips.Dispose(); base.Dispose(disposing); }
 
             internal ModListBox(Func<CapriRow[]> items, bool ticks, Func<int, bool> on, Action<int> clicked, int high, Action<Exception> failed)
             {
@@ -95,6 +150,10 @@ namespace CapriDesktop
                 CapriRow[] shown;
                 try { shown = items == null ? new CapriRow[0] : items() ?? new CapriRow[0]; }
                 catch (Exception error) { failed(error); shown = new CapriRow[0]; }
+                // Rows are placed from the top, so the list is back at its top while they go in, then where it was as far as
+                // the new rows reach: placed while scrolled, they sat that far down under a gap that scrolled up for ever.
+                int was = -box.AutoScrollPosition.Y;
+                box.AutoScrollPosition = Point.Empty;
                 box.SuspendLayout();
                 while (box.Controls.Count > 0) box.Controls[0].Dispose();
                 rows.Clear();
@@ -105,10 +164,11 @@ namespace CapriDesktop
                     int at = i;
                     // An empty item is a small break between groups.
                     if (shown[i] == null || string.IsNullOrEmpty(shown[i].Text)) { y += (int)(10 * s); continue; }
-                    WhoRow row = new WhoRow { Text = shown[i].Text, Font = Font, NoTick = !ticks, Tag = at, Mark = shown[i].Mark, Picture = shown[i].Picture, Note = shown[i].Note, NoteColour = shown[i].NoteColour,
+                    WhoRow row = new WhoRow { Text = shown[i].Text, Font = Font, NoTick = !ticks, Tag = at, Mark = shown[i].Mark, Picture = shown[i].Picture, Note = shown[i].Note, NoteColour = shown[i].NoteColour, Line = shown[i].Line,
                         Bounds = new Rectangle(0, y, Math.Max(1, box.ClientSize.Width), (int)(high * s)) };
                     y += (int)((high + 2) * s);
                     row.AccessibleName = shown[i].Text + (string.IsNullOrEmpty(shown[i].Note) ? "" : ", " + shown[i].Note);
+                    if (!string.IsNullOrEmpty(shown[i].Tip)) tips.SetToolTip(row, shown[i].Tip);
                     EventHandler pick = delegate
                     {
                         if (clicked != null)
@@ -122,6 +182,8 @@ namespace CapriDesktop
                     box.Controls.Add(row);
                 }
                 box.ResumeLayout();
+                box.AutoScrollPosition = new Point(0, Math.Max(0, Math.Min(was, y - box.ClientSize.Height)));
+                box.Moved();
                 Lit();
                 bar.Invalidate();
             }

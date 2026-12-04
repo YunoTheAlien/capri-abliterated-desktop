@@ -45,7 +45,7 @@ namespace CapriDesktop
     // skills, in mods\plugins\<id>. One that starts a server is approved by its hash; changed, it asks again.
     internal sealed partial class Mods
     {
-        internal const string PluginExtension = ".capri-plugin";
+        internal const string PluginExtension = ".neon-plugin";
         internal const string PluginsFolderName = "plugins";
         private const long LargestPlugin = 1024 * 1024, LargestPluginUnpacked = 8 * 1024 * 1024, LargestPluginFile = 4 * 1024 * 1024;
         private const int MostPluginFiles = 400, MostPluginSkills = 20, MostServers = 4, MostSkillFiles = 40, MostPluginAbout = 1500;
@@ -75,7 +75,7 @@ namespace CapriDesktop
         internal static bool IsPluginFile(string file)
         {
             string name = Path.GetFileName(file ?? "");
-            return string.Equals(Path.GetExtension(name), PluginExtension, StringComparison.OrdinalIgnoreCase)
+            return string.Equals(Mods.Kind(name), PluginExtension, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(name, "plugin.json", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(name, "capri-plugin.json", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(name, ".mcp.json", StringComparison.OrdinalIgnoreCase)
@@ -494,7 +494,7 @@ namespace CapriDesktop
             try
             {
                 string zip = file;
-                if (!string.Equals(Path.GetExtension(file), PluginExtension, StringComparison.OrdinalIgnoreCase)) zip = packed = Pack(file);
+                if (!string.Equals(Mods.Kind(file), PluginExtension, StringComparison.OrdinalIgnoreCase)) zip = packed = Pack(file);
                 if (new FileInfo(zip).Length > LargestPlugin) throw new ModException("That plug-in is too big. The limit is " + LargestPlugin / 1024 + " KB.");
                 byte[] bytes = File.ReadAllBytes(zip);
                 string hash = HashOf(bytes);
@@ -531,7 +531,7 @@ namespace CapriDesktop
         private static string FallbackId(string file)
         {
             string name = Path.GetFileName(file);
-            if (string.Equals(Path.GetExtension(name), PluginExtension, StringComparison.OrdinalIgnoreCase)) return Slug(Path.GetFileNameWithoutExtension(name));
+            if (string.Equals(Mods.Kind(name), PluginExtension, StringComparison.OrdinalIgnoreCase)) return Slug(Path.GetFileNameWithoutExtension(name));
             string place = Path.GetDirectoryName(Path.GetFullPath(file));
             if (string.Equals(Path.GetFileName(place), ".claude-plugin", StringComparison.OrdinalIgnoreCase)) place = Path.GetDirectoryName(place);
             return Slug(Path.GetFileName(place) ?? "my-tools");
@@ -545,7 +545,7 @@ namespace CapriDesktop
             if (!Directory.Exists(PluginFolder)) return all;
             Dictionary<string, string> approved = Approved();
             HashSet<string> on = PluginsOn();
-            foreach (string zip in Directory.GetFiles(PluginFolder, "*" + PluginExtension))
+            foreach (string zip in Mods.FilesOf(PluginFolder, PluginExtension))
             {
                 try
                 {
@@ -795,7 +795,7 @@ namespace CapriDesktop
                     Brain.SenpaiOn = senpaiWas;
                     if (gated.Contains(standIn) || !gated.Contains(TwitchAloud.Bleep)) throw new Exception("A gated word in a plug-in's skill reached her on the public side: " + gated);
                     mods.RemovePlugin("tidy-kit");
-                    if (mods.SkillNote.Length != 0 || !mods.SkillText("Tidy notes").StartsWith("There's no skill", StringComparison.Ordinal)) throw new Exception("A removed plug-in's skill was still hers: " + mods.SkillNote);
+                    if (mods.SkillNote.IndexOf("Tidy notes", StringComparison.OrdinalIgnoreCase) >= 0 || !mods.SkillText("Tidy notes").StartsWith("There's no skill", StringComparison.Ordinal)) throw new Exception("A removed plug-in's skill was still hers: " + mods.SkillNote);
                     checks.Add("PASS a plug-in's skills (SKILL.md) are listed with hers and what they're for, read with read_skill as data from the plug-in with their words counted as its own in the turn, their other files opened by name and nothing outside the skill, an empty one left out, her gate's words bleeped on the public side, and gone with the plug-in");
                 }
                 finally

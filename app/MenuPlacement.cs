@@ -495,17 +495,31 @@ namespace CapriDesktop
         internal string OpensBeside(params ToolStripMenuItem[] chain)
         {
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
-            menu.Show(MenuSpot(menu, new Point(area.Left + area.Width / 2, area.Top + 40), area));
+            // Her menu closes when another window takes the front, as a window an earlier check left can late in a full run:
+            // it is opened once more, and a list that still won't open says why her menu closed and what was in front.
+            string closedBy = null;
+            ToolStripDropDownClosingEventHandler closing = delegate(object sender, ToolStripDropDownClosingEventArgs e) { closedBy = e.CloseReason + (e.CloseReason == ToolStripDropDownCloseReason.AppFocusChange ? ", in front " + WindowNamed(GetForegroundWindow()) : ""); };
+            menu.Closing += closing;
             try
             {
-                for (int wait = 0; wait < 20 && !menu.Visible; wait++) Pump(15);
-                Pump(60);
-                foreach (ToolStripMenuItem holder in chain)
+                string missed = null;
+                for (int attempt = 0; attempt < 2; attempt++)
                 {
-                    for (int tries = 0; tries < 3 && !holder.DropDown.Visible && menu.Visible; tries++) { holder.ShowDropDown(); for (int wait = 0; wait < 20 && !holder.DropDown.Visible; wait++) Pump(15); }
-                    Settled(holder.DropDown);
-                    if (!holder.DropDown.Visible) return holder.Text + " didn't open";
+                    missed = null;
+                    closedBy = null;
+                    menu.Show(MenuSpot(menu, new Point(area.Left + area.Width / 2, area.Top + 40), area));
+                    for (int wait = 0; wait < 20 && !menu.Visible; wait++) Pump(15);
+                    Pump(60);
+                    foreach (ToolStripMenuItem holder in chain)
+                    {
+                        // Late in a full run her window's queue can hold a list back past 300 ms: up to 900 ms a try.
+                        for (int tries = 0; tries < 3 && !holder.DropDown.Visible && menu.Visible; tries++) { holder.ShowDropDown(); for (int wait = 0; wait < 60 && !holder.DropDown.Visible; wait++) Pump(15); }
+                        Settled(holder.DropDown);
+                        if (!holder.DropDown.Visible) { missed = holder.Text + " didn't open" + (menu.Visible ? "" : ", her menu having closed (" + (closedBy ?? "no reason given") + ")"); break; }
+                    }
+                    if (missed == null || menu.Visible) break;
                 }
+                if (missed != null) return missed;
                 ToolStripMenuItem last = chain[chain.Length - 1];
                 ToolStripDropDown under = last.Owner as ToolStripDropDown;
                 if (under == null) return last.Text + " isn't in a list";
@@ -517,7 +531,7 @@ namespace CapriDesktop
                     return last.Text + " landed at " + shown + " beside " + beside + (inside ? ", inside another window" : "") + "; " + RealPlace(last);
                 return null;
             }
-            finally { menu.Close(); Pump(40); }
+            finally { menu.Closing -= closing; menu.Close(); Pump(40); }
         }
 
         // Windows' own rectangle for a list, not WinForms' remembered one.

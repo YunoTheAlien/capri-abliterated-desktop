@@ -1223,7 +1223,7 @@ namespace CapriDesktop
             musicApp = (Slider)habits["Music app"];
             musicApp.AccessibleName = "Music app: where she plays music when you don't name an app";
             musicAppName = new Readout(musicApp);
-            // Her frames a second, every quiet loop of hers under 30 (445); her sway takes 2 s at every rate; past 30, in-betweens as she sits.
+            // Her frames a second, every quiet loop of hers under 30; her sway takes 2 s at every rate; past 30, in-betweens as she sits.
             perchFps = (Slider)habits["Frame rate"];
             // Perch's row onwards: Power saver's and Music app's rows move them down two, below.
             int afterSaver = Controls.IndexOf(perchFps) - 1;
@@ -2771,24 +2771,53 @@ namespace CapriDesktop
             }
         }
 
+        // The mouse bog fix: a drag moved the Mainframe on every mouse step, faster than the screen shows,
+        // so moves queued and held the mouse. Each now waits a frame and goes to the mouse. Where it was held:
+        private Point grabbed;
+        internal Func<Point> MouseAt = delegate { return Cursor.Position; };
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct MoveBox { public int Left, Top, Right, Bottom; }
+
+        // Whether the left mouse button is down; the checks' drags stand in for it.
+        internal static Func<bool> LeftHeld = delegate { return (MouseButtons & MouseButtons.Left) != 0; };
+
+        // WM_MOVING: the box Windows means to move the Mainframe to, replaced with one where the mouse is after the next frame.
+        private void PaceMove(ref Message message)
+        {
+            if (DwmFlush() != 0) System.Threading.Thread.Sleep(8);
+            MoveBox asked = (MoveBox)System.Runtime.InteropServices.Marshal.PtrToStructure(message.LParam, typeof(MoveBox));
+            Point at = MouseAt();
+            int left = at.X - grabbed.X, top = at.Y - grabbed.Y;
+            System.Runtime.InteropServices.Marshal.StructureToPtr(new MoveBox { Left = left, Top = top, Right = left + asked.Right - asked.Left, Bottom = top + asked.Bottom - asked.Top }, message.LParam, false);
+            message.Result = new IntPtr(1);
+        }
+
         private void HandleMessage(ref Message message)
         {
+            if (message.Msg == 0x0231) { Point at = MouseAt(); grabbed = new Point(at.X - Left, at.Y - Top); }
+            // Only a drag by the mouse is paced: moved by the keyboard (Alt+Space, Move) the box Windows asked for stands.
+            if (message.Msg == 0x0216 && windowMoving && LeftHeld()) { PaceMove(ref message); return; }
             if (message.Msg == 0x007E || message.Msg == 0x02E0) Panels.Forget();
             if (message.Msg == 0x02E0 && loaded)
             {
                 monitorDpi = (int)(message.WParam.ToInt64() & 0xFFFF);
+                Size before = Size;
                 Rezoom(Wanted());
                 ShowFrameSize();
+                // Resized while dragged onto another screen: the point held moves with it, so it stays under the mouse.
+                if (windowMoving && before.Width > 0 && before.Height > 0) grabbed = new Point(grabbed.X * Width / before.Width, grabbed.Y * Height / before.Height);
                 message.Result = IntPtr.Zero;
                 return;
             }
             base.WndProc(ref message);
+            if (message.Msg == 0x0047 && loaded && !sizing) SizeTrap.Check(this, "The Mainframe", Regrow);
             if (message.Msg == 0x0084 && message.Result == new IntPtr(1)) message.Result = new IntPtr(2);
             if (message.Msg == 0x001A && loaded) { Rezoom(Wanted()); ShowFrameSize(); }
             // A drag let go: the monitor she ended on is checked once, whatever the two-second wait said.
-            if (message.Msg == 0x0232 && loaded) CheckScreen(true);
             if (message.Msg == 0x0231) WindowMoving(true);
             if (message.Msg == 0x0232) WindowMoving(false);
+            if (message.Msg == 0x0232 && loaded) CheckScreen(true);
         }
 
         // The monitor her size was last fitted to, looked at no more than every two seconds while she moves.
@@ -2805,7 +2834,8 @@ namespace CapriDesktop
 
         private void CheckScreen(bool now)
         {
-            if (!loaded || sizing || (!now && screenLooked.ElapsedMilliseconds < 2000)) return;
+            // Closed, it has no screen to look at: asking for one made a new handle on a disposed window and crashed her.
+            if (IsDisposed || !IsHandleCreated || !loaded || sizing || (!now && screenLooked.ElapsedMilliseconds < 2000)) return;
             screenLooked.Restart();
             string screen = Screen.FromControl(this).DeviceName;
             if (screen == zoomScreen) return;
@@ -3691,6 +3721,14 @@ namespace CapriDesktop
 
         private float Unit() { return unit > 0 ? unit : 1f; }
 
+        // Laid out again at its own zoom, as after a scale change: its size comes back from its layout.
+        private void Regrow()
+        {
+            if (IsDisposed || !loaded || sizing) return;
+            unit = 0;
+            Rezoom(zoom > 0 ? zoom : 1f);
+        }
+
         // The scale of whichever of her windows a control is on: the Mainframe, their voice server's panel or her SECURITY
         // window, which the smoke test also draws at 150% and 200%.
         private static float ScaleOf(Control control)
@@ -3826,7 +3864,7 @@ namespace CapriDesktop
         protected override void Dispose(bool disposing)
         {
             if (disposing) { slideHold.Stop(); slideHold.Dispose(); pictureTimer.Stop(); pictureTimer.Dispose(); pictureForget.Stop(); pictureForget.Dispose(); DropPicture(); }
-            if (disposing) { glide.Stop(); glide.Dispose(); pulse.Stop(); pulse.Dispose(); if (languageFont != null) languageFont.Dispose(); }
+            if (disposing) { glide.Stop(); glide.Dispose(); pulse.Stop(); pulse.Dispose(); if (languageFont != null) languageFont.Dispose(); if (answerFont != null) answerFont.Dispose(); }
             if (disposing) DisposeHints();
             if (disposing) { speakerMenu.Dispose(); screenMenu.Dispose(); if (miniMenu != null) miniMenu.Dispose(); }
             if (disposing) { Application.RemoveMessageFilter(this); modelMenu.Dispose(); freeKeyMenu.Dispose(); planMenu.Dispose(); voiceMenu.Dispose(); speechModelMenu.Dispose(); micMenu.Dispose(); languageMenu.Dispose(); freeMenu.Dispose(); careMenu.Dispose(); hearingMenu.Dispose(); mixInputMenu.Dispose(); mixOutputMenu.Dispose(); }
@@ -6778,7 +6816,7 @@ namespace CapriDesktop
             internal bool NoTick;
             // A small picture at its right end, like a recipe's time; a picture before its words and a note after them.
             internal Image Mark, Picture;
-            internal string Note;
+            internal string Note, Line;
             internal Color NoteColour = Color.Empty;
             internal event EventHandler Tick, Only;
             private bool hot, onTab;
@@ -6856,8 +6894,10 @@ namespace CapriDesktop
                 if (Mark != null)
                 {
                     mark = (int)Math.Min(Height - 6 * s, 20 * s);
-                    graphics.DrawImage(Mark, new Rectangle(Width - mark - (int)(10 * s), (Height - mark) / 2, mark, mark));
-                    mark += (int)(8 * s);
+                    // At its own width: a mark of two circles is twice as wide as one.
+                    int wide = Mark.Height > 0 ? mark * Mark.Width / Mark.Height : mark;
+                    graphics.DrawImage(Mark, new Rectangle(Width - wide - (int)(10 * s), (Height - mark) / 2, wide, mark));
+                    mark = wide + (int)(8 * s);
                 }
                 if (Picture != null)
                 {
@@ -6875,6 +6915,14 @@ namespace CapriDesktop
                     mark += noteWide + (int)(8 * s);
                 }
                 Rectangle area = new Rectangle(tab + (int)(8 * s) + lead, 0, Width - tab - (int)(12 * s) - mark - lead, Height);
+                // A second line, dim, under the first: the row's two halves.
+                if (!string.IsNullOrEmpty(Line))
+                {
+                    Rectangle under = new Rectangle(area.X, Height / 2, area.Width, Height - Height / 2 - (int)(3 * s));
+                    area = new Rectangle(area.X, (int)(3 * s), area.Width, Height / 2 - (int)(3 * s));
+                    using (Font small = new Font(Font.FontFamily, Math.Max(6f, Font.Size - 1), Font.Style & ~FontStyle.Bold, Font.Unit))
+                        TextRenderer.DrawText(graphics, Line, small, under, Ticked ? OnInk : Faint, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                }
                 CutWords.Draw(graphics, this, Text, Font, area, ink, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
                 if (Focused && ShowFocusCues) FocusMark(graphics, new RectangleF(0, 0, Width, Height), s, 0, 5 * s, 0);
             }

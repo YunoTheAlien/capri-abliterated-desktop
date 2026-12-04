@@ -20,19 +20,62 @@ namespace CapriDesktop
 
         internal Size Size { get { return new Size(wide, high); } }
 
-        // Made for this size, or again when the window changed size. Throws when Direct3D can't start.
+        // One device for every capture window of the run, each window only a swap chain on it, resized in place rather
+        // than made again at each new size.
+        private static IntPtr sharedDevice, sharedContext, factory;
+
+        private static void Shared()
+        {
+            if (sharedDevice != IntPtr.Zero) return;
+            int level;
+            System.Threading.Interlocked.Increment(ref Made);
+            Check(D3D11CreateDevice(IntPtr.Zero, Hardware, IntPtr.Zero, BgraSupport, IntPtr.Zero, 0, SdkVersion, out sharedDevice, out level, out sharedContext));
+            IntPtr dxgi = IntPtr.Zero, adapter = IntPtr.Zero;
+            try
+            {
+                Guid asked = DxgiDeviceId;
+                Check(Marshal.QueryInterface(sharedDevice, ref asked, out dxgi));
+                Check(Method<GetAdapterFn>(dxgi, 7)(dxgi, out adapter));
+                asked = FactoryId;
+                Check(Method<GetParentFn>(adapter, 6)(adapter, ref asked, out factory));
+            }
+            catch
+            {
+                Release(ref sharedContext);
+                Release(ref sharedDevice);
+                throw;
+            }
+            finally
+            {
+                Release(ref adapter);
+                Release(ref dxgi);
+            }
+        }
+
+        // Made for this size, or its buffers sized again when the window changed size. Throws when Direct3D can't start.
         private void Ready(int width, int height)
         {
             if (swap != IntPtr.Zero && width == wide && height == high) return;
-            Drop();
-            SwapDesc desc = new SwapDesc
-            {
-                Width = (uint)width, Height = (uint)height, RateNum = 0, RateDen = 1, Format = Bgra,
-                SampleCount = 1, Usage = RenderTargetOutput, BufferCount = 1, Window = window, Windowed = 1, Effect = 0
-            };
-            int level;
             if (Refused) throw new ExternalException("Direct3D failed", unchecked((int)0x887A0004));
-            Check(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, Hardware, IntPtr.Zero, BgraSupport, IntPtr.Zero, 0, SdkVersion, ref desc, out swap, out device, out level, out context));
+            Shared();
+            device = sharedDevice;
+            context = sharedContext;
+            Release(ref staging);
+            Release(ref back);
+            if (swap != IntPtr.Zero)
+            {
+                Settle(context);
+                Check(Method<ResizeFn>(swap, 13)(swap, 0, (uint)width, (uint)height, 0, 0));
+            }
+            else
+            {
+                SwapDesc desc = new SwapDesc
+                {
+                    Width = (uint)width, Height = (uint)height, RateNum = 0, RateDen = 1, Format = Bgra,
+                    SampleCount = 1, Usage = RenderTargetOutput, BufferCount = 1, Window = window, Windowed = 1, Effect = 0
+                };
+                Check(Method<CreateSwapFn>(factory, 10)(factory, sharedDevice, ref desc, out swap));
+            }
             Guid texture = TextureId;
             Check(Method<GetBufferFn>(swap, 9)(swap, 0, ref texture, out back));
             wide = width;
@@ -73,15 +116,30 @@ namespace CapriDesktop
 
         public void Dispose() { Drop(); }
 
+        // Devices made and swap chains let go of, for the checks.
+        internal static int Made, Freed;
+
+        // A window's own swap chain let go of; the run's one device stays for the next window.
         private void Drop()
         {
+            if (context != IntPtr.Zero) Settle(context);
             Release(ref staging);
             Release(ref back);
-            Release(ref context);
-            Release(ref device);
+            if (swap != IntPtr.Zero) System.Threading.Interlocked.Increment(ref Freed);
             Release(ref swap);
+            device = context = IntPtr.Zero;
             wide = high = 0;
         }
+
+        // Its work let go of before its buffers are: the window's swap chain holds the back buffer the context drew to.
+        private static void Settle(IntPtr context)
+        {
+            if (context == IntPtr.Zero) return;
+            Method<PlainFn>(context, 110)(context);
+            Method<PlainFn>(context, 111)(context);
+        }
+
+        private delegate void PlainFn(IntPtr self);
 
         private static void Release(ref IntPtr value) { if (value != IntPtr.Zero) { Marshal.Release(value); value = IntPtr.Zero; } }
 
@@ -95,6 +153,8 @@ namespace CapriDesktop
         private const uint Bgra = 87, RenderTargetOutput = 0x20, BgraSupport = 0x20, SdkVersion = 7, Staging = 3, CpuRead = 0x20000;
         private const int Hardware = 1, MapRead = 1;
         private static readonly Guid TextureId = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
+        private static readonly Guid DxgiDeviceId = new Guid("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
+        private static readonly Guid FactoryId = new Guid("7b7166ec-21c7-44ae-b21a-c9ae321ae369");
 
         [StructLayout(LayoutKind.Sequential)]
         private struct SwapDesc
@@ -115,6 +175,10 @@ namespace CapriDesktop
         private struct Mapped { public IntPtr Data; public uint RowPitch, DepthPitch; }
 
         private delegate int GetBufferFn(IntPtr self, uint index, ref Guid id, out IntPtr surface);
+        private delegate int GetAdapterFn(IntPtr self, out IntPtr adapter);
+        private delegate int GetParentFn(IntPtr self, ref Guid id, out IntPtr parent);
+        private delegate int CreateSwapFn(IntPtr self, IntPtr device, ref SwapDesc desc, out IntPtr swap);
+        private delegate int ResizeFn(IntPtr self, uint count, uint width, uint height, uint format, uint flags);
         private delegate int PresentFn(IntPtr self, uint sync, uint flags);
         private delegate void UpdateFn(IntPtr self, IntPtr target, uint sub, IntPtr box, IntPtr data, uint rowPitch, uint depthPitch);
         private delegate int CreateTextureFn(IntPtr self, ref TexDesc desc, IntPtr initial, out IntPtr texture);
@@ -123,7 +187,7 @@ namespace CapriDesktop
         private delegate void UnmapFn(IntPtr self, IntPtr resource, uint sub);
 
         [DllImport("d3d11.dll")]
-        private static extern int D3D11CreateDeviceAndSwapChain(IntPtr adapter, int driver, IntPtr software, uint flags, IntPtr levels, uint levelCount, uint sdk, ref SwapDesc desc, out IntPtr swap, out IntPtr device, out int level, out IntPtr context);
+        private static extern int D3D11CreateDevice(IntPtr adapter, int driver, IntPtr software, uint flags, IntPtr levels, uint levelCount, uint sdk, out IntPtr device, out int level, out IntPtr context);
     }
 }
 

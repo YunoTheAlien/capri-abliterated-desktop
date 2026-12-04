@@ -1494,7 +1494,7 @@ namespace CapriDesktop
             private const TextFormatFlags TitleWidth = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
             private const TextFormatFlags TitleLine = TitleWidth | TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
             private readonly Veil cover;
-            private Font titleFont, buttonFont, statusFont;
+            private Font titleFont, buttonFont, statusFont, boxFont;
             private Rectangle titleBox;
             private int lineTop, lineFoot;
             private Doc shown;
@@ -1615,19 +1615,19 @@ namespace CapriDesktop
                 float s = panel.s;
                 // A control handed a font equal to its own keeps its own, so a font is made again, and the old one let go, only
                 // when the size changes: an equal new one never reached the keys, which then painted in a font already freed.
-                Font oldButton = buttonAt == s ? null : buttonFont, oldStatus = buttonAt == s ? null : statusFont;
+                Font oldButton = buttonAt == s ? null : buttonFont, oldStatus = buttonAt == s ? null : statusFont, oldBox = buttonAt == s ? null : boxFont;
                 if (buttonAt != s)
                 {
                     buttonFont = Title(14 * s);
                     statusFont = Look.Mono(13 * s, FontStyle.Regular, GraphicsUnit.Pixel);
-                    box.Font = Look.Mono(BodySize * s, FontStyle.Regular, GraphicsUnit.Pixel);
+                    box.Font = boxFont = Look.Mono(BodySize * s, FontStyle.Regular, GraphicsUnit.Pixel);
                     buttonAt = s;
                 }
                 status.Font = statusFont;
                 foreach (Ink ink in new[] { close, save, reload, make, keep, mainSet, personaSet }) ink.Font = buttonFont;
                 foreach (Ink tab in tabs) tab.Font = buttonFont;
                 Restyle(this, oldButton, oldStatus);
-                foreach (Font font in new[] { oldButton, oldStatus }) if (font != null) font.Dispose();
+                foreach (Font font in new[] { oldButton, oldStatus, oldBox }) if (font != null) font.Dispose();
             }
 
             // The scale its fonts were made at; 0 before the first.
@@ -2215,7 +2215,7 @@ namespace CapriDesktop
                 }
                 base.Dispose(disposing);
                 // Its fonts last: its keys paint with them until they themselves are gone.
-                if (disposing) foreach (Font font in new[] { titleFont, buttonFont, statusFont }) if (font != null) font.Dispose();
+                if (disposing) foreach (Font font in new[] { titleFont, buttonFont, statusFont, boxFont }) if (font != null) font.Dispose();
             }
         }
 
@@ -2603,6 +2603,14 @@ namespace CapriDesktop
         // The name of a new skill, whether it is for a game, and whether it starts as questions to answer.
         private sealed class SkillAsk : Form
         {
+            private Font face;
+
+            // Its font last: its controls draw with it until they are gone.
+            protected override void Dispose(bool disposing)
+            {
+                base.Dispose(disposing);
+                if (disposing && face != null) { face.Dispose(); face = null; }
+            }
             private readonly TextBox named;
             private readonly RadioButton game;
 
@@ -2622,7 +2630,7 @@ namespace CapriDesktop
                 AutoScaleMode = AutoScaleMode.None;
                 BackColor = Solid(Red);
                 ForeColor = Solid(Salmon);
-                Font = Look.Mono(15 * at, FontStyle.Regular, GraphicsUnit.Pixel);
+                Font = face = Look.Mono(15 * at, FontStyle.Regular, GraphicsUnit.Pixel);
                 int pad = (int)(18 * at), wide = (int)(440 * at), row = (int)(30 * at), gap = (int)(8 * at);
                 Label asking = new Label { Text = "Name it after the app or game it teaches her:", AutoSize = false, Bounds = new Rectangle(pad, pad, wide, row), TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
                 named = new TextBox { Bounds = new Rectangle(pad, pad + row, wide, row), BackColor = Dark, ForeColor = Solid(Salmon), BorderStyle = BorderStyle.FixedSingle, MaxLength = 40, AccessibleName = "The skill's name" };

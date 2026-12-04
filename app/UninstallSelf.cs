@@ -36,7 +36,7 @@ namespace CapriDesktop
             string program = Path.Combine(here, "Uninstall.exe");
             // Her install by either path: a link to it (LOCALAPPDATA's to her folder) is the same Capri.exe.
             bool same = string.Equals(here, home, StringComparison.OrdinalIgnoreCase) || Startup.SameFile(Path.Combine(here, "Capri.exe"), Path.Combine(home, "Capri.exe"));
-            if (!same || !File.Exists(Path.Combine(here, ".capri-install")) || !File.Exists(program))
+            if (!same || !CapriSetup.Program.Marked(here) || !File.Exists(program))
                 return "I'm not running from my install, so there's no uninstaller of mine here to open.";
             uninstaller = program;
             return null;
@@ -100,7 +100,7 @@ namespace CapriDesktop
                 string uninstaller;
                 if (UninstallerFor(folder, folder, true, out uninstaller) == null || uninstaller != null) throw new Exception("A Store copy offered an uninstaller.");
                 if (UninstallerFor(folder, folder, false, out uninstaller) == null) throw new Exception("An install with no marker or Uninstall.exe offered an uninstaller.");
-                File.WriteAllText(Path.Combine(folder, ".capri-install"), "");
+                File.WriteAllText(Path.Combine(folder, CapriSetup.Program.Marker), "");
                 File.WriteAllText(Path.Combine(folder, "Uninstall.exe"), "");
                 if (UninstallerFor(other, folder, false, out uninstaller) == null) throw new Exception("A copy away from her install offered its uninstaller.");
                 if (UninstallerFor(folder, folder, false, out uninstaller) != null || uninstaller != Path.Combine(folder, "Uninstall.exe")) throw new Exception("Her marked install didn't offer its uninstaller: " + uninstaller);

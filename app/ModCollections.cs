@@ -438,7 +438,7 @@ namespace CapriDesktop
             put("know.capri-skill", "---\ncapri-skill: 1\nid: know\nname: Know\nversion: 1\nauthor: Smoke\ndescription: A test.\n---\nSome know-how.\n");
             Directory.CreateDirectory(Path.Combine(mods, "door-test-data"));
             File.WriteAllText(Path.Combine(mods, "door-test-data", "shown"), "");
-            Directory.CreateDirectory(Path.Combine(mods, "capri-tear-data"));
+            Directory.CreateDirectory(Path.Combine(mods, "tear-data"));
             Directory.CreateDirectory(Path.Combine(mods, "plugins", "notes"));
             File.WriteAllText(Path.Combine(mods, "plugins", "notes.capri-plugin"), "x");
             File.WriteAllText(Path.Combine(mods, "approved.txt"), "plain=1");
@@ -450,7 +450,7 @@ namespace CapriDesktop
             {
                 { Mods.SkinsCapri, "tint.capri-mod" }, { Mods.Personas, "nick.capri-mod" }, { Mods.Lines, "words.capri-mod" }, { Mods.Intros, "door-test.capri-code" },
                 { Mods.Intros, "door-test-data" }, { Mods.PluginsApps + @"\game-app", "game-app.capri-code" }, { Mods.PluginsApps + @"\email", "filters.capri-code" },
-                { Mods.Skills, "know.capri-skill" }, { Mods.Pranks, "capri-tear-data" }, { Mods.PluginsApps, "notes.capri-plugin" }, { Mods.PluginsApps, "notes" }
+                { Mods.Skills, "know.capri-skill" }, { Mods.Pranks, "tear-data" }, { Mods.PluginsApps, "notes.capri-plugin" }, { Mods.PluginsApps, "notes" }
             };
             for (int i = 0; i < want.GetLength(0); i++)
             {
@@ -464,8 +464,8 @@ namespace CapriDesktop
             if (list.IndexOf("tint.capri-mod > " + Mods.SkinsCapri, StringComparison.Ordinal) < 0 || list.IndexOf("plugins > " + Mods.PluginsApps, StringComparison.Ordinal) < 0) wrong.Add("moved.txt doesn't list the moves: " + list.Replace(Environment.NewLine, " | "));
             File.Delete(Path.Combine(mods, "plain.capri-code"));
             if (Mods.SettleIn(mods, new List<string>()).Count != 0) wrong.Add("a second start moved something again");
-            if (Mods.HomeIn(mods, "door-test") != Path.Combine(mods, Mods.Intros) || Mods.HomeIn(mods, "capri-tamagotchi") != Path.Combine(mods, Mods.PluginsApps, "tamagotchi") || Mods.HomeIn(mods, "nothing-here") != Path.Combine(mods, Mods.Other))
-                wrong.Add("a mod's home: " + Mods.HomeIn(mods, "door-test") + ", " + Mods.HomeIn(mods, "capri-tamagotchi"));
+            if (Mods.HomeIn(mods, "door-test") != Path.Combine(mods, Mods.Intros) || Mods.HomeIn(mods, "tamagotchi") != Path.Combine(mods, Mods.PluginsApps, "tamagotchi") || Mods.HomeIn(mods, "nothing-here") != Path.Combine(mods, Mods.Other))
+                wrong.Add("a mod's home: " + Mods.HomeIn(mods, "door-test") + ", " + Mods.HomeIn(mods, "tamagotchi"));
 
             // Live: an import lands in its folder, a dropped copy goes; load after places a new mod; a drag still wins.
             Mods live = ModList;
@@ -478,12 +478,12 @@ namespace CapriDesktop
                 foreach (Mod old in live.All.ToArray()) live.Remove(old);
                 preferences.ModCollections = new List<string> { "Sorted\t" };
                 preferences.ModCollectionInUse = "Sorted";
-                string dropped = Path.Combine(live.Folder, "first.capri-mod");
+                string dropped = Path.Combine(live.Folder, "first" + Mods.Extension);
                 Directory.CreateDirectory(live.Folder);
                 File.WriteAllText(dropped, "{\"format\":2,\"id\":\"first\",\"name\":\"First\",\"overrides\":[{\"slot\":\"lines.md > tails warm\",\"text\":\"One.\"}]}");
                 if (!mainframe.ImportMod(dropped)) wrong.Add("a dropped pack was refused: " + mainframe.ModStatusText);
-                if (!File.Exists(dropped) || File.Exists(Path.Combine(live.Folder, Mods.Lines, "first.capri-mod"))) wrong.Add("a dropped pack didn't stay where it was dropped while she runs");
-                string second = Path.Combine(output, "second.capri-mod"), third = Path.Combine(output, "third.capri-mod");
+                if (!File.Exists(dropped) || File.Exists(Path.Combine(live.Folder, Mods.Lines, "first" + Mods.Extension))) wrong.Add("a dropped pack didn't stay where it was dropped while she runs");
+                string second = Path.Combine(output, "second" + Mods.Extension), third = Path.Combine(output, "third" + Mods.Extension);
                 File.WriteAllText(second, "{\"format\":2,\"id\":\"second\",\"name\":\"Second\",\"overrides\":[{\"slot\":\"lines.md > tails warm\",\"text\":\"Two.\"}]}");
                 File.WriteAllText(third, "{\"format\":2,\"id\":\"third\",\"name\":\"Third\",\"load_before\":[\"second\"],\"overrides\":[{\"slot\":\"lines.md > tails warm\",\"text\":\"Three.\"}]}");
                 mainframe.ImportMod(second);
@@ -496,7 +496,7 @@ namespace CapriDesktop
                 live.Reapply();
                 if (string.Join(",", CollectionOrder("Sorted").ToArray()) != "third,first,second") wrong.Add("the order they set was moved by load before");
                 Mod secondMod = live.All.Find(mod => mod.File.Id == "second");
-                if (secondMod == null || !File.Exists(Path.Combine(live.Folder, Mods.Lines, "second.capri-mod")) || live.DataOf(secondMod) != Path.Combine(live.Folder, Mods.Lines, "second-data")) wrong.Add("an import didn't go to its folder, or its data isn't beside it");
+                if (secondMod == null || !File.Exists(Path.Combine(live.Folder, Mods.Lines, "second" + Mods.Extension)) || live.DataOf(secondMod) != Path.Combine(live.Folder, Mods.Lines, "second-data")) wrong.Add("an import didn't go to its folder, or its data isn't beside it");
             }
             finally
             {

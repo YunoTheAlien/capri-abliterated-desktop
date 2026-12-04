@@ -160,12 +160,17 @@ namespace CapriDesktop
 #if CROSS
         internal static Action<byte[]> Playback;
         internal static Action Silence;
+        // Lowering her as she plays is Windows' speakers' alone.
+        internal double Gain { get { return 1; } set { } }
 #else
         private readonly Speaker player;
 
         internal Voice() : this(new Speaker(false)) { }
 
         internal Voice(Speaker output) { player = output; }
+
+        // Her voice lowered or back to full, as it plays.
+        internal double Gain { get { return player.Gain; } set { player.Gain = value; } }
 #endif
         internal static volatile int Loudness = 100;
 #if CROSS
@@ -3008,7 +3013,7 @@ namespace CapriDesktop
         internal static readonly string[] All = { HQ, Mixed, LQ };
         // The menu's names.
         internal static readonly string[] Labels = { "Her own (HQ)", "Her own (Mixed)", "Her own (LQ)" };
-        internal const string MixedName = "capri-voice-mixed-1.onnx";
+        internal const string MixedName = "desktopneon-voice-mixed-1.onnx";
         internal const long MixedSize = 278125275;
         internal const string MixedSha = "aed884751a5af6a0575b1c5c33f17a3b145b972f2d27babf7ca12bdc21ed468d";
         // The release it first went out on; empty is this build's own.

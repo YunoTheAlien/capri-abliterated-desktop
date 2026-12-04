@@ -6,8 +6,8 @@ $ErrorActionPreference = 'Stop'
 if ($env:CAPRI_DISPOSABLE_USER -ne '1') { throw 'Set CAPRI_DISPOSABLE_USER=1 in a disposable Windows profile.' }
 
 $setup = (Resolve-Path $Setup).Path
-$capriDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Capri'
-$app = Join-Path $capriDir 'Capri.exe'
+$capriDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'DesktopNeon'
+$app = Join-Path $capriDir 'DesktopNeon.exe'
 $uninstaller = Join-Path $capriDir 'Uninstall.exe'
 $marker = Join-Path $capriDir '.capri-install'
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Capri.lnk'
@@ -49,7 +49,7 @@ try {
     # and keeps her install marker and uninstall entry, so her setup can try again.
     $lock = [IO.File]::Open($app, 'Open', 'Read', 'Read')
     try { $failed = Run $uninstaller '--uninstall --silent' } finally { $lock.Dispose() }
-    if ($failed[0] -eq 0) { throw 'A locked Capri.exe was reported as removed.' }
+    if ($failed[0] -eq 0) { throw 'A locked DesktopNeon.exe was reported as removed.' }
     if ([string]::IsNullOrWhiteSpace($failed[1])) { throw 'The silent uninstall failed without a reason.' }
     if (!(Test-Path $marker) -or !(Test-Path $arp) -or !(Test-Path $app) -or !(Test-Path $uninstaller)) { throw 'A failed uninstall lost her install marker, uninstall entry, app or uninstaller, so it cannot be tried again.' }
     if ($null -ne (Get-ItemProperty $run -Name Capri -ErrorAction SilentlyContinue)) { throw 'A failed uninstall kept her Start with Windows entry.' }

@@ -95,7 +95,7 @@ namespace CapriDesktop
                 double after = PetStats.Rate("social falls");
                 if (own != 20 || after != before) wrong.Add("a Your Own social falls read " + own + " then " + after + " (from " + before + "; read from " + readFrom + ", mood \"" + Personalities.Attitude + "\")");
 
-                // Eight hours closed: every ring stays where it was (447 a), and the eight hours are told once, for her fed time.
+                // Eight hours closed: every ring stays where it was, and the eight hours are told once, for her fed time.
                 rows.Clear();
                 foreach (string need in PetStats.Names) rows.Add(need + "=50");
                 TimeSpan told = TimeSpan.Zero;
@@ -197,8 +197,8 @@ namespace CapriDesktop
                 if (socialAlone != 50 || comfortAlone != 50 || comfortHit != 50 - (int)PetStats.MostHit || socialHit < 50 - (int)PetStats.MostHit || socialHit >= 50)
                     wrong.Add("left alone took social to " + socialAlone + " and comfort to " + comfortAlone + "; an insult took comfort to " + comfortHit + " and social to " + socialHit);
 
-                // A gift she doesn't want (worth under nought, as a disliked love language makes it) still comforts a little and
-                // drains nothing; food and a wash fill the same way.
+                // A gift she doesn't want (worth under nought, as a disliked love language makes it) is care, never mistreatment,
+                // but still disliked: comfort and social end lower. Food she dislikes still fills her a little, and is disliked too.
                 rows.Clear();
                 foreach (string need in PetStats.Names) rows.Add(need + "=50");
                 string gift = Array.Find(CapriDesktop.Acts.Names(), one => { CapriDesktop.Acts.Act a = CapriDesktop.Acts.Find(one); return a != null && a.Kind == "gift"; });
@@ -206,7 +206,16 @@ namespace CapriDesktop
                 else
                 {
                     PetStats.Took(gift, -2);
-                    if (PetStats.Level("comfort") <= 50 || PetStats.Level("social") != 50) wrong.Add("a gift at -2 took comfort to " + PetStats.Level("comfort") + " and social to " + PetStats.Level("social") + ", not a little up and social as it was");
+                    double hit = Math.Min(PetStats.MostHit, 2 * PetStats.Rate("needs gain") * PetStats.BadWeighs);
+                    if (Math.Abs(PetStats.Level("comfort") - (50 - hit / 2)) > 0.6 || PetStats.Level("social") >= 50) wrong.Add("a gift at -2 took comfort to " + PetStats.Level("comfort") + " (wanted " + (50 - hit / 2) + ", half its dislike given back as the thought) and social to " + PetStats.Level("social"));
+                    string food = Array.Find(CapriDesktop.Acts.Names(), one => PetStats.NeedOf(one) == "fullness");
+                    if (food != null)
+                    {
+                        rows.Clear();
+                        foreach (string need in PetStats.Names) rows.Add(need + "=50");
+                        PetStats.Took(food, -2);
+                        if (PetStats.Level("fullness") <= 50 || PetStats.Level("comfort") >= 50) wrong.Add("a food at -2 took fullness to " + PetStats.Level("fullness") + " and comfort to " + PetStats.Level("comfort") + ", not fuller and less comfortable");
+                    }
                 }
 
                 // No pet game: nothing moves.
@@ -239,15 +248,21 @@ namespace CapriDesktop
                     PetStats.Doing = "task";
                     PetStats.Likes = 0;
                     double chore = at("50", 30);
+                    double plainEnergy = PetStats.TaskEnergy(1);
+                    PetStats.Likes = -1;
+                    double disliked = at("50", 30), dislikedEnergy = PetStats.TaskEnergy(1);
                     PetStats.Likes = 1;
-                    double rising = at("50", 5), loved = at("50", 30);
-                    if (none != 1 || held != 0 || settling <= 0 || chore != PetStats.TaskDrain || rising >= 0 || Math.Abs(loved - PetStats.TaskDrain / 4) > 0.001)
-                        wrong.Add("what she's doing moved stimulation wrong: none " + none + ", break " + held + ", overstimulated break " + settling + ", chore " + chore + ", loved at 5 min " + rising + ", at 30 " + loved);
+                    double rising = at("50", 5), loved = at("50", 30), lovedEnergy = PetStats.TaskEnergy(1);
+                    if (none != 1 || held != 0 || settling <= 0 || chore != PetStats.TaskDrain || rising >= 0 || Math.Abs(loved - PetStats.TaskDrain / 4) > 0.001 || Math.Abs(disliked - PetStats.TaskDrain * 1.75) > 0.001)
+                        wrong.Add("what she's doing moved stimulation wrong: none " + none + ", break " + held + ", overstimulated break " + settling + ", chore " + chore + ", disliked " + disliked + ", loved at 5 min " + rising + ", at 30 " + loved);
+                    // Energy at a task by her passion for it: half as fast for one she loves, half again for one she dislikes.
+                    if (plainEnergy != 1 || Math.Abs(lovedEnergy - 0.5) > 0.001 || Math.Abs(dislikedEnergy - 1.5) > 0.001)
+                        wrong.Add("what she's doing moved energy wrong: plain " + plainEnergy + ", loved " + lovedEnergy + ", disliked " + dislikedEnergy);
                 }
                 finally { PetStats.Doing = doingWas; PetStats.Likes = likesWas; PetStats.DoingSince = sinceWas; }
 
                 if (wrong.Count > 0) throw new Exception("Her needs went wrong: " + string.Join("; ", wrong.ToArray()));
-                checks.Add("PASS her six needs: rates read from each pack's Her needs with her mood's added (Devoted 9, Feral 4, Feral Clingy 8), an hour runs each down by its rate, a repeated praise fills less, low needs weigh Clingy and Sleepy up, bring her asks and sulks sooner, what helps lists her acts worth most first, a Your Own rate is used, a Toggles rate at 3x fills each need three times as fast and drains it as before, energy drains 2 an hour and comes back 25 an hour resting in every pack (empty to full in four hours), needs gain 17 or more, being left alone or spoken to moves no need by itself and a disliked act takes at most 15 off a bar, an old untouched stock carried once, and with no pet game nothing moves");
+                checks.Add("PASS her six needs: rates read from each pack's Her needs with her mood's added (Devoted 9, Feral 4, Feral Clingy 8), an hour runs each down by its rate, a repeated praise fills less, low needs weigh Clingy and Sleepy up, bring her asks and sulks sooner, what helps lists her acts worth most first, a Your Own rate is used, a Toggles rate at 3x fills each need three times as fast and drains it as before, energy drains 2 an hour and comes back 25 an hour resting in every pack (empty to full in four hours), needs gain 17 or more, a task drains her energy half as fast when she loves it and half again when she dislikes it and her stimulation up to 1.75 times at a chore, being left alone or spoken to moves no need by itself and a disliked act takes at most 15 off a bar, a disliked food still fills her a little and a disliked gift gives back half its dislike as the thought, both leaving comfort and social lower, an old untouched stock carried once, and with no pet game nothing moves");
             }
             finally
             {
