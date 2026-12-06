@@ -31,6 +31,30 @@ namespace CapriDesktop
         internal string LearnCrowded { get { return learnSheet == null || learnSheet.IsDisposed ? null : learnSheet.Crowded(); } }
         internal void LearnPicture(string path) { if (learnSheet != null && !learnSheet.IsDisposed) learnSheet.Picture(path); }
         internal void CloseLearn() { if (learnSheet != null && !learnSheet.IsDisposed) learnSheet.Close(); }
+        internal LearnDrill LearnDrillNow { get { return learnSheet == null || learnSheet.IsDisposed ? null : learnSheet.Drill; } }
+        internal void LearnDrillKey(string which)
+        {
+            if (learnSheet == null || learnSheet.IsDisposed || learnSheet.Drill == null) return;
+            if (which == "next") learnSheet.Drill.Next();
+            else if (which == "test") learnSheet.Drill.StartTest();
+            if (which == "stage") learnSheet.SwitchStage(); else learnSheet.Refill();
+        }
+        // For checks: each card of the round matched, right or with the one after its own.
+        internal void LearnMatchAll(bool right)
+        {
+            LearnDrill drill = LearnDrillNow;
+            if (drill == null || drill.Phase != "match") return;
+            for (int i = 0; i < drill.Round.Count; i++)
+            {
+                string answer = drill.Round[i].Answer;
+                if (!right) answer = drill.Choices[(drill.Choices.IndexOf(answer) + 1) % drill.Choices.Count];
+                learnSheet.PickCard(i);
+                learnSheet.PickRomaji(drill.Choices.IndexOf(answer));
+            }
+        }
+#if CHECKS
+        internal string LearnPace() { return learnSheet == null || learnSheet.IsDisposed ? "no window" : learnSheet.PaceCheck(); }
+#endif
 
         private sealed class LearnSheet : ModSheet
         {
@@ -53,6 +77,12 @@ namespace CapriDesktop
             private LearnPlace picked;
             internal LearnFight Fight;
             internal string Said;
+            // The cards as rounds of three: the drill on now, a romaji key under each card, Next, the key to words, Test.
+            internal LearnDrill Drill;
+            private LearnPlace drillPlace;
+            private readonly Key[] romaji = new Key[LearnDrill.RoundSize];
+            private readonly Key nextKey, testKey, stageKey;
+            internal const int CardSize = 150, CardGap = 22, CardsTop = 24;
 
             internal LearnSheet(Mainframe owner, float zoom) : base(owner, zoom, "Languages", "LANGUAGES >", Wide, Tall)
             {
@@ -65,7 +95,7 @@ namespace CapriDesktop
                 language = Words("", 24, 54, 400, 22, Type(12f * zoom, true), White);
                 for (int i = 0; i < 3; i++)
                 {
-                    heads[i] = Heading(this, "", new Point(Z(ListLeft), Z(HeadTops[i])), Type(10f * zoom, true), White, ListLeft + ListWide + 12 - (ListLeft - 14));
+                    heads[i] = Heading(this, "", new Point(Z(ListLeft - 4), Z(HeadTops[i])), Type(10f * zoom, true), White, ListWide + 31);
                     ScrollPanel list = new ScrollPanel { BackColor = Ground, Bounds = Box(ListLeft, ListTops[i], ListWide, ListTalls[i]) };
                     SlimBar bar = new SlimBar { Bounds = new Rectangle(list.Right + Z(3), list.Top + Z(2), Z(SlimBar.Thin), list.Height - Z(4)), BackColor = Ground };
                     list.Scrolled += delegate { bar.Invalidate(); };
@@ -75,7 +105,7 @@ namespace CapriDesktop
                     lists.Add(list);
                     bars[i] = bar;
                 }
-                for (int i = 0; i < 3; i++) rightHeads[i] = Heading(this, "", new Point(Z(BoardLeft + 14), Z(HeadTops[i])), Type(10f * zoom, true), White, Wide - 24 - BoardLeft);
+                for (int i = 0; i < 3; i++) rightHeads[i] = Heading(this, "", new Point(Z(BoardLeft + 10), Z(HeadTops[i])), Type(10f * zoom, true), White, Wide - 20 - BoardLeft);
                 for (int i = 0; i < 3; i++)
                 {
                     boards[i] = new LearnBoard(this, i) { Bounds = Box(BoardLeft + 10, ListTops[i] - 4, Wide - 24 - BoardLeft - 10, ListTalls[i] + 8), Font = Type(9.5f * zoom) };
@@ -91,7 +121,7 @@ namespace CapriDesktop
                     answers[i].Location = new Point(Z(14 + (i % 2) * (answerWide + 14)), Z(18 + (i / 2) * 56));
                     boards[2].Controls.Add(answers[i]);
                 }
-                fightKey = Make("Fight this deck", 0, 0, 180, 30, delegate { if (picked != null) { ShowTab(0); } });
+                fightKey = Make("Learn this deck", 0, 0, 180, 30, delegate { if (picked != null) { if (Learn.WordsOpen(Learn.Book)) { Learn.Book.Stage = LearnDrill.Words; Learn.Save(); } ShowTab(0); } });
                 Controls.Remove(fightKey);
                 fightKey.Location = new Point(Z(14), Z(18));
                 boards[2].Controls.Add(fightKey);
@@ -100,6 +130,23 @@ namespace CapriDesktop
                 Controls.Remove(switchKey);
                 switchKey.Location = new Point(Z(14), Z(94));
                 boards[0].Controls.Add(switchKey);
+                // The round's keys in its board: a romaji key under each card, then Next, the key to words and Test.
+                for (int i = 0; i < romaji.Length; i++)
+                {
+                    int at = i;
+                    romaji[i] = Make("", 0, 0, CardSize, 40, delegate { PickRomaji(at); });
+                    Controls.Remove(romaji[i]);
+                    romaji[i].Location = new Point(Z(26 + i * (CardSize + CardGap)), Z(204));
+                    boards[1].Controls.Add(romaji[i]);
+                }
+                nextKey = Make("Next", 0, 0, 170, 36, delegate { if (Drill != null) { Drill.Next(); Refill(); } });
+                stageKey = Make("Words", 0, 0, 148, 36, delegate { SwitchStage(); });
+                testKey = Make("Test", 0, 0, 148, 36, delegate { if (Drill != null) { Drill.StartTest(); Refill(); } });
+                foreach (Key key in new[] { nextKey, stageKey, testKey }) Controls.Remove(key);
+                nextKey.Location = new Point(Z(26), Z(314));
+                stageKey.Location = new Point(Z(214), Z(314));
+                testKey.Location = new Point(Z(370), Z(314));
+                foreach (Key key in new[] { nextKey, stageKey, testKey }) boards[1].Controls.Add(key);
                 Frame.Fit(this);
                 ResumeLayout(false);
                 ShowTab(0);
@@ -125,9 +172,38 @@ namespace CapriDesktop
                     keys[i].Status = i == which ? "Shown" : null;
                     keys[i].Invalidate();
                 }
-                if (which == 0 && (Fight == null || Fight.Foe == null || Fight.Place != Place())) { Fight = Learn.Fight(Place()); Said = null; }
                 Refill();
             }
+
+            // The drill for the stage the book is on (words only once they are open), made again when the stage or place changes.
+            private void EnsureDrill()
+            {
+                LearnBook book = Learn.Book;
+                string set = book.Stage == LearnDrill.Words && !Learn.WordsOpen(book) ? LearnDrill.Katakana : book.Stage;
+                LearnPlace place = Place();
+                if (Drill != null && (Drill.Set == set || Drill.Testing) && drillPlace == place) return;
+                drillPlace = place;
+                Drill = new LearnDrill(set, delegate(string which) { return Learn.DrillItems(which, place); }, null);
+                Drill.Ended = delegate(string which, bool passed) { return Learn.TestEnded(which, passed, place); };
+            }
+
+            // To words once the letters' test is passed, and back to the letters.
+            internal void SwitchStage()
+            {
+                LearnBook book = Learn.Book;
+                if (!Learn.WordsOpen(book)) return;
+                book.Stage = book.Stage == LearnDrill.Words ? LearnDrill.Katakana : LearnDrill.Words;
+                Learn.Save();
+                Drill = null;
+                Refill();
+            }
+
+            internal void PickCard(int at) { if (Drill == null) return; Drill.PickCard(at); Refill(); }
+
+            internal void PickRomaji(int at) { if (Drill == null || at >= Drill.Choices.Count) return; Drill.PickRomaji(Drill.Choices[at]); Refill(); }
+
+            // Whether the drill's set has had its test passed.
+            internal bool SetPassed { get { return Drill != null && Learn.Book.Passed.Contains(Drill.Set == LearnDrill.Words && drillPlace != null ? LearnDrill.Words + ":" + drillPlace.Name : Drill.Set); } }
 
             // Setup: the picked check on or off; JMdict fetched first when it isn't laid.
             internal void Switch()
@@ -188,14 +264,20 @@ namespace CapriDesktop
                 // A place short of cards asks the brains for more; the window fills again when they come.
                 Learn.Grow(place, delegate
                 {
-                    try { BeginInvoke((Action)delegate { if (IsDisposed) return; if (Fight == null || Fight.Foe == null) Fight = Learn.Fight(Place()); Refill(); }); }
+                    try { BeginInvoke((Action)delegate { if (IsDisposed) return; Refill(); }); }
                     catch (InvalidOperationException) { }
                 });
                 language.Text = book.Language + "  Level " + book.Level;
+                if (tab == 0) EnsureDrill();
+                string stageTitle = Drill == null ? "" : Drill.Set == LearnDrill.Hiragana ? "LETTERS: HIRAGANA" : Drill.Set == LearnDrill.Katakana ? "LETTERS: KATAKANA" : "WORDS: " + place.Name.ToUpperInvariant();
+                string roundTitle = Drill == null ? "" : Drill.Testing ? "TEST" : Drill.Phase == "match" ? "MATCH THEM" : "THIS ROUND";
                 string[] lefts = tab == 0 ? new[] { "YOU", place.Name.ToUpperInvariant(), "LEARNT" } : tab == 1 ? new[] { "PLACES", place.Name.ToUpperInvariant() + "'S CARDS", "TODAY" } : tab == 3 ? new[] { "CHECKS", "", "" } : new[] { "WORDS IN IT", "", "" };
-                string[] rights = tab == 0 ? new[] { "THIS FIGHT", "FOE", "ANSWER" } : tab == 1 ? new[] { "THE PLACE", "", "FIGHT" } : tab == 3 ? new[] { Check == "brain" ? "SECOND BRAIN" : "JMDICT", "", "" } : new[] { "STORY", "", "WHAT DO YOU SAY?" };
+                string[] rights = tab == 0 ? new[] { stageTitle, roundTitle, "" } : tab == 1 ? new[] { "THE PLACE", "", "LEARN" } : tab == 3 ? new[] { Check == "brain" ? "SECOND BRAIN" : "JMDICT", "", "" } : new[] { "STORY", "", "WHAT DO YOU SAY?" };
                 // Setup's check takes the right's top two boards as one.
-                boards[0].Bounds = Box(BoardLeft + 10, ListTops[0] - 4, Wide - 24 - BoardLeft - 10, (tab == 3 ? ListTops[1] + ListTalls[1] - ListTops[0] : ListTalls[0]) + 8);
+                boards[0].Bounds = Box(BoardLeft + 10, ListTops[0] - 4, Wide - 24 - BoardLeft - 10, tab == 0 ? 70 : (tab == 3 ? ListTops[1] + ListTalls[1] - ListTops[0] : ListTalls[0]) + 8);
+                // Cards: the stage's figures in a short board, the round in one tall board under its heading.
+                rightHeads[1].Location = new Point(Z(BoardLeft + 10), Z(tab == 0 ? 218 : HeadTops[1]));
+                boards[1].Bounds = tab == 0 ? Box(BoardLeft + 10, 246, Wide - 24 - BoardLeft - 10, 370) : Box(BoardLeft + 10, ListTops[1] - 4, Wide - 24 - BoardLeft - 10, ListTalls[1] + 8);
                 // The Adventure starts its story the first time it shows at a place.
                 if (tab == 2 && (Learn.Story == null || Learn.Story.Place != place.Name))
                     Learn.Tell(place, null, delegate { try { BeginInvoke((Action)delegate { if (!IsDisposed) Refill(); }); } catch (InvalidOperationException) { } });
@@ -213,7 +295,21 @@ namespace CapriDesktop
                 switchKey.Visible = tab == 3;
                 switchKey.Text = Getting == "Getting it" && Check == "jmdict" ? "Getting it" : on ? "Switch off" : "Switch on";
                 switchKey.AccessibleName = switchKey.Text + ": " + (Check == "brain" ? "second brain" : "JMdict");
-                bool fighting = tab == 0 && Fight != null && Fight.Foe != null;
+                bool fighting = false;
+                bool drilling = tab == 0 && Drill != null;
+                for (int i = 0; i < romaji.Length; i++)
+                {
+                    romaji[i].Visible = drilling && Drill.Phase == "match" && i < Drill.Choices.Count;
+                    romaji[i].Text = drilling && i < Drill.Choices.Count ? Drill.Choices[i] : "";
+                    romaji[i].Accent = drilling && Drill.Picked >= 0 && Drill.Matched[Drill.Picked] == romaji[i].Text ? Cyan : Rose;
+                    romaji[i].AccessibleName = "Romaji: " + romaji[i].Text;
+                    romaji[i].Invalidate();
+                }
+                nextKey.Visible = testKey.Visible = drilling;
+                nextKey.Dimmed = drilling && Drill.Phase == "match";
+                testKey.Dimmed = drilling && (Drill.Testing || !Drill.TestReady || Drill.Phase == "match");
+                stageKey.Visible = drilling && Learn.WordsOpen(book);
+                stageKey.Text = drilling && Drill.Set == LearnDrill.Words ? "Letters" : "Words";
                 LearnStory story = tab == 2 && Learn.Story != null && Learn.Story.Place == place.Name ? Learn.Story : null;
                 List<string> four = fighting ? Learn.Answers(place, Fight.Foe) : story != null ? story.Options.ConvertAll(one => Learn.Swapped(one, place)) : new List<string>();
                 for (int i = 0; i < answers.Length; i++)
@@ -228,10 +324,8 @@ namespace CapriDesktop
 
             private void FillCards(LearnBook book, LearnPlace place)
             {
-                LearnFight fight = Fight;
                 Fill(0, new List<string[]>
                 {
-                    new[] { "HP", "this fight", fight == null ? "-" : fight.Hp + " / " + Learn.YourHp },
                     new[] { "XP", "to level " + (book.Level + 1), book.Xp + " / " + Learn.ToNextLevel(book) },
                     new[] { "Streak", book.PlayedOn ?? "not yet", book.Streak + (book.Streak == 1 ? " day" : " days") },
                 });
@@ -354,7 +448,7 @@ namespace CapriDesktop
                     List<string> shown = new List<string>();
                     foreach (Key answer in answers) if (answer.Visible) shown.Add(answer.Text);
                     return names[tab] + " | " + book.Language + " level " + book.Level + ", XP " + book.Xp + " | " + place.Name + " " + Learn.Learnt(place) + "/" + Learn.CardsOf(place).Count
-                        + " | foe " + (Fight == null || Fight.Foe == null ? "none" : Fight.Foe.Word + " " + Fight.FoeHp + ", you " + Fight.Hp) + " | answers " + string.Join("/", shown.ToArray())
+                        + " | drill " + (Drill == null ? "none" : Drill.Set + " " + Drill.Phase + (Drill.Testing ? " test" : "") + " " + string.Join("/", Drill.Round.ConvertAll(one => one.Front).ToArray()) + " seen " + Drill.Seen + "/" + Drill.Items.Count) + " | answers " + string.Join("/", shown.ToArray())
                         + " | rows " + lists[0].Controls.Count + "/" + lists[1].Controls.Count + "/" + lists[2].Controls.Count + " | said " + (Said ?? "-");
                 }
             }
@@ -389,6 +483,7 @@ namespace CapriDesktop
                 LearnBook book = Learn.Book;
                 LearnFight fight = sheet.Fight;
                 int tab = sheet.TabShown;
+                if (tab == 0) { if (part == 0) DrawFigures(g, box); else if (part == 1) DrawRound(g, box); return; }
                 if (tab == 3)
                 {
                     if (part != 0) return;
@@ -462,6 +557,64 @@ namespace CapriDesktop
                 }
             }
 
+            // The stage's figures: cards seen of all, known, missed this round, and where its test stands.
+            private void DrawFigures(Graphics g, Rectangle box)
+            {
+                Frame(g, box);
+                LearnDrill drill = sheet.Drill;
+                if (drill == null) return;
+                string test = drill.Testing ? "on now" : drill.TestMissed.HasValue && drill.TestMissed.Value > 0 ? drill.TestMissed.Value + " missed" : sheet.SetPassed ? "passed" : drill.TestReady ? "ready" : "after all";
+                string[] names = { "Seen", "Known", "Missed", "Test" };
+                string[] values = { drill.Seen + " / " + drill.Items.Count, drill.Known.ToString(CultureInfo.InvariantCulture), drill.Phase == "result" ? drill.Missed.ToString(CultureInfo.InvariantCulture) : "-", test };
+                Color[] colours = { White, Cyan, Hot, drill.TestReady && !drill.Testing ? Cyan : Faint };
+                int each = (box.Width - 32) / names.Length;
+                for (int i = 0; i < names.Length; i++)
+                {
+                    int x = box.X + 16 + each * i;
+                    Write(g, names[i], Type(9f * S), Faint, new Rectangle(x, box.Y + 10, each - 8, 18), false);
+                    Write(g, values[i], Display(18f * S), colours[i], new Rectangle(x, box.Y + 28, each - 8, 32), false);
+                }
+            }
+
+            // The round's three cards: each its kana or word (a word with its English), its romaji while it is learnt,
+            // the one picked lit while matching, and right or missed once all three are matched.
+            private void DrawRound(Graphics g, Rectangle box)
+            {
+                Frame(g, box);
+                LearnDrill drill = sheet.Drill;
+                if (drill == null) return;
+                bool words = drill.Set == LearnDrill.Words;
+                for (int i = 0; i < drill.Round.Count; i++)
+                {
+                    LearnDrill.Item one = drill.Round[i];
+                    Rectangle card = new Rectangle(box.X + 26 + i * (LearnSheet.CardSize + LearnSheet.CardGap), box.Y + LearnSheet.CardsTop, LearnSheet.CardSize, LearnSheet.CardSize);
+                    bool lit = drill.Phase == "match" && drill.Picked == i;
+                    using (Pen edge = new Pen(lit ? Cyan : Edge, lit ? 2 * S : 1)) g.DrawRectangle(edge, Scaled(new Rectangle(card.X, card.Y, card.Width - 1, card.Height - 1)));
+                    using (Font big = LearnSheet.Kana((words ? 24f : 34f) * S)) Write(g, one.Front, (Font)big.Clone(), White, new Rectangle(card.X, card.Y + 12, card.Width, 66), true);
+                    int y = card.Y + (words ? 82 : 92);
+                    if (words && !string.IsNullOrEmpty(one.English)) { Write(g, one.English, Type(10f * S), Faint, new Rectangle(card.X + 6, y, card.Width - 12, 20), true); y += 20; }
+                    if (drill.Phase == "learn") Write(g, one.Answer, Type(11f * S, true), Cyan, new Rectangle(card.X, y, card.Width, 20), true);
+                    else if (drill.Phase == "result")
+                    {
+                        bool right = drill.Matched[i] == one.Answer;
+                        Write(g, right ? "right" : "missed", Type(9f * S), right ? Cyan : Hot, new Rectangle(card.X + 8, card.Y + 4, 80, 18), false);
+                        Write(g, one.Answer, Type(11f * S, true), Cyan, new Rectangle(card.X, y, card.Width, 20), true);
+                        if (!right) Write(g, "you said " + drill.Matched[i], Type(9.5f * S), Faint, new Rectangle(card.X, y + 20, card.Width, 18), true);
+                    }
+                    else if (drill.Matched[i] != null) Write(g, drill.Matched[i], Type(10f * S), Faint, new Rectangle(card.X, y, card.Width, 20), true);
+                }
+            }
+
+            // A card clicked while matching is the one its romaji goes to.
+            protected override void OnMouseClick(MouseEventArgs e)
+            {
+                base.OnMouseClick(e);
+                LearnDrill drill = sheet.Drill;
+                if (sheet.TabShown != 0 || part != 1 || drill == null) return;
+                for (int i = 0; i < drill.Round.Count; i++)
+                    if (new Rectangle(Z(26 + i * (LearnSheet.CardSize + LearnSheet.CardGap)), Z(LearnSheet.CardsTop), Z(LearnSheet.CardSize), Z(LearnSheet.CardSize)).Contains(e.Location)) { sheet.PickCard(i); return; }
+            }
+
             // A line cut where it turns between the language and English, so each piece is drawn in its own face.
             private static List<string> Pieces(string line)
             {
@@ -531,15 +684,44 @@ namespace CapriDesktop
                 mainframe.OpenLearn();
                 mainframe.LearnTab(0);
                 Application.DoEvents();
+                // Dragged by the mouse, it keeps under the mouse as the Mainframe does (it bogged behind it).
+                string paced = mainframe.LearnPace();
+                if (paced != null) wrong.Add("a drag: " + paced);
+                // The cards: three hiragana with their romaji, then matched without, then how many were missed.
                 string state = mainframe.LearnState ?? "";
-                if (!state.StartsWith("Cards | Japanese level 1, XP 0 | Home 0/4 | foe ねこ 3, you 5 | answers ", StringComparison.Ordinal) || state.IndexOf("cat", StringComparison.Ordinal) < 0) wrong.Add("Cards: " + state);
+                LearnDrill drill = mainframe.LearnDrillNow;
+                if (!state.StartsWith("Cards | Japanese level 1, XP 0 | Home 0/4 | drill hiragana learn ", StringComparison.Ordinal) || drill == null || drill.Round.Count != 3 || !state.Contains("seen 0/46")) wrong.Add("Cards: " + state);
                 mainframe.LearnPicture(System.IO.Path.Combine(output, "learn-cards.png"));
-                int right = -1;
-                string[] shown = state.Split('|')[4].Trim().Substring("answers ".Length).Split('/');
-                for (int i = 0; i < shown.Length; i++) if (shown[i] == "cat") right = i;
-                if (right < 0 || !mainframe.LearnAnswer(right)) wrong.Add("the right answer couldn't be pressed");
+                mainframe.LearnDrillKey("next");
+                if (drill == null || drill.Phase != "match" || drill.Choices.Count != 3) wrong.Add("Next didn't bring the match: " + (mainframe.LearnState ?? ""));
+                mainframe.LearnPicture(System.IO.Path.Combine(output, "learn-match.png"));
+                mainframe.LearnMatchAll(false);
+                if (drill == null || drill.Phase != "result" || drill.Missed != 3 || drill.Seen != 3 || drill.Known != 0) wrong.Add("a round all wrong: " + (drill == null ? "none" : drill.Phase + ", missed " + drill.Missed + ", seen " + drill.Seen + ", known " + drill.Known));
+                mainframe.LearnPicture(System.IO.Path.Combine(output, "learn-result.png"));
+                mainframe.LearnDrillKey("next");
+                mainframe.LearnDrillKey("next");
+                mainframe.LearnMatchAll(true);
+                if (drill == null || drill.Missed != 0 || Learn.Book.Xp != 3 * LearnDrill.RightXp) wrong.Add("a round all right: missed " + (drill == null ? -1 : drill.Missed) + ", XP " + Learn.Book.Xp);
+                // Every hiragana through a round, Test asks all 46, all right passes it and the stage goes on to katakana.
+                foreach (LearnLetter letter in Learn.Book.Letters) if (letter.Set == LearnDrill.Hiragana) letter.Seen = true;
+                mainframe.LearnDrillKey("next");
+                mainframe.LearnDrillKey("next");
+                mainframe.LearnMatchAll(true);
+                mainframe.LearnDrillKey("test");
+                int rounds = 0;
+                while (drill != null && drill.Testing && rounds++ < 20) { mainframe.LearnMatchAll(true); mainframe.LearnDrillKey("next"); }
+                if (drill == null || drill.Testing || rounds != 16 || Learn.Book.Stage != LearnDrill.Katakana || !Learn.Book.Passed.Contains(LearnDrill.Hiragana) || drill.Set != LearnDrill.Katakana)
+                    wrong.Add("the hiragana test: " + rounds + " rounds, stage " + Learn.Book.Stage + ", passed " + string.Join(",", Learn.Book.Passed.ToArray()) + ", drill " + (drill == null ? "none" : drill.Set));
+                // Words once katakana's test is passed: the word with its English, matched to its romaji.
+                Learn.Book.Passed.Add(LearnDrill.Katakana);
+                mainframe.LearnDrillKey("stage");
+                drill = mainframe.LearnDrillNow;
                 state = mainframe.LearnState ?? "";
-                if (state.IndexOf("foe ねこ 2, you 5", StringComparison.Ordinal) < 0 || !state.EndsWith("said hit", StringComparison.Ordinal)) wrong.Add("after a right answer: " + state);
+                if (drill == null || drill.Set != LearnDrill.Words || drill.Round.Count != 3 || !drill.Round.Exists(one => one.Answer == "neko" || one.Answer == "inu" || one.Answer == "sakana" || one.Answer == "tori") || !drill.Round.TrueForAll(one => !string.IsNullOrEmpty(one.English)))
+                    wrong.Add("words: " + state);
+                mainframe.LearnDrillKey("next");
+                mainframe.LearnPicture(System.IO.Path.Combine(output, "learn-words.png"));
+                mainframe.LearnDrillKey("stage");
                 mainframe.LearnTab(1);
                 Application.DoEvents();
                 state = mainframe.LearnState ?? "";
@@ -575,7 +757,7 @@ namespace CapriDesktop
             }
             finally { Learn.Kept = keptWas; Learn.Forget(); }
             if (wrong.Count > 0) throw new Exception("The learner's window went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS the learner's window on the Budget window's parts: Cards shows the foe ねこ at 3 with four answers, a right answer takes it to 2; Places lists the places with no answers; the Adventure's story with a learnt word in the language and three choices; Setup's key switches the second brain; nothing crowded; learn-cards.png, learn-places.png, learn-adventure.png and learn-setup.png");
+            checks.Add("PASS the learner's window on the Budget window's parts: Cards shows three hiragana with their romaji, Next matches them without it, all wrong misses 3 and all right gives 6 XP; with every hiragana seen, Test asks all 46 in 16 rounds and all right passes it on to katakana; with katakana passed, words show with their English, matched to their romaji (learn-cards, learn-match, learn-result, learn-words.png); Places lists the places with no answers; the Adventure's story with a learnt word in the language and three choices; Setup's key switches the second brain; nothing crowded; dragged, it keeps under the mouse a frame at a time as the Mainframe does; learn-cards.png, learn-places.png, learn-adventure.png and learn-setup.png");
         }
     }
 #endif

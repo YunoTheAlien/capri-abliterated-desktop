@@ -37,7 +37,8 @@ namespace CapriDesktop
                 {
                     Unit = got.Unit, Pocket = got.Pocket, PerWeek = got.PerWeek, Owing = got.Owing, RainyDay = got.RainyDay, SavingFor = got.SavingFor, SavingPrice = got.SavingPrice,
                     Bills = got.Bills == null ? new List<CapriBudgetLine>() : got.Bills.FindAll(one => one != null),
-                    Bought = got.Bought == null ? new List<CapriBudgetLine>() : got.Bought.FindAll(one => one != null)
+                    Bought = got.Bought == null ? new List<CapriBudgetLine>() : got.Bought.FindAll(one => one != null),
+                    Earned = got.Earned == null ? new List<CapriBudgetLine>() : got.Earned.FindAll(one => one != null)
                 };
             }
             catch (Exception caughtOne) { Brain.Log("budget", -1, "Her budget from " + who + " couldn't be read: " + caughtOne.Message); return null; }
@@ -54,6 +55,12 @@ namespace CapriDesktop
             {
                 if (read == null) { HerBudget.Drop(id); return; }
                 HerBudget.Set(id, read);
+            }
+
+            void ICapriBudget.Show()
+            {
+                if (over) return;
+                capri.Post(delegate { if (!over) capri.ShowHerBudget(); });
             }
         }
     }

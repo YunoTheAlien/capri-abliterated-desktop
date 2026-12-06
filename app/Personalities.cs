@@ -981,7 +981,7 @@ namespace CapriDesktop
         // What their words were worth to her. Every phrase of hers that appears is counted, so "good girl, little one"
         // lands twice, and a personality that dislikes a word is pulled down by it.
 
-        // A phrase of hers in what they said; one with %capriPetName% or %gender% in it matches each of its words.
+        // A phrase of hers in what they said; one with %neonPetName% or %gender% in it matches each of its words.
         private static bool Says(string plain, string phrase)
         {
             string[] words = Them.Heard(phrase);

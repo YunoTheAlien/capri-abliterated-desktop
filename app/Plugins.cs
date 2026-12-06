@@ -917,6 +917,27 @@ class Fake {
                     if (allowedWrite != null || !Security.IsHold(followedRead) || !envGone || locked.Length != 1 || locked[0][0] != "fake_notes__read_notes" || lockedRead != null || !lockedRun.Contains("notes for x") || !lockedWrite.Contains("off on Lockdown") || !otherSide)
                         throw new Exception("A plug-in's security overrides weren't followed: allowed write on Guarded " + allowedWrite + ", followed read " + followedRead + ", denied tool gone " + envGone + ", Lockdown offered " + locked.Length + ", Lockdown read " + lockedRead + " / " + lockedRun + ", Lockdown write " + lockedWrite + ", other file untouched " + otherSide);
                     checks.Add("PASS a plug-in's security overrides: a tick runs that tool without asking at its level, even on Guarded after a plug-in's words and in Lockdown, where only ticked tools are offered; a cross takes it away; the rest follow SECURITY");
+
+                    // Her signing key held by another program: a signed list isn't used, reset or written until it can be read.
+                    string busyList = Path.Combine(data, "busy", "mods", "approved.txt");
+                    string busySeal = Path.Combine(data, "busy", "personalSettings", "keys", PluginSettings.FolderName, PluginSettings.SealName);
+                    PluginSettings.WriteSigned(busyList, new List<string> { "fake-notes abc" });
+                    string busyBefore = File.ReadAllText(busyList);
+                    PluginSettings.Reseal();
+                    bool busyGood;
+                    List<string> busyRows;
+                    using (new FileStream(busySeal, FileMode.Open, FileAccess.Read, FileShare.None))
+                    {
+                        busyRows = PluginSettings.ReadSigned(busyList, out busyGood, true);
+                        PluginSettings.WriteSigned(busyList, new List<string>());
+                    }
+                    string busyAfter = File.ReadAllText(busyList);
+                    PluginSettings.Reseal();
+                    bool laterGood;
+                    List<string> later = PluginSettings.ReadSigned(busyList, out laterGood, false);
+                    if (!busyGood || busyRows.Count != 0 || busyAfter != busyBefore || !laterGood || later.Count != 1 || later[0] != "fake-notes abc")
+                        throw new Exception("A signed list was used or changed while her signing key was held: read " + busyGood + " with " + busyRows.Count + " rows, unchanged " + (busyAfter == busyBefore) + ", after " + laterGood + " / " + later.Count);
+                    checks.Add("PASS her plug-ins' signing key held by another program: a signed list isn't used, reset or written while it can't be read, and reads as it was once it can");
                 }
                 finally
                 {

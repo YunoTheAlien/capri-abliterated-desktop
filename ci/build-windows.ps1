@@ -140,6 +140,14 @@ if (Test-Path -LiteralPath (Join-Path $plannerSource 'app\index.html')) {
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($to, $file.FullName, $inside, [IO.Compression.CompressionLevel]::Optimal)
         }
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($to, (Join-Path $plannerSource 'LICENSE'), 'app/LICENSE', [IO.Compression.CompressionLevel]::Optimal)
+        # The animation editor's page, from its own source folder, as app/anim/.
+        $animSource = Join-Path $plannerSource 'anim-src'
+        if (Test-Path -LiteralPath $animSource) {
+            foreach ($file in (Get-ChildItem -LiteralPath $animSource -Recurse -File | Sort-Object FullName)) {
+                $inside = 'app/anim/' + $file.FullName.Substring($animSource.Length + 1).Replace([IO.Path]::DirectorySeparatorChar, '/')
+                [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($to, $file.FullName, $inside, [IO.Compression.CompressionLevel]::Optimal)
+            }
+        }
     }
     finally { $to.Dispose() }
     $resources += ('/resource:' + $plannerZip + ',Capri.Planner.zip')
@@ -272,6 +280,7 @@ $sources = @(
     'Learn',
     'LearnCards',
     'LearnDictionary',
+    'LearnDrill',
     'Ledges',
     'Legacy',
     'Library',
@@ -485,6 +494,7 @@ $sources = @(
     'Switchover',
     'ScreenTopics',
     'UseApp',
+    'WindowLines',
     'WindowWatch',
     'WorkApps',
     'Working',

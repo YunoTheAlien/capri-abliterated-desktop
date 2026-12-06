@@ -36,6 +36,7 @@ namespace CapriDesktop
         internal static readonly string[] FixedFrames = { "mouth", "idle_mouth", "form", "click" };
         private static readonly Dictionary<string, int> ownFrames = new Dictionary<string, int>();
         private static volatile Dictionary<string, int> rates = new Dictionary<string, int>();
+        private static volatile Dictionary<string, int[]> holds = new Dictionary<string, int[]>();
 
         internal static string StripOf(string name)
         {
@@ -81,6 +82,13 @@ namespace CapriDesktop
             return rates.TryGetValue(StripOf(name), out rate) ? rate : 0;
         }
 
+        // A worn skin's holds for a strip: how many ticks each frame shows, or null when each shows once.
+        internal static int[] HoldsOf(string name)
+        {
+            int[] held;
+            return holds.TryGetValue(StripOf(name), out held) ? held : null;
+        }
+
         // The speeds the worn skins give their strips, the top one's over those under it.
         private static void Retime(List<Mod> stack)
         {
@@ -90,6 +98,13 @@ namespace CapriDesktop
                     foreach (ModFrames frames in mod.File.Frames)
                         if (frames != null && frames.Fps >= 1 && frames.Fps <= FastestFps) found[StripOf(frames.Strip)] = frames.Fps;
             rates = found;
+            Dictionary<string, int[]> held = new Dictionary<string, int[]>();
+            foreach (Mod mod in stack)
+                if (mod.File.Frames != null)
+                    foreach (ModFrames frames in mod.File.Frames)
+                        if (frames != null && frames.Holds != null && frames.Holds.Length > 0 && Array.TrueForAll(frames.Holds, one => one >= 1 && one <= 60)) held[StripOf(frames.Strip)] = frames.Holds;
+                        else if (frames != null) held.Remove(StripOf(frames.Strip));
+            holds = held;
         }
 
 #if CHECKS
@@ -99,6 +114,7 @@ namespace CapriDesktop
         {
             List<string> wrong = new List<string>();
             Dictionary<string, int> ratesWas = rates;
+            Dictionary<string, int[]> holdsWas = holds;
             try
             {
                 int own = OwnFramesOf("idle");
@@ -118,11 +134,25 @@ namespace CapriDesktop
                 ModFile top = new ModFile { Frames = new[] { new ModFrames { Strip = "idle", Fps = 30 }, new ModFrames { Strip = "perch", Fps = 61 } } };
                 Retime(new List<Mod> { new Mod { File = under }, new Mod { File = top } });
                 if (RateOf("idle") != 30 || RateOf("Capri.Sprite.walk.png") != 20 || RateOf("perch") != 0) wrong.Add("speeds read as idle " + RateOf("idle") + ", walk " + RateOf("walk") + ", perch " + RateOf("perch"));
+                // Holds: a worn skin's, one a frame, counted in her idle's ticks; its third frame held three ticks, then on, round
+                // each pass; a wrong count of them isn't used.
+                Clip idleClip = System.Array.Find(Clip.Every(), one => one.Title == "idle");
+                int[] held = new int[idleClip.Count];
+                for (int i = 0; i < held.Length; i++) held[i] = 1;
+                held[2] = 3;
+                Retime(new List<Mod> { new Mod { File = new ModFile { Frames = new[] { new ModFrames { Strip = "idle", Fps = 30, Holds = held } } } } });
+                if (HoldsOf("idle") == null || idleClip.Ticks != idleClip.Count + 2 || idleClip.CellAt(2) != 2 || idleClip.CellAt(4) != 2 || idleClip.CellAt(5) != 3 || idleClip.CellAt(idleClip.Ticks) != 0)
+                    wrong.Add("holds weren't counted: ticks " + idleClip.Ticks + " for " + idleClip.Count + " frames, at 4 frame " + idleClip.CellAt(4) + ", at 5 frame " + idleClip.CellAt(5));
+                // A held frame partway through its hold mixes toward itself, so a tween leaves it as it is; at its last tick, the next.
+                if (idleClip.After(2, 2) != 2 || idleClip.After(2, 3) != 2 || idleClip.After(2, 4) != 3)
+                    wrong.Add("a held frame mixed toward the next one mid-hold: " + idleClip.After(2, 2) + ", " + idleClip.After(2, 3) + ", " + idleClip.After(2, 4));
+                Retime(new List<Mod> { new Mod { File = new ModFile { Frames = new[] { new ModFrames { Strip = "idle", Fps = 30, Holds = new[] { 1, 2 } } } } } });
+                if (idleClip.Holds != null || idleClip.Ticks != idleClip.Count) wrong.Add("holds of the wrong count were used");
                 ModFile read = ReadSkin("{\"format\":1,\"id\":\"framed\",\"name\":\"Framed\",\"frames\":[{\"strip\":\"idle\",\"fps\":15}],\"moves\":[{\"name\":\"wave\",\"strip\":\"wave.png\",\"fps\":12,\"loop\":true}]}");
                 if (read.Frames == null || read.Frames.Length != 1 || read.Frames[0].Fps != 15 || read.Moves == null || read.Moves[0].Name != "wave" || !read.Moves[0].Loop) wrong.Add("skin.json's frames and moves didn't read");
             }
             catch (Exception error) { wrong.Add(error.GetType().Name + ": " + error.Message); }
-            finally { rates = ratesWas; }
+            finally { rates = ratesWas; holds = holdsWas; }
             if (wrong.Count > 0) throw new Exception("His skin frames: " + string.Join("; ", wrong.ToArray()));
             checks.Add("PASS his skin frames (chapter 49): a strip of whole cells up to 240 takes its count, 241 or off her cell or height doesn't, her mouth keeps hers; a skin's fps up to 60 is used, the top skin's first; skin.json reads frames and moves");
         }

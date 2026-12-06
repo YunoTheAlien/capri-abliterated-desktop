@@ -72,6 +72,55 @@ namespace CapriDesktop
             finally { mainframe.ClosePlanner(); }
         }
 
+        // The animation editor: its own window in the taskbar with Animation, Audio, Video and Open in
+        // browser; its page served, and through WebView2 her strips listed, the first in the preview and her rose on its
+        // keys; a picture of it.
+        private void SmokeAnimationEditor(List<string> checks, string output)
+        {
+            string problem;
+            PlannerHost host = AnimServer(out problem);
+            if (host == null) { checks.Add("LIMIT animation editor: " + problem); return; }
+            List<string> wrong = new List<string>();
+            try
+            {
+                HttpWebRequest asked = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + host.Port + "/anim/index.html?token=" + host.Token);
+                asked.Timeout = 5000;
+                using (HttpWebResponse answer = (HttpWebResponse)asked.GetResponse())
+                using (StreamReader body = new StreamReader(answer.GetResponseStream()))
+                    if (answer.StatusCode != HttpStatusCode.OK || body.ReadToEnd().IndexOf("strip-rows", StringComparison.Ordinal) < 0) wrong.Add("the page wasn't served at its address");
+                mainframe.OpenAnimEditor();
+                Application.DoEvents();
+                string state = mainframe.AnimState;
+                if (state != "free taskbar | Animation editor | Open in browser") wrong.Add("the window: " + state);
+                if (!PlannerWeb.Ready()) { checks.Add("LIMIT the animation editor through WebView2: no WebView2 here, so only its window and page address were checked"); return; }
+                const string probe = "(function(){var k=document.querySelector('#inspector .key:not(:disabled)');return [document.querySelectorAll('#strip-rows .row-item').length,"
+                    + "document.getElementById('preview-frame').textContent.length>0?1:0,k?getComputedStyle(k).color:'',document.getElementById('skin-name').textContent].join('|');})()";
+                string read = mainframe.AnimPage(probe, 20000);
+                if (read == null) { checks.Add("LIMIT the animation editor through WebView2: its page didn't load in 20 s (" + PlannerWeb.Stage + ")"); return; }
+                string[] parts = read.Split('|');
+                Color rose = Neon.Shown("rose");
+                string roseCss = "rgb(" + rose.R + ", " + rose.G + ", " + rose.B + ")";
+                if (parts.Length != 4 || parts[0] != Clip.Every().Length.ToString() || parts[1] != "1" || parts[2] != roseCss) wrong.Add("the page: " + read + " (her strips " + Clip.Every().Length + ", rose " + roseCss + ")");
+                mainframe.PictureAnim(Path.Combine(output, "anim-editor.png"));
+                // A move's panel as pictured: a move with a step in, two works, idle and rotation, put through her
+                // calls; its When it plays chips (idle and Rotation lit), its chain of three with x, and + Step in dimmed.
+                mainframe.AnimPage("(function(){window.chainSaid='';fetch('/api/anim/skin',{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(s){"
+                    + "return fetch(['/api/anim/move?rev=',s.rev].join(''),{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'test_chain',fps:10,'in':true,works:2,when:['idle'],mode:'rotation'})});})"
+                    + ".then(function(r){window.chainSaid=String(r.status);location.reload();});return 'asked';})()", 5000, said => said.Length > 0);
+                const string chainProbe = "(function(){var b=[].filter.call(document.querySelectorAll('#move-rows .row-item'),function(e){return e.textContent.indexOf('test_chain')===0;})[0];if(!b)return 'none';"
+                    + "if(!window.chainPicked){window.chainPicked=1;b.click();}var f=document.getElementById('flow');var on=[].map.call(f.querySelectorAll('.chip.on'),function(e){return e.textContent;}).join('/');"
+                    + "var adds=[].map.call(f.querySelectorAll('.adds .key'),function(e){return e.disabled?0:1;}).join('');"
+                    + "return [f.querySelectorAll('.chip').length,on,f.querySelectorAll('.chain .link').length,f.querySelectorAll('.chain .drop:not(:disabled)').length,adds,document.getElementById('blink-warning')?1:0].join('|');})()";
+                string chain = mainframe.AnimPage(chainProbe, 20000, said => said.StartsWith("9|", StringComparison.Ordinal));
+                if (chain != "9|idle/Rotation|3|3|011|0") wrong.Add("the move's panel: " + (chain ?? "nothing") + " (wanted 9 chips, idle and Rotation lit, a chain of 3 each with x, + Work and + Step out, no blink warning)");
+                mainframe.PictureAnim(Path.Combine(output, "anim-editor-move.png"));
+                mainframe.AnimPage("(function(){fetch('/api/anim/skin',{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(s){return fetch(['/api/anim/move?name=test_chain&rev=',s.rev].join(''),{method:'DELETE',credentials:'same-origin'});});return 'gone';})()", 5000, said => said.Length > 0);
+            }
+            finally { mainframe.ClosePlanner(); }
+            if (wrong.Count > 0) throw new Exception("The animation editor went wrong: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS the animation editor (chapter 49, 504 A): its own window in the taskbar with Animation, Audio, Video and Open in browser, its page served and shown through WebView2 with every strip of hers listed, the first in the preview, and her rose on its keys from her live palette (anim-editor.png); a move's panel as pictured, When it plays with idle and Rotation lit, its chain of a step in and two works each with x, + Work and + Step out, no blink warning (anim-editor-move.png)");
+        }
+
         // The Game planner and the Project planner, each its own window and bundle; the project planner on a project of its
         // own, empty to start, without the game's parts or its template; a picture of each.
         private void SmokePlannerSplit(List<string> checks, string output)
@@ -200,6 +249,47 @@ namespace CapriDesktop
 
         internal string PlannerLine { get { return plannerSheet == null || plannerSheet.IsDisposed ? null : plannerSheet.LineShown; } }
 
+        internal string AnimState
+        {
+            get
+            {
+                if (animSheet == null || animSheet.IsDisposed || !animSheet.Visible) return "closed";
+                return (animSheet.Owner == null ? "free" : "owned") + " " + (animSheet.ShowInTaskbar ? "taskbar" : "hidden") + " | " + animSheet.Text + " | " + animSheet.KeysShown;
+            }
+        }
+
+        // A script's answer from the editor's page, asked again until its strips are listed and the preview has a frame.
+        internal string AnimPage(string script, int most)
+        {
+            return AnimPage(script, most, delegate(string said) { string[] parts = said.Split('|'); return parts.Length == 4 && parts[0] != "0" && parts[1] == "1"; });
+        }
+
+        // The page's answer to a script, read again until done says it has what it waits for, or the time runs out.
+        internal string AnimPage(string script, int most, Func<string, bool> done)
+        {
+#if WEBVIEW2
+            Stopwatch waited = Stopwatch.StartNew();
+            string said = null;
+            while (waited.ElapsedMilliseconds < most)
+            {
+                if (animSheet != null && !animSheet.IsDisposed && animSheet.Shown && animSheet.View != null)
+                {
+                    System.Threading.Tasks.Task<string> asked = PlannerPage(animSheet.View, script);
+                    while (!asked.IsCompleted && waited.ElapsedMilliseconds < most) { Application.DoEvents(); Thread.Sleep(10); }
+                    said = asked.IsCompleted && asked.Exception == null ? (asked.Result ?? "").Trim('"') : null;
+                    if (said != null && done(said)) return said;
+                }
+                Application.DoEvents();
+                Thread.Sleep(100);
+            }
+            return said;
+#else
+            return null;
+#endif
+        }
+
+        internal void PictureAnim(string path) { PictureSheet(animSheet, path); }
+
         private PlannerSheet SheetOf(bool project) { return project ? projectSheet : plannerSheet; }
 
         internal string PlannerTitle(bool project) { PlannerSheet sheet = SheetOf(project); return sheet == null || sheet.IsDisposed ? null : sheet.Text; }
@@ -247,9 +337,10 @@ namespace CapriDesktop
 
         // Her window drawn by itself, and the editor's own picture from WebView2 laid in its place: never the screen, so
         // nothing else on it can end up in the picture.
-        internal void PicturePlanner(string path, bool project = false)
+        internal void PicturePlanner(string path, bool project = false) { PictureSheet(SheetOf(project), path); }
+
+        private void PictureSheet(PlannerSheet plannerSheet, string path)
         {
-            PlannerSheet plannerSheet = SheetOf(project);
             if (plannerSheet == null || plannerSheet.IsDisposed) return;
             using (Bitmap shot = new Bitmap(plannerSheet.Width, plannerSheet.Height, PixelFormat.Format24bppRgb))
             {

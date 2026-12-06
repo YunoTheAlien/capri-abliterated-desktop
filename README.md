@@ -122,9 +122,10 @@ She sits on your windows, talks back, joins your calls, plays your games and get
   <img src="assets/readme/ours/neoni.png" alt="Neoni's house with what she's thinking and planning joined beside it" width="720">
 </p>
 
-- **A life of her own at home.** She walks her own way through her house, stays at what she's doing, and keeps a real rhythm of chores: dishes after meals, the bed each morning, washing weekly, the garden and the hens
-- **Work and money.** She finds jobs she's suited to, applies and is paid, saves for her bills first and her wants after, and prices rise each year
-- **Her writing.** In Craft Corner she plans and writes stories in sessions while your PC is idle, and sells what she finishes
+- **A life of her own at home.** She walks her painted house in four facings, behind its walls, stays at what she's doing, and keeps a real rhythm of chores: dishes after meals, the bed each morning, washing weekly, the garden and the hens
+- **Work and money.** She finds jobs she's suited to, applies and is paid, and only her work fills her pocket: her bills first, her wants after, and prices rise each year
+- **Her week by the clock.** Seven days, Capri open or closed; start Capri and she has lived the time you were away and tells you what she did
+- **Her writing.** In Craft Corner she plans and writes stories in sessions while your PC is free, and sells what she finishes
 - **Her thoughts, joined to her house.** A key opens what she's thinking and planning, beside her house, and a Brain map shows the step she is on
 - **She learns as she goes.** Each task keeps what happened so far and what could come next, and the ways that worked rise while the rest drop away; an editor judges her articles, drawing lessons come from videos, and 3D printing makes real models once you turn it on
 - **Her journal,** written on her breaks about her days and how you treat her
@@ -152,6 +153,7 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 - **Mods that work together.** Collections, load order and Conflicts show which mod's file wins, and every mod sorts into its own type folder
 - **Make your own.** The Mod maker changes a part of her and puts it in your pack; Send it shares it with us for the directory
 - **Our mods ride on every release,** and Lachy's store mods are translated for this build when you import them
+- **A Cortana (Halo 4) skin** in the Mods directory, her own poses for every animation, off until you pick it
 
 <h3 align="center">Planners</h3>
 

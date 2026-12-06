@@ -819,6 +819,50 @@ namespace CapriDesktop
                 }
                 if (wrong.Count > 0) throw new Exception("Her title band didn't cover the page while it slid: " + string.Join("; ", wrong.ToArray()));
                 checks.Add("PASS her title band covers the page through every frame of a slide a notch at a time, from the top of the page and back to it, at text 125% and size Auto (" + frames + " frames read off the screen)");
+
+                // Laid out again while scrolled, every row stays where the scroll has it.
+                ScrollPage(150);
+                Settle();
+                int keyWas = layersKey.Top, scrollWas = pageScroll;
+                CloseGaps();
+                Arrange(expanded);
+                if (layersKey.Top != keyWas || pageScroll != scrollWas)
+                    throw new Exception("Laid out again while scrolled, Voice settings went from " + keyWas + " to " + layersKey.Top + " and the scroll from " + scrollWas + " to " + pageScroll);
+                checks.Add("PASS laid out again while Settings is scrolled, her rows keep their scrolled places (Voice settings at " + keyWas + ")");
+
+                // At rest at every scroll a notch apart, her title's own parts show only her band behind them: a section's band
+                // scrolled up under it never shows through MAINFRAME (it drew there, a dark strip and a rule, before).
+                Control title = titleRow.Find(one => one.Text == "MAINFRAME");
+                List<string> through = new List<string>();
+                for (int at = 0; title != null && at <= 360; at += 12)
+                {
+                    ScrollPage(at);
+                    Settle();
+                    if (!titleBand.Visible) continue;
+                    foreach (int down in new[] { 1, title.Height / 2, title.Height - 2 })
+                    {
+                        Color behind = Grab(new Point(title.Left + 1, title.Top + down)), beside = Grab(new Point(more.Left - Scaled(3), title.Top + down));
+                        if (Math.Abs(behind.R - beside.R) + Math.Abs(behind.G - beside.G) + Math.Abs(behind.B - beside.B) > 24) through.Add("scrolled " + at + ", " + down + " px down: " + behind + " for " + beside);
+                    }
+                }
+                if (title == null || through.Count > 0) throw new Exception("A section's band showed through MAINFRAME on her title band: " + (title == null ? "no MAINFRAME" : string.Join("; ", through.ToArray())));
+                checks.Add("PASS her title band at rest, scrolled a notch at a time to 360: behind MAINFRAME only her band, never a section's band scrolled up under it");
+
+                // Pressed with settings scrolled under it, her band moves her window, never the setting under it.
+                ScrollPage(36);
+                Settle();
+                Control under = scrolled.Find(one => one.Visible && one.Parent == this && one.Bounds.IntersectsWith(titleBand.Bounds) && !(one is Label));
+                Point inBand = new Point(titleBand.Width / 2, titleBand.Height / 2), onScreen = titleBand.PointToScreen(inBand);
+                int hit = unchecked((int)Native.SendMessage(titleBand.Handle, 0x0084, IntPtr.Zero, new IntPtr((onScreen.Y << 16) | (onScreen.X & 0xFFFF))).ToInt64());
+                Form dragged = null;
+                Point draggedAt = Point.Empty;
+                Action<Form, Point> dragWas = Rim.Drag;
+                Rim.Drag = delegate(Form form, Point screen) { dragged = form; draggedAt = screen; };
+                try { Native.SendMessage(titleBand.Handle, 0x0201, new IntPtr(1), new IntPtr((inBand.Y << 16) | (inBand.X & 0xFFFF))); Native.SendMessage(titleBand.Handle, 0x0202, IntPtr.Zero, new IntPtr((inBand.Y << 16) | (inBand.X & 0xFFFF))); }
+                finally { Rim.Drag = dragWas; }
+                if (!titleBand.Visible || under == null || hit != 1 || dragged != this || draggedAt != onScreen)
+                    throw new Exception("A press on her title band didn't move her window: band " + titleBand.Visible + ", under it " + (under == null ? "nothing" : under.Text) + ", hit " + hit + ", moved " + (dragged == this) + " at " + draggedAt + " for " + onScreen);
+                checks.Add("PASS a press on her title band with " + under.Text + " scrolled under it moves her window, as her ground does, and never reaches the setting under it");
             }
             finally
             {

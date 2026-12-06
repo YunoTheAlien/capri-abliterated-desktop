@@ -163,13 +163,14 @@ namespace CapriDesktop
             string key = string.Join("|", states.ToArray());
             if (key != slotKey) { PickSlot(states, now); slotKey = key; }
             if (slotNow == null) return null;
-            int index = Math.Max(0, (int)((now - slotStart) * slotNow.Fps)), count = Math.Max(1, slotNow.Count);
-            if (index >= count)
+            // In ticks: a held frame shows for its ticks, so a pass ends at Ticks.
+            int index = Math.Max(0, (int)((now - slotStart) * slotNow.Fps)), ticks = slotNow.Ticks;
+            if (index >= ticks)
             {
-                if (slotNow.Loops && slotNow != slotParts[0]) index %= count;
+                if (slotNow.Loops && slotNow != slotParts[0]) index %= ticks;
                 else { slotNow = slotParts[1 + moveDice.Next(slotParts.Length - 1)]; slotStart = now; index = 0; }
             }
-            cell = Math.Min(index, Math.Max(1, slotNow.Count) - 1);
+            cell = slotNow.CellAt(Math.Min(index, slotNow.Ticks - 1));
             return slotNow;
         }
 

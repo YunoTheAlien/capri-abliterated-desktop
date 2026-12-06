@@ -263,7 +263,7 @@ namespace CapriDesktop
             List<Edit> all = new List<Edit>();
             if (path == null || !File.Exists(path)) return all;
             Edit edit = null;
-            foreach (string line in File.ReadAllLines(path))
+            foreach (string line in CapriDesktop.Notes.ReadAll(path).Replace("\r\n", "\n").Split('\n'))
             {
                 if (line.StartsWith("## ", StringComparison.Ordinal))
                 {

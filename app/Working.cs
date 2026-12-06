@@ -137,6 +137,16 @@ namespace CapriDesktop
 
         internal static bool Stopped { get { return on && times >= Never; } }
 
+        // Mod timers, from her settings: how many times slower every mod's After and Every timers run while they work, one
+        // value for them all as While working is; at Never they wait until work is out of the way.
+        private static volatile int modTimes = Stock;
+
+        internal static int ModTimes
+        {
+            get { return modTimes; }
+            set { lock (gate) { Settle(Real()); modTimes = value; } }
+        }
+
         // What While working does to each timer while it applies: stretched by its times, paused, or left at its own
         // pace. Her wandering's Lock is a pause.
         internal enum Hold { Extend, Pause, Leave }
@@ -222,6 +232,7 @@ namespace CapriDesktop
         {
             if (Stopped) return 0;
             if (!working) return 1;
+            if (row != null && row.StartsWith(ModMark, StringComparison.Ordinal)) return modTimes >= Never ? 0 : 1.0 / Math.Max(Least, Math.Min(Most, modTimes));
             switch (HoldOf(row))
             {
                 case Hold.Pause: return 0;

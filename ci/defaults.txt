@@ -160,6 +160,7 @@ MixMic=null
 ModCollectionInUse=null
 ModCollections=null
 ModPartPicks=null
+ModTimers=0
 ModToggles=null
 Model=null
 ModsShowPlugins=false

@@ -124,7 +124,11 @@ namespace CapriDesktop
             if (testing) return;
             WindowWatch();
             if (MendCanvas()) return;
-            string wrong = BodyMissing();
+            string wrong;
+            // Her canvas swapped for a new one mid-look (a resize, a new size) leaves the old picture gone under it: that
+            // look counts for nothing, as GDI+ says only "Parameter is not valid".
+            try { wrong = BodyMissing(); }
+            catch (ArgumentException) { return; }
             if (wrong == null) { bodyMisses = 0; return; }
             if (++bodyMisses < 3) return;
             bodyMisses = 0;

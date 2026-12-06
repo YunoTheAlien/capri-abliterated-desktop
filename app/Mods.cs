@@ -151,6 +151,8 @@ namespace CapriDesktop
     {
         [DataMember(Name = "strip")] public string Strip;
         [DataMember(Name = "fps")] public int Fps;
+        // Ours over his: how many ticks each frame shows, one a frame; left out when every frame shows once.
+        [DataMember(Name = "holds", EmitDefaultValue = false)] public int[] Holds;
     }
 
     [DataContract]

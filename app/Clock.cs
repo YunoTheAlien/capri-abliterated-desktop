@@ -299,6 +299,24 @@ namespace CapriDesktop
         private static readonly Dictionary<string, long> stallSaid = new Dictionary<string, long>(StringComparer.Ordinal);
         internal const string Unnamed = "her windows' own work";
 
+        // Work handed to a window from another thread, timed: one that runs long is a stall named for it, where it showed as
+        // her windows' own work after a posted message. Nothing when the window is gone.
+        internal static void PostTo(System.Windows.Forms.Control window, string name, Action work)
+        {
+            if (window == null || window.IsDisposed || !window.IsHandleCreated) return;
+            Action timed = delegate
+            {
+                long from = Stopwatch.GetTimestamp();
+                try { work(); }
+                finally
+                {
+                    double ms = (Stopwatch.GetTimestamp() - from) * 1000.0 / Stopwatch.Frequency;
+                    if (ms > StallMs) Stalled("posted from " + name, ms);
+                }
+            };
+            try { window.BeginInvoke(timed); } catch (InvalidOperationException) { }
+        }
+
         internal static void Stalled(string name, double ms)
         {
             long now = Now;

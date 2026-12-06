@@ -10,8 +10,8 @@ namespace CapriDesktop
     internal sealed partial class Mainframe
     {
         private Toggle quietSwitch, quietCalls, quietVideos, focusSwitch, focusBox, quietBox;
-        private Slider quietMin, quietMax, whileWorking;
-        private Readout quietMinName, quietMaxName, whileWorkingName;
+        private Slider quietMin, quietMax, whileWorking, modTimers;
+        private Readout quietMinName, quietMaxName, whileWorkingName, modTimersName;
         private Entry callApps;
         private Key focusKey;
 
@@ -81,6 +81,11 @@ namespace CapriDesktop
         {
             whileWorking.Value = capri.WhileWorking - Working.Least;
             whileWorkingName.Text = WhileWorkingNames[whileWorking.Value];
+            if (modTimers != null && !modTimers.IsDisposed)
+            {
+                modTimers.Value = capri.ModTimers - Working.Least;
+                modTimersName.Text = WhileWorkingNames[modTimers.Value];
+            }
             quietMin.Value = capri.QuietMinHours - 1;
             quietMinName.Text = QuietMinNames[quietMin.Value];
             int max = capri.QuietMaxHours;
@@ -197,6 +202,16 @@ namespace CapriDesktop
             SavePreferences();
         }
 
+        // Mod timers, x2 to x10, or Working.Never.
+        internal int ModTimers { get { int times = preferences.ModTimers; return times <= 0 ? Working.Stock : Math.Max(Working.Least, Math.Min(Working.Never, times)); } }
+
+        internal void SetModTimers(int times)
+        {
+            preferences.ModTimers = Math.Max(Working.Least, Math.Min(Working.Never, times));
+            Working.ModTimes = ModTimers;
+            SavePreferences();
+        }
+
         // While working's times, work apps and holds from her settings.
         internal void ApplyWorking()
         {
@@ -214,6 +229,7 @@ namespace CapriDesktop
             }
             Working.On = !preferences.NoFocus;
             Working.Times = WhileWorking;
+            Working.ModTimes = ModTimers;
             Working.Apps = preferences.WorkApps == null ? null : preferences.WorkApps.Split('\n');
             Working.HoldsSaid = preferences.WorkHolds;
         }

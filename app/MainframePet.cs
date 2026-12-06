@@ -61,7 +61,7 @@ namespace CapriDesktop
                 petLeft.Add(new KeyValuePair<Control, int>(control, control.Left));
                 control.Left += Far;
             }
-            PetStats.Changed += delegate { if (petShown && IsHandleCreated && !IsDisposed) BeginInvoke(new MethodInvoker(FillPet)); };
+            PetStats.Changed += delegate { if (petShown && IsHandleCreated && !IsDisposed) Clock.PostTo(this, "FillPet", FillPet); };
         }
 
         private static string Cap(string word) { return string.IsNullOrEmpty(word) ? "" : char.ToUpperInvariant(word[0]) + word.Substring(1); }

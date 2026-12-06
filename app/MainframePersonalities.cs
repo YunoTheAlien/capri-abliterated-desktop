@@ -44,12 +44,15 @@ namespace CapriDesktop
             Application.DoEvents();
             PersonalitySheet sheet = personalitySheet;
             List<KeyValuePair<string, double>> took = new List<KeyValuePair<string, double>>();
+            List<string> split = new List<string>();
             Action<string, Action> time = delegate(string name, Action act)
             {
                 System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
                 act();
+                double built = watch.Elapsed.TotalMilliseconds;
                 sheet.Refresh();
                 took.Add(new KeyValuePair<string, double>(name, watch.Elapsed.TotalMilliseconds));
+                split.Add(name + " " + built.ToString("0") + " + " + (watch.Elapsed.TotalMilliseconds - built).ToString("0") + " drawn");
                 Application.DoEvents();
             };
             sheet.ShowPart(true);
@@ -63,8 +66,12 @@ namespace CapriDesktop
             time("Sassy", delegate { sheet.Pick("Sassy"); }); tall("Sassy");
             time("Dynamic", delegate { sheet.Pick(Personalities.Dynamic); }); tall("Dynamic");
             if (short_.Count > 0) throw new Exception("A personality window page didn't cover its rows: " + string.Join("; ", short_.ToArray()));
+            PersonalitySplit = string.Join(", ", split.ToArray());
             return took;
         }
+
+        // The last timing's parts, each switch's own work then its drawing, for a check that found one slow.
+        internal string PersonalitySplit = "";
 
         // The row names on its right side now, one a line, for the checks.
         internal string PersonalitySettingsRows { get { return personalitySheet == null || personalitySheet.IsDisposed ? "" : personalitySheet.Rows; } }
@@ -167,7 +174,8 @@ namespace CapriDesktop
                 parts[1].AccessibleName = "Her topics: what each personality of hers is into";
                 pageKeys.Add(Make("Hear her", Edge - 220, 78, 100, 22, delegate { HearPicked(); }));
                 pageKeys.Add(Make("Defaults", Edge - 100, 78, 100, 22, delegate { owner.capri.ResetYourOwn(picked); Fill(); }));
-                capriHead = Heading(this, "CAPRI >", new Point(Z(24), Z(84)), Type(10f * zoom, true), White, Picks - 90);
+                // Its band from the list's box at the left to the end of Default all, the box's right edge.
+                capriHead = Heading(this, "CAPRI >", new Point(Z(38), Z(84)), Type(10f * zoom, true), White, Picks + 6);
                 // Topics' own line, at the right edge: a personality and a mood to roll by, then Reroll Capri.
                 rollKey = Make("Reroll Capri", Edge - 160, 78, 160, 22, delegate { Reroll(); });
                 rollKey.AccessibleName = "Reroll Capri: her topics picked again for the personality and mood chosen";
@@ -292,8 +300,7 @@ namespace CapriDesktop
                 whoBar.Sync();
                 if (topics && pickedMood) { picked = ""; pickedMood = false; }
                 foreach (WhoRow one in whoRows) one.Ticked = string.Equals((string)one.Tag, picked ?? "", StringComparison.OrdinalIgnoreCase);
-                // The CAPRI band runs the column's width where Default all isn't on its line.
-                if (capriHead != null) { capriHead.Span = topics ? Picks + 18 : Picks - 90; Invalidate(); }
+                if (capriHead != null) { capriHead.Span = Picks + 6; Invalidate(); }
                 if (picked != null) Fill();
             }
 
@@ -350,7 +357,7 @@ namespace CapriDesktop
                     List<string> loves = new List<string>(LoveLanguages.Hers(who));
                     foreach (string not in LoveLanguages.NotWanted(who)) if (!loves.Contains(not)) loves.Add(not);
                     y += 10;
-                    TopicFold(LoveLanguages.Title, loves, Pct(loves, delegate(string one) { return Fields.Level(Fields.Love, who, one, Math.Max(30, 80 - 20 * loves.IndexOf(one))); }), wide, ref y,
+                    TopicFold(LoveLanguages.Title, loves, Pct(loves, delegate(string one) { return LoveLanguages.Level(who, one); }), wide, ref y,
                         delegate(string one) { LoveLanguages.Remove(who, one); LoveLanguages.Want(who, one); }, delegate(string one) { LoveLanguages.Add(who, one); string named = LoveLanguages.Match(one); if (named != null) Fields.In(Fields.Love, who, named, 60); },
                         "A love language for " + who, delegate(string one) { return Fields.Interactions(Fields.Love, who, one); }, LoveNames(),
                         delegate(string one, double level)

@@ -33,6 +33,9 @@ namespace CapriDesktop
 #endif
         }
         private static readonly Dictionary<string, byte[]> seals = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        // A key that couldn't be read just now (held or refused): nothing signed with it is used, reset or written until it
+        // can be, as her API keys aren't used while they can't be opened.
+        private static readonly byte[] Busy = new byte[0];
         private static readonly object gate = new object();
         // personalSettings; the check points it at its own folder.
         internal static string Settings;
@@ -45,7 +48,7 @@ namespace CapriDesktop
             lock (gate)
             {
                 byte[] key = Seal();
-                return key == null ? null : Sign(text ?? "", key);
+                return key == null || key == Busy ? null : Sign(text ?? "", key);
             }
         }
 
@@ -56,7 +59,7 @@ namespace CapriDesktop
             lock (gate)
             {
                 byte[] key = Seal();
-                return key != null && string.Equals(signature, Sign(text ?? "", key), StringComparison.Ordinal);
+                return key != null && key != Busy && string.Equals(signature, Sign(text ?? "", key), StringComparison.Ordinal);
             }
         }
         private static string readPath;
@@ -82,8 +85,8 @@ namespace CapriDesktop
 
         private static string OldPath { get { string root = Root; return root == null ? null : System.IO.Path.Combine(root, Side, FileName); } }
 
-        // The signing key: made once, kept sealed for this Windows user beside the files. One that can't be opened is made
-        // again, which leaves every file signed with the old one unused. Null where sealing isn't there: nothing is signed.
+        // The signing key, sealed to this PC as her API keys are. One that can't be opened is made again; Busy when it
+        // couldn't be read just now; null with no sealing on this system.
         private static byte[] Seal() { return SealAt(Folder); }
 
         // The folder whose key signs a file in her mods folder (approved.txt, plugins-on.txt): personalSettings\keys\overrides
@@ -103,7 +106,9 @@ namespace CapriDesktop
             string kept = System.IO.Path.Combine(folder, SealName);
             try
             {
-                string opened = File.Exists(kept) ? Voice.Unprotect(File.ReadAllText(kept).Trim()) : null;
+                string text = null;
+                if (File.Exists(kept)) InUse(delegate { text = File.ReadAllText(kept); });
+                string opened = text != null ? Voice.Unprotect(text.Trim()) : null;
                 byte[] key = null;
                 if (opened != null) try { key = Convert.FromBase64String(opened); } catch (FormatException) { key = null; }
                 if (key == null || key.Length != 32)
@@ -119,8 +124,13 @@ namespace CapriDesktop
                 return key;
             }
             catch (PlatformNotSupportedException) { return null; }
-            catch (IOException caughtOne) { Brain.Caught(caughtOne); return null; }
-            catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); return null; }
+            catch (IOException caughtOne) { Brain.Caught(caughtOne); return Busy; }
+            catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); return Busy; }
+        }
+
+        private static void NotNow(string path)
+        {
+            Brain.Log("plugins", -1, "Her plug-ins' signing key couldn't be read just now, so " + System.IO.Path.GetFileName(path) + " isn't used or changed this time; it is read again later.");
         }
 
         internal static string KeepAside(string kept)
@@ -144,8 +154,7 @@ namespace CapriDesktop
             using (HMACSHA256 mac = new HMACSHA256(key)) return BitConverter.ToString(mac.ComputeHash(Encoding.UTF8.GetBytes(body))).Replace("-", "").ToLowerInvariant();
         }
 
-        // The lines of a file and whether its signature is good. A file with no key to check it by counts as good.
-        private static List<string> Read(string path, out bool good) { return Read(path, Seal(), out good); }
+        // The lines of a file and whether its signature is good. With no sealing on this system, a file counts as good.
 
         private static List<string> Read(string path, byte[] key, out bool good)
         {
@@ -200,7 +209,9 @@ namespace CapriDesktop
             try
             {
                 bool good;
-                List<string> lines = Read(path, out good);
+                byte[] key = Seal();
+                if (key == Busy) { NotNow(path); readPath = null; return; }
+                List<string> lines = Read(path, key, out good);
                 if (good) { Parse(lines); return; }
                 // Changed outside her cog: none of it is used, and a clean file takes its place.
                 string said = "Your mod and plug-in security overrides were changed outside Capri, so she isn't using them: every one is back to /, following SECURITY. Set them again with each row's cog in Mods.";
@@ -258,6 +269,7 @@ namespace CapriDesktop
             {
                 Gate(System.IO.Path.GetDirectoryName(path));
                 byte[] key = Seal();
+                if (key == Busy) { NotNow(path); return; }
                 if (key != null) lines.Add(Signed + Sign(string.Join("\n", lines.ToArray()), key));
                 File.WriteAllText(path, string.Join("\r\n", lines.ToArray()) + "\r\n", new UTF8Encoding(false));
                 readPath = path;
@@ -371,7 +383,9 @@ namespace CapriDesktop
                 if (path == null || !File.Exists(path)) return new List<string>();
                 List<string> lines = null;
                 bool read = true;
-                InUse(delegate { lines = Read(path, SealAt(KeysFor(path)), out read); });
+                byte[] key = SealAt(KeysFor(path));
+                if (key == Busy) { NotNow(path); return new List<string>(); }
+                InUse(delegate { lines = Read(path, key, out read); });
                 good = read;
                 if (good) return lines;
                 if (takeOnce && !SignedBefore(path))
@@ -404,6 +418,7 @@ namespace CapriDesktop
                 List<string> written = new List<string>(lines);
                 written.RemoveAll(line => line.StartsWith(Signed, StringComparison.Ordinal));
                 byte[] key = SealAt(KeysFor(path));
+                if (key == Busy) { NotNow(path); return; }
                 if (key != null) written.Add(Signed + Sign(string.Join("\n", written.ToArray()), key));
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
                 string text = string.Join("\r\n", written.ToArray()) + "\r\n";
@@ -448,7 +463,9 @@ namespace CapriDesktop
                 string path = Path;
                 if (path == null || !File.Exists(path)) return "";
                 bool good;
-                List<string> lines = Read(path, out good);
+                byte[] key = Seal();
+                if (key == Busy) return "";
+                List<string> lines = Read(path, key, out good);
                 return good ? string.Join("\n", lines.ToArray()) : "";
             }
         }

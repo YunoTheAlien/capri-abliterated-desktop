@@ -553,7 +553,8 @@ Topics from your posts and follows	Tematy z twoich postów i obserwowanych
 Saving	Oszczędności
 Adventure	Przygoda
 Cards	Karty
-Fight this deck	Walcz z tą talią
+Learn this deck	Ucz się tej talii
+Words	Słowa
 Languages	Języki
 Places	Miejsca
 Check new cards with a second brain	Sprawdzaj nowe karty drugim mózgiem

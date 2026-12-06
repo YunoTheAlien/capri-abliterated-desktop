@@ -64,7 +64,6 @@ namespace CapriDesktop
                 resourcesSheet.FormClosed += delegate { resourcesKey.Pick(false); };
             }
             if (!resourcesSheet.Visible) resourcesSheet.Show(this);
-            resourcesSheet.Dock();
             resourcesKey.Pick(true);
         }
 
@@ -74,7 +73,6 @@ namespace CapriDesktop
             {
                 sheet.Fill(view);
                 sheet.Show(this);
-                sheet.Dock();
                 string crowded = sheet.Crowded();
                 if (crowded == null) crowded = sheet.Shows(view);
                 if (picture != null) sheet.Picture(picture);
@@ -83,7 +81,8 @@ namespace CapriDesktop
             }
         }
 
-        internal string ResourcesDocked(string picture)
+        // Opened by its key it stands over the Mainframe as her other windows do, and stays put when the Mainframe moves.
+        internal string ResourcesOpens(string picture)
         {
             bool wasShown = Visible;
             FormWindowState wasState = WindowState;
@@ -101,14 +100,14 @@ namespace CapriDesktop
                     }
                 ToggleResources();
                 if (!ResourcesOpen || !resourcesKey.Picked) return "Resources didn't open its panel or light its key";
-                Rectangle area = Screen.FromControl(this).WorkingArea, under = resourcesSheet.Bounds;
-                bool docked = under.Top == Bottom || under.Bottom == Top || under.Bottom == area.Bottom;
+                Rectangle area = Fits.Area(this), under = resourcesSheet.Bounds;
+                bool over = under.IntersectsWith(Bounds) && under.Top < Bottom && under.Top >= Top;
                 bool centred = Math.Abs(under.Left + under.Width / 2 - (Left + Width / 2)) <= 2 || under.Left == area.Left || under.Right == area.Right;
-                if (!docked || !centred) return "the panel " + under + " isn't docked to the Mainframe " + Bounds;
+                if (!over || !centred) return "the panel " + under + " didn't open over the Mainframe " + Bounds + " as her other windows do";
                 Location = new Point(Left - 40, Top);
                 Application.DoEvents();
                 Rectangle moved = resourcesSheet.Bounds;
-                if (moved.Left != under.Left - 40 && moved.Left != area.Left) return "the panel didn't follow the Mainframe: " + moved + " after " + under;
+                if (moved != under) return "the panel moved with the Mainframe: " + moved + " after " + under;
                 ToggleResources();
                 if (ResourcesOpen || resourcesKey.Picked) return "Resources didn't close its panel or unlight its key";
                 return null;
@@ -200,7 +199,7 @@ namespace CapriDesktop
                 Controls.Add(brainVram);
                 clockNote = Words("", 28, 208, 328, 30, Small(), Faint);
                 Font band = Type(10f * zoom, true);
-                Heading(this, "CAPRI >", new Point(Z(28), Z(250)), band, White, 352);
+                Heading(this, "CAPRI >", new Point(Z(28), Z(250)), band, White, 342);
                 capriTotal = Words("", 150, 249, 206, 18, Small(), Cyan);
                 capriTotal.TextAlign = ContentAlignment.MiddleRight;
                 string[] heads = { "CPU", "RAM", "GPU", "VRAM" };
@@ -210,7 +209,7 @@ namespace CapriDesktop
                     head.TextAlign = ContentAlignment.MiddleRight;
                 }
                 for (int i = 0; i < Mine; i++) mine[i] = Row(294 + 20 * i, Cyan);
-                Heading(this, "OTHER PROGRAMS >", new Point(Z(28), Z(408)), band, White, 352);
+                Heading(this, "OTHER PROGRAMS >", new Point(Z(28), Z(408)), band, White, 342);
                 othersTotal = Words("", 150, 407, 206, 18, Small(), Rose);
                 othersTotal.TextAlign = ContentAlignment.MiddleRight;
                 for (int i = 0; i < Theirs; i++) theirs[i] = Row(434 + 20 * i, White);
@@ -342,31 +341,9 @@ namespace CapriDesktop
                 return null;
             }
 
-            internal void Dock()
-            {
-                if (Frame.WindowState == FormWindowState.Minimized) return;
-                Rectangle area = Screen.FromControl(Frame).WorkingArea;
-                int x = Frame.Left + (Frame.Width - Width) / 2;
-                int y = Frame.Bottom;
-                if (y + Height > area.Bottom) y = Frame.Top - Height >= area.Top ? Frame.Top - Height : area.Bottom - Height;
-                Location = new Point(Math.Max(area.Left, Math.Min(area.Right - Width, x)), Math.Max(area.Top, y));
-            }
-
-            protected override void OnLoad(EventArgs e)
-            {
-                base.OnLoad(e);
-                Dock();
-                Frame.LocationChanged += Follow;
-                Frame.SizeChanged += Follow;
-            }
-
-            private void Follow(object sender, EventArgs e) { if (Visible && Frame.WindowState != FormWindowState.Minimized) Dock(); }
-
             protected override void OnFormClosed(FormClosedEventArgs e)
             {
                 clock.Stop();
-                Frame.LocationChanged -= Follow;
-                Frame.SizeChanged -= Follow;
                 base.OnFormClosed(e);
             }
 

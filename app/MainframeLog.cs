@@ -215,9 +215,10 @@ namespace CapriDesktop
                 box.Font = Look.Mono(9f * zoom, FontStyle.Regular, GraphicsUnit.Point);
                 box.MaxLength = 0;
                 box.AccessibleName = "Her log, output only";
-                box.Bounds = Box(32, 120, 686, 504);
+                // The same box as Her memory's and Her GIFs', the words 4 in from its edge.
+                box.Bounds = Box(32, 124, 686, 462);
                 Controls.Add(box);
-                bar.Bounds = new Rectangle(Z(722), Z(120), Z(SlimBar.Thin), Z(504));
+                bar.Bounds = new Rectangle(Z(726), Z(120), Z(SlimBar.Thin), Z(470));
                 bar.BackColor = Field;
                 bar.Watch(box);
                 // Moving it by hand stops the follow, the way every log window works.
@@ -249,13 +250,12 @@ namespace CapriDesktop
                 return true;
             }
 
-            // Her text box in the window's own frame, the colour of her other boxes.
+            // Her text box on its ground, the same box as Her memory's and Her GIFs' lists.
             protected override void OnPaint(PaintEventArgs e)
             {
                 base.OnPaint(e);
-                Rectangle well = Box(28, 116, 704, 512);
+                Rectangle well = Box(28, 120, 694, 470);
                 using (Brush fill = new SolidBrush(Field)) e.Graphics.FillRectangle(fill, well);
-                using (Pen edge = new Pen(Edge)) e.Graphics.DrawRectangle(edge, well);
             }
 
             // A file switched to is read from its end: the last screenful is what anybody wants.

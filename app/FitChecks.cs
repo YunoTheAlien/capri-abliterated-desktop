@@ -169,6 +169,17 @@ namespace CapriDesktop
                                 Size there = new Size((int)Math.Ceiling(made.Width * scale / real), (int)Math.Ceiling(made.Height * scale / real));
                                 if (there.Width > Fits.StandIn.Width || there.Height > Fits.StandIn.Height)
                                     over.Add(one.Key + " on " + at + ": " + there.Width + " x " + there.Height + " in " + Fits.StandIn.Width + " x " + Fits.StandIn.Height);
+                                // Its drawing at its own zoom: a window whose zoom ScaleOf doesn't know draws its bands at 1.
+                                System.Reflection.MemberInfo[] zoomed = made.GetType().GetMember("Zoom", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                                if (zoomed.Length > 0)
+                                {
+                                    System.Reflection.FieldInfo field = zoomed[0] as System.Reflection.FieldInfo;
+                                    System.Reflection.PropertyInfo property = zoomed[0] as System.Reflection.PropertyInfo;
+                                    float own = field != null ? (float)field.GetValue(made) : property != null ? (float)property.GetValue(made, null) : 0f;
+                                    Rescaler unit = made.Tag as Rescaler;
+                                    float drawn = ScaleOf(made) / (unit != null ? unit.Unit : 1f);
+                                    if (own > 0 && Math.Abs(drawn - own) > 0.001f) over.Add(one.Key + " on " + at + ": its bands drawn at " + drawn.ToString("0.###") + " for its zoom " + own.ToString("0.###"));
+                                }
                                 foreach (Control inner in made.Controls)
                                     if (inner.Visible && (inner.Right > made.ClientSize.Width + 1 || inner.Bottom > made.ClientSize.Height + 1))
                                     {
@@ -183,7 +194,7 @@ namespace CapriDesktop
             }
             finally { Fits.StandIn = standWas; Fits.StandInScale = scaleWas; }
             if (over.Count > 0) throw new Exception("A window doesn't fit a small screen: " + string.Join("; ", over.ToArray()));
-            checks.Add("PASS each window fits 1280 x 720, 1366 x 768 and 1600 x 900 at 100%, 125% and 150%: the Mainframe, the first-run card and " + windows.Count + " windows, " + measured + " opened and measured, every control inside its window");
+            checks.Add("PASS each window fits 1280 x 720, 1366 x 768 and 1600 x 900 at 100%, 125% and 150%: the Mainframe, the first-run card and " + windows.Count + " windows, " + measured + " opened and measured, every control inside its window, each drawn at its own zoom");
         }
 
         // A window by name, opened at the zoom its design size gets on the stand-in screen.

@@ -253,7 +253,7 @@ namespace CapriDesktop
                 Controls.Add(power);
                 status = Words("", 28, 110, 544, 18, Type(9.5f * zoom, true), Faint);
                 Font band = Type(10f * zoom, true);
-                Heading(this, "QR CODE >", new Point(Z(28), Z(146)), band, White, 286);
+                Heading(this, "QR CODE >", new Point(Z(28), Z(146)), band, White, 278);
                 Heading(this, "PHONES >", new Point(Z(316), Z(146)), band, White, 270);
                 Heading(this, "RELAY >", new Point(Z(28), Z(488)), band, White, 558);
                 pair = Make("Pair a phone", 186, 145, 106, 18, delegate { if (this.live) Frame.capri.RemoteNewCode(); });

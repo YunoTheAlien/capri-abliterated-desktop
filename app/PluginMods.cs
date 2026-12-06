@@ -132,7 +132,7 @@ namespace CapriDesktop
                 if (server.BuiltIn != null)
                 {
                     if (server.BuiltIn == Keyless.PluginId)
-                        reaches.Add("asks OVHcloud AI Endpoints, Kilo Gateway and AI Horde in turn for new lines in her voice, with her personality, mood and the moment, nothing of yours; Kilo Gateway may use what is sent to improve its service, and its free models may log asks (kilo.ai/terms)");
+                        reaches.Add("asks Pollinations.AI, Kilo Gateway and AI Horde in turn for new lines in her voice, with her personality, mood and the moment, nothing of yours; Kilo Gateway may use what is sent to improve its service, and its free models may log asks (kilo.ai/terms)");
                     else reaches.Add("uses Capri's own " + Short(server.BuiltIn, 40) + " tools, with the account you set up in its cog" + (server.BuiltIn == "mail" ? ": it reads your mail, and asks you every time before it sends one" : ""));
                     continue;
                 }

@@ -748,6 +748,38 @@ namespace CapriDesktop
         // The heartbeat's own, read and written on its thread only.
         private long countFrom, noted = -Spacing;
         private bool logged;
+        // Her own posted work counted by the method that sent it, while the queue is being counted, so a flood of it is named.
+        private static readonly Dictionary<string, int> senders = new Dictionary<string, int>();
+        private static volatile bool sendersCounted;
+
+        internal static void Posted(Delegate work)
+        {
+            if (!sendersCounted) return;
+            string sender = Companion.Sender(work);
+            lock (senders) { int seen; senders.TryGetValue(sender, out seen); senders[sender] = seen + 1; }
+        }
+
+#if CHECKS
+        // For the check: these counted as posted work, and the senders the watch would name.
+        internal static string SendersOf(Delegate[] works)
+        {
+            lock (senders) senders.Clear();
+            sendersCounted = true;
+            try { foreach (Delegate work in works) Posted(work); return TopSenders(); }
+            finally { sendersCounted = false; lock (senders) senders.Clear(); }
+        }
+#endif
+
+        private static string TopSenders()
+        {
+            lock (senders)
+            {
+                List<KeyValuePair<string, int>> all = new List<KeyValuePair<string, int>>(senders);
+                all.Sort((a, b) => b.Value.CompareTo(a.Value));
+                if (all.Count > 3) all.RemoveRange(3, all.Count - 3);
+                return string.Join(", ", all.ConvertAll(one => one.Key + " " + one.Value).ToArray());
+            }
+        }
 
         public bool PreFilterMessage(ref Message message)
         {
@@ -810,6 +842,7 @@ namespace CapriDesktop
             if (!Expected() || quiet < StallMs)
             {
                 counting = false;
+                sendersCounted = false;
                 logged = false;
                 return null;
             }
@@ -817,25 +850,32 @@ namespace CapriDesktop
             if (!counting)
             {
                 lock (gate) { counts.Clear(); names.Clear(); total = 0; }
+                lock (senders) senders.Clear();
                 countFrom = now;
                 counting = true;
+                sendersCounted = true;
                 return null;
             }
             if (now - countFrom < CountMs) return null;
             counting = false;
+            sendersCounted = false;
             logged = true;
-            long busiest = 0;
-            int most = 0, all;
+            int all;
             string said;
             lock (gate)
             {
                 all = total;
-                foreach (KeyValuePair<long, int> pair in counts) if (pair.Value > most) { most = pair.Value; busiest = pair.Key; }
-                said = most == 0 ? null : string.Format(System.Globalization.CultureInfo.InvariantCulture, names[busiest], most.ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
+                // The busiest three, so what else filled the queue beside the first is named too.
+                List<KeyValuePair<long, int>> ranked = new List<KeyValuePair<long, int>>(counts);
+                ranked.Sort((a, b) => b.Value.CompareTo(a.Value));
+                if (ranked.Count > 3) ranked.RemoveRange(3, ranked.Count - 3);
+                said = ranked.Count == 0 ? null : string.Join("; ", ranked.ConvertAll(pair => string.Format(System.Globalization.CultureInfo.InvariantCulture, names[pair.Key], pair.Value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture))).ToArray());
             }
             // Nothing came through the queue at all: a window being dragged or a menu that's open runs its own loop, and that's fine.
             if (said == null || now - noted < Spacing) return null;
             noted = now;
+            string from = said.IndexOf("posted work", StringComparison.Ordinal) >= 0 ? TopSenders() : "";
+            if (from.Length > 0) said += " (most from " + from + ")";
             return "timers starved " + (quiet / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s | " + said + ", of " + all.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " messages in " + ((now - countFrom) / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s";
         }
 
@@ -1482,6 +1522,8 @@ namespace CapriDesktop
         // While working: how many times slower her timers and random talk run while a work app or site is in front, 2 to 10;
         // 0 is the stock 4.
         [DataMember] public int WhileWorking;
+        // Mod timers, x2 to x10 or Working.Never; nought is the stock x4.
+        [DataMember] public int ModTimers;
         // Her quiet timer's shortest and longest, in hours (0 is the stock 1 and 3), forever when it lasts until turned off;
         // quiet on her own during calls and full screen videos, both on out of the box. They were sys.md's lines.
         [DataMember] public int QuietMin;
@@ -2248,6 +2290,46 @@ namespace CapriDesktop
         private double oldFps;
         // The strip already loaded, never loading or touching it: asking the count mustn't keep her art from resting.
         internal int Count { get { return source != null ? source.Count : Old ? oldCount : Cells(strip); } }
+        // A worn skin's holds for this strip, one a frame, or null when each frame shows once.
+        internal int[] Holds
+        {
+            get
+            {
+                if (source != null) return source.Holds;
+                if (Old) return null;
+                int[] held = Mods.HoldsOf(name);
+                return held != null && held.Length == Count ? held : null;
+            }
+        }
+
+        // Ticks in one pass of the strip at its speed: its frames, or their holds added up.
+        internal int Ticks
+        {
+            get
+            {
+                int[] held = Holds;
+                if (held == null) return Math.Max(1, Count);
+                int sum = 0;
+                foreach (int one in held) sum += one;
+                return Math.Max(1, sum);
+            }
+        }
+
+        // The frame shown at a tick of the strip, its holds counted, wrapping round each pass.
+        internal int CellAt(int tick)
+        {
+            int count = Math.Max(1, Count), ticks = Ticks;
+            int[] held = Holds;
+            if (held == null) return (tick % count + count) % count;
+            int at = (tick % ticks + ticks) % ticks;
+            for (int i = 0; i < held.Length; i++) { if (at < held[i]) return i; at -= held[i]; }
+            return count - 1;
+        }
+
+        // The frame a tween mixes toward from this one: the next frame, or with holds the one shown a tick on, which is
+        // this same frame partway through a hold, so a held frame stays as it is.
+        internal int After(int cell, int tick) { return Holds == null ? (cell + 1) % Math.Max(1, Count) : CellAt(tick + 1); }
+
         // A worn skin's own speed for this strip (his frames, Lachy 0.9.7), else hers.
         internal double Fps
         {
@@ -4691,6 +4773,8 @@ namespace CapriDesktop
             // Once: the likes already in their notes join their topics, as each new one now does.
             if (!smoke && !preferences.LikesToTopicsCarried) { Topics.FromNotes(Brain.MemoryPath); preferences.LikesToTopicsCarried = true; SavePreferences(); }
             if (!smoke && !preferences.LikesUnkeyed) { Topics.Unkey(Brain.MemoryPath); preferences.LikesUnkeyed = true; SavePreferences(); }
+            // Her love languages left at 0% by a missed start, put right once.
+            LoveLanguages.Mend();
             // Where her file keeper keeps things is a setting of theirs, so it is read once her settings are loaded.
             FileKeeper.Keeps = smoke ? null : preferences.FileKeeperFolder;
             // Her colours live with her settings, so they are read once those are loaded; layout.md and each mod's
@@ -5165,7 +5249,7 @@ namespace CapriDesktop
             {
                 "Free online brain: no account, no API key. Privacy focused.",
                 "Nothing personal is sent: only her personality, mood, wanting and the moment.",
-                "1  OVHcloud AI Endpoints. EU, keeps nothing.",
+                "1  Pollinations.AI. Free, no account; terms at pollinations.ai/terms.",
                 "2  Kilo Gateway. Its free models may log asks; terms at kilo.ai/terms.",
                 "3  AI Horde. Run by volunteers, slow at busy times.",
                 "4  Her own brain, when one is set up.",
@@ -6313,6 +6397,9 @@ namespace CapriDesktop
             return (float)(nodGain * (rise * rise + fall * fall));
         }
 
+        // The tick Advance last ended on, for the frame a tween mixes toward.
+        private int tickNow;
+
         private int Advance(double now)
         {
             bool lain = clip == laydown || clip == laydownGlitch || clip == laydownSleep || clip == laydownLeave;
@@ -6331,25 +6418,27 @@ namespace CapriDesktop
             if ((clip == perch || clip == perchDance || clip == laydown || clip == laydownSleep) && perchRate != 30) index = PerchIndex(now - clipStart, perchRate, out perchMix);
             if (clip == idle && Resting(now)) index = (int)((long)((now - clipStart) * SaverFps) * clip.Fps / SaverFps);
             if (clip == perchSleep) return PerchSleepCell;
-            if (clip == leave || clip == perchLeave || clip == laydownLeave) return Math.Min(index, clip.Count - 1);
-            if ((clip == glitch && index >= glitch.Count) || (clip == wake && index >= wake.Count) || (clip == grin && index >= grin.Count * 2) || (clip.IsMove && !clip.Loops && index >= clip.Count)) { Play(clip.IsMove ? NextInMove() ?? idle : idle); index = Math.Max(0, (int)((now - clipStart) * clip.Fps)); }
-            if (clip == arrive && index >= arrive.Count)
+            // From here index counts ticks: a held frame shows for its ticks, so a pass ends at Ticks, not Count.
+            if (clip == leave || clip == perchLeave || clip == laydownLeave) return clip.CellAt(Math.Min(index, clip.Ticks - 1));
+            if ((clip == glitch && index >= glitch.Ticks) || (clip == wake && index >= wake.Ticks) || (clip == grin && index >= grin.Ticks * 2) || (clip.IsMove && !clip.Loops && index >= clip.Ticks)) { Play(clip.IsMove ? NextInMove() ?? idle : idle); index = Math.Max(0, (int)((now - clipStart) * clip.Fps)); }
+            if (clip == arrive && index >= arrive.Ticks)
             {
                 Play(idle);
                 index = Math.Max(0, (int)((now - clipStart) * clip.Fps));
                 if (dropAfter) { dropAfter = false; if (spawnFall) Fall(); else if (!Drop()) SavePreferences(); }
             }
-            if ((clip == perchGlitch && index >= perchGlitch.Count) || (clip == perchArrive && index >= perchArrive.Count)) { Play(perch); index = 0; }
-            if (clip == laydownGlitch && index >= laydownGlitch.Count) { Play(laydown); index = 0; }
+            if ((clip == perchGlitch && index >= perchGlitch.Ticks) || (clip == perchArrive && index >= perchArrive.Ticks)) { Play(perch); index = 0; }
+            if (clip == laydownGlitch && index >= laydownGlitch.Ticks) { Play(laydown); index = 0; }
             if (dropAfter && clip != arrive && clip != glitch)
             {
                 dropAfter = false;
                 if (!riding && !dragging && !hanging && !hidden && seat == null && !Drop()) SavePreferences();
             }
-            if (clip == dance || clip == perchDance) { Jam(now, FollowBeat(now)); return index % clip.Count; }
-            if (clip != idle && clip != perch && clip != laydown) return index % clip.Count;
+            tickNow = index;
+            if (clip == dance || clip == perchDance) { Jam(now, FollowBeat(now)); return clip.CellAt(index); }
+            if (clip != idle && clip != perch && clip != laydown) return clip.CellAt(index);
             if (!preferences.Motion) { perchMix = 0; return 0; }
-            int cycle = index / clip.Count;
+            int cycle = index / clip.Ticks;
             if (cycle != idleCycle)
             {
                 idleCycle = cycle;
@@ -6357,7 +6446,7 @@ namespace CapriDesktop
                 blinkWith = roll < 0.1 ? Blinks(true) : roll < 0.55 ? Blinks(false) : null;
                 if (now >= nextGlitch && speech == null && talkState == TalkState.Off) { nextGlitch = now + 30 + random.NextDouble() * 30; Play(clip == perch ? perchGlitch : clip == laydown ? laydownGlitch : glitch); return 0; }
             }
-            return index % clip.Count;
+            return clip.CellAt(index);
         }
 
         // Her blink for the loop she's in, glitchy or not; lying, once those frames are in.
@@ -6673,6 +6762,18 @@ namespace CapriDesktop
             return preferences.Motion && !hidden && !quitting && !dragging && !pressed && !riding && !onPanel && !InChat && !pushing && !transcribing && !GamingOn
                 && !typer.Visible && !menu.Visible && !SleepBusy && speech == null && talkState == TalkState.Off && now >= voiceUntil && !speaker.Busy && !musicOn && !danceAsked && watchAlong == null;
         }
+
+#if CHECKS
+        // What keeps her from resting now, named, for a check that found her awake: nothing when she's free to.
+        private string RestBlockers(double now)
+        {
+            List<string> held = new List<string>();
+            string[] names = { "motion off", "hidden", "quitting", "dragging", "pressed", "riding", "on the panel", "in chat", "pushing", "transcribing", "gaming", "typer shown", "menu shown", "a job", "working", "speech", "talking " + talkState, "voice until " + voiceUntil.ToString("0.0") + " at " + now.ToString("0.0"), "speaker busy", "music on", "dance asked", "watching along" };
+            bool[] on = { !preferences.Motion, hidden, quitting, dragging, pressed, riding, onPanel, InChat, pushing, transcribing, GamingOn, typer.Visible, menu.Visible, job != null, working != null, speech != null, talkState != TalkState.Off, now < voiceUntil, speaker.Busy, musicOn, danceAsked, watchAlong != null };
+            for (int i = 0; i < names.Length; i++) if (on[i]) held.Add(names[i]);
+            return held.Count == 0 ? "nothing" : string.Join(", ", held.ToArray());
+        }
+#endif
 
         private bool FinishingRest(double now)
         {
@@ -7468,6 +7569,31 @@ namespace CapriDesktop
             return new Point(Math.Max(left, Math.Min(point.X, right)), Math.Max(top, Math.Min(point.Y, bottom)));
         }
 
+        // Where a strip's figure really sits in her square, measured from its own frames, so a skin drawn shorter or
+        // narrower than her still reaches the screen's edges. Measured once per strip picture.
+        private readonly System.Collections.Generic.Dictionary<Bitmap, RectangleF> reachOf = new System.Collections.Generic.Dictionary<Bitmap, RectangleF>();
+
+        private RectangleF Reach(Clip clip)
+        {
+            if (!clip.Ready(false)) return Body;
+            Bitmap art = clip.Strip;
+            if (art == null) return Body;
+            RectangleF reach;
+            lock (reachOf)
+                if (!reachOf.TryGetValue(art, out reach))
+                {
+                    int cells = Math.Max(1, clip.Count);
+                    Rectangle opaque = SpriteBounds(art, cells);
+                    if (opaque.IsEmpty) return Body;
+                    float cellWide = art.Width / (float)cells, cellHigh = art.Height, high = clip.Height, wide = high * cellWide / cellHigh;
+                    float left = 0.5f + clip.ShiftX - wide / 2, top = 0.5f + clip.ShiftY - high / 2;
+                    reach = RectangleF.FromLTRB(left + opaque.Left / cellWide * wide, top + opaque.Top / cellHigh * high, left + opaque.Right / cellWide * wide, top + opaque.Bottom / cellHigh * high);
+                    reachOf.Clear();   // a new picture means the skin changed: the old ones go
+                    reachOf[art] = reach;
+                }
+            return Facing(reach);
+        }
+
         private Rectangle BodyOnScreen(Point point, RectangleF body)
         {
             int size = preferences.Size;
@@ -7569,7 +7695,9 @@ namespace CapriDesktop
             dragging = true;
             pendingClick = false;
             clickDelay.Stop();
-            anchor = KeepOnScreen(new Point(anchorStart.X + dx, anchorStart.Y + dy));
+            // Held, she can go as far as her dangle's own figure allows, so a skin's shorter figure meets the screen's edges too.
+            Point to = new Point(anchorStart.X + dx, anchorStart.Y + dy);
+            anchor = Within(to, Screen.FromPoint(new Point(to.X + Width / 2, to.Y + Height / 2)).WorkingArea, Reach(dangle));
             Location = anchor;
         }
 
@@ -12019,6 +12147,8 @@ namespace CapriDesktop
         }
 
         // Her editor on the tab for a named file, so a button asks for the file it is about.
+        internal void ShowHerBudget() { mainframe.OpenHerBudget(); }
+
         internal void OpenFiles(string named)
         {
             if (fileEditor == null || fileEditor.Over || fileEditor.IsDisposed)
@@ -13962,7 +14092,8 @@ namespace CapriDesktop
             Blends.Ask = delegate(string system, string user) { return brain.Aside(system, user, 3000); };
             Proof.AskBrain = delegate(string system, string user) { return brain.Aside(system, user, 1500); };
             Blends.Feeling = delegate { return new System.Collections.Generic.KeyValuePair<int, int>(Personalities.SpecialInterest, Mood.Warmth); };
-            Blends.Ready = delegate { Cloud remote = brain.Remote; return !testing && brain.Model != null && !CallModeOn && Computer.GameOpen() == null && (!Brain.SenpaiLive || remote == null || remote.Kind == "local"); };
+            // Her own brain in the background is the one on this PC: a paid brain picked in Mainframe is never asked for it.
+            Blends.Ready = delegate { Cloud remote = brain.Remote; return !testing && brain.Model != null && !CallModeOn && Computer.GameOpen() == null && (remote == null || remote.Kind == "local"); };
             // Cognition engine: lines grown in the side's own expansionLines; her own brain asked last, on the senpai side
             // only one on this PC, as with blends.
             Expansion.Folder = delegate { string side = Brain.SenpaiLive ? Dynamics.Senpais : Dynamics.Plain; return side == null ? null : Path.Combine(side, Expansion.FolderName); };
@@ -17964,6 +18095,7 @@ namespace CapriDesktop
         // Work handed to her window from another thread; one that runs long is a stall named by the method that sent it.
         private void Post(Action action)
         {
+            TimerWatch.Posted(action);
             Action timed = delegate
             {
                 long from = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -23535,6 +23667,46 @@ namespace CapriDesktop
 
         internal int BrainServerId { get { return engine.ServerId; } }
 
+        // How busy the PC is apart from her, for a mod that waits for a quiet PC: everything else's CPU and GPU, the higher,
+        // read every 30 seconds once a mod first asks, the higher of the last two readings kept. -1 until known.
+        private readonly SystemUse quietUse = new SystemUse();
+        private double busyNow = -1, busyBefore = -1;
+        private int busyReading, busyWatched;
+
+        internal double PcBusy
+        {
+            get
+            {
+                if (Interlocked.Exchange(ref busyWatched, 1) == 0)
+                {
+                    ReadBusy();
+                    Clock.Every("pc busy", TimeSpan.FromSeconds(30), delegate { ReadBusy(); }, false);
+                }
+                double now = busyNow, before = busyBefore;
+                return now < 0 ? -1 : Math.Max(now, before);
+            }
+        }
+
+        private void ReadBusy()
+        {
+            if (Interlocked.CompareExchange(ref busyReading, 1, 0) != 0) return;
+            int brain = BrainServerId;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    UseView view = quietUse.Sample(brain, true);
+                    double cpu = view.OthersTotal.Cpu, gpu = view.GpuKnown ? view.OthersTotal.Gpu : -1;
+                    // The first reading has nothing to measure against.
+                    if (cpu <= 0 && busyNow < 0 && busyBefore < 0) { busyBefore = 0; return; }
+                    busyBefore = busyNow;
+                    busyNow = Math.Max(Math.Max(0, cpu), gpu);
+                }
+                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                finally { Interlocked.Exchange(ref busyReading, 0); }
+            });
+        }
+
         internal double BrainRestAfter { get { return brain.Local == engine && !preferences.NoAi && !ForGame ? BrainRest : SpareBrainRest; } }
 
         // With a game or full screen in front and Power saver saving, her local brain lets the game have the graphics card;
@@ -27805,7 +27977,7 @@ namespace CapriDesktop
             else if (ribbons.Waiting && outro == null && clip != leave && clip != perchLeave && clip != laydownLeave) LandRibbons(now, lying || seat != null || riding || onPanel);
             Clip shown = clip;
             int blinkFrom = clip == perch || clip == laydown ? PerchBlinkFrom : idle.Old ? BlinkFrom : IdleBlinkFrom;
-            int following = (cell + 1) % clip.Count, loopCell = cell;
+            int following = clip.After(cell, tickNow), loopCell = cell;
             int slotCell;
             Clip slotted = SlotPart(now, out slotCell);
             if (slotted != null) { shown = slotted; cell = slotCell; following = (cell + 1) % Math.Max(1, shown.Count); }
@@ -27822,7 +27994,7 @@ namespace CapriDesktop
             UpdateMuteMark();
             UpdateTestTag(now);
             if (!BodyChanged(now, shown, cell, talk) && under == drawnUnder && stoodIn == drawnUnderOf && closeZoom == drawnCloseZoom && Math.Abs(Pulse() - drawnPulse) < 0.001f && !CameraStale()) return;
-            Bitmap tween = perchMix > 0 && slotted == null ? Tween(shown, cell, following) : null;
+            Bitmap tween = perchMix > 0 && slotted == null && following != loopCell ? Tween(shown, cell, following) : null;
             if (bodySurface == null || bodySurface.Image.Size != Size)
             {
                 if (bodySurface != null) bodySurface.Dispose();
@@ -29030,7 +29202,7 @@ namespace CapriDesktop
                 if (bodySurface != null) bodySurface.Dispose();
                 if (inBetween != null) inBetween.Dispose();
                 // Her planner servers stop listening and her voice settings stop being watched.
-                foreach (PlannerHost host in new[] { planner, projectPlanner }) if (host != null) host.Dispose();
+                foreach (PlannerHost host in new[] { planner, projectPlanner, animHost }) if (host != null) host.Dispose();
                 if (voiceWatch != null) { voiceWatch.EnableRaisingEvents = false; voiceWatch.Dispose(); voiceWatch = null; }
             }
             base.Dispose(disposing);
@@ -36083,8 +36255,9 @@ namespace CapriDesktop
                                 string selfPartText = File.ReadAllText(selfMainframePart);
                                 if (selfPartText.IndexOf("partial class Mainframe", StringComparison.Ordinal) < 0) continue;
                                 selfAllParts += "\n" + selfPartText;
+                                // A title drawn with Words (Focus's Call apps) is a label as much as a Named one.
                                 if (selfEntry.File == "Mainframe.cs")
-                                    foreach (Match selfMade in Regex.Matches(selfPartText, "(?<![\\w.])(?:Switch|Setting|Named|Make)\\(\"([^\"]+)\""))
+                                    foreach (Match selfMade in Regex.Matches(selfPartText, "(?<![\\w.])(?:Switch|Setting|Named|Make|Words)\\(\"([^\"]+)\""))
                                         selfSource += "\n" + selfMade.Value;
                                 foreach (Match selfTip in Regex.Matches(selfPartText, "(?<![\\w.])Explain\\([^,;]+,\\s*\"([^\"]+)\"(?:,\\s*\"([^\"]+)\")?"))
                                     if ((selfTip.Groups[2].Success ? selfTip.Groups[2].Value : "Mainframe.cs") == selfEntry.File)
@@ -52894,7 +53067,7 @@ namespace CapriDesktop
                     if (openedBlocked || input.Listening) throw new Exception("Mic privacy denial attempted capture.");
                 }
                 if (!Ears.Denied("Deny", "Allow") || !Ears.Denied("Allow", "Deny") || Ears.Denied(null, null) || Ears.Denied("Allow", "Allow")) throw new Exception("Mic privacy values were interpreted incorrectly.");
-                string logged = File.ReadAllText(log);
+                string logged = CapriDesktop.Notes.ReadAll(log);
                 if (logged.IndexOf("Saved mic gone is unavailable", StringComparison.Ordinal) < 0 || logged.IndexOf("WASAPI opened default-one", StringComparison.Ordinal) < 0 || logged.IndexOf("48000 Hz, 6 channels, 32-bit float -> 16000 Hz", StringComparison.Ordinal) < 0 || logged.IndexOf("0x80070005", StringComparison.Ordinal) < 0 || logged.IndexOf("0x8889000A", StringComparison.Ordinal) < 0) throw new Exception("Mic logs lost the device, conversion format or Windows failure code.");
                 checks.Add("PASS mic privacy denial and exclusive-use errors explain the fix; logs name the input, native and converted formats, saved-device fallback and HRESULTs; all sources are fake");
             }
@@ -54419,7 +54592,7 @@ namespace CapriDesktop
                     stalledSound.Muted = false; stalledSound.Volume = 0;
                     if (SoundOut.Quiet(stalledSound) == null) throw new Exception("Zero session volume wasn't diagnosed.");
                 }
-                string logged = File.ReadAllText(log);
+                string logged = CapriDesktop.Notes.ReadAll(log);
                 if (!logged.Contains("session is muted") || !logged.Contains("stopped draining") || !logged.Contains("release buffer failed") || !logged.Contains("submitted") || !logged.Contains("drained")) throw new Exception("A silent speaker failure left no useful error log.");
                 checks.Add("PASS WASAPI logs failed writes, starts, stops, resets and padding calls with their HRESULT and sample counts; a buffer that never drains fails visibly, and session mute and zero volume are diagnosed without changing them");
                 short[] original = new short[4800];
@@ -56081,6 +56254,8 @@ namespace CapriDesktop
             // The Mainframe's layout at every simulated DPI, text and size runs in step 1 through her local brain picker. Named
             // with -Only it runs here too, first, on a Mainframe no other section has changed, with pictures of Brain and Voice.
             if (SmokeRun.Named("SmokeBrainLayout")) Section(checks, "SmokeBrainLayout", delegate { SmokeBrainLayout(checks, Path.Combine(output, "brain-layout")); });
+            // Her windows pictured with every part's place written out, for lining them up on a grid; only when asked for.
+            if (SmokeRun.Named("SmokeWindowLines")) Section(checks, "SmokeWindowLines", delegate { List<string> said = new List<string>(); int pictured = mainframe.WindowLines(Path.Combine(output, "window-lines"), said); checks.Add((pictured == 19 ? "PASS" : "FAIL") + " her windows pictured with their parts' places: " + string.Join(", ", said.ToArray()) + " (window-lines\\)"); });
             Section(checks, "HologramChecks", delegate { HologramChecks(checks, output); });
             Section(checks, "SmokeReportedLogic", delegate { SmokeReportedLogic(checks); });
             Section(checks, "SmokeRepeats", delegate { SmokeRepeats(checks); });
@@ -56620,7 +56795,7 @@ namespace CapriDesktop
                     if (one.Value > (built ? PageMs : Clock.StallMs * 2)) over.Add(one.Key);
                 }
                 Brain.Log("perf", -1, "personality window: " + string.Join(", ", said.ToArray()));
-                if (over.Count > 0) throw new Exception("The personality window was slow to switch (" + string.Join(", ", over.ToArray()) + "): " + string.Join(", ", said.ToArray()) + "; " + mainframe.PersonalitySettingsRows.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Length + " rows, the other side " + (Brain.SenpaiOn ? "on" : "off") + PoolSaid());
+                if (over.Count > 0) throw new Exception("The personality window was slow to switch (" + string.Join(", ", over.ToArray()) + "): " + string.Join(", ", said.ToArray()) + " (last pass: " + mainframe.PersonalitySplit + "); " + mainframe.PersonalitySettingsRows.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Length + " rows, the other side " + (Brain.SenpaiOn ? "on" : "off") + PoolSaid());
                 checks.Add("PASS the personality window: a personality or mood picked inside " + (Clock.StallMs * 2) + " ms, a page built new inside " + PageMs + " ms, drawing included: " + string.Join(", ", said.ToArray()));
             });
             Section(checks, "SmokePersonalitySettings", delegate
@@ -56736,6 +56911,7 @@ namespace CapriDesktop
             Section(checks, "SmokeStreamWords", delegate { SmokeStreamWords(checks); });
             Section(checks, "SmokePlannerWindow", delegate { SmokePlannerWindow(checks, output); });
             Section(checks, "SmokePlannerSplit", delegate { SmokePlannerSplit(checks, output); });
+            Section(checks, "SmokeAnimationEditor", delegate { SmokeAnimationEditor(checks, output); });
             Section(checks, "SmokeBudget", delegate { SmokeBudget(checks, output); });
             Section(checks, "SmokeBudgetSavings", delegate { SmokeBudgetSavings(checks, output); });
             Section(checks, "SmokeBudgetUpgrades", delegate { SmokeBudgetUpgrades(checks, output); });
@@ -60793,6 +60969,7 @@ namespace CapriDesktop
                 double textAt = 0;
                 bool voiceSent = false;
                 double voiceDeadline = 0;
+                double replyDeadline = 0;
                 int errorVoice = 0;
                 Cloud errorRemote = null;
                 ManualResetEvent replyReady = null;
@@ -61587,8 +61764,14 @@ namespace CapriDesktop
                                 seat.Left = lieHip - 20;
                                 seat.Right = lieHip + 20;
                                 nextNap = -1;
+                                // Music keeps her awake, and music playing on this PC counts; held off as for lying.
+                                bool satMusicWas = musicOn;
+                                Func<bool> satPlayingWas = MusicPlaying;
+                                MusicPlaying = delegate { return false; };
+                                musicOn = false;
                                 CheckIdle(preferences.SleepAfter * 1000L + 1);
                                 bool satDozed = clip == perchSleep && Doing == "Asleep" && !lying && seat != null && seat.Window == shelf.Handle && Hip() == new Point(lieHip, shelf.Top);
+                                string satHeld = RestBlockers(clock.Elapsed.TotalSeconds), satDoing = Doing + (lying ? ", lying" : "") + (seat == null ? ", no seat" : seat.Window != shelf.Handle ? ", another seat" : "") + (clip == perchSleep ? "" : ", not her sleep clip");
                                 seat.Left = ledgeLeft;
                                 seat.Right = ledgeRight;
                                 int satCell = Advance(clock.Elapsed.TotalSeconds);
@@ -61605,7 +61788,7 @@ namespace CapriDesktop
                                     }
                                 }
                                 preferences.Motion = true;
-                                if (!satDozed || satCell != PerchSleepCell || satLit[0] <= satLit[1] + 10 || Doze(0, preferences.Size) == Doze(1.3, preferences.Size)) throw new Exception("On a window too short to lie along she didn't doze off sitting where she was, in her shut-eye frame with z's and a slow bob: dozed " + satDozed + ", cell " + satCell + ", z's " + satLit[0] + " vs " + satLit[1]);
+                                if (!satDozed || satCell != PerchSleepCell || satLit[0] <= satLit[1] + 10 || Doze(0, preferences.Size) == Doze(1.3, preferences.Size)) throw new Exception("On a window too short to lie along she didn't doze off sitting where she was, in her shut-eye frame with z's and a slow bob: dozed " + satDozed + ", cell " + satCell + ", z's " + satLit[0] + " vs " + satLit[1] + "; held by " + satHeld + ", doing " + satDoing);
                                 int satX = Hip().X;
                                 shelf.Location = new Point(shelf.Left + 40, shelf.Top + 25);
                                 HoldSeat(clock.Elapsed.TotalSeconds);
@@ -61626,6 +61809,8 @@ namespace CapriDesktop
                                 CheckIdle(0);
                                 preferences.SleepAfter = napAfterWas;
                                 preferences.Motion = satMotionWas;
+                                MusicPlaying = satPlayingWas;
+                                musicOn = satMusicWas;
                                 if (!satAgain || !satStood || Asleep) throw new Exception("Asleep sitting up on a window that was minimised, she didn't sleep on standing where she was and wake from it: again " + satAgain + ", stood " + satStood);
                                 anchor = Seated(shelf.Left + 220, shelf.Top - 12);
                                 if (!Drop()) throw new Exception("She could not get back onto the window after napping on it.");
@@ -71544,6 +71729,9 @@ namespace CapriDesktop
                         else if (step == 2)
                         {
                             const string expected = "Hey choom! Net's been quiet, too quiet. Time to stir up some trouble.";
+                            // The stand-in brain answers on a worker, which a busy PC can hold past one tick, so its reply is waited for.
+                            if (replyDeadline == 0) replyDeadline = clock.Elapsed.TotalSeconds + 5;
+                            if (talkState == TalkState.Thinking && clock.Elapsed.TotalSeconds < replyDeadline) return;
                             if (talkState != TalkState.Talking || reply != expected || speech != expected) throw new Exception("Brain reply did not start talking: " + talkState + " " + reply);
                             replyStart = clock.Elapsed.TotalSeconds - 0.9;
                             speechStart = replyStart;

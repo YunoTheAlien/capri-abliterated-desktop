@@ -1078,7 +1078,7 @@ namespace CapriDesktop
             using (Workspace again = new Workspace(data, "CapriWorkspace-" + Process.GetCurrentProcess().Id + "-reopened-" + Guid.NewGuid().ToString("N")))
             {
                 WorkspaceChat back = again.Chats().Find(delegate(WorkspaceChat found) { return found.Id == chatId; });
-                if (back == null || back.Title != "Changed while that save ran") throw new Exception("A change made as Workspace closed was lost: it reopened as " + (back == null ? "no chat" : "\"" + back.Title + "\"") + ".");
+                if (back == null || back.Title != "Changed while that save ran") throw new Exception("A change made as Workspace closed was lost: it reopened as " + (back == null ? "no chat" : "\"" + back.Title + "\"") + ", closing took " + closing.ElapsedMilliseconds + " ms" + (again.Problems.Count == 0 ? "" : ", reopening said: " + string.Join("; ", again.Problems.ToArray())) + ".");
             }
             if (closing.ElapsedMilliseconds > 3500) throw new Exception("Closing Workspace waited " + closing.ElapsedMilliseconds + " ms for its saves.");
             checks.Add("PASS Workspace finishes a save already being written and writes a waiting one before it closes, with one-second saves, in " + closing.ElapsedMilliseconds + " ms (3 s at most)");

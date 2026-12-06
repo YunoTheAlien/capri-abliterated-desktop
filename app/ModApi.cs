@@ -184,6 +184,9 @@ namespace CapriDesktop
         // What she is doing: "break" (relaxing: stimulation holds, energy comes back a little), "task" with how much she
         // likes it (-1 a chore to 1 one she loves), or "" for her rings as ever. Back to "" when the mod stops. API 15.
         void Doing(string what, double likes);
+        // The same, at a task something of hers makes easier: eased (0 to 0.9) takes that share off the energy it costs her,
+        // as a dishwasher takes most of the dishes' work. Back to none when the mod stops or Doing is told without it. API 18.
+        void Doing(string what, double likes, double eased);
         // How much faster her energy comes back while she rests, 1 to 2 (a comfier bed); back to 1 when the mod stops.
         // API 12.
         double RestFaster { get; set; }
@@ -582,6 +585,8 @@ namespace CapriDesktop
     public interface ICapriBudget
     {
         void Report(Func<CapriBudget> read);
+        // Her Budget window, opened on the Hers tab. Needs API 19.
+        void Show();
     }
 
     public sealed class CapriBudget
@@ -596,6 +601,8 @@ namespace CapriDesktop
         public int SavingPrice;
         public List<CapriBudgetLine> Bills = new List<CapriBudgetLine>();
         public List<CapriBudgetLine> Bought = new List<CapriBudgetLine>();
+        // What she earned this week by kind of work, on top of PerWeek. Needs API 19.
+        public List<CapriBudgetLine> Earned = new List<CapriBudgetLine>();
     }
 
     public sealed class CapriBudgetLine
@@ -630,6 +637,9 @@ namespace CapriDesktop
         event Action NewDay;
         event Action<int, bool> BatteryChanged;
         TimeSpan IdleFor { get; }
+        // How busy the PC is apart from her: the higher of CPU and GPU use by everything else over the last minute, 0 to 100,
+        // or -1 before it is known. Needs API 19.
+        double Busy { get; }
         double AwayMinutes { get; set; }
         bool IsAway { get; }
         int Battery { get; }
@@ -741,7 +751,7 @@ namespace CapriDesktop
 
     internal sealed partial class Mods
     {
-        internal const int Api = 17;
+        internal const int Api = 19;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =

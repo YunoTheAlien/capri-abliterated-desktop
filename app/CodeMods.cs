@@ -285,7 +285,7 @@ namespace CapriDesktop
         private static readonly Regex PrivateReads = new Regex(@"\bChat\s*\.\s*(?:Transcript|Days|LastHeard|LastReply|Sending|Replying|Replied|ToolUsed|ToolUsing)\b|\bMemory\s*\.\s*(?:Notes|Memories)\b|\bVoice\s*\.\s*Heard\b|\bScreen\s*\.\s*(?:Capture|Looked)\b");
         // Capri's trusted sites, the one list: a host, "*." for any host under one, or a host and the path it starts with.
         // Only a release adds to it. The PC itself is never a site.
-        internal static readonly string[] TrustedSites = { "*.endpoints.kepler.ai.cloud.ovh.net", "ai-gateway.kilo.ai", "oai.aihorde.net", "lrclib.net", "opentdb.com", "music.youtube.com", "open.spotify.com", "github.com/YunoTheAlien" };
+        internal static readonly string[] TrustedSites = { "*.endpoints.kepler.ai.cloud.ovh.net", "text.pollinations.ai", "ai-gateway.kilo.ai", "oai.aihorde.net", "lrclib.net", "opentdb.com", "music.youtube.com", "open.spotify.com", "github.com/YunoTheAlien" };
 
         // The row naming its sites, which the untrusted-site row's own words also start like.
         internal static bool IsContacts(string row) { return row != null && row.StartsWith(Contacts, StringComparison.Ordinal) && row != UntrustedSite; }
@@ -1356,7 +1356,7 @@ namespace CapriDesktop
         // is laid the new files beside what it has: nothing already there is replaced or taken away.
         private static readonly Dictionary<string, int> PackOf = new Dictionary<string, int>
         {
-            { DoorId, 2 }, { "neoni", 1 }
+            { DoorId, 2 }, { "neoni", 2 }
         };
 
         // The mods she carries, laid in and approved, once per version: one they deleted stays deleted until a newer

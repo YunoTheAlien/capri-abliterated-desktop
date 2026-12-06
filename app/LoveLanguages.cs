@@ -64,12 +64,40 @@ namespace CapriDesktop
             if (not.RemoveAll(t => string.Equals(t, name, StringComparison.OrdinalIgnoreCase)) > 0) Topics.Save(NotKey + personality, not.ToArray());
         }
 
-        // Her % for a language as this personality, or 0 when it's neither hers nor one she doesn't want.
+        // Where one of hers starts, by its place in her list: the first furthest in.
+        internal static double Start(int place) { return Math.Max(30, 80 - 20 * place); }
+
+        // Her % for a language as this personality, or 0 when it's neither hers nor one she doesn't want. Read for the first
+        // time, whether an act or her page reads it first, one of hers starts at its place's % and one she doesn't want is
+        // rolled mild.
         internal static double Level(string personality, string name)
         {
             if (string.IsNullOrEmpty(personality) || string.IsNullOrEmpty(name)) return 0;
-            if (Array.IndexOf(NotWanted(personality), name) < 0 && Array.IndexOf(Hers(personality), name) < 0) return 0;
-            return Fields.Level(Fields.Love, personality, name, 0);
+            int place = Array.IndexOf(Hers(personality), name);
+            if (place < 0 && Array.IndexOf(NotWanted(personality), name) < 0) return 0;
+            if (place < 0 && !Fields.Has(Fields.Love, personality, name)) Fields.Set(Fields.Love, personality, name, Fields.NotInto(Dice, false));
+            return Fields.Level(Fields.Love, personality, name, place < 0 ? 0 : Start(place));
+        }
+
+        // Before this, an act read one first at nought, and she never grows them, so they stayed at 0%. Once, those kept at
+        // nought go back: one of hers to its place's %, one she added by hand to 60% or more, one she doesn't want rolled
+        // mild again.
+        internal const string Mended = "lovemended:";
+
+        internal static void Mend()
+        {
+            if (Topics.Saved(Mended) != null) return;
+            foreach (KeyValuePair<string, string> one in Fields.AtNought(Fields.Love))
+            {
+                if (one.Key == Fields.Yours) continue;
+                string[] hers = Topics.Saved(Key + one.Key) ?? new string[0], hand = Topics.Saved(ByHand + one.Key) ?? new string[0], not = Topics.Saved(NotKey + one.Key) ?? new string[0];
+                int place = Array.FindIndex(hers, t => string.Equals(t, one.Value, StringComparison.OrdinalIgnoreCase));
+                bool added = Array.Exists(hand, t => string.Equals(t, one.Value, StringComparison.OrdinalIgnoreCase));
+                if (place >= 0 && added) Fields.In(Fields.Love, one.Key, hers[place], Math.Max(60, Start(place)));
+                else if (place >= 0) Fields.Set(Fields.Love, one.Key, hers[place], Start(place));
+                else if (Array.Exists(not, t => string.Equals(t, one.Value, StringComparison.OrdinalIgnoreCase))) Fields.Set(Fields.Love, one.Key, one.Value, Fields.NotInto(Dice, false));
+            }
+            Topics.Save(Mended, new[] { "1" });
         }
 
         // How much each leans to each, by the order of Five; a mood's lean adds to her personality's.
@@ -270,6 +298,21 @@ namespace CapriDesktop
                 bool tiers = Fields.Zone(-100) == -2 && Fields.Zone(-70) == -2 && Fields.Zone(-69) == -1 && Fields.Zone(-26) == -1 && Fields.Zone(-25) == 0 && Fields.Zone(25) == 0 && Fields.Zone(26) == 1 && Fields.Zone(69) == 1 && Fields.Zone(70) == 2 && Fields.Zone(100) == 2;
                 if (!apart || rolls == 0 || hatedOnes == 0 || hatedOnes * 5 > rolls || over * 3 < mildOnes || under * 3 < mildOnes || !fixedOnce || !movedOver || !back || !tiers)
                     throw new Exception("The love languages she doesn't want went wrong: apart and in their zones " + apart + ", " + mildOnes + " mild (" + over + " over nought, " + under + " under) and " + hatedOnes + " hated of " + rolls + ", fixed " + fixedOnce + ", set under nought moved over " + movedOver + ", back over nought hers again " + back + ", zones " + tiers);
+                // One of hers acted on before her page ever showed it starts at its place, and one left at nought is mended.
+                string[] fresh = Hers("Stand-in fresh");
+                double second = fresh.Length > 1 ? Level("Stand-in fresh", fresh[1]) : -1;
+                string[] stuck = Hers("Stand-in stuck"), stuckNot = NotWanted("Stand-in stuck");
+                string byHand = stuck[stuck.Length - 1];
+                Topics.Save(ByHand + "Stand-in stuck", new[] { byHand });
+                foreach (string one in new[] { stuck[0], byHand, stuckNot[0] }) Fields.Set(Fields.Love, "Stand-in stuck", one, 0);
+                Mend();
+                double mended = Level("Stand-in stuck", stuck[0]), handMended = Level("Stand-in stuck", byHand), notMended = Level("Stand-in stuck", stuckNot[0]);
+                Fields.Set(Fields.Love, "Stand-in stuck", stuck[0], 0);
+                Mend();
+                double once = Level("Stand-in stuck", stuck[0]);
+                if (second != 60 || mended != 80 || handMended < 60 || Fields.Zone(notMended) != 0 || once != 0)
+                    throw new Exception("Her love languages' starts went wrong: the second read first by an act " + second + " (60 wanted), one at nought mended to " + mended + " (80 wanted), one added by hand " + handMended + " (60 or more wanted), one she doesn't want " + notMended + " (mild wanted), mended again " + once + " (left, 0 wanted)");
+                checks.Add("PASS her love languages start where her page puts them: the second of hers read first by an act is 60%; left at nought by the old way, once at start, the first of hers mended to 80%, one added by hand to " + handMended + "%, one she doesn't want rolled mild (" + notMended + "%), and not again");
                 checks.Add("PASS the love languages she doesn't want: " + rolls + " rolled over 300 personalities, " + mildOnes + " in the mild zone (-25% to +25%: " + over + " over nought, " + under + " under) and " + hatedOnes + " hated (-70% or lower), never one of hers, fixed once rolled; set to -40% by hand one moves over, added back it's hers; an act in one lands 1, 2 or 3 lower by its zone");
             }
             finally { Topics.Saved = savedWas; Topics.Save = saveWas; Dice = diceWas; }

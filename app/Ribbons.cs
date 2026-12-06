@@ -641,6 +641,12 @@ namespace CapriDesktop
                 lock (lines) said = lines.Count == 1 ? lines[0] : lines.Count + " lines: " + string.Join(" / ", lines.ToArray());
                 if (!said.StartsWith("timers starved ", StringComparison.Ordinal) || said.IndexOf("EndlessPaint got ", StringComparison.Ordinal) < 0 || said.IndexOf(" x WM_PAINT", StringComparison.Ordinal) < 0) throw new Exception("Her timer watch didn't name the window and message once: " + said);
                 checks.Add("PASS her timer watch writes one line naming the window and the message starving her timers: " + said);
+                // Her posted work, when it floods, is named by the methods that sent it.
+                Action one = delegate { }, two = delegate { };
+                string senders = TimerWatch.SendersOf(new Delegate[] { one, one, two });
+                string here = Companion.Sender(one);
+                if (senders != here + " 3") throw new Exception("Her timer watch didn't name the senders of her posted work: " + senders + " (wanted " + here + " 3)");
+                checks.Add("PASS her timer watch names what sent her posted work when it floods her window (" + senders + ")");
                 System.Diagnostics.Stopwatch after = System.Diagnostics.Stopwatch.StartNew();
                 int witnessBack = witnessTicks;
                 while (after.ElapsedMilliseconds < 600) { Application.DoEvents(); System.Threading.Thread.Sleep(5); }

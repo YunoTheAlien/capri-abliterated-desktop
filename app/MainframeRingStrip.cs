@@ -55,7 +55,7 @@ namespace CapriDesktop
                 toolTop[control] = control.Top;
                 control.Left += Far;
             }
-            PetStats.Changed += delegate { if (!petShown && RingStripShown && IsHandleCreated && !IsDisposed) BeginInvoke(new MethodInvoker(FillRingStrip)); };
+            PetStats.Changed += delegate { if (!petShown && RingStripShown && IsHandleCreated && !IsDisposed) Clock.PostTo(this, "FillRingStrip", FillRingStrip); };
             stripClock.Tick += delegate { if (Visible && !petShown && RingStripShown) StripHeading(); };
             stripClock.Start();
             Disposed += delegate { stripClock.Dispose(); };

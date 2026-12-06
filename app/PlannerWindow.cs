@@ -106,11 +106,30 @@ namespace CapriDesktop
         }
 
         internal string PlannerPlace { get { return preferences.PlannerBounds; } set { preferences.PlannerBounds = value; SavePreferences(); } }
+
+        private PlannerHost animHost;
+
+        // The animation editor's host: the Planner's app with the editor's page in it, its /api/anim/
+        // calls answered by her; started once.
+        internal PlannerHost AnimServer(out string problem)
+        {
+            problem = null;
+            if (animHost != null) return animHost;
+            try
+            {
+                string app = Path.Combine(PlannerFolder, "app");
+                if (!LayPlanner(PlannerFolder) || !File.Exists(Path.Combine(app, "anim", "index.html"))) { problem = "Animation editor not in this build"; return null; }
+                animHost = new PlannerHost(app, PlannerFolder) { Extra = AnimCall };
+                animHost.Start();
+                return animHost;
+            }
+            catch (Exception error) { animHost = null; problem = "The animation editor couldn't start: " + error.Message; Brain.Caught(error); return null; }
+        }
     }
 
     internal sealed partial class Mainframe
     {
-        private PlannerSheet plannerSheet, projectSheet;
+        private PlannerSheet plannerSheet, projectSheet, animSheet;
 
         // The game planner, or the project planner: the one editor on its own bundle (?planner=project), each in a window
         // of its own over the same project.
@@ -133,8 +152,28 @@ namespace CapriDesktop
             open.Activate();
         }
 
+        // The animation editor: its own window on the Planner's base, its Animation tab first.
+        internal void OpenAnimEditor()
+        {
+            if (animSheet != null && !animSheet.IsDisposed)
+            {
+                if (animSheet.WindowState == FormWindowState.Minimized) animSheet.WindowState = FormWindowState.Normal;
+                animSheet.Show();
+                animSheet.Activate();
+                return;
+            }
+            string problem;
+            PlannerHost host = capri.AnimServer(out problem);
+            float zoom = SheetZoom(PlannerSheet.Wide, PlannerSheet.Tall);
+            capri.AnimZoom = zoom;
+            animSheet = new PlannerSheet(this, zoom, host, problem, false, true);
+            animSheet.Show();
+            animSheet.Activate();
+        }
+
         internal void ClosePlanner()
         {
+            if (animSheet != null && !animSheet.IsDisposed) animSheet.Close();
             if (plannerSheet != null && !plannerSheet.IsDisposed) plannerSheet.Close();
             if (projectSheet != null && !projectSheet.IsDisposed) projectSheet.Close();
         }
@@ -151,21 +190,33 @@ namespace CapriDesktop
             // For the checks: as if this PC had no WebView2 runtime.
             internal static bool NoRuntime;
 
-            internal readonly bool Project;
+            internal readonly bool Project, Anim;
 
-            internal PlannerSheet(Mainframe owner, float zoom, PlannerHost served, string problem, bool project)
-                : base(owner, zoom, project ? "Project planner" : "Game planner", project ? "PROJECT PLANNER" : "GAME PLANNER", Wide, Tall)
+            internal PlannerSheet(Mainframe owner, float zoom, PlannerHost served, string problem, bool project, bool anim = false)
+                : base(owner, zoom, anim ? "Animation editor" : project ? "Project planner" : "Game planner", anim ? "ANIMATION EDITOR" : project ? "PROJECT PLANNER" : "GAME PLANNER", Wide, Tall)
             {
                 host = served;
                 Project = project;
-                string address = host == null ? null : host.Address + (project ? "&planner=project" : "");
+                Anim = anim;
+                string address = host == null ? null : anim ? "http://127.0.0.1:" + host.Port + "/anim/index.html?token=" + host.Token : host.Address + (project ? "&planner=project" : "");
                 ShowInTaskbar = true;
                 MinimumSize = new Size(Z(720), Z(420));
-                export = Make("Export", 380, 18, 70, 24, delegate { Export(); });
-                export.AccessibleName = "Export: the project as one zip";
-                boards = Make("Boards folder", 458, 18, 104, 24, delegate { Frame.capri.OpenPlannerFolder(project); });
-                boards.AccessibleName = "Boards folder: her Planner folder in Explorer";
-                browser = Make("Open in browser", 570, 18, 118, 24, delegate { if (address != null) OpenInBrowser(address); });
+                int browserAt = 570;
+                if (anim)
+                {
+                    // Its three tabs, Animation first; Audio and Video come after it.
+                    Key[] tabs = Parts(new[] { "Animation", "Audio", "Video" }, 0, delegate(int part) { }, null, null);
+                    for (int i = 1; i < tabs.Length; i++) { tabs[i].Dimmed = true; tabs[i].AccessibleDescription = tabs[i].Text + ": not built yet"; }
+                    browserAt = 200 + 3 * 116 + 8;
+                }
+                else
+                {
+                    export = Make("Export", 380, 18, 70, 24, delegate { Export(); });
+                    export.AccessibleName = "Export: the project as one zip";
+                    boards = Make("Boards folder", 458, 18, 104, 24, delegate { Frame.capri.OpenPlannerFolder(project); });
+                    boards.AccessibleName = "Boards folder: her Planner folder in Explorer";
+                }
+                browser = Make("Open in browser", browserAt, anim ? 17 : 18, 118, 24, delegate { if (address != null) OpenInBrowser(address); });
                 browser.AccessibleName = "Open in browser";
                 browser.AccessibleDescription = "Opens the planner in your browser";
                 browser.Enabled = host != null;
@@ -206,7 +257,7 @@ namespace CapriDesktop
                 Say("WebView2 not found");
             }
 
-            internal string KeysShown { get { return export.Text + " | " + boards.Text + " | " + browser.Text; } }
+            internal string KeysShown { get { return Anim ? browser.Text : export.Text + " | " + boards.Text + " | " + browser.Text; } }
 
             internal bool BrowserOn { get { return browser.Enabled; } }
 
@@ -248,7 +299,7 @@ namespace CapriDesktop
             protected override void OnLoad(EventArgs e)
             {
                 base.OnLoad(e);
-                string kept = Frame.capri.PlannerPlace;
+                string kept = Anim ? null : Frame.capri.PlannerPlace;
                 string[] parts = (kept ?? "").Split(',');
                 int x, y, w, h;
                 if (parts.Length >= 4 && int.TryParse(parts[0], out x) && int.TryParse(parts[1], out y) && int.TryParse(parts[2], out w) && int.TryParse(parts[3], out h))

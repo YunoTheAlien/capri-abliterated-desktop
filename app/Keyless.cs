@@ -22,6 +22,8 @@ namespace CapriDesktop
             internal string Name, Short, Address, Prefer, Key;
             internal bool Agent;
             internal string Model;
+            // A model named outright, for a service whose model list isn't the usual one; none means picked from its list.
+            internal string Fixed;
             internal int Fails;
             internal DateTime WaitUntil;
             // Its budget, a little under what its provider publishes (0 is no limit), and the asks sent inside the last day.
@@ -44,13 +46,18 @@ namespace CapriDesktop
         // Prefer from that list, so a catalogue that changes never breaks it.
         internal static readonly Engine[] Engines =
         {
-            // Published: 2 a minute for each address and model without a key (OVHcloud's AI Endpoints capabilities page).
-            new Engine { Name = "OVHcloud AI Endpoints", Short = "OVH", Address = "https://oai.endpoints.kepler.ai.cloud.ovh.net", Prefer = @"llama[-_.]?3[-_.]3.*70b", PerMinute = 1 },
+            // In OVH's place (it now allows one keyless ask a year): Pollinations' keyless text route, its "openai" model; one
+            // reply in 45 seconds for each address, its own refusal says.
+            new Engine { Name = "Pollinations.AI", Short = "POLL", Address = "https://text.pollinations.ai/openai", Fixed = "openai", Prefer = @".", PerMinute = 1, PerHour = 60 },
             // Published: 200 an hour for each address on free models (Kilo's Models & Providers page); 200 a day is listed elsewhere.
             new Engine { Name = "Kilo Gateway", Short = "KILO", Address = "https://ai-gateway.kilo.ai/api", Prefer = @"^kilo-auto/free$|:free$", PerMinute = 15, PerHour = 180, PerDay = 180 },
             // Published: 2 a second and 90 a minute for each address on its submit routes (AI Horde's service limits).
             new Engine { Name = "AI Horde", Short = "HORDE", Address = "https://oai.aihorde.net", Prefer = @".", Key = "0000000000", Agent = true, PerMinute = 60 }
         };
+
+        // The one that looks at her pictures: OVHcloud's keyless model that sees, off her ask rotation since OVH allows one
+        // keyless ask a year now; a look waits on its budget and says nothing back until it answers.
+        internal static readonly Engine Seer = new Engine { Name = "OVHcloud AI Endpoints", Short = "OVH", Address = "https://oai.endpoints.kepler.ai.cloud.ovh.net", Prefer = @"llama[-_.]?3[-_.]3.*70b", PerMinute = 1 };
 
         // The switch, her own brain as the last to ask, and how they are reached. Set by her window; checks swap them.
         internal static Func<bool> On = delegate { return false; };
@@ -183,8 +190,9 @@ namespace CapriDesktop
                 List<DateTime> horde = sent[Engines[2]];
                 int during = horde.FindAll(t => t > refusedAt && t < refusedAt.AddMinutes(30)).Count;
                 if (refusedAt == DateTime.MinValue || during != 0) wrong.Add("the refused engine was asked " + during + " times before its reset");
+                if (!Spent(429) || !Spent(402) || Spent(400) || Gone(402)) wrong.Add("a 402 \"Free limit reached\" not read as a spent limit");
                 if (wrong.Count > 0) throw new Exception("The free engines' budgets went wrong: " + string.Join(" | ", wrong.ToArray()));
-                checks.Add("PASS a burst of asks over three hours stays inside every free engine's budget (OVH " + sent[Engines[0]].Count + ", Kilo " + sent[Engines[1]].Count + ", Horde " + horde.Count + " sent), and a \"too many\" rests that engine until its reset, not asked before");
+                checks.Add("PASS a burst of asks over three hours stays inside every free engine's budget (" + Engines[0].Short + " " + sent[Engines[0]].Count + ", Kilo " + sent[Engines[1]].Count + ", Horde " + horde.Count + " sent), and a \"too many\" or Pollinations' 402 rests that engine until its reset, not asked before");
             }
             finally
             {
@@ -333,7 +341,7 @@ namespace CapriDesktop
             Brain.Log("PROBLEM", -1, "Cognition engine: " + one.Name + " hit its rate limit; resting until " + one.WaitUntil.ToLocalTime().ToString("HH:mm") + ".");
         }
 
-        // The reset a provider's 429 names, or the length of the budget it ran past.
+        // The reset a spent tier's refusal names, or the length of the budget it ran past.
         private static TimeSpan ResetOf(Engine one, WebResponse response)
         {
             int seconds;
@@ -375,9 +383,12 @@ namespace CapriDesktop
         // A service turning a model away (bad ask, refused, not found): the model is picked again from its list.
         internal static bool Gone(int status) { return status == 400 || status == 403 || status == 404; }
 
+        // A spent free tier: 429, or Pollinations' 402 "Free limit reached".
+        internal static bool Spent(int status) { return status == 429 || status == 402; }
+
         private static string Post(Engine one, string system, string words)
         {
-            if (one.Model == null) one.Model = Pick(Brain.ServerModels(one.Address, one.Key), one.Prefer, one.Passed);
+            if (one.Model == null) one.Model = one.Fixed ?? Pick(Brain.ServerModels(one.Address, one.Key), one.Prefer, one.Passed);
             if (one.Model == null) throw new Exception("lists no model to use");
             CompletionRequest body = new CompletionRequest
             {
@@ -404,7 +415,7 @@ namespace CapriDesktop
                 using (WebResponse failedWith = failed.Response)
                 {
                     HttpWebResponse said = failedWith as HttpWebResponse;
-                    if (said != null && (int)said.StatusCode == 429) throw new Limited(ResetOf(one, said));
+                    if (said != null && Spent((int)said.StatusCode)) throw new Limited(ResetOf(one, said));
                     // A model the service no longer takes is picked again on the next ask.
                     if (said != null && Gone((int)said.StatusCode)) one.Model = null;
                 }
@@ -440,7 +451,7 @@ namespace CapriDesktop
             List<string> wrong = new List<string>();
             try
             {
-                Engine one = Engines[0];
+                Engine one = Seer;
                 lock (one.Sent) one.Sent.Clear();
                 one.Fails = 0;
                 one.WaitUntil = DateTime.MinValue;
@@ -465,7 +476,7 @@ namespace CapriDesktop
                 if (wrong.Count > 0) throw new Exception("Her look at a picture went wrong: " + string.Join("; ", wrong.ToArray()));
                 checks.Add("PASS her picture looked at by a free model that sees, with a stand-in: only the picture and the question go, the answer and who said it come back, nothing while her free brains are off, and a spent minute waits for the next");
             }
-            finally { On = onWas; SeeWith = seeWas; Now = nowWas; lock (Engines[0].Sent) Engines[0].Sent.Clear(); }
+            finally { On = onWas; SeeWith = seeWas; Now = nowWas; lock (Seer.Sent) Seer.Sent.Clear(); }
         }
 #endif
 
@@ -475,7 +486,7 @@ namespace CapriDesktop
         {
             who = null;
             if (!On() || png == null) return null;
-            Engine one = Engines[0];
+            Engine one = Seer;
             DateTime until = Now().AddSeconds(150);
             while (Now() < one.WaitUntil || !Slot(one))
             {
@@ -500,7 +511,7 @@ namespace CapriDesktop
 
         private static string SeePost(string question, byte[] png)
         {
-            Engine one = Engines[0];
+            Engine one = Seer;
             if (seeing == null) seeing = Array.Find(Brain.ServerModels(one.Address, one.Key) ?? new string[0], model => Regex.IsMatch(model ?? "", @"(?i)qwen2\.5-vl|qwen3-vl|-vl-|vision"));
             if (seeing == null) throw new Exception("lists no model that sees pictures");
             string body = "{\"model\":" + Quoted(seeing) + ",\"max_tokens\":600,\"temperature\":0.4,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":"
@@ -520,7 +531,7 @@ namespace CapriDesktop
                 using (WebResponse failedWith = failed.Response)
                 {
                     HttpWebResponse said = failedWith as HttpWebResponse;
-                    if (said != null && (int)said.StatusCode == 429) throw new Limited(ResetOf(one, said));
+                    if (said != null && Spent((int)said.StatusCode)) throw new Limited(ResetOf(one, said));
                     if (said != null && Gone((int)said.StatusCode)) seeing = null;
                 }
                 throw;
@@ -747,7 +758,7 @@ namespace CapriDesktop
                 string words = Words("Sassy", "Playful", 3, "petted", new[] { "Hi, %petname%.", "Thanks, %name%.", "Nice one." });
                 if (!words.Contains("Sassy") || !words.Contains("Playful") || !words.Contains("6 out of 10") || !words.Contains("%petname%") || !words.Contains("Situation: petted"))
                     throw new Exception("The ask is missing what it should hold.");
-                if (Pick(new[] { "mistral-7b", "Meta-Llama-3_3-70B-Instruct" }, Engines[0].Prefer) != "Meta-Llama-3_3-70B-Instruct" || Pick(new[] { "x/y", "z:free" }, Engines[1].Prefer) != "z:free" || Pick(new string[0], ".") != null)
+                if (Pick(new[] { "mistral-7b", "Meta-Llama-3_3-70B-Instruct" }, Seer.Prefer) != "Meta-Llama-3_3-70B-Instruct" || Pick(new[] { "x/y", "z:free" }, Engines[1].Prefer) != "z:free" || Pick(new string[0], ".") != null)
                     throw new Exception("A service's model wasn't picked from its list as wanted.");
                 // A model cut off twice in a row is passed over for the next; with all passed, the list starts again.
                 Engine trial = new Engine { Name = "trial", Prefer = "think", Model = "a-think" };
@@ -908,6 +919,21 @@ namespace CapriDesktop
         internal static string[] Lines(string personality, string mood, int band, string section) { return LinesAt(Stem(personality, mood, band), section); }
 
         internal static string[] LinesNamed(string name, string section) { return LinesAt(Named(name), section); }
+
+        // A named file put aside (renamed .set-aside, kept, no longer read); how many files.
+        internal static int SetAsideNamed(string name)
+        {
+            string stem = Named(name);
+            if (stem == null) return 0;
+            int moved = 0;
+            foreach (string file in Files(stem))
+            {
+                try { File.Move(file, file + ".set-aside"); moved++; }
+                catch (IOException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (UnauthorizedAccessException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            }
+            return moved;
+        }
 
         private static string[] LinesAt(string stem, string section)
         {

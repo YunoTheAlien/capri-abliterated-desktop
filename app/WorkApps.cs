@@ -66,11 +66,16 @@ namespace CapriDesktop
 
         private sealed class WorkSheet : ModSheet
         {
-            internal const int Wide = 880, Tall = 744;
-            private const int ListTop = 314, ListTall = 342, SeenWide = 246, AddedWide = 214, SlowsWide = 258, AddedAt = 344, SlowsAt = 588;
-            private readonly Entry search = new Entry();
-            private readonly ScrollPanel seen, added, slows;
-            private readonly SlimBar seenBar = new SlimBar(), addedBar = new SlimBar(), slowsBar = new SlimBar();
+            internal const int Wide = 880, Tall = 836;
+            // What it slows sits under While working, as wide as Focus's switches; the three lists below it, Call apps the
+            // right-hand one.
+            private const int ListTop = 406, ListTall = 342, SeenWide = 246, AddedWide = 214, AddedAt = 344, SlowsTop = 116, SlowsWide = 382, SlowsTall = 220,
+                CallsAt = 588, CallsWide = 258, CallRow = 26;
+            private readonly Entry search = new Entry(), callAdd = new Entry();
+            private readonly ScrollPanel seen, added, calls;
+            // What it slows always fits, so it is a plain panel with no bar.
+            private readonly System.Windows.Forms.Panel slows;
+            private readonly SlimBar seenBar = new SlimBar(), addedBar = new SlimBar(), callsBar = new SlimBar();
             private readonly Key addKey, offKey, allOffKey, browseKey;
             private readonly Label notice;
             private readonly ContextMenuStrip holdMenu;
@@ -81,12 +86,12 @@ namespace CapriDesktop
             internal WorkSheet(Mainframe owner, float zoom) : base(owner, zoom, FocusLabel, FocusLabel.ToUpperInvariant() + " >", Wide, Tall)
             {
                 BuildSettings();
-                Words("", 28, 238, 824, 18, Small(), Faint);
+                Words("", 28, 338, 824, 18, Small(), Faint);
                 // The one search sits over the first list, and the three lists' titles line up under it, each edge to edge with its list's frame.
-                search.Bounds = Box(28 - Rim, 260, SeenWide + Rim * 4, 26);
-                Words("Apps she has seen", 28 - Rim, 292, SeenWide + Rim * 4, 18, Type(10f * Zoom, true), Rose);
-                Words("Added", AddedAt - Rim, 292, AddedWide + Rim * 4, 18, Type(10f * Zoom, true), Rose);
-                Words("What it slows", SlowsAt - Rim, 292, SlowsWide + Rim * 4, 18, Type(10f * Zoom, true), Rose);
+                search.Bounds = Box(28 - Rim, 352, SeenWide + Rim * 4, 26);
+                Words("Apps she has seen", 28 - Rim, 384, SeenWide + Rim * 4, 18, Type(10f * Zoom, true), Rose);
+                Words("Added", AddedAt - Rim, 384, AddedWide + Rim * 4, 18, Type(10f * Zoom, true), Rose);
+                Words("Call apps", CallsAt - Rim, 384, CallsWide + Rim * 4, 18, Type(10f * Zoom, true), Rose);
                 search.Box.Font = Type(9.5f * Zoom);
                 search.Cue = "Search";
                 search.Box.AccessibleName = "Search the apps she has seen and the Added apps";
@@ -96,16 +101,27 @@ namespace CapriDesktop
                 Controls.Add(search);
                 seen = List(28, ListTop, SeenWide, ListTall, seenBar);
                 added = List(AddedAt, ListTop, AddedWide, ListTall, addedBar);
-                slows = List(SlowsAt, ListTop, SlowsWide, ListTall, slowsBar);
-                addKey = Make(">", 292, 414, 40, 28, delegate { AddPicked(); });
+                calls = List(CallsAt, ListTop, CallsWide, ListTall, callsBar);
+                // What it slows has no frame and no bar: its rows read as Focus's own, under While working, and always fit.
+                slows = new System.Windows.Forms.Panel { Bounds = Box(28, SlowsTop, SlowsWide, SlowsTall), BackColor = Ground };
+                Controls.Add(slows);
+                addKey = Make(">", 292, 506, 40, 28, delegate { AddPicked(); });
                 addKey.AccessibleName = "Add the picked app";
-                offKey = Make("<", 292, 450, 40, 28, delegate { TakePicked(); });
+                offKey = Make("<", 292, 542, 40, 28, delegate { TakePicked(); });
                 offKey.AccessibleName = "Take the picked app off";
-                allOffKey = Make("<<", 292, 486, 40, 28, delegate { TakeAll(); });
+                allOffKey = Make("<<", 292, 578, 40, 28, delegate { TakeAll(); });
                 allOffKey.AccessibleName = "Take every app off";
-                browseKey = Make("Browse for an .exe", 28 - Rim, 664, SeenWide + Rim * 4, 26, delegate { Browse(); });
+                browseKey = Make("Browse for an .exe", 28 - Rim, 756, SeenWide + Rim * 4, 26, delegate { Browse(); });
                 browseKey.AccessibleName = "Browse for a program to add, kept by its name";
-                notice = Words("", 28 - Rim, 700, SlowsAt + SlowsWide + Rim * 4 - 28, 36, Small(), Cyan);
+                // A call window added under its list, one name at a time.
+                callAdd.Bounds = Box(CallsAt - Rim, 756, CallsWide + Rim * 4, 26);
+                callAdd.Box.Font = Type(9.5f * Zoom);
+                callAdd.Cue = "Add a call window";
+                callAdd.Box.AccessibleName = "Add a call window: a title a window has only during a call";
+                callAdd.Box.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.Handled = e.SuppressKeyPress = true; AddCall(callAdd.Box.Text); } };
+                Controls.Add(callAdd);
+                Frame.callApps.Box.TextChanged += delegate { FillCalls(); };
+                notice = Words("", 28 - Rim, 792, CallsAt + CallsWide + Rim * 4 - 28, 36, Small(), Cyan);
                 holdMenu = owner.Dropdown();
                 holdMenu.AccessibleName = "What While working does";
                 noticeTimer.Interval = 8000;
@@ -115,6 +131,7 @@ namespace CapriDesktop
                 FillAll();
                 // Its switches, sliders and boxes show hers from the start.
                 Frame.SyncQuiet();
+                FillCalls();
                 ResumeLayout(false);
             }
 
@@ -151,18 +168,18 @@ namespace CapriDesktop
                 foreach (Slider hours in new[] { main.quietMin, main.quietMax })
                     hours.Released += delegate { if (!main.syncing) main.capri.SetQuietHours(main.quietMin.Value + 1, MaxHoursAt(main.quietMax.Value)); };
                 main.quietCalls = Switch("Quiet on calls", 470, 140, delegate { if (!main.syncing) main.capri.SetQuietCalls(main.quietCalls.Checked); });
-                main.quietCalls.AccessibleName = "Quiet on calls. She goes quiet on her own during a call in a window named under Call windows";
+                main.quietCalls.AccessibleName = "Quiet on calls. She goes quiet on her own during a call in a window named under Call apps";
                 main.quietVideos = Switch("Quiet in videos", 470, 170, delegate { if (!main.syncing) main.capri.SetQuietVideos(main.quietVideos.Checked); });
                 main.quietVideos.AccessibleName = "Quiet in videos. She goes quiet on her own while a video fills the screen";
-                Named("Call windows", 470, 200);
+                // The call windows as one comma list, kept as before; Call apps below shows and edits it a name a row.
                 main.callApps = new Entry();
+                main.callApps.Visible = false;
                 main.callApps.Bounds = Box(598, 203, 180, 22);
                 main.callApps.Box.Font = Type(9f * Zoom);
                 main.callApps.Cue = "Window titles, comma separated";
-                main.callApps.Box.AccessibleName = "Call windows: titles a window has only during a call, comma separated";
+                main.callApps.Box.AccessibleName = "Call apps: titles a window has only during a call, comma separated";
                 main.callApps.Box.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; main.UseCallApps(); } };
                 Controls.Add(main.callApps);
-                Make("Save", 784, 203, 68, 22, delegate { main.UseCallApps(); }).AccessibleName = "Save the call windows";
             }
 
             private Label Named(string name, int x, int y) { return Words(name, x, y + 6, 124, 20, Type(9.5f * Zoom), Rose); }
@@ -197,7 +214,7 @@ namespace CapriDesktop
             {
                 base.OnPaint(e);
                 using (Pen edge = new Pen(Neon.Edge))
-                    foreach (ScrollPanel box in new[] { seen, added, slows })
+                    foreach (ScrollPanel box in new[] { seen, added, calls })
                         if (box != null && box.Visible) e.Graphics.DrawRectangle(edge, box.Left - Z(Rim), box.Top - Z(Rim), box.Width + Z(Rim * 4), box.Height + Z(Rim * 2));
             }
 
@@ -229,7 +246,7 @@ namespace CapriDesktop
                 FillSlows();
             }
 
-            private static void Clear(ScrollPanel list)
+            private static void Clear(System.Windows.Forms.Panel list)
             {
                 List<Control> old = new List<Control>();
                 foreach (Control one in list.Controls) old.Add(one);
@@ -345,20 +362,71 @@ namespace CapriDesktop
                 if (Frame.capri.HungerOn) y = Slow(Working.Pet, "Tamagotchi", "Hunger and points", y);
                 y = Slow(Working.CheckIns, "Check-ins", "Water, stretch, eyes", y);
                 y = Slow(Working.Wandering, "Her wandering", "Walks, perches, screen hops", y);
-                List<string> mods = Working.Mods();
-                y += 6;
-                Label heading = new Note { Text = "MODS", Font = Type(9.5f * Zoom, true), ForeColor = Rose, BackColor = Ground, Bounds = new Rectangle(0, Z(y), Z(SlowsWide), Z(20)), UseMnemonic = false };
-                slows.Controls.Add(heading);
-                y += 22;
-                if (mods.Count == 0)
-                    slows.Controls.Add(new Note { Text = "No mod has made a timer yet.", Font = Small(), ForeColor = Faint, BackColor = Ground, Bounds = new Rectangle(0, Z(y), Z(SlowsWide), Z(20)), UseMnemonic = false });
-                foreach (string id in mods)
-                {
-                    Mod mod = Frame.capri.ModList == null ? null : Frame.capri.ModList.All.Find(each => each.File.Id == id);
-                    y = Slow(Working.ModMark + id, mod == null ? id : mod.File.Name, "Its After and Every timers", y);
-                }
+                // Every mod's timers by one value, the same steps as While working's.
+                Mainframe main = Frame;
+                slows.Controls.Add(new Note { Text = "Mod timers", Font = Type(9.5f * Zoom), ForeColor = Rose, BackColor = Ground, AutoEllipsis = true, UseMnemonic = false, Bounds = new Rectangle(0, Z(y), Z(SlowsWide - Toggle.Full - 8), Z(22)), TextAlign = ContentAlignment.MiddleLeft, Flush = true });
+                slows.Controls.Add(new Note { Text = "Their After and Every timers", Font = Look.Mono(8f * Zoom, FontStyle.Regular, GraphicsUnit.Point), ForeColor = Faint, BackColor = Ground, AutoEllipsis = true, UseMnemonic = false, Bounds = new Rectangle(0, Z(y + 22), Z(SlowsWide), Z(16)), Flush = true });
+                main.modTimers = new Slider(WhileWorkingNames);
+                main.modTimers.Font = Type(9.5f * Zoom);
+                main.modTimers.Bounds = new Rectangle(Z(SlowsWide - Toggle.Full), Z(y), Z(Toggle.Full), Z(22));
+                main.modTimers.AccessibleName = "Mod timers: every mod's After and Every timers stretch by this while a work app is in front";
+                slows.Controls.Add(main.modTimers);
+                main.modTimersName = new Readout(main.modTimers);
+                main.modTimers.Value = Frame.capri.ModTimers - Working.Least;
+                main.modTimersName.Text = WhileWorkingNames[main.modTimers.Value];
+                main.modTimers.Changed += delegate { if (!main.syncing) main.modTimersName.Text = WhileWorkingNames[main.modTimers.Value]; };
+                main.modTimers.Released += delegate { if (!main.syncing) main.capri.SetModTimers(main.modTimers.Value + Working.Least); };
                 slows.ResumeLayout();
-                slowsBar.Sync();
+            }
+
+            // Her call windows, a name a row, each with its own key to take it off.
+            private void FillCalls()
+            {
+                if (calls == null) return;
+                calls.SuspendLayout();
+                Clear(calls);
+                int y = 0;
+                foreach (string one in CallNames())
+                {
+                    string name = one;
+                    calls.Controls.Add(new Note { Text = name, Font = Type(9.5f * Zoom), ForeColor = Rose, BackColor = Ground, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(Z(4), Z(y), Z(CallsWide - 34), Z(CallRow - 4)) });
+                    Key off = new Key { Glyph = 2, Bounds = new Rectangle(Z(CallsWide - 26), Z(y), Z(22), Z(CallRow - 4)) };
+                    off.AccessibleName = "Take " + name + " off the call windows";
+                    off.Tag = name;
+                    off.Click += delegate { TakeCall(name); };
+                    calls.Controls.Add(off);
+                    y += CallRow;
+                }
+                if (y == 0) calls.Controls.Add(new Note { Text = "None yet.", Font = Small(), ForeColor = Faint, BackColor = Ground, Bounds = new Rectangle(Z(4), 0, Z(CallsWide - 8), Z(40)), UseMnemonic = false });
+                calls.ResumeLayout();
+                callsBar.Sync();
+            }
+
+            private List<string> CallNames()
+            {
+                List<string> names = new List<string>();
+                foreach (string one in (Frame.callApps.Box.Text ?? "").Split(','))
+                    if (one.Trim().Length > 0 && !names.Exists(n => string.Equals(n, one.Trim(), StringComparison.OrdinalIgnoreCase))) names.Add(one.Trim());
+                return names;
+            }
+
+            internal void AddCall(string typed)
+            {
+                string name = (typed ?? "").Replace(",", " ").Trim();
+                if (name.Length == 0) return;
+                List<string> names = CallNames();
+                if (!names.Exists(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase))) names.Add(name);
+                Frame.callApps.Box.Text = string.Join(", ", names.ToArray());
+                Frame.UseCallApps();
+                callAdd.Box.Text = "";
+            }
+
+            internal void TakeCall(string name)
+            {
+                List<string> names = CallNames();
+                names.RemoveAll(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+                Frame.callApps.Box.Text = string.Join(", ", names.ToArray());
+                Frame.UseCallApps();
             }
 
             // A row's choices: check-ins can only be paused or left, and her wandering locked or left.
@@ -373,8 +441,9 @@ namespace CapriDesktop
 
             private int Slow(string row, string name, string note, int y)
             {
-                Label named = new Note { Text = name, Font = Type(9.5f * Zoom), ForeColor = Rose, BackColor = Ground, AutoEllipsis = true, UseMnemonic = false, Bounds = new Rectangle(0, Z(y), Z(SlowsWide - 108), Z(22)), TextAlign = ContentAlignment.MiddleLeft };
-                Label about = new Note { Text = note, Font = Look.Mono(8f * Zoom, FontStyle.Regular, GraphicsUnit.Point), ForeColor = Faint, BackColor = Ground, AutoEllipsis = true, UseMnemonic = false, Bounds = new Rectangle(0, Z(y + 22), Z(SlowsWide), Z(16)) };
+                // Drawn from their left edge, so they start where Focus's names above them do.
+                Label named = new Note { Text = name, Font = Type(9.5f * Zoom), ForeColor = Rose, BackColor = Ground, AutoEllipsis = true, UseMnemonic = false, Bounds = new Rectangle(0, Z(y), Z(SlowsWide - 108), Z(22)), TextAlign = ContentAlignment.MiddleLeft, Flush = true };
+                Label about = new Note { Text = note, Font = Look.Mono(8f * Zoom, FontStyle.Regular, GraphicsUnit.Point), ForeColor = Faint, BackColor = Ground, AutoEllipsis = true, UseMnemonic = false, Bounds = new Rectangle(0, Z(y + 22), Z(SlowsWide), Z(16)), Flush = true };
                 Key choice = new Key { Text = Said(row, Working.HoldOf(row)), Chevron = true, Font = Type(9f * Zoom, true), Bounds = new Rectangle(Z(SlowsWide - 100), Z(y), Z(100), Z(22)) };
                 choice.AccessibleName = name + ": " + choice.Text + ". " + note;
                 choice.Tag = row;
@@ -501,11 +570,11 @@ namespace CapriDesktop
             // Null when each row's words fit it.
             private string RowsCrowded()
             {
-                foreach (ScrollPanel list in new[] { seen, added, slows })
+                foreach (Control list in new Control[] { seen, added, slows, calls })
                     foreach (Control one in list.Controls)
                     {
                         Key key = one as Key;
-                        if (key != null && TextRenderer.MeasureText(key.Text, key.Font).Width + Z(26) > key.Width) return "doesn't fit: " + key.Text;
+                        if (key != null && key.Glyph == 0 && TextRenderer.MeasureText(key.Text, key.Font).Width + Z(26) > key.Width) return "doesn't fit: " + key.Text;
                         Label label = one as Label;
                         if (label != null && label.AutoEllipsis && TextRenderer.MeasureText(label.Text, label.Font).Width > label.Width) return "doesn't fit: " + label.Text;
                         FoldHead fold = one as FoldHead;
@@ -634,6 +703,18 @@ namespace CapriDesktop
                 if (items != 3 || Working.HoldOf(Working.Chatter) != Working.Hold.Pause || (Frame.capri.WorkHoldsSaid ?? "").IndexOf("chatter=Pause", StringComparison.Ordinal) < 0)
                     return "Her chatter's dropdown didn't set Pause and keep it: " + Frame.capri.WorkHoldsSaid;
                 SetHold(Working.Chatter, "Her chatter", Working.Hold.Extend);
+                // Call apps: a name added under the list shows as its own row and is kept; its key takes it off again.
+                string callsWas = Frame.callApps.Box.Text;
+                AddCall("check call window");
+                bool callListed = false;
+                foreach (Control one in calls.Controls) if (one is Note && one.Text == "check call window") callListed = true;
+                bool kept = (Frame.capri.CallAppsSaid ?? "").IndexOf("check call window", StringComparison.Ordinal) >= 0;
+                TakeCall("check call window");
+                bool gone = (Frame.capri.CallAppsSaid ?? "").IndexOf("check call window", StringComparison.Ordinal) < 0;
+                foreach (Control one in calls.Controls) if (one is Note && one.Text == "check call window") gone = false;
+                Frame.callApps.Box.Text = callsWas;
+                Frame.UseCallApps();
+                if (!callListed || !kept || !gone) return "Call apps didn't list, keep and take off a call window: listed " + callListed + ", kept " + kept + ", taken off " + gone;
                 return Crowded() ?? RowsCrowded();
             }
         }
@@ -843,8 +924,8 @@ namespace CapriDesktop
         }
 #endif
 
-        // A code mod's Every timer: listed at Extend, paused and left by its row while a work app is in front, slower at
-        // x10, at its pace with nothing of work in front, and its row gone with the mod.
+        // A code mod's Every timer: listed once it starts, held at the infinity sign and slower at x10 by Mod timers while a
+        // work app is in front, at its pace with nothing of work in front, and its listing gone with the mod.
 #if CHECKS
         private void SmokeWorkTimer(List<string> checks, string output, Sight work, Sight play, Action<Sight> front)
         {
@@ -872,33 +953,30 @@ namespace CapriDesktop
                 if (!mainframe.ImportMod(file)) throw new Exception("The timer mod was refused: " + mainframe.ModStatusText);
                 wait(0.8);
                 mainframe.OpenWorkApps();
-                List<string> rows = mainframe.WorkRowsShown;
                 mainframe.CloseWorkApps();
-                if (count() < 2 || !Working.Mods().Contains(id) || Working.HoldOf(row) != Working.Hold.Extend || (preferences.WorkHolds ?? "").IndexOf(row + "=Extend", StringComparison.Ordinal) < 0 || !rows.Contains(row))
-                    throw new Exception("A mod's timer didn't list it in What it slows at Extend: " + count() + " ticks, " + preferences.WorkHolds + ", rows " + string.Join(", ", rows.ToArray()));
+                if (count() < 2 || !Working.Mods().Contains(id))
+                    throw new Exception("A mod's timer didn't list its mod: " + count() + " ticks, " + preferences.WorkHolds);
+                int timersWas = preferences.ModTimers;
                 front(work);
-                SetWorkHold(row, Working.Hold.Pause);
+                SetModTimers(Working.Never);
                 wait(0.3);
                 int paused = over(1.0);
-                SetWorkHold(row, Working.Hold.Leave);
+                SetModTimers(10);
                 wait(1.1);
-                int kept = over(1.0);
-                SetWhileWorking(10);
-                SetWorkHold(row, Working.Hold.Extend);
-                wait(0.3);
                 int stretched = over(1.0);
-                SetWorkHold(row, Working.Hold.Pause);
                 front(play);
                 wait(1.1);
                 int off = over(1.0);
-                if (paused > 1 || kept < 4 || stretched > 3 || stretched >= kept || off < 4)
-                    throw new Exception("A mod's timer didn't follow its row: paused " + paused + ", left " + kept + ", x10 " + stretched + ", off work " + off + " ticks a second");
+                preferences.ModTimers = timersWas;
+                Working.ModTimes = ModTimers;
+                if (paused > 1 || stretched > 3 || off < 4 || stretched >= off)
+                    throw new Exception("A mod's timer didn't follow Mod timers: held " + paused + ", x10 " + stretched + ", off work " + off + " ticks a second");
                 Mod mod = mods.All.Find(each => each.File.Id == id);
                 if (mod != null) mods.Remove(mod);
                 wait(0.2);
                 KeepWorkMods();
                 if (Working.Mods().Contains(id) || (preferences.WorkHolds ?? "").IndexOf(row, StringComparison.Ordinal) >= 0) throw new Exception("A removed mod's row stayed in What it slows.");
-                checks.Add("PASS a mod's capri.Timers: its first Every lists it in What it slows at Extend; with a work app in front Pause stops it (" + paused + " a second), Leave keeps its pace (" + kept + "), Extend at x10 slows it (" + stretched + "), with no work app in front it runs (" + off + "); removing the mod takes its row");
+                checks.Add("PASS a mod's capri.Timers: its first Every lists its mod; with a work app in front Mod timers at the infinity sign holds it (" + paused + " a second) and x10 slows it (" + stretched + "), with no work app in front it runs (" + off + "); removing the mod takes its listing");
             }
             finally
             {

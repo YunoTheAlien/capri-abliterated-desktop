@@ -51,7 +51,7 @@ namespace CapriDesktop
         private static readonly object gate = new object();
         private static readonly HashSet<string> tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, KeyValuePair<DateTime, Dictionary<string, string[]>>> read = new Dictionary<string, KeyValuePair<DateTime, Dictionary<string, string[]>>>(StringComparer.OrdinalIgnoreCase);
-        private static readonly string[] Tokens = { "%gender%", "%boy%", "%userPetName%", "%capriPetName%", "%he%", "%them%", "%their%", "%is%", "%name%", "%bits%", "%mate%", "%petname%" };
+        private static readonly string[] Tokens = { "%gender%", "%boy%", "%userPetName%", "%neonPetName%", "%capriPetName%", "%he%", "%them%", "%their%", "%is%", "%name%", "%bits%", "%mate%", "%petname%" };
         private static readonly Regex Refusal = new Regex(@"\b(?:i can'?t|i cannot|i won'?t|i'm (?:sorry|unable|not able)|as an ai|i am an ai|language model|not appropriate|inappropriate|against (?:my|the) (?:guidelines|policy)|i'd rather not)\b", RegexOptions.IgnoreCase);
 
         internal static string PathFor(string personality, string mood)
@@ -260,7 +260,9 @@ namespace CapriDesktop
             if (body == null) return kept;
             foreach (Match situation in Regex.Matches(body, @"""((?:[^""\\]|\\.)*)""\s*:\s*\[([\s\S]*?)\]"))
             {
-                string named = asked.Find(one => string.Equals(one, Unescape(situation.Groups[1].Value), StringComparison.OrdinalIgnoreCase));
+                // "keeps going", "keeps_going" and "keeps-going" are the same field.
+                string field = Regex.Replace(Unescape(situation.Groups[1].Value), "[_-]", " ");
+                string named = asked.Find(one => string.Equals(Regex.Replace(one, "[_-]", " "), field, StringComparison.OrdinalIgnoreCase));
                 if (named == null) continue;
                 List<string> good = new List<string>();
                 foreach (Match item in Regex.Matches(situation.Groups[2].Value, @"""((?:[^""\\]|\\.)*)"""))

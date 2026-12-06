@@ -258,8 +258,15 @@ namespace CapriDesktop
                     // Energy at a task by her passion for it: half as fast for one she loves, half again for one she dislikes.
                     if (plainEnergy != 1 || Math.Abs(lovedEnergy - 0.5) > 0.001 || Math.Abs(dislikedEnergy - 1.5) > 0.001)
                         wrong.Add("what she's doing moved energy wrong: plain " + plainEnergy + ", loved " + lovedEnergy + ", disliked " + dislikedEnergy);
+                    // A task something of hers makes easier costs that share less energy; a break isn't eased.
+                    PetStats.Likes = 0;
+                    PetStats.Eased = 0.85;
+                    double easedEnergy = PetStats.TaskEnergy(1);
+                    PetStats.Doing = "break";
+                    double breakEnergy = PetStats.TaskEnergy(1);
+                    if (Math.Abs(easedEnergy - 0.15) > 0.001 || breakEnergy != 1) wrong.Add("an eased task's energy came out " + easedEnergy + ", a break's " + breakEnergy);
                 }
-                finally { PetStats.Doing = doingWas; PetStats.Likes = likesWas; PetStats.DoingSince = sinceWas; }
+                finally { PetStats.Doing = doingWas; PetStats.Likes = likesWas; PetStats.DoingSince = sinceWas; PetStats.Eased = 0; }
 
                 if (wrong.Count > 0) throw new Exception("Her needs went wrong: " + string.Join("; ", wrong.ToArray()));
                 checks.Add("PASS her six needs: rates read from each pack's Her needs with her mood's added (Devoted 9, Feral 4, Feral Clingy 8), an hour runs each down by its rate, a repeated praise fills less, low needs weigh Clingy and Sleepy up, bring her asks and sulks sooner, what helps lists her acts worth most first, a Your Own rate is used, a Toggles rate at 3x fills each need three times as fast and drains it as before, energy drains 2 an hour and comes back 25 an hour resting in every pack (empty to full in four hours), needs gain 17 or more, a task drains her energy half as fast when she loves it and half again when she dislikes it and her stimulation up to 1.75 times at a chore, being left alone or spoken to moves no need by itself and a disliked act takes at most 15 off a bar, a disliked food still fills her a little and a disliked gift gives back half its dislike as the thought, both leaving comfort and social lower, an old untouched stock carried once, and with no pet game nothing moves");

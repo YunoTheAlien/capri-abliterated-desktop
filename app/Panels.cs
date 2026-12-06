@@ -804,7 +804,7 @@ namespace CapriDesktop
         internal void CheckTitleFixed(List<string> checks)
         {
             bool pagedWas = paged;
-            int sizeWas = capri.MainframeSize;
+            int sizeWas = capri.MainframeSize, heldAt = 0;
             try
             {
                 foreach (int size in new[] { 100, 150, 200 })
@@ -832,13 +832,18 @@ namespace CapriDesktop
                     Panel you = FindPanel("YOU");
                     Control first = null;
                     foreach (Control row in you.Offsets.Keys) if (Steerable(row) && row.Visible && (first == null || row.Top < first.Top)) first = row;
-                    if (first != null)
+                    // A held mouse button leaves the page where it is on purpose, so a row isn't brought into view then.
+                    if (first != null && Control.MouseButtons != MouseButtons.None) heldAt = size;
+                    else if (first != null)
                     {
+                        int scrollWas = pageScroll;
                         Reveal(first);
-                        if (first.Top < titleBand.Bottom) throw new Exception(Name(first) + " was shown under her title bar at " + size + "%: " + first.Top + " above " + titleBand.Bottom);
+                        if (first.Top < titleBand.Bottom) throw new Exception(Name(first) + " was shown under her title bar at " + size + "%: " + first.Top + " above " + titleBand.Bottom
+                            + " (page " + scrollWas + " to " + pageScroll + ", paged " + paged + ", view " + pageView + " of " + PageNow + ", buttons " + Control.MouseButtons + ")");
                     }
                 }
                 checks.Add("PASS her title bar stays at the top while Settings scrolls under it at 100, 150 and 200%: MAINFRAME, Back, Setup, Mods, the search, the lock, minimise and close keep their place on a band of her own over the page, and a row brought into view sits under it");
+                if (heldAt > 0) checks.Add("LIMIT her title bar: a mouse button was held at " + heldAt + "%, so a row Tab reaches wasn't brought into view there");
                 CheckBandWhileSliding(checks);
             }
             finally

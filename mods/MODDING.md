@@ -268,7 +268,7 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `Say(line)`: She says it, out loud if her voice is on
 - `Log(line)`: A line in `errors.txt`
 - `Art(name)`, `Sound(name)`, `PlayIntro()`: Her sprite strip, one of her sounds, a startup intro
-- `Api`: `15` here. Each call below that came after 4 says the API it needs (`Needs API 12`); `Pet.Tended` and `Brain.News` came in 15, her budget report came in 14, her own tabs, search field and list (`Ui.Tabs`, `Ui.Field`, `Ui.List`) came in 13, her pet calls, drawers and tiles in 10 to 12. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
+- `Api`: `19` here. Each call below that came after 4 says the API it needs (`Needs API 12`); `Budget.Show`, `CapriBudget.Earned` and `System.Busy` came in 19, `Pet.Doing` with an ease came in 18, her skills, brain asks besides one, pictures looked at, videos and models in 17; `Pet.Tended` and `Brain.News` came in 15, her budget report came in 14, her own tabs, search field and list (`Ui.Tabs`, `Ui.Field`, `Ui.List`) came in 13, her pet calls, drawers and tiles in 10 to 12. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
 - `CapriVersion`, `Has(permission)`: Her version, and whether this mod asked for a permission
 
 ### `capri.Chat`
@@ -418,7 +418,9 @@ Her own budget, for the Hers tab of her Budget window (TOOLS > Productivity). `R
 calls each time the tab shows; it gives a `CapriBudget` with `Unit` (your own, like `points`), `Pocket` (what she has
 now), `PerWeek` (about what comes in a week), `Owing`, `RainyDay` (put by for when something breaks), `SavingFor` and
 `SavingPrice` (or null when she isn't saving), and `Bills` and `Bought` as `CapriBudgetLine(name, amount)` lists. The
-last mod to report is the one shown; `Report(null)` or the mod stopping takes it away. Needs API 14
+last mod to report is the one shown; `Report(null)` or the mod stopping takes it away. Needs API 14. `Earned`, a
+`CapriBudgetLine` list of what she earned this week by kind of work, adds to her week's In; `Show()` opens her Budget
+window on the Hers tab. Needs API 19
 
 ### `capri.System` (system)
 
@@ -502,6 +504,7 @@ likes, given through `Acts.Did` by a pet game, nudges her forwardness when it is
 - `Pet.Ate(dish, fills)`: She ate something she made herself, filling her by `fills` (1 a nibble to 10 a feast): her hunger starts over, written in her log (the mod says whatever she tells of it), with no change to her mood toward them. Needs API 12
 - `Pet.Tended(need, fills)`: She saw to one of her other needs herself (`cleanliness` from a shower, `comfort`, `social`, `stimulation` or `energy`), raising it by `fills` (1 to 10), or lowering it (-1 to -10, a mess of hers), with no change to her mood toward them. Food goes through `Pet.Ate`. Needs API 15
 - `Pet.Doing(what, likes)`: What she is doing, for how her rings move: `"break"` (relaxing: stimulation holds and energy comes back at a third of its rest rate), `"task"` with how much she likes it from `-1` (a chore) to `1` (one she loves): stimulation falls 16 times its rate at a task, while one she likes lifts it for its first quarter hour and then falls slower, to a quarter of that for one she loves, and up to 1.75 times it for a chore; her energy falls at half its rate at a task she loves and half again at a chore; `""` for her rings as ever. Back to `""` when the mod stops. Needs API 15
+- `Pet.Doing(what, likes, eased)`: The same, at a task something of hers makes easier: `eased` from `0` to `0.9` takes that share off the energy the task costs her (a dishwasher's `0.85` on the dishes). Back to none when the mod stops or `Doing` is told without it. Needs API 18
 - `Pet.RestFaster`: How much faster her energy comes back while she rests, `1` to `2` (a comfier bed). Back to `1` when the mod stops. Needs API 12
 
 ### `capri.Slots` (slots)

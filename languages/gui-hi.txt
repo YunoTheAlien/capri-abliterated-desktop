@@ -555,7 +555,8 @@ Topics from your posts and follows	आपकी पोस्ट और फ़ॉ
 Saving	बचत
 Adventure	रोमांच
 Cards	कार्ड
-Fight this deck	इस गड्डी से लड़ें
+Learn this deck	इस गड्डी को सीखें
+Words	शब्द
 Languages	भाषाएँ
 Places	स्थान
 Check new cards with a second brain	नए कार्ड दूसरे दिमाग से जाँचें

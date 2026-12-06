@@ -444,11 +444,12 @@ namespace CapriDesktop
             string reply = AskFree(Words(name, blurb), out who);
             if (reply == null) return 0;
             Dictionary<string, string[]> kept = Blends.Kept(reply, new List<string> { "well known", "facts", "starts", "keeps going" });
-            string[] known;
-            if (!kept.TryGetValue("well known", out known) || known.Length == 0 || !known[0].StartsWith("yes", StringComparison.OrdinalIgnoreCase))
+            string known = WellKnown(reply, kept);
+            // Only a plain no drops it; an answer that doesn't say (cut short, another shape) is asked again another time.
+            if (known != "yes")
             {
-                CapriDesktop.Brain.Log("PROBLEM", -1, "Topics: " + who + " said " + name + " isn't well known enough to talk about, or didn't say; nothing kept.");
-                refused = true;
+                CapriDesktop.Brain.Log("PROBLEM", -1, known == "no" ? "Topics: " + who + " said " + name + " isn't well known enough to talk about; nothing kept." : "Topics: " + who + " didn't say whether " + name + " is well known; asked again later.");
+                refused = known == "no";
                 return 0;
             }
             int added = 0;
@@ -463,6 +464,21 @@ namespace CapriDesktop
             }
             CapriDesktop.Brain.Log("conversations", -1, "Topics: " + who + " gave " + added + " new line(s) about " + name);
             return added;
+        }
+
+        // Whether the answer says the topic is well known: "yes", "no", or null when it doesn't say. Read from its "well known"
+        // list, or as a brain often writes it, a plain string or well_known.
+        internal static string WellKnown(string reply, Dictionary<string, string[]> kept)
+        {
+            string[] said;
+            string first = kept.TryGetValue("well known", out said) && said.Length > 0 ? said[0] : null;
+            if (first == null)
+            {
+                Match plain = Regex.Match(reply ?? "", @"""well[ _-]?known""\s*:\s*\[?\s*""?\s*(yes|no)\b", RegexOptions.IgnoreCase);
+                first = plain.Success ? plain.Groups[1].Value : null;
+            }
+            if (first == null) return null;
+            return first.StartsWith("yes", StringComparison.OrdinalIgnoreCase) ? "yes" : first.StartsWith("no", StringComparison.OrdinalIgnoreCase) ? "no" : null;
         }
 
         // The free services on either side: her own brain knows little of the other side's topics, so it is asked there too,
@@ -550,10 +566,22 @@ namespace CapriDesktop
             });
         }
 
+        // Names dropped when an answer that didn't say counted as a plain no are each asked once more: the dropped list is put
+        // aside (kept beside it), once.
+        private const string RetriedStamp = "topics grown retried";
+        private static void RetryDroppedOnce()
+        {
+            if (Expansion.LinesNamed(RetriedStamp, "rows").Length > 0) return;
+            int aside = Expansion.SetAsideNamed(GrownFile + " dropped");
+            Expansion.AddNamed(RetriedStamp, "rows", new[] { "dropped names asked again" });
+            if (aside > 0) CapriDesktop.Brain.Log("conversations", -1, "Topics: names dropped before are asked once more (the old list kept as .set-aside).");
+        }
+
         // One ask: a name waiting on its well known check first, else the next list for the first topic still missing one.
         // What it did, or null when there was nothing to ask.
         internal static string Grow(List<string> order)
         {
+            RetryDroppedOnce();
             List<string> pending = GrownRows("pending"), kept = GrownRows("kept"), dropped = GrownRows("dropped"), asked = GrownRows("asked");
             foreach (string row in pending)
             {
@@ -661,6 +689,8 @@ namespace CapriDesktop
             foreach (string mine in hers) LearnWhenThin(mine);
             note.Append(RaiseInTalk(personality, mood, new Random()));
             List<Topic> named = Named(said, All());
+            // The cap is on what they mentioned, not her own interests and raise above it, which alone could fill it.
+            int before = note.Length;
             foreach (Topic one in named)
             {
                 if (Corrected(said, one.Name)) continue;
@@ -675,7 +705,7 @@ namespace CapriDesktop
                 string[] facts = Facts(one.Name);
                 if (facts.Length > 0) note.Append(" What you know about it: ").Append(string.Join(" ", facts, 0, Math.Min(3, facts.Length)));
                 LearnWhenThin(one.Name);
-                if (note.Length > 600) break;
+                if (note.Length - before > 600) break;
             }
             return note.ToString();
         }
@@ -901,9 +931,10 @@ namespace CapriDesktop
                     if (Fields.Level(Fields.Topic, Shared, bad[0], 0) != rerolled) throw new Exception("An old dislike was rolled again twice");
                 }
                 Fields.Set(Fields.Topic, Shared, first[1], 90);
-                bool loved = Note("I was reading about " + first[1] + " today", "Her own", null).IndexOf("favourite things", StringComparison.Ordinal) >= 0;
+                string lovedNote = Note("I was reading about " + first[1] + " today", "Her own", null);
+                bool loved = lovedNote.IndexOf("favourite things", StringComparison.Ordinal) >= 0;
                 if (!rolled || !toldZone || !over || !loved)
-                    throw new Exception("Her dislikes went wrong: rolled " + rolled + " (" + string.Join(", ", bad) + "), told when named " + toldZone + ", one of hers moved over at -60% " + over + ", one at 90% told as a favourite " + loved);
+                    throw new Exception("Her dislikes went wrong: rolled " + rolled + " (" + string.Join(", ", bad) + "), told when named " + toldZone + ", one of hers moved over at -60% " + over + ", one at 90% told as a favourite " + loved + (loved ? "" : " (" + first[1] + ": " + lovedNote.Replace("\n", " / ") + ")"));
                 checks.Add("PASS her dislikes: " + bad.Length + " rolled with her topics (" + string.Join(", ", bad) + "), each on the zones (mild either way, at most one hated) and never among hers; one named in their line is told to her by its zone, an old one at -60% rolled again once, one of hers at 90% as a favourite; one of hers set to -60% moves over to them");
                 // Theirs: a name heard on three days is flagged, once a day counts, only the name is kept; her turn note.
                 List<string> rows = new List<string>();
@@ -1031,6 +1062,11 @@ namespace CapriDesktop
                     if (said != "asked recent under " + parent.Name + " / kept Bright Comet / dropped Made Up Thing / asked upcoming under " + parent.Name + " / asked top rated under " + parent.Name + " / kept Old Classic"
                         || !shaped || !gatedOut || !dropped || asks.Count != 6 || Facts("Bright Comet").Length < 3)
                         throw new Exception("Grown names went wrong: " + said + " | under its parent " + shaped + ", gated left out " + gatedOut + ", refused dropped " + dropped + ", asks " + asks.Count + ": " + string.Join(" || ", asks.ConvertAll(x => x.Length > 70 ? x.Substring(0, 70) : x).ToArray()) + " | pending " + string.Join(", ", GrownRows("pending").ToArray()) + " | dropped " + string.Join(", ", GrownRows("dropped").ToArray()));
+                    // Only a plain no drops a name: well_known or a plain string reads as said, an answer cut short or without it
+                    // as not said, so the name is asked again another time.
+                    Func<string, string> read = delegate(string reply) { return WellKnown(reply, Blends.Kept(reply, new List<string> { "well known", "facts" })) ?? "unsaid"; };
+                    string forms = string.Join(",", new[] { read("{\"well_known\": [\"yes\"], \"facts\": [\"A fact.\"]}"), read("{\"well known\": \"no\"}"), read("{\"facts\": [\"A fact.\"]}"), read("{\"well known\": [\"ye") });
+                    if (forms != "yes,no,unsaid,unsaid") throw new Exception("Whether a name is well known was misread: " + forms + " (wanted yes, no, unsaid, unsaid)");
                     // The other side asks the free services too, her own brain only when none of them answers.
                     bool senpaiWas = Brain.SenpaiOn, airWas = Brain.OnAir;
                     Func<string, string, string> ownWas = Keyless.OwnBrain;

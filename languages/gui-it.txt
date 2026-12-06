@@ -557,7 +557,8 @@ Topics from your posts and follows	Argomenti dai tuoi post e da chi segui
 Saving	Risparmi
 Adventure	Avventura
 Cards	Carte
-Fight this deck	Combatti questo mazzo
+Learn this deck	Impara questo mazzo
+Words	Parole
 Languages	Lingue
 Places	Luoghi
 Check new cards with a second brain	Controllare le nuove carte con un secondo cervello

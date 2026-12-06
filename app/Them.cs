@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace CapriDesktop
 {
     // Fills her lines' tokens from me.md: %gender% (boy or girl, else a pet name of theirs), %userPetName% (what she calls
-    // them), %capriPetName% (what they call her), %he% %them% %their% %is% %name% %mate% %bits%; %boy%, %petname% old names.
+    // them), %neonPetName% (what they call her), %he% %them% %their% %is% %name% %mate% %bits%; %boy%, %petname%, %capriPetName% old names.
     internal static class Them
     {
         private static readonly object gate = new object();
@@ -36,6 +36,7 @@ namespace CapriDesktop
                 string gender = boy.Length > 0 ? boy : Pet;
                 said = Swap(said, "%gender%", gender);
                 said = Swap(said, "%boy%", gender);
+                said = Swap(said, "%neonPetName%", CapriPet);
                 said = Swap(said, "%capriPetName%", CapriPet);
                 said = Swap(said, "%he%", he);
                 said = Swap(said, "%them%", them);
@@ -311,14 +312,15 @@ namespace CapriDesktop
         private static string CapriPet { get { string[] all = CapriPetsNow; lock (gate) return all[dice.Next(all.Length)]; } }
 
         // The words for a token in a phrase they might say to her, for matching what they said: her pet names for
-        // %capriPetName%, boy and girl for %gender%. Null when the phrase holds neither.
+        // %neonPetName% (or its old name %capriPetName%), boy and girl for %gender%. Null when the phrase holds neither.
         internal static string[] Heard(string phrase)
         {
             if (string.IsNullOrEmpty(phrase) || phrase.IndexOf('%') < 0) return null;
             List<string> made = new List<string> { phrase.ToLowerInvariant() };
             List<string> next = new List<string>();
             foreach (KeyValuePair<string, string[]> token in new[] {
-                new KeyValuePair<string, string[]>("%capripetname%", CapriPetsNow), new KeyValuePair<string, string[]>("%gender%", new[] { "boy", "girl" }),
+                new KeyValuePair<string, string[]>("%neonpetname%", CapriPetsNow), new KeyValuePair<string, string[]>("%capripetname%", CapriPetsNow),
+                new KeyValuePair<string, string[]>("%gender%", new[] { "boy", "girl" }),
                 new KeyValuePair<string, string[]>("%boy%", new[] { "boy", "girl" }) })
             {
                 next.Clear();
@@ -332,7 +334,8 @@ namespace CapriDesktop
 
 #if CHECKS
         // %gender% is boy or girl by their pronouns and one of their pet names otherwise, never "one" or "they"; %boy% the
-        // same; %userPetName% and %capriPetName% filled; a phrase with %capriPetName% matches "good girl".
+        // same; %userPetName% and %neonPetName% filled, and %capriPetName% as its old name; a phrase with %neonPetName%
+        // matches "good girl".
         internal static void TokensCheck(List<string> checks, string folder)
         {
             string was = Watched;
@@ -347,14 +350,14 @@ namespace CapriDesktop
                 File.SetLastWriteTimeUtc(me, DateTime.UtcNow.AddMinutes(1));
                 Watch(me);
                 string they = Fill("Good %gender%.");
-                string hers = Fill("Who's my good %capriPetName%?"), theirs = Fill("Hi, %userPetName%.");
-                string[] heard = Heard("good %capriPetName%");
+                string hers = Fill("Who's my good %neonPetName%?"), oldName = Fill("Who's my good %capriPetName%?"), theirs = Fill("Hi, %userPetName%.");
+                string[] heard = Heard("good %neonPetName%"), heardOld = Heard("good %capriPetName%");
                 string[] own = OwnPets(Personalities.Chosen);
                 bool right = she == "Good girl." && old == "Good girl." && they.IndexOf('%') < 0 && they != "Good one." && they != "Good they." && they.Length > 6
-                    && Array.Exists(CapriPets, n => hers == "Who's my good " + n + "?") && theirs.IndexOf('%') < 0 && theirs.Length > 5
-                    && heard != null && Array.IndexOf(heard, "good " + own[0]) >= 0 && Heard("thank you") == null;
-                if (!right) throw new Exception("Her tokens went wrong: she/her " + she + " and " + old + ", they/them " + they + ", her pet name " + hers + ", theirs " + theirs + ", heard " + (heard == null ? "none" : string.Join("|", heard)));
-                checks.Add("PASS %gender% is girl for she/her (%boy% the same) and one of their pet names for they/them (\"" + they + "\"), never \"one\" or \"they\"; %userPetName% and %capriPetName% filled; \"good %capriPetName%\" matches one of hers");
+                    && Array.Exists(CapriPets, n => hers == "Who's my good " + n + "?") && Array.Exists(CapriPets, n => oldName == "Who's my good " + n + "?") && theirs.IndexOf('%') < 0 && theirs.Length > 5
+                    && heard != null && Array.IndexOf(heard, "good " + own[0]) >= 0 && heardOld != null && Array.IndexOf(heardOld, "good " + own[0]) >= 0 && Heard("thank you") == null;
+                if (!right) throw new Exception("Her tokens went wrong: she/her " + she + " and " + old + ", they/them " + they + ", her pet name " + hers + " (old name " + oldName + "), theirs " + theirs + ", heard " + (heard == null ? "none" : string.Join("|", heard)));
+                checks.Add("PASS %gender% is girl for she/her (%boy% the same) and one of their pet names for they/them (\"" + they + "\"), never \"one\" or \"they\"; %userPetName% and %neonPetName% filled, %capriPetName% read as its old name; \"good %neonPetName%\" matches one of hers");
                 // Step 3: at the low end of her odds a name that only addresses them goes, one a line is built around stays;
                 // her own names are rolled once, kept, and from her pool.
                 CallsForCheck = false;

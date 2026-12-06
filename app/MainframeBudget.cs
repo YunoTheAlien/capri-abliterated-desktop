@@ -25,6 +25,9 @@ namespace CapriDesktop
         // For checks: the tab shown, her switch and what the window reads now.
         internal string BudgetState { get { return budgetSheet == null || budgetSheet.IsDisposed ? null : budgetSheet.State; } }
         internal void BudgetTab(bool hers) { if (budgetSheet != null && !budgetSheet.IsDisposed) budgetSheet.ShowTab(hers); }
+
+        // Her Budget window on the Hers tab, as a mod that keeps her budget opens it.
+        internal void OpenHerBudget() { OpenBudget(); BudgetTab(true); }
         internal void BudgetSaving() { if (budgetSheet != null && !budgetSheet.IsDisposed) budgetSheet.ShowTab(BudgetSheet.SavingTab); }
         internal void BudgetShow(int tab) { if (budgetSheet != null && !budgetSheet.IsDisposed) budgetSheet.ShowTab(tab); }
         internal void BudgetMonths(bool months) { if (budgetSheet != null && !budgetSheet.IsDisposed) budgetSheet.ShowMonths(months); }
@@ -86,7 +89,7 @@ namespace CapriDesktop
                     string kind = adding[i];
                     int at = i;
                     // The band runs the width of its list, its Add key on the band's right end.
-                    heads[i] = Heading(this, Names[i], new Point(Z(ListLeft), Z(HeadTops[i])), Type(10f * zoom, true), White, ListLeft + ListWide + 12 - (ListLeft - 14));
+                    heads[i] = Heading(this, Names[i], new Point(Z(ListLeft - 4), Z(HeadTops[i])), Type(10f * zoom, true), White, ListWide + 31);
                     adds[i] = Make("Add", ListLeft + ListWide + 12 - 66, HeadTops[i] - 4, 62, 22, delegate { if (Adding[tab][at] != null) Edit(Adding[tab][at], null); });
                     adds[i].AccessibleName = "Add " + (i == 0 ? "pay" : i == 1 ? "a bill" : "spending");
                     ScrollPanel list = new ScrollPanel { BackColor = Ground, Bounds = Box(ListLeft, ListTops[i], ListWide, ListTalls[i]) };
@@ -98,7 +101,7 @@ namespace CapriDesktop
                     lists.Add(list);
                     bars[i] = bar;
                 }
-                for (int i = 0; i < 3; i++) rightHeads[i] = Heading(this, Rights[i], new Point(Z(BoardLeft + 14), Z(HeadTops[i])), Type(10f * zoom, true), White, Wide - 24 - BoardLeft);
+                for (int i = 0; i < 3; i++) rightHeads[i] = Heading(this, Rights[i], new Point(Z(BoardLeft + 10), Z(HeadTops[i])), Type(10f * zoom, true), White, Wide - 20 - BoardLeft);
                 // Yours' WHERE IT WENT: 4 weeks or 6 months, on the band's right end as the lists' Add keys are.
                 weeksKey = Make("4 weeks", Wide - 24 - 152, HeadTops[2] - 4, 72, 22, delegate { ShowMonths(false); });
                 monthsKey = Make("6 months", Wide - 24 - 76, HeadTops[2] - 4, 72, 22, delegate { ShowMonths(true); });
@@ -306,6 +309,7 @@ namespace CapriDesktop
                     string unit = " " + (mine.Unit ?? "points");
                     rows[0].Add(new BudgetRow { Name = "Pocket", Said = "hers now", Amount = Count(mine.Pocket) + unit, Into = true });
                     rows[0].Add(new BudgetRow { Name = "Pay", Said = "about a week", Amount = "+" + Count(mine.PerWeek) + unit, Into = true });
+                    foreach (CapriBudgetLine one in mine.Earned) rows[0].Add(new BudgetRow { Name = Title(one.Name), Said = "earned this week", Amount = "+" + Count(one.Amount) + unit, Into = true });
                     foreach (CapriBudgetLine one in mine.Bills) rows[1].Add(new BudgetRow { Name = Title(one.Name), Said = "this week", Amount = "-" + Count(one.Amount) + unit });
                     if (mine.Owing > 0) rows[1].Add(new BudgetRow { Name = "Owing", Said = "from weeks before", Amount = "-" + Count(mine.Owing) + unit });
                     foreach (CapriBudgetLine one in mine.Bought) rows[2].Add(new BudgetRow { Name = Title(one.Name), Said = "from her pocket", Amount = "-" + Count(one.Amount) + unit });
@@ -787,12 +791,14 @@ namespace CapriDesktop
                     return;
                 }
                 string unit = " " + (hers.Unit ?? "points");
-                int billed = 0, spent = 0;
+                int billed = 0, spent = 0, earned = 0;
                 foreach (CapriBudgetLine one in hers.Bills) billed += one.Amount;
                 foreach (CapriBudgetLine one in hers.Bought) spent += one.Amount;
-                int left = hers.PerWeek - billed - spent;
+                foreach (CapriBudgetLine one in hers.Earned) earned += one.Amount;
+                // In: her pay for your time and what her work earned this week.
+                int left = hers.PerWeek + earned - billed - spent;
                 if (part == 0) Figures(g, now, "HER WEEK", new[] { "In", "Bills", "Bought", "Left over", "Rainy day" },
-                    new[] { Count(hers.PerWeek), Count(billed), Count(spent), Count(left), Count(hers.RainyDay) },
+                    new[] { Count(hers.PerWeek + earned), Count(billed), Count(spent), Count(left), Count(hers.RainyDay) },
                     new[] { Cyan, Hot, Hot, left < 0 ? Hot : Neon.Amber, White }, -1, null);
                 if (part == 2) { HerWeekGoes(g, went, hers); return; }
                 if (part != 1) return;

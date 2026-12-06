@@ -173,7 +173,8 @@ namespace CapriDesktop
             {
                 try
                 {
-                    Dictionary<string, object> row = HuskJson.Read(File.ReadAllText(file, Encoding.UTF8)) as Dictionary<string, object>;
+                    // Read sharing, so a last save still being written as she reopens is waited out rather than lost.
+                    Dictionary<string, object> row = HuskJson.Read(CapriDesktop.Notes.ReadAll(file)) as Dictionary<string, object>;
                     string id = HuskJson.Text(row, "id");
                     if (!Key(id) || !string.Equals(Path.GetFileNameWithoutExtension(file), id, StringComparison.Ordinal)) throw new FormatException("Invalid chat id.");
                     WorkspaceChat chat = new WorkspaceChat { Id = id, Title = HuskJson.Text(row, "title"), Folder = HuskJson.Text(row, "folder"), Session = HuskJson.Text(row, "session"),

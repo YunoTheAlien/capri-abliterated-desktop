@@ -63,6 +63,17 @@ namespace CapriDesktop
                 if (!read.Places.Exists(one => one.Name == name)) read.Places.Add(new LearnPlace { Name = name });
             foreach (LearnPlace place in read.Places) { if (place.Cards == null) place.Cards = new List<LearnCard>(); place.Cards.RemoveAll(one => one == null || string.IsNullOrEmpty(one.Word)); }
             read.Places.Sort((a, b) => Array.IndexOf(Places, a.Name).CompareTo(Array.IndexOf(Places, b.Name)));
+            if (read.Stage != LearnDrill.Hiragana && read.Stage != LearnDrill.Katakana && read.Stage != LearnDrill.Words) read.Stage = LearnDrill.Hiragana;
+            if (read.Passed == null) read.Passed = new List<string>();
+            if (read.WordsSeen == null) read.WordsSeen = new List<string>();
+            if (read.Letters == null) read.Letters = new List<LearnLetter>();
+            read.Letters.RemoveAll(one => one == null || string.IsNullOrEmpty(one.Kana) || string.IsNullOrEmpty(one.Romaji));
+            foreach (string[] set in new[] { new[] { LearnDrill.Hiragana, LearnDrill.HiraganaRow }, new[] { LearnDrill.Katakana, LearnDrill.KatakanaRow } })
+                for (int i = 0; i < LearnDrill.Romaji.Length; i++)
+                {
+                    string kana = set[1].Substring(i, 1);
+                    if (!read.Letters.Exists(one => one.Kana == kana)) read.Letters.Add(new LearnLetter { Kana = kana, Romaji = LearnDrill.Romaji[i], Set = set[0] });
+                }
             return read;
         }
 
@@ -176,13 +187,89 @@ namespace CapriDesktop
             return fight.Foe == null ? "cleared" : "won";
         }
 
-        private static void Win(LearnBook of, DateTime now)
+        private static void Win(LearnBook of, DateTime now) { Gain(of, WinXp, now); }
+
+        // XP gained, levels with it, and today counted for the streak.
+        internal static void Gain(LearnBook of, int xp, DateTime now)
         {
-            of.Xp += WinXp;
+            of.Xp += xp;
             while (of.Xp >= ToNextLevel(of)) { of.Xp -= ToNextLevel(of); of.Level++; }
             string today = now.Date.ToString("yyyy-MM-dd"), yesterday = now.Date.AddDays(-1).ToString("yyyy-MM-dd");
             if (of.PlayedOn != today) { of.Streak = of.PlayedOn == yesterday ? of.Streak + 1 : 1; of.PlayedOn = today; }
         }
+
+        // A set's cards as rounds take them: the letters of a kana set, or a place's words with a reading.
+        internal static List<LearnDrill.Item> DrillItems(string set, LearnPlace place)
+        {
+            LearnBook of = Book;
+            List<LearnDrill.Item> items = new List<LearnDrill.Item>();
+            if (set == LearnDrill.Words)
+            {
+                foreach (LearnCard card in CardsOf(place))
+                {
+                    string reading = (card.Reading ?? "").Trim().ToLowerInvariant();
+                    if (reading.Length == 0) continue;
+                    LearnCard one = card;
+                    string key = place.Name + "|" + card.Word;
+                    items.Add(new LearnDrill.Item
+                    {
+                        Front = card.Word, English = card.Meaning, Answer = reading, Seen = of.WordsSeen.Contains(key), Known = card.Learnt,
+                        Marked = delegate(bool right)
+                        {
+                            DateTime now = Now();
+                            LearnCards.Card timing = one.Timing();
+                            LearnCards.Answered(timing, right ? LearnCards.Answer.Good : LearnCards.Answer.Again, now);
+                            lock (gate) { one.Take(timing); if (!of.WordsSeen.Contains(key)) of.WordsSeen.Add(key); }
+                            if (right) Gain(of, LearnDrill.RightXp, now);
+                            Save();
+                        }
+                    });
+                }
+                return items;
+            }
+            foreach (LearnLetter letter in of.Letters)
+            {
+                if (letter.Set != set) continue;
+                LearnLetter one = letter;
+                items.Add(new LearnDrill.Item
+                {
+                    Front = letter.Kana, Answer = letter.Romaji, Seen = letter.Seen, Known = letter.Known,
+                    Marked = delegate(bool right)
+                    {
+                        lock (gate) { one.Seen = true; one.Known = right; if (!right) one.Misses++; }
+                        if (right) Gain(of, LearnDrill.RightXp, Now());
+                        Save();
+                    }
+                });
+            }
+            return items;
+        }
+
+        // A test ended: passed, its set is done (hiragana leads on to katakana; words keep their cards learnt); missed
+        // any, every card of the set goes back through. The set to go on with, or null to stay.
+        internal static string TestEnded(string set, bool passed, LearnPlace place)
+        {
+            LearnBook of = Book;
+            string mark = set == LearnDrill.Words ? LearnDrill.Words + ":" + place.Name : set;
+            string next = null;
+            lock (gate)
+            {
+                if (passed)
+                {
+                    if (!of.Passed.Contains(mark)) of.Passed.Add(mark);
+                    if (set == LearnDrill.Words) foreach (LearnCard card in place.Cards) card.Learnt = true;
+                    if (set == LearnDrill.Hiragana) next = of.Stage = LearnDrill.Katakana;
+                }
+                else if (set == LearnDrill.Words) of.WordsSeen.RemoveAll(one => one.StartsWith(place.Name + "|", StringComparison.Ordinal));
+                else foreach (LearnLetter letter in of.Letters) if (letter.Set == set) letter.Seen = false;
+            }
+            if (passed) Gain(of, LearnDrill.TestXp, Now());
+            Save();
+            return next;
+        }
+
+        // Words open once the letters' test is passed (katakana, after hiragana).
+        internal static bool WordsOpen(LearnBook of) { return of.Passed.Contains(LearnDrill.Katakana); }
 
         // Each place's cards, made by the free brains while the Cognition engine is on: common words and baby-style
         // sentences from the ground up, ten at a time, none twice, up to 30 a place; one ask a place at a time.
@@ -488,6 +575,12 @@ namespace CapriDesktop
         [DataMember(Order = 8)] public bool CheckByBrain;
         // JMdict looks up each new card's word and meaning; off until they turn it on.
         [DataMember(Order = 9)] public bool CheckByDictionary;
+        // The cards' stage: hiragana, katakana, then words; the sets whose test was passed; the letters themselves; the
+        // word cards ("place|word") that have been through a round.
+        [DataMember(Order = 10)] public string Stage;
+        [DataMember(Order = 11)] public List<string> Passed;
+        [DataMember(Order = 12)] public List<LearnLetter> Letters;
+        [DataMember(Order = 13)] public List<string> WordsSeen;
     }
 
     [DataContract]

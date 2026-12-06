@@ -30,12 +30,19 @@ namespace CapriDesktop
         // Lines a layout skipped, for her checks.
         internal readonly List<string> MenuLayoutSkipped = new List<string>();
 
+        // The line over Quit Capri. Clear her drawing is put in under it later, so her laid items end at this line, not two
+        // from the end; counted from the end, a layout took the line for one of hers and dropped it.
+        private ToolStripItem quitLine;
+
+        private int TopEnd { get { int at = quitLine == null ? -1 : menu.Items.IndexOf(quitLine); return at >= 2 ? at : menu.Items.Count - 2; } }
+
         // Called once her menu is built, before it is dressed.
         private void RecordMenu(Dictionary<ToolStripMenuItem, string> lists)
         {
             foreach (KeyValuePair<ToolStripMenuItem, string> one in lists) if (one.Key != null) menuLists[one.Key] = one.Value;
             Dictionary<string, int> seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             // Her title and its line first, the line and Quit Capri last: fixed, never in the file.
+            quitLine = menu.Items[menu.Items.Count - 2];
             for (int at = 2; at < menu.Items.Count - 2; at++)
             {
                 stockTop.Add(menu.Items[at]);
@@ -214,7 +221,7 @@ namespace CapriDesktop
             List<ToolStripItem> order = new List<ToolStripItem>();
             foreach (MenuNode kid in node.Kids) order.Add(kid.Line ? new ToolStripSeparator() : kid.Item);
             List<ToolStripItem> stock = new List<ToolStripItem>();
-            if (folder == null) { for (int at = 2; at < menu.Items.Count - 2; at++) stock.Add(menu.Items[at]); }
+            if (folder == null) { for (int at = 2; at < TopEnd; at++) stock.Add(menu.Items[at]); }
             else foreach (ToolStripItem one in folder.DropDownItems) stock.Add(one);
             bool lines = node.Kids.Exists(kid => kid.Line);
             foreach (ToolStripItem one in stock)
@@ -273,7 +280,7 @@ namespace CapriDesktop
                 foreach (ToolStripItem kid in one.Value) { Detach(kid); one.Key.DropDownItems.Add(kid); }
             }
             List<ToolStripItem> top = new List<ToolStripItem>();
-            for (int at = 2; at < menu.Items.Count - 2; at++) top.Add(menu.Items[at]);
+            for (int at = 2; at < TopEnd; at++) top.Add(menu.Items[at]);
             if (AsBuilt(top.FindAll(one => stockTop.Contains(one) || one is ToolStripSeparator), stockTop)) return;
             foreach (ToolStripItem one in top) if (one is ToolStripSeparator && !stockTop.Contains(one)) menu.Items.Remove(one);
             for (int at = 0; at < stockTop.Count; at++) { Detach(stockTop[at]); menu.Items.Insert(2 + at, stockTop[at]); }
@@ -296,7 +303,7 @@ namespace CapriDesktop
         internal string MenuNow()
         {
             StringBuilder made = new StringBuilder();
-            for (int at = 2; at < menu.Items.Count - 2; at++) NowLines(made, menu.Items[at], 1);
+            for (int at = 2; at < TopEnd; at++) NowLines(made, menu.Items[at], 1);
             return made.ToString();
         }
 
@@ -460,6 +467,11 @@ namespace CapriDesktop
                         wrong.Add("an older mods\\template wasn't carried into templates once");
                 }
 
+                // The line over Quit Capri stays through layouts laid and taken off, Clear her drawing under it.
+                LayMenu(null, "stock");
+                int lineAt = quitLine == null ? -1 : menu.Items.IndexOf(quitLine);
+                if (!(quitLine is ToolStripSeparator) || lineAt < 2 || menu.Items[menu.Items.Count - 1].Text != "Quit Capri" || !menu.Items.Contains(clearInkItem) || menu.Items.IndexOf(clearInkItem) < lineAt)
+                    wrong.Add("the line over Quit Capri didn't stay where it was built, at " + lineAt + " of " + menu.Items.Count);
                 if (wrong.Count > 0) throw new Exception("Her menu layout went wrong: " + string.Join("; ", wrong.ToArray()));
                 checks.Add("PASS her menu laid from a tree file: the stock tree read back is her menu, a layout moves, hides and gathers into pluginsApps, a partial one keeps the rest in stock order, bad lines are skipped with a log line, translated words don't matter, every list stays dressed, and no layout puts her menu back; packs lay in load order, the later over the earlier, and off puts her menu back; the menu-layout template reads as a pack for the layouts' folder and is laid as a loose file in mods\\templates, a folder never read as mods, in pluginsApps either");
             }

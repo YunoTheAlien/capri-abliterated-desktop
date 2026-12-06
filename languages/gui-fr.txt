@@ -557,7 +557,8 @@ Topics from your posts and follows	Sujets de tes publications et abonnements
 Saving	Epargne
 Adventure	Aventure
 Cards	Cartes
-Fight this deck	Combattre ce paquet
+Learn this deck	Apprendre ce paquet
+Words	Mots
 Languages	Langues
 Places	Lieux
 Check new cards with a second brain	Vérifier les nouvelles cartes avec un second cerveau

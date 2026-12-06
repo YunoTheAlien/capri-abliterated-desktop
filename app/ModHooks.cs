@@ -2438,6 +2438,29 @@ namespace CapriDesktop
             private static string[] newsKept;
             private static DateTime newsAt = DateTime.MinValue;
 
+            // A news feed's text: its own download, not the weather's, with room for a big feed and time for a slow one.
+            private static string FeedText(string name, string url)
+            {
+                System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;
+                System.Net.HttpWebRequest request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
+                request.UserAgent = "Capri-Desktop";
+                request.Timeout = request.ReadWriteTimeout = 20000;
+                using (System.Net.WebResponse response = request.GetResponse())
+                using (Stream body = response.GetResponseStream())
+                using (StreamReader reader = new StreamReader(body, System.Text.Encoding.UTF8))
+                {
+                    char[] buffer = new char[8192];
+                    System.Text.StringBuilder text = new System.Text.StringBuilder();
+                    int read;
+                    while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        text.Append(buffer, 0, read);
+                        if (text.Length > 4000000) throw new IOException(name + "'s feed ran past 4 MB.");
+                    }
+                    return text.ToString();
+                }
+            }
+
             internal static string[] Headlines()
             {
                 lock (newsGate)
@@ -2446,7 +2469,7 @@ namespace CapriDesktop
                     List<string[]> each = new List<string[]>();
                     foreach (string[] feed in NewsFeeds)
                     {
-                        try { each.Add(Array.ConvertAll(ReadFeed(CapriDesktop.Weather.Download(feed[1]), feed[0] == "Google News"), one => one + " (" + feed[0] + ")")); }
+                        try { each.Add(Array.ConvertAll(ReadFeed(FeedText(feed[0], feed[1]), feed[0] == "Google News"), one => one + " (" + feed[0] + ")")); }
                         catch (Exception error) { Brain.Log("news", -1, feed[0] + " didn't come in: " + error.Message); }
                     }
                     List<string> mixed = new List<string>();
@@ -2613,6 +2636,7 @@ namespace CapriDesktop
             event Action ICapriSystem.NewDay { add { Need("system"); newDay += value; } remove { newDay -= value; } }
             event Action<int, bool> ICapriSystem.BatteryChanged { add { Need("system"); batteryChanged += value; } remove { batteryChanged -= value; } }
             TimeSpan ICapriSystem.IdleFor { get { Need("system"); return TimeSpan.FromMilliseconds(Native.IdleMilliseconds()); } }
+            double ICapriSystem.Busy { get { Need("system"); return capri.PcBusy; } }
 
             double ICapriSystem.AwayMinutes
             {

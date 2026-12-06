@@ -1578,6 +1578,9 @@ namespace CapriDesktop
             head.ForeColor = colour;
             head.BackColor = Ground;
             head.Span = span;
+            // On her windows a section reads title, rule, then its rows: no tick, the words where the rows' words start. Her
+            // Mainframe, Personality and Thinking keep their bands as they are.
+            head.Titled = span > 0 && !(window is Mainframe) && !(window is PersonalitySheet) && !(window is ThinkingSheet);
             head.Location = at;
             window.Controls.Add(head);
             return head;
@@ -2416,7 +2419,9 @@ namespace CapriDesktop
         }
 
         // Every row where its panel stacks it: up over Free voice in games' row when it's gone, or where it was built.
-        private void CloseGaps()
+        private void CloseGaps() { Unscrolled(CloseGapsNow); }
+
+        private void CloseGapsNow()
         {
             foreach (KeyValuePair<Control, int> entry in pageLeft)
             {
@@ -2783,11 +2788,14 @@ namespace CapriDesktop
         internal static Func<bool> LeftHeld = delegate { return (MouseButtons & MouseButtons.Left) != 0; };
 
         // WM_MOVING: the box Windows means to move the Mainframe to, replaced with one where the mouse is after the next frame.
-        private void PaceMove(ref Message message)
+        private void PaceMove(ref Message message) { Paced(ref message, MouseAt, grabbed); }
+
+        // The same for any window of hers dragged by the mouse: her mod windows bogged as the Mainframe once did.
+        private static void Paced(ref Message message, Func<Point> mouse, Point grabbed)
         {
             if (DwmFlush() != 0) System.Threading.Thread.Sleep(8);
             MoveBox asked = (MoveBox)System.Runtime.InteropServices.Marshal.PtrToStructure(message.LParam, typeof(MoveBox));
-            Point at = MouseAt();
+            Point at = mouse();
             int left = at.X - grabbed.X, top = at.Y - grabbed.Y;
             System.Runtime.InteropServices.Marshal.StructureToPtr(new MoveBox { Left = left, Top = top, Right = left + asked.Right - asked.Left, Bottom = top + asked.Bottom - asked.Top }, message.LParam, false);
             message.Result = new IntPtr(1);
@@ -3630,10 +3638,11 @@ namespace CapriDesktop
 
         private static void DrawBand(Graphics graphics, RectangleF band, float s, Head head = null)
         {
-            bool ruled = head == null || !head.Unruled, banded = head == null || !head.RuleOnly;
+            bool ruled = head == null || !head.Unruled, banded = head == null || !head.RuleOnly, titled = head != null && head.Titled;
             if (banded) using (Brush fill = new SolidBrush(Band)) graphics.FillRectangle(fill, band);
-            if (ruled) using (Brush rule = new SolidBrush(Rule)) graphics.FillRectangle(rule, band.Left, band.Top, band.Width, Math.Max(1, (int)s));
-            if (banded) using (Brush tick = new SolidBrush(Hot)) graphics.FillRectangle(tick, band.Left, band.Top + 7 * s, 2.5f * s, band.Height - 13 * s);
+            float line = Math.Max(1, (int)s);
+            if (ruled) using (Brush rule = new SolidBrush(Rule)) graphics.FillRectangle(rule, band.Left, titled ? band.Bottom - line : band.Top, band.Width, line);
+            if (banded && !titled) using (Brush tick = new SolidBrush(Hot)) graphics.FillRectangle(tick, band.Left, band.Top + 7 * s, 2.5f * s, band.Height - 13 * s);
         }
 
         // What's behind a control: her ground, the wine glow at the top of its window and any section band it crosses, all
@@ -3656,13 +3665,20 @@ namespace CapriDesktop
                     wine.Blend = Fade;
                     graphics.FillRectangle(wine, x, y, control.Width, Math.Min(control.Height, glow - y));
                 }
+            // A section's band scrolled up under her title band is covered there: her title's own parts never draw it.
+            Mainframe frame = window as Mainframe;
+            float covered = frame != null && frame.titleBand.Visible ? frame.titleBand.Bottom : float.MinValue;
             foreach (Control child in bands ? (System.Collections.IEnumerable)window.Controls : new Control[0])
             {
                 Head head = child as Head;
                 if (head == null || head.Span <= 0 || !head.Visible || head.Left >= window.ClientSize.Width) continue;
                 RectangleF band = head.Band(s);
-                if (band.Bottom <= y || band.Top >= y + control.Height || band.Right <= x || band.Left >= x + control.Width) continue;
+                if (band.Bottom <= y || band.Top >= y + control.Height || band.Right <= x || band.Left >= x + control.Width || band.Bottom <= covered) continue;
+                if (band.Top >= covered) { DrawBand(graphics, band, s, head); continue; }
+                GraphicsState under = graphics.Save();
+                graphics.IntersectClip(RectangleF.FromLTRB(band.Left, covered, band.Right, band.Bottom));
                 DrawBand(graphics, band, s, head);
+                graphics.Restore(under);
             }
             graphics.Restore(state);
         }
@@ -3744,14 +3760,31 @@ namespace CapriDesktop
             ServerSheet server = form as ServerSheet;
             ExtrasSheet extras = form as ExtrasSheet;
             ModSheet mods = form as ModSheet;
-            float zoom = provider != null ? provider.Zoom : guarded != null ? guarded.Zoom : layers != null ? layers.Zoom : mix != null ? mix.Zoom : server != null ? server.Zoom : extras != null ? extras.Zoom : mods != null ? mods.Zoom : 1f;
+            // Every window with a zoom of its own is here, or its bands draw at 1 while the rest of it takes its zoom.
+            PersonalitySheet people = form as PersonalitySheet;
+            ThinkingSheet thinking = form as ThinkingSheet;
+            float zoom = provider != null ? provider.Zoom : guarded != null ? guarded.Zoom : layers != null ? layers.Zoom : mix != null ? mix.Zoom : server != null ? server.Zoom : extras != null ? extras.Zoom : mods != null ? mods.Zoom
+                : people != null ? people.Zoom : thinking != null ? thinking.Zoom : 1f;
             Rescaler scaler = form.Tag as Rescaler;
             return (scaler != null ? scaler.Unit : 1f) * zoom;
         }
 
         private int Scaled(int value) { return loaded ? (int)Math.Round(value * Unit()) : value; }
 
-        private void Arrange(bool setupShown)
+        private void Arrange(bool setupShown) { Unscrolled(delegate { ArrangeNow(setupShown); }); }
+
+        // Rows laid out where they sit unscrolled, then the page scrolled back where it was: laid out while Settings was
+        // scrolled, the rows went to their unscrolled places among scrolled ones and kept them until the next scroll.
+        private void Unscrolled(Action place)
+        {
+            int at = pageScroll;
+            if (at == 0) { place(); return; }
+            MoveControls(0);
+            place();
+            MoveControls(Math.Max(0, Math.Min(PageNow - pageView, at)));
+        }
+
+        private void ArrangeNow(bool setupShown)
         {
             expanded = setupShown;
             // BRAIN's rows as built, before this pass places what it moves; SETUP lifts the lot under Refresh providers.
@@ -6689,8 +6722,9 @@ namespace CapriDesktop
         {
             internal int Span;
             // Unruled: the band without its line at the top, where a divider above already draws one. RuleOnly: that line
-            // alone, a divider with no band or title.
-            internal bool Unruled, RuleOnly;
+            // alone, a divider with no band or title. Titled: the band from the title's left to its column's right, its rule
+            // under the title and no tick.
+            internal bool Unruled, RuleOnly, Titled;
 
             internal Head()
             {
@@ -6701,7 +6735,7 @@ namespace CapriDesktop
             // The band starts 8 above the title rather than 5, and is 27 tall rather than 24. A section's own key
             // sits in this band, three above the title, and at 24 its top edge landed one pixel under the rule and
             // read as hanging off it.
-            internal RectangleF Band(float s) { return new RectangleF(Left - 14 * s, Top - 8 * s, Span * s, 27 * s); }
+            internal RectangleF Band(float s) { return Titled ? new RectangleF(Left, Top - 8 * s, (Span - 14) * s, 27 * s) : new RectangleF(Left - 14 * s, Top - 8 * s, Span * s, 27 * s); }
 
             internal string Shown { get { return Text.EndsWith(" >", StringComparison.Ordinal) ? Text.Substring(0, Text.Length - 2) : Text; } }
 
@@ -6722,7 +6756,7 @@ namespace CapriDesktop
 
             protected override void OnPaint(PaintEventArgs e)
             {
-                TextRenderer.DrawText(e.Graphics, Shown, Font, ClientRectangle, ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(e.Graphics, Shown, Font, ClientRectangle, ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | (Titled ? TextFormatFlags.NoPadding : 0));
                 if (!Foldable) return;
                 float s = ScaleOf(this);
                 int words = TextRenderer.MeasureText(Shown, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
@@ -6798,9 +6832,21 @@ namespace CapriDesktop
                 base.Dispose(disposing);
             }
 
+            // Pressed, her title band moves her window as her own ground does. Passed through, a press reached whatever had
+            // scrolled under the band, so a drag there clicked that setting instead.
+            internal static Action<Form, Point> Drag = delegate(Form form, Point screen) { Native.SendMessage(form.Handle, 0x00A1, new IntPtr(2), new IntPtr((screen.Y << 16) | (screen.X & 0xFFFF))); };
+
             protected override void WndProc(ref Message message)
             {
-                if (message.Msg == 0x0084) { message.Result = new IntPtr(-1); return; }
+                if (message.Msg == 0x0084) { message.Result = new IntPtr(Still ? 1 : -1); return; }
+                if (Still && message.Msg == 0x0201 && Parent is Form && Parent.IsHandleCreated)
+                {
+                    long at = message.LParam.ToInt64();
+                    Point screen = PointToScreen(new Point(unchecked((short)(at & 0xFFFF)), unchecked((short)((at >> 16) & 0xFFFF))));
+                    Capture = false;
+                    Drag((Form)Parent, screen);
+                    return;
+                }
                 base.WndProc(ref message);
             }
         }
@@ -8906,7 +8952,7 @@ namespace CapriDesktop
                 Caption("Preset", 28, 82, Type(9.5f * zoom), Rose);
                 presets = new Slider(new[] { Security.Presets[0], Security.Presets[1], Security.Presets[2], Security.Presets[3] });
                 presets.Font = Type(12f * zoom, true);
-                presets.Bounds = Box(120, 70, 340, 36);
+                presets.Bounds = Box(120, 70, 28 + Column - 120, 36);
                 presets.AccessibleName = "Security preset: Lockdown, Guarded, Trusted or Blackwall";
                 presets.Changed += delegate { if (!syncing) Security.Pick(presets.Value); };
                 presets.MouseUp += delegate { if (!syncing && Security.Preset == Security.Custom) Security.Pick(presets.Value); };
@@ -9325,7 +9371,7 @@ namespace CapriDesktop
                 onOff.Font = Font;
                 onOff.Switch = 120;
                 // In the VOICE LAYERS band at its right end, three above the title as a section's key sits, not on the title.
-                onOff.Bounds = Box(Right + Panel - 242, 357, 220, 22);
+                onOff.Bounds = Box(Right + Panel - 220, 357, 220, 22);
                 onOff.AccessibleName = "Voice layers. Off, she sounds as she always has";
                 onOff.CheckedChanged += delegate
                 {
@@ -9336,13 +9382,13 @@ namespace CapriDesktop
                 };
                 Controls.Add(onOff);
 
-                Make("Hear her", Wide - 248, 76, 100, 22, delegate { HearPicked(); }).AccessibleName = "Hear her: she says a line in her voice as it is now";
-                Make("Defaults", Wide - 128, 76, 100, 22, delegate { Defaults(); }).AccessibleName = "Defaults: Layer 1 " + VoiceFx.Layering.PitchName(VoiceFx.Layering.HigherPitch) + " and Layer 2 " + VoiceFx.Layering.PitchName(VoiceFx.Layering.LowerPitch) + " semitones, both " + VoiceFx.Layering.DelayName(VoiceFx.Layering.Behind) + " behind her";
-                Heading(this, "WHO >", new Point(Z(24), Z(84)), head, White, Picks);
+                Make("Hear her", Wide - 248, 105, 100, 22, delegate { HearPicked(); }).AccessibleName = "Hear her: she says a line in her voice as it is now";
+                Make("Defaults", Wide - 128, 105, 100, 22, delegate { Defaults(); }).AccessibleName = "Defaults: Layer 1 " + VoiceFx.Layering.PitchName(VoiceFx.Layering.HigherPitch) + " and Layer 2 " + VoiceFx.Layering.PitchName(VoiceFx.Layering.LowerPitch) + " semitones, both " + VoiceFx.Layering.DelayName(VoiceFx.Layering.Behind) + " behind her";
+                Heading(this, "WHO >", new Point(Z(24), Z(108)), head, White, Picks + 14);
                 BuildWho();
                 BuildSettings();
-                Heading(this, "VOICE LAYERS >", new Point(Z(Right), Z(360)), head, White, Panel);
-                Heading(this, "MAIN >", new Point(Z(Right), Z(392)), head, White, Panel);
+                Heading(this, "VOICE LAYERS >", new Point(Z(Right), Z(360)), head, White, Panel + 14);
+                Heading(this, "MAIN >", new Point(Z(Right), Z(392)), head, White, Panel + 14);
                 Caption("Pitch", Right, 422, Font, Rose);
                 mainPitch = Bar(PitchNames, Right + 92, 419, Panel - 92, "Her voice's pitch, the same as her baseline above");
                 mainName = new Readout(mainPitch);
@@ -9357,14 +9403,15 @@ namespace CapriDesktop
                 Caption("", Right, 448, small, Faint);
                 for (int layer = 1; layer <= 2; layer++)
                 {
-                    int x = layer == 1 ? Right : Right + Panel / 2 + 6, at = layer - 1, which = layer;
-                    Heading(this, "LAYER " + layer + " >", new Point(Z(x), Z(478)), head, White, Panel / 2 - 12);
+                    // Two halves of the panel 24 apart, each slider starting where MAIN's does from its own words.
+                    int x = layer == 1 ? Right : Right + Panel / 2 + 12, at = layer - 1, which = layer;
+                    Heading(this, "LAYER " + layer + " >", new Point(Z(x), Z(478)), head, White, Panel / 2 + 2);
                     Caption("Pitch", x, 508, Font, Rose);
-                    pitches[at] = Bar(PitchSteps, x + 84, 505, Panel / 2 - 96, "Layer " + layer + "'s pitch, in semitones from hers");
+                    pitches[at] = Bar(PitchSteps, x + 92, 505, Panel / 2 - 104, "Layer " + layer + "'s pitch, in semitones from hers");
                     pitches[at].TickEvery = 4;
                     pitchNames[at] = new Readout(pitches[at]);
                     Caption("Delay", x, 536, Font, Rose);
-                    delays[at] = Bar(DelaySteps, x + 84, 533, Panel / 2 - 96, "Layer " + layer + "'s delay behind her");
+                    delays[at] = Bar(DelaySteps, x + 92, 533, Panel / 2 - 104, "Layer " + layer + "'s delay behind her");
                     delays[at].TickEvery = 10;
                     delayNames[at] = new Readout(delays[at]);
                     Caption(layer == 1 ? "" : "", x, 564, small, Faint);
@@ -9474,7 +9521,7 @@ namespace CapriDesktop
             {
                 whoBox.BackColor = Ground;
                 whoBox.AutoScroll = true;
-                whoBox.Bounds = Box(24, 108, Picks, Tall - 148);
+                whoBox.Bounds = Box(24, 132, Picks, Tall - 172);
                 Controls.Add(whoBox);
                 // Beside the list rather than inside it, so nothing in the list has to make room for it.
                 whoBar.Bounds = new Rectangle(whoBox.Right + Z(3), whoBox.Top, Z(SlimBar.Thin), whoBox.Height);
@@ -9623,7 +9670,7 @@ namespace CapriDesktop
 
             private void BuildSettings()
             {
-                Heading(this, "HER VOICE >", new Point(Z(Right), Z(108)), Type(10f * Zoom, true), White, Panel);
+                Heading(this, "HER VOICE >", new Point(Z(Right), Z(108)), Type(10f * Zoom, true), White, Panel + 14);
                 applyTo = Caption("", Right, 134, Look.Mono(8.5f * Zoom, FontStyle.Regular, GraphicsUnit.Point), Faint);
                 applyTo.AutoSize = false;
                 applyTo.Bounds = Box(Right, 134, Panel, 18);
@@ -9635,8 +9682,9 @@ namespace CapriDesktop
                 glitch = Row("Glitch", Amount, ref y, out glitchName, "How much her voice tears");
                 Caption("",
                     Right, y + 2, Look.Mono(8.5f * Zoom, FontStyle.Regular, GraphicsUnit.Point), Faint);
-                Make("Hear it", Right, y + 26, 100, 22, delegate { HearPicked(); });
-                Make("Back to stock", Right + 112, y + 26, 130, 22, delegate { StockVoices(); });
+                // On the VOICE LAYERS line after its title, three above it as a section's keys sit.
+                Make("Hear it", Right + 112, 357, 100, 22, delegate { HearPicked(); });
+                Make("Back to stock", Right + 224, 357, 130, 22, delegate { StockVoices(); });
             }
 
             private Slider Row(string label, string[] names, ref int y, out Readout shown, string help)
@@ -9875,7 +9923,8 @@ namespace CapriDesktop
                 onOff.Switch = 120;
                 onOff.Bounds = Box(28, 76, 300, 22);
                 onOff.AccessibleName = "Her voice in your mic";
-                onOff.CheckedChanged += delegate { if (!syncing) owner.capri.ToggleVoiceInMic(); };
+                // Drawn as every other switch; with no virtual mic yet it springs back off and the line under it says why.
+                onOff.CheckedChanged += delegate { if (syncing) return; owner.capri.ToggleVoiceInMic(); Sync(); };
                 Controls.Add(onOff);
                 Caption("Input", 28, 115, Font, Rose);
                 input = Make("", 120, 112, Wide - 148, 22, delegate { owner.ShowMixInputs(input); });
@@ -9890,7 +9939,7 @@ namespace CapriDesktop
                 state.AutoEllipsis = true;
                 state.Size = new Size(Z(Wide - 56), Z(22));
                 ((Note)state).Hovers = true;
-                callHead = Heading(this, "IN DISCORD >", new Point(Z(28), Z(208)), head, White, Wide - 28);
+                callHead = Heading(this, "IN DISCORD >", new Point(Z(28), Z(208)), head, White, Wide - 42);
                 steps = new Label[5];
                 steps[0] = Caption("", 28, 240, Font, White);
                 pickStep = Caption("2   Input Device:", 28, 266, Font, White);
@@ -9973,7 +10022,6 @@ namespace CapriDesktop
                 Retext(pickStep, isDiscord ? "2   Input Device:" : "2   Microphone:");
                 syncing = true;
                 onOff.Checked = on;
-                onOff.Enabled = cable || on;
                 syncing = false;
                 Retext(note, cable && !vb ? CableSetup.Better + " Pick Output to get it." : "Your mic and her voice go into one virtual mic, and " + app.Name + " hears that.");
                 Retext(input, capri.MixInputName ?? "No mic found");

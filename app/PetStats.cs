@@ -194,6 +194,8 @@ namespace CapriDesktop
         // holds and energy comes back at a third of its rest rate) or "task", liked from -1 (a chore) to 1 (one she loves).
         internal static string Doing = "";
         internal static double Likes;
+        // How much easier something of hers makes the task she is at: that share off the energy it costs, 0 to 0.9.
+        internal static double Eased;
         internal static DateTime DoingSince = DateTime.MinValue;
 
         // Busy at a task, stimulation falls this many times its rate; one she likes rises for its first quarter hour,
@@ -254,7 +256,7 @@ namespace CapriDesktop
 
         // Energy's fall at a task, by how much she likes it (her passion, the DPI notes: "how much energy she has for it"):
         // half its rate for one she loves, half again for a chore.
-        internal static double TaskEnergy(double fall) { return Doing == "task" ? fall * (1 - 0.5 * Likes) : fall; }
+        internal static double TaskEnergy(double fall) { return Doing == "task" ? fall * (1 - 0.5 * Likes) * (1 - Eased) : fall; }
 
         // How far under low a need is, as a part of low: 1 when it isn't low, less the lower it goes, never under the share
         // her high mark is of her low one, so a need at 0 is a few times sooner, not endlessly.

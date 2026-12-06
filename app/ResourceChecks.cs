@@ -122,9 +122,9 @@ namespace CapriDesktop
             }
             checks.Add("PASS resources panel: CPU, RAM and GPU bars with Capri's share, her parts and the busiest other programs fit at 100%, 150% and 200% with nothing cut or overlapping");
 
-            string docked = mainframe.ResourcesDocked(Path.Combine(output, "mainframe-resources.png"));
-            if (docked != null) throw new Exception(docked);
-            checks.Add("PASS Resources key: opens its panel docked under the Mainframe, lights up while it is open, follows the Mainframe when it moves, and closes it again");
+            string opened = mainframe.ResourcesOpens(Path.Combine(output, "mainframe-resources.png"));
+            if (opened != null) throw new Exception(opened);
+            checks.Add("PASS Resources key: opens its panel over the Mainframe as her other windows do, lights up while it is open, stays put when the Mainframe moves, and closes it again");
         }
 
     }

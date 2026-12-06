@@ -113,7 +113,7 @@ namespace CapriDesktop
                 Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 parts[0] = Make("Personalities", 200, 17, 120, 24, delegate { ShowPart(false); });
                 parts[1] = Make("Moods", 326, 17, 120, 24, delegate { ShowPart(true); });
-                listHead = Heading(this, "PERSONALITIES", new Point(Z(24), Z(84)), Type(10f * zoom, true), White, LeftColumn.Rim - 24);
+                listHead = Heading(this, "PERSONALITIES", new Point(Z(24), Z(84)), Type(10f * zoom, true), White, LeftColumn.Rim - 9);
                 LeftColumn.Place(listBox, listBar, ListTop, ListTall, Zoom);
                 listBox.Scrolled += delegate { listBar.Invalidate(); };
                 list.Font = Type(9.5f * zoom);

@@ -66,8 +66,9 @@ namespace CapriDesktop
 
         private sealed class GifSheet : ModSheet
         {
-            // The size of the Memory window's other parts, so its key row stays put when a part is picked.
-            internal const int Wide = 760, Tall = 700, ListTop = 148, ListTall = 450;
+            // The size of the Memory window's other parts, so its key row stays put when a part is picked; its list the same
+            // box as Her memory's and Her log's.
+            internal const int Wide = 760, Tall = 700, ListTop = 120, ListTall = 470;
             private readonly Key addKey, saveKey, cancelKey;
             private readonly Entry naming;
             private readonly Label count, notice;
@@ -85,7 +86,8 @@ namespace CapriDesktop
                 addKey = Make("Add GIFs...", 28, 78, 124, 26, delegate { Adding(); });
                 addKey.AccessibleName = "Add GIFs: pick .gif files for her to send";
                 count = Words("", 164, 82, 568, 18, Small(), Faint);
-                naming = new Entry { Bounds = Box(28, 112, 300, 26) };
+                // Renaming takes the count's place on the top line, so the list's box stays where the other parts have theirs.
+                naming = new Entry { Bounds = Box(164, 78, 300, 26) };
                 naming.Box.MaxLength = GifShelf.Longest;
                 naming.Box.KeyDown += delegate(object sender, KeyEventArgs e)
                 {
@@ -93,9 +95,9 @@ namespace CapriDesktop
                     else if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; StopEditing(); }
                 };
                 Controls.Add(naming);
-                saveKey = Make("Save", 336, 112, 84, 26, delegate { Save(); });
+                saveKey = Make("Save", 472, 78, 84, 26, delegate { Save(); });
                 saveKey.AccessibleName = "Save the new name";
-                cancelKey = Make("Cancel", 428, 112, 104, 26, delegate { StopEditing(); });
+                cancelKey = Make("Cancel", 564, 78, 104, 26, delegate { StopEditing(); });
                 cancelKey.AccessibleName = "Cancel renaming";
                 cancelKey.Accent = Rose;
                 naming.Visible = saveKey.Visible = cancelKey.Visible = false;
@@ -192,6 +194,7 @@ namespace CapriDesktop
                 naming.Box.Text = name;
                 naming.Box.AccessibleName = "New name for " + name;
                 naming.Visible = saveKey.Visible = cancelKey.Visible = true;
+                count.Visible = false;
                 naming.Box.Select();
                 naming.Box.SelectAll();
                 Fill();
@@ -202,6 +205,7 @@ namespace CapriDesktop
                 editing = null;
                 naming.Box.Text = "";
                 naming.Visible = saveKey.Visible = cancelKey.Visible = false;
+                count.Visible = true;
                 Fill();
             }
 

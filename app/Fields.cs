@@ -168,6 +168,24 @@ namespace CapriDesktop
             }
         }
 
+        internal static bool Has(string kind, string whose, string name)
+        {
+            if (string.IsNullOrEmpty(whose) || string.IsNullOrEmpty(name)) return false;
+            lock (gate) { Load(); return Find(kind, whose, name, 0, false) != null; }
+        }
+
+        // Each of a kind kept at nought, as who and what, for mending a start that was missed.
+        internal static List<KeyValuePair<string, string>> AtNought(string kind)
+        {
+            List<KeyValuePair<string, string>> found = new List<KeyValuePair<string, string>>();
+            lock (gate)
+            {
+                Load();
+                foreach (Row one in rows.Values) if (one.Kind == kind && !one.Out && !one.Hand && one.Level == 0) found.Add(new KeyValuePair<string, string>(one.Whose, one.Name));
+            }
+            return found;
+        }
+
         // Something done for it today: counted, the days past the week let go, and it grows; one taken out stays as it is.
         internal static void Did(string kind, string whose, string name, double grow)
         {

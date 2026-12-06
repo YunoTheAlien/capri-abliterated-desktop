@@ -553,7 +553,8 @@ Topics from your posts and follows	Temas das tuas publicações e de quem segues
 Saving	Poupança
 Adventure	Aventura
 Cards	Cartas
-Fight this deck	Lutar com este baralho
+Learn this deck	Aprender este baralho
+Words	Palavras
 Languages	Línguas
 Places	Lugares
 Check new cards with a second brain	Verificar os cartões novos com um segundo cérebro
