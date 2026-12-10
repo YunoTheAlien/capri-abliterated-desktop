@@ -1,5 +1,5 @@
 # Her menus and labels in Georgian: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe-ის გახსნა
+Open DesktopNeon Mainframe	DesktopNeon Mainframe-ის გახსნა
 Her folder	მისი საქაღალდე
 Play	დაკვრა
 Music	მუსიკა
@@ -7,7 +7,7 @@ Chess	ჭადრაკი
 Connect four	ოთხი ერთ რიგში
 Tic-tac-toe	ჯვრები-ნოლები
 Rock, paper, scissors	ქვა, ქაღალდი, მაკრატელი
-Hide Capri	Capri-ს დამალვა
+Hide DesktopNeon	DesktopNeon-ს დამალვა
 Hologram	ჰოლოგრამა
 Normal	ჩვეულებრივი
 Small	პატარა
@@ -37,7 +37,7 @@ Help page	დახმარების გვერდი
 Join the Discord	შემოუერთდი Discord-ს
 Copy error details	შეცდომის დეტალების კოპირება
 Check for updates	განახლებების შემოწმება
-Quit Capri	Capri-ს გასვლა
+Quit DesktopNeon	DesktopNeon-ს გასვლა
 MAINFRAME	MAINFRAME
 Settings	პარამეტრები
 Mods	მოდები
@@ -220,4 +220,4 @@ Quiet until turned off	ჩუმი გამორთვამდე
 Export settings	პარამეტრების ექსპორტი
 Import settings	პარამეტრების იმპორტი
 Save Mainframe position	Mainframe-ის მდებარეობის შენახვა
-Capri options	Capri-ის პარამეტრები
+DesktopNeon options	DesktopNeon-ის პარამეტრები

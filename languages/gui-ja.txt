@@ -1,5 +1,5 @@
 # Her menus and labels in Japanese: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe を開く
+Open DesktopNeon Mainframe	DesktopNeon Mainframe を開く
 Her folder	彼女のフォルダー
 Play	再生
 Music	音楽
@@ -7,7 +7,7 @@ Chess	チェス
 Connect four	コネクトフォー
 Tic-tac-toe	三目並べ
 Rock, paper, scissors	じゃんけん
-Hide Capri	Capri を隠す
+Hide DesktopNeon	DesktopNeon を隠す
 Hologram	ホログラム
 Normal	通常
 Small	小
@@ -37,7 +37,7 @@ Help page	ヘルプページ
 Join the Discord	Discord に参加
 Copy error details	エラーの詳細をコピー
 Check for updates	アップデートを確認
-Quit Capri	Capri を終了
+Quit DesktopNeon	DesktopNeon を終了
 MAINFRAME	MAINFRAME
 Settings	設定
 Mods	Mod
@@ -220,4 +220,4 @@ Quiet until turned off	オフにするまで静か
 Export settings	設定をエクスポート
 Import settings	設定をインポート
 Save Mainframe position	Mainframe の位置を保存
-Capri options	Capri のオプション
+DesktopNeon options	DesktopNeon のオプション

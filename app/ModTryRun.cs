@@ -23,7 +23,7 @@ namespace CapriDesktop
             int wait;
             if (args.Length < 4 || args.Length > 5 || !int.TryParse(args[3], out wait) || wait < 5 || wait > 3600)
             {
-                Console.Error.WriteLine("Use: Capri.exe --try-mod <data folder> <mod id> <seconds, 5 to 3600> [report file]");
+                Console.Error.WriteLine("Use: DesktopNeon.exe --try-mod <data folder> <mod id> <seconds, 5 to 3600> [report file]");
                 return null;
             }
             data = Path.GetFullPath(args[1]);

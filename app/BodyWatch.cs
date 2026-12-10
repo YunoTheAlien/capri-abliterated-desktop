@@ -121,7 +121,8 @@ namespace CapriDesktop
 
         private void BodyWatch()
         {
-            if (testing) return;
+            // Not while she closes: her window's pictures go first, and GDI+ throws on them.
+            if (testing || quitting || IsDisposed) return;
             WindowWatch();
             if (MendCanvas()) return;
             string wrong;
@@ -211,7 +212,8 @@ namespace CapriDesktop
                 // The Mainframe left on no screen while up: her watch says so and brings it back to a screen.
                 bool frameShown = mainframe.Visible;
                 FormWindowState frameState = mainframe.WindowState;
-                Point frameAt = mainframe.Location;
+                // Minimised, its Location is Windows' -32000 spot: its place to go back to is where it sits restored.
+                Point frameAt = frameState == FormWindowState.Normal ? mainframe.Location : mainframe.RestoreBounds.Location;
                 string lost;
                 try
                 {

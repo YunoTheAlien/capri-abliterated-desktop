@@ -91,7 +91,7 @@ namespace CapriDesktop
                 request.AllowAutoRedirect = false;
                 request.Timeout = timeout;
                 request.ReadWriteTimeout = timeout;
-                request.UserAgent = "Capri";
+                request.UserAgent = CapriDesktop.Anon.Agent;
                 request.ServicePoint.Expect100Continue = false;
                 if (Loopback(uri)) request.Proxy = null;
                 if (accept != null) request.Accept = accept;

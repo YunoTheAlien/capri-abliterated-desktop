@@ -10,14 +10,14 @@ namespace CapriDesktop
     // a folder of other people's mods on a test PC. Code mods are compiled and approved, not started; they run at her next start.
     internal static class ModImportRun
     {
-        private static readonly string[] Kinds = { Mods.CodeExtension, Mods.SkinExtension, Mods.SkillExtension, Mods.Extension };
+        private static readonly string[] Kinds = { Mods.CodeExtension, Mods.SkinExtension, Mods.WearExtension, Mods.SkillExtension, Mods.Extension };
 
         // --import-mod <file or folder> <data folder> [report file]. 0 when every file came in, 1 when one didn't, 2 on bad use.
         internal static int ImportModsForTest(string[] args)
         {
             if (args.Length < 3 || args.Length > 4)
             {
-                Console.Error.WriteLine("Use: Capri.exe --import-mod <mod file or folder> <data folder> [report file]");
+                Console.Error.WriteLine("Use: DesktopNeon.exe --import-mod <mod file or folder> <data folder> [report file]");
                 return 2;
             }
             string from = Path.GetFullPath(args[1]), data = Path.GetFullPath(args[2]);

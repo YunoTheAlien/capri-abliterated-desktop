@@ -1,5 +1,5 @@
 # Her menus and labels in Greek: the English, a tab, then the translation.
-Open Capri Mainframe	Άνοιξε το Capri Mainframe
+Open DesktopNeon Mainframe	Άνοιξε το DesktopNeon Mainframe
 Her folder	Ο φάκελός της
 Play	Αναπαραγωγή
 Music	Μουσική
@@ -7,7 +7,7 @@ Chess	Σκάκι
 Connect four	Τέσσερα στη σειρά
 Tic-tac-toe	Τρίλιζα
 Rock, paper, scissors	Πέτρα, χαρτί, ψαλίδι
-Hide Capri	Απόκρυψη Capri
+Hide DesktopNeon	Απόκρυψη DesktopNeon
 Hologram	Ολόγραμμα
 Normal	Κανονικό
 Small	Μικρό
@@ -37,7 +37,7 @@ Help page	Σελίδα βοήθειας
 Join the Discord	Γίνε μέλος του Discord
 Copy error details	Αντιγραφή λεπτομερειών σφάλματος
 Check for updates	Έλεγχος για ενημερώσεις
-Quit Capri	Κλείσε την Capri
+Quit DesktopNeon	Κλείσε την DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Ρυθμίσεις
 Mods	Mods
@@ -220,4 +220,4 @@ Quiet until turned off	Σιωπή μέχρι να απενεργοποιηθεί
 Export settings	Εξαγωγή ρυθμίσεων
 Import settings	Εισαγωγή ρυθμίσεων
 Save Mainframe position	Αποθήκευση θέσης Mainframe
-Capri options	Επιλογές Capri
+DesktopNeon options	Επιλογές DesktopNeon

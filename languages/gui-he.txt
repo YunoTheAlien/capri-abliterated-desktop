@@ -1,5 +1,5 @@
 # Her menus and labels in Hebrew: the English, a tab, then the translation.
-Open Capri Mainframe	פתח את Capri Mainframe
+Open DesktopNeon Mainframe	פתח את DesktopNeon Mainframe
 Her folder	התיקייה שלה
 Play	נגן
 Music	מוזיקה
@@ -7,7 +7,7 @@ Chess	שחמט
 Connect four	ארבע בשורה
 Tic-tac-toe	איקס עיגול
 Rock, paper, scissors	אבן, נייר, מספריים
-Hide Capri	הסתר את Capri
+Hide DesktopNeon	הסתר את DesktopNeon
 Hologram	הולוגרמה
 Normal	רגיל
 Small	קטן
@@ -37,7 +37,7 @@ Help page	דף עזרה
 Join the Discord	הצטרף ל-Discord
 Copy error details	העתק פרטי שגיאה
 Check for updates	בדוק עדכונים
-Quit Capri	צא מ-Capri
+Quit DesktopNeon	צא מ-DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	הגדרות
 Mods	מודים
@@ -220,4 +220,4 @@ Quiet until turned off	שקט עד כיבוי
 Export settings	ייצוא הגדרות
 Import settings	ייבוא הגדרות
 Save Mainframe position	שמירת מיקום ה-Mainframe
-Capri options	אפשרויות Capri
+DesktopNeon options	אפשרויות DesktopNeon

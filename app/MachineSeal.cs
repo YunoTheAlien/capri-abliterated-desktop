@@ -67,7 +67,7 @@ namespace CapriDesktop
         private static string OwnId()
         {
             string folder = Folder();
-            if (string.IsNullOrEmpty(folder)) folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Capri");
+            if (string.IsNullOrEmpty(folder)) folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopNeon");
             string file = Path.Combine(folder, "machine-id.txt");
             try
             {

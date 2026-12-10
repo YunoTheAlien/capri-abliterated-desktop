@@ -17,6 +17,9 @@ namespace CapriDesktop
     internal sealed partial class Mods
     {
         internal const string SkinExtension = ".neon-skin";
+        // A wearables pack: items and their pictures over any model pack, no strips of its own.
+        internal const string WearExtension = ".neon-wear";
+        internal static bool PackKind(string kind) { return string.Equals(kind, SkinExtension, StringComparison.OrdinalIgnoreCase) || string.Equals(kind, WearExtension, StringComparison.OrdinalIgnoreCase); }
         private const long LargestSkin = 96L * 1024 * 1024;
         private const long LargestUnpacked = 256L * 1024 * 1024;
         private const long LargestPicture = 32L * 1024 * 1024;
@@ -37,6 +40,20 @@ namespace CapriDesktop
         private static readonly Dictionary<string, int> ownFrames = new Dictionary<string, int>();
         private static volatile Dictionary<string, int> rates = new Dictionary<string, int>();
         private static volatile Dictionary<string, int[]> holds = new Dictionary<string, int[]>();
+        // Her perch cells' seat row, and the worn model pack's when it names its own.
+        internal const int OwnSeat = 260;
+        private static volatile int packSeat;
+        private static volatile Dictionary<string, string> sameAs = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        // The strip the worn model pack draws this one from, or null.
+        internal static string SameAs(string strip)
+        {
+            string from;
+            return sameAs.TryGetValue(StripOf(strip), out from) ? from : null;
+        }
+
+        // How far a model pack's perch art is moved down, as a share of her size, so its seat sits on hers.
+        internal static float SeatShift { get { int seat = packSeat; return seat > 0 && seat < OldIdleHigh ? (OwnSeat - seat) / (float)OldIdleHigh : 0; } }
 
         internal static string StripOf(string name)
         {
@@ -105,6 +122,9 @@ namespace CapriDesktop
                         if (frames != null && frames.Holds != null && frames.Holds.Length > 0 && Array.TrueForAll(frames.Holds, one => one >= 1 && one <= 60)) held[StripOf(frames.Strip)] = frames.Holds;
                         else if (frames != null) held.Remove(StripOf(frames.Strip));
             holds = held;
+            Mod model = stack.Find(one => one.File != null && !one.File.Accessory && !one.File.Wearable);
+            packSeat = model == null ? 0 : model.File.Seat;
+            sameAs = model == null || model.File.Same == null ? new Dictionary<string, string>(StringComparer.Ordinal) : new Dictionary<string, string>(model.File.Same, StringComparer.Ordinal);
         }
 
 #if CHECKS
@@ -115,6 +135,7 @@ namespace CapriDesktop
             List<string> wrong = new List<string>();
             Dictionary<string, int> ratesWas = rates;
             Dictionary<string, int[]> holdsWas = holds;
+            int seatWas = packSeat;
             try
             {
                 int own = OwnFramesOf("idle");
@@ -150,11 +171,32 @@ namespace CapriDesktop
                 if (idleClip.Holds != null || idleClip.Ticks != idleClip.Count) wrong.Add("holds of the wrong count were used");
                 ModFile read = ReadSkin("{\"format\":1,\"id\":\"framed\",\"name\":\"Framed\",\"frames\":[{\"strip\":\"idle\",\"fps\":15}],\"moves\":[{\"name\":\"wave\",\"strip\":\"wave.png\",\"fps\":12,\"loop\":true}]}");
                 if (read.Frames == null || read.Frames.Length != 1 || read.Frames[0].Fps != 15 || read.Moves == null || read.Moves[0].Name != "wave" || !read.Moves[0].Loop) wrong.Add("skin.json's frames and moves didn't read");
+                // A model pack's seat row moves its perch art so its seat sits on hers; her other clips and a pack without one stay.
+                ModFile seated = ReadSkin("{\"format\":1,\"id\":\"seated\",\"name\":\"Seated\",\"seat\":228}");
+                Clip perchClip = System.Array.Find(Clip.Every(), one => one.Title == "perch");
+                float perchWas = perchClip.ShiftY, idleWas = idleClip.ShiftY;
+                Retime(new List<Mod> { new Mod { File = seated } });
+                if (seated.Seat != 228 || Math.Abs(perchClip.ShiftY - perchWas - 32f / OldIdleHigh) > 0.0001f || idleClip.ShiftY != idleWas)
+                    wrong.Add("a pack's seat row didn't move its perch: seat " + seated.Seat + ", perch " + perchWas + " to " + perchClip.ShiftY + ", idle " + idleWas + " to " + idleClip.ShiftY);
+                Retime(new List<Mod> { new Mod { File = new ModFile() } });
+                if (perchClip.ShiftY != perchWas) wrong.Add("a pack without a seat row moved her perch");
+                // A strip drawn the same as another: read from that one, facing left too; one naming a strip she hasn't, or a
+                // chain, is refused.
+                ModFile alike = ReadSkin("{\"format\":1,\"id\":\"alike\",\"name\":\"Alike\",\"same\":{\"laydown_talk\":\"laydown\"}}");
+                Retime(new List<Mod> { new Mod { File = alike } });
+                if (SameAs("laydown_talk") != "laydown" || SameAs("Capri.Sprite.laydown_talk_flipped.png") != "laydown" || SameAs("laydown") != null) wrong.Add("same didn't read: " + SameAs("laydown_talk"));
+                foreach (string bad in new[] { "{\"laydown_talk\":\"nothing\"}", "{\"laydown_talk\":\"laydown\",\"laydown\":\"idle\"}", "{\"idle\":\"../x\"}" })
+                {
+                    try { ReadSkin("{\"format\":1,\"id\":\"alike\",\"name\":\"Alike\",\"same\":" + bad + "}"); wrong.Add("same took " + bad); }
+                    catch (ModException) { }
+                }
+                Retime(new List<Mod> { new Mod { File = new ModFile() } });
+                if (SameAs("laydown_talk") != null) wrong.Add("same outlived its pack");
             }
             catch (Exception error) { wrong.Add(error.GetType().Name + ": " + error.Message); }
-            finally { rates = ratesWas; holds = holdsWas; }
+            finally { rates = ratesWas; holds = holdsWas; packSeat = seatWas; sameAs = new Dictionary<string, string>(StringComparer.Ordinal); }
             if (wrong.Count > 0) throw new Exception("His skin frames: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS his skin frames (chapter 49): a strip of whole cells up to 240 takes its count, 241 or off her cell or height doesn't, her mouth keeps hers; a skin's fps up to 60 is used, the top skin's first; skin.json reads frames and moves");
+            checks.Add("PASS his skin frames: a strip of whole cells up to 240 takes its count, 241 or off her cell or height doesn't, her mouth keeps hers; a skin's fps up to 60 is used, the top skin's first; skin.json reads frames and moves; a pack's seat row moves its perch art onto her seat; a strip drawn the same as another is read from it");
         }
 #endif
 
@@ -192,14 +234,14 @@ namespace CapriDesktop
         private static void CheckMoves(ModFile read)
         {
             if (read.Moves == null) return;
-            if (read.Moves.Length > MostMoves) throw new ModException("A skin can add up to " + MostMoves + " moves.");
+            if (read.Moves.Length > MostMoves) throw new ModException("A model pack can add up to " + MostMoves + " moves.");
             HashSet<string> names = new HashSet<string>(), strips = new HashSet<string>();
             foreach (ModMove move in read.Moves)
             {
                 if (move == null) throw new ModException("A move in skin.json is empty.");
                 string trouble = MoveNameTrouble(move.Name);
                 if (trouble != null) throw new ModException(trouble);
-                if (!names.Add(move.Name)) throw new ModException("The skin has two moves called " + move.Name + ".");
+                if (!names.Add(move.Name)) throw new ModException("The model pack has two moves called " + move.Name + ".");
                 string strip = string.IsNullOrEmpty(move.Strip) ? move.Name + ".png" : move.Strip;
                 if (!MoveFile.IsMatch(strip) || OwnMove(strip)) throw new ModException("\"" + strip + "\" can't be the strip for " + move.Name + ". Call it " + move.Name + ".png and keep it at the top of the zip.");
                 if (!strips.Add(strip)) throw new ModException("Two moves can't share " + strip + ".");
@@ -284,6 +326,36 @@ namespace CapriDesktop
 
         internal static SkinMove[] MovesNow { get { return movesNow; } }
 
+        // Each worn move's strips by the titles they play under: its name, "/2" and on for its other works, "/in", "/out".
+        internal static List<string> MoveTitles()
+        {
+            List<string> titles = new List<string>();
+            foreach (SkinMove move in movesNow)
+            {
+                for (int w = 0; w < move.Works.Count; w++) titles.Add(w == 0 ? move.Name : move.Name + "/" + (w + 1));
+                if (move.In.Key != null) titles.Add(move.Name + "/in");
+                if (move.Out.Key != null) titles.Add(move.Name + "/out");
+            }
+            return titles;
+        }
+
+        // A worn move's strip file by its title, and its frames; null for none.
+        internal static string MoveStrip(string title, out int frames)
+        {
+            frames = 0;
+            foreach (SkinMove move in movesNow)
+            {
+                KeyValuePair<string, int> one = new KeyValuePair<string, int>(null, 0);
+                if (title == move.Name + "/in") one = move.In;
+                else if (title == move.Name + "/out") one = move.Out;
+                else
+                    for (int w = 0; w < move.Works.Count; w++)
+                        if (title == (w == 0 ? move.Name : move.Name + "/" + (w + 1))) one = move.Works[w];
+                if (one.Key != null) { frames = one.Value; return one.Key; }
+            }
+            return null;
+        }
+
         // The worn skins' moves, the top skin's first when two share a name.
         private void GatherMoves(List<Mod> stack)
         {
@@ -350,7 +422,7 @@ namespace CapriDesktop
             return had != null && !string.IsNullOrEmpty(had.Path) ? Path.GetDirectoryName(had.Path) : Path.Combine(folder, SkinsCapri);
         }
 
-        private string SkinHome(string id) { return Path.Combine(SkinPlace(id), id + "-skin"); }
+        internal string SkinHome(string id) { return Path.Combine(SkinPlace(id), id + "-skin"); }
 
         private Mod LoadSkin(string file, HashSet<string> off)
         {
@@ -359,6 +431,7 @@ namespace CapriDesktop
             if (!File.Exists(details)) Relay(file, id);
             ModFile read = ReadSkin(File.ReadAllText(details));
             if (read.Id != id) throw new ModException("its file name doesn't match its id, " + read.Id + ".");
+            Wearing(read, file);
             return new Mod { File = read, Path = file, Skin = true, On = !off.Contains(read.Id) };
         }
 
@@ -369,7 +442,7 @@ namespace CapriDesktop
             try
             {
                 Directory.CreateDirectory(unpacking);
-                ModFile read = Unpack(file, unpacking);
+                ModFile read = Unpack(file, unpacking, new List<string>());
                 if (read.Id != id) throw new ModException("its file name doesn't match its id, " + read.Id + ".");
                 string home = SkinHome(id);
                 if (Directory.Exists(home)) Directory.Delete(home, true);
@@ -392,7 +465,7 @@ namespace CapriDesktop
             try
             {
                 string extension = Path.GetExtension(file);
-                if (string.Equals(extension, SkinExtension, StringComparison.OrdinalIgnoreCase))
+                if (PackKind(Kind(file)))
                     using (ZipArchive zip = ZipFile.OpenRead(file))
                     {
                         ZipArchiveEntry details = zip.GetEntry(SkinDetails);
@@ -418,7 +491,7 @@ namespace CapriDesktop
             CheckDetails(read);
             if (read.Frames != null)
             {
-                if (read.Frames.Length > MostEntries) throw new ModException("A skin can set the speed of up to " + MostEntries + " strips.");
+                if (read.Frames.Length > MostEntries) throw new ModException("A model pack can set the speed of up to " + MostEntries + " strips.");
                 foreach (ModFrames frames in read.Frames)
                 {
                     string strip = frames == null ? null : frames.Strip;
@@ -429,6 +502,19 @@ namespace CapriDesktop
                 }
             }
             CheckMoves(read);
+            if (read.Same != null)
+            {
+                if (read.Same.Count > MostEntries) throw new ModException("A model pack can draw up to " + MostEntries + " strips from another.");
+                Dictionary<string, string> same = new Dictionary<string, string>(StringComparer.Ordinal);
+                Func<string, bool> strip = one => !string.IsNullOrEmpty(one) && one.IndexOfAny(new[] { '/', '\\', ':', '.' }) < 0 && Companion.HasArt("Capri.Sprite." + StripOf(one) + ".png");
+                foreach (KeyValuePair<string, string> one in read.Same)
+                {
+                    if (!strip(one.Key) || !strip(one.Value)) throw new ModException("\"" + one.Key + "\": \"" + one.Value + "\" in same isn't two of her sprite strips.");
+                    if (StripOf(one.Key) == StripOf(one.Value) || read.Same.ContainsKey(one.Value)) throw new ModException("\"" + one.Key + "\" in same needs a strip the pack draws itself.");
+                    same[StripOf(one.Key)] = StripOf(one.Value);
+                }
+                read.Same = same;
+            }
             read.WakeNames = new string[0];
             read.HeardAs = new string[0];
             read.Accessory |= read.Overlay;
@@ -440,10 +526,16 @@ namespace CapriDesktop
             string unpacking = Path.Combine(folder, "skin-import-" + Guid.NewGuid().ToString("N"));
             try
             {
-                if (new FileInfo(file).Length > LargestSkin) throw new ModException("That skin is too big. The limit is " + LargestSkin / (1024 * 1024) + " MB.");
+                if (new FileInfo(file).Length > LargestSkin) throw new ModException("That model pack is too big. The limit is " + LargestSkin / (1024 * 1024) + " MB.");
                 Directory.CreateDirectory(unpacking);
-                ModFile read = Unpack(file, unpacking);
-                string home = SkinHome(read.Id), kept = Path.Combine(SkinPlace(read.Id), read.Id + SkinExtension);
+                List<string> unknown = new List<string>();
+                ModFile read = Unpack(file, unpacking, unknown);
+                if (unknown.Count > 0)
+                {
+                    if (UnknownAsk == null) throw new ModException("\"" + unknown[0] + "\" isn't one of her sprite strips.");
+                    if (!UnknownAsk(read, unknown.ToArray())) return null;
+                }
+                string home = SkinHome(read.Id), kept = Path.Combine(SkinPlace(read.Id), read.Id + (read.Wearable ? WearExtension : SkinExtension));
                 Directory.CreateDirectory(Path.GetDirectoryName(kept));
                 if (Directory.Exists(home)) Directory.Delete(home, true);
                 Directory.Move(unpacking, home);
@@ -459,8 +551,8 @@ namespace CapriDesktop
                 Reskin();
                 return All.Find(mod => mod.File.Id == read.Id);
             }
-            catch (IOException error) { throw new ModException("Couldn't save that skin: " + error.Message); }
-            catch (UnauthorizedAccessException error) { throw new ModException("Couldn't save that skin: " + error.Message); }
+            catch (IOException error) { throw new ModException("Couldn't save that model pack: " + error.Message); }
+            catch (UnauthorizedAccessException error) { throw new ModException("Couldn't save that model pack: " + error.Message); }
             finally
             {
                 try { if (Directory.Exists(unpacking)) Directory.Delete(unpacking, true); }
@@ -469,32 +561,59 @@ namespace CapriDesktop
             }
         }
 
-        private static ModFile Unpack(string file, string into)
+        // A wearables pack is worn over whatever model pack is under it, drawn as it is, and is never her body.
+        private static void Wearing(ModFile read, string file)
+        {
+            read.Wearable = string.Equals(Kind(file), WearExtension, StringComparison.OrdinalIgnoreCase);
+            if (read.Wearable) read.Accessory = true;
+        }
+
+        private static ModFile Unpack(string file, string into, List<string> unknown)
         {
             ModFile read = null;
             int pictures = 0;
+            bool wear = string.Equals(Kind(file), WearExtension, StringComparison.OrdinalIgnoreCase);
             long total = 0;
             try
             {
                 using (ZipArchive zip = ZipFile.OpenRead(file))
                 {
-                    if (zip.Entries.Count > MostEntries) throw new ModException("That skin has too many files. It should only hold skin.json and her sprite strips.");
+                    if (zip.Entries.Count > MostEntries) throw new ModException("That model pack has too many files. It should only hold skin.json and her sprite strips.");
                     List<ZipArchiveEntry> moving = new List<ZipArchiveEntry>();
                     foreach (ZipArchiveEntry entry in zip.Entries)
                     {
                         string name = entry.FullName;
-                        if (name.Length == 0 || name.IndexOfAny(new[] { '/', '\\', ':' }) >= 0 || name.Contains("..")) throw new ModException("\"" + name + "\" can't be in a skin. Keep every file at the top of the zip.");
+                        if (name.Length == 0 || name.IndexOfAny(new[] { '/', '\\', ':' }) >= 0 || name.Contains("..")) throw new ModException("\"" + name + "\" can't be in a model pack. Keep every file at the top of the zip.");
                         bool isDetails = name == SkinDetails;
+                        if (name == Brain.PersonalityName)
+                        {
+                            // Her personality while this model pack is worn (PackPersonality.cs).
+                            total += Copy(entry, Path.Combine(into, name), Largest);
+                            if (total > LargestUnpacked) throw new ModException("That skin unpacks too big.");
+                            continue;
+                        }
+                        if (!isDetails && WearAllowed(name))
+                        {
+                            // Wearables (Wearables.cs): anchors, the items list and their pictures.
+                            string kept = Path.Combine(into, name);
+                            total += Copy(entry, kept, name.EndsWith(".png", StringComparison.Ordinal) ? LargestPicture : Largest);
+                            if (total > LargestUnpacked) throw new ModException("That model pack unpacks too big.");
+                            if (name.EndsWith(".png", StringComparison.Ordinal)) { CheckWearPicture(kept, name); if (wear) pictures++; }
+                            continue;
+                        }
+                        // A wearables pack never carries a strip of hers; anything else it has that her version doesn't use is asked about.
+                        if (wear && !isDetails && name.EndsWith(".png", StringComparison.Ordinal) && Companion.HasArt("Capri.Sprite." + name)) throw new ModException("\"" + name + "\" can't be in a wearables pack: it holds skin.json, wear.json and its wear- pictures.");
+                        if (wear && !isDetails) { total += Aside(entry, into, unknown, total); continue; }
                         if (!isDetails && !(name.EndsWith(".png", StringComparison.Ordinal) && Companion.HasArt("Capri.Sprite." + name)))
                         {
                             // A move's own strip (his moves, Lachy 0.9.7), checked once skin.json has said which it is.
                             if (MoveFile.IsMatch(name)) { moving.Add(entry); continue; }
-                            throw new ModException("\"" + name + "\" isn't one of her sprite strips.");
+                            total += Aside(entry, into, unknown, total); continue;
                         }
                         string target = Path.Combine(into, name);
                         long size = Copy(entry, target, isDetails ? Largest : LargestPicture);
                         total += size;
-                        if (total > LargestUnpacked) throw new ModException("That skin unpacks too big.");
+                        if (total > LargestUnpacked) throw new ModException("That model pack unpacks too big.");
                         if (isDetails) read = ReadSkin(File.ReadAllText(target));
                         else
                         {
@@ -502,28 +621,48 @@ namespace CapriDesktop
                             pictures++;
                         }
                     }
-                    if (read == null) throw new ModException("A skin needs a " + SkinDetails + " file.");
+                    if (read == null) throw new ModException("A model pack needs a " + SkinDetails + " file.");
                     foreach (ZipArchiveEntry entry in moving)
                     {
                         ModMove move = read.Moves == null ? null : Array.Find(read.Moves, each => Array.IndexOf(MoveParts(each), entry.FullName) >= 0);
-                        if (move == null) throw new ModException("\"" + entry.FullName + "\" isn't one of her sprite strips, or a move's strip in skin.json.");
+                        if (move == null) { total += Aside(entry, into, unknown, total); continue; }
                         string target = Path.Combine(into, entry.FullName);
                         total += Copy(entry, target, LargestPicture);
-                        if (total > LargestUnpacked) throw new ModException("That skin unpacks too big.");
+                        if (total > LargestUnpacked) throw new ModException("That model pack unpacks too big.");
                         CheckMove(target, move);
                         pictures++;
                     }
                     if (read.Moves != null)
                         foreach (ModMove move in read.Moves)
                             foreach (string part in MoveParts(move))
-                                if (!File.Exists(Path.Combine(into, part))) throw new ModException("The move " + move.Name + " needs " + part + " in the skin.");
+                                if (!File.Exists(Path.Combine(into, part))) throw new ModException("The move " + move.Name + " needs " + part + " in the model pack.");
                 }
             }
-            catch (InvalidDataException) { throw new ModException(WebPage(file) ? "That's the web page the skin is on, saved in its place. Download the file itself (Download raw file) and import that." : "That file isn't a valid skin zip."); }
-            if (read == null) throw new ModException("A skin needs a " + SkinDetails + " file.");
-            if (pictures == 0) throw new ModException("That skin has no pictures in it.");
+            catch (InvalidDataException) { throw new ModException(WebPage(file) ? "That's the web page the model pack is on, saved in its place. Download the file itself (Download raw file) and import that." : "That file isn't a valid model pack."); }
+            if (read == null) throw new ModException("A model pack needs a " + SkinDetails + " file.");
+            if (wear && !File.Exists(Path.Combine(into, WearListFile))) throw new ModException("A wearables pack needs a " + WearListFile + " file.");
+            if (pictures == 0) throw new ModException(wear ? "That wearables pack has no pictures in it." : "That model pack has no pictures in it.");
+            Wearing(read, file);
             return read;
         }
+
+        // A file this version of her doesn't use: kept in the pack's "unused" folder and named, so the one importing it can
+        // say yes to the rest; sizes still count.
+        private static long Aside(ZipArchiveEntry entry, string into, List<string> unknown, long total)
+        {
+            string aside = Path.Combine(into, UnusedFolder);
+            Directory.CreateDirectory(aside);
+            long size = Copy(entry, Path.Combine(aside, entry.FullName), LargestPicture);
+            if (total + size > LargestUnpacked) throw new ModException("That model pack unpacks too big.");
+            unknown.Add(entry.FullName);
+            return size;
+        }
+
+        internal const string UnusedFolder = "unused";
+
+        // Asked when a pack holds files her version doesn't use: their names; false leaves it out. Without one set,
+        // such a pack is refused as before.
+        internal Func<ModFile, string[], bool> UnknownAsk;
 
         // A page saved from a site in place of the file: it starts as markup, never as a zip.
         internal static bool WebPage(string file)
@@ -558,6 +697,27 @@ namespace CapriDesktop
             return written;
         }
 
+        // Wearables (Wearables.cs): a skin may also carry anchors.json, wear.json and wear-*.png pictures.
+        internal const string WearAnchorsFile = "anchors.json", WearListFile = "wear.json";
+        internal static readonly System.Text.RegularExpressions.Regex WearPicture = new System.Text.RegularExpressions.Regex(@"\Awear-[a-z0-9][a-z0-9-]{0,47}\.png\z",System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        internal static bool WearAllowed(string name) { return name == WearAnchorsFile || name == WearListFile || name == HouseSheet || WearPicture.IsMatch(name); }
+        // Her walking sheet in Neoni's house as the skin draws her: four rows of four cells, 128 px as hers up to 512 for detail
+        // zoomed in, or one column of stills (front, back, left, right).
+        internal const string HouseSheet = "house_her.png";
+
+        private static void CheckWearPicture(string file, string name)
+        {
+            byte[] head = new byte[24];
+            using (FileStream reading = new FileStream(file, FileMode.Open, FileAccess.Read))
+                if (reading.Read(head, 0, 24) != 24) throw new ModException("\"" + name + "\" isn't a PNG.");
+            byte[] mark = { 137, 80, 78, 71, 13, 10, 26, 10 };
+            for (int i = 0; i < mark.Length; i++) if (head[i] != mark[i]) throw new ModException("\"" + name + "\" isn't a PNG.");
+            int width = head[16] << 24 | head[17] << 16 | head[18] << 8 | head[19], height = head[20] << 24 | head[21] << 16 | head[22] << 8 | head[23];
+            bool square = width == height && width % 4 == 0 && width >= 512 && width <= 2048, column = height == width * 4 && width >= 128 && width <= 512;
+            if (name == HouseSheet && !square && !column) throw new ModException("\"" + name + "\" should be four rows of four cells, square and 512 to 2048 wide, or one column of four stills, 128 to 512 wide.");
+            if (width <= 0 || height <= 0 || width > 16384 || height > 2048) throw new ModException("\"" + name + "\" is too big for something she wears.");
+        }
+
         private static void CheckPicture(string file, string name)
         {
             byte[] head = new byte[24];
@@ -586,26 +746,193 @@ namespace CapriDesktop
 #endif
         }
 
-        // Skins stack: turning one on puts it on top of the others, and off takes it out of the stack.
+        // A wearable on goes on top of the others, off out of the stack. A model pack on is offered in Models, not worn; off,
+        // it is offered no more and she goes back to her own art if she wore it. Wear puts one on.
         private void SetSkin(Mod mod, bool on)
         {
             HashSet<string> off = Off();
+            if (!mod.File.Accessory)
+            {
+                bool worn = string.Equals(ModelNow(), mod.File.Id, StringComparison.OrdinalIgnoreCase);
+                if (!on && worn) { KeepOutfit(mod.File.Id); WriteModel(null); }
+                if (on) off.Remove(mod.File.Id); else off.Add(mod.File.Id);
+                mod.On = on;
+                if (!on && worn) WearOutfit(OwnModel, off);
+                WriteOff(off);
+                Apply();
+                return;
+            }
             if (on) off.Remove(mod.File.Id); else off.Add(mod.File.Id);
+            mod.On = on;
             WriteOff(off);
             if (on) OnTop(mod.File.Id);
-            mod.On = on;
+            KeepOutfit(ModelNow());
             Apply();
+        }
+
+        // A model worn: one offered (on) by its id, or her own art with null. The one worn before keeps its outfit; this one
+        // brings back its own. False when it isn't offered.
+        internal bool Wear(string id)
+        {
+            Mod pick = id == null ? null : All.Find(one => one.Skin && one.On && !one.File.Accessory && string.Equals(one.File.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (id != null && pick == null) return false;
+            string now = ModelNow(), next = pick == null ? OwnModel : pick.File.Id;
+            if (string.Equals(now, next, StringComparison.OrdinalIgnoreCase)) return true;
+            KeepOutfit(now);
+            WriteModel(pick == null ? null : pick.File.Id);
+            HashSet<string> off = Off();
+            WearOutfit(next, off);
+            WriteOff(off);
+            if (pick != null) OnTop(pick.File.Id);
+            Apply();
+            return true;
+        }
+
+        // The model offered and worn, kept by id ("capri" for hers). Before there was one, the model pack on last was worn,
+        // so that one stays on.
+        private const string ModelFile = "model.txt";
+
+        private string WornModel()
+        {
+            string file = Path.Combine(folder, ModelFile);
+            try { if (File.Exists(file)) { string kept = File.ReadAllText(file).Trim(); return kept.Length == 0 || string.Equals(kept, OwnModel, StringComparison.OrdinalIgnoreCase) ? null : kept; } }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            List<string> order = StackOrder();
+            List<Mod> models = All.FindAll(one => one.Skin && one.On && !one.File.Accessory);
+            if (models.Count == 0) { WriteModel(null); return null; }
+            models.Sort((a, b) => order.IndexOf(a.File.Id).CompareTo(order.IndexOf(b.File.Id)));
+            string was = models[models.Count - 1].File.Id;
+            WriteModel(was);
+            return was;
+        }
+
+        private void WriteModel(string id)
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, ModelFile), id ?? OwnModel);
+            }
+            catch (IOException error) { Brain.Log("mods", -1, error.Message); }
+            catch (UnauthorizedAccessException error) { Brain.Log("mods", -1, error.Message); }
+        }
+
+        // Her own art is the model when no model pack is on; its outfit is kept under this name.
+        internal const string OwnModel = "capri";
+        private const string OutfitsFile = "outfits.txt";
+
+#if CHECKS
+        // For the checks: a model pack taken in and worn, as picking it after it is offered does.
+        internal Mod ImportWorn(string file)
+        {
+            Mod taken = Import(file, null);
+            if (taken != null && taken.Skin && !taken.File.Accessory) Wear(taken.File.Id);
+            return taken == null ? null : All.Find(one => one.File.Id == taken.File.Id) ?? taken;
+        }
+#endif
+
+        // The model pack worn, or hers.
+        internal string ModelNow()
+        {
+            string worn = WornModel();
+            Mod on = worn == null ? null : All.Find(one => one.Skin && one.On && !one.File.Accessory && string.Equals(one.File.Id, worn, StringComparison.OrdinalIgnoreCase));
+            return on == null ? OwnModel : on.File.Id;
+        }
+
+        // The model packs on: each one offered to be worn.
+        internal List<Mod> Offered { get { return All.FindAll(one => one.Skin && one.On && !one.File.Accessory); } }
+
+        // Each model's wearables, one line a model: its id, a tab, the wearables' ids it had on.
+        private Dictionary<string, List<string>> Outfits()
+        {
+            Dictionary<string, List<string>> read = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            string file = Path.Combine(folder, OutfitsFile);
+            try
+            {
+                if (File.Exists(file))
+                    foreach (string line in File.ReadAllLines(file))
+                    {
+                        string[] parts = line.Split('\t');
+                        if (parts.Length == 2 && parts[0].Length > 0) read[parts[0]] = new List<string>(parts[1].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+                    }
+            }
+            catch (IOException error) { Brain.Log("mods", -1, error.Message); }
+            catch (UnauthorizedAccessException error) { Brain.Log("mods", -1, error.Message); }
+            return read;
+        }
+
+        internal List<string> OutfitOf(string model)
+        {
+            List<string> worn;
+            return Outfits().TryGetValue(model ?? OwnModel, out worn) ? worn : null;
+        }
+
+        // What the model wears now, kept under it.
+        private void KeepOutfit(string model)
+        {
+            Dictionary<string, List<string>> all = Outfits();
+            all[model ?? OwnModel] = All.FindAll(one => one.Skin && one.On && one.File.Accessory).ConvertAll(one => one.File.Id);
+            WriteOutfits(all);
+        }
+
+        // The wearables a model has on: what she wears now for the model on, its kept outfit for another.
+        internal List<string> WornBy(string model)
+        {
+            if (string.Equals(model ?? OwnModel, ModelNow(), StringComparison.OrdinalIgnoreCase)) return All.FindAll(one => one.Skin && one.On && one.File.Accessory).ConvertAll(one => one.File.Id);
+            return OutfitOf(model) ?? new List<string>();
+        }
+
+        // A wearable on or off for a model: through her mods for the model on, in its kept outfit for another.
+        internal void SetWorn(string model, string id, bool on)
+        {
+            Mod pack = All.Find(one => one.Skin && one.File.Wearable && string.Equals(one.File.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (pack == null) return;
+            if (string.Equals(model ?? OwnModel, ModelNow(), StringComparison.OrdinalIgnoreCase)) { if (pack.On != on) Set(pack, on, null); return; }
+            Dictionary<string, List<string>> all = Outfits();
+            List<string> worn;
+            if (!all.TryGetValue(model, out worn)) all[model] = worn = new List<string>();
+            worn.RemoveAll(one => string.Equals(one, id, StringComparison.OrdinalIgnoreCase));
+            if (on) worn.Add(pack.File.Id);
+            WriteOutfits(all);
+        }
+
+        private void WriteOutfits(Dictionary<string, List<string>> all)
+        {
+            List<string> lines = new List<string>();
+            foreach (KeyValuePair<string, List<string>> one in all) lines.Add(one.Key + "\t" + string.Join(",", one.Value.ToArray()));
+            try
+            {
+                Directory.CreateDirectory(folder);
+                File.WriteAllLines(Path.Combine(folder, OutfitsFile), lines.ToArray());
+            }
+            catch (IOException error) { Brain.Log("mods", -1, error.Message); }
+            catch (UnauthorizedAccessException error) { Brain.Log("mods", -1, error.Message); }
+        }
+
+        // The model's kept wearables on and every other off; a model with none kept wears none.
+        private void WearOutfit(string model, HashSet<string> off)
+        {
+            List<string> worn = OutfitOf(model) ?? new List<string>();
+            foreach (Mod one in All)
+            {
+                if (!one.Skin || !one.File.Accessory) continue;
+                bool wear = worn.Exists(id => string.Equals(id, one.File.Id, StringComparison.OrdinalIgnoreCase)) && ModsOff.Why(one.File.Id) == null;
+                one.On = wear;
+                if (wear) off.Remove(one.File.Id); else off.Add(one.File.Id);
+            }
         }
 
         private const string StackFile = "stack.txt";
 
-        // Her skins that are on, bottom first, in the order they were put on.
+        // What she wears, bottom first, in the order it was put on: the model worn and the wearables on.
         internal List<Mod> SkinStack
         {
             get
             {
                 List<string> order = StackOrder();
-                List<Mod> on = All.FindAll(mod => mod.Skin && mod.On);
+                string worn = ModelNow();
+                List<Mod> on = All.FindAll(mod => mod.Skin && mod.On && (mod.File.Accessory || string.Equals(mod.File.Id, worn, StringComparison.OrdinalIgnoreCase)));
                 on.Sort(delegate(Mod one, Mod other)
                 {
                     int a = order.IndexOf(one.File.Id), b = order.IndexOf(other.File.Id);
@@ -660,28 +987,31 @@ namespace CapriDesktop
 
         private string lastSkin, lastAccessories = "";
 
-        // The bottom of her stack is her outfit, drawn whole, unless it's an accessory, which goes over her own look.
+        // The one model pack on is her body, drawn whole; with none, her own art.
         private string WantedSkin()
         {
-            List<Mod> stack = SkinStack;
-            return stack.Count == 0 || stack[0].File.Accessory ? null : SkinHome(stack[0].File.Id);
+            Mod model = SkinStack.Find(one => !one.File.Accessory);
+            return model == null ? null : SkinHome(model.File.Id);
         }
 
-        // Every skin above it, bottom first: "=" before an accessory, drawn as it is, and "~" before a whole skin, of which
-        // only what it changes from her own art is drawn, so its cat ears or hat go on over the outfit below.
+        // Every wearable on, bottom first, each "=" (drawn as it is) over the model.
         private string[] WantedAccessories()
         {
             List<Mod> stack = SkinStack;
             List<string> layers = new List<string>();
             for (int i = 0; i < stack.Count; i++)
             {
-                if (i == 0 && !stack[0].File.Accessory) continue;
-                layers.Add((stack[i].File.Accessory ? "=" : "~") + SkinHome(stack[i].File.Id));
+                // The model is the body; only wearables go over it.
+                if (!stack[i].File.Accessory) continue;
+                layers.Add("=" + SkinHome(stack[i].File.Id));
             }
             return layers.ToArray();
         }
 
         private void Reskin() { Reskin(WantedSkin()); }
+
+        // A model's fit changed (the Anchors tab): her art put together again with it.
+        internal void Refit() { Reskin(); }
 
         private void Reskin(string wanted)
         {
@@ -850,7 +1180,15 @@ namespace CapriDesktop
         {
             string skin = SkinFolder;
             if (skin == null || !name.StartsWith(SpriteLead, StringComparison.Ordinal)) return null;
-            return SkinPicture(Path.Combine(skin, name.Substring(SpriteLead.Length)), name);
+            string file = Path.Combine(skin, name.Substring(SpriteLead.Length));
+            if (!File.Exists(file))
+            {
+                // One the pack draws the same as another, facing left as that one does.
+                string strip = name.Substring(SpriteLead.Length, name.Length - SpriteLead.Length - 4), left = strip.EndsWith("_flipped", StringComparison.Ordinal) ? "_flipped" : "";
+                string from = Mods.SameAs(strip.Substring(0, strip.Length - left.Length));
+                if (from != null) file = Path.Combine(skin, from + left + ".png");
+            }
+            return SkinPicture(file, name);
         }
 
         private static Bitmap SkinPicture(string file, string name)
@@ -1022,6 +1360,78 @@ namespace CapriDesktop
             return strip.Clone(new Rectangle(0, 0, width, strip.Height), strip.PixelFormat);
         }
 
+        // Her look's colour by part: her skin where her face is, her hair at the crown, then her top, bottom and shoes down
+        // the rest of her below the chin, bare skin left out. Each part is its most common colour, as #rrggbb.
+        internal static Dictionary<string, string> PartColours(Bitmap look)
+        {
+            Dictionary<string, string> parts = new Dictionary<string, string>();
+            if (look == null || look.Width < 2 || look.Height < 2) return parts;
+            int width = look.Width, height = look.Height;
+            int[] pixels = Pixels(look);
+            int top = height, bottom = -1, left = width, right = -1;
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                    if ((pixels[y * width + x] >> 24 & 0xff) >= 128) { top = Math.Min(top, y); bottom = Math.Max(bottom, y); left = Math.Min(left, x); right = Math.Max(right, x); }
+            if (bottom - top < 8) return parts;
+            int tall = bottom - top + 1, wide = right - left + 1;
+            Func<int, bool> skinLike = delegate(int c)
+            {
+                int r = c >> 16 & 0xff, g = c >> 8 & 0xff, b = c & 0xff;
+                return r >= 120 && r > g && g > b && r - b >= 25 && r - b <= 150;
+            };
+            // The most common colour in rows from..to (fractions of her height) and the middle of her width, by a coarse
+            // colour key, then the true colours under that key averaged.
+            Func<double, double, double, Func<int, bool>, string> common = delegate(double from, double to, double middle, Func<int, bool> take)
+            {
+                Dictionary<int, int[]> keys = new Dictionary<int, int[]>();
+                int y0 = top + (int)(from * tall), y1 = Math.Min(bottom, top + (int)Math.Ceiling(to * tall) - 1);
+                int x0 = left + (int)((1 - middle) / 2 * wide), x1 = right - (int)((1 - middle) / 2 * wide);
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        int c = pixels[y * width + x];
+                        if ((c >> 24 & 0xff) < 128 || !take(c)) continue;
+                        int key = (c >> 20 & 0xf) << 8 | (c >> 12 & 0xf) << 4 | (c >> 4 & 0xf);
+                        int[] sum;
+                        if (!keys.TryGetValue(key, out sum)) keys[key] = sum = new int[4];
+                        sum[0]++; sum[1] += c >> 16 & 0xff; sum[2] += c >> 8 & 0xff; sum[3] += c & 0xff;
+                    }
+                int[] most = null;
+                foreach (int[] sum in keys.Values) if (most == null || sum[0] > most[0]) most = sum;
+                return most == null ? null : string.Format("#{0:x2}{1:x2}{2:x2}", most[1] / most[0], most[2] / most[0], most[3] / most[0]);
+            };
+            string skin = common(0, 0.5, 0.6, skinLike);
+            if (skin != null) parts["skin"] = skin;
+            // Her chin: the last row of her face, where her skin colour still fills a good share of the middle.
+            int chin = top + tall / 5;
+            if (skin != null)
+            {
+                Color face = ColorTranslator.FromHtml(skin);
+                Func<int, bool> faceLike = c => Math.Abs((c >> 16 & 0xff) - face.R) + Math.Abs((c >> 8 & 0xff) - face.G) + Math.Abs((c & 0xff) - face.B) <= 60;
+                int gap = 0, last = -1;
+                for (int y = top; y < top + tall * 6 / 10; y++)
+                {
+                    int count = 0;
+                    for (int x = left + wide / 4; x <= right - wide / 4; x++) if (faceLike(pixels[y * width + x])) count++;
+                    if (count * 6 >= wide / 2) { last = y; gap = 0; }
+                    else if (last >= 0 && ++gap > Math.Max(2, tall / 30)) break;
+                }
+                if (last > top) chin = last;
+            }
+            Func<int, bool> notSkin = c => !skinLike(c);
+            string hair = common(0, 0.08, 0.8, notSkin);
+            if (hair != null) parts["hair"] = hair;
+            double below = (double)(chin - top + 1) / tall, rest = 1 - below;
+            string[] names = { "top", "bottom", "shoes" };
+            double[][] bands = { new[] { 0.08, 0.38 }, new[] { 0.5, 0.85 }, new[] { 0.93, 1.0 } };
+            for (int n = 0; n < names.Length; n++)
+            {
+                string found = common(below + bands[n][0] * rest, below + bands[n][1] * rest, 0.7, notSkin);
+                if (found != null) parts[names[n]] = found;
+            }
+            return parts;
+        }
+
         // A move's own strip from its skin, finished as her art is (his moves, Lachy 0.9.7).
         internal static Bitmap MoveArt(string file, string name)
         {
@@ -1031,6 +1441,7 @@ namespace CapriDesktop
 
         private void Reskinned()
         {
+            WearPersonality();
             Clip.ReloadAll();
             drawnClip = null;
             blinkWith = null;
@@ -1065,26 +1476,72 @@ namespace CapriDesktop
             string red = pack("skin-red", Color.Red, null), blue = pack("skin-blue", Color.Blue, null);
             try
             {
-                if (mods.Import(red, null) == null || shown().R != 255 || shown().B != 0) throw new Exception("Importing a skin didn't change her art.");
+                // A model pack taken in or turned on is offered, not worn: she stays as she is until one is picked.
+                Mod redTaken = mods.Import(red, null);
+                if (redTaken == null || !redTaken.On || shown() != original || mods.ModelNow() != Mods.OwnModel) throw new Exception("A model pack taken in was put on, or not offered: on " + (redTaken != null && redTaken.On) + ", worn " + mods.ModelNow());
+                if (!mods.Wear("skin-red") || shown().R != 255 || shown().B != 0) throw new Exception("Wearing a model pack didn't change her art.");
                 Bitmap untouched = walk.Strip;
                 if (untouched.GetPixel(0, 0) == Color.Red) throw new Exception("A skin changed a strip it doesn't hold.");
-                if (mods.Import(blue, null) == null || shown().B != 255) throw new Exception("A second skin didn't go on top.");
+                if (mods.Import(blue, null) == null || shown().R != 255) throw new Exception("A second model pack taken in took the worn one's place.");
                 Mod redMod = mods.All.Find(mod => mod.File.Id == "skin-red"), blueMod = mods.All.Find(mod => mod.File.Id == "skin-blue");
-                if (!redMod.On || !blueMod.On || mods.SkinStack.Count != 2 || mods.SkinStack[1] != blueMod) throw new Exception("Two skins didn't stack, newest on top.");
+                if (!redMod.On || !blueMod.On || mods.SkinStack.Count != 1 || mods.Offered.Count != 2) throw new Exception("Two model packs weren't both offered with one worn: red on " + redMod.On + ", blue on " + blueMod.On + ", worn " + mods.SkinStack.Count);
+                mods.Wear("skin-blue");
+                if (shown().B != 255 || mods.ModelNow() != "skin-blue" || mods.SkinStack.Count != 1) throw new Exception("Wearing the other model pack didn't take the first's place.");
                 mods.Set(redMod, false, null);
-                if (shown().B != 255 || mods.SkinStack.Count != 1) throw new Exception("Turning the bottom skin off didn't leave the other.");
+                if (shown().B != 255 || redMod.On) throw new Exception("Turning off a model pack she wasn't wearing changed her.");
                 mods.Set(redMod, true, null);
-                if (shown().R != 255 || mods.SkinStack[1] != redMod) throw new Exception("Turning a skin on again didn't put it on top.");
-                mods.Set(redMod, false, null);
                 mods.Set(blueMod, false, null);
-                if (shown() != original) throw new Exception("Turning every skin off didn't bring her art back.");
+                if (shown() != original || mods.ModelNow() != Mods.OwnModel) throw new Exception("Turning off the model pack she wore didn't bring her own art back.");
+                if (mods.Wear("skin-blue")) throw new Exception("A model pack not offered was worn.");
+                // What she wears is kept per model: a wearable on red stays with red, blue wears none, red brings it back.
+                string hatFile = Path.Combine(output, "skin-hat" + Mods.SkinExtension);
+                if (File.Exists(hatFile)) File.Delete(hatFile);
+                using (ZipArchive zip = ZipFile.Open(hatFile, ZipArchiveMode.Create))
+                {
+                    Put(zip, "skin.json", Encoding.UTF8.GetBytes("{\"format\":1,\"id\":\"skin-hat\",\"name\":\"skin-hat\",\"accessory\":true}"));
+                    using (Bitmap flat = new Bitmap(idle.Strip.Width, idle.Strip.Height, PixelFormat.Format32bppArgb))
+                    using (MemoryStream made = new MemoryStream())
+                    {
+                        using (Graphics g = Graphics.FromImage(flat)) g.FillRectangle(Brushes.Lime, 0, 0, 4, 4);
+                        flat.Save(made, ImageFormat.Png);
+                        Put(zip, "idle.png", made.ToArray());
+                    }
+                }
+                mods.Wear("skin-red");
+                Mod hatMod = mods.Import(hatFile, null);
+                bool hatOnRed = hatMod != null && hatMod.On;
+                // An import reloads her mods, so the ones held from before are found again.
+                redMod = mods.All.Find(mod => mod.File.Id == "skin-red");
+                blueMod = mods.All.Find(mod => mod.File.Id == "skin-blue");
                 mods.Set(blueMod, true, null);
-                mods.Set(redMod, true, null);
+                mods.Wear("skin-blue");
+                hatMod = mods.All.Find(mod => mod.File.Id == "skin-hat");
+                bool bareBlue = !hatMod.On && shown().B == 255;
+                string blueSaw = "hat on " + hatMod.On + ", pixel " + shown();
+                mods.Wear("skin-red");
+                hatMod = mods.All.Find(mod => mod.File.Id == "skin-hat");
+                bool hatBack = hatMod.On && mods.ModelNow() == "skin-red" && shown().G == 255;
+                mods.Remove(hatMod);
+                if (!hatOnRed || !bareBlue || !hatBack) throw new Exception("Outfits per model: the hat on red " + hatOnRed + ", blue without it " + bareBlue + ", red with it again " + hatBack + " (kept: red " + string.Join(",", (mods.OutfitOf("skin-red") ?? new List<string>()).ToArray()) + ", blue " + string.Join(",", (mods.OutfitOf("skin-blue") ?? new List<string>()).ToArray()) + "; on blue " + blueSaw + ")");
                 mods.Load();
                 redMod = mods.All.Find(mod => mod.File.Id == "skin-red");
                 blueMod = mods.All.Find(mod => mod.File.Id == "skin-blue");
-                if (shown().R != 255 || mods.SkinStack.Count != 2 || mods.SkinStack[1] != redMod) throw new Exception("The stack's order didn't last a reload.");
-                checks.Add("PASS skins: several stack with the newest on top, on again moves one to the top, off leaves the rest, and the order lasts a reload");
+                if (shown().R != 255 || !redMod.On || !blueMod.On || mods.ModelNow() != "skin-red") throw new Exception("The model pack worn didn't last a reload, or one offered stopped being offered.");
+                checks.Add("PASS model packs: taken in or turned on, one is offered, not worn; wearing one puts it on in the last one's place; turning off one not worn leaves her as she is, turning off the one worn brings her own art back, and one not offered can't be worn; a wearable put on with one model stays with it, another model wears none, and switching back brings it; the model worn lasts a reload");
+                // DesktopNeon options > Models: hers and each model pack, the one on ticked; picking one puts it on, Capri takes it off.
+                FillModels();
+                List<string> listed = new List<string>();
+                foreach (System.Windows.Forms.ToolStripItem one in modelsItem.DropDownItems) { System.Windows.Forms.ToolStripMenuItem item = one as System.Windows.Forms.ToolStripMenuItem; if (item != null && item.Enabled) listed.Add(item.Text + (item.Checked ? "*" : "")); }
+                bool menuRight = listed.Count == 3 && listed[0] == "Capri" && listed.Contains("skin-red*") && listed.Contains("skin-blue");
+                PutOnModel("skin-blue");
+                bool blueOn = mods.ModelNow() == "skin-blue" && mods.All.Find(mod => mod.File.Id == "skin-red").On;
+                PutOnModel(null);
+                bool hersOn = mods.ModelNow() == Mods.OwnModel && shown() == original;
+                PutOnModel("skin-red");
+                redMod = mods.All.Find(mod => mod.File.Id == "skin-red");
+                blueMod = mods.All.Find(mod => mod.File.Id == "skin-blue");
+                if (!menuRight || !blueOn || !hersOn || mods.ModelNow() != "skin-red") throw new Exception("DesktopNeon options > Models: listed " + string.Join(", ", listed.ToArray()) + ", blue worn " + blueOn + ", Capri back " + hersOn + ", red again " + mods.ModelNow());
+                checks.Add("PASS DesktopNeon options > Models lists Capri and each model pack offered with the one worn ticked; picking one wears it and the others stay offered, and Capri takes them off");
                 // Its pictures gone and its own file kept, as on a PC where only the folder was lost: a reload unpacks it again.
                 string redHome = Path.Combine(Path.GetDirectoryName(redMod.Path), "skin-red-skin");
                 if (!Directory.Exists(redHome)) throw new Exception("The red skin's pictures weren't at " + redHome + ".");
@@ -1101,7 +1558,8 @@ namespace CapriDesktop
                 catch (ModException error) { pageSaid = error.Message; }
                 if (pageSaid == null || pageSaid.IndexOf("web page", StringComparison.Ordinal) < 0) throw new Exception("A saved web page in place of a skin wasn't named as one: " + (pageSaid ?? "it was taken"));
                 checks.Add("PASS skins: one whose pictures were lost is unpacked from its own file again on a reload, and a web page saved in its place is named as a web page");
-                // A mod that stays off on this Capri: switched off with why on a read, refused when turned on, never offered.
+                // A mod the repo's index pulls: switched off with why on a read, refused when turned on, never offered.
+                ModsOff.Pulled(new Dictionary<string, string> { { "better-toolbar-capri", ModsOff.Breaks } });
                 string pulledMod = Path.Combine(output, "better-toolbar-capri" + Mods.Extension);
                 File.WriteAllText(pulledMod, "{\"format\":1,\"id\":\"better-toolbar-capri\",\"name\":\"Better Toolbar\",\"hearing_log\":true}");
                 Mod pulledIn = null;
@@ -1116,8 +1574,11 @@ namespace CapriDesktop
                 offered.RemoveAll(listing => ModsOff.Why(Path.GetFileNameWithoutExtension(listing.FileName)) != null);
                 if (offered.Count != 1 || offered[0].Folder != "cat-ears") throw new Exception("The directory still offered a mod that stays off.");
                 mods.Remove(pulledIn);
-                // The fix book's refusals count by id too, whatever the file's hash; an adapted one doesn't.
+                ModsOff.Pulled(new Dictionary<string, string>());
+                // An update sets aside the fix book's refusals by id, whatever the file's hash, and the ones built into her;
+                // an adapted one stays, and she herself holds none of them off.
                 Func<Dictionary<string, ModFixes.Fix>> bookWas = ModFixes.Loaded;
+                string retired = Path.Combine(output, "retired-mods");
                 try
                 {
                     Dictionary<string, ModFixes.Fix> book = new Dictionary<string, ModFixes.Fix>(StringComparer.Ordinal)
@@ -1127,11 +1588,26 @@ namespace CapriDesktop
                         { "zz-adapted", new ModFixes.Fix { File = "zz-adapted.capri-code", Sha256 = "00", Verdict = "adapted" } }
                     };
                     ModFixes.Loaded = delegate { return book; };
-                    if (ModsOff.Why("zz-refused") != "it reaches past her settings" || ModsOff.Why("zz-held") == null || ModsOff.Why("zz-adapted") != null)
-                        throw new Exception("The fix book's refusals didn't keep a mod off by its id: " + ModsOff.Why("zz-refused") + " / " + ModsOff.Why("zz-adapted"));
+                    if (Directory.Exists(retired)) Directory.Delete(retired, true);
+                    string other = Path.Combine(retired, "other"), homed = Path.Combine(retired, "intros", "zz-held");
+                    Directory.CreateDirectory(other);
+                    Directory.CreateDirectory(homed);
+                    File.WriteAllText(Path.Combine(other, "zz-refused.capri-code"), "x");
+                    Directory.CreateDirectory(Path.Combine(other, "zz-refused-data"));
+                    File.WriteAllText(Path.Combine(homed, "zz-held.neon-code"), "x");
+                    File.WriteAllText(Path.Combine(other, "zz-adapted.capri-code"), "x");
+                    File.WriteAllText(Path.Combine(other, "hearing-log.neon-mod"), "x");
+                    File.WriteAllText(Path.Combine(other, "cat-ears.neon-skin"), "x");
+                    int moved = RetiredMods.SetAside(retired);
+                    string old = Path.Combine(retired, "_old");
+                    bool right = moved == 3 && File.Exists(Path.Combine(old, "zz-refused.capri-code")) && Directory.Exists(Path.Combine(old, "zz-refused-data"))
+                        && File.Exists(Path.Combine(old, "zz-held", "zz-held.neon-code")) && File.Exists(Path.Combine(old, "hearing-log.neon-mod"))
+                        && File.Exists(Path.Combine(other, "zz-adapted.capri-code")) && File.Exists(Path.Combine(other, "cat-ears.neon-skin")) && !Directory.Exists(homed);
+                    if (!right || RetiredMods.SetAside(retired) != 0 || ModsOff.Why("zz-refused") != null || ModsOff.Why("hearing-log") != null)
+                        throw new Exception("An update didn't set aside the mods it should: moved " + moved + ", " + string.Join(", ", Directory.GetFileSystemEntries(retired, "*", SearchOption.AllDirectories)));
                 }
                 finally { ModFixes.Loaded = bookWas; }
-                checks.Add("PASS mods that stay off on this Capri: switched off with why on a read, refused when turned on, and not offered in the directory; one the fix book refuses or holds stays off by its id, an adapted one doesn't");
+                checks.Add("PASS mods kept off: one the repo's index pulls is switched off with why, refused when turned on and not offered; an update moves the ones built into her and the fix book's refusals to _old with their folders, an adapted one and any other stay, and she herself holds none off");
                 mods.Set(redMod, false, null);
                 string patched = Path.Combine(output, "skin-patch" + Mods.SkinExtension);
                 if (File.Exists(patched)) File.Delete(patched);
@@ -1153,16 +1629,17 @@ namespace CapriDesktop
                     copy.Save(made, ImageFormat.Png);
                     Put(zip, "idle.png", made.ToArray());
                 }
-                Mod patch = mods.Import(patched, null);
-                Color patchShown = idle.Strip.GetPixel(110, 50), outfit = idle.Strip.GetPixel(0, 0), hair = idle.Strip.GetPixel(95, 90), taken = idle.Strip.GetPixel(29, 79);
-                if (patch == null || patchShown.G != 255 || patchShown.R != 0 || outfit.B != 255 || hair.B != 255 || hair.R != 0) throw new Exception("A whole skin stacked over another didn't add only what it changes: " + patchShown + " " + outfit + " " + hair);
-                if (taken.A != 0) throw new Exception("A whole skin stacked over another left the outfit under it where it takes her away: " + taken);
+                // A whole skin put on over another is a model pack of its own: it replaces the one before, whole, its changes and
+                // what it takes away included, rather than laying only what it changes over the model under it.
+                Mod patch = mods.ImportWorn(patched);
+                Color patchShown = idle.Strip.GetPixel(110, 50), outfit = idle.Strip.GetPixel(0, 0), taken = idle.Strip.GetPixel(29, 79);
+                bool replaced = patch != null && mods.ModelNow() == patch.File.Id && mods.SkinStack.Count == 1;
+                if (!replaced || patchShown.G != 255 || patchShown.R != 0 || outfit.B == 255 || taken.A != 0) throw new Exception("A whole skin put on over another didn't replace it whole: " + patchShown + " " + outfit + " " + taken + ", models on " + mods.SkinStack.Count);
                 mods.Remove(patch);
-                mods.Set(mods.All.Find(mod => mod.File.Id == "skin-blue"), false, null);
-                mods.Set(mods.All.Find(mod => mod.File.Id == "skin-red"), true, null);
+                { Mod redOffered = mods.All.Find(mod => mod.File.Id == "skin-red"); if (redOffered != null && !redOffered.On) mods.Set(redOffered, true, null); mods.Wear("skin-red"); }
                 redMod = mods.All.Find(mod => mod.File.Id == "skin-red");
-                if (shown().R != 255 || mods.SkinStack.Count != 1) throw new Exception("The stack didn't settle back to one skin.");
-                checks.Add("PASS skins: a whole skin stacked over another adds only what it changes from her own art and takes away what it takes from her, so the outfit under it shows everywhere else");
+                if (shown().R != 255 || mods.SkinStack.Count != 1) throw new Exception("Back to one model pack, red, didn't settle: worn " + mods.ModelNow() + ", red on " + (redMod != null && redMod.On) + ", stack " + string.Join(",", mods.SkinStack.ConvertAll(one => one.File.Id).ToArray()) + ", pixel " + shown());
+                checks.Add("PASS model packs: a whole skin put on over another replaces it whole, its own changes and what it takes away from her art with it");
                 Func<string, Color, string> accessory = delegate(string id, Color paint)
                 {
                     string file = Path.Combine(output, id + Mods.SkinExtension);
@@ -1184,8 +1661,8 @@ namespace CapriDesktop
                 Mod ears = mods.Import(accessory("skin-ears", Color.Lime), null);
                 redMod = mods.All.Find(mod => mod.File.Id == "skin-red");
                 if (ears == null || !ears.On || !redMod.On || at(1).G != 255 || at(1).R != 0 || at(20).R != 255) throw new Exception("An accessory didn't draw over the outfit under it, or took the outfit off.");
-                mods.Set(mods.All.Find(mod => mod.File.Id == "skin-blue"), true, null);
-                if (at(1).B != 255 || at(20).B != 255) throw new Exception("A skin turned on over an accessory didn't go on top of it.");
+                mods.Wear("skin-blue");
+                if (at(1).B != 255 || at(20).B != 255) throw new Exception("Wearing another model over an accessory didn't take the first model's outfit off.");
                 Mod earsAgain = mods.All.Find(mod => mod.File.Id == "skin-ears");
                 mods.Set(earsAgain, false, null);
                 mods.Set(earsAgain, true, null);
@@ -1193,19 +1670,22 @@ namespace CapriDesktop
                 Mod hat = mods.Import(accessory("skin-hat", Color.Yellow), null);
                 if (hat == null || at(1).R != 255 || at(1).G != 255 || at(1).B != 0) throw new Exception("The last accessory isn't on top.");
                 mods.Set(hat, false, null);
+                // Blue off: her own art, in her own outfit (none kept yet), then the ears put on her.
                 mods.Set(mods.All.Find(mod => mod.File.Id == "skin-blue"), false, null);
+                if (mods.All.Find(mod => mod.File.Id == "skin-ears").On) throw new Exception("Her own art kept the blue model's wearables.");
+                mods.Set(mods.All.Find(mod => mod.File.Id == "skin-ears"), true, null);
                 if (at(1).G != 255 || at(1).R != 0 || at(20).A == 255 && at(20).B == 255 && at(20).R == 0) throw new Exception("An accessory didn't draw over her own art.");
                 mods.Load();
                 if (at(1).G != 255 || mods.All.Find(mod => mod.File.Id == "skin-hat").On) throw new Exception("Accessories didn't stay as they were after a reload.");
                 foreach (Mod layer in mods.All.ToArray()) if (layer.File.Accessory) mods.Remove(layer);
                 if (SkinAccessories.Length != 0 || at(1).G == 255 && at(1).R == 0 || Directory.Exists(Path.Combine(mods.Folder, Mods.SkinsCapri, "skin-ears-skin"))) throw new Exception("Removing accessories left them drawn.");
-                mods.Set(mods.All.Find(mod => mod.File.Id == "skin-red"), true, null);
-                checks.Add("PASS skins: an accessory draws as it is over whatever is under it in the stack, or her own art, the newest is on top, the order lasts a reload, and removing it takes it away");
+                { Mod redOffered = mods.All.Find(mod => mod.File.Id == "skin-red"); if (redOffered != null && !redOffered.On) mods.Set(redOffered, true, null); mods.Wear("skin-red"); }
+                checks.Add("PASS wearables: one draws as it is over the model pack or her own art, the newest on top; another model wears its own outfit and her own art hers; the order lasts a reload, and removing one takes it away");
                 using (Bitmap wrong = new Bitmap(10, 10))
                 using (MemoryStream made = new MemoryStream())
                 {
                     wrong.Save(made, ImageFormat.Png);
-                    string[,] cases = { { "skin-size", "idle.png", "match hers" }, { "skin-unknown", "evil.png", "sprite strips" }, { "skin-path", "..\\idle.png", "top of the zip" }, { "skin-deep", "x/idle.png", "top of the zip" } };
+                    string[,] cases = { { "skin-size", "idle.png", "match hers" }, { "skin-unknown", "evil.png", "no pictures" }, { "skin-path", "..\\idle.png", "top of the zip" }, { "skin-deep", "x/idle.png", "top of the zip" } };
                     for (int i = 0; i < cases.GetLength(0); i++)
                     {
                         string bad = pack(cases[i, 0], Color.Empty, new Dictionary<string, byte[]> { { cases[i, 1], made.ToArray() } });
@@ -1213,6 +1693,31 @@ namespace CapriDesktop
                         catch (ModException refused) { if (refused.Message.IndexOf(cases[i, 2], StringComparison.Ordinal) < 0) throw new Exception("A bad skin gave the wrong reason: " + refused.Message); }
                     }
                 }
+                // A pack with a file her version doesn't use: asked about with its name; no leaves it out, yes lays it in with
+                // the file kept aside, unused. Caps and paths stay refusals whatever the answer.
+                Func<ModFile, string[], bool> unknownWas = mods.UnknownAsk;
+                try
+                {
+                    string[] askedAbout = null; bool answer = false;
+                    mods.UnknownAsk = delegate(ModFile asked, string[] files) { askedAbout = files; return answer; };
+                    string newer = pack("skin-newer", Color.Purple, new Dictionary<string, byte[]> { { "future.json", Encoding.UTF8.GetBytes("{}") }, { "later-strip.png", Encoding.UTF8.GetBytes("x") } });
+                    if (mods.Import(newer, null) != null || askedAbout == null || Array.IndexOf(askedAbout, "future.json") < 0 || mods.All.Exists(mod => mod.File.Id == "skin-newer"))
+                        throw new Exception("A pack with files she doesn't know wasn't asked about, or went in on a no: " + (askedAbout == null ? "not asked" : string.Join(", ", askedAbout)));
+                    answer = true;
+                    Mod took = mods.Import(newer, null);
+                    string unused = Path.Combine(mods.SkinHome("skin-newer"), Mods.UnusedFolder);
+                    if (took == null || !File.Exists(Path.Combine(unused, "future.json")) || !File.Exists(Path.Combine(unused, "later-strip.png")) || File.Exists(Path.Combine(mods.SkinHome("skin-newer"), "future.json")))
+                        throw new Exception("A pack with files she doesn't know didn't go in on a yes with them kept aside.");
+                    mods.Remove(took);
+                    string deep = pack("skin-newer-deep", Color.Purple, new Dictionary<string, byte[]> { { "x/future.json", Encoding.UTF8.GetBytes("{}") } });
+                    try { mods.Import(deep, null); throw new Exception("A path inside a pack went in on a yes."); }
+                    catch (ModException refused) { if (refused.Message.IndexOf("top of the zip", StringComparison.Ordinal) < 0) throw new Exception("A pack's path gave the wrong reason: " + refused.Message); }
+                    mods.UnknownAsk = null;
+                    try { mods.Import(newer, null); throw new Exception("With nobody to ask, a pack with unknown files went in."); }
+                    catch (ModException) { }
+                }
+                finally { mods.UnknownAsk = unknownWas; }
+                checks.Add("PASS skins: a pack with files her version doesn't use is asked about by name; on yes it goes in with them kept aside unused, on no it stays out; paths inside it still refuse");
                 string[] refusedOthers = { pack("nodetails", Color.Green, null), pack("skin-empty", Color.Empty, null), pack("skin-fake", Color.Empty, new Dictionary<string, byte[]> { { "idle.png", Encoding.UTF8.GetBytes("this is not a picture at all, sorry") } }) };
                 foreach (string bad in refusedOthers)
                 {
@@ -1230,7 +1735,7 @@ namespace CapriDesktop
                 checks.Add("PASS skins: removing a skin deletes it and restores her art");
                 string real = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath), "..", "..", "mods", "maid-suit" + Mods.OldKind(Mods.SkinExtension)));
                 if (!File.Exists(real)) { checks.Add("LIMIT skins: the Maid Suit file isn't beside this build, so it wasn't imported"); return; }
-                Mod maid = mods.Import(real, null);
+                Mod maid = mods.ImportWorn(real);
                 // The middle of her first cell, in her old 240-wide cells or her new 116-wide ones.
                 if (maid == null || shown() == original && idle.Strip.GetPixel(idle.Strip.Width / idle.Count / 2, 240) == original) throw new Exception("The Maid Suit didn't import.");
                 using (Bitmap sample = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb))
@@ -1480,7 +1985,7 @@ namespace CapriDesktop
                         art.Save(made, ImageFormat.Png);
                         Put(zip, "idle.png", made.ToArray());
                     }
-                    return mods.Import(file, null);
+                    return mods.ImportWorn(file);
                 };
                 Mod worn = wear("legacy-old", Mods.OldIdleWide, Color.FromArgb(255, 10, 200, 90));
                 try
@@ -1512,7 +2017,7 @@ namespace CapriDesktop
                                 Put(zip, strip, made.ToArray());
                             }
                     }
-                    worn = mods.Import(both, null);
+                    worn = mods.ImportWorn(both);
                     Color legacyPaint = idle.Strip.GetPixel(10, 10);
                     if (worn == null || !LegacyStand || !idle.Old || idle.Count != 16 || idle.Fps != 8 || legacyPaint.G != 200 || legacyPaint.R != 10) throw new Exception("With Legacy stand on, a skin with both stands didn't wear its old one: " + idle.Count + ", " + legacyPaint);
                     mainframe.FlipLegacyStand();
@@ -1538,7 +2043,7 @@ namespace CapriDesktop
                 else checks.Add("LIMIT legacy stand: the colour preset isn't beside this build, so its preview wasn't drawn");
                 if (File.Exists(maidFile))
                 {
-                    Mod maid = mods.Import(maidFile, null);
+                    Mod maid = mods.ImportWorn(maidFile);
                     try
                     {
                         if (maid == null || !idle.Old || idle.Strip.GetPixel(95, 90).ToArgb() == plainHair.ToArgb() && idle.Strip.GetPixel(120, 240).ToArgb() == accent.ToArgb()) throw new Exception("The Maid Suit didn't win over Legacy stand.");
@@ -1750,7 +2255,7 @@ namespace CapriDesktop
                     oldStrip.Save(made, ImageFormat.Png);
                     Put(zip, "idle.png", made.ToArray());
                 }
-                Mod worn = mods.Import(oldSkin, null);
+                Mod worn = mods.ImportWorn(oldSkin);
                 try
                 {
                     if (worn == null || !idle.Old || !dance.Old || idle.Count != 16 || idle.Fps != 8 || dance.Fps != 8 || idle.ShiftX != 0 || idle.ShiftY != 0 || idle.Strip.Width != Mods.OldIdleWide) throw new Exception("An old skin's idle didn't go back to her old cells: " + idle.Count + " at " + idle.Fps + ".");
@@ -1844,7 +2349,7 @@ namespace CapriDesktop
                 }
                 else checks.Add("LIMIT standing art: the colour preset isn't beside this build, so its preview wasn't drawn");
                 if (!File.Exists(maidFile)) { checks.Add("LIMIT old skins: the Maid Suit file isn't beside this build, so a real old skin wasn't tried"); return; }
-                Mod maid = mods.Import(maidFile, null);
+                Mod maid = mods.ImportWorn(maidFile);
                 // The Maid Suit came in her old cells, and since 2.1.0 it has her new stand too, so either is right here.
                 bool oldMaid = maid != null && idle.Old;
                 try

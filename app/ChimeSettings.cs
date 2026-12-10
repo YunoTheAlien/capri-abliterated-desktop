@@ -354,7 +354,7 @@ namespace CapriDesktop
                 }
                 if (opens < 2 || goneUi > 50 || duringStuck != 1) throw new Exception("A gone or stuck speaker held her or stacked chimes: opens " + opens + ", " + goneUi + " ms on her UI thread, " + duringStuck + " opens while stuck");
                 checks.Add("PASS Chimes off mid-ring stops the chime ringing; with no speaker a chime fails quietly off her UI thread, and while a speaker is stuck opening the chimes after it are dropped, not queued (" + stuckUi + " ms on her UI thread for three)");
-                checks.Add("PASS her chimes play on their own Plain speaker, which stays out of her voice in your mic and Capri Remote, and a chime over her voice leaves it playing; a chime leaves her UI thread in " + onUi + " us and is playing on the silent stand-in " + reached.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms later, and the eighteen chimes took " + Chimes.Warmed + " ms to make at start-up, off her UI thread");
+                checks.Add("PASS her chimes play on their own Plain speaker, which stays out of her voice in your mic and DesktopNeon Remote, and a chime over her voice leaves it playing; a chime leaves her UI thread in " + onUi + " us and is playing on the silent stand-in " + reached.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms later, and the eighteen chimes took " + Chimes.Warmed + " ms to make at start-up, off her UI thread");
 
                 // Mainframe's SOUNDS rows.
                 mainframe.ShowSettings(true);
@@ -1221,7 +1221,7 @@ namespace CapriDesktop
             chimeHeard = (Toggle)rows["Heard you"];
             chimeHeard.AccessibleName = "Heard you. A soft falling tick when she's heard you finish talking";
             chimeListening = (Toggle)rows["Listening"];
-            chimeListening.AccessibleName = "Listening. Three soft rising ticks when Hey Capri opens her ears";
+            chimeListening.AccessibleName = Brain.Called("Listening. Three soft rising ticks when Hey Capri opens her ears");
         }
 
         private void SyncSounds()

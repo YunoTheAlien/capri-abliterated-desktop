@@ -16,6 +16,8 @@ namespace CapriDesktop
             Ships(Brain.PersonalityName, delegate { return Brain.PersonalityFile; });
             Ships(Sayings.FileName, delegate { return Sayings.Text; });
             Ships(Moments.FileName, delegate { return Moments.Text; });
+            Ships(ActLines.FileName, delegate { return ActLines.Text; });
+            Ships(Answers.FileName, delegate { return Answers.Text; });
             Ships(Touch.FileName, delegate { return Touch.Text; });
             Ships(Angles.FileName, delegate { return Angles.Text; });
             Ships(CareLines.FileName, delegate { return CareLines.Defaults; });
@@ -222,6 +224,8 @@ namespace CapriDesktop
             }
             foreach (string one in fought)
                 try { Brain.Log("mods", -1, "Two packs take over " + one + "."); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            // A model worn or switched may name her anew.
+            Brain.Rename();
         }
 
         // Every slot two packs want, chosen or not.

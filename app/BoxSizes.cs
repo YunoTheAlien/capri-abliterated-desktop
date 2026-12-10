@@ -86,7 +86,12 @@ namespace CapriDesktop
 
         // Capri Stream at each size: every cell of every strip she has, drawn as on the desktop, inside her capture area, and the
         // area no wider or taller than those cells need past its margins.
-        private void SmokeStreamFit(List<string> checks, int fromStep, int toStep)
+        private void SmokeStreamFit(List<string> checks, int fromStep, int toStep) { SmokeStreamFit(checks, fromStep, toStep, new[] { false, true }); }
+
+        // Her largest size takes one facing a section, the slowest draws there are; the size check waits for both.
+        private readonly Dictionary<int, Rectangle> fitHalf = new Dictionary<int, Rectangle>();
+
+        private void SmokeStreamFit(List<string> checks, int fromStep, int toStep, bool[] facings)
         {
             Clip[] strips = Clip.Every();
             int sizeWas = LevelOf("size");
@@ -99,7 +104,7 @@ namespace CapriDesktop
                     Rectangle area = StreamArea(), drawn = Rectangle.Empty;
                     using (Bitmap canvas = new Bitmap(Width, Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
                         foreach (Clip strip in strips)
-                            foreach (bool left in new[] { false, true })
+                            foreach (bool left in facings)
                                 for (int cell = 0; cell < strip.Count; cell++)
                                 {
                                     bool facingWas = facingLeft;
@@ -116,13 +121,20 @@ namespace CapriDesktop
                                 }
                     // Her glitch's reach each side, which these cells are drawn without, and a few pixels of her art's smoothing.
                     int spare = 2 * (UnderReach() + 3 + StreamMargin) + 16;
+                    if (facings.Length == 1)
+                    {
+                        Rectangle other;
+                        if (!fitHalf.TryGetValue(step, out other)) { fitHalf[step] = drawn; sizes.Add(OwnSizes[step] + (facings[0] ? " facing left" : " facing right") + ": " + area.Width + " x " + area.Height); continue; }
+                        fitHalf.Remove(step);
+                        drawn = drawn.IsEmpty ? other : other.IsEmpty ? drawn : Rectangle.Union(drawn, other);
+                    }
                     if (!drawn.IsEmpty && (area.Width - drawn.Width > spare || area.Bottom - drawn.Bottom > 3 + StreamMargin + 2)) wrong.Add("at " + OwnSizes[step] + " the area " + area + " is bigger than her cells need, " + drawn);
                     sizes.Add(OwnSizes[step] + ": " + area.Width + " x " + area.Height);
                 }
             }
             finally { SetLevel("size", sizeWas); Play(idle); }
             if (wrong.Count > 0) throw new Exception("Her capture area doesn't fit her: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS Capri Stream holds every cell of every strip facing either way, no bigger than they need (" + string.Join(", ", sizes.ToArray()) + ")");
+            checks.Add("PASS DesktopNeon Stream holds every cell of every strip facing either way, no bigger than they need (" + string.Join(", ", sizes.ToArray()) + ")");
         }
 
         // Her bubble with the capture window open, short and long, her at each edge of her screen: wherever her own rule
@@ -168,8 +180,8 @@ namespace CapriDesktop
                 Location = anchor;
                 if (opened && streamWindow != null && !streamWindow.IsDisposed) SetStreamWindow();
             }
-            if (wrong.Count > 0) throw new Exception("Her bubble in Capri Stream: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS her bubble in Capri Stream, short and long, her at each edge of her screen: all of it in the picture where her own rule put it, drawn as she is; her feet close-up whole in it too");
+            if (wrong.Count > 0) throw new Exception("Her bubble in DesktopNeon Stream: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS her bubble in DesktopNeon Stream, short and long, her at each edge of her screen: all of it in the picture where her own rule put it, drawn as she is; her feet close-up whole in it too");
         }
 
         // Her glitch's Under at a size, drawn as Draw draws it (her window's canvas, its quality settings, turned and

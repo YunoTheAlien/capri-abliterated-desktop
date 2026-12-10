@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 
 namespace CapriDesktop
 {
-    // Capri Remote (remote/PROTOCOL.md): chatting with her from a phone through a relay that only sees sealed
+    // DesktopNeon Remote (remote/PROTOCOL.md): chatting with her from a phone through a relay that only sees sealed
     // envelopes. The PC's protocol plumbing with no window or brain, so app/RemoteTests runs it alone; the connection
     // is RemoteLink.cs.
 

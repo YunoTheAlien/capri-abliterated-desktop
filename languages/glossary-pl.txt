@@ -19,7 +19,7 @@ Check in on me	Sprawdź mnie
 Watch my screen	Obserwuj mój ekran
 Personality	Osobowość
 Mood	
-Hide Capri	Ukryj Capri
+Hide DesktopNeon	Ukryj DesktopNeon
 Open	
 Close	
 Off	Wyłączone

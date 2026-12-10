@@ -54,6 +54,10 @@ namespace CapriDesktop
             int level;
             System.Threading.Interlocked.Increment(ref Made);
             Check(D3D11CreateDevice(IntPtr.Zero, Hardware, IntPtr.Zero, BgraSupport, IntPtr.Zero, 0, SdkVersion, out device, out level, out context));
+            // A card that is the processor in disguise (Microsoft's Basic Render Driver, or a virtual machine's adapter with no
+            // video memory) draws her slower and wrongly; her own drawing is used there instead.
+            string why = NotACard(device);
+            if (why != null) { Release(ref context); Release(ref device); throw new ExternalException("No real graphics card: " + why, unchecked((int)0x887A0004)); }
             IntPtr code = Compile("vs", "vs_4_0"), pcode = Compile("ps", "ps_4_0");
             try
             {
@@ -181,8 +185,9 @@ namespace CapriDesktop
             return made;
         }
 
-        // The canvas copied straight into her frame's memory (premultiplied, four bytes a pixel, rows stride apart).
-        internal void ReadInto(IntPtr pixels, int stride)
+        // The canvas copied straight into her frame's memory (premultiplied, four bytes a pixel, rows stride apart). False
+        // when the card hasn't finished it within ReadWait: her window thread never waits longer on a stuck card.
+        internal bool ReadInto(IntPtr pixels, int stride)
         {
             if (staging == IntPtr.Zero)
             {
@@ -190,15 +195,32 @@ namespace CapriDesktop
                 Check(Method<CreateTextureFn>(device, 5)(device, ref desc, IntPtr.Zero, out staging));
             }
             Method<CopyFn>(context, 47)(context, staging, target);
+            // Sent to the card at once: a read that doesn't wait can leave the copy queued, each try then costing a coarse
+            // tick of her window. The first tries only give the core away; a wait past them sleeps.
+            Method<PlainFn>(context, 111)(context);
             Mapped mapped;
-            Check(Method<MapFn>(context, 14)(context, staging, 0, MapRead, 0, out mapped));
+            System.Diagnostics.Stopwatch waited = System.Diagnostics.Stopwatch.StartNew();
+            int result;
+            while ((result = Method<MapFn>(context, 14)(context, staging, 0, MapRead, DoNotWait, out mapped)) == StillDrawing)
+            {
+                if (waited.ElapsedMilliseconds >= ReadWait) return false;
+                if (waited.ElapsedMilliseconds < SpinMs) System.Threading.Thread.Yield(); else System.Threading.Thread.Sleep(1);
+            }
+            Check(result);
             try
             {
                 for (int y = 0; y < high; y++)
                     MoveMemory(new IntPtr(pixels.ToInt64() + (long)y * stride), new IntPtr(mapped.Data.ToInt64() + (long)y * mapped.RowPitch), new UIntPtr((uint)(wide * 4)));
             }
             finally { Method<UnmapFn>(context, 15)(context, staging, 0); }
+            return true;
         }
+
+        // Longest a frame waits on the card, in ms; Map's do-not-wait flag and the answer it gives while the card still draws.
+        internal const int ReadWait = 250;
+        private const int SpinMs = 2;
+        private const uint DoNotWait = 0x100000;
+        private const int StillDrawing = unchecked((int)0x887A000A);
 
         // Nonzero once Windows has taken the card away (a driver reset, sleep, another program's crash): what it draws then is
         // nothing, with no error from the drawing itself.
@@ -412,6 +434,62 @@ namespace CapriDesktop
 
         private static void Check(int result) { if (result < 0) throw new ExternalException("Direct3D failed", result); }
 
+        // The adapter behind a device: null when it is a real card, else why it is not.
+        internal static Func<string, uint, ulong, string> Judge = delegate(string name, uint vendor, ulong memory)
+        {
+            if (vendor == 0x1414) return name + " is Windows' software renderer";
+            if (memory == 0) return name + " reports no video memory";
+            // A virtual machine's own display adapter, even with a Direct3D driver and video memory of its own, is the
+            // processor underneath: reading her back off it stalls. A card passed through to a virtual machine keeps its
+            // own maker's id and is taken.
+            string machine = VirtualAdapter(vendor);
+            if (machine != null) return name + " is " + machine + "'s virtual adapter";
+            return null;
+        };
+
+        private static string VirtualAdapter(uint vendor)
+        {
+            switch (vendor)
+            {
+                case 0x80EE: return "VirtualBox";
+                case 0x15AD: return "VMware";
+                case 0x1AB8: return "Parallels";
+                case 0x1234: return "QEMU";
+                case 0x1AF4: case 0x1B36: return "a virtio machine";
+                default: return null;
+            }
+        }
+
+        private static string NotACard(IntPtr device)
+        {
+            IntPtr dxgi, adapter;
+            Guid iid = new Guid("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
+            if (Marshal.QueryInterface(device, ref iid, out dxgi) < 0) return null;
+            try
+            {
+                if (Method<GetAdapterFn>(dxgi, 7)(dxgi, out adapter) < 0) return null;
+                try
+                {
+                    AdapterDesc desc;
+                    if (Method<GetDescFn>(adapter, 8)(adapter, out desc) < 0) return null;
+                    return Judge((desc.Description ?? "").Trim(), desc.VendorId, desc.DedicatedVideoMemory.ToUInt64());
+                }
+                finally { Marshal.Release(adapter); }
+            }
+            finally { Marshal.Release(dxgi); }
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int GetAdapterFn(IntPtr self, out IntPtr adapter);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int GetDescFn(IntPtr self, out AdapterDesc desc);
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct AdapterDesc
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+            public uint VendorId, DeviceId, SubSysId, Revision;
+            public UIntPtr DedicatedVideoMemory, DedicatedSystemMemory, SharedSystemMemory;
+            public long Luid;
+        }
+
         private static T Method<T>(IntPtr instance, int slot) where T : class
         {
             return (T)(object)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(instance), slot * IntPtr.Size), typeof(T));
@@ -543,6 +621,11 @@ namespace CapriDesktop
         // a pixel on average and at most 4% of her far off (bicubic against the card's filter at her finest edges).
         private void SmokeBodyGpu(System.Collections.Generic.List<string> checks, string output)
         {
+            // Only a real card draws her: Windows' software renderer and a virtual machine's adapter with no video memory don't.
+            if (BodyGpu.Judge("Microsoft Basic Render Driver", 0x1414, 0) == null || BodyGpu.Judge("VirtualBox Graphics Adapter (WDDM)", 0x80EE, 0) == null || BodyGpu.Judge("VirtualBox Graphics Adapter (WDDM)", 0x80EE, 128UL << 20) == null
+                || BodyGpu.Judge("VMware SVGA 3D", 0x15AD, 256UL << 20) == null || BodyGpu.Judge("NVIDIA GeForce RTX 3060", 0x10DE, 12UL << 30) != null)
+                throw new Exception("A card was judged wrongly: the software renderer, a card with no video memory or a virtual machine's adapter was taken, or a real one refused.");
+            checks.Add("PASS her body only goes on a real card: Windows' software renderer, an adapter with no video memory and a virtual machine's own adapter (VirtualBox or VMware, even with a Direct3D driver and video memory) draw her on the processor instead");
             BodyGpu gpu;
             try { gpu = new BodyGpu(); }
             catch (Exception error) { checks.Add("LIMIT her body on the graphics card: Direct3D wouldn't start here (" + error.Message + ")"); return; }

@@ -1,5 +1,5 @@
 # Her menus and labels in Xhosa: the English, a tab, then the translation.
-Open Capri Mainframe	Vula i-Capri Mainframe
+Open DesktopNeon Mainframe	Vula i-DesktopNeon Mainframe
 Her folder	Ifolda yakhe
 Play	Dlala
 Music	Umculo
@@ -7,7 +7,7 @@ Chess	Chess
 Connect four	Connect Four
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Ilitye, iphepha, izikere
-Hide Capri	Fihla i-Capri
+Hide DesktopNeon	Fihla i-DesktopNeon
 Hologram	Ihologram
 Normal	Eqhelekileyo
 Small	Ncinci
@@ -37,7 +37,7 @@ Help page	Iphepha loncedo
 Join the Discord	Joyina i-Discord
 Copy error details	Kopa iinkcukacha zempazamo
 Check for updates	Hlola izibuyekezo
-Quit Capri	Phuma kwi-Capri
+Quit DesktopNeon	Phuma kwi-DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Izicwangciso
 Mods	Ii-mods
@@ -220,4 +220,4 @@ Quiet until turned off	Ukuthula kude kucinywe
 Export settings	Thumela iisetingi
 Import settings	Ngenisa iisetingi
 Save Mainframe position	Gcina indawo ye-Mainframe
-Capri options	Ukhetho lwe-Capri
+DesktopNeon options	Ukhetho lwe-DesktopNeon

@@ -55,8 +55,8 @@ namespace CapriDesktop
             }
         }
 
-        // Her data folder under LocalApplicationData: DesktopNeon, or an old Capri folder of ours not moved there yet. A Store
-        // copy uses the package's private AppData by its real path, so other programs can open it; a website folder is kept.
+        // Her data folder under LocalApplicationData: DesktopNeon; an old Capri folder there is never looked at. A Store copy
+        // uses the package's private AppData by its real path, so other programs can open it; a website folder is kept.
         internal static string Home(string local)
         {
             return Home(local, AppDomain.CurrentDomain.BaseDirectory);
@@ -66,8 +66,7 @@ namespace CapriDesktop
         internal static string Home(string local, string own)
         {
             if (FullName == null && !string.IsNullOrEmpty(own) && Ours(own)) return own.TrimEnd('\\');
-            string neon = Path.Combine(local, "DesktopNeon"), old = Path.Combine(local, "Capri");
-            string usual = !File.Exists(Path.Combine(neon, "settings.json")) && Ours(old) ? old : neon;
+            string usual = Path.Combine(local, "DesktopNeon");
             string family = Family;
             if (family == null) return usual;
             Directory.CreateDirectory(usual);

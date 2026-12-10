@@ -19,3 +19,6 @@ temp_*
 
 # Built programs staged for the Releases page, never committed.
 release/
+release-mods/
+release-text.md
+carried/

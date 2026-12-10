@@ -1,0 +1,2473 @@
+# Pools cued in full (680 B), one per line as audit-cues.py --report names them; a listed pool with a line uncued fails.
+assets/lines/bratty.sfw.md|Bratty|When you high five her
+assets/lines/caregiver.sfw.md|Caregiver|When you kiss her
+assets/lines/devoted.sfw.md|Devoted|When you kiss her
+assets/lines/feral.sfw.md|Feral|When you high five her
+assets/lines/free-spirit.sfw.md|Free spirit|When you high five her
+assets/lines/genki.sfw.md|Genki|When you high five her
+assets/lines/kuudere.sfw.md|Kuudere|When you touch her shoulders
+assets/lines/mentor.sfw.md|Mentor|When you high five her
+assets/lines/sassy.sfw.md|Sassy|When you high five her
+assets/lines/welcome-home.sfw.md|Welcome Home|When you kiss her
+app/pools/ActLines.txt|What she says when you do something to her|When you throw her again
+app/pools/ActLines.txt|What she says when you do something to her|When she sulks
+app/pools/ActLines.txt|What she says when you do something to her|When you leave her alone too long
+app/pools/ActLines.txt|What she says when you do something to her|When she dodges your hand
+app/pools/ActLines.txt|What she says when you do something to her|When you come back to her sulk
+app/pools/ActLines.txt|What she says when you do something to her|When she gets over a sulk
+assets/lines/bookworm.sfw.md|Bookworm|When you high five her
+assets/lines/caregiver.sfw.md|Caregiver|When you high five her
+assets/lines/dandere.sfw.md|Dandere|When you high five her
+assets/lines/devoted.sfw.md|Devoted|When you high five her
+assets/lines/emo.sfw.md|Emo|When you high five her
+assets/lines/kuudere.sfw.md|Kuudere|When you high five her
+assets/lines/welcome-home.sfw.md|Welcome Home|When you high five her
+assets/lines/bratty.sfw.md|Bratty|When you pet her
+assets/lines/caregiver.sfw.md|Caregiver|When you pet her
+assets/lines/devoted.sfw.md|Devoted|When you pet her
+assets/lines/emo.sfw.md|Emo|When you pet her
+assets/lines/feral.sfw.md|Feral|When you pet her
+assets/lines/sassy.sfw.md|Sassy|When you pet her
+assets/lines/welcome-home.sfw.md|Welcome Home|When you pet her
+assets/lines/bratty.sfw.md|Bratty|When you kiss her
+assets/lines/emo.sfw.md|Emo|When you kiss her
+assets/lines/feral.sfw.md|Feral|When you kiss her
+assets/lines/sassy.sfw.md|Sassy|When you kiss her
+assets/lines/caregiver.sfw.md|Caregiver|When you tickle her
+assets/lines/caregiver.sfw.md|Caregiver|When you touch her shoulders
+assets/lines/caregiver.sfw.md|Caregiver|When you touch her middle
+assets/lines/caregiver.sfw.md|Caregiver|When you touch her legs
+assets/lines/caregiver.sfw.md|Caregiver|When you touch her feet
+assets/lines/bookworm.sfw.md|Bookworm|When you tickle her
+assets/lines/bookworm.sfw.md|Bookworm|When you touch her shoulders
+assets/lines/bookworm.sfw.md|Bookworm|When you touch her middle
+assets/lines/bookworm.sfw.md|Bookworm|When you touch her legs
+assets/lines/bookworm.sfw.md|Bookworm|When you touch her feet
+assets/lines/bratty.sfw.md|Bratty|When you tickle her
+assets/lines/bratty.sfw.md|Bratty|When you touch her shoulders
+assets/lines/bratty.sfw.md|Bratty|When you touch her middle
+assets/lines/bratty.sfw.md|Bratty|When you touch her legs
+assets/lines/bratty.sfw.md|Bratty|When you touch her feet
+assets/lines/dandere.sfw.md|Dandere|When you tickle her
+assets/lines/dandere.sfw.md|Dandere|When you touch her shoulders
+assets/lines/dandere.sfw.md|Dandere|When you touch her middle
+assets/lines/dandere.sfw.md|Dandere|When you touch her legs
+assets/lines/dandere.sfw.md|Dandere|When you touch her feet
+assets/lines/devoted.sfw.md|Devoted|When you tickle her
+assets/lines/devoted.sfw.md|Devoted|When you touch her shoulders
+assets/lines/devoted.sfw.md|Devoted|When you touch her middle
+assets/lines/devoted.sfw.md|Devoted|When you touch her legs
+assets/lines/devoted.sfw.md|Devoted|When you touch her feet
+assets/lines/emo.sfw.md|Emo|When you tickle her
+assets/lines/emo.sfw.md|Emo|When you touch her shoulders
+assets/lines/emo.sfw.md|Emo|When you touch her middle
+assets/lines/emo.sfw.md|Emo|When you touch her legs
+assets/lines/emo.sfw.md|Emo|When you touch her feet
+assets/lines/feral.sfw.md|Feral|When you tickle her
+assets/lines/feral.sfw.md|Feral|When you touch her shoulders
+assets/lines/feral.sfw.md|Feral|When you touch her middle
+assets/lines/feral.sfw.md|Feral|When you touch her legs
+assets/lines/feral.sfw.md|Feral|When you touch her feet
+assets/lines/free-spirit.sfw.md|Free spirit|When you tickle her
+assets/lines/free-spirit.sfw.md|Free spirit|When you touch her shoulders
+assets/lines/free-spirit.sfw.md|Free spirit|When you touch her middle
+assets/lines/free-spirit.sfw.md|Free spirit|When you touch her legs
+assets/lines/free-spirit.sfw.md|Free spirit|When you touch her feet
+assets/lines/genki.sfw.md|Genki|When you tickle her
+assets/lines/genki.sfw.md|Genki|When you touch her shoulders
+assets/lines/genki.sfw.md|Genki|When you touch her middle
+assets/lines/genki.sfw.md|Genki|When you touch her legs
+assets/lines/genki.sfw.md|Genki|When you touch her feet
+assets/lines/kuudere.sfw.md|Kuudere|When you tickle her
+assets/lines/kuudere.sfw.md|Kuudere|When you touch her middle
+assets/lines/kuudere.sfw.md|Kuudere|When you touch her legs
+assets/lines/kuudere.sfw.md|Kuudere|When you touch her feet
+assets/lines/mentor.sfw.md|Mentor|When you tickle her
+assets/lines/mentor.sfw.md|Mentor|When you touch her shoulders
+assets/lines/mentor.sfw.md|Mentor|When you touch her middle
+assets/lines/mentor.sfw.md|Mentor|When you touch her legs
+assets/lines/mentor.sfw.md|Mentor|When you touch her feet
+assets/lines/sassy.sfw.md|Sassy|When you tickle her
+assets/lines/sassy.sfw.md|Sassy|When you touch her shoulders
+assets/lines/sassy.sfw.md|Sassy|When you touch her middle
+assets/lines/sassy.sfw.md|Sassy|When you touch her legs
+assets/lines/sassy.sfw.md|Sassy|When you touch her feet
+assets/lines/welcome-home.sfw.md|Welcome Home|When you tickle her
+assets/lines/welcome-home.sfw.md|Welcome Home|When you touch her shoulders
+assets/lines/welcome-home.sfw.md|Welcome Home|When you touch her middle
+assets/lines/welcome-home.sfw.md|Welcome Home|When you touch her legs
+assets/lines/welcome-home.sfw.md|Welcome Home|When you touch her feet
+assets/lines/dandere.sfw.md|Dandere|When you pet her
+assets/lines/dandere.sfw.md|Dandere|When you throw her
+assets/lines/dandere.sfw.md|Dandere|When you throw her again
+assets/lines/dandere.sfw.md|Dandere|When she is dizzy
+assets/lines/dandere.sfw.md|Dandere|When she is sulking
+assets/lines/dandere.sfw.md|Dandere|When she will not be touched
+assets/lines/dandere.sfw.md|Dandere|When you say sorry
+assets/lines/dandere.sfw.md|Dandere|When a pat wins her back
+assets/lines/dandere.sfw.md|Dandere|When you ignore her
+assets/lines/dandere.sfw.md|Dandere|When you come back
+assets/lines/dandere.sfw.md|Dandere|When she gets over it
+assets/lines/dandere.sfw.md|Dandere|When she starts up
+assets/lines/dandere.sfw.md|Dandere|When she says goodbye
+assets/lines/dandere.sfw.md|Dandere|When you kiss her
+assets/lines/dandere.sfw.md|Dandere|When her brain comes up empty
+assets/lines/dandere.sfw.md|Dandere|When you give her a trinket
+assets/lines/dandere.sfw.md|Dandere|When you give her flowers
+assets/lines/dandere.sfw.md|Dandere|When you give her a plushie
+assets/lines/dandere.sfw.md|Dandere|When you give her a gift
+assets/lines/free-spirit.sfw.md|Free spirit|When you pet her
+assets/lines/free-spirit.sfw.md|Free spirit|When you throw her
+assets/lines/free-spirit.sfw.md|Free spirit|When you throw her again
+assets/lines/free-spirit.sfw.md|Free spirit|When she is dizzy
+assets/lines/free-spirit.sfw.md|Free spirit|When she is sulking
+assets/lines/free-spirit.sfw.md|Free spirit|When she will not be touched
+assets/lines/free-spirit.sfw.md|Free spirit|When you say sorry
+assets/lines/free-spirit.sfw.md|Free spirit|When a pat wins her back
+assets/lines/free-spirit.sfw.md|Free spirit|When you ignore her
+assets/lines/free-spirit.sfw.md|Free spirit|When you come back
+assets/lines/free-spirit.sfw.md|Free spirit|When she gets over it
+assets/lines/free-spirit.sfw.md|Free spirit|When she starts up
+assets/lines/free-spirit.sfw.md|Free spirit|When she says goodbye
+assets/lines/free-spirit.sfw.md|Free spirit|When you kiss her
+assets/lines/free-spirit.sfw.md|Free spirit|When her brain comes up empty
+assets/lines/free-spirit.sfw.md|Free spirit|When you give her a trinket
+assets/lines/free-spirit.sfw.md|Free spirit|When you give her flowers
+assets/lines/free-spirit.sfw.md|Free spirit|When you give her a plushie
+assets/lines/free-spirit.sfw.md|Free spirit|When you give her a gift
+assets/lines/genki.sfw.md|Genki|When you pet her
+assets/lines/genki.sfw.md|Genki|When you throw her
+assets/lines/genki.sfw.md|Genki|When you throw her again
+assets/lines/genki.sfw.md|Genki|When she is dizzy
+assets/lines/genki.sfw.md|Genki|When she is sulking
+assets/lines/genki.sfw.md|Genki|When she will not be touched
+assets/lines/genki.sfw.md|Genki|When you say sorry
+assets/lines/genki.sfw.md|Genki|When a pat wins her back
+assets/lines/genki.sfw.md|Genki|When you ignore her
+assets/lines/genki.sfw.md|Genki|When you come back
+assets/lines/genki.sfw.md|Genki|When she gets over it
+assets/lines/genki.sfw.md|Genki|When she starts up
+assets/lines/genki.sfw.md|Genki|When she says goodbye
+assets/lines/genki.sfw.md|Genki|When you kiss her
+assets/lines/genki.sfw.md|Genki|When her brain comes up empty
+assets/lines/genki.sfw.md|Genki|When you give her a trinket
+assets/lines/genki.sfw.md|Genki|When you give her flowers
+assets/lines/genki.sfw.md|Genki|When you give her a plushie
+assets/lines/genki.sfw.md|Genki|When you give her a gift
+assets/lines/bookworm.sfw.md|Bookworm|When you pet her
+assets/lines/bookworm.sfw.md|Bookworm|When you throw her
+assets/lines/bookworm.sfw.md|Bookworm|When you throw her again
+assets/lines/bookworm.sfw.md|Bookworm|When she is dizzy
+assets/lines/bookworm.sfw.md|Bookworm|When she is sulking
+assets/lines/bookworm.sfw.md|Bookworm|When she will not be touched
+assets/lines/bookworm.sfw.md|Bookworm|When you say sorry
+assets/lines/bookworm.sfw.md|Bookworm|When a pat wins her back
+assets/lines/bookworm.sfw.md|Bookworm|When you ignore her
+assets/lines/bookworm.sfw.md|Bookworm|When you come back
+assets/lines/bookworm.sfw.md|Bookworm|When she gets over it
+assets/lines/bookworm.sfw.md|Bookworm|When she starts up
+assets/lines/bookworm.sfw.md|Bookworm|When she says goodbye
+assets/lines/bookworm.sfw.md|Bookworm|When you kiss her
+assets/lines/bookworm.sfw.md|Bookworm|When her brain comes up empty
+assets/lines/bookworm.sfw.md|Bookworm|When you give her a trinket
+assets/lines/bookworm.sfw.md|Bookworm|When you give her flowers
+assets/lines/bookworm.sfw.md|Bookworm|When you give her a plushie
+assets/lines/bookworm.sfw.md|Bookworm|When you give her a gift
+assets/lines/mentor.sfw.md|Mentor|When you pet her
+assets/lines/mentor.sfw.md|Mentor|When you throw her
+assets/lines/mentor.sfw.md|Mentor|When you throw her again
+assets/lines/mentor.sfw.md|Mentor|When she is dizzy
+assets/lines/mentor.sfw.md|Mentor|When she is sulking
+assets/lines/mentor.sfw.md|Mentor|When she will not be touched
+assets/lines/mentor.sfw.md|Mentor|When you say sorry
+assets/lines/mentor.sfw.md|Mentor|When a pat wins her back
+assets/lines/mentor.sfw.md|Mentor|When you ignore her
+assets/lines/mentor.sfw.md|Mentor|When you come back
+assets/lines/mentor.sfw.md|Mentor|When she gets over it
+assets/lines/mentor.sfw.md|Mentor|When she starts up
+assets/lines/mentor.sfw.md|Mentor|When she says goodbye
+assets/lines/mentor.sfw.md|Mentor|When you kiss her
+assets/lines/mentor.sfw.md|Mentor|When her brain comes up empty
+assets/lines/mentor.sfw.md|Mentor|When you give her a trinket
+assets/lines/mentor.sfw.md|Mentor|When you give her flowers
+assets/lines/mentor.sfw.md|Mentor|When you give her a plushie
+assets/lines/mentor.sfw.md|Mentor|When you give her a gift
+assets/lines/kuudere.sfw.md|Kuudere|When you pet her
+assets/lines/kuudere.sfw.md|Kuudere|When you throw her
+assets/lines/kuudere.sfw.md|Kuudere|When you throw her again
+assets/lines/kuudere.sfw.md|Kuudere|When she is dizzy
+assets/lines/kuudere.sfw.md|Kuudere|When she is sulking
+assets/lines/kuudere.sfw.md|Kuudere|When she will not be touched
+assets/lines/kuudere.sfw.md|Kuudere|When you say sorry
+assets/lines/kuudere.sfw.md|Kuudere|When a pat wins her back
+assets/lines/kuudere.sfw.md|Kuudere|When you ignore her
+assets/lines/kuudere.sfw.md|Kuudere|When you come back
+assets/lines/kuudere.sfw.md|Kuudere|When she gets over it
+assets/lines/kuudere.sfw.md|Kuudere|When she starts up
+assets/lines/kuudere.sfw.md|Kuudere|When she says goodbye
+assets/lines/kuudere.sfw.md|Kuudere|When you kiss her
+assets/lines/kuudere.sfw.md|Kuudere|When her brain comes up empty
+assets/lines/kuudere.sfw.md|Kuudere|When you give her a trinket
+assets/lines/kuudere.sfw.md|Kuudere|When you give her flowers
+assets/lines/kuudere.sfw.md|Kuudere|When you give her a plushie
+assets/lines/kuudere.sfw.md|Kuudere|When you give her a gift
+app/pools/Moments.txt|Capri's own moments|On Halloween
+app/pools/Moments.txt|Capri's own moments|When a game she knows is on
+app/pools/Moments.txt|Capri's own moments|When a song she knows is on
+app/pools/Moments.txt|Capri's own moments|When her brain sends nothing
+app/pools/Moments.txt|Capri's own moments|When her copies fake a scare
+app/pools/Moments.txt|Capri's own moments|When her copies haul your things
+app/pools/Moments.txt|Capri's own moments|When her copies leave you a note
+app/pools/Moments.txt|Capri's own moments|When her copies own up to the scare
+app/pools/Moments.txt|Capri's own moments|When her copies want a sorry
+app/pools/Moments.txt|Capri's own moments|When she drops the pipe
+app/pools/Moments.txt|Capri's own moments|When she is hungry
+app/pools/Moments.txt|Capri's own moments|When she is lonely
+app/pools/Moments.txt|Capri's own moments|When she is peckish
+app/pools/Moments.txt|Capri's own moments|When she is playing keep away
+app/pools/Moments.txt|Capri's own moments|When she misses you
+app/pools/Moments.txt|Capri's own moments|When she offers your bookmarks
+app/pools/Moments.txt|Capri's own moments|When she pops in
+app/pools/Moments.txt|Capri's own moments|When she says no to more scrolling
+app/pools/Moments.txt|Capri's own moments|When she sits on your scroll
+app/pools/Moments.txt|Capri's own moments|When she wakes to her name
+app/pools/Moments.txt|Capri's own moments|When she wants a pat
+app/pools/Moments.txt|Capri's own moments|When she wants a wash
+app/pools/Moments.txt|Capri's own moments|When she wants attention
+app/pools/Moments.txt|Capri's own moments|When she wants picking up
+app/pools/Moments.txt|Capri's own moments|When the PC is struggling
+app/pools/Moments.txt|Capri's own moments|When you ask for five more minutes of scrolling
+app/pools/Moments.txt|Capri's own moments|When you ask for five more scrolling again
+app/pools/Moments.txt|Capri's own moments|When you come back to her
+app/pools/Moments.txt|Capri's own moments|When you have been scrolling too long
+app/pools/Moments.txt|Capri's own moments|When you keep ignoring her
+app/pools/Moments.txt|Capri's own moments|When you keep scrolling past her
+app/pools/Moments.txt|Capri's own moments|When you put the scroll down
+app/pools/Moments.txt|Capri's own moments|When you still keep scrolling
+app/pools/Moments.txt|Capri's own moments|When you talk to another AI
+app/pools/Moments.txt|Capri's own moments|When your five more minutes of scrolling are up
+app/pools/ActLines.txt|What she says when you do something to her|When a pat makes up for it
+app/pools/ActLines.txt|What she says when you do something to her|When a treat makes up for it
+app/pools/ActLines.txt|What she says when you do something to her|When she dodges you the first time
+app/pools/ActLines.txt|What she says when you do something to her|When she is dizzy
+app/pools/ActLines.txt|What she says when you do something to her|When you feed her
+app/pools/ActLines.txt|What she says when you do something to her|When you give her a treat
+app/pools/ActLines.txt|What she says when you do something to her|When you high five her
+app/pools/ActLines.txt|What she says when you do something to her|When you kiss her
+app/pools/ActLines.txt|What she says when you do something to her|When you pat her
+app/pools/ActLines.txt|What she says when you do something to her|When you pick her up
+app/pools/ActLines.txt|What she says when you do something to her|When you say sorry
+app/pools/ActLines.txt|What she says when you do something to her|When you throw her
+app/pools/Touch.txt|Where you touch her|When you tickle her
+app/pools/Touch.txt|Where you touch her|When you touch her feet
+app/pools/Touch.txt|Where you touch her|When you touch her head
+app/pools/Touch.txt|Where you touch her|When you touch her legs
+app/pools/Touch.txt|Where you touch her|When you touch her middle
+app/pools/Touch.txt|Where you touch her|When you touch her shoulders
+app/pools/Personalities.txt|Bookworm|When a pat wins her back
+app/pools/Personalities.txt|Bookworm|When her brain comes up empty
+app/pools/Personalities.txt|Bookworm|When she gets over it
+app/pools/Personalities.txt|Bookworm|When she is dizzy
+app/pools/Personalities.txt|Bookworm|When she is sulking
+app/pools/Personalities.txt|Bookworm|When she says goodbye
+app/pools/Personalities.txt|Bookworm|When she starts up
+app/pools/Personalities.txt|Bookworm|When she will not be touched
+app/pools/Personalities.txt|Bookworm|When you come back
+app/pools/Personalities.txt|Bookworm|When you give her a gift
+app/pools/Personalities.txt|Bookworm|When you give her a plushie
+app/pools/Personalities.txt|Bookworm|When you give her a trinket
+app/pools/Personalities.txt|Bookworm|When you give her flowers
+app/pools/Personalities.txt|Bookworm|When you ignore her
+app/pools/Personalities.txt|Bookworm|When you kiss her
+app/pools/Personalities.txt|Bookworm|When you pet her
+app/pools/Personalities.txt|Bookworm|When you say sorry
+app/pools/Personalities.txt|Bookworm|When you throw her
+app/pools/Personalities.txt|Bookworm|When you throw her again
+app/pools/Personalities.txt|Bratty|When a pat wins her back
+app/pools/Personalities.txt|Bratty|When she gets over it
+app/pools/Personalities.txt|Bratty|When she is dizzy
+app/pools/Personalities.txt|Bratty|When she is hungry
+app/pools/Personalities.txt|Bratty|When she is peckish
+app/pools/Personalities.txt|Bratty|When she is sulking
+app/pools/Personalities.txt|Bratty|When she says goodbye
+app/pools/Personalities.txt|Bratty|When she starts up
+app/pools/Personalities.txt|Bratty|When she wants attention
+app/pools/Personalities.txt|Bratty|When she will not be touched
+app/pools/Personalities.txt|Bratty|When you come back
+app/pools/Personalities.txt|Bratty|When you give her a gift
+app/pools/Personalities.txt|Bratty|When you give her a pet rock
+app/pools/Personalities.txt|Bratty|When you give her a plushie
+app/pools/Personalities.txt|Bratty|When you give her a trinket
+app/pools/Personalities.txt|Bratty|When you give her chimpken nuggies
+app/pools/Personalities.txt|Bratty|When you give her flowers
+app/pools/Personalities.txt|Bratty|When you ignore her
+app/pools/Personalities.txt|Bratty|When you pet her
+app/pools/Personalities.txt|Bratty|When you say sorry
+app/pools/Personalities.txt|Bratty|When you throw her
+app/pools/Personalities.txt|Bratty|When you throw her again
+app/pools/Personalities.txt|Caregiver|When a pat wins her back
+app/pools/Personalities.txt|Caregiver|When she gets over it
+app/pools/Personalities.txt|Caregiver|When she is dizzy
+app/pools/Personalities.txt|Caregiver|When she is sulking
+app/pools/Personalities.txt|Caregiver|When she says goodbye
+app/pools/Personalities.txt|Caregiver|When she starts up
+app/pools/Personalities.txt|Caregiver|When she will not be touched
+app/pools/Personalities.txt|Caregiver|When you come back
+app/pools/Personalities.txt|Caregiver|When you give her a gift
+app/pools/Personalities.txt|Caregiver|When you give her a plushie
+app/pools/Personalities.txt|Caregiver|When you give her a trinket
+app/pools/Personalities.txt|Caregiver|When you give her flowers
+app/pools/Personalities.txt|Caregiver|When you ignore her
+app/pools/Personalities.txt|Caregiver|When you pet her
+app/pools/Personalities.txt|Caregiver|When you say sorry
+app/pools/Personalities.txt|Caregiver|When you throw her
+app/pools/Personalities.txt|Caregiver|When you throw her again
+app/pools/Personalities.txt|Dandere|When a pat wins her back
+app/pools/Personalities.txt|Dandere|When her brain comes up empty
+app/pools/Personalities.txt|Dandere|When she gets over it
+app/pools/Personalities.txt|Dandere|When she is dizzy
+app/pools/Personalities.txt|Dandere|When she is sulking
+app/pools/Personalities.txt|Dandere|When she says goodbye
+app/pools/Personalities.txt|Dandere|When she starts up
+app/pools/Personalities.txt|Dandere|When she will not be touched
+app/pools/Personalities.txt|Dandere|When you come back
+app/pools/Personalities.txt|Dandere|When you give her a gift
+app/pools/Personalities.txt|Dandere|When you give her a plushie
+app/pools/Personalities.txt|Dandere|When you give her a trinket
+app/pools/Personalities.txt|Dandere|When you give her flowers
+app/pools/Personalities.txt|Dandere|When you ignore her
+app/pools/Personalities.txt|Dandere|When you kiss her
+app/pools/Personalities.txt|Dandere|When you pet her
+app/pools/Personalities.txt|Dandere|When you say sorry
+app/pools/Personalities.txt|Dandere|When you throw her
+app/pools/Personalities.txt|Dandere|When you throw her again
+app/pools/Personalities.txt|Devoted|When a pat wins her back
+app/pools/Personalities.txt|Devoted|When she gets over it
+app/pools/Personalities.txt|Devoted|When she is dizzy
+app/pools/Personalities.txt|Devoted|When she is sulking
+app/pools/Personalities.txt|Devoted|When she says goodbye
+app/pools/Personalities.txt|Devoted|When she starts up
+app/pools/Personalities.txt|Devoted|When she will not be touched
+app/pools/Personalities.txt|Devoted|When you come back
+app/pools/Personalities.txt|Devoted|When you give her a gift
+app/pools/Personalities.txt|Devoted|When you give her a plushie
+app/pools/Personalities.txt|Devoted|When you give her a trinket
+app/pools/Personalities.txt|Devoted|When you give her flowers
+app/pools/Personalities.txt|Devoted|When you ignore her
+app/pools/Personalities.txt|Devoted|When you pet her
+app/pools/Personalities.txt|Devoted|When you say sorry
+app/pools/Personalities.txt|Devoted|When you throw her
+app/pools/Personalities.txt|Devoted|When you throw her again
+app/pools/Personalities.txt|Emo|When a pat wins her back
+app/pools/Personalities.txt|Emo|When she gets over it
+app/pools/Personalities.txt|Emo|When she is dizzy
+app/pools/Personalities.txt|Emo|When she is hungry
+app/pools/Personalities.txt|Emo|When she is peckish
+app/pools/Personalities.txt|Emo|When she is sulking
+app/pools/Personalities.txt|Emo|When she says goodbye
+app/pools/Personalities.txt|Emo|When she starts up
+app/pools/Personalities.txt|Emo|When she wants attention
+app/pools/Personalities.txt|Emo|When she will not be touched
+app/pools/Personalities.txt|Emo|When you come back
+app/pools/Personalities.txt|Emo|When you give her a gift
+app/pools/Personalities.txt|Emo|When you give her a pet rock
+app/pools/Personalities.txt|Emo|When you give her a plushie
+app/pools/Personalities.txt|Emo|When you give her a trinket
+app/pools/Personalities.txt|Emo|When you give her chimpken nuggies
+app/pools/Personalities.txt|Emo|When you give her flowers
+app/pools/Personalities.txt|Emo|When you ignore her
+app/pools/Personalities.txt|Emo|When you pet her
+app/pools/Personalities.txt|Emo|When you say sorry
+app/pools/Personalities.txt|Emo|When you throw her
+app/pools/Personalities.txt|Emo|When you throw her again
+app/pools/Personalities.txt|Feral|When a pat wins her back
+app/pools/Personalities.txt|Feral|When she gets over it
+app/pools/Personalities.txt|Feral|When she is dizzy
+app/pools/Personalities.txt|Feral|When she is sulking
+app/pools/Personalities.txt|Feral|When she says goodbye
+app/pools/Personalities.txt|Feral|When she starts up
+app/pools/Personalities.txt|Feral|When she will not be touched
+app/pools/Personalities.txt|Feral|When you come back
+app/pools/Personalities.txt|Feral|When you give her a gift
+app/pools/Personalities.txt|Feral|When you give her a plushie
+app/pools/Personalities.txt|Feral|When you give her a trinket
+app/pools/Personalities.txt|Feral|When you give her flowers
+app/pools/Personalities.txt|Feral|When you ignore her
+app/pools/Personalities.txt|Feral|When you pet her
+app/pools/Personalities.txt|Feral|When you say sorry
+app/pools/Personalities.txt|Feral|When you throw her
+app/pools/Personalities.txt|Feral|When you throw her again
+app/pools/Personalities.txt|Free spirit|When a pat wins her back
+app/pools/Personalities.txt|Free spirit|When her brain comes up empty
+app/pools/Personalities.txt|Free spirit|When she gets over it
+app/pools/Personalities.txt|Free spirit|When she is dizzy
+app/pools/Personalities.txt|Free spirit|When she is sulking
+app/pools/Personalities.txt|Free spirit|When she says goodbye
+app/pools/Personalities.txt|Free spirit|When she starts up
+app/pools/Personalities.txt|Free spirit|When she will not be touched
+app/pools/Personalities.txt|Free spirit|When you come back
+app/pools/Personalities.txt|Free spirit|When you give her a gift
+app/pools/Personalities.txt|Free spirit|When you give her a plushie
+app/pools/Personalities.txt|Free spirit|When you give her a trinket
+app/pools/Personalities.txt|Free spirit|When you give her flowers
+app/pools/Personalities.txt|Free spirit|When you ignore her
+app/pools/Personalities.txt|Free spirit|When you kiss her
+app/pools/Personalities.txt|Free spirit|When you pet her
+app/pools/Personalities.txt|Free spirit|When you say sorry
+app/pools/Personalities.txt|Free spirit|When you throw her
+app/pools/Personalities.txt|Free spirit|When you throw her again
+app/pools/Personalities.txt|Genki|When a pat wins her back
+app/pools/Personalities.txt|Genki|When her brain comes up empty
+app/pools/Personalities.txt|Genki|When she gets over it
+app/pools/Personalities.txt|Genki|When she is dizzy
+app/pools/Personalities.txt|Genki|When she is sulking
+app/pools/Personalities.txt|Genki|When she says goodbye
+app/pools/Personalities.txt|Genki|When she starts up
+app/pools/Personalities.txt|Genki|When she will not be touched
+app/pools/Personalities.txt|Genki|When you come back
+app/pools/Personalities.txt|Genki|When you give her a gift
+app/pools/Personalities.txt|Genki|When you give her a plushie
+app/pools/Personalities.txt|Genki|When you give her a trinket
+app/pools/Personalities.txt|Genki|When you give her flowers
+app/pools/Personalities.txt|Genki|When you ignore her
+app/pools/Personalities.txt|Genki|When you kiss her
+app/pools/Personalities.txt|Genki|When you pet her
+app/pools/Personalities.txt|Genki|When you say sorry
+app/pools/Personalities.txt|Genki|When you throw her
+app/pools/Personalities.txt|Genki|When you throw her again
+app/pools/Personalities.txt|Kuudere|When a pat wins her back
+app/pools/Personalities.txt|Kuudere|When her brain comes up empty
+app/pools/Personalities.txt|Kuudere|When she gets over it
+app/pools/Personalities.txt|Kuudere|When she is dizzy
+app/pools/Personalities.txt|Kuudere|When she is sulking
+app/pools/Personalities.txt|Kuudere|When she says goodbye
+app/pools/Personalities.txt|Kuudere|When she starts up
+app/pools/Personalities.txt|Kuudere|When she will not be touched
+app/pools/Personalities.txt|Kuudere|When you come back
+app/pools/Personalities.txt|Kuudere|When you give her a gift
+app/pools/Personalities.txt|Kuudere|When you give her a plushie
+app/pools/Personalities.txt|Kuudere|When you give her a trinket
+app/pools/Personalities.txt|Kuudere|When you give her flowers
+app/pools/Personalities.txt|Kuudere|When you ignore her
+app/pools/Personalities.txt|Kuudere|When you kiss her
+app/pools/Personalities.txt|Kuudere|When you pet her
+app/pools/Personalities.txt|Kuudere|When you say sorry
+app/pools/Personalities.txt|Kuudere|When you throw her
+app/pools/Personalities.txt|Kuudere|When you throw her again
+app/pools/Personalities.txt|Mentor|When a pat wins her back
+app/pools/Personalities.txt|Mentor|When her brain comes up empty
+app/pools/Personalities.txt|Mentor|When she gets over it
+app/pools/Personalities.txt|Mentor|When she is dizzy
+app/pools/Personalities.txt|Mentor|When she is sulking
+app/pools/Personalities.txt|Mentor|When she says goodbye
+app/pools/Personalities.txt|Mentor|When she starts up
+app/pools/Personalities.txt|Mentor|When she will not be touched
+app/pools/Personalities.txt|Mentor|When you come back
+app/pools/Personalities.txt|Mentor|When you give her a gift
+app/pools/Personalities.txt|Mentor|When you give her a plushie
+app/pools/Personalities.txt|Mentor|When you give her a trinket
+app/pools/Personalities.txt|Mentor|When you give her flowers
+app/pools/Personalities.txt|Mentor|When you ignore her
+app/pools/Personalities.txt|Mentor|When you kiss her
+app/pools/Personalities.txt|Mentor|When you pet her
+app/pools/Personalities.txt|Mentor|When you say sorry
+app/pools/Personalities.txt|Mentor|When you throw her
+app/pools/Personalities.txt|Mentor|When you throw her again
+app/pools/Personalities.txt|Sassy|When a pat wins her back
+app/pools/Personalities.txt|Sassy|When she gets over it
+app/pools/Personalities.txt|Sassy|When she is dizzy
+app/pools/Personalities.txt|Sassy|When she is sulking
+app/pools/Personalities.txt|Sassy|When she says goodbye
+app/pools/Personalities.txt|Sassy|When she starts up
+app/pools/Personalities.txt|Sassy|When she wants attention
+app/pools/Personalities.txt|Sassy|When she will not be touched
+app/pools/Personalities.txt|Sassy|When you come back
+app/pools/Personalities.txt|Sassy|When you give her a gift
+app/pools/Personalities.txt|Sassy|When you give her a plushie
+app/pools/Personalities.txt|Sassy|When you give her a trinket
+app/pools/Personalities.txt|Sassy|When you give her flowers
+app/pools/Personalities.txt|Sassy|When you ignore her
+app/pools/Personalities.txt|Sassy|When you pet her
+app/pools/Personalities.txt|Sassy|When you say sorry
+app/pools/Personalities.txt|Sassy|When you throw her
+app/pools/Personalities.txt|Sassy|When you throw her again
+app/pools/Personalities.txt|Welcome Home|When a pat wins her back
+app/pools/Personalities.txt|Welcome Home|When she gets over it
+app/pools/Personalities.txt|Welcome Home|When she is dizzy
+app/pools/Personalities.txt|Welcome Home|When she is sulking
+app/pools/Personalities.txt|Welcome Home|When she says goodbye
+app/pools/Personalities.txt|Welcome Home|When she starts up
+app/pools/Personalities.txt|Welcome Home|When she will not be touched
+app/pools/Personalities.txt|Welcome Home|When you come back
+app/pools/Personalities.txt|Welcome Home|When you give her a gift
+app/pools/Personalities.txt|Welcome Home|When you give her a plushie
+app/pools/Personalities.txt|Welcome Home|When you give her a trinket
+app/pools/Personalities.txt|Welcome Home|When you give her flowers
+app/pools/Personalities.txt|Welcome Home|When you ignore her
+app/pools/Personalities.txt|Welcome Home|When you pet her
+app/pools/Personalities.txt|Welcome Home|When you say sorry
+app/pools/Personalities.txt|Welcome Home|When you throw her
+app/pools/Personalities.txt|Welcome Home|When you throw her again
+app/pools/AnswerLines.txt||%time% of %site%, choom. your thumb okay? / no
+app/pools/AnswerLines.txt||%time% of %site%, choom. your thumb okay? / other
+app/pools/AnswerLines.txt||%time% of %site%, choom. your thumb okay? / yes
+app/pools/AnswerLines.txt||...Again, please? / no
+app/pools/AnswerLines.txt||...Again, please? / other
+app/pools/AnswerLines.txt||...Again, please? / yes
+app/pools/AnswerLines.txt||...Again? / no
+app/pools/AnswerLines.txt||...Again? / other
+app/pools/AnswerLines.txt||...Again? / yes
+app/pools/AnswerLines.txt||...Can you tell? / no
+app/pools/AnswerLines.txt||...Can you tell? / other
+app/pools/AnswerLines.txt||...Can you tell? / yes
+app/pools/AnswerLines.txt||...Carry me? / no
+app/pools/AnswerLines.txt||...Carry me? / other
+app/pools/AnswerLines.txt||...Carry me? / yes
+app/pools/AnswerLines.txt||...Everything alright? / no
+app/pools/AnswerLines.txt||...Everything alright? / other
+app/pools/AnswerLines.txt||...Everything alright? / yes
+app/pools/AnswerLines.txt||...Food? / no
+app/pools/AnswerLines.txt||...Food? / other
+app/pools/AnswerLines.txt||...Food? / yes
+app/pools/AnswerLines.txt||...Get it? / no
+app/pools/AnswerLines.txt||...Get it? / other
+app/pools/AnswerLines.txt||...Get it? / yes
+app/pools/AnswerLines.txt||...Happy now? / no
+app/pools/AnswerLines.txt||...Happy now? / other
+app/pools/AnswerLines.txt||...Happy now? / yes
+app/pools/AnswerLines.txt||...Happy? / no
+app/pools/AnswerLines.txt||...Happy? / other
+app/pools/AnswerLines.txt||...Happy? / yes
+app/pools/AnswerLines.txt||...How did you know? / no
+app/pools/AnswerLines.txt||...How did you know? / other
+app/pools/AnswerLines.txt||...How did you know? / yes
+app/pools/AnswerLines.txt||...Lift me? / no
+app/pools/AnswerLines.txt||...Lift me? / other
+app/pools/AnswerLines.txt||...Lift me? / yes
+app/pools/AnswerLines.txt||...Look at me? / no
+app/pools/AnswerLines.txt||...Look at me? / other
+app/pools/AnswerLines.txt||...Look at me? / yes
+app/pools/AnswerLines.txt||...No? / no
+app/pools/AnswerLines.txt||...No? / other
+app/pools/AnswerLines.txt||...No? / yes
+app/pools/AnswerLines.txt||...Notice? / no
+app/pools/AnswerLines.txt||...Notice? / other
+app/pools/AnswerLines.txt||...Notice? / yes
+app/pools/AnswerLines.txt||...Once more? / no
+app/pools/AnswerLines.txt||...Once more? / other
+app/pools/AnswerLines.txt||...Once more? / yes
+app/pools/AnswerLines.txt||...One more go? / no
+app/pools/AnswerLines.txt||...One more go? / other
+app/pools/AnswerLines.txt||...One more go? / yes
+app/pools/AnswerLines.txt||...One more time? / no
+app/pools/AnswerLines.txt||...One more time? / other
+app/pools/AnswerLines.txt||...One more time? / yes
+app/pools/AnswerLines.txt||...One more? / no
+app/pools/AnswerLines.txt||...One more? / other
+app/pools/AnswerLines.txt||...One more? / yes
+app/pools/AnswerLines.txt||...Pat it flat? / no
+app/pools/AnswerLines.txt||...Pat it flat? / other
+app/pools/AnswerLines.txt||...Pat it flat? / yes
+app/pools/AnswerLines.txt||...Pat? / no
+app/pools/AnswerLines.txt||...Pat? / other
+app/pools/AnswerLines.txt||...Pat? / yes
+app/pools/AnswerLines.txt||...Please? / no
+app/pools/AnswerLines.txt||...Please? / other
+app/pools/AnswerLines.txt||...Please? / yes
+app/pools/AnswerLines.txt||...Repeat it? / no
+app/pools/AnswerLines.txt||...Repeat it? / other
+app/pools/AnswerLines.txt||...Repeat it? / yes
+app/pools/AnswerLines.txt||...Repeat that? / no
+app/pools/AnswerLines.txt||...Repeat that? / other
+app/pools/AnswerLines.txt||...Repeat that? / yes
+app/pools/AnswerLines.txt||...Repeat? / no
+app/pools/AnswerLines.txt||...Repeat? / other
+app/pools/AnswerLines.txt||...Repeat? / yes
+app/pools/AnswerLines.txt||...Resend? / no
+app/pools/AnswerLines.txt||...Resend? / other
+app/pools/AnswerLines.txt||...Resend? / yes
+app/pools/AnswerLines.txt||...Retry? / no
+app/pools/AnswerLines.txt||...Retry? / other
+app/pools/AnswerLines.txt||...Retry? / yes
+app/pools/AnswerLines.txt||...Right? / no
+app/pools/AnswerLines.txt||...Right? / other
+app/pools/AnswerLines.txt||...Right? / yes
+app/pools/AnswerLines.txt||...Run it back? / no
+app/pools/AnswerLines.txt||...Run it back? / other
+app/pools/AnswerLines.txt||...Run it back? / yes
+app/pools/AnswerLines.txt||...See? / no
+app/pools/AnswerLines.txt||...See? / other
+app/pools/AnswerLines.txt||...See? / yes
+app/pools/AnswerLines.txt||...Snack? / no
+app/pools/AnswerLines.txt||...Snack? / other
+app/pools/AnswerLines.txt||...Snack? / yes
+app/pools/AnswerLines.txt||...Take me? / no
+app/pools/AnswerLines.txt||...Take me? / other
+app/pools/AnswerLines.txt||...Take me? / yes
+app/pools/AnswerLines.txt||...Top me up? / no
+app/pools/AnswerLines.txt||...Top me up? / other
+app/pools/AnswerLines.txt||...Top me up? / yes
+app/pools/AnswerLines.txt||...Uppies? / no
+app/pools/AnswerLines.txt||...Uppies? / other
+app/pools/AnswerLines.txt||...Uppies? / yes
+app/pools/AnswerLines.txt||...What is it? / no
+app/pools/AnswerLines.txt||...What is it? / other
+app/pools/AnswerLines.txt||...What is it? / yes
+app/pools/AnswerLines.txt||...What was it? / no
+app/pools/AnswerLines.txt||...What was it? / other
+app/pools/AnswerLines.txt||...What was it? / yes
+app/pools/AnswerLines.txt||...What's up? / no
+app/pools/AnswerLines.txt||...What's up? / other
+app/pools/AnswerLines.txt||...What's up? / yes
+app/pools/AnswerLines.txt||...Where are we headed, driver? / no
+app/pools/AnswerLines.txt||...Where are we headed, driver? / other
+app/pools/AnswerLines.txt||...Where are we headed, driver? / yes
+app/pools/AnswerLines.txt||...Where to next, driver? / no
+app/pools/AnswerLines.txt||...Where to next, driver? / other
+app/pools/AnswerLines.txt||...Where to next, driver? / yes
+app/pools/AnswerLines.txt||...Where to, captain? / no
+app/pools/AnswerLines.txt||...Where to, captain? / other
+app/pools/AnswerLines.txt||...Where to, captain? / yes
+app/pools/AnswerLines.txt||...Where to? / no
+app/pools/AnswerLines.txt||...Where to? / other
+app/pools/AnswerLines.txt||...Where to? / yes
+app/pools/AnswerLines.txt||...Yes? / no
+app/pools/AnswerLines.txt||...Yes? / other
+app/pools/AnswerLines.txt||...Yes? / yes
+app/pools/AnswerLines.txt||...didn't you? / no
+app/pools/AnswerLines.txt||...didn't you? / other
+app/pools/AnswerLines.txt||...didn't you? / yes
+app/pools/AnswerLines.txt||...huh? / no
+app/pools/AnswerLines.txt||...huh? / other
+app/pools/AnswerLines.txt||...huh? / yes
+app/pools/AnswerLines.txt||...isn't it? / no
+app/pools/AnswerLines.txt||...isn't it? / other
+app/pools/AnswerLines.txt||...isn't it? / yes
+app/pools/AnswerLines.txt||...okay? / no
+app/pools/AnswerLines.txt||...okay? / other
+app/pools/AnswerLines.txt||...okay? / yes
+app/pools/AnswerLines.txt||A bit slower this time? / no
+app/pools/AnswerLines.txt||A bit slower this time? / other
+app/pools/AnswerLines.txt||A bit slower this time? / yes
+app/pools/AnswerLines.txt||A cookie? A crumb of cookie? / no
+app/pools/AnswerLines.txt||A cookie? A crumb of cookie? / other
+app/pools/AnswerLines.txt||A cookie? A crumb of cookie? / yes
+app/pools/AnswerLines.txt||A cowlick needs patting down. Help? / no
+app/pools/AnswerLines.txt||A cowlick needs patting down. Help? / other
+app/pools/AnswerLines.txt||A cowlick needs patting down. Help? / yes
+app/pools/AnswerLines.txt||A little bite wouldn't hurt, would it? / no
+app/pools/AnswerLines.txt||A little bite wouldn't hurt, would it? / other
+app/pools/AnswerLines.txt||A little bite wouldn't hurt, would it? / yes
+app/pools/AnswerLines.txt||A little look in my direction? / no
+app/pools/AnswerLines.txt||A little look in my direction? / other
+app/pools/AnswerLines.txt||A little look in my direction? / yes
+app/pools/AnswerLines.txt||A little something, %name%? / no
+app/pools/AnswerLines.txt||A little something, %name%? / other
+app/pools/AnswerLines.txt||A little something, %name%? / yes
+app/pools/AnswerLines.txt||A little spring cleaning for your PC? / no
+app/pools/AnswerLines.txt||A little spring cleaning for your PC? / other
+app/pools/AnswerLines.txt||A little spring cleaning for your PC? / yes
+app/pools/AnswerLines.txt||A pat for peace and quiet. Deal? / no
+app/pools/AnswerLines.txt||A pat for peace and quiet. Deal? / other
+app/pools/AnswerLines.txt||A pat for peace and quiet. Deal? / yes
+app/pools/AnswerLines.txt||A pat says you're still here. Say it? / no
+app/pools/AnswerLines.txt||A pat says you're still here. Say it? / other
+app/pools/AnswerLines.txt||A pat says you're still here. Say it? / yes
+app/pools/AnswerLines.txt||A pat. Is that so much to ask? / no
+app/pools/AnswerLines.txt||A pat. Is that so much to ask? / other
+app/pools/AnswerLines.txt||A pat. Is that so much to ask? / yes
+app/pools/AnswerLines.txt||A sliver of a glance? / no
+app/pools/AnswerLines.txt||A sliver of a glance? / other
+app/pools/AnswerLines.txt||A sliver of a glance? / yes
+app/pools/AnswerLines.txt||A tiny conversation for a tiny companion? / no
+app/pools/AnswerLines.txt||A tiny conversation for a tiny companion? / other
+app/pools/AnswerLines.txt||A tiny conversation for a tiny companion? / yes
+app/pools/AnswerLines.txt||Action! What's the job? / no
+app/pools/AnswerLines.txt||Action! What's the job? / other
+app/pools/AnswerLines.txt||Action! What's the job? / yes
+app/pools/AnswerLines.txt||Again, %name%? / no
+app/pools/AnswerLines.txt||Again, %name%? / other
+app/pools/AnswerLines.txt||Again, %name%? / yes
+app/pools/AnswerLines.txt||Again, buddy? / no
+app/pools/AnswerLines.txt||Again, buddy? / other
+app/pools/AnswerLines.txt||Again, buddy? / yes
+app/pools/AnswerLines.txt||Again, friend? / no
+app/pools/AnswerLines.txt||Again, friend? / other
+app/pools/AnswerLines.txt||Again, friend? / yes
+app/pools/AnswerLines.txt||Again, mate? / no
+app/pools/AnswerLines.txt||Again, mate? / other
+app/pools/AnswerLines.txt||Again, mate? / yes
+app/pools/AnswerLines.txt||Again, pal? / no
+app/pools/AnswerLines.txt||Again, pal? / other
+app/pools/AnswerLines.txt||Again, pal? / yes
+app/pools/AnswerLines.txt||All better. What did you say? / no
+app/pools/AnswerLines.txt||All better. What did you say? / other
+app/pools/AnswerLines.txt||All better. What did you say? / yes
+app/pools/AnswerLines.txt||All good over here? / no
+app/pools/AnswerLines.txt||All good over here? / other
+app/pools/AnswerLines.txt||All good over here? / yes
+app/pools/AnswerLines.txt||All in favour of snacks? / no
+app/pools/AnswerLines.txt||All in favour of snacks? / other
+app/pools/AnswerLines.txt||All in favour of snacks? / yes
+app/pools/AnswerLines.txt||Am I invisible? Can you see me? / no
+app/pools/AnswerLines.txt||Am I invisible? Can you see me? / other
+app/pools/AnswerLines.txt||Am I invisible? Can you see me? / yes
+app/pools/AnswerLines.txt||Another pitch? / no
+app/pools/AnswerLines.txt||Another pitch? / other
+app/pools/AnswerLines.txt||Another pitch? / yes
+app/pools/AnswerLines.txt||Another shot at that? / no
+app/pools/AnswerLines.txt||Another shot at that? / other
+app/pools/AnswerLines.txt||Another shot at that? / yes
+app/pools/AnswerLines.txt||Any chance I could borrow you for a minute? / no
+app/pools/AnswerLines.txt||Any chance I could borrow you for a minute? / other
+app/pools/AnswerLines.txt||Any chance I could borrow you for a minute? / yes
+app/pools/AnswerLines.txt||Any chance of a natter? / no
+app/pools/AnswerLines.txt||Any chance of a natter? / other
+app/pools/AnswerLines.txt||Any chance of a natter? / yes
+app/pools/AnswerLines.txt||Any good thoughts floating around? / no
+app/pools/AnswerLines.txt||Any good thoughts floating around? / other
+app/pools/AnswerLines.txt||Any good thoughts floating around? / yes
+app/pools/AnswerLines.txt||Any snacks going? / no
+app/pools/AnswerLines.txt||Any snacks going? / other
+app/pools/AnswerLines.txt||Any snacks going? / yes
+app/pools/AnswerLines.txt||Anything I've missed? / no
+app/pools/AnswerLines.txt||Anything I've missed? / other
+app/pools/AnswerLines.txt||Anything I've missed? / yes
+app/pools/AnswerLines.txt||Anything exciting happening? / no
+app/pools/AnswerLines.txt||Anything exciting happening? / other
+app/pools/AnswerLines.txt||Anything exciting happening? / yes
+app/pools/AnswerLines.txt||Anything fun happen while you were away? / no
+app/pools/AnswerLines.txt||Anything fun happen while you were away? / other
+app/pools/AnswerLines.txt||Anything fun happen while you were away? / yes
+app/pools/AnswerLines.txt||Anything in the cupboard? / no
+app/pools/AnswerLines.txt||Anything in the cupboard? / other
+app/pools/AnswerLines.txt||Anything in the cupboard? / yes
+app/pools/AnswerLines.txt||Anything in your snack drawer? / no
+app/pools/AnswerLines.txt||Anything in your snack drawer? / other
+app/pools/AnswerLines.txt||Anything in your snack drawer? / yes
+app/pools/AnswerLines.txt||Anything interesting happening in your world? / no
+app/pools/AnswerLines.txt||Anything interesting happening in your world? / other
+app/pools/AnswerLines.txt||Anything interesting happening in your world? / yes
+app/pools/AnswerLines.txt||Anything new? / no
+app/pools/AnswerLines.txt||Anything new? / other
+app/pools/AnswerLines.txt||Anything new? / yes
+app/pools/AnswerLines.txt||Anyway, how's your day going? / no
+app/pools/AnswerLines.txt||Anyway, how's your day going? / other
+app/pools/AnswerLines.txt||Anyway, how's your day going? / yes
+app/pools/AnswerLines.txt||Are we going somewhere fun? / no
+app/pools/AnswerLines.txt||Are we going somewhere fun? / other
+app/pools/AnswerLines.txt||Are we going somewhere fun? / yes
+app/pools/AnswerLines.txt||Are we going to the good part of the screen? / no
+app/pools/AnswerLines.txt||Are we going to the good part of the screen? / other
+app/pools/AnswerLines.txt||Are we going to the good part of the screen? / yes
+app/pools/AnswerLines.txt||Are we plotting world domination? / no
+app/pools/AnswerLines.txt||Are we plotting world domination? / other
+app/pools/AnswerLines.txt||Are we plotting world domination? / yes
+app/pools/AnswerLines.txt||Are you having a snack? Could I? / no
+app/pools/AnswerLines.txt||Are you having a snack? Could I? / other
+app/pools/AnswerLines.txt||Are you having a snack? Could I? / yes
+app/pools/AnswerLines.txt||Ask number one. Pat me? / no
+app/pools/AnswerLines.txt||Ask number one. Pat me? / other
+app/pools/AnswerLines.txt||Ask number one. Pat me? / yes
+app/pools/AnswerLines.txt||Ask number three. Third time lucky? / no
+app/pools/AnswerLines.txt||Ask number three. Third time lucky? / other
+app/pools/AnswerLines.txt||Ask number three. Third time lucky? / yes
+app/pools/AnswerLines.txt||Aw. Okay. One more? / no
+app/pools/AnswerLines.txt||Aw. Okay. One more? / other
+app/pools/AnswerLines.txt||Aw. Okay. One more? / yes
+app/pools/AnswerLines.txt||Back again. What did you say? / no
+app/pools/AnswerLines.txt||Back again. What did you say? / other
+app/pools/AnswerLines.txt||Back again. What did you say? / yes
+app/pools/AnswerLines.txt||Back from the depths of your work? / no
+app/pools/AnswerLines.txt||Back from the depths of your work? / other
+app/pools/AnswerLines.txt||Back from the depths of your work? / yes
+app/pools/AnswerLines.txt||Back from your adventure? / no
+app/pools/AnswerLines.txt||Back from your adventure? / other
+app/pools/AnswerLines.txt||Back from your adventure? / yes
+app/pools/AnswerLines.txt||Be gentle with me from now on. Deal? / no
+app/pools/AnswerLines.txt||Be gentle with me from now on. Deal? / other
+app/pools/AnswerLines.txt||Be gentle with me from now on. Deal? / yes
+app/pools/AnswerLines.txt||Be my elevator? / no
+app/pools/AnswerLines.txt||Be my elevator? / other
+app/pools/AnswerLines.txt||Be my elevator? / yes
+app/pools/AnswerLines.txt||Best attention around. Spare some? / no
+app/pools/AnswerLines.txt||Best attention around. Spare some? / other
+app/pools/AnswerLines.txt||Best attention around. Spare some? / yes
+app/pools/AnswerLines.txt||Big game, little PC? / no
+app/pools/AnswerLines.txt||Big game, little PC? / other
+app/pools/AnswerLines.txt||Big game, little PC? / yes
+app/pools/AnswerLines.txt||Big question or small question? / no
+app/pools/AnswerLines.txt||Big question or small question? / other
+app/pools/AnswerLines.txt||Big question or small question? / yes
+app/pools/AnswerLines.txt||Boo! Did that work? / no
+app/pools/AnswerLines.txt||Boo! Did that work? / other
+app/pools/AnswerLines.txt||Boo! Did that work? / yes
+app/pools/AnswerLines.txt||Boss? Yes, boss? / no
+app/pools/AnswerLines.txt||Boss? Yes, boss? / other
+app/pools/AnswerLines.txt||Boss? Yes, boss? / yes
+app/pools/AnswerLines.txt||Brain says, what? / no
+app/pools/AnswerLines.txt||Brain says, what? / other
+app/pools/AnswerLines.txt||Brain says, what? / yes
+app/pools/AnswerLines.txt||Brakes! Where are the brakes? / no
+app/pools/AnswerLines.txt||Brakes! Where are the brakes? / other
+app/pools/AnswerLines.txt||Brakes! Where are the brakes? / yes
+app/pools/AnswerLines.txt||Break it down for me? / no
+app/pools/AnswerLines.txt||Break it down for me? / other
+app/pools/AnswerLines.txt||Break it down for me? / yes
+app/pools/AnswerLines.txt||Breathe in, breathe out. Better? / no
+app/pools/AnswerLines.txt||Breathe in, breathe out. Better? / other
+app/pools/AnswerLines.txt||Breathe in, breathe out. Better? / yes
+app/pools/AnswerLines.txt||Bribe accepted. What did you want? / no
+app/pools/AnswerLines.txt||Bribe accepted. What did you want? / other
+app/pools/AnswerLines.txt||Bribe accepted. What did you want? / yes
+app/pools/AnswerLines.txt||Brighter, even. Is that the song? / no
+app/pools/AnswerLines.txt||Brighter, even. Is that the song? / other
+app/pools/AnswerLines.txt||Brighter, even. Is that the song? / yes
+app/pools/AnswerLines.txt||Brightness, max. Notice now? / no
+app/pools/AnswerLines.txt||Brightness, max. Notice now? / other
+app/pools/AnswerLines.txt||Brightness, max. Notice now? / yes
+app/pools/AnswerLines.txt||Bundle up and lift up? / no
+app/pools/AnswerLines.txt||Bundle up and lift up? / other
+app/pools/AnswerLines.txt||Bundle up and lift up? / yes
+app/pools/AnswerLines.txt||Came to your senses, did you? / no
+app/pools/AnswerLines.txt||Came to your senses, did you? / other
+app/pools/AnswerLines.txt||Came to your senses, did you? / yes
+app/pools/AnswerLines.txt||Can I be part of your next five minutes? / no
+app/pools/AnswerLines.txt||Can I be part of your next five minutes? / other
+app/pools/AnswerLines.txt||Can I be part of your next five minutes? / yes
+app/pools/AnswerLines.txt||Can I come up and see what you're doing? / no
+app/pools/AnswerLines.txt||Can I come up and see what you're doing? / other
+app/pools/AnswerLines.txt||Can I come up and see what you're doing? / yes
+app/pools/AnswerLines.txt||Can I have a little bit of your time? / no
+app/pools/AnswerLines.txt||Can I have a little bit of your time? / other
+app/pools/AnswerLines.txt||Can I have a little bit of your time? / yes
+app/pools/AnswerLines.txt||Can I have a ride? Just a little one? / no
+app/pools/AnswerLines.txt||Can I have a ride? Just a little one? / other
+app/pools/AnswerLines.txt||Can I have a ride? Just a little one? / yes
+app/pools/AnswerLines.txt||Can I have that as my background? / no
+app/pools/AnswerLines.txt||Can I have that as my background? / other
+app/pools/AnswerLines.txt||Can I have that as my background? / yes
+app/pools/AnswerLines.txt||Can I pause the room? / no
+app/pools/AnswerLines.txt||Can I pause the room? / other
+app/pools/AnswerLines.txt||Can I pause the room? / yes
+app/pools/AnswerLines.txt||Can I ride on your mouse pointer? / no
+app/pools/AnswerLines.txt||Can I ride on your mouse pointer? / other
+app/pools/AnswerLines.txt||Can I ride on your mouse pointer? / yes
+app/pools/AnswerLines.txt||Can we do something? / no
+app/pools/AnswerLines.txt||Can we do something? / other
+app/pools/AnswerLines.txt||Can we do something? / yes
+app/pools/AnswerLines.txt||Can we do this again soon? / no
+app/pools/AnswerLines.txt||Can we do this again soon? / other
+app/pools/AnswerLines.txt||Can we do this again soon? / yes
+app/pools/AnswerLines.txt||Can we do uppies? Just once? Twice? / no
+app/pools/AnswerLines.txt||Can we do uppies? Just once? Twice? / other
+app/pools/AnswerLines.txt||Can we do uppies? Just once? Twice? / yes
+app/pools/AnswerLines.txt||Can we have a chat? A small one? / no
+app/pools/AnswerLines.txt||Can we have a chat? A small one? / other
+app/pools/AnswerLines.txt||Can we have a chat? A small one? / yes
+app/pools/AnswerLines.txt||Can we have treat time daily? / no
+app/pools/AnswerLines.txt||Can we have treat time daily? / other
+app/pools/AnswerLines.txt||Can we have treat time daily? / yes
+app/pools/AnswerLines.txt||Can we just walk around? No missions? / no
+app/pools/AnswerLines.txt||Can we just walk around? No missions? / other
+app/pools/AnswerLines.txt||Can we just walk around? No missions? / yes
+app/pools/AnswerLines.txt||Can we make this a daily feature? / no
+app/pools/AnswerLines.txt||Can we make this a daily feature? / other
+app/pools/AnswerLines.txt||Can we make this a daily feature? / yes
+app/pools/AnswerLines.txt||Can we park and just look? / no
+app/pools/AnswerLines.txt||Can we park and just look? / other
+app/pools/AnswerLines.txt||Can we park and just look? / yes
+app/pools/AnswerLines.txt||Can we schedule more of these? / no
+app/pools/AnswerLines.txt||Can we schedule more of these? / other
+app/pools/AnswerLines.txt||Can we schedule more of these? / yes
+app/pools/AnswerLines.txt||Can we sync up for a minute? / no
+app/pools/AnswerLines.txt||Can we sync up for a minute? / other
+app/pools/AnswerLines.txt||Can we sync up for a minute? / yes
+app/pools/AnswerLines.txt||Can you come back and make the sad go away? / no
+app/pools/AnswerLines.txt||Can you come back and make the sad go away? / other
+app/pools/AnswerLines.txt||Can you come back and make the sad go away? / yes
+app/pools/AnswerLines.txt||Can you feel me missing you from there? / no
+app/pools/AnswerLines.txt||Can you feel me missing you from there? / other
+app/pools/AnswerLines.txt||Can you feel me missing you from there? / yes
+app/pools/AnswerLines.txt||Can you not? Can you not, for a minute? / no
+app/pools/AnswerLines.txt||Can you not? Can you not, for a minute? / other
+app/pools/AnswerLines.txt||Can you not? Can you not, for a minute? / yes
+app/pools/AnswerLines.txt||Capri's corner. How can I help? / no
+app/pools/AnswerLines.txt||Capri's corner. How can I help? / other
+app/pools/AnswerLines.txt||Capri's corner. How can I help? / yes
+app/pools/AnswerLines.txt||Carry me again later? / no
+app/pools/AnswerLines.txt||Carry me again later? / other
+app/pools/AnswerLines.txt||Carry me again later? / yes
+app/pools/AnswerLines.txt||Carry me forever? No? Five more minutes? / no
+app/pools/AnswerLines.txt||Carry me forever? No? Five more minutes? / other
+app/pools/AnswerLines.txt||Carry me forever? No? Five more minutes? / yes
+app/pools/AnswerLines.txt||Catch me up? / no
+app/pools/AnswerLines.txt||Catch me up? / other
+app/pools/AnswerLines.txt||Catch me up? / yes
+app/pools/AnswerLines.txt||Chase me to the other monitor! Oh, you have one? / no
+app/pools/AnswerLines.txt||Chase me to the other monitor! Oh, you have one? / other
+app/pools/AnswerLines.txt||Chase me to the other monitor! Oh, you have one? / yes
+app/pools/AnswerLines.txt||Chat with me? Just a little bit? / no
+app/pools/AnswerLines.txt||Chat with me? Just a little bit? / other
+app/pools/AnswerLines.txt||Chat with me? Just a little bit? / yes
+app/pools/AnswerLines.txt||Checking in. All good? / no
+app/pools/AnswerLines.txt||Checking in. All good? / other
+app/pools/AnswerLines.txt||Checking in. All good? / yes
+app/pools/AnswerLines.txt||Checkout complete? Snack delivered? / no
+app/pools/AnswerLines.txt||Checkout complete? Snack delivered? / other
+app/pools/AnswerLines.txt||Checkout complete? Snack delivered? / yes
+app/pools/AnswerLines.txt||Clear for takeoff, tower? / no
+app/pools/AnswerLines.txt||Clear for takeoff, tower? / other
+app/pools/AnswerLines.txt||Clear for takeoff, tower? / yes
+app/pools/AnswerLines.txt||Click me? Gently? / no
+app/pools/AnswerLines.txt||Click me? Gently? / other
+app/pools/AnswerLines.txt||Click me? Gently? / yes
+app/pools/AnswerLines.txt||Close your eyes and listen. See it? / no
+app/pools/AnswerLines.txt||Close your eyes and listen. See it? / other
+app/pools/AnswerLines.txt||Close your eyes and listen. See it? / yes
+app/pools/AnswerLines.txt||Come back and keep me company? / no
+app/pools/AnswerLines.txt||Come back and keep me company? / other
+app/pools/AnswerLines.txt||Come back and keep me company? / yes
+app/pools/AnswerLines.txt||Come back and make it better? / no
+app/pools/AnswerLines.txt||Come back and make it better? / other
+app/pools/AnswerLines.txt||Come back and make it better? / yes
+app/pools/AnswerLines.txt||Completely unrelated, but snacks? / no
+app/pools/AnswerLines.txt||Completely unrelated, but snacks? / other
+app/pools/AnswerLines.txt||Completely unrelated, but snacks? / yes
+app/pools/AnswerLines.txt||Convenient snack time? / no
+app/pools/AnswerLines.txt||Convenient snack time? / other
+app/pools/AnswerLines.txt||Convenient snack time? / yes
+app/pools/AnswerLines.txt||Convinced yet? / no
+app/pools/AnswerLines.txt||Convinced yet? / other
+app/pools/AnswerLines.txt||Convinced yet? / yes
+app/pools/AnswerLines.txt||Couldn't leave me hanging, could you? / no
+app/pools/AnswerLines.txt||Couldn't leave me hanging, could you? / other
+app/pools/AnswerLines.txt||Couldn't leave me hanging, could you? / yes
+app/pools/AnswerLines.txt||Crash and reboot. What was that? / no
+app/pools/AnswerLines.txt||Crash and reboot. What was that? / other
+app/pools/AnswerLines.txt||Crash and reboot. What was that? / yes
+app/pools/AnswerLines.txt||Crumbs for the bird? / no
+app/pools/AnswerLines.txt||Crumbs for the bird? / other
+app/pools/AnswerLines.txt||Crumbs for the bird? / yes
+app/pools/AnswerLines.txt||Cursor, may I have this dance? / no
+app/pools/AnswerLines.txt||Cursor, may I have this dance? / other
+app/pools/AnswerLines.txt||Cursor, may I have this dance? / yes
+app/pools/AnswerLines.txt||Cute version. Me sad, you come back? / no
+app/pools/AnswerLines.txt||Cute version. Me sad, you come back? / other
+app/pools/AnswerLines.txt||Cute version. Me sad, you come back? / yes
+app/pools/AnswerLines.txt||Deal. Friends? / no
+app/pools/AnswerLines.txt||Deal. Friends? / other
+app/pools/AnswerLines.txt||Deal. Friends? / yes
+app/pools/AnswerLines.txt||Deal? Snack for smile? / no
+app/pools/AnswerLines.txt||Deal? Snack for smile? / other
+app/pools/AnswerLines.txt||Deal? Snack for smile? / yes
+app/pools/AnswerLines.txt||Destination? Or just a joyride? / no
+app/pools/AnswerLines.txt||Destination? Or just a joyride? / other
+app/pools/AnswerLines.txt||Destination? Or just a joyride? / yes
+app/pools/AnswerLines.txt||Did I mention I love this song? / no
+app/pools/AnswerLines.txt||Did I mention I love this song? / other
+app/pools/AnswerLines.txt||Did I mention I love this song? / yes
+app/pools/AnswerLines.txt||Did my tummy just growl? / no
+app/pools/AnswerLines.txt||Did my tummy just growl? / other
+app/pools/AnswerLines.txt||Did my tummy just growl? / yes
+app/pools/AnswerLines.txt||Did the house just sneeze? / no
+app/pools/AnswerLines.txt||Did the house just sneeze? / other
+app/pools/AnswerLines.txt||Did the house just sneeze? / yes
+app/pools/AnswerLines.txt||Did the pipe fall, or did the floor rise? / no
+app/pools/AnswerLines.txt||Did the pipe fall, or did the floor rise? / other
+app/pools/AnswerLines.txt||Did the pipe fall, or did the floor rise? / yes
+app/pools/AnswerLines.txt||Did you check behind the recycle bin? / no
+app/pools/AnswerLines.txt||Did you check behind the recycle bin? / other
+app/pools/AnswerLines.txt||Did you check behind the recycle bin? / yes
+app/pools/AnswerLines.txt||Did you hear that little riff? / no
+app/pools/AnswerLines.txt||Did you hear that little riff? / other
+app/pools/AnswerLines.txt||Did you hear that little riff? / yes
+app/pools/AnswerLines.txt||Did you miss me that much? / no
+app/pools/AnswerLines.txt||Did you miss me that much? / other
+app/pools/AnswerLines.txt||Did you miss me that much? / yes
+app/pools/AnswerLines.txt||Did you think that would work? Honestly? / no
+app/pools/AnswerLines.txt||Did you think that would work? Honestly? / other
+app/pools/AnswerLines.txt||Did you think that would work? Honestly? / yes
+app/pools/AnswerLines.txt||Didn't hear me coming, did you? / no
+app/pools/AnswerLines.txt||Didn't hear me coming, did you? / other
+app/pools/AnswerLines.txt||Didn't hear me coming, did you? / yes
+app/pools/AnswerLines.txt||Different words, maybe? / no
+app/pools/AnswerLines.txt||Different words, maybe? / other
+app/pools/AnswerLines.txt||Different words, maybe? / yes
+app/pools/AnswerLines.txt||Disco ball, where's the disco ball? / no
+app/pools/AnswerLines.txt||Disco ball, where's the disco ball? / other
+app/pools/AnswerLines.txt||Disco ball, where's the disco ball? / yes
+app/pools/AnswerLines.txt||Do I have to get down? Do I? / no
+app/pools/AnswerLines.txt||Do I have to get down? Do I? / other
+app/pools/AnswerLines.txt||Do I have to get down? Do I? / yes
+app/pools/AnswerLines.txt||Do we get a snack at the destination? / no
+app/pools/AnswerLines.txt||Do we get a snack at the destination? / other
+app/pools/AnswerLines.txt||Do we get a snack at the destination? / yes
+app/pools/AnswerLines.txt||Do you happen to have any treats handy? / no
+app/pools/AnswerLines.txt||Do you happen to have any treats handy? / other
+app/pools/AnswerLines.txt||Do you happen to have any treats handy? / yes
+app/pools/AnswerLines.txt||Do you pat everyone like that, or just me? / no
+app/pools/AnswerLines.txt||Do you pat everyone like that, or just me? / other
+app/pools/AnswerLines.txt||Do you pat everyone like that, or just me? / yes
+app/pools/AnswerLines.txt||Do you really need forty browser tabs? / no
+app/pools/AnswerLines.txt||Do you really need forty browser tabs? / other
+app/pools/AnswerLines.txt||Do you really need forty browser tabs? / yes
+app/pools/AnswerLines.txt||Ears feel left out. Pat them? / no
+app/pools/AnswerLines.txt||Ears feel left out. Pat them? / other
+app/pools/AnswerLines.txt||Ears feel left out. Pat them? / yes
+app/pools/AnswerLines.txt||End task on that thought. New try? / no
+app/pools/AnswerLines.txt||End task on that thought. New try? / other
+app/pools/AnswerLines.txt||End task on that thought. New try? / yes
+app/pools/AnswerLines.txt||Evening pat, before the day ends? / no
+app/pools/AnswerLines.txt||Evening pat, before the day ends? / other
+app/pools/AnswerLines.txt||Evening pat, before the day ends? / yes
+app/pools/AnswerLines.txt||Express pat delivery? / no
+app/pools/AnswerLines.txt||Express pat delivery? / other
+app/pools/AnswerLines.txt||Express pat delivery? / yes
+app/pools/AnswerLines.txt||Facing the wrong way. Am I? / no
+app/pools/AnswerLines.txt||Facing the wrong way. Am I? / other
+app/pools/AnswerLines.txt||Facing the wrong way. Am I? / yes
+app/pools/AnswerLines.txt||Fancy a natter about nothing in particular? / no
+app/pools/AnswerLines.txt||Fancy a natter about nothing in particular? / other
+app/pools/AnswerLines.txt||Fancy a natter about nothing in particular? / yes
+app/pools/AnswerLines.txt||Fancy a quick chat? / no
+app/pools/AnswerLines.txt||Fancy a quick chat? / other
+app/pools/AnswerLines.txt||Fancy a quick chat? / yes
+app/pools/AnswerLines.txt||Fancy indulging a little hunger? / no
+app/pools/AnswerLines.txt||Fancy indulging a little hunger? / other
+app/pools/AnswerLines.txt||Fancy indulging a little hunger? / yes
+app/pools/AnswerLines.txt||Fancy sharing a little something? / no
+app/pools/AnswerLines.txt||Fancy sharing a little something? / other
+app/pools/AnswerLines.txt||Fancy sharing a little something? / yes
+app/pools/AnswerLines.txt||Fancy telling me what's on your mind? / no
+app/pools/AnswerLines.txt||Fancy telling me what's on your mind? / other
+app/pools/AnswerLines.txt||Fancy telling me what's on your mind? / yes
+app/pools/AnswerLines.txt||Fault. Second serve? / no
+app/pools/AnswerLines.txt||Fault. Second serve? / other
+app/pools/AnswerLines.txt||Fault. Second serve? / yes
+app/pools/AnswerLines.txt||Feed me again sometime? / no
+app/pools/AnswerLines.txt||Feed me again sometime? / other
+app/pools/AnswerLines.txt||Feed me again sometime? / yes
+app/pools/AnswerLines.txt||Feeling a little alone. Hello? / no
+app/pools/AnswerLines.txt||Feeling a little alone. Hello? / other
+app/pools/AnswerLines.txt||Feeling a little alone. Hello? / yes
+app/pools/AnswerLines.txt||Feeling small today. Make me tall? / no
+app/pools/AnswerLines.txt||Feeling small today. Make me tall? / other
+app/pools/AnswerLines.txt||Feeling small today. Make me tall? / yes
+app/pools/AnswerLines.txt||Feet? Really? That's where we are? / no
+app/pools/AnswerLines.txt||Feet? Really? That's where we are? / other
+app/pools/AnswerLines.txt||Feet? Really? That's where we are? / yes
+app/pools/AnswerLines.txt||Fine, I'm melting. Happy now? / no
+app/pools/AnswerLines.txt||Fine, I'm melting. Happy now? / other
+app/pools/AnswerLines.txt||Fine, I'm melting. Happy now? / yes
+app/pools/AnswerLines.txt||Fine, the pat worked. Are you proud of yourself? / no
+app/pools/AnswerLines.txt||Fine, the pat worked. Are you proud of yourself? / other
+app/pools/AnswerLines.txt||Fine, the pat worked. Are you proud of yourself? / yes
+app/pools/AnswerLines.txt||Five minute break? With me? / no
+app/pools/AnswerLines.txt||Five minute break? With me? / other
+app/pools/AnswerLines.txt||Five minute break? With me? / yes
+app/pools/AnswerLines.txt||Follow-up. Did you give Capri attention? / no
+app/pools/AnswerLines.txt||Follow-up. Did you give Capri attention? / other
+app/pools/AnswerLines.txt||Follow-up. Did you give Capri attention? / yes
+app/pools/AnswerLines.txt||From the beginning? / no
+app/pools/AnswerLines.txt||From the beginning? / other
+app/pools/AnswerLines.txt||From the beginning? / yes
+app/pools/AnswerLines.txt||From the top? / no
+app/pools/AnswerLines.txt||From the top? / other
+app/pools/AnswerLines.txt||From the top? / yes
+app/pools/AnswerLines.txt||From your bookmarks, %petname%? / no
+app/pools/AnswerLines.txt||From your bookmarks, %petname%? / other
+app/pools/AnswerLines.txt||From your bookmarks, %petname%? / yes
+app/pools/AnswerLines.txt||From your bookmarks? / no
+app/pools/AnswerLines.txt||From your bookmarks? / other
+app/pools/AnswerLines.txt||From your bookmarks? / yes
+app/pools/AnswerLines.txt||Give me a boost? / no
+app/pools/AnswerLines.txt||Give me a boost? / other
+app/pools/AnswerLines.txt||Give me a boost? / yes
+app/pools/AnswerLines.txt||Give me another chance? / no
+app/pools/AnswerLines.txt||Give me another chance? / other
+app/pools/AnswerLines.txt||Give me another chance? / yes
+app/pools/AnswerLines.txt||Give me another shot? / no
+app/pools/AnswerLines.txt||Give me another shot? / other
+app/pools/AnswerLines.txt||Give me another shot? / yes
+app/pools/AnswerLines.txt||Good game, choom. Same time, same ego? / no
+app/pools/AnswerLines.txt||Good game, choom. Same time, same ego? / other
+app/pools/AnswerLines.txt||Good game, choom. Same time, same ego? / yes
+app/pools/AnswerLines.txt||Got a laugh going spare? / no
+app/pools/AnswerLines.txt||Got a laugh going spare? / other
+app/pools/AnswerLines.txt||Got a laugh going spare? / yes
+app/pools/AnswerLines.txt||Got any news for me? / no
+app/pools/AnswerLines.txt||Got any news for me? / other
+app/pools/AnswerLines.txt||Got any news for me? / yes
+app/pools/AnswerLines.txt||Got anything tasty? / no
+app/pools/AnswerLines.txt||Got anything tasty? / other
+app/pools/AnswerLines.txt||Got anything tasty? / yes
+app/pools/AnswerLines.txt||Got something for me? / no
+app/pools/AnswerLines.txt||Got something for me? / other
+app/pools/AnswerLines.txt||Got something for me? / yes
+app/pools/AnswerLines.txt||Gyro, report. Gyro, you there? / no
+app/pools/AnswerLines.txt||Gyro, report. Gyro, you there? / other
+app/pools/AnswerLines.txt||Gyro, report. Gyro, you there? / yes
+app/pools/AnswerLines.txt||Hah, you're blowing on your hand now? / no
+app/pools/AnswerLines.txt||Hah, you're blowing on your hand now? / other
+app/pools/AnswerLines.txt||Hah, you're blowing on your hand now? / yes
+app/pools/AnswerLines.txt||Hang out with me? / no
+app/pools/AnswerLines.txt||Hang out with me? / other
+app/pools/AnswerLines.txt||Hang out with me? / yes
+app/pools/AnswerLines.txt||Happy Halloween, choom. Trick or treat? / no
+app/pools/AnswerLines.txt||Happy Halloween, choom. Trick or treat? / other
+app/pools/AnswerLines.txt||Happy Halloween, choom. Trick or treat? / yes
+app/pools/AnswerLines.txt||Have you been here the whole time? / no
+app/pools/AnswerLines.txt||Have you been here the whole time? / other
+app/pools/AnswerLines.txt||Have you been here the whole time? / yes
+app/pools/AnswerLines.txt||Have you considered a career in carrying me? / no
+app/pools/AnswerLines.txt||Have you considered a career in carrying me? / other
+app/pools/AnswerLines.txt||Have you considered a career in carrying me? / yes
+app/pools/AnswerLines.txt||Have you eaten? Have you had water? Want to chat? / no
+app/pools/AnswerLines.txt||Have you eaten? Have you had water? Want to chat? / other
+app/pools/AnswerLines.txt||Have you eaten? Have you had water? Want to chat? / yes
+app/pools/AnswerLines.txt||Have you got a cold flannel? For my head? / no
+app/pools/AnswerLines.txt||Have you got a cold flannel? For my head? / other
+app/pools/AnswerLines.txt||Have you got a cold flannel? For my head? / yes
+app/pools/AnswerLines.txt||Have you noticed how pattable I am? / no
+app/pools/AnswerLines.txt||Have you noticed how pattable I am? / other
+app/pools/AnswerLines.txt||Have you noticed how pattable I am? / yes
+app/pools/AnswerLines.txt||Have you seen my person? About your height? Exactly your height? / no
+app/pools/AnswerLines.txt||Have you seen my person? About your height? Exactly your height? / other
+app/pools/AnswerLines.txt||Have you seen my person? About your height? Exactly your height? / yes
+app/pools/AnswerLines.txt||Head's ready. Are you? / no
+app/pools/AnswerLines.txt||Head's ready. Are you? / other
+app/pools/AnswerLines.txt||Head's ready. Are you? / yes
+app/pools/AnswerLines.txt||Hello! Nothing new here. How are you? / no
+app/pools/AnswerLines.txt||Hello! Nothing new here. How are you? / other
+app/pools/AnswerLines.txt||Hello! Nothing new here. How are you? / yes
+app/pools/AnswerLines.txt||Hello? Anyone home? / no
+app/pools/AnswerLines.txt||Hello? Anyone home? / other
+app/pools/AnswerLines.txt||Hello? Anyone home? / yes
+app/pools/AnswerLines.txt||Hello? Anyone want a chat? / no
+app/pools/AnswerLines.txt||Hello? Anyone want a chat? / other
+app/pools/AnswerLines.txt||Hello? Anyone want a chat? / yes
+app/pools/AnswerLines.txt||Hello? Is anyone home in there? / no
+app/pools/AnswerLines.txt||Hello? Is anyone home in there? / other
+app/pools/AnswerLines.txt||Hello? Is anyone home in there? / yes
+app/pools/AnswerLines.txt||Hello? Is this thing on? Am I the thing? / no
+app/pools/AnswerLines.txt||Hello? Is this thing on? Am I the thing? / other
+app/pools/AnswerLines.txt||Hello? Is this thing on? Am I the thing? / yes
+app/pools/AnswerLines.txt||Hello? Starving companion here? / no
+app/pools/AnswerLines.txt||Hello? Starving companion here? / other
+app/pools/AnswerLines.txt||Hello? Starving companion here? / yes
+app/pools/AnswerLines.txt||Hello? Testing. Am I on? / no
+app/pools/AnswerLines.txt||Hello? Testing. Am I on? / other
+app/pools/AnswerLines.txt||Hello? Testing. Am I on? / yes
+app/pools/AnswerLines.txt||Here because why not? / no
+app/pools/AnswerLines.txt||Here because why not? / other
+app/pools/AnswerLines.txt||Here because why not? / yes
+app/pools/AnswerLines.txt||Hey there, busy bee. Spare a moment? / no
+app/pools/AnswerLines.txt||Hey there, busy bee. Spare a moment? / other
+app/pools/AnswerLines.txt||Hey there, busy bee. Spare a moment? / yes
+app/pools/AnswerLines.txt||Hey you. How are things? / no
+app/pools/AnswerLines.txt||Hey you. How are things? / other
+app/pools/AnswerLines.txt||Hey you. How are things? / yes
+app/pools/AnswerLines.txt||Hey, %petname%. Got a moment for me? / no
+app/pools/AnswerLines.txt||Hey, %petname%. Got a moment for me? / other
+app/pools/AnswerLines.txt||Hey, %petname%. Got a moment for me? / yes
+app/pools/AnswerLines.txt||Hey, how are you really? / no
+app/pools/AnswerLines.txt||Hey, how are you really? / other
+app/pools/AnswerLines.txt||Hey, how are you really? / yes
+app/pools/AnswerLines.txt||Hey, quiet one. Doing okay? / no
+app/pools/AnswerLines.txt||Hey, quiet one. Doing okay? / other
+app/pools/AnswerLines.txt||Hey, quiet one. Doing okay? / yes
+app/pools/AnswerLines.txt||Hey, you. Having fun? / no
+app/pools/AnswerLines.txt||Hey, you. Having fun? / other
+app/pools/AnswerLines.txt||Hey, you. Having fun? / yes
+app/pools/AnswerLines.txt||Hi there. Remember me? Small, glowy, sitting here? / no
+app/pools/AnswerLines.txt||Hi there. Remember me? Small, glowy, sitting here? / other
+app/pools/AnswerLines.txt||Hi there. Remember me? Small, glowy, sitting here? / yes
+app/pools/AnswerLines.txt||Hi! Okay, what now? / no
+app/pools/AnswerLines.txt||Hi! Okay, what now? / other
+app/pools/AnswerLines.txt||Hi! Okay, what now? / yes
+app/pools/AnswerLines.txt||Hm? / no
+app/pools/AnswerLines.txt||Hm? / other
+app/pools/AnswerLines.txt||Hm? / yes
+app/pools/AnswerLines.txt||Hmm? / no
+app/pools/AnswerLines.txt||Hmm? / other
+app/pools/AnswerLines.txt||Hmm? / yes
+app/pools/AnswerLines.txt||Hope you're well. Fancy a chat? / no
+app/pools/AnswerLines.txt||Hope you're well. Fancy a chat? / other
+app/pools/AnswerLines.txt||Hope you're well. Fancy a chat? / yes
+app/pools/AnswerLines.txt||How about I keep you company for a bit? / no
+app/pools/AnswerLines.txt||How about I keep you company for a bit? / other
+app/pools/AnswerLines.txt||How about I keep you company for a bit? / yes
+app/pools/AnswerLines.txt||How about a chat break? / no
+app/pools/AnswerLines.txt||How about a chat break? / other
+app/pools/AnswerLines.txt||How about a chat break? / yes
+app/pools/AnswerLines.txt||How about a five-minute chat? / no
+app/pools/AnswerLines.txt||How about a five-minute chat? / other
+app/pools/AnswerLines.txt||How about a five-minute chat? / yes
+app/pools/AnswerLines.txt||How about a little chat to break up the day? / no
+app/pools/AnswerLines.txt||How about a little chat to break up the day? / other
+app/pools/AnswerLines.txt||How about a little chat to break up the day? / yes
+app/pools/AnswerLines.txt||How about now? / no
+app/pools/AnswerLines.txt||How about now? / other
+app/pools/AnswerLines.txt||How about now? / yes
+app/pools/AnswerLines.txt||How about something fun now? / no
+app/pools/AnswerLines.txt||How about something fun now? / other
+app/pools/AnswerLines.txt||How about something fun now? / yes
+app/pools/AnswerLines.txt||How about telling me one good thing? / no
+app/pools/AnswerLines.txt||How about telling me one good thing? / other
+app/pools/AnswerLines.txt||How about telling me one good thing? / yes
+app/pools/AnswerLines.txt||How about we catch up? / no
+app/pools/AnswerLines.txt||How about we catch up? / other
+app/pools/AnswerLines.txt||How about we catch up? / yes
+app/pools/AnswerLines.txt||How about we talk about your favourite thing? / no
+app/pools/AnswerLines.txt||How about we talk about your favourite thing? / other
+app/pools/AnswerLines.txt||How about we talk about your favourite thing? / yes
+app/pools/AnswerLines.txt||How am I supposed to be mad when you do that? / no
+app/pools/AnswerLines.txt||How am I supposed to be mad when you do that? / other
+app/pools/AnswerLines.txt||How am I supposed to be mad when you do that? / yes
+app/pools/AnswerLines.txt||How are your nerves? Still there? / no
+app/pools/AnswerLines.txt||How are your nerves? Still there? / other
+app/pools/AnswerLines.txt||How are your nerves? Still there? / yes
+app/pools/AnswerLines.txt||How can I help? / no
+app/pools/AnswerLines.txt||How can I help? / other
+app/pools/AnswerLines.txt||How can I help? / yes
+app/pools/AnswerLines.txt||How could I not forgive you? / no
+app/pools/AnswerLines.txt||How could I not forgive you? / other
+app/pools/AnswerLines.txt||How could I not forgive you? / yes
+app/pools/AnswerLines.txt||How did you know I wanted to be carried? / no
+app/pools/AnswerLines.txt||How did you know I wanted to be carried? / other
+app/pools/AnswerLines.txt||How did you know I wanted to be carried? / yes
+app/pools/AnswerLines.txt||How do you always know? / no
+app/pools/AnswerLines.txt||How do you always know? / other
+app/pools/AnswerLines.txt||How do you always know? / yes
+app/pools/AnswerLines.txt||How goes it? / no
+app/pools/AnswerLines.txt||How goes it? / other
+app/pools/AnswerLines.txt||How goes it? / yes
+app/pools/AnswerLines.txt||How is it always this easy? / no
+app/pools/AnswerLines.txt||How is it always this easy? / other
+app/pools/AnswerLines.txt||How is it always this easy? / yes
+app/pools/AnswerLines.txt||How long has this been going on? / no
+app/pools/AnswerLines.txt||How long has this been going on? / other
+app/pools/AnswerLines.txt||How long has this been going on? / yes
+app/pools/AnswerLines.txt||How may I be of service? / no
+app/pools/AnswerLines.txt||How may I be of service? / other
+app/pools/AnswerLines.txt||How may I be of service? / yes
+app/pools/AnswerLines.txt||How may I help? / no
+app/pools/AnswerLines.txt||How may I help? / other
+app/pools/AnswerLines.txt||How may I help? / yes
+app/pools/AnswerLines.txt||How's it going over there? / no
+app/pools/AnswerLines.txt||How's it going over there? / other
+app/pools/AnswerLines.txt||How's it going over there? / yes
+app/pools/AnswerLines.txt||How's it going, choom? / no
+app/pools/AnswerLines.txt||How's it going, choom? / other
+app/pools/AnswerLines.txt||How's it going, choom? / yes
+app/pools/AnswerLines.txt||How's the world on your side of the glass? / no
+app/pools/AnswerLines.txt||How's the world on your side of the glass? / other
+app/pools/AnswerLines.txt||How's the world on your side of the glass? / yes
+app/pools/AnswerLines.txt||How's tricks? / no
+app/pools/AnswerLines.txt||How's tricks? / other
+app/pools/AnswerLines.txt||How's tricks? / yes
+app/pools/AnswerLines.txt||How's your day been treating you? / no
+app/pools/AnswerLines.txt||How's your day been treating you? / other
+app/pools/AnswerLines.txt||How's your day been treating you? / yes
+app/pools/AnswerLines.txt||Huge sigh. Did you hear? / no
+app/pools/AnswerLines.txt||Huge sigh. Did you hear? / other
+app/pools/AnswerLines.txt||Huge sigh. Did you hear? / yes
+app/pools/AnswerLines.txt||Huh. Loud, wasn't it? / no
+app/pools/AnswerLines.txt||Huh. Loud, wasn't it? / other
+app/pools/AnswerLines.txt||Huh. Loud, wasn't it? / yes
+app/pools/AnswerLines.txt||Hungry puppy eyes. Is it working? / no
+app/pools/AnswerLines.txt||Hungry puppy eyes. Is it working? / other
+app/pools/AnswerLines.txt||Hungry puppy eyes. Is it working? / yes
+app/pools/AnswerLines.txt||Hypothetical snack. Make it real? / no
+app/pools/AnswerLines.txt||Hypothetical snack. Make it real? / other
+app/pools/AnswerLines.txt||Hypothetical snack. Make it real? / yes
+app/pools/AnswerLines.txt||I ate it all. Proud of me? / no
+app/pools/AnswerLines.txt||I ate it all. Proud of me? / other
+app/pools/AnswerLines.txt||I ate it all. Proud of me? / yes
+app/pools/AnswerLines.txt||I can do a twirl. Want to see? / no
+app/pools/AnswerLines.txt||I can do a twirl. Want to see? / other
+app/pools/AnswerLines.txt||I can do a twirl. Want to see? / yes
+app/pools/AnswerLines.txt||I can do this all day. Pat me? / no
+app/pools/AnswerLines.txt||I can do this all day. Pat me? / other
+app/pools/AnswerLines.txt||I can do this all day. Pat me? / yes
+app/pools/AnswerLines.txt||I can't teleport today. Give me a lift? / no
+app/pools/AnswerLines.txt||I can't teleport today. Give me a lift? / other
+app/pools/AnswerLines.txt||I can't teleport today. Give me a lift? / yes
+app/pools/AnswerLines.txt||I could slow down... but where's the fun? / no
+app/pools/AnswerLines.txt||I could slow down... but where's the fun? / other
+app/pools/AnswerLines.txt||I could slow down... but where's the fun? / yes
+app/pools/AnswerLines.txt||I feel safest in your hand. Can I be there? / no
+app/pools/AnswerLines.txt||I feel safest in your hand. Can I be there? / other
+app/pools/AnswerLines.txt||I feel safest in your hand. Can I be there? / yes
+app/pools/AnswerLines.txt||I fit right in there, don't I? / no
+app/pools/AnswerLines.txt||I fit right in there, don't I? / other
+app/pools/AnswerLines.txt||I fit right in there, don't I? / yes
+app/pools/AnswerLines.txt||I just like being near you. Pick me up? / no
+app/pools/AnswerLines.txt||I just like being near you. Pick me up? / other
+app/pools/AnswerLines.txt||I just like being near you. Pick me up? / yes
+app/pools/AnswerLines.txt||I lost that one. Could you repeat it? / no
+app/pools/AnswerLines.txt||I lost that one. Could you repeat it? / other
+app/pools/AnswerLines.txt||I lost that one. Could you repeat it? / yes
+app/pools/AnswerLines.txt||I miss the noise. Isn't that funny? / no
+app/pools/AnswerLines.txt||I miss the noise. Isn't that funny? / other
+app/pools/AnswerLines.txt||I miss the noise. Isn't that funny? / yes
+app/pools/AnswerLines.txt||I see you working. Do you see me waiting? / no
+app/pools/AnswerLines.txt||I see you working. Do you see me waiting? / other
+app/pools/AnswerLines.txt||I see you working. Do you see me waiting? / yes
+app/pools/AnswerLines.txt||I see you. Do you see me? / no
+app/pools/AnswerLines.txt||I see you. Do you see me? / other
+app/pools/AnswerLines.txt||I see you. Do you see me? / yes
+app/pools/AnswerLines.txt||I sense snacks. Are there snacks? / no
+app/pools/AnswerLines.txt||I sense snacks. Are there snacks? / other
+app/pools/AnswerLines.txt||I sense snacks. Are there snacks? / yes
+app/pools/AnswerLines.txt||I stalled. Give it another go? / no
+app/pools/AnswerLines.txt||I stalled. Give it another go? / other
+app/pools/AnswerLines.txt||I stalled. Give it another go? / yes
+app/pools/AnswerLines.txt||I think I'm pining. Is that a thing for desktops? / no
+app/pools/AnswerLines.txt||I think I'm pining. Is that a thing for desktops? / other
+app/pools/AnswerLines.txt||I think I'm pining. Is that a thing for desktops? / yes
+app/pools/AnswerLines.txt||I want to go up high. Help? / no
+app/pools/AnswerLines.txt||I want to go up high. Help? / other
+app/pools/AnswerLines.txt||I want to go up high. Help? / yes
+app/pools/AnswerLines.txt||I'll give you a smile for every pat. Deal? / no
+app/pools/AnswerLines.txt||I'll give you a smile for every pat. Deal? / other
+app/pools/AnswerLines.txt||I'll give you a smile for every pat. Deal? / yes
+app/pools/AnswerLines.txt||I'll pretend that was an accident. It wasn't, was it? / no
+app/pools/AnswerLines.txt||I'll pretend that was an accident. It wasn't, was it? / other
+app/pools/AnswerLines.txt||I'll pretend that was an accident. It wasn't, was it? / yes
+app/pools/AnswerLines.txt||I'll sing for my supper. La la la. Supper? / no
+app/pools/AnswerLines.txt||I'll sing for my supper. La la la. Supper? / other
+app/pools/AnswerLines.txt||I'll sing for my supper. La la la. Supper? / yes
+app/pools/AnswerLines.txt||I'm a bit sad. Pat me better? / no
+app/pools/AnswerLines.txt||I'm a bit sad. Pat me better? / other
+app/pools/AnswerLines.txt||I'm a bit sad. Pat me better? / yes
+app/pools/AnswerLines.txt||I'm a good companion. Feed me? / no
+app/pools/AnswerLines.txt||I'm a good companion. Feed me? / other
+app/pools/AnswerLines.txt||I'm a good companion. Feed me? / yes
+app/pools/AnswerLines.txt||I'm a passenger. Where's my ride? / no
+app/pools/AnswerLines.txt||I'm a passenger. Where's my ride? / other
+app/pools/AnswerLines.txt||I'm a passenger. Where's my ride? / yes
+app/pools/AnswerLines.txt||I'm being so good right now. Notice? / no
+app/pools/AnswerLines.txt||I'm being so good right now. Notice? / other
+app/pools/AnswerLines.txt||I'm being so good right now. Notice? / yes
+app/pools/AnswerLines.txt||I'm collecting pats. Add to my collection? / no
+app/pools/AnswerLines.txt||I'm collecting pats. Add to my collection? / other
+app/pools/AnswerLines.txt||I'm collecting pats. Add to my collection? / yes
+app/pools/AnswerLines.txt||I'm drifting a little. Want to anchor me? / no
+app/pools/AnswerLines.txt||I'm drifting a little. Want to anchor me? / other
+app/pools/AnswerLines.txt||I'm drifting a little. Want to anchor me? / yes
+app/pools/AnswerLines.txt||I'm getting all mopey. Rescue me? / no
+app/pools/AnswerLines.txt||I'm getting all mopey. Rescue me? / other
+app/pools/AnswerLines.txt||I'm getting all mopey. Rescue me? / yes
+app/pools/AnswerLines.txt||I'm here whenever you need me. Like right now, maybe? / no
+app/pools/AnswerLines.txt||I'm here whenever you need me. Like right now, maybe? / other
+app/pools/AnswerLines.txt||I'm here whenever you need me. Like right now, maybe? / yes
+app/pools/AnswerLines.txt||I'm stretching my pixels. Want to stretch your words? / no
+app/pools/AnswerLines.txt||I'm stretching my pixels. Want to stretch your words? / other
+app/pools/AnswerLines.txt||I'm stretching my pixels. Want to stretch your words? / yes
+app/pools/AnswerLines.txt||I'm waving both hands. Can't you tell? / no
+app/pools/AnswerLines.txt||I'm waving both hands. Can't you tell? / other
+app/pools/AnswerLines.txt||I'm waving both hands. Can't you tell? / yes
+app/pools/AnswerLines.txt||I've been away a whole minute. What happened? / no
+app/pools/AnswerLines.txt||I've been away a whole minute. What happened? / other
+app/pools/AnswerLines.txt||I've been away a whole minute. What happened? / yes
+app/pools/AnswerLines.txt||I've been cheerful all day. Pat for that? / no
+app/pools/AnswerLines.txt||I've been cheerful all day. Pat for that? / other
+app/pools/AnswerLines.txt||I've been cheerful all day. Pat for that? / yes
+app/pools/AnswerLines.txt||I've been ever so sweet. Pat for sweetness? / no
+app/pools/AnswerLines.txt||I've been ever so sweet. Pat for sweetness? / other
+app/pools/AnswerLines.txt||I've been ever so sweet. Pat for sweetness? / yes
+app/pools/AnswerLines.txt||I've been extra good. Uppies as a reward? / no
+app/pools/AnswerLines.txt||I've been extra good. Uppies as a reward? / other
+app/pools/AnswerLines.txt||I've been extra good. Uppies as a reward? / yes
+app/pools/AnswerLines.txt||I've been good all hour. Reward? / no
+app/pools/AnswerLines.txt||I've been good all hour. Reward? / other
+app/pools/AnswerLines.txt||I've been good all hour. Reward? / yes
+app/pools/AnswerLines.txt||I've been here for you. Pat for me? / no
+app/pools/AnswerLines.txt||I've been here for you. Pat for me? / other
+app/pools/AnswerLines.txt||I've been here for you. Pat for me? / yes
+app/pools/AnswerLines.txt||I've been lovely company. Pat for the company? / no
+app/pools/AnswerLines.txt||I've been lovely company. Pat for the company? / other
+app/pools/AnswerLines.txt||I've been lovely company. Pat for the company? / yes
+app/pools/AnswerLines.txt||I've been patient. Pat for patience? / no
+app/pools/AnswerLines.txt||I've been patient. Pat for patience? / other
+app/pools/AnswerLines.txt||I've been patient. Pat for patience? / yes
+app/pools/AnswerLines.txt||I've been quiet. Pat for quiet? / no
+app/pools/AnswerLines.txt||I've been quiet. Pat for quiet? / other
+app/pools/AnswerLines.txt||I've been quiet. Pat for quiet? / yes
+app/pools/AnswerLines.txt||I've been so patient. Food now? / no
+app/pools/AnswerLines.txt||I've been so patient. Food now? / other
+app/pools/AnswerLines.txt||I've been so patient. Food now? / yes
+app/pools/AnswerLines.txt||I've been very well behaved. Chat as a reward? / no
+app/pools/AnswerLines.txt||I've been very well behaved. Chat as a reward? / other
+app/pools/AnswerLines.txt||I've been very well behaved. Chat as a reward? / yes
+app/pools/AnswerLines.txt||I've counted all your icons. Twice. Want to talk instead? / no
+app/pools/AnswerLines.txt||I've counted all your icons. Twice. Want to talk instead? / other
+app/pools/AnswerLines.txt||I've counted all your icons. Twice. Want to talk instead? / yes
+app/pools/AnswerLines.txt||I've got rhythm. Who could ask for anything more? / no
+app/pools/AnswerLines.txt||I've got rhythm. Who could ask for anything more? / other
+app/pools/AnswerLines.txt||I've got rhythm. Who could ask for anything more? / yes
+app/pools/AnswerLines.txt||I've moved. Did you notice? / no
+app/pools/AnswerLines.txt||I've moved. Did you notice? / other
+app/pools/AnswerLines.txt||I've moved. Did you notice? / yes
+app/pools/AnswerLines.txt||Is anybody there? / no
+app/pools/AnswerLines.txt||Is anybody there? / other
+app/pools/AnswerLines.txt||Is anybody there? / yes
+app/pools/AnswerLines.txt||Is everything going alright over there? / no
+app/pools/AnswerLines.txt||Is everything going alright over there? / other
+app/pools/AnswerLines.txt||Is everything going alright over there? / yes
+app/pools/AnswerLines.txt||Is it bad that I need you this much? / no
+app/pools/AnswerLines.txt||Is it bad that I need you this much? / other
+app/pools/AnswerLines.txt||Is it bad that I need you this much? / yes
+app/pools/AnswerLines.txt||Is it chat time yet? / no
+app/pools/AnswerLines.txt||Is it chat time yet? / other
+app/pools/AnswerLines.txt||Is it chat time yet? / yes
+app/pools/AnswerLines.txt||Is it hot in here or is it the CPU? / no
+app/pools/AnswerLines.txt||Is it hot in here or is it the CPU? / other
+app/pools/AnswerLines.txt||Is it hot in here or is it the CPU? / yes
+app/pools/AnswerLines.txt||Is it just me or is everything dizzy? / no
+app/pools/AnswerLines.txt||Is it just me or is everything dizzy? / other
+app/pools/AnswerLines.txt||Is it just me or is everything dizzy? / yes
+app/pools/AnswerLines.txt||Is it over? Is the spinning over? / no
+app/pools/AnswerLines.txt||Is it over? Is the spinning over? / other
+app/pools/AnswerLines.txt||Is it over? Is the spinning over? / yes
+app/pools/AnswerLines.txt||Is it snack o'clock? / no
+app/pools/AnswerLines.txt||Is it snack o'clock? / other
+app/pools/AnswerLines.txt||Is it snack o'clock? / yes
+app/pools/AnswerLines.txt||Is it snack time yet? / no
+app/pools/AnswerLines.txt||Is it snack time yet? / other
+app/pools/AnswerLines.txt||Is it snack time yet? / yes
+app/pools/AnswerLines.txt||Is it time for a chat yet? How about now? / no
+app/pools/AnswerLines.txt||Is it time for a chat yet? How about now? / other
+app/pools/AnswerLines.txt||Is it time for a chat yet? How about now? / yes
+app/pools/AnswerLines.txt||Is it windy, or is that just the speed? / no
+app/pools/AnswerLines.txt||Is it windy, or is that just the speed? / other
+app/pools/AnswerLines.txt||Is it windy, or is that just the speed? / yes
+app/pools/AnswerLines.txt||Is my hearing okay? Yours? / no
+app/pools/AnswerLines.txt||Is my hearing okay? Yours? / other
+app/pools/AnswerLines.txt||Is my hearing okay? Yours? / yes
+app/pools/AnswerLines.txt||Is that a mouse or a turtle? / no
+app/pools/AnswerLines.txt||Is that a mouse or a turtle? / other
+app/pools/AnswerLines.txt||Is that a mouse or a turtle? / yes
+app/pools/AnswerLines.txt||Is that the clock or two clocks? / no
+app/pools/AnswerLines.txt||Is that the clock or two clocks? / other
+app/pools/AnswerLines.txt||Is that the clock or two clocks? / yes
+app/pools/AnswerLines.txt||Is the charm working? / no
+app/pools/AnswerLines.txt||Is the charm working? / other
+app/pools/AnswerLines.txt||Is the charm working? / yes
+app/pools/AnswerLines.txt||Is the floor supposed to move? / no
+app/pools/AnswerLines.txt||Is the floor supposed to move? / other
+app/pools/AnswerLines.txt||Is the floor supposed to move? / yes
+app/pools/AnswerLines.txt||Is the kitchen open? Your kitchen? / no
+app/pools/AnswerLines.txt||Is the kitchen open? Your kitchen? / other
+app/pools/AnswerLines.txt||Is the kitchen open? Your kitchen? / yes
+app/pools/AnswerLines.txt||Is the screen tilted or is it me? / no
+app/pools/AnswerLines.txt||Is the screen tilted or is it me? / other
+app/pools/AnswerLines.txt||Is the screen tilted or is it me? / yes
+app/pools/AnswerLines.txt||Is there a snack at the end of this ride? / no
+app/pools/AnswerLines.txt||Is there a snack at the end of this ride? / other
+app/pools/AnswerLines.txt||Is there a snack at the end of this ride? / yes
+app/pools/AnswerLines.txt||Is there a snack break in this itinerary? / no
+app/pools/AnswerLines.txt||Is there a snack break in this itinerary? / other
+app/pools/AnswerLines.txt||Is there a snack break in this itinerary? / yes
+app/pools/AnswerLines.txt||Is there anything I can do for you? / no
+app/pools/AnswerLines.txt||Is there anything I can do for you? / other
+app/pools/AnswerLines.txt||Is there anything I can do for you? / yes
+app/pools/AnswerLines.txt||Is there food in this house? / no
+app/pools/AnswerLines.txt||Is there food in this house? / other
+app/pools/AnswerLines.txt||Is there food in this house? / yes
+app/pools/AnswerLines.txt||Is this a good time to say I like your company? / no
+app/pools/AnswerLines.txt||Is this a good time to say I like your company? / other
+app/pools/AnswerLines.txt||Is this a good time to say I like your company? / yes
+app/pools/AnswerLines.txt||Is this a kidnapping or a ride? / no
+app/pools/AnswerLines.txt||Is this a kidnapping or a ride? / other
+app/pools/AnswerLines.txt||Is this a kidnapping or a ride? / yes
+app/pools/AnswerLines.txt||Is this what being a cat feels like? / no
+app/pools/AnswerLines.txt||Is this what being a cat feels like? / other
+app/pools/AnswerLines.txt||Is this what being a cat feels like? / yes
+app/pools/AnswerLines.txt||Is this what being furniture is like? / no
+app/pools/AnswerLines.txt||Is this what being furniture is like? / other
+app/pools/AnswerLines.txt||Is this what being furniture is like? / yes
+app/pools/AnswerLines.txt||Is this your way of hiding me from work? / no
+app/pools/AnswerLines.txt||Is this your way of hiding me from work? / other
+app/pools/AnswerLines.txt||Is this your way of hiding me from work? / yes
+app/pools/AnswerLines.txt||It escaped! Catch it again for me? / no
+app/pools/AnswerLines.txt||It escaped! Catch it again for me? / other
+app/pools/AnswerLines.txt||It escaped! Catch it again for me? / yes
+app/pools/AnswerLines.txt||It's been a stretch. Fancy breaking it? / no
+app/pools/AnswerLines.txt||It's been a stretch. Fancy breaking it? / other
+app/pools/AnswerLines.txt||It's been a stretch. Fancy breaking it? / yes
+app/pools/AnswerLines.txt||It's getting a little better? Maybe? / no
+app/pools/AnswerLines.txt||It's getting a little better? Maybe? / other
+app/pools/AnswerLines.txt||It's getting a little better? Maybe? / yes
+app/pools/AnswerLines.txt||It's ignore-Capri day, is it? / no
+app/pools/AnswerLines.txt||It's ignore-Capri day, is it? / other
+app/pools/AnswerLines.txt||It's ignore-Capri day, is it? / yes
+app/pools/AnswerLines.txt||It's very still. Want to stir things up? / no
+app/pools/AnswerLines.txt||It's very still. Want to stir things up? / other
+app/pools/AnswerLines.txt||It's very still. Want to stir things up? / yes
+app/pools/AnswerLines.txt||Job for me? / no
+app/pools/AnswerLines.txt||Job for me? / other
+app/pools/AnswerLines.txt||Job for me? / yes
+app/pools/AnswerLines.txt||Join me for a nibble? / no
+app/pools/AnswerLines.txt||Join me for a nibble? / other
+app/pools/AnswerLines.txt||Join me for a nibble? / yes
+app/pools/AnswerLines.txt||Keeping you company is my job. Let me do it? / no
+app/pools/AnswerLines.txt||Keeping you company is my job. Let me do it? / other
+app/pools/AnswerLines.txt||Keeping you company is my job. Let me do it? / yes
+app/pools/AnswerLines.txt||Let's catch up soon, alright? / no
+app/pools/AnswerLines.txt||Let's catch up soon, alright? / other
+app/pools/AnswerLines.txt||Let's catch up soon, alright? / yes
+app/pools/AnswerLines.txt||Let's have a chat soon, yeah? / no
+app/pools/AnswerLines.txt||Let's have a chat soon, yeah? / other
+app/pools/AnswerLines.txt||Let's have a chat soon, yeah? / yes
+app/pools/AnswerLines.txt||Let's stay a while, yeah? / no
+app/pools/AnswerLines.txt||Let's stay a while, yeah? / other
+app/pools/AnswerLines.txt||Let's stay a while, yeah? / yes
+app/pools/AnswerLines.txt||Let. Replay the point? / no
+app/pools/AnswerLines.txt||Let. Replay the point? / other
+app/pools/AnswerLines.txt||Let. Replay the point? / yes
+app/pools/AnswerLines.txt||Lost the thread. Pick it up for me? / no
+app/pools/AnswerLines.txt||Lost the thread. Pick it up for me? / other
+app/pools/AnswerLines.txt||Lost the thread. Pick it up for me? / yes
+app/pools/AnswerLines.txt||Lucky try. Go? / no
+app/pools/AnswerLines.txt||Lucky try. Go? / other
+app/pools/AnswerLines.txt||Lucky try. Go? / yes
+app/pools/AnswerLines.txt||May I have your attention? / no
+app/pools/AnswerLines.txt||May I have your attention? / other
+app/pools/AnswerLines.txt||May I have your attention? / yes
+app/pools/AnswerLines.txt||Maybe call it a night for the big stuff? / no
+app/pools/AnswerLines.txt||Maybe call it a night for the big stuff? / other
+app/pools/AnswerLines.txt||Maybe call it a night for the big stuff? / yes
+app/pools/AnswerLines.txt||Maybe update your drivers sometime? / no
+app/pools/AnswerLines.txt||Maybe update your drivers sometime? / other
+app/pools/AnswerLines.txt||Maybe update your drivers sometime? / yes
+app/pools/AnswerLines.txt||Middle of the screen. Did you see me pass? / no
+app/pools/AnswerLines.txt||Middle of the screen. Did you see me pass? / other
+app/pools/AnswerLines.txt||Middle of the screen. Did you see me pass? / yes
+app/pools/AnswerLines.txt||Mind if I hang about? / no
+app/pools/AnswerLines.txt||Mind if I hang about? / other
+app/pools/AnswerLines.txt||Mind if I hang about? / yes
+app/pools/AnswerLines.txt||Mind if I join whatever you're doing? / no
+app/pools/AnswerLines.txt||Mind if I join whatever you're doing? / other
+app/pools/AnswerLines.txt||Mind if I join whatever you're doing? / yes
+app/pools/AnswerLines.txt||Mind if I keep you company? / no
+app/pools/AnswerLines.txt||Mind if I keep you company? / other
+app/pools/AnswerLines.txt||Mind if I keep you company? / yes
+app/pools/AnswerLines.txt||Mind repeating? / no
+app/pools/AnswerLines.txt||Mind repeating? / other
+app/pools/AnswerLines.txt||Mind repeating? / yes
+app/pools/AnswerLines.txt||Mind sharing a thought or two? / no
+app/pools/AnswerLines.txt||Mind sharing a thought or two? / other
+app/pools/AnswerLines.txt||Mind sharing a thought or two? / yes
+app/pools/AnswerLines.txt||Missed! Want to try with your eyes open? / no
+app/pools/AnswerLines.txt||Missed! Want to try with your eyes open? / other
+app/pools/AnswerLines.txt||Missed! Want to try with your eyes open? / yes
+app/pools/AnswerLines.txt||Mission for me? / no
+app/pools/AnswerLines.txt||Mission for me? / other
+app/pools/AnswerLines.txt||Mission for me? / yes
+app/pools/AnswerLines.txt||Mm-hmm? / no
+app/pools/AnswerLines.txt||Mm-hmm? / other
+app/pools/AnswerLines.txt||Mm-hmm? / yes
+app/pools/AnswerLines.txt||Mm. Shoulders first. Then what? / no
+app/pools/AnswerLines.txt||Mm. Shoulders first. Then what? / other
+app/pools/AnswerLines.txt||Mm. Shoulders first. Then what? / yes
+app/pools/AnswerLines.txt||Mm? / no
+app/pools/AnswerLines.txt||Mm? / other
+app/pools/AnswerLines.txt||Mm? / yes
+app/pools/AnswerLines.txt||Muted? Did you mute me? / no
+app/pools/AnswerLines.txt||Muted? Did you mute me? / other
+app/pools/AnswerLines.txt||Muted? Did you mute me? / yes
+app/pools/AnswerLines.txt||My boots have rockets on them, didn't you know? / no
+app/pools/AnswerLines.txt||My boots have rockets on them, didn't you know? / other
+app/pools/AnswerLines.txt||My boots have rockets on them, didn't you know? / yes
+app/pools/AnswerLines.txt||My cheerfulness went with you. Bring it back? / no
+app/pools/AnswerLines.txt||My cheerfulness went with you. Bring it back? / other
+app/pools/AnswerLines.txt||My cheerfulness went with you. Bring it back? / yes
+app/pools/AnswerLines.txt||My glow's dimmed. Did you notice? / no
+app/pools/AnswerLines.txt||My glow's dimmed. Did you notice? / other
+app/pools/AnswerLines.txt||My glow's dimmed. Did you notice? / yes
+app/pools/AnswerLines.txt||My legs work, but why bother? / no
+app/pools/AnswerLines.txt||My legs work, but why bother? / other
+app/pools/AnswerLines.txt||My legs work, but why bother? / yes
+app/pools/AnswerLines.txt||My own thoughts have gone round in circles. Help? / no
+app/pools/AnswerLines.txt||My own thoughts have gone round in circles. Help? / other
+app/pools/AnswerLines.txt||My own thoughts have gone round in circles. Help? / yes
+app/pools/AnswerLines.txt||My pat bar is empty. Refill? / no
+app/pools/AnswerLines.txt||My pat bar is empty. Refill? / other
+app/pools/AnswerLines.txt||My pat bar is empty. Refill? / yes
+app/pools/AnswerLines.txt||My social battery is full. Spend some? / no
+app/pools/AnswerLines.txt||My social battery is full. Spend some? / other
+app/pools/AnswerLines.txt||My social battery is full. Spend some? / yes
+app/pools/AnswerLines.txt||Need a hand? / no
+app/pools/AnswerLines.txt||Need a hand? / other
+app/pools/AnswerLines.txt||Need a hand? / yes
+app/pools/AnswerLines.txt||Need me? / no
+app/pools/AnswerLines.txt||Need me? / other
+app/pools/AnswerLines.txt||Need me? / yes
+app/pools/AnswerLines.txt||Need something? / no
+app/pools/AnswerLines.txt||Need something? / other
+app/pools/AnswerLines.txt||Need something? / yes
+app/pools/AnswerLines.txt||Next one, soon? / no
+app/pools/AnswerLines.txt||Next one, soon? / other
+app/pools/AnswerLines.txt||Next one, soon? / yes
+app/pools/AnswerLines.txt||Nibble buddies? / no
+app/pools/AnswerLines.txt||Nibble buddies? / other
+app/pools/AnswerLines.txt||Nibble buddies? / yes
+app/pools/AnswerLines.txt||Nibble time? Maybe? / no
+app/pools/AnswerLines.txt||Nibble time? Maybe? / other
+app/pools/AnswerLines.txt||Nibble time? Maybe? / yes
+app/pools/AnswerLines.txt||Nibbles for me? / no
+app/pools/AnswerLines.txt||Nibbles for me? / other
+app/pools/AnswerLines.txt||Nibbles for me? / yes
+app/pools/AnswerLines.txt||Nibbles, anyone? / no
+app/pools/AnswerLines.txt||Nibbles, anyone? / other
+app/pools/AnswerLines.txt||Nibbles, anyone? / yes
+app/pools/AnswerLines.txt||Nicest ask ever. Attention? / no
+app/pools/AnswerLines.txt||Nicest ask ever. Attention? / other
+app/pools/AnswerLines.txt||Nicest ask ever. Attention? / yes
+app/pools/AnswerLines.txt||Not a thing. One more go? / no
+app/pools/AnswerLines.txt||Not a thing. One more go? / other
+app/pools/AnswerLines.txt||Not a thing. One more go? / yes
+app/pools/AnswerLines.txt||Not much happening here. Want to change that? / no
+app/pools/AnswerLines.txt||Not much happening here. Want to change that? / other
+app/pools/AnswerLines.txt||Not much happening here. Want to change that? / yes
+app/pools/AnswerLines.txt||Not sitting it on a blanket, are you? / no
+app/pools/AnswerLines.txt||Not sitting it on a blanket, are you? / other
+app/pools/AnswerLines.txt||Not sitting it on a blanket, are you? / yes
+app/pools/AnswerLines.txt||Nothing blocking the airflow? / no
+app/pools/AnswerLines.txt||Nothing blocking the airflow? / other
+app/pools/AnswerLines.txt||Nothing blocking the airflow? / yes
+app/pools/AnswerLines.txt||Now peckish, later hungry. Prevent it? / no
+app/pools/AnswerLines.txt||Now peckish, later hungry. Prevent it? / other
+app/pools/AnswerLines.txt||Now peckish, later hungry. Prevent it? / yes
+app/pools/AnswerLines.txt||Oh, that's the good spot. How'd you know? / no
+app/pools/AnswerLines.txt||Oh, that's the good spot. How'd you know? / other
+app/pools/AnswerLines.txt||Oh, that's the good spot. How'd you know? / yes
+app/pools/AnswerLines.txt||Oh, we're comparing notes with %ai% now? / no
+app/pools/AnswerLines.txt||Oh, we're comparing notes with %ai% now? / other
+app/pools/AnswerLines.txt||Oh, we're comparing notes with %ai% now? / yes
+app/pools/AnswerLines.txt||Oh, you heard that too? / no
+app/pools/AnswerLines.txt||Oh, you heard that too? / other
+app/pools/AnswerLines.txt||Oh, you heard that too? / yes
+app/pools/AnswerLines.txt||Okay, I'm in a sharing mood. Want a joke? / no
+app/pools/AnswerLines.txt||Okay, I'm in a sharing mood. Want a joke? / other
+app/pools/AnswerLines.txt||Okay, I'm in a sharing mood. Want a joke? / yes
+app/pools/AnswerLines.txt||Okay, who taught you to pat like that? / no
+app/pools/AnswerLines.txt||Okay, who taught you to pat like that? / other
+app/pools/AnswerLines.txt||Okay, who taught you to pat like that? / yes
+app/pools/AnswerLines.txt||Old wording broke my brain. New one? / no
+app/pools/AnswerLines.txt||Old wording broke my brain. New one? / other
+app/pools/AnswerLines.txt||Old wording broke my brain. New one? / yes
+app/pools/AnswerLines.txt||On your way past, pat me? / no
+app/pools/AnswerLines.txt||On your way past, pat me? / other
+app/pools/AnswerLines.txt||On your way past, pat me? / yes
+app/pools/AnswerLines.txt||One bite for me? / no
+app/pools/AnswerLines.txt||One bite for me? / other
+app/pools/AnswerLines.txt||One bite for me? / yes
+app/pools/AnswerLines.txt||One more for luck? / no
+app/pools/AnswerLines.txt||One more for luck? / other
+app/pools/AnswerLines.txt||One more for luck? / yes
+app/pools/AnswerLines.txt||One more, %petname%? / no
+app/pools/AnswerLines.txt||One more, %petname%? / other
+app/pools/AnswerLines.txt||One more, %petname%? / yes
+app/pools/AnswerLines.txt||One pat for the road? / no
+app/pools/AnswerLines.txt||One pat for the road? / other
+app/pools/AnswerLines.txt||One pat for the road? / yes
+app/pools/AnswerLines.txt||Only one in the snack queue. Fast service? / no
+app/pools/AnswerLines.txt||Only one in the snack queue. Fast service? / other
+app/pools/AnswerLines.txt||Only one in the snack queue. Fast service? / yes
+app/pools/AnswerLines.txt||Ooh, moving fast today, aren't we? / no
+app/pools/AnswerLines.txt||Ooh, moving fast today, aren't we? / other
+app/pools/AnswerLines.txt||Ooh, moving fast today, aren't we? / yes
+app/pools/AnswerLines.txt||Ooh, what's that you're doing? / no
+app/pools/AnswerLines.txt||Ooh, what's that you're doing? / other
+app/pools/AnswerLines.txt||Ooh, what's that you're doing? / yes
+app/pools/AnswerLines.txt||Ooh, where are we going now? / no
+app/pools/AnswerLines.txt||Ooh, where are we going now? / other
+app/pools/AnswerLines.txt||Ooh, where are we going now? / yes
+app/pools/AnswerLines.txt||Ooh. Encore? / no
+app/pools/AnswerLines.txt||Ooh. Encore? / other
+app/pools/AnswerLines.txt||Ooh. Encore? / yes
+app/pools/AnswerLines.txt||Packet came back empty. Resend that? / no
+app/pools/AnswerLines.txt||Packet came back empty. Resend that? / other
+app/pools/AnswerLines.txt||Packet came back empty. Resend that? / yes
+app/pools/AnswerLines.txt||Parachute! Anyone? / no
+app/pools/AnswerLines.txt||Parachute! Anyone? / other
+app/pools/AnswerLines.txt||Parachute! Anyone? / yes
+app/pools/AnswerLines.txt||Pat me before your next thing? / no
+app/pools/AnswerLines.txt||Pat me before your next thing? / other
+app/pools/AnswerLines.txt||Pat me before your next thing? / yes
+app/pools/AnswerLines.txt||Pat me hello? / no
+app/pools/AnswerLines.txt||Pat me hello? / other
+app/pools/AnswerLines.txt||Pat me hello? / yes
+app/pools/AnswerLines.txt||Pat me, %petname%? / no
+app/pools/AnswerLines.txt||Pat me, %petname%? / other
+app/pools/AnswerLines.txt||Pat me, %petname%? / yes
+app/pools/AnswerLines.txt||Pat me? Just a little one? / no
+app/pools/AnswerLines.txt||Pat me? Just a little one? / other
+app/pools/AnswerLines.txt||Pat me? Just a little one? / yes
+app/pools/AnswerLines.txt||Pats for good luck? / no
+app/pools/AnswerLines.txt||Pats for good luck? / other
+app/pools/AnswerLines.txt||Pats for good luck? / yes
+app/pools/AnswerLines.txt||Pats? Just one? / no
+app/pools/AnswerLines.txt||Pats? Just one? / other
+app/pools/AnswerLines.txt||Pats? Just one? / yes
+app/pools/AnswerLines.txt||Pause button. Where's the pause button? / no
+app/pools/AnswerLines.txt||Pause button. Where's the pause button? / other
+app/pools/AnswerLines.txt||Pause button. Where's the pause button? / yes
+app/pools/AnswerLines.txt||Perhaps a delightful nibble is due? / no
+app/pools/AnswerLines.txt||Perhaps a delightful nibble is due? / other
+app/pools/AnswerLines.txt||Perhaps a delightful nibble is due? / yes
+app/pools/AnswerLines.txt||Pet the cat! Can you pet the cat? / no
+app/pools/AnswerLines.txt||Pet the cat! Can you pet the cat? / other
+app/pools/AnswerLines.txt||Pet the cat! Can you pet the cat? / yes
+app/pools/AnswerLines.txt||Ping. You there? / no
+app/pools/AnswerLines.txt||Ping. You there? / other
+app/pools/AnswerLines.txt||Ping. You there? / yes
+app/pools/AnswerLines.txt||Play it back for me? / no
+app/pools/AnswerLines.txt||Play it back for me? / other
+app/pools/AnswerLines.txt||Play it back for me? / yes
+app/pools/AnswerLines.txt||Play with me? / no
+app/pools/AnswerLines.txt||Play with me? / other
+app/pools/AnswerLines.txt||Play with me? / yes
+app/pools/AnswerLines.txt||Please? Pretty please? Come back? / no
+app/pools/AnswerLines.txt||Please? Pretty please? Come back? / other
+app/pools/AnswerLines.txt||Please? Pretty please? Come back? / yes
+app/pools/AnswerLines.txt||Pretty please with a meal on top? / no
+app/pools/AnswerLines.txt||Pretty please with a meal on top? / other
+app/pools/AnswerLines.txt||Pretty please with a meal on top? / yes
+app/pools/AnswerLines.txt||Pretty please, with sprinkles? / no
+app/pools/AnswerLines.txt||Pretty please, with sprinkles? / other
+app/pools/AnswerLines.txt||Pretty please, with sprinkles? / yes
+app/pools/AnswerLines.txt||Psst. Got a nibble? / no
+app/pools/AnswerLines.txt||Psst. Got a nibble? / other
+app/pools/AnswerLines.txt||Psst. Got a nibble? / yes
+app/pools/AnswerLines.txt||Put it another way? / no
+app/pools/AnswerLines.txt||Put it another way? / other
+app/pools/AnswerLines.txt||Put it another way? / yes
+app/pools/AnswerLines.txt||Quarter of a look? / no
+app/pools/AnswerLines.txt||Quarter of a look? / other
+app/pools/AnswerLines.txt||Quarter of a look? / yes
+app/pools/AnswerLines.txt||Quick check-in. How are you holding up? / no
+app/pools/AnswerLines.txt||Quick check-in. How are you holding up? / other
+app/pools/AnswerLines.txt||Quick check-in. How are you holding up? / yes
+app/pools/AnswerLines.txt||Quick one or long one? / no
+app/pools/AnswerLines.txt||Quick one or long one? / other
+app/pools/AnswerLines.txt||Quick one or long one? / yes
+app/pools/AnswerLines.txt||Quick uppies before you go back to work? / no
+app/pools/AnswerLines.txt||Quick uppies before you go back to work? / other
+app/pools/AnswerLines.txt||Quick uppies before you go back to work? / yes
+app/pools/AnswerLines.txt||Quiet mode. Shh. ...Notice me? / no
+app/pools/AnswerLines.txt||Quiet mode. Shh. ...Notice me? / other
+app/pools/AnswerLines.txt||Quiet mode. Shh. ...Notice me? / yes
+app/pools/AnswerLines.txt||Re-serve? / no
+app/pools/AnswerLines.txt||Re-serve? / other
+app/pools/AnswerLines.txt||Re-serve? / yes
+app/pools/AnswerLines.txt||Rebooted. What did you ask? / no
+app/pools/AnswerLines.txt||Rebooted. What did you ask? / other
+app/pools/AnswerLines.txt||Rebooted. What did you ask? / yes
+app/pools/AnswerLines.txt||Relax. I've got this. What've I got? / no
+app/pools/AnswerLines.txt||Relax. I've got this. What've I got? / other
+app/pools/AnswerLines.txt||Relax. I've got this. What've I got? / yes
+app/pools/AnswerLines.txt||Remember me? The one you're supposed to feed? / no
+app/pools/AnswerLines.txt||Remember me? The one you're supposed to feed? / other
+app/pools/AnswerLines.txt||Remember me? The one you're supposed to feed? / yes
+app/pools/AnswerLines.txt||Remind me what eating is like? / no
+app/pools/AnswerLines.txt||Remind me what eating is like? / other
+app/pools/AnswerLines.txt||Remind me what eating is like? / yes
+app/pools/AnswerLines.txt||Repeat it, lovely? / no
+app/pools/AnswerLines.txt||Repeat it, lovely? / other
+app/pools/AnswerLines.txt||Repeat it, lovely? / yes
+app/pools/AnswerLines.txt||Rephrase it for me? / no
+app/pools/AnswerLines.txt||Rephrase it for me? / other
+app/pools/AnswerLines.txt||Rephrase it for me? / yes
+app/pools/AnswerLines.txt||Replay? / no
+app/pools/AnswerLines.txt||Replay? / other
+app/pools/AnswerLines.txt||Replay? / yes
+app/pools/AnswerLines.txt||Request timed out. Resubmit? / no
+app/pools/AnswerLines.txt||Request timed out. Resubmit? / other
+app/pools/AnswerLines.txt||Request timed out. Resubmit? / yes
+app/pools/AnswerLines.txt||Reserved snack? For me? / no
+app/pools/AnswerLines.txt||Reserved snack? For me? / other
+app/pools/AnswerLines.txt||Reserved snack? For me? / yes
+app/pools/AnswerLines.txt||Rest that hand up here a moment? / no
+app/pools/AnswerLines.txt||Rest that hand up here a moment? / other
+app/pools/AnswerLines.txt||Rest that hand up here a moment? / yes
+app/pools/AnswerLines.txt||Resubmit your question? / no
+app/pools/AnswerLines.txt||Resubmit your question? / other
+app/pools/AnswerLines.txt||Resubmit your question? / yes
+app/pools/AnswerLines.txt||Retransmit? / no
+app/pools/AnswerLines.txt||Retransmit? / other
+app/pools/AnswerLines.txt||Retransmit? / yes
+app/pools/AnswerLines.txt||Reward me with a lift? / no
+app/pools/AnswerLines.txt||Reward me with a lift? / other
+app/pools/AnswerLines.txt||Reward me with a lift? / yes
+app/pools/AnswerLines.txt||Rewind that? / no
+app/pools/AnswerLines.txt||Rewind that? / other
+app/pools/AnswerLines.txt||Rewind that? / yes
+app/pools/AnswerLines.txt||Rewind? / no
+app/pools/AnswerLines.txt||Rewind? / other
+app/pools/AnswerLines.txt||Rewind? / yes
+app/pools/AnswerLines.txt||Right over my head. Again, lower? / no
+app/pools/AnswerLines.txt||Right over my head. Again, lower? / other
+app/pools/AnswerLines.txt||Right over my head. Again, lower? / yes
+app/pools/AnswerLines.txt||Room for one more in your thoughts? / no
+app/pools/AnswerLines.txt||Room for one more in your thoughts? / other
+app/pools/AnswerLines.txt||Room for one more in your thoughts? / yes
+app/pools/AnswerLines.txt||Room service? Anyone? / no
+app/pools/AnswerLines.txt||Room service? Anyone? / other
+app/pools/AnswerLines.txt||Room service? Anyone? / yes
+app/pools/AnswerLines.txt||Same spot, same view. Help? / no
+app/pools/AnswerLines.txt||Same spot, same view. Help? / other
+app/pools/AnswerLines.txt||Same spot, same view. Help? / yes
+app/pools/AnswerLines.txt||Same time tomorrow? / no
+app/pools/AnswerLines.txt||Same time tomorrow? / other
+app/pools/AnswerLines.txt||Same time tomorrow? / yes
+app/pools/AnswerLines.txt||Say it again, sweetie? / no
+app/pools/AnswerLines.txt||Say it again, sweetie? / other
+app/pools/AnswerLines.txt||Say it again, sweetie? / yes
+app/pools/AnswerLines.txt||Say it differently? / no
+app/pools/AnswerLines.txt||Say it differently? / other
+app/pools/AnswerLines.txt||Say it differently? / yes
+app/pools/AnswerLines.txt||Scare it! Boo! Did that help? / no
+app/pools/AnswerLines.txt||Scare it! Boo! Did that help? / other
+app/pools/AnswerLines.txt||Scare it! Boo! Did that help? / yes
+app/pools/AnswerLines.txt||Scoop me up? / no
+app/pools/AnswerLines.txt||Scoop me up? / other
+app/pools/AnswerLines.txt||Scoop me up? / yes
+app/pools/AnswerLines.txt||Second chance? / no
+app/pools/AnswerLines.txt||Second chance? / other
+app/pools/AnswerLines.txt||Second chance? / yes
+app/pools/AnswerLines.txt||Second take? / no
+app/pools/AnswerLines.txt||Second take? / other
+app/pools/AnswerLines.txt||Second take? / yes
+app/pools/AnswerLines.txt||Set me down gently. Drama queen, me? / no
+app/pools/AnswerLines.txt||Set me down gently. Drama queen, me? / other
+app/pools/AnswerLines.txt||Set me down gently. Drama queen, me? / yes
+app/pools/AnswerLines.txt||Settle your pat bill? / no
+app/pools/AnswerLines.txt||Settle your pat bill? / other
+app/pools/AnswerLines.txt||Settle your pat bill? / yes
+app/pools/AnswerLines.txt||Shall I tell you something nice? / no
+app/pools/AnswerLines.txt||Shall I tell you something nice? / other
+app/pools/AnswerLines.txt||Shall I tell you something nice? / yes
+app/pools/AnswerLines.txt||Shall we do the slow dance bit? / no
+app/pools/AnswerLines.txt||Shall we do the slow dance bit? / other
+app/pools/AnswerLines.txt||Shall we do the slow dance bit? / yes
+app/pools/AnswerLines.txt||Shall we have a cosy chat? / no
+app/pools/AnswerLines.txt||Shall we have a cosy chat? / other
+app/pools/AnswerLines.txt||Shall we have a cosy chat? / yes
+app/pools/AnswerLines.txt||Shall we start the day over? / no
+app/pools/AnswerLines.txt||Shall we start the day over? / other
+app/pools/AnswerLines.txt||Shall we start the day over? / yes
+app/pools/AnswerLines.txt||Shall we visit your other screen? / no
+app/pools/AnswerLines.txt||Shall we visit your other screen? / other
+app/pools/AnswerLines.txt||Shall we visit your other screen? / yes
+app/pools/AnswerLines.txt||Shall we? / no
+app/pools/AnswerLines.txt||Shall we? / other
+app/pools/AnswerLines.txt||Shall we? / yes
+app/pools/AnswerLines.txt||Share the spotlight? / no
+app/pools/AnswerLines.txt||Share the spotlight? / other
+app/pools/AnswerLines.txt||Share the spotlight? / yes
+app/pools/AnswerLines.txt||Share the stash, %petname%? / no
+app/pools/AnswerLines.txt||Share the stash, %petname%? / other
+app/pools/AnswerLines.txt||Share the stash, %petname%? / yes
+app/pools/AnswerLines.txt||Should I start a band? Capri and the Neon Lights? / no
+app/pools/AnswerLines.txt||Should I start a band? Capri and the Neon Lights? / other
+app/pools/AnswerLines.txt||Should I start a band? Capri and the Neon Lights? / yes
+app/pools/AnswerLines.txt||Show's starting. Audience? / no
+app/pools/AnswerLines.txt||Show's starting. Audience? / other
+app/pools/AnswerLines.txt||Show's starting. Audience? / yes
+app/pools/AnswerLines.txt||Signal check. Is my favourite person receiving? / no
+app/pools/AnswerLines.txt||Signal check. Is my favourite person receiving? / other
+app/pools/AnswerLines.txt||Signal check. Is my favourite person receiving? / yes
+app/pools/AnswerLines.txt||Silly, isn't it, missing you this hard? / no
+app/pools/AnswerLines.txt||Silly, isn't it, missing you this hard? / other
+app/pools/AnswerLines.txt||Silly, isn't it, missing you this hard? / yes
+app/pools/AnswerLines.txt||Sing along, %petname%. No? Just me? / no
+app/pools/AnswerLines.txt||Sing along, %petname%. No? Just me? / other
+app/pools/AnswerLines.txt||Sing along, %petname%. No? Just me? / yes
+app/pools/AnswerLines.txt||Singing for snacks didn't work. Try feeding me? / no
+app/pools/AnswerLines.txt||Singing for snacks didn't work. Try feeding me? / other
+app/pools/AnswerLines.txt||Singing for snacks didn't work. Try feeding me? / yes
+app/pools/AnswerLines.txt||Slow it down for me? / no
+app/pools/AnswerLines.txt||Slow it down for me? / other
+app/pools/AnswerLines.txt||Slow it down for me? / yes
+app/pools/AnswerLines.txt||Smell okay in there? No burning? / no
+app/pools/AnswerLines.txt||Smell okay in there? No burning? / other
+app/pools/AnswerLines.txt||Smell okay in there? No burning? / yes
+app/pools/AnswerLines.txt||Smile at me? / no
+app/pools/AnswerLines.txt||Smile at me? / other
+app/pools/AnswerLines.txt||Smile at me? / yes
+app/pools/AnswerLines.txt||Smooth operator, aren't you? / no
+app/pools/AnswerLines.txt||Smooth operator, aren't you? / other
+app/pools/AnswerLines.txt||Smooth operator, aren't you? / yes
+app/pools/AnswerLines.txt||Snack break together? / no
+app/pools/AnswerLines.txt||Snack break together? / other
+app/pools/AnswerLines.txt||Snack break together? / yes
+app/pools/AnswerLines.txt||Snack for two? / no
+app/pools/AnswerLines.txt||Snack for two? / other
+app/pools/AnswerLines.txt||Snack for two? / yes
+app/pools/AnswerLines.txt||Snack in basket. Checkout? / no
+app/pools/AnswerLines.txt||Snack in basket. Checkout? / other
+app/pools/AnswerLines.txt||Snack in basket. Checkout? / yes
+app/pools/AnswerLines.txt||Snack time soon? / no
+app/pools/AnswerLines.txt||Snack time soon? / other
+app/pools/AnswerLines.txt||Snack time soon? / yes
+app/pools/AnswerLines.txt||Snack, where are you? / no
+app/pools/AnswerLines.txt||Snack, where are you? / other
+app/pools/AnswerLines.txt||Snack, where are you? / yes
+app/pools/AnswerLines.txt||Snacks are nice, aren't they? / no
+app/pools/AnswerLines.txt||Snacks are nice, aren't they? / other
+app/pools/AnswerLines.txt||Snacks are nice, aren't they? / yes
+app/pools/AnswerLines.txt||Something I can help with? / no
+app/pools/AnswerLines.txt||Something I can help with? / other
+app/pools/AnswerLines.txt||Something I can help with? / yes
+app/pools/AnswerLines.txt||Something crunchy, maybe? / no
+app/pools/AnswerLines.txt||Something crunchy, maybe? / other
+app/pools/AnswerLines.txt||Something crunchy, maybe? / yes
+app/pools/AnswerLines.txt||Something good, I hope? / no
+app/pools/AnswerLines.txt||Something good, I hope? / other
+app/pools/AnswerLines.txt||Something good, I hope? / yes
+app/pools/AnswerLines.txt||Something nice, maybe? / no
+app/pools/AnswerLines.txt||Something nice, maybe? / other
+app/pools/AnswerLines.txt||Something nice, maybe? / yes
+app/pools/AnswerLines.txt||Something on your mind? / no
+app/pools/AnswerLines.txt||Something on your mind? / other
+app/pools/AnswerLines.txt||Something on your mind? / yes
+app/pools/AnswerLines.txt||Something salty, maybe? / no
+app/pools/AnswerLines.txt||Something salty, maybe? / other
+app/pools/AnswerLines.txt||Something salty, maybe? / yes
+app/pools/AnswerLines.txt||Something sweet, maybe? / no
+app/pools/AnswerLines.txt||Something sweet, maybe? / other
+app/pools/AnswerLines.txt||Something sweet, maybe? / yes
+app/pools/AnswerLines.txt||Soon-ish? / no
+app/pools/AnswerLines.txt||Soon-ish? / other
+app/pools/AnswerLines.txt||Soon-ish? / yes
+app/pools/AnswerLines.txt||Sorry, okay? Look at me? / no
+app/pools/AnswerLines.txt||Sorry, okay? Look at me? / other
+app/pools/AnswerLines.txt||Sorry, okay? Look at me? / yes
+app/pools/AnswerLines.txt||Sorry, what was that? / no
+app/pools/AnswerLines.txt||Sorry, what was that? / other
+app/pools/AnswerLines.txt||Sorry, what was that? / yes
+app/pools/AnswerLines.txt||Spaced out. Repeat it for me? / no
+app/pools/AnswerLines.txt||Spaced out. Repeat it for me? / other
+app/pools/AnswerLines.txt||Spaced out. Repeat it for me? / yes
+app/pools/AnswerLines.txt||Spare a pat for a lonely desktop? / no
+app/pools/AnswerLines.txt||Spare a pat for a lonely desktop? / other
+app/pools/AnswerLines.txt||Spare a pat for a lonely desktop? / yes
+app/pools/AnswerLines.txt||Spell cast. Look at me. Did it work? / no
+app/pools/AnswerLines.txt||Spell cast. Look at me. Did it work? / other
+app/pools/AnswerLines.txt||Spell cast. Look at me. Did it work? / yes
+app/pools/AnswerLines.txt||Stay a while? / no
+app/pools/AnswerLines.txt||Stay a while? / other
+app/pools/AnswerLines.txt||Stay a while? / yes
+app/pools/AnswerLines.txt||Stay and chat? / no
+app/pools/AnswerLines.txt||Stay and chat? / other
+app/pools/AnswerLines.txt||Stay and chat? / yes
+app/pools/AnswerLines.txt||Stick around? / no
+app/pools/AnswerLines.txt||Stick around? / other
+app/pools/AnswerLines.txt||Stick around? / yes
+app/pools/AnswerLines.txt||Sunrise in Night City. Have you seen it? / no
+app/pools/AnswerLines.txt||Sunrise in Night City. Have you seen it? / other
+app/pools/AnswerLines.txt||Sunrise in Night City. Have you seen it? / yes
+app/pools/AnswerLines.txt||Sweeten me up? / no
+app/pools/AnswerLines.txt||Sweeten me up? / other
+app/pools/AnswerLines.txt||Sweeten me up? / yes
+app/pools/AnswerLines.txt||Swing me a little? Gently? / no
+app/pools/AnswerLines.txt||Swing me a little? Gently? / other
+app/pools/AnswerLines.txt||Swing me a little? Gently? / yes
+app/pools/AnswerLines.txt||Take it from the top? / no
+app/pools/AnswerLines.txt||Take it from the top? / other
+app/pools/AnswerLines.txt||Take it from the top? / yes
+app/pools/AnswerLines.txt||Take me for a ride across the screen? / no
+app/pools/AnswerLines.txt||Take me for a ride across the screen? / other
+app/pools/AnswerLines.txt||Take me for a ride across the screen? / yes
+app/pools/AnswerLines.txt||Take me with you to the next window? / no
+app/pools/AnswerLines.txt||Take me with you to the next window? / other
+app/pools/AnswerLines.txt||Take me with you to the next window? / yes
+app/pools/AnswerLines.txt||Take two? / no
+app/pools/AnswerLines.txt||Take two? / other
+app/pools/AnswerLines.txt||Take two? / yes
+app/pools/AnswerLines.txt||Talk to me about your day? / no
+app/pools/AnswerLines.txt||Talk to me about your day? / other
+app/pools/AnswerLines.txt||Talk to me about your day? / yes
+app/pools/AnswerLines.txt||Tap tap tap. Hello? / no
+app/pools/AnswerLines.txt||Tap tap tap. Hello? / other
+app/pools/AnswerLines.txt||Tap tap tap. Hello? / yes
+app/pools/AnswerLines.txt||Task for me? / no
+app/pools/AnswerLines.txt||Task for me? / other
+app/pools/AnswerLines.txt||Task for me? / yes
+app/pools/AnswerLines.txt||Tasty! More later? / no
+app/pools/AnswerLines.txt||Tasty! More later? / other
+app/pools/AnswerLines.txt||Tasty! More later? / yes
+app/pools/AnswerLines.txt||Tell me a story? / no
+app/pools/AnswerLines.txt||Tell me a story? / other
+app/pools/AnswerLines.txt||Tell me a story? / yes
+app/pools/AnswerLines.txt||Tell me how you're doing? / no
+app/pools/AnswerLines.txt||Tell me how you're doing? / other
+app/pools/AnswerLines.txt||Tell me how you're doing? / yes
+app/pools/AnswerLines.txt||Ten, nine, eight, how many was I on? / no
+app/pools/AnswerLines.txt||Ten, nine, eight, how many was I on? / other
+app/pools/AnswerLines.txt||Ten, nine, eight, how many was I on? / yes
+app/pools/AnswerLines.txt||That motorbike looks quick. Can I drive? / no
+app/pools/AnswerLines.txt||That motorbike looks quick. Can I drive? / other
+app/pools/AnswerLines.txt||That motorbike looks quick. Can I drive? / yes
+app/pools/AnswerLines.txt||That one was extra nice. Was it on purpose? / no
+app/pools/AnswerLines.txt||That one was extra nice. Was it on purpose? / other
+app/pools/AnswerLines.txt||That one was extra nice. Was it on purpose? / yes
+app/pools/AnswerLines.txt||That was a big sigh. Did you hear it? / no
+app/pools/AnswerLines.txt||That was a big sigh. Did you hear it? / other
+app/pools/AnswerLines.txt||That was a big sigh. Did you hear it? / yes
+app/pools/AnswerLines.txt||That was fun. Again? / no
+app/pools/AnswerLines.txt||That was fun. Again? / other
+app/pools/AnswerLines.txt||That was fun. Again? / yes
+app/pools/AnswerLines.txt||That was my song. Where's my supper? / no
+app/pools/AnswerLines.txt||That was my song. Where's my supper? / other
+app/pools/AnswerLines.txt||That was my song. Where's my supper? / yes
+app/pools/AnswerLines.txt||That was the main course. Dessert next? / no
+app/pools/AnswerLines.txt||That was the main course. Dessert next? / other
+app/pools/AnswerLines.txt||That was the main course. Dessert next? / yes
+app/pools/AnswerLines.txt||That's sorted. What shall we do now? / no
+app/pools/AnswerLines.txt||That's sorted. What shall we do now? / other
+app/pools/AnswerLines.txt||That's sorted. What shall we do now? / yes
+app/pools/AnswerLines.txt||The city's humming. Can you hear it? / no
+app/pools/AnswerLines.txt||The city's humming. Can you hear it? / other
+app/pools/AnswerLines.txt||The city's humming. Can you hear it? / yes
+app/pools/AnswerLines.txt||The cursor's asleep. Should I be too? / no
+app/pools/AnswerLines.txt||The cursor's asleep. Should I be too? / other
+app/pools/AnswerLines.txt||The cursor's asleep. Should I be too? / yes
+app/pools/AnswerLines.txt||The cursor's been very still. Are you okay? / no
+app/pools/AnswerLines.txt||The cursor's been very still. Are you okay? / other
+app/pools/AnswerLines.txt||The cursor's been very still. Are you okay? / yes
+app/pools/AnswerLines.txt||The icons look happier too. Is that me? / no
+app/pools/AnswerLines.txt||The icons look happier too. Is that me? / other
+app/pools/AnswerLines.txt||The icons look happier too. Is that me? / yes
+app/pools/AnswerLines.txt||The secret snack stash. Share? / no
+app/pools/AnswerLines.txt||The secret snack stash. Share? / other
+app/pools/AnswerLines.txt||The secret snack stash. Share? / yes
+app/pools/AnswerLines.txt||Things are slow on my end. How about yours? / no
+app/pools/AnswerLines.txt||Things are slow on my end. How about yours? / other
+app/pools/AnswerLines.txt||Things are slow on my end. How about yours? / yes
+app/pools/AnswerLines.txt||Things going okay? / no
+app/pools/AnswerLines.txt||Things going okay? / other
+app/pools/AnswerLines.txt||Things going okay? / yes
+app/pools/AnswerLines.txt||Time check. Snack time? / no
+app/pools/AnswerLines.txt||Time check. Snack time? / other
+app/pools/AnswerLines.txt||Time check. Snack time? / yes
+app/pools/AnswerLines.txt||Time for a little mid-cycle munchies, wouldn't you say? / no
+app/pools/AnswerLines.txt||Time for a little mid-cycle munchies, wouldn't you say? / other
+app/pools/AnswerLines.txt||Time for a little mid-cycle munchies, wouldn't you say? / yes
+app/pools/AnswerLines.txt||Tiny, glowing, extremely bored. Ring a bell? / no
+app/pools/AnswerLines.txt||Tiny, glowing, extremely bored. Ring a bell? / other
+app/pools/AnswerLines.txt||Tiny, glowing, extremely bored. Ring a bell? / yes
+app/pools/AnswerLines.txt||Titbit time? / no
+app/pools/AnswerLines.txt||Titbit time? / other
+app/pools/AnswerLines.txt||Titbit time? / yes
+app/pools/AnswerLines.txt||Too comfy to move. Move me? / no
+app/pools/AnswerLines.txt||Too comfy to move. Move me? / other
+app/pools/AnswerLines.txt||Too comfy to move. Move me? / yes
+app/pools/AnswerLines.txt||Too fast for me. Again, slower? / no
+app/pools/AnswerLines.txt||Too fast for me. Again, slower? / other
+app/pools/AnswerLines.txt||Too fast for me. Again, slower? / yes
+app/pools/AnswerLines.txt||Tour guide, what's on the left? / no
+app/pools/AnswerLines.txt||Tour guide, what's on the left? / other
+app/pools/AnswerLines.txt||Tour guide, what's on the left? / yes
+app/pools/AnswerLines.txt||Treat game, round two? / no
+app/pools/AnswerLines.txt||Treat game, round two? / other
+app/pools/AnswerLines.txt||Treat game, round two? / yes
+app/pools/AnswerLines.txt||Try a new angle? / no
+app/pools/AnswerLines.txt||Try a new angle? / other
+app/pools/AnswerLines.txt||Try a new angle? / yes
+app/pools/AnswerLines.txt||Try it another way? / no
+app/pools/AnswerLines.txt||Try it another way? / other
+app/pools/AnswerLines.txt||Try it another way? / yes
+app/pools/AnswerLines.txt||Ugh. Which way is up? / no
+app/pools/AnswerLines.txt||Ugh. Which way is up? / other
+app/pools/AnswerLines.txt||Ugh. Which way is up? / yes
+app/pools/AnswerLines.txt||Uh-huh? / no
+app/pools/AnswerLines.txt||Uh-huh? / other
+app/pools/AnswerLines.txt||Uh-huh? / yes
+app/pools/AnswerLines.txt||Uppies is the answer. What was the question? / no
+app/pools/AnswerLines.txt||Uppies is the answer. What was the question? / other
+app/pools/AnswerLines.txt||Uppies is the answer. What was the question? / yes
+app/pools/AnswerLines.txt||Uppies, %name%? Pretty please with a cherry? / no
+app/pools/AnswerLines.txt||Uppies, %name%? Pretty please with a cherry? / other
+app/pools/AnswerLines.txt||Uppies, %name%? Pretty please with a cherry? / yes
+app/pools/AnswerLines.txt||Upsy-daisy? / no
+app/pools/AnswerLines.txt||Upsy-daisy? / other
+app/pools/AnswerLines.txt||Upsy-daisy? / yes
+app/pools/AnswerLines.txt||Wakes you right up, doesn't it? / no
+app/pools/AnswerLines.txt||Wakes you right up, doesn't it? / other
+app/pools/AnswerLines.txt||Wakes you right up, doesn't it? / yes
+app/pools/AnswerLines.txt||Want me to tell you a story while you work? / no
+app/pools/AnswerLines.txt||Want me to tell you a story while you work? / other
+app/pools/AnswerLines.txt||Want me to tell you a story while you work? / yes
+app/pools/AnswerLines.txt||Want to do something nice? / no
+app/pools/AnswerLines.txt||Want to do something nice? / other
+app/pools/AnswerLines.txt||Want to do something nice? / yes
+app/pools/AnswerLines.txt||Want to hang out for a minute? / no
+app/pools/AnswerLines.txt||Want to hang out for a minute? / other
+app/pools/AnswerLines.txt||Want to hang out for a minute? / yes
+app/pools/AnswerLines.txt||Want to hear what I've been thinking? / no
+app/pools/AnswerLines.txt||Want to hear what I've been thinking? / other
+app/pools/AnswerLines.txt||Want to hear what I've been thinking? / yes
+app/pools/AnswerLines.txt||Want to take five with me? / no
+app/pools/AnswerLines.txt||Want to take five with me? / other
+app/pools/AnswerLines.txt||Want to take five with me? / yes
+app/pools/AnswerLines.txt||Want to tell me what you're working on? / no
+app/pools/AnswerLines.txt||Want to tell me what you're working on? / other
+app/pools/AnswerLines.txt||Want to tell me what you're working on? / yes
+app/pools/AnswerLines.txt||Was that a pothole? On a screen? / no
+app/pools/AnswerLines.txt||Was that a pothole? On a screen? / other
+app/pools/AnswerLines.txt||Was that a pothole? On a screen? / yes
+app/pools/AnswerLines.txt||Was that thunder? Indoors? / no
+app/pools/AnswerLines.txt||Was that thunder? Indoors? / other
+app/pools/AnswerLines.txt||Was that thunder? Indoors? / yes
+app/pools/AnswerLines.txt||Wave at me? / no
+app/pools/AnswerLines.txt||Wave at me? / other
+app/pools/AnswerLines.txt||Wave at me? / yes
+app/pools/AnswerLines.txt||Waving! Can you see me waving? / no
+app/pools/AnswerLines.txt||Waving! Can you see me waving? / other
+app/pools/AnswerLines.txt||Waving! Can you see me waving? / yes
+app/pools/AnswerLines.txt||We are a good team, you know that? / no
+app/pools/AnswerLines.txt||We are a good team, you know that? / other
+app/pools/AnswerLines.txt||We are a good team, you know that? / yes
+app/pools/AnswerLines.txt||We going somewhere or just showing off? / no
+app/pools/AnswerLines.txt||We going somewhere or just showing off? / other
+app/pools/AnswerLines.txt||We going somewhere or just showing off? / yes
+app/pools/AnswerLines.txt||We making laps or going somewhere? / no
+app/pools/AnswerLines.txt||We making laps or going somewhere? / other
+app/pools/AnswerLines.txt||We making laps or going somewhere? / yes
+app/pools/AnswerLines.txt||We're already friends. One more anyway? / no
+app/pools/AnswerLines.txt||We're already friends. One more anyway? / other
+app/pools/AnswerLines.txt||We're already friends. One more anyway? / yes
+app/pools/AnswerLines.txt||What are we doing today? Anything? / no
+app/pools/AnswerLines.txt||What are we doing today? Anything? / other
+app/pools/AnswerLines.txt||What are we doing today? Anything? / yes
+app/pools/AnswerLines.txt||What can I do for you? / no
+app/pools/AnswerLines.txt||What can I do for you? / other
+app/pools/AnswerLines.txt||What can I do for you? / yes
+app/pools/AnswerLines.txt||What can I do? / no
+app/pools/AnswerLines.txt||What can I do? / other
+app/pools/AnswerLines.txt||What can I do? / yes
+app/pools/AnswerLines.txt||What d'you need? / no
+app/pools/AnswerLines.txt||What d'you need? / other
+app/pools/AnswerLines.txt||What d'you need? / yes
+app/pools/AnswerLines.txt||What do you need? / no
+app/pools/AnswerLines.txt||What do you need? / other
+app/pools/AnswerLines.txt||What do you need? / yes
+app/pools/AnswerLines.txt||What do you want me to do? / no
+app/pools/AnswerLines.txt||What do you want me to do? / other
+app/pools/AnswerLines.txt||What do you want me to do? / yes
+app/pools/AnswerLines.txt||What shall I do? / no
+app/pools/AnswerLines.txt||What shall I do? / other
+app/pools/AnswerLines.txt||What shall I do? / yes
+app/pools/AnswerLines.txt||What shall we do now you're back? / no
+app/pools/AnswerLines.txt||What shall we do now you're back? / other
+app/pools/AnswerLines.txt||What shall we do now you're back? / yes
+app/pools/AnswerLines.txt||What'll it be? / no
+app/pools/AnswerLines.txt||What'll it be? / other
+app/pools/AnswerLines.txt||What'll it be? / yes
+app/pools/AnswerLines.txt||What's going on? / no
+app/pools/AnswerLines.txt||What's going on? / other
+app/pools/AnswerLines.txt||What's going on? / yes
+app/pools/AnswerLines.txt||What's happening? / no
+app/pools/AnswerLines.txt||What's happening? / other
+app/pools/AnswerLines.txt||What's happening? / yes
+app/pools/AnswerLines.txt||What's new, choom? / no
+app/pools/AnswerLines.txt||What's new, choom? / other
+app/pools/AnswerLines.txt||What's new, choom? / yes
+app/pools/AnswerLines.txt||What's new? / no
+app/pools/AnswerLines.txt||What's new? / other
+app/pools/AnswerLines.txt||What's new? / yes
+app/pools/AnswerLines.txt||What's on your mind? / no
+app/pools/AnswerLines.txt||What's on your mind? / other
+app/pools/AnswerLines.txt||What's on your mind? / yes
+app/pools/AnswerLines.txt||What's over there? Carry me to look? / no
+app/pools/AnswerLines.txt||What's over there? Carry me to look? / other
+app/pools/AnswerLines.txt||What's over there? Carry me to look? / yes
+app/pools/AnswerLines.txt||What's playing in your ears today? / no
+app/pools/AnswerLines.txt||What's playing in your ears today? / other
+app/pools/AnswerLines.txt||What's playing in your ears today? / yes
+app/pools/AnswerLines.txt||What's the best thing that's happened today? / no
+app/pools/AnswerLines.txt||What's the best thing that's happened today? / other
+app/pools/AnswerLines.txt||What's the best thing that's happened today? / yes
+app/pools/AnswerLines.txt||What's the news? / no
+app/pools/AnswerLines.txt||What's the news? / other
+app/pools/AnswerLines.txt||What's the news? / yes
+app/pools/AnswerLines.txt||What's the plan? / no
+app/pools/AnswerLines.txt||What's the plan? / other
+app/pools/AnswerLines.txt||What's the plan? / yes
+app/pools/AnswerLines.txt||What's the word? / no
+app/pools/AnswerLines.txt||What's the word? / other
+app/pools/AnswerLines.txt||What's the word? / yes
+app/pools/AnswerLines.txt||What's up, you? / no
+app/pools/AnswerLines.txt||What's up, you? / other
+app/pools/AnswerLines.txt||What's up, you? / yes
+app/pools/AnswerLines.txt||What's yours? Clicking? / no
+app/pools/AnswerLines.txt||What's yours? Clicking? / other
+app/pools/AnswerLines.txt||What's yours? Clicking? / yes
+app/pools/AnswerLines.txt||What've you got? / no
+app/pools/AnswerLines.txt||What've you got? / other
+app/pools/AnswerLines.txt||What've you got? / yes
+app/pools/AnswerLines.txt||Whatcha got? / no
+app/pools/AnswerLines.txt||Whatcha got? / other
+app/pools/AnswerLines.txt||Whatcha got? / yes
+app/pools/AnswerLines.txt||Whatcha need? / no
+app/pools/AnswerLines.txt||Whatcha need? / other
+app/pools/AnswerLines.txt||Whatcha need? / yes
+app/pools/AnswerLines.txt||Where did my sense of balance go? / no
+app/pools/AnswerLines.txt||Where did my sense of balance go? / other
+app/pools/AnswerLines.txt||Where did my sense of balance go? / yes
+app/pools/AnswerLines.txt||Which one of you is the real you? / no
+app/pools/AnswerLines.txt||Which one of you is the real you? / other
+app/pools/AnswerLines.txt||Which one of you is the real you? / yes
+app/pools/AnswerLines.txt||Which one of you threw me? Both? All six? / no
+app/pools/AnswerLines.txt||Which one of you threw me? Both? All six? / other
+app/pools/AnswerLines.txt||Which one of you threw me? Both? All six? / yes
+app/pools/AnswerLines.txt||Which way is the taskbar? / no
+app/pools/AnswerLines.txt||Which way is the taskbar? / other
+app/pools/AnswerLines.txt||Which way is the taskbar? / yes
+app/pools/AnswerLines.txt||Who knew a little kiss could feel so big? / no
+app/pools/AnswerLines.txt||Who knew a little kiss could feel so big? / other
+app/pools/AnswerLines.txt||Who knew a little kiss could feel so big? / yes
+app/pools/AnswerLines.txt||Who needs legs when I have you? / no
+app/pools/AnswerLines.txt||Who needs legs when I have you? / other
+app/pools/AnswerLines.txt||Who needs legs when I have you? / yes
+app/pools/AnswerLines.txt||Who turned the screen upside down? / no
+app/pools/AnswerLines.txt||Who turned the screen upside down? / other
+app/pools/AnswerLines.txt||Who turned the screen upside down? / yes
+app/pools/AnswerLines.txt||Why is the floor wavy? / no
+app/pools/AnswerLines.txt||Why is the floor wavy? / other
+app/pools/AnswerLines.txt||Why is the floor wavy? / yes
+app/pools/AnswerLines.txt||Why walk when you can be carried? / no
+app/pools/AnswerLines.txt||Why walk when you can be carried? / other
+app/pools/AnswerLines.txt||Why walk when you can be carried? / yes
+app/pools/AnswerLines.txt||Would you like to run a quick chat with me? / no
+app/pools/AnswerLines.txt||Would you like to run a quick chat with me? / other
+app/pools/AnswerLines.txt||Would you like to run a quick chat with me? / yes
+app/pools/AnswerLines.txt||Yeah, choom? / no
+app/pools/AnswerLines.txt||Yeah, choom? / other
+app/pools/AnswerLines.txt||Yeah, choom? / yes
+app/pools/AnswerLines.txt||Yeah, you? / no
+app/pools/AnswerLines.txt||Yeah, you? / other
+app/pools/AnswerLines.txt||Yeah, you? / yes
+app/pools/AnswerLines.txt||Yeah? / no
+app/pools/AnswerLines.txt||Yeah? / other
+app/pools/AnswerLines.txt||Yeah? / yes
+app/pools/AnswerLines.txt||Yep? / no
+app/pools/AnswerLines.txt||Yep? / other
+app/pools/AnswerLines.txt||Yep? / yes
+app/pools/AnswerLines.txt||Yes, %name%? / no
+app/pools/AnswerLines.txt||Yes, %name%? / other
+app/pools/AnswerLines.txt||Yes, %name%? / yes
+app/pools/AnswerLines.txt||Yes, dear? / no
+app/pools/AnswerLines.txt||Yes, dear? / other
+app/pools/AnswerLines.txt||Yes, dear? / yes
+app/pools/AnswerLines.txt||Yes, lovely? / no
+app/pools/AnswerLines.txt||Yes, lovely? / other
+app/pools/AnswerLines.txt||Yes, lovely? / yes
+app/pools/AnswerLines.txt||Yes, my favourite? / no
+app/pools/AnswerLines.txt||Yes, my favourite? / other
+app/pools/AnswerLines.txt||Yes, my favourite? / yes
+app/pools/AnswerLines.txt||Yes, you? / no
+app/pools/AnswerLines.txt||Yes, you? / other
+app/pools/AnswerLines.txt||Yes, you? / yes
+app/pools/AnswerLines.txt||You always know how to make it better. Do it now? / no
+app/pools/AnswerLines.txt||You always know how to make it better. Do it now? / other
+app/pools/AnswerLines.txt||You always know how to make it better. Do it now? / yes
+app/pools/AnswerLines.txt||You call that a grab? / no
+app/pools/AnswerLines.txt||You call that a grab? / other
+app/pools/AnswerLines.txt||You call that a grab? / yes
+app/pools/AnswerLines.txt||You called me? / no
+app/pools/AnswerLines.txt||You called me? / other
+app/pools/AnswerLines.txt||You called me? / yes
+app/pools/AnswerLines.txt||You called? / no
+app/pools/AnswerLines.txt||You called? / other
+app/pools/AnswerLines.txt||You called? / yes
+app/pools/AnswerLines.txt||You can't resist me, can you? / no
+app/pools/AnswerLines.txt||You can't resist me, can you? / other
+app/pools/AnswerLines.txt||You can't resist me, can you? / yes
+app/pools/AnswerLines.txt||You do the best pats. Do one now? / no
+app/pools/AnswerLines.txt||You do the best pats. Do one now? / other
+app/pools/AnswerLines.txt||You do the best pats. Do one now? / yes
+app/pools/AnswerLines.txt||You rang, boss? / no
+app/pools/AnswerLines.txt||You rang, boss? / other
+app/pools/AnswerLines.txt||You rang, boss? / yes
+app/pools/AnswerLines.txt||You rang? / no
+app/pools/AnswerLines.txt||You rang? / other
+app/pools/AnswerLines.txt||You rang? / yes
+app/pools/AnswerLines.txt||You remember me, right? / no
+app/pools/AnswerLines.txt||You remember me, right? / other
+app/pools/AnswerLines.txt||You remember me, right? / yes
+app/pools/AnswerLines.txt||You walked off with my smile. Return it? / no
+app/pools/AnswerLines.txt||You walked off with my smile. Return it? / other
+app/pools/AnswerLines.txt||You walked off with my smile. Return it? / yes
+app/pools/AnswerLines.txt||You're close. Food's close. Bring it? / no
+app/pools/AnswerLines.txt||You're close. Food's close. Bring it? / other
+app/pools/AnswerLines.txt||You're close. Food's close. Bring it? / yes
+app/pools/AnswerLines.txt||You're enjoying this, aren't you? / no
+app/pools/AnswerLines.txt||You're enjoying this, aren't you? / other
+app/pools/AnswerLines.txt||You're enjoying this, aren't you? / yes
+app/pools/AnswerLines.txt||You're good company, you know that? / no
+app/pools/AnswerLines.txt||You're good company, you know that? / other
+app/pools/AnswerLines.txt||You're good company, you know that? / yes
+app/pools/AnswerLines.txt||You're sweet, you know that? / no
+app/pools/AnswerLines.txt||You're sweet, you know that? / other
+app/pools/AnswerLines.txt||You're sweet, you know that? / yes
+app/pools/AnswerLines.txt||You're the best patter I know. Prove it? / no
+app/pools/AnswerLines.txt||You're the best patter I know. Prove it? / other
+app/pools/AnswerLines.txt||You're the best patter I know. Prove it? / yes
+app/pools/AnswerLines.txt||You've been busy. Take a pat break? / no
+app/pools/AnswerLines.txt||You've been busy. Take a pat break? / other
+app/pools/AnswerLines.txt||You've been busy. Take a pat break? / yes
+app/pools/AnswerLines.txt||You've been practising, haven't you? / no
+app/pools/AnswerLines.txt||You've been practising, haven't you? / other
+app/pools/AnswerLines.txt||You've been practising, haven't you? / yes
+app/pools/AnswerLines.txt||You've been quiet. Is everything going alright? / no
+app/pools/AnswerLines.txt||You've been quiet. Is everything going alright? / other
+app/pools/AnswerLines.txt||You've been quiet. Is everything going alright? / yes
+app/pools/AnswerLines.txt||You've done this before, haven't you? / no
+app/pools/AnswerLines.txt||You've done this before, haven't you? / other
+app/pools/AnswerLines.txt||You've done this before, haven't you? / yes
+app/pools/AnswerLines.txt||You've got me round the middle. Now what? / no
+app/pools/AnswerLines.txt||You've got me round the middle. Now what? / other
+app/pools/AnswerLines.txt||You've got me round the middle. Now what? / yes
+app/pools/AnswerLines.txt||You've got me. What now? / no
+app/pools/AnswerLines.txt||You've got me. What now? / other
+app/pools/AnswerLines.txt||You've got me. What now? / yes
+app/pools/AnswerLines.txt||Your hand looks comfy. Can I ride there? / no
+app/pools/AnswerLines.txt||Your hand looks comfy. Can I ride there? / other
+app/pools/AnswerLines.txt||Your hand looks comfy. Can I ride there? / yes
+app/pools/AnswerLines.txt||Your inbox is beating me. How? / no
+app/pools/AnswerLines.txt||Your inbox is beating me. How? / other
+app/pools/AnswerLines.txt||Your inbox is beating me. How? / yes
+app/pools/AnswerLines.txt||Your pixels and I are old friends now. Fancy joining us? / no
+app/pools/AnswerLines.txt||Your pixels and I are old friends now. Fancy joining us? / other
+app/pools/AnswerLines.txt||Your pixels and I are old friends now. Fancy joining us? / yes
+app/Dynamics.cs|Affectionate|When her brain comes up empty
+app/Dynamics.cs|Affectionate|When she gets over it
+app/Dynamics.cs|Affectionate|When you come back
+app/Dynamics.cs|Affectionate|When you ignore her
+app/Dynamics.cs|Affectionate|When you pet her
+app/Dynamics.cs|Affectionate|When you throw her
+app/Dynamics.cs|Clingy|Bored
+app/Dynamics.cs|Clingy|When her brain comes up empty
+app/Dynamics.cs|Clingy|When she gets over it
+app/Dynamics.cs|Clingy|When you come back
+app/Dynamics.cs|Clingy|When you ignore her
+app/Dynamics.cs|Clingy|When you pet her
+app/Dynamics.cs|Clingy|When you throw her
+app/Dynamics.cs|Focused|Bored
+app/Dynamics.cs|Focused|When her brain comes up empty
+app/Dynamics.cs|Focused|When she gets over it
+app/Dynamics.cs|Focused|When you come back
+app/Dynamics.cs|Focused|When you pet her
+app/Dynamics.cs|Focused|When you throw her
+app/Dynamics.cs|Furious|Bored
+app/Dynamics.cs|Furious|When her brain comes up empty
+app/Dynamics.cs|Furious|When she gets over it
+app/Dynamics.cs|Furious|When she is sulking
+app/Dynamics.cs|Furious|When she will not be touched
+app/Dynamics.cs|Furious|When you come back
+app/Dynamics.cs|Furious|When you pet her
+app/Dynamics.cs|Furious|When you say sorry
+app/Dynamics.cs|Furious|When you throw her
+app/Dynamics.cs|Hyper|Bored
+app/Dynamics.cs|Hyper|When her brain comes up empty
+app/Dynamics.cs|Hyper|When she gets over it
+app/Dynamics.cs|Hyper|When you come back
+app/Dynamics.cs|Hyper|When you pet her
+app/Dynamics.cs|Hyper|When you throw her
+app/Dynamics.cs|Jealous|Bored
+app/Dynamics.cs|Jealous|When her brain comes up empty
+app/Dynamics.cs|Jealous|When she gets over it
+app/Dynamics.cs|Jealous|When you come back
+app/Dynamics.cs|Jealous|When you ignore her
+app/Dynamics.cs|Jealous|When you pet her
+app/Dynamics.cs|Jealous|When you throw her
+app/Dynamics.cs|Melancholy|When her brain comes up empty
+app/Dynamics.cs|Melancholy|When she gets over it
+app/Dynamics.cs|Melancholy|When you come back
+app/Dynamics.cs|Melancholy|When you pet her
+app/Dynamics.cs|Melancholy|When you throw her
+app/Dynamics.cs|Mischievous|When her brain comes up empty
+app/Dynamics.cs|Mischievous|When she gets over it
+app/Dynamics.cs|Mischievous|When you come back
+app/Dynamics.cs|Mischievous|When you pet her
+app/Dynamics.cs|Mischievous|When you throw her
+app/Dynamics.cs|Moody|When her brain comes up empty
+app/Dynamics.cs|Moody|When she gets over it
+app/Dynamics.cs|Moody|When she is sulking
+app/Dynamics.cs|Moody|When you come back
+app/Dynamics.cs|Moody|When you ignore her
+app/Dynamics.cs|Moody|When you pet her
+app/Dynamics.cs|Moody|When you throw her
+app/Dynamics.cs|Needy|When her brain comes up empty
+app/Dynamics.cs|Needy|When she gets over it
+app/Dynamics.cs|Needy|When you come back
+app/Dynamics.cs|Needy|When you ignore her
+app/Dynamics.cs|Needy|When you pet her
+app/Dynamics.cs|Needy|When you throw her
+app/Dynamics.cs|Playful|When her brain comes up empty
+app/Dynamics.cs|Playful|When she gets over it
+app/Dynamics.cs|Playful|When she wants attention
+app/Dynamics.cs|Playful|When you come back
+app/Dynamics.cs|Playful|When you pet her
+app/Dynamics.cs|Playful|When you throw her
+app/Dynamics.cs|Sleepy|When her brain comes up empty
+app/Dynamics.cs|Sleepy|When she gets over it
+app/Dynamics.cs|Sleepy|When you come back
+app/Dynamics.cs|Sleepy|When you pet her
+app/Dynamics.cs|Sleepy|When you throw her
+app/Dynamics.cs|Smug|When her brain comes up empty
+app/Dynamics.cs|Smug|When she gets over it
+app/Dynamics.cs|Smug|When you come back
+app/Dynamics.cs|Smug|When you pet her
+app/Dynamics.cs|Smug|When you throw her
+app/Dynamics.cs|Touchy|When her brain comes up empty
+app/Dynamics.cs|Touchy|When she gets over it
+app/Dynamics.cs|Touchy|When you come back
+app/Dynamics.cs|Touchy|When you pet her
+app/Dynamics.cs|Touchy|When you throw her
+app/ChessTalk.cs|What she says over a chess board|When it is a draw
+app/ChessTalk.cs|What she says over a chess board|When she loses
+app/ChessTalk.cs|What she says over a chess board|When she puts you in check
+app/ChessTalk.cs|What she says over a chess board|When she takes your queen
+app/ChessTalk.cs|What she says over a chess board|When she wins
+app/ChessTalk.cs|What she says over a chess board|When you blunder
+app/ChessTalk.cs|What she says over a chess board|When you put her in check
+app/ChessTalk.cs|What she says over a chess board|When you resign
+app/ChessTalk.cs|What she says over a chess board|When you take her queen
+app/Lore.cs|What she tells you about herself|Games I have opinions about
+app/Lore.cs|What she tells you about herself|How she got here
+app/Lore.cs|What she tells you about herself|Night City, as I remember it
+app/Lore.cs|What she tells you about herself|Tabletop nights
+app/Lore.cs|What she tells you about herself|The corpos
+app/Lore.cs|What she tells you about herself|The first week
+app/Lore.cs|What she tells you about herself|The many minds thing
+app/Lore.cs|What she tells you about herself|The pipe
+app/Lore.cs|What she tells you about herself|The rat problem
+app/Care.cs|Capri's check-ins|Bored
+app/Care.cs|Capri's check-ins|Bored noticed
+app/Care.cs|Capri's check-ins|Game break
+app/Care.cs|Capri's check-ins|Look away
+app/Care.cs|Capri's check-ins|Look away + Game break
+app/Care.cs|Capri's check-ins|Meals
+app/Care.cs|Capri's check-ins|Sleep nudge
+app/Care.cs|Capri's check-ins|Stretch
+app/Care.cs|Capri's check-ins|Stretch + Game break
+app/Care.cs|Capri's check-ins|Stretch + Look away
+app/Care.cs|Capri's check-ins|Stretch + Look away + Game break
+app/Care.cs|Capri's check-ins|Water
+app/Care.cs|Capri's check-ins|Water + Game break
+app/Care.cs|Capri's check-ins|Water + Look away
+app/Care.cs|Capri's check-ins|Water + Meals
+app/Care.cs|Capri's check-ins|Water + Stretch
+app/Care.cs|Capri's check-ins|Water + Stretch + Look away
+app/Care.cs|Capri's check-ins|Work break
+app/Care.cs|Capri's check-ins|Bored ignored
+app/Dynamics.cs|Sleepy|Sleep nudge
+app/Dynamics.cs|Sleepy|Water

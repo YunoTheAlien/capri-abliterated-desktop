@@ -186,6 +186,126 @@ namespace CapriDesktop
             checks.Add("PASS Save Mainframe position, Custom colours, Custom colours..., Reset selected colour and Make a mod read in every language her menus have");
         }
 #endif
+#if CHECKS
+        // Her windows open on the screen of the window they used last, on two stand-in screens, with Save Mainframe
+        // position off and on; the Mainframe up or minimised on the other one.
+        private void SmokeWindowPlace(List<string> checks)
+        {
+            Rectangle one = Displays.Home.WorkingArea, two = new Rectangle(one.Right, one.Top, one.Width, one.Height);
+            Rectangle[] standWas = WindowPlace.StandIns;
+            Form lastWas = WindowPlace.Last;
+            bool rememberWas = preferences.RememberPanel, visibleWas = mainframe.Visible;
+            FormWindowState stateWas = mainframe.WindowState;
+            Rectangle boundsWas = stateWas == FormWindowState.Normal ? mainframe.Bounds : mainframe.RestoreBounds;
+            Form last = new Form { Text = "Capri check: their last window", StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, FormBorderStyle = FormBorderStyle.None, Bounds = new Rectangle(two.Left + 120, two.Top + 90, 420, 300) };
+            List<Form> opened = new List<Form>();
+            Func<string, Form> find = delegate(string kind)
+            {
+                foreach (Form form in Application.OpenForms) if (form.GetType().Name == kind && form.Visible) { if (!opened.Contains(form)) opened.Add(form); return form; }
+                throw new Exception("No " + kind + " opened.");
+            };
+            Func<Form, Rectangle, bool> on = delegate(Form form, Rectangle area) { return WindowPlace.AreaOf(form.Bounds) == area && area.Contains(form.Bounds); };
+            try
+            {
+                WindowPlace.StandIns = new[] { one, two };
+                preferences.RememberPanel = false;
+                mainframe.WindowState = FormWindowState.Normal;
+                mainframe.Show();
+                mainframe.Location = new Point(one.Left + 60, one.Top + 40);
+                last.Show();
+                WindowPlace.Used(last);
+                // Off, the Mainframe up on screen 1, their last window on screen 2.
+                mainframe.ShowSecurity();
+                Form security = find("SecuritySheet");
+                mainframe.OpenToggles();
+                Form toggles = find("ToggleSheet");
+                if (!on(security, two) || !on(toggles, two)) throw new Exception("With their last window on screen 2, a new window opened elsewhere: Security " + security.Bounds + ", Toggles " + toggles.Bounds + "; screens " + one + " " + two);
+                // The Mainframe minimised with its spot on screen 1: still screen 2.
+                security.Close();
+                toggles.Close();
+                mainframe.WindowState = FormWindowState.Minimized;
+                last.Location = new Point(two.Left + 600, two.Top + 300);
+                mainframe.ShowSecurity();
+                security = find("SecuritySheet");
+                bool minimisedTwo = on(security, two);
+                mainframe.WindowState = FormWindowState.Normal;
+                if (!minimisedTwo) throw new Exception("With the Mainframe minimised on screen 1, Security opened again off their screen 2: " + security.Bounds);
+                // Their last window back on screen 1: opened again, it follows, over the Mainframe there.
+                security.Close();
+                last.Location = new Point(one.Left + 700, one.Top + 200);
+                mainframe.ShowSecurity();
+                security = find("SecuritySheet");
+                int overX = Math.Max(one.Left, Math.Min(one.Right - security.Width, mainframe.Left + (mainframe.Width - security.Width) / 2));
+                if (!on(security, one) || security.Left != overX || security.Top <= mainframe.Top)
+                    throw new Exception("Opened again with their last window on screen 1, Security wasn't over the Mainframe there: " + security.Bounds + ", Mainframe " + mainframe.Bounds);
+                // On: put away and opened again, it is where it was left, wherever their last window is.
+                preferences.RememberPanel = true;
+                Point left = security.Location;
+                security.Close();
+                last.Location = new Point(two.Left + 200, two.Top + 200);
+                mainframe.ShowSecurity();
+                security = find("SecuritySheet");
+                if (security.Location != left) throw new Exception("With Save Mainframe position on, Security didn't come back where it was left: " + left + " then " + security.Location);
+                checks.Add("PASS her windows open on the screen of the window they used last (two stand-in screens): off, Security and Toggles open on screen 2 with the Mainframe on screen 1, minimised too; opened again they follow that window back to screen 1, over the Mainframe; on, one put away comes back where it was left");
+                foreach (Form form in opened) if (!form.IsDisposed) form.Dispose();
+                opened.Clear();
+                WindowPlaceTheirs(checks, last, find, on);
+            }
+            finally
+            {
+                foreach (Form form in opened) if (!form.IsDisposed) form.Dispose();
+                mainframe.ClosePlanner();
+                last.Dispose();
+                WindowPlace.StandIns = standWas;
+                WindowPlace.Last = lastWas;
+                preferences.RememberPanel = rememberWas;
+                mainframe.WindowState = FormWindowState.Normal;
+                mainframe.Bounds = boundsWas;
+                if (stateWas != FormWindowState.Normal) mainframe.WindowState = stateWas;
+                if (!visibleWas) mainframe.Hide();
+            }
+        }
+#endif
+        // On a copy of their settings (their-settings.json in CAPRI_SMOKE_SEED) and this PC's own screens: their Save Mainframe position and the
+        // Planner's saved place, the Mainframe minimised on the screen that place is on, their last window on another.
+#if CHECKS
+        private void WindowPlaceTheirs(List<string> checks, Form last, Func<string, Form> find, Func<Form, Rectangle, bool> on)
+        {
+            // Under its own name, as a smoke run writes its own settings.json over a seeded one.
+            string notice, copy = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(settingsPath), "their-settings.json");
+            Preferences theirs = System.IO.File.Exists(copy) ? ReadPreferences(copy, out notice) : null;
+            Rectangle[] screens = new Rectangle[Screen.AllScreens.Length];
+            for (int i = 0; i < screens.Length; i++) screens[i] = Screen.AllScreens[i].WorkingArea;
+            if (theirs == null || screens.Length < 2) { checks.Add("LIMIT her windows on their settings: " + (theirs == null ? "no copy of their settings.json in this run (their-settings.json in CAPRI_SMOKE_SEED)" : "this PC has one screen")); return; }
+            string plannerWas = preferences.PlannerBounds;
+            try
+            {
+                WindowPlace.StandIns = screens;
+                preferences.RememberPanel = theirs.RememberPanel;
+                preferences.PlannerBounds = theirs.PlannerBounds;
+                Rectangle saved = Rectangle.Empty;
+                string[] parts = (theirs.PlannerBounds ?? "").Split(',');
+                int x, y, w, h;
+                if (parts.Length >= 4 && int.TryParse(parts[0], out x) && int.TryParse(parts[1], out y) && int.TryParse(parts[2], out w) && int.TryParse(parts[3], out h)) saved = new Rectangle(x, y, w, h);
+                Rectangle frameScreen = saved.IsEmpty ? screens[0] : WindowPlace.AreaOf(saved), theirScreen = screens[0];
+                foreach (Rectangle one in screens) if (one != frameScreen) theirScreen = one;
+                mainframe.Location = new Point(frameScreen.Left + 60, frameScreen.Top + 40);
+                mainframe.WindowState = FormWindowState.Minimized;
+                last.Location = new Point(theirScreen.Left + 100, theirScreen.Top + 100);
+                WindowPlace.Used(last);
+                mainframe.ShowSecurity();
+                Form security = find("SecuritySheet");
+                mainframe.OpenPlanner();
+                Form planner = find("PlannerSheet");
+                bool plannerRight = theirs.RememberPanel && !saved.IsEmpty ? planner.Location == saved.Location : on(planner, theirScreen);
+                string seen = "Security " + security.Bounds + ", Planner " + planner.Bounds + " (saved " + (theirs.PlannerBounds ?? "none") + "), their screen " + theirScreen + ", Save Mainframe position " + (theirs.RememberPanel ? "on" : "off");
+                mainframe.WindowState = FormWindowState.Normal;
+                if (!on(security, theirScreen) || !plannerRight) throw new Exception("On their settings a window opened off their screen: " + seen);
+                checks.Add("PASS on a copy of their settings and this PC's " + screens.Length + " screens, with the Mainframe minimised on the Planner's saved screen, Security and the Planner open where their last window is: " + seen);
+            }
+            finally { preferences.PlannerBounds = plannerWas; }
+        }
+#endif
     }
 
     // SETTINGS at the top right of the Settings page, and Custom colours opening its window from it.

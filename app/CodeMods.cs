@@ -27,7 +27,7 @@ namespace CapriDesktop
         private const string ApprovedFile = "approved.txt";
         private static readonly Regex HeaderLine = new Regex(@"^//\s*([a-z][a-z -]*?)\s*:\s*(.*?)\s*$");
 
-        // Code mods Capri's makers have checked: each by id and the SHA-256 of the exact file, line ends read as LF.
+        // Code mods DesktopNeon's makers have checked: each by id and the SHA-256 of the exact file, line ends read as LF.
         // Built in, so nothing on the PC can add to it; the mods this build carries are on it as carried.
         private static readonly string[,] CheckedList =
         {
@@ -37,8 +37,8 @@ namespace CapriDesktop
         };
 
         // What a checked mod's question and row say, and why an unchecked one is off while untested mods are.
-        internal const string CheckedNote = "Checked by Capri's makers. Not a promise it's safe.";
-        internal const string UncheckedNote = "Not tested by Capri's makers.";
+        internal const string CheckedNote = "Checked by DesktopNeon's makers. Not a promise it's safe.";
+        internal const string UncheckedNote = "Not tested by DesktopNeon's makers.";
         internal const string UncheckedOff = "not checked. Turn on Load untested mods";
 
         // Whether code mods off the list may ask to run: Load untested mods in Mods, kept in her settings. Her checks run with it
@@ -78,6 +78,9 @@ namespace CapriDesktop
             if (OnTrustedList(id, file)) return true;
             for (int i = 0; i < CheckedList.GetLength(0); i++)
                 if (CheckedList[i, 0] == id && string.Equals(CheckedList[i, 1], hash, StringComparison.OrdinalIgnoreCase)) return true;
+#if CHECKS
+            if (IgnoreCarried) return false;
+#endif
             Dictionary<string, string> carried = carriedHashes;
             if (carried == null)
             {
@@ -254,17 +257,17 @@ namespace CapriDesktop
         private static void RefuseUnchecked(ModFile read)
         {
             if (LoadUntested || read.Checked) return;
-            throw new ModException((read.Name ?? read.Id) + " isn't on Capri's checked list, so it can't run while Load untested mods is off.");
+            throw new ModException((read.Name ?? read.Id) + " isn't on DesktopNeon's checked list, so it can't run while Load untested mods is off.");
         }
 
         // What a code mod reaches for, named so somebody approving it sees that without reading the source. Not a
         // block, since approval is the boundary: it is for a mod whose behaviour is packed, encrypted or fetched at run
         // time.
         internal const string Loads = "loads code while it runs", Packs = "unpacks hidden text", Contacts = "contacts ";
-        internal const string ChangesSecurity = "changes Capri's security";
+        internal const string ChangesSecurity = "changes DesktopNeon's security";
         internal const string WritesFiles = "writes or deletes files", Pieces = "builds names out of pieces, so this list may not see what they name";
         // Past ICapriHost into her own code, where no permission reaches; the named ones only alongside it, as their words are common.
-        internal const string PrivateCode = "reaches into Capri's own private code", ChatHistory = "reaches her chat history", NotesMemories = "reaches her notes and memories";
+        internal const string PrivateCode = "reaches into DesktopNeon's own private code", ChatHistory = "reaches her chat history", NotesMemories = "reaches her notes and memories";
         internal const string BrainDirect = "reaches her brain directly", OtherMods = "reaches another mod's files";
         private static readonly Regex Private = new Regex(@"BindingFlags\s*\.\s*NonPublic|\(\s*(?:System\.Reflection\.)?BindingFlags\s*\)\s*\d", RegexOptions.IgnoreCase);
         private static readonly string[,] PrivateNamed =
@@ -275,7 +278,9 @@ namespace CapriDesktop
         };
         private static readonly Regex ModData = new Regex(@"mods(?:\\\\|\\|/)+([a-z0-9][a-z0-9-]{0,47})-data", RegexOptions.IgnoreCase);
         // The three things a mod must not do: unmask them, call home to a site not trusted, gather private data and reach the network.
-        internal const string FindsAddress = "tries to find your real address", UntrustedSite = "contacts a site not on Capri's trusted list", SendsPrivate = "could send private data online";
+        internal const string FindsAddress = "tries to find your real address", UntrustedSite = "contacts a site not on DesktopNeon's trusted list", SendsPrivate = "could send private data online";
+        // A mod with a page (web) whose code names a site: its page is refused it, but it means to reach outside its own files.
+        internal const string PageReaches = "its page tries to reach a site outside its own files";
         // As ci/audit-unmask.py holds her own code to: lookup sites and STUN in any case, the network card's calls by their names.
         private static readonly Regex UnmaskSites = new Regex(@"ipify|ifconfig\.(?:me|co)|icanhazip|ipinfo\.io|ip-api\.com|ipapi\.co|geoip|myip\.opendns|whatismyip|checkip\.|stun:|stun\.l\.google|\bStunClient\b", RegexOptions.IgnoreCase);
         private static readonly Regex UnmaskCalls = new Regex(@"GetIPProperties|UnicastAddresses|GetPhysicalAddress|AddressList\b|BindIPEndPointDelegate|\bLocalEndPoint\b|\.Bind\(\s*new\s+IPEndPoint");
@@ -293,7 +298,7 @@ namespace CapriDesktop
         internal static bool Trusted(string address)
         {
             string host = Site(address);
-            if (host == "localhost" || host == "127.0.0.1" || host == "[::1]" || host.StartsWith("127.", StringComparison.Ordinal)) return true;
+            if (host == "mod.local" || host == "localhost" || host == "127.0.0.1" || host == "[::1]" || host.StartsWith("127.", StringComparison.Ordinal)) return true;
             string rest = address ?? "";
             int scheme = rest.IndexOf("://", StringComparison.Ordinal);
             if (scheme >= 0) rest = rest.Substring(scheme + 3);
@@ -320,6 +325,7 @@ namespace CapriDesktop
             bool online = said.Contains("uses the network") || said.Exists(one => IsContacts(one));
             bool gathers = read.Gathers || Array.Exists(PrivateRows, one => said.Contains(one));
             if (online && gathers && !said.Contains(SendsPrivate)) said.Add(SendsPrivate);
+            if (read.Permissions != null && Array.IndexOf(read.Permissions, "web") >= 0 && !said.Contains(PageReaches) && Array.Exists(read.Places ?? new string[0], place => Site(place).Length > 0 && Site(place) != "mod.local")) said.Add(PageReaches);
             read.Reaches = said.ToArray();
         }
 
@@ -749,7 +755,7 @@ namespace CapriDesktop
                 throw new Exception("Capri's trusted sites were read wrong: home " + has(home, UntrustedSite) + ", another GitHub " + has(otherGit, UntrustedSite) + ", the trusted ones " + string.Join(", ", trusted.Reaches));
             if (!has(memoryOnline, SendsPrivate) || has(memoryAlone, SendsPrivate) || has(onlineAlone, SendsPrivate) || !has(clipOnline, SendsPrivate) || has(clipWrite, SendsPrivate))
                 throw new Exception("Private data with a way online was read wrong: memory online " + has(memoryOnline, SendsPrivate) + ", alone " + has(memoryAlone, SendsPrivate) + ", online alone " + has(onlineAlone, SendsPrivate) + ", clipboard read online " + has(clipOnline, SendsPrivate) + ", clipboard written " + has(clipWrite, SendsPrivate));
-            checks.Add("PASS the three things a mod must not do are named, High: looking for their real address (a lookup site, or the network card's addresses in the compiled code), a site not on Capri's trusted list (OVHcloud's AI endpoints, lrclib.net, this project's GitHub and the PC itself are trusted, another GitHub isn't), and private data read (her notes, a reply, the clipboard, a read behind an alias in the compiled code) in a mod that reaches the network, not either alone, a clipboard written, or her permissions and writes into her chat");
+            checks.Add("PASS the three things a mod must not do are named, High: looking for their real address (a lookup site, or the network card's addresses in the compiled code), a site not on DesktopNeon's trusted list (OVHcloud's AI endpoints, lrclib.net, this project's GitHub and the PC itself are trusted, another GitHub isn't), and private data read (her notes, a reply, the clipboard, a read behind an alias in the compiled code) in a mod that reaches the network, not either alone, a clipboard written, or her permissions and writes into her chat");
 #endif
             // Stage 3: art carried as packed text and named on an assets line is said as that and asks nothing twice; the
             // same blob unnamed still asks; and naming assets never lets a mod that unpacks and loads code through.
@@ -1194,7 +1200,8 @@ namespace CapriDesktop
             RefuseUnchecked(mod.File);
             // Approved here as this exact file, or never approved here and on the checked list. One approved as another file asks,
             // checked or not.
-            bool same = Approved().TryGetValue(mod.File.Id, out approved) ? approved == hash : mod.File.Checked;
+            bool approvedAsThis = Approved().TryGetValue(mod.File.Id, out approved) && approved == hash;
+            bool same = approved != null ? approvedAsThis : mod.File.Checked;
             if (!same && OnTrustedList(mod.File.Id, bytes)) { Trust(mod.File, hash); same = true; }
             CheckPlatform(Words(bytes));
             ApprovedWhatPath = Path.Combine(folder, ApprovedWhatFile);
@@ -1208,7 +1215,9 @@ namespace CapriDesktop
             ICapriMod made = Compile(Words(bytes));
 #endif
             StartOne(mod.File.Id, made);
-            if (!same) { Approve(mod.File.Id, hash); RememberApproved(mod.File); }
+            // Written down whenever it isn't yet approved as this file, a checked one turned on without asking too: the list is
+            // read again on every change in Mods, and one missing from it came back as changed and off.
+            if (!approvedAsThis) { Approve(mod.File.Id, hash); RememberApproved(mod.File); }
             if (off.Remove(mod.File.Id)) WriteOff(off);
             ModGuard.Forget(mod.File.Id);
             mod.Hash = hash;
@@ -1243,7 +1252,7 @@ namespace CapriDesktop
             if (!good)
             {
                 PluginSettings.WriteSigned(file, new List<string>());
-                PluginSettings.Refused(file, "The list of mods and plug-ins you approved was changed outside Capri, so she isn't using it: each code mod and plug-in asks again before it runs.");
+                PluginSettings.Refused(file, "The list of mods and plug-ins you approved was changed outside DesktopNeon, so she isn't using it: each code mod and plug-in asks again before it runs.");
                 return approved;
             }
             foreach (string line in lines)
@@ -1430,7 +1439,7 @@ namespace CapriDesktop
                     int pack, packHad;
                     if (!PackOf.TryGetValue(carried.Id, out pack)) pack = 1;
                     if (!stocked.TryGetValue(carried.Id + "+pack", out packWas) || !int.TryParse(packWas, out packHad)) packHad = 0;
-                    if (ArtPrefixes.TryGetValue(carried.Id, out artPrefix) && packHad < pack)
+                    if (ArtPrefixes.TryGetValue(carried.Id, out artPrefix) && (packHad < pack || Array.IndexOf(ArtKept, carried.Id) >= 0 && ArtMissing(own, data, carried.Id, artPrefix)))
                     {
                         LayDoorArt(own, data, carried.Id, artPrefix);
                         stocked[carried.Id + "+pack"] = pack.ToString();
@@ -1589,6 +1598,22 @@ namespace CapriDesktop
                 catch (IOException caughtOne) { Brain.Caught(caughtOne); }
                 catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
             }
+        }
+
+        // Carried art laid again whenever a file of it is missing, not once a pack: Neoni's house isn't drawn without its
+        // pictures, and her data folder may be cleared.
+        private static readonly string[] ArtKept = { "neoni" };
+
+        private static bool ArtMissing(Assembly own, string data, string id, string prefix)
+        {
+            foreach (string name in own.GetManifestResourceNames())
+            {
+                if (!name.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                string file = name.Substring(prefix.Length);
+                bool sound = file.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
+                if (!File.Exists(Path.Combine(Path.Combine(DoorFolder(data, id), sound ? "sounds" : "art"), file))) return true;
+            }
+            return false;
         }
 
         // A door's own folder, the same one its code is handed as its data folder.
@@ -2002,7 +2027,7 @@ namespace CapriDesktop
                 named.Add((mod.File.Name ?? mod.File.Id) + " (" + one.Value + ")");
             }
             string said = untested.Count == 0 ? "" : "I switched off " + string.Join(", ", untested.ToArray()) + ": " + (untested.Count == 1 ? "it isn't" : "they aren't")
-                + " on Capri's checked list. Turn on Load untested mods in Mods to use " + (untested.Count == 1 ? "it" : "them") + ".";
+                + " on DesktopNeon's checked list. Turn on Load untested mods in Mods to use " + (untested.Count == 1 ? "it" : "them") + ".";
             if (named.Count > 0) said += (said.Length == 0 ? "" : " ") + "I switched off " + string.Join(", ", named.ToArray()) + ". Turn " + (named.Count == 1 ? "it" : "them") + " back on in Mods if you trust " + (named.Count == 1 ? "it" : "them") + ".";
             return said.Length == 0 ? null : said;
         }
@@ -3149,7 +3174,7 @@ namespace CapriDesktop
                 File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(5));
                 bool refused = PluginSettings.Of("smoke-kept", PluginSettings.Tool, "write", Security.Trusted) == PluginSettings.Follows
                     && PluginSettings.Of("smoke-old", PluginSettings.Tool, "read", Security.Lockdown) == PluginSettings.Follows
-                    && warned != null && warned.IndexOf("changed outside Capri", StringComparison.Ordinal) >= 0;
+                    && warned != null && warned.IndexOf("changed outside DesktopNeon", StringComparison.Ordinal) >= 0;
                 // A file with its signing line taken off is refused the same way.
                 warned = null;
                 PluginSettings.Set("smoke-kept", PluginSettings.Tool, "write", Security.Trusted, PluginSettings.Denied);
@@ -3341,7 +3366,7 @@ namespace CapriDesktop
                 // A sys.md from before, with its section saying yes and a line of theirs elsewhere.
                 string newline = Environment.NewLine, fresh = SysLines.Text;
                 bool shipsNone = fresh.IndexOf(SysLines.UntestedKey, StringComparison.OrdinalIgnoreCase) < 0 && fresh.IndexOf(SysLines.UntestedHeading, StringComparison.Ordinal) < 0;
-                string section = string.Join(newline, new[] { SysLines.UntestedHeading, "", ">! no: only code mods on Capri's checked list run. yes: any code mod can ask to run, yours too.",
+                string section = string.Join(newline, new[] { SysLines.UntestedHeading, "", ">! no: only code mods on DesktopNeon's checked list run. yes: any code mod can ask to run, yours too.",
                     ">! A mod switched off for this says so in Mainframe > Mods. Nothing of it is deleted.", "", SysLines.UntestedKey + ":   yes", "", "" });
                 string old = fresh.Replace("## Never watch these", section + "## Never watch these");
                 string path = sample("sys-before-the-switch.md", old);
@@ -3516,13 +3541,13 @@ namespace CapriDesktop
 
                 // Stage 1: rows grouped by how serious, counted on the question's face, behind a handle that is open when anything is High.
                 string[,] table = { { "chat", "H" }, { "transcripts", "H" }, { "screen", "H" }, { "voice", "H" }, { "tools", "H" }, { "hotkeys", "H" }, { "memory", "M" }, { "brain", "M" }, { "personality", "M" },
-                    { "settings", "M" }, { "system", "M" }, { "mood", "M" }, { "slots", "M" }, { "models", "M" }, { "skins", "L" }, { "music", "L" }, { "pet", "L" }, { "starts programs", "H" }, { "reads the keyboard", "H" }, { "calls Windows directly", "H" }, { "unlocks saved secrets", "H" }, { "reads plug-in sign-ins", "H" }, { Mods.ChangesSecurity, "H" },
+                    { "settings", "M" }, { "system", "M" }, { "mood", "M" }, { "slots", "M" }, { "models", "M" }, { "books", "L" }, { "web", "M" }, { "skins", "L" }, { "music", "L" }, { "pet", "L" }, { "starts programs", "H" }, { "reads the keyboard", "H" }, { "calls Windows directly", "H" }, { "unlocks saved secrets", "H" }, { "reads plug-in sign-ins", "H" }, { Mods.ChangesSecurity, "H" },
                     { Mods.PrivateCode, "H" }, { Mods.ChatHistory, "H" }, { Mods.NotesMemories, "H" }, { Mods.BrainDirect, "H" }, { Mods.OtherMods, "H" },
-                    { Mods.FindsAddress, "H" }, { Mods.UntrustedSite, "H" }, { Mods.SendsPrivate, "H" },
+                    { Mods.FindsAddress, "H" }, { Mods.UntrustedSite, "H" }, { Mods.SendsPrivate, "H" }, { Mods.PageReaches, "H" },
                     { "calls code by its name", "M" }, { Mods.WritesFiles, "M" }, { "reaches outside her folder", "M" }, { "uses the network", "M" }, { Mods.Pieces, "M" }, { "changes what her brain is told", "L" } };
                 for (int i = 0; i < table.GetLength(0); i++)
                     if (Mods.GroupOf(table[i, 0]) != table[i, 1][0]) throw new Exception("\"" + table[i, 0] + "\" is in group " + Mods.GroupOf(table[i, 0]) + ", not " + table[i, 1]);
-                if (Mods.PermissionWords.GetLength(0) != 17) throw new Exception("A permission was added or taken away without a group in this check.");
+                if (Mods.PermissionWords.GetLength(0) != 19) throw new Exception("A permission was added or taken away without a group in this check.");
                 Func<ModFile, string> counted = delegate(ModFile mod)
                 {
                     string made = Mods.Grouped(mod);
@@ -3549,7 +3574,7 @@ namespace CapriDesktop
                 if (quiet.IndexOf("[[f-]]", StringComparison.Ordinal) < 0 || quiet.IndexOf("[[h]]", StringComparison.Ordinal) >= 0 || quiet.IndexOf("What her scan could see in Quiet Skin's code (0): none of the things on her list.", StringComparison.Ordinal) < 0)
                     throw new Exception("A mod with only a Low row wasn't shut, or didn't say her scan saw nothing: " + quiet);
                 string empty = counted(new ModFile { Name = "Empty" });
-                if (empty.IndexOf("[[", StringComparison.Ordinal) >= 0 || empty.IndexOf("It asks for none of Capri's permissions.", StringComparison.Ordinal) < 0 || empty.IndexOf("Empty's code (0)", StringComparison.Ordinal) < 0)
+                if (empty.IndexOf("[[", StringComparison.Ordinal) >= 0 || empty.IndexOf("It asks for none of DesktopNeon's permissions.", StringComparison.Ordinal) < 0 || empty.IndexOf("Empty's code (0)", StringComparison.Ordinal) < 0)
                     throw new Exception("A mod with nothing to show didn't say so in plain words: " + empty);
                 CheckTrust(checks, sample);
                 checks.Add("PASS stage 1: every permission and scan row is in the group the preview table gives it; the counts on the question's face match the rows behind its handle, which is open when anything is High and shut otherwise; a group with nothing in it is left out; the network is one row with its sites and addresses under it; a scan that saw nothing says (0) and that it isn't proof; and the plain copy carries no markup");
@@ -3591,7 +3616,7 @@ namespace CapriDesktop
                 foreach (string file in Directory.GetFiles(folder))
                 {
                     string kind = Mods.Kind(file).ToLowerInvariant();
-                    if (kind != Mods.CodeExtension && kind != Mods.SkinExtension && kind != Mods.SkillExtension && kind != Mods.Extension) continue;
+                    if (kind != Mods.CodeExtension && !Mods.PackKind(kind) && kind != Mods.SkillExtension && kind != Mods.Extension) continue;
                     string name = Path.GetFileName(folder);
                     Section(checks, "DirectoryMod-" + name, delegate
                     {

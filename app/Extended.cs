@@ -36,14 +36,17 @@ namespace CapriDesktop
 
         internal static bool Has(string key) { return Get(key) != null; }
 
-        // Whether a text is one of these settings' values, or one item of a list of them.
+        // Whether a text is one of these settings' values, or one item of a list of them. A sound's name (click.cue.*,
+        // hold.cue.*) is one of hers, not a word of this side's, so it never keeps a plain label out of the language files.
         internal static bool Holds(string text)
         {
             if (string.IsNullOrEmpty(text)) return false;
             string want = text.Trim();
             lock (gate)
-                foreach (string value in values.Values)
+                foreach (KeyValuePair<string, string> pair in values)
                 {
+                    if (pair.Key.IndexOf(".cue.", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    string value = pair.Value;
                     if (string.Equals(value, want, StringComparison.OrdinalIgnoreCase)) return true;
                     foreach (string one in value.Split('|')) if (string.Equals(one.Trim(), want, StringComparison.OrdinalIgnoreCase)) return true;
                 }

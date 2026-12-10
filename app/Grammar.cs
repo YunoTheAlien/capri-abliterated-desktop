@@ -29,9 +29,21 @@ namespace CapriDesktop
             return Mend(said, out found, whole);
         }
 
+        // A line built round a core that says a word twice on purpose ("Pat pat") keeps that pair; one made by a join goes.
+        internal static string Mend(string said, string meant)
+        {
+            List<Fault> found;
+            HashSet<string> kept = new HashSet<string>(StringComparer.Ordinal);
+            if (!string.IsNullOrEmpty(meant)) foreach (Match pair in Regex.Matches(meant, TwiceWord, RegexOptions.IgnoreCase)) kept.Add(TwiceKey(pair.Value));
+            return Mend(said, out found, false, kept);
+        }
+
         internal static string Mend(string said, out List<Fault> found) { return Mend(said, out found, false); }
 
-        private static string Mend(string said, out List<Fault> found, bool whole)
+        private const string TwiceWord = @"(?<![\p{L}'])(\p{L}{1,12})([ \t]+)\1(?![\p{L}'])";
+        private static string TwiceKey(string pair) { return Regex.Replace(pair.ToLowerInvariant(), @"\s+", " "); }
+
+        private static string Mend(string said, out List<Fault> found, bool whole, HashSet<string> kept = null)
         {
             found = new List<Fault>();
             // A meme line is said exactly as written (Sayings.MemeMark).
@@ -54,7 +66,7 @@ namespace CapriDesktop
             said = Note(found, "a capital mid-sentence", was, Lowered(said));
             // The same word twice across a join: "and and", "you you".
             was = said;
-            if (!whole) said = Note(found, "a word said twice", was, Regex.Replace(said, @"(?<![\p{L}'])(\p{L}{1,12})([ \t]+)\1(?![\p{L}'])", "$1", RegexOptions.IgnoreCase));
+            if (!whole) said = Note(found, "a word said twice", was, Regex.Replace(said, TwiceWord, pair => kept != null && kept.Contains(TwiceKey(pair.Value)) ? pair.Value : pair.Groups[1].Value, RegexOptions.IgnoreCase));
             // "a" in front of a vowel, and "an" in front of a consonant.
             was = said;
             said = Note(found, "a or an", was, Articles(said));

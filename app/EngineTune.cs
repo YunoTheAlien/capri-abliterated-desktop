@@ -59,8 +59,9 @@ namespace CapriDesktop
                 catch (Exception error) { problem = error; }
                 finally { done.Set(); }
             });
+            // Closed only once it was set: a start that ran late still sets it, and a closed one would throw on that worker.
             if (!done.WaitOne(10000)) problem = new TimeoutException("Media Foundation took too long to start.");
-            done.Close();
+            else done.Close();
             if (problem != null) { made.Dispose(); throw problem is ExternalException || problem is TimeoutException || problem is DllNotFoundException ? problem : new ExternalException("Media Foundation couldn't play it: " + problem.Message); }
             return made;
         }

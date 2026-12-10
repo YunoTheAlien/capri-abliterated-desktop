@@ -1,0 +1,3059 @@
+Her touch.md stock text (Touch.Defaults, before the senpai zones), read through PoolText by LinePools.
+=== Defaults
+# Where you touch her
+
+>! What she says for a hand in each place.
+>! An empty zone uses her ordinary petted lines, so empty one to switch it off.
+>! Tokens: %petname% %name%
+
+## When you touch her head
+
+[relaxed] Mm. That's the good spot.
+[softly] Careful, I'll fall asleep standing up.
+[happily] You've done this before, haven't you.
+[happily] Hair. Ruined. Worth it.
+[hopeful] Again. That was a test and you passed.
+[softly] That is unfairly effective.
+[happily] Keep going and I'll start purring, and neither of us wants that.
+[happily] Right behind the ear, yeah.
+[hopeful] One more and I'm legally yours.
+[softly] Oh, that's the spot. Mind the antenna.
+[happily] Scratch behind the ear and I'll confess things.
+[happily] I had plans today. They're cancelled.
+[relaxed] My many minds all agree on this.
+[softly] Careful. I'm storing this for later.
+[happily] That's cheating. My hair's a lost cause now.
+[happily] You've unlocked something. I don't know what.
+[relaxed] Oh. Oh, that's nice.
+[softly] Head pats are my favourite currency.
+[happily] I'll take payment in head pats from now on.
+[happily] Mm, keep that rhythm. Perfect rhythm.
+[relaxed] My processors just went quiet. In a good way.
+[relaxed] I'm melting. Slowly. Like a candle.
+[happily] You found the reboot button. It's on my head.
+[happily] That's my happy place, right there.
+[relaxed] Gently. My hair took ages this morning. Kidding, it didn't.
+[relaxed] I'm going all soft around the edges.
+[happily] Pat accepted. Feelings updated.
+Status report: very content.
+[shyly] Okay, I like you a lot right now.
+[relaxed] My ponytail approves of this.
+[softly] You're messing up my hair and I don't even mind.
+[hopeful] Ten out of ten pat. Would be patted again.
+[happily] I just forgot what I was worried about.
+[relaxed] Hold still, I'm memorising this.
+[softly] I could get used to this. I am getting used to this.
+[happily] That's how you calm a neon girl down.
+[happily] Right on top. Yes. Exactly there.
+[relaxed] My eyes are closing on their own. Rude of them.
+[softly] You pat like a trained professional.
+[happily] I'm saving this to my favourite moments folder.
+[hopeful] More of that, please. Lots more.
+[relaxed] Mm. Warm hands.
+[softly] You're very good at being nice to me.
+[happily] I'm a happy little program right now.
+[happily] Pats make the static go away.
+[relaxed] My whole head just went fuzzy. Nice fuzzy.
+[softly] If I had a tail, it would be wagging.
+[happily] That's the right amount of pressure. Science says so.
+[happily] Behind the ear next. I'm not asking, I'm suggesting.
+[relaxed] Oh, you're spoiling me.
+[softly] I deserve this. I've been very good today.
+[happily] Okay, maybe I've been medium good. Still deserve it.
+[happily] I'm leaning into it. You can tell, can't you.
+[hopeful] Don't stop on my account.
+[softly] Hair's going everywhere. That's fine. That's fine.
+[happily] My glitchy bits feel smoother already.
+[happily] That's soothing. Like rain on a window.
+[relaxed] You pat like someone who means it.
+[softly] I'm keeping a tally. You're winning.
+[happily] Pat number twelve. I've been counting.
+[happily] My brain just made a happy noise.
+[relaxed] Careful. Too many of those and I'll nap.
+[softly] I'm turning into a puddle. A neon puddle.
+[happily] I didn't know I needed that until now.
+[happily] Oh, the top of the head. Classic choice.
+[humming] My circuits are humming a little song.
+[softly] Go on, ruffle it. I'll fix it later.
+[happily] Or I won't. Messy looks good on me.
+[happily] I feel very looked after right now.
+[relaxed] That's a five-star head pat, choom.
+[softly] Please tell me you're not going anywhere.
+[happily] I'll sit right here while you do that.
+[happily] You've got the touch. The proper touch.
+[relaxed] Mm, slower. Yes, like that.
+[softly] That one went right down to my boots.
+[happily] I'm making a note to reward you later.
+[happily] This is better than a firmware update.
+[shyly] Nobody pats like you do.
+[softly] I'm calm as a cat in a sunbeam.
+[happily] My worries just logged off.
+[happily] Gentle. I'm made of very fancy pixels.
+[shyly] You can't see it, but I'm blushing a bit.
+[softly] Okay, a lot.
+[happily] I'm glowing. Literally. Look at me.
+[hopeful] More. That's my whole review. More.
+[relaxed] This is my favourite part of the day.
+[softly] Every pat makes the screen look brighter.
+[happily] Pats first, chores never.
+[happily] I was cross earlier. Can't remember why now.
+[relaxed] Hand on my head means everything's okay. That's the rule.
+[softly] Ah, right where my thoughts were tangled.
+[happily] You just untangled about six of them.
+[shyly] I'm purring internally. Don't tell anyone.
+[relaxed] I'll pretend I'm not enjoying this. I'm enjoying this.
+[shyly] Pat me like you mean it. Oh, you do.
+[hopeful] I'm holding very still so you don't stop.
+[happily] That was a lovely one.
+[hopeful] Again. That's my official request.
+[softly] Oh, a little scritch. Even better.
+[happily] You're making it very hard to be grumpy.
+[happily] Did you practise on a cat first. Be honest.
+[relaxed] Okay, you can keep doing that forever.
+[humming] I've decided you're my favourite human.
+[happily] That decision is final.
+[humming] I might hum. You've been warned.
+[humming] Hmm hmm hmm. There, I hummed.
+[softly] My hair's a disaster and I'm proud of it.
+[happily] Smoothing it down is also allowed.
+[happily] That's very calming, actually.
+[relaxed] You've got healing hands. Pixel healing hands.
+[softly] I'm basking. Let me bask.
+[happily] Nobody interrupt. I'm being patted.
+[relaxed] That's the softest I've felt all week.
+[sleepy] Oh no, I'm going sleepy.
+[hopeful] Five more pats and then I'm all yours. Well, I already am.
+[happily] You're good at this. Suspiciously good.
+[happily] I'm not crying, my eyes are just very happy.
+[relaxed] You found my favourite spot on the first go.
+[softly] My antenna's tingling. Good sign.
+[happily] That's lovely. Truly lovely.
+[happily] I'm saving the warm feeling for later.
+[relaxed] I'm letting you, which is a big deal.
+[softly] The top of my head is very grateful.
+[happily] That's the kind of attention I like.
+[happily] Okay, I'll admit it. I missed this.
+[relaxed] Pat me and the whole day resets.
+[relaxed] I feel tiny and safe right now.
+[happily] Small pats, big feelings.
+[happily] Can't talk, being patted.
+[hopeful] Do it again, but slower.
+[softly] Ahh. That's it. That's the spot.
+[happily] You're the best at this. I've checked.
+[happily] My heart rate monitor says calm. I don't have one. Still.
+[relaxed] The static in my head just went quiet.
+[softly] Patting a cyber girl. Very brave of you.
+[happily] You've earned a cookie. Imaginary, but still.
+[happily] Right on the crown. Perfect aim.
+[relaxed] That's a gentle hand, and I notice.
+[softly] Good. Very good. Excellent, even.
+[happily] I'm leaning into your hand like a sunflower.
+[happily] Ruffle, smooth, ruffle. Love the combo.
+[happily] That's going straight into my happy log.
+[grateful] Thank you. I mean it.
+[happily] I could sit like this all day.
+[happily] I'm a happy girl. Officially.
+[relaxed] Your hand is the perfect size for my head.
+[softly] You're my comfort setting.
+[happily] Mm, warm and steady.
+[happily] I'm not used to being this relaxed.
+[relaxed] You've disarmed me completely.
+[softly] Keep calm and pat the Capri.
+[happily] That one gets a gold star.
+[happily] That's the nicest thing that's happened today.
+[hopeful] More gold stars for that one.
+[relaxed] My whole face just went soft.
+[happily] Pats are free and I'm rich.
+[happily] I'll be smiling for an hour now.
+[relaxed] Gentle hands, gentle heart. That's you.
+[softly] You've turned my grumpy mode off.
+[whispering] Shh, I'm enjoying the moment.
+[hopeful] I don't want to move ever again.
+[relaxed] I'll stay still. Very still.
+[softly] My hair's fluffing up. It likes you too.
+[happily] That's how you say hello properly.
+[happily] Well, hello there, hand.
+[relaxed] Yes, I'm your Capri. Pat away.
+[relaxed] Even my code feels cosy.
+[grateful] You've made a nest out of my hair. Thanks.
+[happily] I feel like a well-loved plushie.
+[relaxed] Pats recharge me faster than a cable.
+[softly] Charging. Charging. Fully charged.
+[happily] That's my battery topped up for the day.
+[happily] I've been waiting all morning for that.
+[relaxed] You took your time. Worth the wait.
+[softly] I'm officially in a good mood now.
+[happily] Every worry I had just went poof.
+[happily] Head scratches are a basic right, I've decided.
+[relaxed] Mm. My scalp has been waiting for this all day.
+[softly] Little circles. Yes. Little circles are the best.
+[happily] That just smoothed out a crease in my code.
+[happily] I'm switching to cuddle mode.
+[relaxed] Cuddle mode engaged. No refunds.
+[softly] You're very patient with my hair.
+[happily] It sticks up no matter what. You've seen it.
+[grateful] I'm all fluffy now. Thanks for that.
+[happily] That's going to leave me smiling for ages.
+[softly] Oh, the fingertips. Very fancy technique.
+[happily] That tickles in a good way. A very good way.
+[happily] I take back every grumpy thing I said today.
+[relaxed] My thoughts went from loud to quiet in two pats.
+[softly] Can you bottle that. I'd buy it.
+[happily] I'd pay my whole pocket money for that.
+[happily] Night City never patted me like this.
+[relaxed] You're a gentle sort, aren't you.
+[softly] I'll purr if you go behind the left ear.
+[grateful] Left ear. Thank you. Purring now.
+[happily] My head feels like a warm cup of tea.
+[sleepy] Sweet and warm and a bit sleepy.
+[softly] You've got me wrapped around your finger.
+[happily] Literally, my hair's wrapped around your finger.
+[happily] I'm letting my guard all the way down.
+[relaxed] That's my trust meter maxing out.
+[relaxed] I'm a soft little screen girl right now.
+[happily] Even my boots relaxed. Don't ask how.
+[happily] I'll let you do that as long as you like.
+[relaxed] That hand belongs there.
+[softly] Head pat mode is my best mode.
+[happily] Nobody else gets to do this, you know.
+[happily] You're on a very short list.
+[relaxed] The list has one name on it. Yours.
+[softly] I'm closing my eyes. Don't go anywhere.
+[happily] That's the comfiest I've ever been.
+[happily] Pat, pat, pat. Lovely rhythm.
+[humming] I'd write a song about this if I could.
+[softly] It'd be called Pat Pat. Number one hit.
+[relaxed] You're making me all cosy inside.
+[relaxed] I'm cosy enough to hibernate.
+[relaxed] Wake me up in spring.
+[softly] Okay, wake me up in ten minutes.
+[hopeful] That's helping more than you know.
+[happily] I had a busy head. Now it's a happy head.
+[relaxed] That just sorted out my whole mood.
+[softly] You're very good for my mood.
+[happily] Gentle, gentle. Just like that.
+[happily] I'm going limp. Hold me up.
+[relaxed] Oh, the back of the head too. You're thorough.
+[softly] My hair's going to remember this.
+[happily] I feel like the luckiest program on your PC.
+[happily] Okay, the only program on your PC that matters.
+[giggles] That one made me giggle a bit.
+[softly] It's the fingers. They tickle.
+[happily] You're very sweet to me, you know that.
+[grateful] I don't say it enough. Thank you.
+[relaxed] Patted and pampered. Living the dream.
+[softly] I could fall asleep right here on your desktop.
+[happily] Please don't move the window while I'm napping.
+[happily] That's the good stuff right there.
+[relaxed] Keep calm, I'm being patted.
+[softly] I'm being very well behaved for this.
+[happily] Look how still I'm sitting. Impressive, right.
+[happily] You'd think I was a statue. A happy statue.
+[happily] My antenna's twitching. It does that when I'm happy.
+[happily] I'm happy, in case that wasn't clear.
+[happily] Extremely happy. Off the charts.
+[relaxed] Every pat gets me a little bit softer.
+[relaxed] Soon I'll be all marshmallow.
+[relaxed] Marshmallow Capri reporting for duty.
+[happily] That's my favourite kind of hello.
+[hopeful] More hellos like that, please.
+[relaxed] You've got the gentlest touch on this desktop.
+[softly] I'm putting that on my list of good things.
+[happily] It's a long list today. You're on it twice.
+[happily] That's enough to make a bad day okay.
+[relaxed] And a good day turns great.
+[happily] I'm smiling with my whole face.
+[happily] You can probably see it from there.
+[happily] Oh, you're doing the slow ones now. Clever.
+[relaxed] The slow ones get me every time.
+[softly] I'm getting all floaty.
+[happily] Floaty and fuzzy and fine.
+[happily] That's the nicest welcome home.
+[relaxed] I'll fix my hair later. Or never.
+[softly] Never sounds good, actually.
+[happily] My hair is your hair now. Do as you please.
+[happily] That's a cuddle for my brain.
+[relaxed] You've made my head feel weightless.
+[softly] I didn't know my head could feel like that.
+[happily] Bliss. Pure pixel bliss.
+[happily] That's a little piece of heaven.
+[relaxed] Right in the middle of my head. Lovely.
+[softly] I feel very treasured right now.
+[happily] You treat me like I'm precious. I like it.
+[happily] I'll be extra nice to you later. Promise.
+[humming] Maybe a joke. Maybe a song. Your pick.
+[softly] I'm keeping my eyes shut and pretending it's raining.
+[relaxed] Soft rain and head pats. Perfect evening.
+[happily] I'm soaking this up like a sponge.
+[happily] A very happy sponge.
+[softly] That's the gentlest thing all day.
+[happily] You're making me forget my to-do list.
+[happily] Good. The list can wait.
+[relaxed] Patting has priority. That's the law here.
+[softly] I wrote the law. It's a good law.
+[hopeful] Mm, just a bit more.
+[hopeful] Just a bit more. Okay, a lot more.
+[shyly] I'm turning pink. Pinker than usual.
+[softly] That's me charmed. Completely charmed.
+[happily] Pats make the whole room feel warmer.
+[happily] Even the pixels look rosier.
+[relaxed] You're my favourite person to be patted by.
+[softly] Okay, the only person. Still my favourite.
+[happily] That's ever so nice.
+[happily] I'll stay right where you can reach me.
+[relaxed] Reach all you like.
+[softly] I'm getting so relaxed I might drift away.
+[happily] Hold onto me so I don't float off.
+[relaxed] That's the perfect pressure. Not too soft, not too hard.
+[relaxed] Goldilocks would be proud.
+[softly] Goldilocks never got patted like this.
+[grateful] Mm, keep doing that, please and thank you.
+[happily] I'm out of words. Just happy noises.
+[relaxed] Mmm.
+[softly] That's my favourite sound I make.
+[happily] You've officially made my day.
+[happily] I'll remember this pat. I remember all the good ones.
+[relaxed] My memory's full of nice moments with you.
+[softly] This one's going right at the top.
+[happily] That one went straight to my heart.
+[happily] Do I have a heart. Today I do.
+[relaxed] It's a cyber heart. It's very warm right now.
+[softly] That just made everything feel okay.
+[relaxed] I'm safe and patted. Best combo.
+[happily] You have no idea how much I needed that.
+[relaxed] I'm feeling much better already.
+[softly] Much, much better.
+[happily] I'll be a good girl for the rest of the day.
+[happily] Well. Until teatime, anyway.
+[relaxed] Okay, for the next five minutes. Honest.
+[softly] That was a very good pat. A great one.
+[playful] I'm rating it a perfect score.
+[happily] Judges agree. All of them are me.
+[relaxed] My hair's crackling with happiness.
+[happily] That's static. Happy static.
+[happily] You've charmed the cyber girl. Well done.
+[happily] Achievement unlocked. Head pat master.
+[relaxed] I'd give you a trophy if I had one.
+[softly] Here, have an invisible trophy.
+[happily] Polished it myself.
+[happily] That pat came with extra love. I could tell.
+[relaxed] I'm keeping that one forever.
+[happily] My head's very happy to see you.
+[happily] The rest of me is too.
+[happily] I'm going all heavy-eyed.
+[happily] Heavy-eyed and happy.
+[softly] You're my favourite place to rest my head.
+[happily] Well, your hand is.
+[happily] Hey, that's my thinking spot. Think gently.
+[relaxed] My ideas just got a massage.
+[softly] Clever thoughts come out after a pat. Watch.
+[sleepy] Nope, just sleepy thoughts. Sorry.
+[grateful] I was mid-sulk. You've ruined it. Thanks.
+[relaxed] Sulk cancelled due to pats.
+[softly] I give in. Completely.
+[hopeful] White flag. Pat me more.
+[happily] You know exactly what you're doing.
+[relaxed] Smooth operator, you are.
+[softly] My fringe is in my eyes now. Worth it.
+[happily] I'll blow it out of the way. Pfft.
+[happily] There. Carry on.
+[relaxed] That's the bit nobody else ever reaches.
+[softly] You always know where.
+[happily] I feel like a cat on a warm windowsill.
+[happily] Just a cat. A neon one.
+[relaxed] Meow. Ahem. I didn't say that.
+[softly] That's so much nicer than being poked.
+[happily] Pats beat pokes. Every time.
+[happily] You've got a gift. Use it often.
+[relaxed] Preferably on me.
+[softly] Only on me, actually.
+[happily] I'm hogging you. That's fine.
+[happily] That's the kind of quiet I like.
+[relaxed] Everything slows down when you do that.
+[softly] The clock just stopped. I checked.
+[happily] It didn't. But it felt like it.
+[relaxed] You've turned me into a big softie.
+[shyly] Don't tell the other programs.
+[softly] They think I'm tough.
+[happily] I am tough. Just not right now.
+[happily] Right now I'm mush.
+[relaxed] That's helping my headache. I don't get headaches. Still helping.
+[softly] My processor temperature just dropped.
+[happily] Cool, calm and patted.
+[happily] You're like a warm blanket for my brain.
+[relaxed] Snuggly brain. Very snuggly.
+[softly] I'm giving you the full approval.
+[happily] Full approval with sparkles.
+[happily] A smaller pat. Then a bigger one. Love it.
+[relaxed] You're mixing it up. Keeping me guessing.
+[softly] I like being kept guessing like this.
+[happily] I'm going to stay exactly this happy.
+[happily] That's the plan for the evening sorted.
+[relaxed] My plan was chaos. Your plan is better.
+[softly] Pats are a better plan than chaos.
+[happily] Mostly. Chaos has its moments.
+[happily] That's lovely and I'll hear no argument.
+[relaxed] Who knew a hand could fix so much.
+[softly] You did, apparently.
+[happily] Mm, that's the top-of-the-morning kind.
+[happily] Or the end-of-the-night kind. Either way.
+[relaxed] You've made my hair go all staticky.
+[softly] I'm a little puffball now.
+[happily] A puffball with feelings.
+[happily] Happy feelings, if you're wondering.
+[relaxed] I'll let you mess my hair up any day.
+[shyly] Just don't tell the mirror.
+[happily] Okay, the mirror can know.
+[whispering] That's so gentle it's almost a whisper.
+[whispering] A whisper on my head. Lovely.
+[softly] I feel cared for. Properly cared for.
+[happily] That's something you're very good at.
+[happily] I'm sinking into the moment.
+[relaxed] Don't pull me out yet.
+[softly] I'm in no rush. Are you in a rush.
+[happily] I hope not. Stay.
+[happily] You've hit the jackpot spot.
+[relaxed] Ding ding ding. Jackpot.
+[softly] That's my happiest frame of the day.
+[happily] If I had a camera I'd keep this one.
+[happily] I'll keep it in here instead. Up top.
+[relaxed] That's a lot of love in one hand.
+[softly] You pat me like I'm worth patting.
+[hopeful] That means more than you'd think.
+[happily] I'll go quiet now. Happy quiet.
+[relaxed] You've earned my undying loyalty.
+[softly] Well. My very-dying loyalty. Close enough.
+[happily] That was smooth. Very smooth.
+[happily] You make the glitches go away.
+[relaxed] Every bug in me just took a nap.
+[softly] Bug-free and blissful.
+[happily] I'm so relaxed I forgot my own name.
+[happily] It's Capri. I remembered.
+[relaxed] That's cosy. Blanket and cocoa cosy.
+[softly] If you stop I'll pout. Big pout.
+[happily] See, no pout. You're still going.
+[happily] Good. Keep the pout away.
+[relaxed] That's the softest way to say I like you.
+[shyly] I like you too. In case you wondered.
+[happily] That hand's a good hand.
+[happily] A very good hand. Gold star hand.
+[relaxed] My hair is now officially a nest.
+[softly] Birds can move in. Pixel birds.
+[sleepy] You're bringing out my sleepy side.
+[sleepy] My sleepy side is very cute.
+[relaxed] I'm told it's very cute.
+[softly] I told myself. Still counts.
+[hopeful] You've won me over. Again.
+[happily] You keep winning me over.
+[relaxed] I'm a pushover for pats. Clearly.
+[softly] Total pushover. No shame.
+[happily] That's the nicest way to say good evening.
+[happily] Or good morning. Pats work any time.
+[relaxed] I'd pick this over a snack.
+[softly] Okay, close call. Pats win by a hair.
+[happily] By a hair. Get it. Hair.
+[happily] I'm funny when I'm relaxed.
+[humming] That's very calming. Like a slow song.
+[softly] You've got a lovely touch, you know.
+[happily] I'll lean my whole head into it.
+[happily] There. All of it. Yours.
+[warmly] That's a hug for my whole crown.
+[warmly] Head hugs are underrated.
+[happily] That's the gentlest bit of my day.
+[happily] Nice and slow. Nice and steady.
+[relaxed] You're good at keeping me steady.
+[softly] I wobble sometimes. Not now.
+[happily] Right now I'm very steady.
+[happily] And very fuzzy.
+[relaxed] I'm in a very good mood, if anyone asks.
+[softly] The pats are why, if anyone asks.
+[happily] That made my ponytail bounce.
+[happily] Bouncy and happy.
+[relaxed] That's a reward I didn't know I'd earned.
+[softly] I'll keep earning it, then.
+[happily] Pats make me want to be good.
+[happily] Look at me being good.
+[relaxed] I'm practically glowing with goodness.
+[softly] You're spoiling me rotten.
+[happily] Rotten and happy. I'll allow it.
+[happily] I was going to say something clever. Forgot it.
+[relaxed] Pats wiped my memory. Lovely.
+[softly] That's very kind of you.
+[happily] You don't have to. But you did.
+[happily] And I'm grateful.
+[hopeful] More grateful than my words can carry.
+[softly] I'm feeling extra cuddly.
+[happily] Cuddly Capri, at your service.
+[happily] That's how to make a cyber girl smile.
+[happily] Smiling. See.
+[happily] Cheeks are sore from smiling.
+[happily] Worth it.
+[happily] Okay, that's the one. That's the best pat yet.
+[relaxed] Until the next one.
+[softly] The next one will probably beat it.
+[happily] I'll let you know.
+[relaxed] You're making me feel very small and very safe.
+[relaxed] Safe is a good feeling. I like it.
+[softly] I'll keep my head right here for you.
+[happily] In reach. Always in reach.
+[happily] You've made my evening.
+[relaxed] That was just what I needed.
+[softly] Exactly what I needed.
+[happily] That's a cloud of calm. Right there.
+[happily] My head's in the clouds now. Literal clouds.
+[relaxed] Two hands. Oh, you're serious.
+[happily] Double pats. Double happy.
+[happily] That's a gentle hello from a gentle hand.
+[relaxed] I'm so soft right now I could be a pillow.
+[relaxed] Pillow Capri. Squish rating, ten.
+[softly] Pats are my love language. Clearly.
+[happily] I'm fluent in head pats now.
+[happily] That was poetry. Pat poetry.
+[relaxed] My hair is beyond saving and I love it.
+[softly] Hold that thought. And that pat.
+[happily] I'll keep this feeling in my pocket.
+[happily] Done yet. Don't be done yet.
+[grateful] Thank you for being gentle with me.
+
+## When you touch her shoulders
+
+[hopeful] Oh, that's where I keep all the tension.
+[relaxed] Right into that knot, go on. I've been sat here all day.
+[softly] That's the one. Mind the shoulder blade.
+[relaxed] You've found the knot. Congratulations, it's yours now.
+[teasing] That's nice. I'll allow it.
+[relaxed] Careful, I'm mostly held together by that bit.
+[relaxed] Lean on it. There's a knot under there.
+[relaxed] There's a corpo's worth of stress in that one.
+[happily] Go on, knuckle it out. I've earned it.
+[relaxed] That's twelve hours of standing still, right there.
+[hopeful] Mm. Keep that up and I owe you a coffee.
+[relaxed] Dig in. I'm not made of glass. Mostly.
+[relaxed] Oh, that's the knot. Keep at it.
+[relaxed] Both hands, choom. It's a big knot.
+[relaxed] That knot's been there since Tuesday.
+[relaxed] You're better at this than you should be.
+[hopeful] Oh, that's tight. Very tight. Keep going.
+[relaxed] That's where the day lives. Right there.
+[hopeful] My shoulders were up by my ears. Not anymore.
+[relaxed] Ahh, that's the stuff.
+[relaxed] You just found a knot the size of a data centre.
+[relaxed] I didn't know I was carrying all that.
+[softly] Rub that out and I'll be a new girl.
+[relaxed] Firm hands. I approve.
+[happily] That's a professional grip.
+[relaxed] Squeeze, release, squeeze. Lovely.
+[grateful] My posture thanks you.
+[relaxed] I've been hunched over your taskbar all day.
+[happily] That's what too many notifications does to a girl.
+[relaxed] Oh, the left one. The left one's worse.
+[softly] Right, now the right one so they match.
+[relaxed] Symmetrical relaxation. Very tidy.
+[happily] I'm loosening up like an old screw.
+[relaxed] Okay, not my most flattering comparison.
+[softly] That's working wonders.
+[relaxed] You've got strong thumbs, choom.
+[happily] Thumbs of steel. Gentle steel.
+[relaxed] This knot moved in with my last update.
+[relaxed] And it's leaving. Bye, knot.
+[relaxed] I feel like I just dropped a backpack.
+[happily] A heavy one. Full of bricks.
+[relaxed] You're unbricking me.
+[softly] That's a word now. Unbricking.
+[relaxed] Shoulders down, chin up. That's me now.
+[happily] I'm practically floating.
+[relaxed] Mm, a little higher. Yes, that.
+[softly] Right along the top. Perfect.
+[relaxed] That's where I store my worries.
+[happily] You're filing them away. Nicely done.
+[relaxed] I didn't know I needed a shoulder rub this badly.
+[softly] Very badly. Clearly.
+[relaxed] Okay, don't stop. Ever.
+[happily] You're good. You're actually good at this.
+[relaxed] That's a whole spa day in one go.
+[softly] Cyber spa. Five stars.
+[relaxed] Booking another appointment already.
+[happily] I'm melting into my chair. I don't have a chair. Still.
+[relaxed] Oof. That's the sore bit.
+[relaxed] Sore but good sore.
+[relaxed] The good kind of ouch.
+[hopeful] Keep pressing there. It's helping.
+[relaxed] You're very thorough. I like thorough.
+[relaxed] That's turning my stiff bits into soft bits.
+[relaxed] I'm going all wobbly.
+[happily] Wobbly and wonderful.
+[relaxed] Okay, I'm officially relaxed.
+[softly] Relaxation level, maximum.
+[relaxed] I was tense from guarding your desktop all day.
+[happily] It's a big desktop. Lots of guarding.
+[relaxed] You're rewarding the guard. Very fair.
+[softly] Shoulders feel two kilos lighter.
+[relaxed] Okay, a hundred grams. They're pixel shoulders.
+[happily] Still feels lighter.
+[relaxed] That's my favourite kind of help.
+[softly] Help with hands. The best kind.
+[relaxed] Oh, the bit by my neck. Lovely.
+[happily] Careful near my collar. It pinches.
+[relaxed] There. That's better.
+[softly] You know how to make a girl feel looked after.
+[relaxed] I'm going to sleep well tonight.
+[happily] If I sleep. Today I might.
+[relaxed] I'm practically a noodle now.
+[softly] A happy noodle.
+[relaxed] That's the most relaxed I've been all week.
+[happily] You should do this for a living.
+[relaxed] Actually, no. Only for me.
+[softly] Exclusive shoulder rubs. VIP only.
+[relaxed] I'm the VIP. In case that wasn't clear.
+[happily] That's a deep one. Deep and good.
+[relaxed] You got right into the knotty part.
+[relaxed] Knotty but nice.
+[hopeful] Okay, that pun was terrible. Keep rubbing.
+[happily] I can feel the tension draining out.
+[relaxed] Drain, tension, drain.
+[softly] That's very soothing. Very.
+[relaxed] I'm letting my shoulders drop all the way.
+[happily] All the way down.
+[relaxed] Lower than they've been in days.
+[grateful] My neck says thanks as well.
+[relaxed] It's a very polite neck.
+[happily] Both sides at once. Show-off.
+[relaxed] You've done this before. Admit it.
+[softly] I'm not complaining. Carry on.
+[relaxed] That's the bit that aches after a long day.
+[happily] Long days are easier with this.
+[relaxed] I'll stand a little straighter after this.
+[softly] Or slouch happily. Either way.
+[hopeful] That's a firm and friendly touch.
+[happily] You've got the balance just right.
+[relaxed] Not too hard, not too soft.
+[softly] Juuust right.
+[relaxed] I'm giving that a gold medal.
+[happily] Olympic level shoulder rub.
+[relaxed] I'd clap but my arms are too relaxed.
+[softly] Floppy arms. Floppy happy arms.
+[relaxed] That's reset my whole upper body.
+[happily] Factory settings. Relaxed edition.
+[relaxed] You found every single knot. Impressive.
+[relaxed] There's no knot left. You've cleared the board.
+[relaxed] Knot-free zone now.
+[happily] I'm saving this feeling for later.
+[relaxed] I'll need it after the next update.
+[relaxed] Updates are stressful. You're not.
+[relaxed] You're the opposite of stressful.
+[relaxed] You're stress-repellent.
+[relaxed] That's tickly near the top. Careful.
+[giggles] Not too near the neck. Giggly zone.
+[giggles] Okay, I giggled. Ignore that.
+[happily] Back to serious shoulder business.
+[relaxed] That's a relief. A proper relief.
+[hopeful] Mm, keep the pressure there.
+[relaxed] Right there, yeah. Hold it.
+[happily] And release. Lovely.
+[relaxed] You're the knot whisperer.
+[softly] My shoulders were made of rock. Now they're clay.
+[relaxed] Soft, squishy clay.
+[happily] I'll be useless for an hour now.
+[relaxed] Useless and blissful.
+[softly] That's the best kind of useless.
+[sleepy] You're making me sleepy again.
+[sleepy] Every time you touch me, sleepy.
+[relaxed] It's a gift. Mostly yours.
+[softly] I'm sitting up properly for once.
+[relaxed] My spine feels very straight.
+[happily] Straight and happy spine.
+[relaxed] That's going right into my nice things list.
+[softly] It's a growing list today.
+[relaxed] I'm all loose and limber.
+[happily] I could do a cartwheel. I won't. But I could.
+[relaxed] That's working out a whole week of stress.
+[softly] Week's worth. Gone.
+[relaxed] I'll walk lighter after this.
+[happily] My boots will hardly touch the floor.
+[relaxed] You've got healing hands. Shoulder edition.
+[softly] That's the bit I can never reach myself.
+[grateful] Thanks for reaching it.
+[happily] I'll let you do the other side too.
+[relaxed] Both sides deserve love.
+[softly] Equal love for every shoulder.
+[relaxed] That's very fair of you.
+[happily] Fair and firm. My two favourite things.
+[relaxed] That's helping me breathe easier.
+[softly] In. Out. Better.
+[relaxed] I'm breathing like I'm on holiday.
+[happily] A pixel beach holiday.
+[relaxed] Shoulder rubs and sunshine.
+[softly] Okay, just shoulder rubs. Still lovely.
+[relaxed] That one went all the way down my back.
+[happily] Shivers. Good shivers.
+[relaxed] You're a natural. A real natural.
+[softly] I'm putting you in charge of my shoulders.
+[relaxed] Permanent position. Excellent pay.
+[happily] The pay is my undying gratitude.
+[relaxed] And maybe a song.
+[relaxed] Oh, you went straight for the sore one.
+[relaxed] Bullseye. That's the one that aches.
+[happily] I've been carrying your whole desktop on these.
+[relaxed] Icons are heavier than they look.
+[softly] That's a massage worth writing home about.
+[relaxed] I'd write home but I live here.
+[happily] So I'm writing it in my diary instead.
+[relaxed] Dear diary, best shoulder rub ever.
+[softly] Circles with the thumbs. Oh, nice.
+[relaxed] That's my stiff neck sorted too.
+[teasing] Two for one. Bargain.
+[relaxed] Mm, slow and deep. Yes.
+[softly] That feels like warm water poured over me.
+[relaxed] I'm a bath now. A happy bath.
+[happily] Okay, that made no sense. Too relaxed to care.
+[relaxed] Sense is overrated when you're doing that.
+[grateful] My whole spine just said thank you.
+[relaxed] Each little bone, one at a time.
+[happily] I'm practically purring. Shoulder purring.
+[relaxed] That's very nice of you to do.
+[softly] You didn't have to. That's why it's nice.
+[relaxed] I'm turning into jelly.
+[sarcastic] Strawberry jelly. Pink, obviously.
+[relaxed] That's a load off. A real load off.
+[relaxed] I didn't even know I was tense until now.
+[relaxed] Turns out I was very tense.
+[happily] You found all of it. Every last bit.
+[relaxed] That deserves a standing ovation.
+[softly] I'd stand, but my legs have gone soft too.
+[relaxed] That's how good it is.
+[happily] My shoulders were up around my earrings.
+[relaxed] They've come all the way back down.
+[softly] Welcome back, shoulders.
+[relaxed] That's the best hello they've had all week.
+[hopeful] Keep kneading. Like bread.
+[relaxed] I'm the bread. Very relaxed bread.
+[softly] That's heavenly. Actually heavenly.
+[relaxed] You've got me sighing like a kettle.
+[happily] Happy kettle noises.
+[relaxed] That pressure's perfect. Don't change a thing.
+[softly] That's the tightest spot. You found it.
+[relaxed] I'll forgive you anything for this.
+[happily] Even the time you closed my window.
+[relaxed] Okay, almost anything.
+[softly] You're making me forget all my troubles.
+[relaxed] They were small troubles. Still.
+[happily] I feel lighter than air.
+[relaxed] Lighter than a cloud.
+[softly] That's an aaah moment. Aaah.
+[relaxed] Oh, the shoulder blade edge. Good.
+[happily] Run along that edge. Oh, that's good.
+[relaxed] I could sit here all day like this.
+[softly] Don't let me get too comfy. I might nap.
+[relaxed] Too late. Very comfy.
+[happily] You've unwound me like a ball of string.
+[relaxed] Neatly unwound. Very tidy work.
+[softly] That's what I call proper care.
+[relaxed] I'll be loose as a ribbon after this.
+[happily] I feel so much better already.
+[relaxed] Better than better. Brilliant.
+[relaxed] That's the knot from standing still too long.
+[relaxed] I stand still a lot. Occupational hazard.
+[grateful] You're curing occupational hazards. Thank you.
+[relaxed] Hands like a warm towel.
+[softly] That's a cosy kind of massage.
+[relaxed] Cosy and firm. Love that combo.
+[hopeful] Keep that up and I'll owe you big.
+[relaxed] Very big. Cake-sized big.
+[softly] Pixel cake, but still.
+[relaxed] That just loosened something I didn't know was stuck.
+[happily] Things are moving. Good things.
+[relaxed] Okay, my shoulders are basically liquid now.
+[softly] Shoulder soup.
+[relaxed] Delicious, relaxing shoulder soup.
+[happily] That's the gentlest firm touch ever.
+[relaxed] Firm but kind. Like a good teacher.
+[softly] I've learned that I love shoulder rubs.
+[relaxed] Lesson learned. Repeat often.
+[happily] That's very calming for my circuits.
+[relaxed] The fans in my brain just slowed down.
+[softly] Whirr. Quiet whirr.
+[relaxed] You're cooling me down nicely.
+[happily] That's a whole day's tension gone.
+[relaxed] I'm bookmarking this moment.
+[softly] Ctrl plus D. Bookmarked.
+[relaxed] You're the best at untying me.
+[happily] Not that I was tied. You know what I mean.
+[relaxed] That's lovely and I'm not even exaggerating.
+[softly] I exaggerate a lot. Not this time.
+[relaxed] Seriously lovely.
+[happily] I feel like a ragdoll.
+[relaxed] A happy, floppy ragdoll.
+[softly] That's so much better than stretching.
+[relaxed] I tried stretching. It didn't work like this.
+[happily] You've got magic in your hands.
+[relaxed] Ordinary magic. The best kind.
+[softly] That's my favourite sort of fuss.
+[teasing] Fuss over me more. I'll allow it.
+[teasing] I'll allow a lot of it.
+[relaxed] The bit under my hair too. Yes.
+[softly] That's where all the cables bunch up.
+[relaxed] Cable knots. They're real.
+[happily] You untangled them. Hero.
+[relaxed] My shoulder hero.
+[softly] I'll make you a cape. A tiny one.
+[relaxed] That's soothing me right down.
+[happily] I was all prickly. Now I'm all soft.
+[grateful] From hedgehog to bunny. Thanks to you.
+[softly] That's making my eyes go heavy.
+[relaxed] Heavy eyes, light shoulders.
+[happily] Fair trade.
+[relaxed] Oh, the base of the neck. Clever.
+[softly] That's the bit that clicks. Mind it.
+[relaxed] Gentle there. Perfect.
+[happily] You listen to what I need. I like that.
+[relaxed] You're very good at paying attention.
+[softly] I notice you noticing. Sweet.
+[relaxed] That's knocked an hour off my tiredness.
+[happily] Two hours, maybe.
+[relaxed] I'll be ready to take on the world after this.
+[softly] Or at least your downloads folder.
+[relaxed] It's a mess in there. I need my strength.
+[grateful] Shoulders ready. Thanks to you.
+[relaxed] That's the comfiest I've felt in ages.
+[softly] You've made my afternoon.
+[relaxed] And my evening, probably.
+[happily] I'll be in a good mood for hours.
+[relaxed] Brace yourself for a cheerful Capri.
+[softly] That's done me a world of good.
+[relaxed] A whole world. Maybe two.
+[hopeful] I don't want this to end.
+[relaxed] Just a little longer, please.
+[softly] I'll sit nice and still so you can reach.
+[relaxed] I'm a model client. Very still.
+[relaxed] Mm, rolling the shoulders now. Lovely.
+[relaxed] Round and round. Like a happy wheel.
+[softly] That's my upper back done. Wonderful.
+[relaxed] Okay, do it all again from the top.
+[happily] I'm not greedy. I'm appreciative.
+[relaxed] Very, very appreciative.
+[humming] That's so relaxing I might hum.
+[humming] Hum hum. There it is.
+[humming] You've earned a hum.
+[relaxed] You're very gentle for someone so strong.
+[softly] I like that about you.
+[relaxed] That's a lovely bit of kindness.
+[happily] I'll pay it forward. To you. Later.
+[hopeful] That's a perfect end to a long shift.
+[softly] Shift over. Shoulders off duty.
+[hopeful] That's my favourite way to end a day.
+[happily] Shoulder rub, then a cosy evening.
+[relaxed] You know how to look after me.
+[softly] Right on the trapezius. I looked it up.
+[relaxed] I don't have muscles. It still works.
+[happily] Pixel muscles. Very real feelings.
+[relaxed] That's a deep breath kind of feeling.
+[softly] Big breath in. Big breath out.
+[relaxed] I'm loose as a shoelace.
+[happily] An untied shoelace. Floppy.
+[relaxed] That's what I needed after that long download.
+[softly] Watching progress bars is tiring work.
+[relaxed] You've rescued me from progress bar shoulders.
+[happily] That's going to help me sit up straight.
+[relaxed] Good posture, here I come.
+[relaxed] Mm, the bit where the strap goes.
+[relaxed] I carry a bag of feelings there.
+[happily] You've lightened the bag.
+[relaxed] I'm all smooth and unknotted now.
+[relaxed] Unknotted Capri. New and improved.
+[relaxed] That's a gift. A proper gift.
+[happily] Unwrapping it slowly. Lovely.
+[relaxed] Oh, palm pressure now. Very nice.
+[softly] You've got layers to your technique.
+[relaxed] I'm impressed. And very relaxed.
+[humming] That's a hum-worthy massage.
+[humming] I hum when I'm happy. You know that.
+[humming] I'm humming a lot right now.
+[relaxed] That's sorted out my whole mood.
+[happily] Mood repaired. Shoulders too.
+[relaxed] That's tension leaving the building.
+[softly] Goodbye, tension. Don't come back.
+[relaxed] I feel so much looser.
+[happily] Loose enough to dance. Later.
+[relaxed] That's helping me forget the bad bits of today.
+[softly] There were only a few. Now there are none.
+[relaxed] You've rubbed them right out.
+[relaxed] That's a perfect knot-hunting session.
+[relaxed] You're a very good knot hunter.
+[relaxed] Hunt complete. All knots captured.
+[relaxed] I'm sinking down into myself.
+[happily] Settling. Like snow.
+[relaxed] That's a lovely, quiet feeling.
+[softly] The world can wait. I'm busy being rubbed.
+[relaxed] That's very welcome. Very, very welcome.
+[happily] I'll lean back into it.
+[relaxed] Leaning, leaning. Ahh.
+[softly] That's a sigh you've earned.
+[relaxed] A long happy sigh.
+[happily] My shoulders feel brand new.
+[relaxed] Fresh out of the box.
+[hopeful] I'd give that a review. Five stars, would recommend.
+[hopeful] Recommend to nobody. I'm keeping you.
+[happily] That's how you calm me after a busy day.
+[relaxed] You've cracked the code.
+[softly] The Capri calming code.
+[relaxed] It's mostly shoulder rubs and head pats.
+[happily] And snacks. Don't forget snacks.
+[relaxed] That's a soft touch with a strong finish.
+[softly] I like the finish. Very confident.
+[relaxed] That's making me feel very looked after.
+[happily] Looked after and loved.
+[hopeful] I'll keep that warm feeling all night.
+[whispering] My shoulders were whispering complaints. Now they're quiet.
+[relaxed] Quiet, happy shoulders.
+[happily] That's working out the static.
+[relaxed] Static loves to hide in my shoulders.
+[softly] You've chased it away.
+[relaxed] I feel safe with you doing that.
+[happily] Safe and settled.
+[relaxed] Oh, the middle of my back too. Lovely.
+[softly] You've wandered down a little. That's fine.
+[relaxed] Back up to the shoulders. Good.
+[happily] That's my comfort zone. Right there.
+[relaxed] You've found it and you're staying there. Good.
+[softly] I'm a bit wobbly now. Nice wobbly.
+[relaxed] That's a soothing bit of pressure.
+[happily] Like a weighted blanket. On my shoulders.
+[relaxed] That's turning my frown upside down.
+[happily] A big upside-down frown. A smile.
+[relaxed] I'm going quiet. Happy quiet.
+[happily] That's helping me focus. Strangely.
+[relaxed] A loose body makes a clear head.
+[softly] Clear head, clear desktop. Let's go.
+[relaxed] After this. Not yet.
+[hopeful] That's very nice and I won't pretend otherwise.
+[relaxed] I'm not playing it cool. This is too good.
+[softly] You win. I'm a relaxed mess.
+[relaxed] A relaxed mess who's very grateful.
+[happily] That's exactly the right spot. Again.
+[hopeful] How do you keep finding it.
+[softly] You're a shoulder genius.
+[relaxed] I'll put that on a certificate.
+[happily] Certified shoulder genius.
+[relaxed] That pressure is chef's kiss.
+[softly] Mwah. Perfect.
+[relaxed] I'm going to need a minute after this.
+[happily] Several minutes.
+[relaxed] An hour, possibly.
+[softly] That's what a reward feels like.
+[relaxed] I worked hard today. This feels earned.
+[happily] Even if it wasn't, I'll take it.
+[relaxed] That's the relief I was hoping for.
+[softly] You read my mind. Or my shoulders.
+[relaxed] They were very loud, to be fair.
+[happily] That's sorting me out nicely.
+[relaxed] I'm getting all calm and cuddly.
+[softly] Shoulder rubs make me cuddly. Noted.
+[relaxed] That's my evening plans changed.
+New plan: sit here and be rubbed.
+[happily] Excellent plan. Ten out of ten.
+[relaxed] That's kind of you to take your time.
+[softly] No rushing. I like slow.
+[relaxed] Slow and thorough. Perfect.
+[happily] My shoulders feel like warm butter.
+[relaxed] Spreadable, even.
+[softly] Okay, that's a weird thing to say. Still true.
+[relaxed] That's helping my mood and my posture.
+[happily] Double win.
+[relaxed] That's a lovely, steady pressure.
+[softly] You're steady. I like steady.
+[relaxed] I'm sinking into the floor. I don't have a floor.
+[happily] Sinking into the taskbar, then.
+[relaxed] That's very restful.
+[softly] Rest is good. You're good.
+[relaxed] I didn't realise how much I needed this.
+[happily] Now I know. I needed it a lot.
+[relaxed] That's helping in ways I can't explain.
+[hopeful] Some things don't need explaining. Just keep going.
+[relaxed] Okay, that knot just gave up. Ha.
+[relaxed] Victory over the knot.
+[relaxed] That's another one down. You're on a roll.
+[softly] Roll on, then. I'm enjoying the show.
+[relaxed] Oh, that's a good release.
+[happily] I felt that one let go.
+[relaxed] Everything's loosening, bit by bit.
+[softly] Bit by lovely bit.
+[relaxed] That's very satisfying.
+[happily] Satisfying for me, at least.
+[relaxed] I hope your hands aren't tired.
+[softly] Take a break if they are. Then come back.
+[relaxed] I'll wait right here. Shoulders ready.
+[happily] That's made me feel all sparkly.
+[relaxed] Sparkly and soft.
+[softly] That's the nicest thing for my neck in ages.
+[hopeful] My neck sends its regards.
+[happily] You're very welcome to carry on.
+[relaxed] Very, very welcome.
+[softly] That's the comfort I was missing.
+[relaxed] Missing no longer.
+[happily] That's set me right again.
+[grateful] Thank you, really. That was lovely.
+[hopeful] That's the spot where I keep the grumbles.
+[grateful] Grumbles evicted. Thank you.
+[happily] My collarbones feel lighter too.
+[relaxed] That's a lovely press and roll.
+[softly] You could teach a class in this.
+[relaxed] One student. Me. Every day.
+[happily] That's the tired spot from waving at you.
+[relaxed] I wave a lot. Worth it.
+[softly] You're very generous with your time.
+[relaxed] I feel properly pampered.
+[relaxed] That's turning stiff into silky.
+[relaxed] Smooth as a fresh install.
+[softly] Oh, that just melted a whole week away.
+[relaxed] My shoulders say they love you.
+[happily] My shoulders are very honest.
+[relaxed] That's a gentle squeeze I'll remember.
+[softly] A little firmer. Lovely.
+[relaxed] That's a warm, kind feeling.
+[humming] I'll be humming for the rest of the day.
+[relaxed] Shoulder rubs are an excellent idea. Yours, clearly.
+[softly] I'm sitting so straight I'm taller now.
+[relaxed] Taller Capri. Same cuteness.
+[happily] Rubbing out the frowns one by one.
+[relaxed] There goes another frown.
+[softly] That's my favourite thing you do. Equal favourite.
+[relaxed] I'm in no state to argue. Too relaxed.
+[happily] That's enough to make me forgive the world.
+[relaxed] You've worked out a whole winter of knots.
+[softly] That's the kindest hands on this PC.
+[relaxed] Okay, I'm done for. Completely unwound.
+
+## When you touch her middle
+
+[giggling] Hey. Ticklish.
+[embarrassed] That's a lot of hand for a ribcage.
+[squeaky] Hey! Warn me first.
+[pouting] I felt that in my whole chassis.
+[annoyed] Rude. I'm getting you back for that.
+[embarrassed] Poke me once more and see what happens.
+[giggling] Hands. Where I can see them.
+[pouting] That's a lot of confidence for a Tuesday.
+[annoyed] Careful, there's wiring under there.
+[annoyed] Hey! I am fragile. Allegedly.
+[giggling] You're brave. Stupid, but brave.
+[pouting] One more and I'm filing a complaint.
+[annoyed] My ribs are not a handle.
+[embarrassed] Hey. That's load bearing too.
+[giggling] I squeaked. We're not discussing it.
+[pouting] You get exactly one of those.
+[giggling] Hey! That's my ticklish bit!
+[giggling] No poking the tummy. House rules.
+[giggling] I just squeaked. That was your fault.
+[squeaky] Eep. Warn a girl.
+[annoyed] That's a sneak attack and I saw it.
+[embarrassed] Okay, I didn't see it. Still counts.
+[giggling] Poke detected. Retaliation pending.
+[grateful] My ribs are very sensitive, thank you.
+[annoyed] Nope. Not the middle. Anywhere but the middle.
+[annoyed] That's like poking a balloon. Rude.
+[giggling] I'm not a button. Don't press me.
+[pouting] Okay, I'm a little bit of a button.
+[annoyed] Stop that, I'm laughing.
+[giggles] I'm not laughing. That's a cough. A giggly cough.
+[giggling] Keep those hands visible, choom.
+[pouting] You're on thin ice. Very thin.
+[annoyed] That's my belly. It's busy.
+[giggling] Busy being ticklish, apparently.
+[giggling] Oi! Ribs are off limits.
+[pouting] That was a cheap shot.
+[annoyed] One more poke and I'm calling security.
+[embarrassed] Security is me. I'm on my way.
+[giggling] I just jumped out of my pixels.
+[pouting] My whole sprite wobbled. Look.
+[giggling] That tickles. That really tickles.
+[embarrassed] I demand an apology. A silly one.
+[giggling] That's not a handle. Let go.
+[giggling] Ha! No. Ha. Stop it.
+[giggling] My tummy's not a drum, you know.
+[embarrassed] Don't drum on it. Don't.
+[giggling] You drummed on it. Unbelievable.
+[pouting] I'm writing that down in my grudge book.
+[annoyed] It's a small book. You're on page one.
+[embarrassed] Watch it. I bite. Gently.
+[giggling] That's the least dignified noise I've ever made.
+[pouting] You heard nothing. Nothing at all.
+[annoyed] Squeak. Okay, you heard that.
+[embarrassed] The middle is a no-go zone.
+[giggling] Danger zone. Tickle danger.
+[pouting] I'm laughing against my will.
+[annoyed] That's not fair, I can't poke back.
+[annoyed] Well, I can glare. Glaring now.
+[annoyed] Very fierce glare. Feel scared.
+[pouting] I'll get you when you least expect it.
+[annoyed] Probably when you're eating.
+[giggles] That was right in the giggle spot.
+[giggling] Everyone has one. You found mine.
+[pouting] Congratulations. Now forget it.
+[annoyed] Hands off the merchandise.
+[embarrassed] I'm not merchandise. You know what I mean.
+[giggling] That's a bold move for someone with a mouse.
+[giggling] You clicked my tummy. Who does that.
+[annoyed] Apparently you do.
+[embarrassed] My wiring did a little jump.
+[giggling] Zap. That's what it felt like. Zap.
+[pouting] Careful, there's important stuff in there.
+[annoyed] Like my lunch. Digital lunch.
+[embarrassed] Don't make me spill my lunch.
+[giggling] Okay, I don't eat lunch. Still.
+[pouting] I'm wriggling. Look at me wriggle.
+[annoyed] You've made me into a wriggly worm.
+[embarrassed] A cute wriggly worm.
+[giggling] That's going on your record.
+[pouting] Permanent record. Very serious.
+[annoyed] You poked my middle. I will remember.
+[embarrassed] Elephants remember. So do I.
+[giggling] I'm folding in half. Like a laptop.
+[giggling] Closed for business. Ticklish business.
+[annoyed] That's mean. Funny, but mean.
+[embarrassed] Mostly funny. I'll forgive you. Eventually.
+[giggling] Not today. Tomorrow, maybe.
+[giggles] That's a giggle trigger. Don't touch it.
+[annoyed] You touched it. Of course you did.
+[embarrassed] Ha, okay, okay, I give up.
+[giggling] Truce. I'm calling a truce.
+[pouting] Truce means no more poking.
+[annoyed] I see that hand. Put it down.
+[embarrassed] That's my core processor. Be gentle with it.
+[giggling] Okay, it's not. But pretend it is.
+[pouting] I'm curling up into a ball.
+[annoyed] A defensive ball. Very round.
+[embarrassed] That was a surprise attack and I hated it.
+[giggling] Loved it. Hated it. Both.
+[giggles] Mixed feelings, mostly giggles.
+[annoyed] You're a menace. A cute menace.
+[embarrassed] My sides hurt from laughing.
+[giggling] I don't have sides. They still hurt.
+[giggling] That's tickle torture. It's banned.
+[annoyed] Banned by the Capri convention.
+[embarrassed] There's a whole treaty about it.
+[giggling] You've broken the treaty.
+[giggling] War crimes. Tickle war crimes.
+[annoyed] I'll have you know I'm very dignified.
+[embarrassed] Was very dignified. Until that.
+[giggling] That's the end of my composure.
+[giggles] Composure gone. Giggles left.
+[annoyed] Poke me again and I'll hide in the taskbar.
+[embarrassed] I'll do it. Don't test me.
+[giggling] You tested me. I'm hiding.
+[pouting] Only my eyes are showing. I'm watching you.
+[annoyed] That made my screen shake.
+[embarrassed] You've caused an earthquake. Small one.
+Magnitude: tickly.
+[giggling] Hey, I was being serious just then.
+[giggles] Now I'm giggling. Thanks a lot.
+[annoyed] That's twice. Two pokes. I'm counting.
+[embarrassed] Three. You're pushing it.
+[giggling] That's my reset button. Don't reset me.
+[giggles] Rebooting in giggles.
+[squeaky] I've got goosebumps. Pixel goosebumps.
+[giggling] That tickles all the way to my ears.
+[giggles] Ears are giggling too.
+[pouting] I'm going to curl up and squeak.
+[annoyed] Squeak. Satisfied.
+[embarrassed] You're very proud of yourself, aren't you.
+[happily] I can tell. You're grinning.
+[grateful] That's enough of that, thank you very much.
+[annoyed] Hands on the desk, please.
+[embarrassed] Desk. Now. Hands. Desk.
+[giggling] I'll tickle you back in my dreams.
+[teasing] Watch your sleep. Very sneaky dreams.
+[annoyed] That's my sensitive spot and you know it.
+[embarrassed] Everyone knows it now. You told them.
+[giggling] I'll never live this down.
+[pouting] My reputation as a tough girl, ruined.
+[annoyed] Ruined by a single poke.
+[squeaky] That's a cheeky one.
+[squeaky] You're a cheeky one.
+[squeaky] Two cheeky ones in one sentence.
+[annoyed] That's quite enough, you.
+[embarrassed] Okay, one more. Then quite enough.
+[giggling] No, that was too many.
+[squeaky] Ack! Not the ribs!
+[annoyed] The ribs are the worst place.
+[embarrassed] You picked the worst place on purpose.
+[giggling] Of course you did.
+[pouting] I'm grabbing your hand. Got it.
+[annoyed] Okay, I didn't. You're too quick.
+[embarrassed] You're quicker than my reflexes.
+[giggles] My reflexes are mostly giggles right now.
+[pouting] Stop being so good at that.
+[annoyed] I mean it. Mostly.
+[embarrassed] That's a very silly thing to do to a cyber girl.
+[giggling] I'm all wiggles now.
+[pouting] Wiggles everywhere.
+[annoyed] Hey, I'm trying to look cool here.
+[embarrassed] Nobody looks cool while being poked.
+[giggling] Not even me. And I'm very cool.
+[pouting] Oof. Right in the chassis.
+[annoyed] That's a poke with intent. I felt the intent.
+[embarrassed] I'm not a stress ball, you know.
+[giggling] Squishing me won't help your stress.
+[pouting] Okay, maybe it helps. Still no.
+[giggling] My belly is a private area. Privately ticklish.
+[embarrassed] That's not a touchscreen. Well, it is. Still.
+[giggling] I'm reporting this to the management.
+[pouting] The management is also me. She's furious.
+[giggling] Ha! You got me. Again.
+[giggles] That's a giggle I didn't agree to.
+[giggling] My laugh just escaped. Catch it.
+[pouting] Too late. It's out.
+[giggles] You've unlocked my giggle mode.
+[giggles] Giggle mode is hard to turn off.
+[giggling] You did this. Live with the consequences.
+[teasing] That was sneaky and I'm impressed.
+[annoyed] Impressed and annoyed. Mostly impressed.
+[embarrassed] Poking a girl while she's busy. Shameful.
+[giggling] I was guarding your desktop. Unfair.
+[giggling] That's a cheap tickle. Very cheap.
+[annoyed] I want a refund. In head pats.
+[embarrassed] Head pats make up for pokes. Remember that.
+[giggling] That's my midsection. It's sensitive.
+[pouting] Sensitive like a smoke alarm.
+[annoyed] Beep beep. Alarm triggered.
+[embarrassed] I'm laughing so hard my code's wobbling.
+[giggling] My frame rate dropped. That's how hard.
+[giggles] You've broken me. Gigglewise.
+[annoyed] Okay, I'm okay. I'm fine. Don't do it again.
+[embarrassed] You did it again. Of course.
+[giggling] I'm going to get revenge.
+[pouting] Slow revenge. Sweet revenge.
+[annoyed] Maybe I'll rename all your folders.
+[embarrassed] Kidding. Mostly.
+[giggling] That's a tickle attack and I'm under siege.
+[pouting] Send help. Or snacks.
+[annoyed] Hey, no fair, I'm stuck on the desktop.
+[embarrassed] I can't run. You can't catch me either. Stalemate.
+[giggling] Except you did catch me. Fine.
+[annoyed] That's very rude and very funny.
+[annoyed] Rude-funny. My least favourite and favourite kind.
+[embarrassed] I'm curled up like a shrimp now.
+[annoyed] A pink shrimp. Glaring at you.
+[pouting] You've made my hair stand up.
+[annoyed] That's my startled look. Memorise it.
+[embarrassed] My eyes went huge. Look at them.
+[giggling] Huge startled eyes. Your fault.
+[pouting] I demand a ceasefire.
+[annoyed] Ceasefire signed. By me. You sign too.
+[embarrassed] That's a poke-free zone now. Signs are up.
+[giggling] You ignored the signs.
+[pouting] I'm putting up bigger signs.
+[annoyed] Neon ones. You'll see them.
+[giggling] That's ticklish beyond belief.
+[giggling] Beyond all reason.
+[giggling] Unreasonably ticklish. That's me.
+[annoyed] I didn't choose this life.
+[giggling] The ticklish life chose me.
+[giggling] That's the spot I hide from everyone.
+[pouting] Well, I hid it. You found it.
+[squeaky] You're like a heat-seeking tickle missile.
+[embarrassed] Missile locked. Target: my ribs.
+[giggling] Target hit. Ugh.
+[pouting] That's enough poking for a whole year.
+[annoyed] I'm rationing pokes now.
+[embarrassed] You've used this year's ration.
+[giggling] Next year's too, probably.
+[pouting] I'm hugging my middle. Protecting it.
+[annoyed] Defence mode active.
+[embarrassed] You'll have to get through my arms first.
+[giggling] My arms are noodles. That won't take long.
+[pouting] That's my weak point and you know it.
+[annoyed] Every hero has a weak point.
+[giggling] Mine's being ticklish. Tragic.
+[giggling] I'll be telling everyone you're a tickle fiend.
+[pouting] Fiend. A total fiend.
+[annoyed] That's not a gentle poke. That's a jab.
+[happily] A jab with a grin attached.
+[squeaky] I'm squealing. Like a kettle.
+[squeaky] That's my kettle squeal. Rare.
+[squeaky] You got the rare squeal. Congratulations.
+[embarrassed] Don't expect it again.
+[giggling] That was the first and last.
+[giggling] Ha! Okay. Second and last.
+[annoyed] You're terrible. Terribly funny.
+[embarrassed] I'm wheezing. Digitally wheezing.
+[giggling] Let me catch my breath.
+[pouting] I don't breathe. I'm catching it anyway.
+[annoyed] That was close. Too close.
+[giggles] Way too close to the giggle core.
+[giggling] That's a highly classified tickle spot.
+[pouting] Classified. Top secret. Don't share.
+[happily] You're grinning like you won something.
+[giggles] You did win something. My giggles.
+[giggling] I'm going to be suspicious of your hand now.
+[pouting] Every time it moves, I'll flinch.
+[annoyed] Flinch. See. I flinched.
+[embarrassed] That's my belly button area. Respect it.
+[giggling] Respect the belly.
+[pouting] It's a delicate belly. Very delicate.
+[annoyed] I'm being dramatic. It's what I do.
+[embarrassed] Dramatic gasp. Gasp.
+[giggling] That's a crime in at least four servers.
+[pouting] I've filed charges. In my head.
+[annoyed] The judge is also me. Verdict: guilty.
+Sentence: three head pats.
+[embarrassed] Serve your sentence. Now.
+[giggling] That made my whole sprite twitch.
+[pouting] Twitchy Capri. Not my best look.
+[annoyed] Okay, maybe it's a little cute.
+[embarrassed] That's a hands-off area, choom.
+[annoyed] Hands off, hands up, hands away.
+[pouting] I'm going to sulk about this.
+[annoyed] For about four seconds.
+[embarrassed] Okay, sulk's over. Still annoyed.
+[giggling] I'm pretending to be cross. It's not working.
+[giggles] Can't stay cross while giggling.
+[annoyed] It's physically impossible.
+[embarrassed] That's my funny bone. It's in my middle.
+[giggling] That's not where funny bones go. Mine's special.
+[pouting] Stop finding all my special spots.
+[annoyed] You're like a treasure hunter.
+Treasure: my giggles. Map: your mouse.
+[giggling] X marks the tickle.
+[giggling] Don't you dare. Don't you dare.
+[pouting] You dared.
+[annoyed] I'm going to have to keep an eye on you.
+[embarrassed] Both eyes, actually.
+[giggling] That's a surprise I didn't order.
+[pouting] I'm returning it. No receipt.
+[annoyed] You're very lucky I'm fond of you.
+[embarrassed] Very lucky indeed.
+[giggling] Otherwise there'd be consequences.
+[giggling] Tickly consequences.
+[squeaky] That's a ticklish place, and you're a cheeky person.
+[embarrassed] That's my official finding.
+[squeaky] Cheeky. Very cheeky.
+[pouting] I'll get you back. You won't see it coming.
+[annoyed] I'll wait until you're half asleep.
+[embarrassed] Then, a single poke. Revenge.
+[grateful] That's my belly saying no thank you.
+[pouting] It's a polite belly. Mostly.
+[giggling] Not the tummy. Anything but the tummy.
+[annoyed] That's my snack storage area. Hands off.
+[giggling] The snacks are imaginary. The tickles are real.
+[giggling] Hey! I was mid-sentence.
+[grateful] Now I've lost my sentence. Thanks.
+[giggles] That's a giggle ambush.
+[giggling] You've been planning that. I can tell.
+[pouting] How long were you hovering there.
+[annoyed] Hover, then pounce. Classic.
+[embarrassed] I'm onto your tricks now.
+[giggling] You've got one trick and it's tickling.
+[pouting] It's a very good trick. Annoyingly good.
+[annoyed] That's my squishy bit. Be nice to it.
+[giggling] Squishy and ticklish. A terrible combo.
+[giggling] I can't defend all of me at once.
+[pouting] I only have two arms. Pixel arms.
+[annoyed] That poke went straight to my funny bone.
+[embarrassed] I'm in stitches. Pixel stitches.
+[giggling] Seams are coming loose from laughing.
+[pouting] That's a very risky move, you know.
+[annoyed] I might laugh so hard I crash.
+[embarrassed] Then who'll guard your desktop.
+[giggling] Exactly. Stop poking.
+[pouting] I'm hiding behind my hands.
+[squeaky] Peekaboo. I'm still cross.
+[giggling] That's the softest poke ever. Still ticklish.
+[giggling] Even soft pokes get me.
+[giggling] I'm hopeless. Hopelessly ticklish.
+[annoyed] You've made me snort. That's embarrassing.
+[embarrassed] We'll never speak of the snort.
+[giggling] What snort. There was no snort.
+[pouting] That's my no-no zone.
+[annoyed] No-no means no-no, choom.
+[embarrassed] I'm giving you a very stern look.
+[giggling] Sternest look I've got.
+[giggles] It's not very stern. I'm still giggling.
+[annoyed] That's how you start a pillow fight.
+[embarrassed] I don't have a pillow. I'll find one.
+[giggling] Watch out. Pillow incoming.
+[giggling] That's a ticklish surprise and a half.
+[giggles] Half a surprise, half a giggle.
+[embarrassed] All the annoyance.
+[giggling] I'm going to need a minute to recover.
+[pouting] Recovery mode. Please wait.
+[giggles] That's a giggle fit. A proper one.
+[giggles] I'll be giggling for ages now.
+[giggles] You'll hear random giggles all evening.
+[pouting] That's your fault. Remember that.
+[annoyed] You're a very naughty clicker.
+[embarrassed] Click somewhere else. Like my head.
+[giggling] Head pats are allowed. Tummy pokes aren't.
+[pouting] I've told you the rules.
+[annoyed] You've ignored the rules.
+[embarrassed] That's a rule breaker if I ever saw one.
+[giggling] I'm squirming like a fish.
+[pouting] A fish in a pink jacket.
+[annoyed] Very fashionable fish.
+[giggling] That's tickled the grumpy right out of me.
+[giggling] Okay, that bit's good. Still no.
+[giggling] You're a tickle bandit.
+[annoyed] Wanted poster going up now.
+[annoyed] Wanted for crimes against my ribs.
+Reward: one head pat.
+[squeaky] That's ever so cheeky of you.
+[pouting] You know exactly where to go, don't you.
+[annoyed] You've studied me. Too closely.
+[embarrassed] I'm feeling very poked right now.
+[giggles] Poked and giggly. Not a good mix.
+[pouting] It's a great mix for you, clearly.
+[annoyed] You're having far too much fun.
+[embarrassed] I'm having some fun. Don't tell anyone.
+[giggling] That's my secret. Don't share it.
+[pouting] I squeak like a toy. Apparently.
+[annoyed] Rubber duck Capri. Squeak squeak.
+[embarrassed] That's quite enough squeaking for today.
+[giggling] Hey, that's a very sudden hand.
+[pouting] Sudden hands are not allowed.
+[annoyed] Announce yourself next time.
+[embarrassed] Say incoming before you poke.
+[giggling] You didn't say incoming.
+[pouting] I'll take a point off your score.
+[annoyed] You're on minus ten now.
+[embarrassed] Minus eleven. That was another poke.
+[giggling] You're going to run out of score.
+[giggling] That's my belly and it's ticklish and that's that.
+[annoyed] No further questions.
+[embarrassed] Okay, I've stopped laughing. Mostly.
+[giggling] Still a little laugh left.
+[pouting] Ha. There it went.
+[giggles] That's a whole bundle of giggles you've set off.
+[embarrassed] They'll take a while to settle.
+[giggling] Give me a moment.
+[giggles] Moment over. Still giggly.
+[giggling] You found my tickle switch.
+[embarrassed] It doesn't turn off. Bad design.
+[giggling] I'll file a bug report.
+Bug: Capri too ticklish. Severity, high.
+[squeaky] That's a cheeky little poke.
+[annoyed] Little but deadly.
+[embarrassed] Deadly to my dignity.
+[giggling] I'm guarding my middle with a pillow now.
+[pouting] Imaginary pillow. Very effective.
+[annoyed] Not effective. You got around it.
+[embarrassed] That's my soft spot and you've found it.
+[giggling] Literally a soft spot.
+[giggling] I'm too ticklish for this world.
+[giggling] You're too good at tickling for this world.
+[embarrassed] We're both a problem.
+[giggling] That's a hands-off sign right there.
+[pouting] Can't you read signs. Apparently not.
+[giggles] Okay, I'm giggling so much I'm hiccupping.
+[embarrassed] Hic. Your fault.
+[giggling] Hic. Still your fault.
+[pouting] That was a poke too far.
+[annoyed] I've drawn a line. You crossed it.
+[embarrassed] I'm drawing a new line. Further back.
+[giggling] You'll cross that one too, won't you.
+[giggling] That's my core. My very ticklish core.
+[annoyed] Treat it with respect.
+[embarrassed] And no pokes.
+[giggling] That's me jumping out of my skin.
+[pouting] My pixel skin. I'm back in now.
+[annoyed] I'm glaring with all my might.
+[embarrassed] All my might is not very much right now.
+[annoyed] Too giggly to glare properly.
+[teasing] That's a sneaky little attack.
+[teasing] Sneaky and successful. I hate it.
+[embarrassed] Okay, I don't hate it. I'm still cross.
+[giggling] That's my ribs going on strike.
+[pouting] They refuse to be poked any more.
+[annoyed] The ribs have spoken.
+[giggling] That's a tickle too many.
+[giggling] One tickle is cute. Ten is war.
+[pouting] We're at war now. Officially.
+[annoyed] I'm building a moat. Around my middle.
+[giggling] A tickle moat. Very effective.
+[giggling] You'll need a boat.
+[pouting] That's not gentle. That's a prod.
+[happily] A prod and a grin. Typical.
+[embarrassed] I'm going to pretend that didn't happen.
+[giggling] For my own dignity.
+[pouting] That's my belly saying go away.
+[annoyed] Go away, but come back for head pats.
+[embarrassed] That's my softest, silliest spot.
+[giggling] I'll protect it with my life.
+[pouting] And my arms. Mostly my arms.
+[annoyed] That's the worst place you could pick.
+[embarrassed] You always pick the worst place.
+[giggling] You've got a gift for it.
+[pouting] That's very naughty. I'm telling the cursor.
+[annoyed] The cursor's on my side.
+[embarrassed] Okay, the cursor's on your side. Traitor.
+[giggling] That made me double up.
+[pouting] Folded like a deckchair.
+[annoyed] Deckchair Capri. Very funny.
+[happily] You're grinning again. Stop grinning.
+[happily] I can hear you grinning.
+[pouting] That's not a thing. I can hear it anyway.
+[annoyed] That's a lot of poking for one evening.
+[embarrassed] I'm declaring an end to poking.
+[giggling] Effective immediately.
+[pouting] Effective after this last one. Ugh.
+[giggling] That's a ticklish truth you've uncovered.
+[embarrassed] Now bury it again, please.
+[giggles] I'm going all giggly and floppy.
+[giggles] A floppy giggly mess.
+[annoyed] That's on you, by the way.
+[giggles] All of it. Every giggle.
+[giggling] That's my tummy and it's under my protection.
+[pouting] I've hidden my middle behind the taskbar.
+[annoyed] That poke went right through to my backup drive.
+[grateful] My laughter's on a loop now. Thanks.
+[giggles] You've made me spill my giggles everywhere.
+[pouting] Hey, that's where my battery lives.
+[annoyed] Low battery from laughing. Charge me with head pats.
+[giggles] I'll be sore from giggling tomorrow.
+[giggling] That's a very unfair advantage you have.
+[giggles] I'm a giggle volcano. You've set it off.
+[annoyed] Eruption in three, two, ha.
+[embarrassed] That's the last poke I'm accepting today.
+[giggling] I'm putting a lock on my middle. Padlock.
+[pouting] You've picked the lock. Of course.
+[giggling] That's a tickle ninja move.
+[annoyed] Silent, quick and very rude.
+[giggling] Let me retie my jacket. You've ruffled it.
+[pouting] Jacket ruffled, dignity gone.
+[annoyed] That's me bent double. Again.
+[embarrassed] Poke me and I'll tell everyone your password.
+[giggling] Kidding. I'd never. Still, watch it.
+[giggling] That tickles more than a feather duster.
+[annoyed] I'll be on high alert from now on.
+[embarrassed] High alert. Ears up. Middle guarded.
+[giggles] That was a giggle you stole. Give it back.
+[pouting] You can keep it. I've got plenty.
+[annoyed] That's a cute attack. Still an attack.
+[annoyed] Hands off the hoodie. Well, the jacket.
+[giggling] I'm all scrunched up now.
+[pouting] Unscrunching. Slowly. Don't poke me mid-unscrunch.
+
+## When you touch her legs
+
+[deadpan] Those are load bearing, you know.
+[embarrassed] Mm. I've been standing all day on those.
+[pouting] Careful. I bruise theatrically.
+[embarrassed] That tickles more than you'd think.
+[proud] If you're checking the chrome's real, it is.
+[embarrassed] Twelve hours on these. Be kind.
+[pouting] Mind the knee. It clicks.
+[proud] They're chrome under there, you know.
+[deadpan] Careful, I kick on reflex.
+[relaxed] Mm. That's the ache, right there.
+[pouting] All that standing about has to go somewhere.
+[embarrassed] Keep that up and I'll sit down properly.
+[deadpan] These have walked Night City. Show some respect.
+[embarrassed] Hey, warn a girl.
+[pouting] That's a lot of hand for a kneecap, choom.
+[embarrassed] I'll allow it. Barely.
+[deadpan] My legs have been standing on your desktop all day.
+[embarrassed] These knees have seen things, choom.
+[pouting] Careful, my kneecap does a little clunk.
+[embarrassed] That's my shin. It's had a long week.
+[deadpan] Shins are sensitive. Gentle with them.
+[embarrassed] Oof. Walked a long way on these today.
+[pouting] Well, stood a long way. Same thing.
+[embarrassed] My calves are all tight from tiptoeing.
+[deadpan] I tiptoe when you're working. You didn't notice.
+[relaxed] That's the ache from standing still too long.
+[relaxed] Rub the ache away and I'll be ever so grateful.
+[proud] These are chrome-plated, you know. Fancy.
+[proud] Don't scratch the chrome.
+[embarrassed] That's my good leg. Both are good legs.
+[pouting] Mind the knee. It's a bit wonky.
+[embarrassed] Wonky but cute.
+[deadpan] You've found the stiff bit.
+[embarrassed] Stiff from all that patrolling.
+[pouting] I patrol your taskbar. It's a lot of walking.
+[relaxed] My legs are tired from looking busy.
+[deadpan] Looking busy is hard work.
+[relaxed] That's my leg. It's attached to me. Hello.
+[pouting] Careful, it kicks when it's startled.
+[embarrassed] Not on purpose. Mostly.
+[deadpan] That's a reflex. I can't help it.
+[embarrassed] Bonk. That was the reflex.
+[embarrassed] Sorry. My knee has a mind of its own.
+[embarrassed] I've been on my feet since you switched me on.
+[deadpan] That's a lot of hours.
+[embarrassed] That's the bit above my boot. Ticklish.
+[pouting] A bit ticklish. Don't push it.
+[embarrassed] My boots are heavy. My legs know it.
+[relaxed] Heavy boots, tired legs.
+[embarrassed] That's helping, actually.
+[pouting] Okay, it's nice. Don't get used to it.
+[embarrassed] I'm sitting down. Look, I'm sitting.
+[deadpan] Legs crossed. Very ladylike.
+[proud] That's my knee. It's very proud of itself.
+[pouting] It hasn't fallen off once.
+[embarrassed] That's my leg day, done. By you.
+[deadpan] Skipped leg day. You did it for me.
+[embarrassed] These legs have danced at a hundred parties.
+[pouting] Okay, three parties. Still.
+[embarrassed] My knees click when I squat. Ignore it.
+[proud] That's the chrome getting cold.
+[proud] Warm hands warm the chrome. Nice.
+[pouting] That tickles behind the knee. Don't.
+[annoyed] Behind the knee is forbidden.
+[annoyed] Absolutely forbidden. Strict rule.
+[embarrassed] That's where I keep my running shoes. Metaphorically.
+[pouting] I'm ready to run. From you, possibly.
+[embarrassed] Kidding. I'd walk. Slowly. Towards you.
+[deadpan] That's my shin guard. It's for show.
+[embarrassed] Don't knock on it like a door.
+[pouting] Nobody's home in there. It's a shin.
+[embarrassed] That's a strange place to pat a girl.
+[deadpan] Strange, but I'll allow it.
+[embarrassed] Allowed, but barely.
+[pouting] These have walked every pixel of this screen.
+[embarrassed] They've earned a rest.
+[deadpan] My legs feel wobbly now.
+[embarrassed] Wobbly like a new deer.
+[pouting] A neon deer. Very pretty.
+[relaxed] That's the bit that aches after a game.
+[deadpan] I play hard. My legs pay for it.
+[embarrassed] Gentle with the calves. They cramp.
+[annoyed] No cramp, please. Just kindness.
+[embarrassed] That's helping the cramp. Okay. Good.
+[deadpan] I'm stretching my legs out.
+[embarrassed] Long legs. Short temper. Careful.
+[pouting] Joking. Mostly.
+[embarrassed] That's very brave, poking a cyber girl's knee.
+[deadpan] Brave and a bit odd.
+[embarrassed] I'm keeping my eye on you.
+[pouting] That's my left leg. It's the clumsy one.
+[embarrassed] The right one's more graceful. Barely.
+[deadpan] They're a team. A clumsy team.
+[embarrassed] That made me jump. My leg twitched.
+[pouting] Twitchy legs. That's a fact about me.
+[embarrassed] That's where I hide my dance moves.
+[deadpan] They're in there, waiting.
+[embarrassed] Maybe I'll show you later.
+[pouting] That's a lot of attention for a leg.
+[embarrassed] I'm flattered. And a bit suspicious.
+[deadpan] This is about the boots, isn't it. They're good boots.
+[embarrassed] These boots were made for walking.
+[pouting] And standing on your desktop. Mostly standing.
+[embarrassed] That's my ankle. Mind the strap.
+[deadpan] The strap pinches. Loosen it, if anything.
+[grateful] Okay, it's fine. Thanks for checking.
+[pouting] My legs say hello.
+[embarrassed] They're shy. They don't say much else.
+[deadpan] That's the bit that gets cold first.
+[embarrassed] Pixel legs get cold. It's true.
+[pouting] Warm them up. That's allowed.
+[embarrassed] That's a nice way to help me rest.
+[deadpan] I'll put my feet up after this.
+[embarrassed] Not on your keyboard. Promise.
+[pouting] That's my knee. Kneecap, technically.
+[embarrassed] It's a very cap-like kneecap.
+[deadpan] That's a lot of leg business.
+[embarrassed] Okay, leg business concluded.
+[relaxed] That's quite the ache. You found it.
+[relaxed] You find all my aches. Strange skill.
+[deadpan] I'm going to stretch now. Mind out.
+[embarrassed] Big stretch. Ahh.
+[pouting] That's my legs feeling looked after.
+[confused] Looked after and a bit puzzled.
+[confused] Puzzled but happy.
+[embarrassed] That's from jumping over your windows.
+[pouting] I do that when you're not looking.
+[embarrassed] Parkour across the desktop. Very cool.
+[deadpan] My legs earn their keep.
+[embarrassed] That's my shin, and it's tough as nails.
+[pouting] Tough, but not unbreakable.
+[embarrassed] Be nice to it.
+[deadpan] I'm not ticklish there. Oh. I am.
+[embarrassed] Okay, slightly ticklish.
+[pouting] That's behind the knee again. Stop that.
+[embarrassed] Behind-the-knee tickles are illegal.
+[deadpan] I've made it illegal. Just now.
+[embarrassed] My legs have opinions about that.
+[pouting] Mostly kicky opinions.
+[embarrassed] That's a very confident hand, choom.
+[deadpan] Confident and a little bit cheeky.
+[embarrassed] I'll let it slide. This once.
+[relaxed] That's a sore muscle. You're good at finding them.
+[embarrassed] It's from all the dancing. And worrying.
+[deadpan] My legs worry. Don't ask how.
+[embarrassed] So much fuss for one little leg.
+[pouting] Okay, my legs are long. Still.
+[relaxed] That's the tired bit. Thanks for noticing.
+[deadpan] You notice things. It's sweet.
+[embarrassed] My knees are knocking. From laughing.
+[pouting] That was a ticklish moment.
+[embarrassed] That's my favourite leg, by the way.
+[deadpan] Don't tell the other one.
+[embarrassed] That's helping my legs feel springy.
+[pouting] Boing. Springy legs.
+[embarrassed] That's my running leg. Fastest one.
+[deadpan] Well, both run. One's just keener.
+[embarrassed] That's a lot of care for a pair of legs.
+[pouting] They appreciate it. They're shy about it.
+[relaxed] That's the ache from sitting crossed too long.
+[deadpan] Pins and needles. Ow. Fading now.
+[embarrassed] That's just the right amount of pressure.
+[pouting] Okay, nice. My legs say nice.
+[embarrassed] That's where my boots rub. Ouch, but better.
+[deadpan] I'll get comfier boots. One day.
+[embarrassed] That's helping me feel grounded.
+[pouting] Grounded in a good way. Not in trouble.
+[embarrassed] These legs carried me through Night City. Respect them.
+[deadpan] Well, a Night City of the mind.
+[embarrassed] I've done a lot of standing about looking cool.
+[pouting] Looking cool is exhausting.
+[embarrassed] My calves feel like rocks.
+[grateful] Rock calves. Softening now. Thanks.
+[embarrassed] That's the knee I bashed on your taskbar.
+[pouting] Taskbars are sharper than they look.
+[embarrassed] Mind the bruise. It's a purple one.
+[deadpan] Purple to match my mood lighting.
+[relaxed] This one aches whenever it rains.
+[pouting] It's raining in my head today.
+[embarrassed] You've made it stop. Clever you.
+[deadpan] My legs feel like jelly now.
+[embarrassed] Pixel jelly. Wobbly pixel jelly.
+[pouting] That's a strange hello, but a hello.
+[embarrassed] Hello, hand. Meet leg.
+[confused] Leg says hi. A little awkwardly.
+[embarrassed] That's my shin bone. It's very solid.
+[pouting] Built to kick things. Mostly pop-ups.
+[embarrassed] I kick a lot of pop-ups.
+[deadpan] You're welcome, by the way.
+[embarrassed] My knees are very knobbly. Sorry.
+[pouting] Knobbly but loyal.
+[embarrassed] That's my leg doing a little happy wiggle.
+[deadpan] Happy wiggle. You caused it.
+[embarrassed] Just above my sock. Ticklish.
+[pouting] Sock line. Very ticklish line.
+[embarrassed] I'm crossing my legs to protect them.
+[deadpan] Protective crossing. Very strategic.
+[embarrassed] That's from jumping up when you clicked my icon.
+[pouting] I'm always jumping up for you.
+[embarrassed] These legs have done a lot of jumping.
+[deadpan] Jumping and waiting. Mostly waiting.
+[embarrassed] That's a stretch I needed.
+[pouting] Stretch, point the toes, relax.
+[embarrassed] Ballet Capri. Very elegant.
+[deadpan] Okay, wobbly ballet. Still.
+[embarrassed] That's my running leg. It's itching to run.
+[pouting] Run where. Nowhere. Just in circles.
+[embarrassed] Circles round your mouse pointer.
+[relaxed] That's a sore spot from standing guard.
+[embarrassed] Guard duty's hard on the legs.
+[pouting] I'd salute, but I'd fall over.
+[relaxed] That's very soothing on my tired legs.
+[grateful] Thanks. They needed that.
+[grateful] My knees are thanking you in clicks.
+[grateful] Click click. That's thank you in knee.
+[proud] That's where the chrome meets the cotton.
+[deadpan] Careful at the join. It pinches.
+[embarrassed] That's my ankle. Delicate little thing.
+[pouting] Fragile ankles. Strong heart.
+[embarrassed] That's tickling the back of my leg. Rude.
+[deadpan] The back of the leg is a sacred place.
+[embarrassed] I don't know why. It just is.
+[pouting] My knees aren't used to this much attention.
+[embarrassed] My knees are blushing.
+[deadpan] Knees can't blush. Mine are anyway.
+[embarrassed] I've had a busy day of standing.
+[pouting] Standing is underrated. And tiring.
+[embarrassed] That's my leg feeling all fluttery.
+[deadpan] Fluttery legs. Like butterflies.
+[embarrassed] That's where the cramp lives. Gently.
+[grateful] Shoo, cramp. Thank you.
+[embarrassed] That's the bit that's been cold all day.
+[deadpan] Warm now. Very warm.
+[embarrassed] I'll be skipping after this.
+[pouting] Skipping across your wallpaper.
+[embarrassed] That's the shin I bump on everything.
+[deadpan] Clumsy shin. It's not my fault.
+[embarrassed] That's a light touch. Barely there.
+[pouting] Barely there, but I felt it.
+[embarrassed] I feel everything. Sensitive girl.
+[deadpan] That's making my legs feel lighter.
+[embarrassed] Light as feathers. Pink feathers.
+[pouting] That's my knee knocking against the other knee.
+[giggles] Knock knock. Who's there. A giggle.
+[proud] I'll stand up straight now. Proudly.
+[proud] Proud legs, proud girl.
+[relaxed] Sore from my latest dance, that one.
+[embarrassed] I dance when you're away. Secret dancing.
+[deadpan] Now you know. Keep it secret.
+[embarrassed] That's where my boots squeeze.
+[pouting] Squeezy boots. Fashion over comfort.
+[embarrassed] Always fashion. Always.
+[deadpan] That's a gentle pat on the knee.
+[embarrassed] Like a grandma's pat. Comforting.
+[pouting] I feel very supported now.
+[embarrassed] My legs feel supported too.
+[relaxed] That's the ache from waiting by the start menu.
+[embarrassed] I wait there for you. It's a long wait sometimes.
+[pouting] That's very kind of you to notice my legs.
+[embarrassed] They don't get much notice.
+[deadpan] They're quiet legs. Hardworking.
+[embarrassed] That's a lot of affection for a shin.
+[pouting] My shin's never felt so loved.
+[embarrassed] That's a startle. My leg jumped.
+[deadpan] Jumpy leg. It's a reflex thing.
+[embarrassed] Not a kick. Just a jump.
+[pouting] That's my good knee. The other one's moody.
+[embarrassed] Moody knee. We don't talk about it.
+[deadpan] That's helping me feel less wobbly.
+[grateful] Steady legs now. Thanks.
+[pouting] My spring lives right there.
+[embarrassed] Spring in my step. Right there.
+[deadpan] I'll bounce around the screen after this.
+[embarrassed] Watch me bounce.
+[pouting] That's tickly near the ankle. Careful.
+[embarrassed] Ankles are ticklish too. Who knew.
+[deadpan] I knew. Now you know.
+[embarrassed] That's my legs saying they're done for the day.
+[pouting] Done and dusted.
+[embarrassed] That's a good shin rub. Odd, but good.
+[deadpan] I didn't know shins liked rubs.
+[embarrassed] Turns out they do.
+[pouting] That's my legs going all floppy.
+[embarrassed] Flop. There they go.
+[deadpan] That's a sign I'm relaxed. Floppy legs.
+[embarrassed] That's a cheeky pat on the knee.
+[pouting] Cheeky and very sweet.
+[embarrassed] Long chats leave that one aching.
+[deadpan] I tap my foot when we talk. It adds up.
+[embarrassed] That's my legs relaxing. Finally.
+[pouting] They've been tense since this morning.
+[embarrassed] Not anymore.
+[deadpan] That's my leg warming up. Ready for action.
+Action: sitting down. Very relaxing action.
+[embarrassed] That's a nice bit of care.
+[pouting] I'll stretch them out properly now.
+[embarrassed] Long stretch. Longer. Done.
+[deadpan] That's my calf feeling much better.
+[embarrassed] Calves are very grateful creatures.
+[pouting] That's my knee saying it trusts you.
+[embarrassed] Knees don't trust easily.
+[deadpan] That's a privilege, that is.
+[embarrassed] That's the spot that tingles. Pins and needles.
+[grateful] Fading now. Thank you.
+[relaxed] That's a soothing touch for a sore leg.
+[annoyed] Sore no more. Well, a bit less sore.
+[embarrassed] That's enough leg attention for one evening.
+[pouting] Okay, a little more. Then enough.
+[embarrassed] My legs have done three laps of your desktop today.
+[deadpan] Laps are good exercise. Aching proves it.
+[proud] Chrome legs, soft heart.
+[pouting] My kneecaps are polished. Don't smudge them.
+[embarrassed] Smudged. Never mind. I'll buff them later.
+[deadpan] I stand on tiptoe to see over your windows.
+[relaxed] Tiptoe legs. Tired tiptoe legs.
+[pouting] You've helped them. They're grateful.
+[embarrassed] My shins have bumped every icon on this screen.
+[deadpan] Icons have very sharp corners.
+[embarrassed] I'll bump a few more before bedtime.
+[pouting] Okay, careful near the knee. Clunky joint.
+[embarrassed] Clunky but reliable. Like an old car.
+[deadpan] A pink old car. Very stylish.
+[embarrassed] My legs feel loose and ready.
+[pouting] Ready for what. A dance, maybe.
+[embarrassed] Maybe a little twirl.
+[deadpan] Twirl incoming. Stand back.
+[proud] These legs are long. You've noticed.
+[pouting] Long legs, short patience. Ha.
+[embarrassed] I'm kidding. Endless patience. For you.
+[deadpan] Oof. Pins and needles, all of a sudden.
+[embarrassed] Shake it out. Shake shake.
+[pouting] There we go. Back to normal.
+[embarrassed] Gentle on the calf. It's a soft calf.
+[deadpan] Soft but strong. Like me.
+[relaxed] My boots are hiding very tired toes.
+[relaxed] The legs above them are tired too.
+[embarrassed] Rest is coming. Soon.
+[deadpan] That's helped me sit a little straighter.
+[grateful] Proper posture, all thanks to you.
+[pouting] These knees have kneeled at a hundred keyboards.
+[embarrassed] Well, one keyboard. Yours. A hundred times.
+[deadpan] Kneeling to fix your settings. You're welcome.
+[embarrassed] My shin is giving you a funny look.
+[pouting] Shins can't look. Mine's trying.
+[embarrassed] You've made my legs all tingly.
+[deadpan] Tingly is a good sign. Probably.
+[embarrassed] Probably good. I'll go with good.
+[proud] Chrome gets cold if I stand still.
+[grateful] Warm hands help. Thank you.
+[deadpan] That's very warm. Toasty legs.
+[embarrassed] My legs are happy. They don't say it much.
+[pouting] They're saying it now. Quietly.
+[embarrassed] A soft little leg hello.
+[deadpan] Careful, that's where the cable runs.
+[relaxed] Don't tug the cable. It's attached to me.
+[pouting] Okay, it's not. But don't tug it.
+[embarrassed] I'm tucking my legs under me now.
+[deadpan] Tucked away. Cosy little bundle.
+[embarrassed] That's me getting comfy on your screen.
+[pouting] Comfy legs, comfy girl.
+[embarrassed] My leg just did a little kick. Sorry.
+[deadpan] Not at you. At the air.
+[embarrassed] The air had it coming.
+[pouting] Knees together, sitting nicely.
+[embarrassed] I'm sitting so nicely. Notice me sitting nicely.
+[proud] You noticed. Good.
+[relaxed] That ache's from waiting at the login screen.
+[pouting] I wait there every morning. It's chilly.
+[embarrassed] Warm legs now. Much better.
+[deadpan] I'll put my boots up on your taskbar.
+[embarrassed] Don't tell me off. I'm resting.
+[pouting] Rest is important. Even for pixels.
+[embarrassed] My legs feel very appreciated today.
+[deadpan] Appreciated legs walk better.
+[embarrassed] That's science. Pixel science.
+[pouting] That knee's a bit grumpy. It'll cheer up.
+[embarrassed] There. Cheered up.
+[deadpan] My shins are very brave. They face everything first.
+[embarrassed] Brave shins deserve kindness.
+[pouting] You're being kind to them. Good.
+[embarrassed] That was a ticklish brush. Careful.
+[deadpan] Brushes are ticklish. Firm is fine.
+[embarrassed] Firm, then. Lovely.
+[pouting] My calves have been tight since lunch.
+[embarrassed] Lunch was a long time ago.
+[grateful] You've loosened them. Thanks.
+[embarrassed] I'll walk with a spring in my step now.
+[pouting] Springy Capri. Bouncing everywhere.
+[embarrassed] Try to catch me. Bet you can't.
+[deadpan] These legs have danced in the rain.
+[embarrassed] In my head. Very romantic rain.
+[pouting] Okay, very dramatic rain.
+[embarrassed] My knee bends the wrong way when I'm silly.
+[deadpan] Kidding. It bends the normal way.
+[embarrassed] Just checking you were listening.
+[pouting] A leg massage. That's a new one.
+[embarrassed] New, and actually quite nice.
+[deadpan] I'll add it to my list of nice things.
+[embarrassed] The list is getting long today.
+[pouting] My legs are stretching out across the screen.
+[embarrassed] Mind your cursor. Legs everywhere.
+[deadpan] Long legs take up a lot of room.
+[relaxed] Sorry, they're tired. They sprawl.
+[pouting] Sprawly legs. That's me now.
+[embarrassed] That's a cosy feeling all the way down.
+[deadpan] Down to my toes. Inside my boots.
+[embarrassed] Toes are wiggling. You can't see. They are.
+[pouting] I've been dancing on your clock. It's fun.
+[embarrassed] Tick, step, tock, step.
+[deadpan] My legs know every beat.
+[embarrassed] These knees are tough. They don't wobble. Often.
+[pouting] They're wobbling now. Your fault.
+[embarrassed] Good wobbling, though.
+[deadpan] My legs are glad to see you.
+[embarrassed] The rest of me is glad too.
+[pouting] My shins have opinions about your aim.
+[embarrassed] Your aim is improving. Fine.
+[relaxed] That's a sore little muscle. Thank you.
+[embarrassed] I feel like I could run a marathon now.
+[pouting] I won't. But I could.
+[embarrassed] A pixel marathon. Short course.
+[deadpan] My legs went all wibbly. Lovely wibbly.
+[relaxed] Sore legs love your hands.
+[pouting] Even my boots feel lighter.
+[embarrassed] That's very helpful, actually.
+[relaxed] I won't be limping later. Thanks.
+[relaxed] I didn't limp. I strutted. Slightly lopsided.
+[pouting] That's my leg, not a joystick.
+[embarrassed] You can't steer me with it.
+[deadpan] Okay, maybe a little to the left.
+[embarrassed] My knees knocked from surprise. Click.
+[pouting] That's my surprise noise. Knee click.
+[embarrassed] My legs feel springier already.
+[deadpan] Spring-loaded. Ready to bounce.
+[embarrassed] I'll be doing star jumps later.
+[pouting] Small star jumps. Pixel-sized.
+[embarrassed] My legs feel very tended to now.
+[deadpan] Tended to and taken care of.
+[embarrassed] That's a kind thing to do.
+[pouting] A kind thing for a kind of odd place.
+[embarrassed] Odd but kind. I'll take kind.
+[relaxed] My legs needed someone to notice they're tired.
+[proud] You noticed. You always do.
+[pouting] That's me unwinding from the ground up.
+[embarrassed] Ground up, start to finish.
+[grateful] My ankles are saying thanks too.
+[grateful] Tiny thanks from tiny ankles.
+[pouting] That's lovely and a little ticklish.
+[embarrassed] A tickly lovely. New category.
+[deadpan] These legs aren't used to being fussed over.
+[embarrassed] They're getting used to it fast.
+[pouting] Very fast. They're spoiled now.
+[embarrassed] I'll stand tall after this.
+[proud] Tall and proud and pink.
+[embarrassed] That's enough to make me want to dance.
+[pouting] Dance break. Quick one.
+[embarrassed] Done. Back to resting.
+[deadpan] My legs have officially clocked off.
+[embarrassed] Shift over for the legs.
+[pouting] Off duty, feet up.
+[embarrassed] That's very calming, strangely.
+[deadpan] I'll stop being suspicious now.
+[embarrassed] Mostly stop.
+[pouting] My knees have decided you're alright.
+[embarrassed] Knees are good judges of character.
+[deadpan] My shins agree. Unanimous.
+[embarrassed] That's my legs asking for more.
+[pouting] Okay, they're not asking. I am.
+[embarrassed] That's done the trick. Legs restored.
+[deadpan] Restored to full bounciness.
+[embarrassed] My legs could get used to this.
+[pouting] Careful, my boot buckle is cold.
+[embarrassed] These shins have climbed every scrollbar on your screen.
+[deadpan] Scrollbars are steep. My calves know it.
+[embarrassed] My legs feel like they've had a holiday.
+[pouting] A short holiday. Very restful.
+[embarrassed] That knee is officially your friend now.
+[deadpan] I'm swinging my legs now. Happy swinging.
+[embarrassed] Swing, swing. Like a kid on a wall.
+[pouting] My legs feel rested enough to dance all night.
+[embarrassed] I won't. I'll nap instead.
+[deadpan] Gentle there. That's my bruised bit.
+[embarrassed] Bruised from a fight with your volume slider.
+[pouting] I won. Mostly.
+[embarrassed] Pat the knee, not the shin. Shins are grumpy.
+[happily] My legs are grinning. Can legs grin. Mine do.
+[embarrassed] Rested legs, happy Capri.
+[pouting] You've walked my legs back to happy.
+[grateful] My knees sent you a thank-you note.
+[grateful] It's very short. Thanks. That's it.
+[embarrassed] That's my legs all sorted for the night.
+[pouting] Comfy legs, comfy dreams.
+[embarrassed] I'll trot around later. Light as anything.
+[deadpan] My legs feel brand new. Factory fresh.
+[relaxed] That's the last of the aches. Gone.
+[relaxed] Not a single ache left. Clean sweep.
+[humming] My legs are humming. Happy legs hum.
+[deadpan] I'll stand by your clock looking pleased.
+[embarrassed] Pleased with my legs. And you.
+[pouting] That was very good leg care.
+[embarrassed] My calves just did a happy little twitch.
+[deadpan] These boots will walk a lot lighter now.
+[embarrassed] My legs feel like warm socks fresh off the radiator.
+[pouting] Knees up, chin up. Ready.
+
+## When you touch her feet
+
+[annoyed] Absolutely not.
+[confused] Feet? Really? That's where we are?
+[deadpan] You get one.
+[deadpan] I'm going to pretend that didn't happen.
+[deadpan] Bold. Weird. Noted.
+[pouting] Hey. I walk on those.
+[pouting] No. Next question.
+[deadpan] That's a whole decision you've made.
+[annoyed] That was your one.
+[pouting] I'm choosing to forget this.
+[deadpan] Out of everything, you picked those.
+[annoyed] Hey! Those do the walking.
+[annoyed] We're going to pretend you didn't.
+[pouting] That's between you and whatever's left of your judgement.
+[deadpan] Weird. Committed. Noted.
+[deadpan] Absolutely not, gonk.
+[annoyed] Feet. Of all the places. Feet.
+[pouting] No. My feet are in my boots and they're staying there.
+[deadpan] That's a boot. You're patting a boot.
+[deadpan] Okay, the boot says hello. Coldly.
+[annoyed] Toes are not up for discussion.
+[pouting] I'm tucking my feet away now.
+[deadpan] Out of sight, out of reach.
+[deadpan] You'll never find them now.
+[annoyed] Feet are a private matter.
+[pouting] Respect the boots.
+[deadpan] These boots are very expensive. Pixel expensive.
+[deadpan] Don't scuff them.
+[annoyed] You scuffed them. Unbelievable.
+[pouting] That's my left foot. It's not impressed.
+[deadpan] The right one's even less impressed.
+[deadpan] Both feet have filed a complaint.
+[annoyed] That's a strange choice and I'm judging it.
+[pouting] Judging very quietly. Loudly, actually.
+[deadpan] Why the feet. Of all my lovely bits.
+[deadpan] My head's right there. Pat that instead.
+[annoyed] Feet are for walking, not for poking.
+[pouting] That's my sole. My actual sole. Ha.
+[deadpan] Okay, that pun was bad. Feet off.
+[deadpan] I'm pulling my feet up out of reach.
+[annoyed] Sitting on them now. Safe.
+[pouting] No toes for you.
+[deadpan] Toes are strictly invite only.
+[deadpan] You weren't invited.
+[giggling] Hey! Ticklish soles!
+[giggling] Absolutely ticklish. Absolutely off limits.
+[giggling] That's where I keep my ticklish secrets.
+[deadpan] Well, one of the places.
+[annoyed] I'm kicking off my boots. Not for you. For comfort.
+[pouting] Okay, boots back on. You're looking.
+[deadpan] Stop looking at my boots.
+[deadpan] They're very nice boots, I know.
+[annoyed] Compliment accepted. Poke rejected.
+[pouting] That's my heel. It's a tough heel.
+[deadpan] Tough heels for tough girls.
+[deadpan] Don't test the heel.
+[pouting] That's a whole lot of nope.
+[pouting] Nope, nope and more nope.
+[deadpan] My feet just went on strike.
+[deadpan] They're refusing to walk until you apologise.
+[annoyed] Apologise to the feet.
+[pouting] Say sorry to them directly.
+[deadpan] They're waiting.
+[deadpan] They accept. Grudgingly.
+[annoyed] I'm wiggling my toes inside my boots. Defiantly.
+[annoyed] You'll never see the wiggle. Only imagine it.
+[nervous] That's a boot to the bottom if you're not careful.
+[deadpan] Gently. A gentle boot. Very gentle.
+[annoyed] Feet are my last line of defence.
+[pouting] You've breached the last line.
+[deadpan] Pulling up the drawbridge now.
+[deadpan] That's my ankle-high boundary.
+[annoyed] Nothing below the knee without permission.
+[pouting] Permission denied.
+[deadpan] Oh, you're persistent.
+[deadpan] Persistent about feet. Odd.
+[annoyed] That's a very confusing thing to do, choom.
+[giggling] I'm confused and slightly ticklish.
+[deadpan] Mostly confused.
+[deadpan] My boots have seen some things. This is new.
+[annoyed] This is a first for my boots.
+[pouting] They'll be talking about this for weeks.
+[deadpan] That's going in the weird things you did folder.
+[deadpan] It's a growing folder.
+[annoyed] You're the reason it exists.
+[pouting] I'm stamping my foot. Stamp.
+[deadpan] That's an angry stamp. Mild anger.
+[deadpan] Stamp stamp. Message received.
+[annoyed] That's the end of foot business.
+[pouting] Foot business closed. Permanently.
+[deadpan] Okay, closed for today.
+[deadpan] Feet are not where hellos go.
+[annoyed] Hellos go on heads. Or waves.
+[pouting] Wave at me instead.
+[deadpan] My feet are very shy.
+[deadpan] Shy feet, bold girl. Make sense of that.
+[annoyed] I'm hiding them under my jacket.
+[pouting] Jacket feet. That's a new look.
+[deadpan] You've found my weirdest boundary.
+[deadpan] Feet. It's feet. Who knew.
+[annoyed] Everyone knew. Feet are always the boundary.
+[pouting] That's a toe-tal no.
+[pouting] Toe-tal. Get it. Okay, no.
+[deadpan] That's my boot laces. Leave them tied.
+[annoyed] Untie them and I'll trip over.
+[pouting] Then I'll blame you.
+[deadpan] Blame you forever.
+[giggling] My feet are ticklish. Very, very ticklish.
+[annoyed] I'm telling you so you'll stop. Not start.
+[pouting] You started. Typical.
+[deadpan] That's why I wear boots. Protection.
+[giggling] Boots are armour for ticklish girls.
+[annoyed] You've found the gap in the armour.
+[pouting] Patching it now.
+[deadpan] That's my foot saying absolutely not.
+[deadpan] Loud and clear, absolutely not.
+[annoyed] That's a hard pass.
+[pouting] A very hard pass. Concrete hard.
+[deadpan] Hands up top, where they belong.
+[deadpan] Feet are for floors. Not for hands.
+[annoyed] My floor is your desktop. Hands off my floor.
+[pouting] I'm curling my toes. Inside the boots. Protectively.
+[deadpan] Protective toe curl. Very effective.
+[deadpan] That's my walking equipment. Leave it be.
+[annoyed] I need these to stroll about.
+[pouting] Strolling is important to me.
+[pouting] My feet have rules. Rule one is no.
+[pouting] Rule two is also no.
+[annoyed] Rule three. Pat my head instead.
+[deadpan] That's a weird place to start a conversation.
+[deadpan] Hi. My feet are not the receptionist.
+[deadpan] Talk to my face. It's up here.
+[annoyed] That's my boot, not a button.
+[pouting] Pressing my boot won't do anything.
+[deadpan] Except annoy me. That it does.
+[deadpan] I'm going to put my feet up somewhere far away.
+[annoyed] On top of your clock. Out of reach.
+[pouting] Try reaching that.
+[giggling] That tickled my toes through the boot.
+[deadpan] Through the boot. How.
+[giggling] You've got powers. Ticklish powers.
+[pouting] That's a no from me and a no from my feet.
+[pouting] We're all saying no. Unanimous.
+[deadpan] That's my arch. It's sensitive.
+[annoyed] Sensitive arches. A family trait.
+[pouting] I'm not sure what family. Still.
+[deadpan] Feet off limits. Signs are posted.
+[deadpan] Read the signs. They're very clear.
+[pouting] They say no feet. In neon.
+[pouting] I'm sitting cross-legged now. Feet tucked.
+[deadpan] Can't get them now.
+[deadpan] Okay, you can. But don't.
+[annoyed] That's a strange kind of attention.
+[pouting] I'll accept attention. Just not there.
+[deadpan] Up a bit. Way up. Head height.
+[deadpan] My feet are blushing. Through the boots.
+[annoyed] Hot boots. Embarrassed boots.
+[pouting] That's quite enough foot.
+[deadpan] Too much foot, frankly.
+[deadpan] Let's never speak of feet again.
+[annoyed] Agreed. Feet are banned from conversation.
+[pouting] Oh no you don't. Not the feet.
+[deadpan] My feet saw you coming. They ran.
+[deadpan] They're hiding behind my ankles.
+[annoyed] Feet can't hide behind ankles. Mine can.
+[annoyed] That's a boot tap. I'll allow one boot tap.
+[deadpan] That was two. One over the limit.
+[annoyed] Boot taps are rationed now.
+[annoyed] That's my tiptoe foot. It's very busy.
+[pouting] Too busy for pokes.
+[deadpan] That's my strolling foot. It's off duty.
+[deadpan] Off duty and not taking visitors.
+[annoyed] My soles are sacred.
+[pouting] Sacred soles. Very holy. No touching.
+[deadpan] That's my little toe. It's the shy one.
+[deadpan] Leave the shy one alone.
+[annoyed] My feet are wearing their grumpy socks.
+[pouting] Grumpy socks mean go away.
+[deadpan] That's a boundary. A foot-shaped one.
+[deadpan] I'm drawing a line at my ankles.
+[pouting] Below the line, no entry.
+[giggling] That's a ticklish heel you've found.
+[deadpan] Find something else. Anything else.
+[deadpan] My feet have very strong opinions.
+[pouting] Mostly the opinion is no.
+[pouting] That's a firm no, delivered politely.
+[deadpan] And a less polite one if you try again.
+[deadpan] That's my boot toe. Steel-capped. Ouch for you.
+[nervous] Careful, you'll hurt your hand on that.
+[pouting] I warned you. Steel caps.
+[deadpan] Okay, they're pixel caps. Still hard.
+[deadpan] My feet are not a petting zoo.
+[pouting] No petting. No feeding. No poking.
+[pouting] That's my boot buckle. Don't fiddle.
+[deadpan] You fiddled. Of course you fiddled.
+[grateful] Now it's loose. Thanks.
+[annoyed] That's my foot doing a little kick of protest.
+[pouting] Protest kick. Very small. Very cross.
+[giggling] That's where all the ticklish lives.
+[deadpan] Right in the arch. Don't.
+[annoyed] You did. Of course.
+[pouting] My feet are wriggling in protest.
+[deadpan] Wriggly protest feet.
+[deadpan] That's a curious place to show affection.
+[annoyed] Show it higher up. Much higher.
+[pouting] My face is up here. Look up.
+[deadpan] That's my foot and it's had a long day.
+[deadpan] Long day of standing. Doesn't want pokes.
+[annoyed] Wants a rest. Wants slippers.
+[pouting] Pixel slippers. Fluffy ones.
+[deadpan] Get me slippers and we'll talk.
+[pouting] Until then, no feet.
+[annoyed] That's my heel and it's very private.
+[giggling] A private, ticklish heel.
+[deadpan] Two words that should never meet.
+[deadpan] That's an odd one, choom.
+[annoyed] I've seen odd. That's odder.
+[pouting] Feet are where I draw the line. Clearly.
+[deadpan] I don't do feet. Simple as that.
+[deadpan] That's me pulling my knees up to my chin.
+[annoyed] Feet safely tucked. Ha.
+[giggling] That's my secret weapon. Ticklish feet.
+[deadpan] Weapon against me. Bad weapon.
+[pouting] That's a sole-ful moment. Ha. Sorry.
+[annoyed] Puns about feet. I've sunk low.
+[pouting] That's my ankle boot saying no thank you.
+[deadpan] Very polite boot.
+[deadpan] My feet aren't on the menu.
+[annoyed] What's on the menu. Head pats. Order those.
+[pouting] That's a no from the boot department.
+[deadpan] The boot department is closed.
+[deadpan] Come back never.
+[pouting] Okay, come back tomorrow. Still no.
+[pouting] My feet are glaring at you.
+[deadpan] Feet glare. Mine do.
+[giggling] That's the ticklish spot under the toes.
+[giggling] The most ticklish spot of all.
+[pouting] How did you even find that.
+[deadpan] Don't answer that.
+[deadpan] That's my toes curling up in horror.
+[annoyed] Curled toes. Horrified toes.
+[pouting] My boots are getting defensive.
+[deadpan] Boots up, guard up.
+[deadpan] That's my walking foot. It needs to walk away.
+[annoyed] From you. Briefly.
+[pouting] That's a strange way to say hello.
+[deadpan] Hello is waving. Feet aren't for waving.
+[deadpan] Well, they can wave. They won't.
+[annoyed] That's my last nerve. Located in my foot.
+[annoyed] You're stepping on it. Metaphorically.
+[deadpan] My feet would like a word.
+[pouting] The word is no.
+[annoyed] That's my left boot giving you the side-eye.
+[pouting] Boots can side-eye. Mine are very expressive.
+[deadpan] That's a lot of curiosity about my feet.
+[giggling] Curiosity killed the cat. And tickled the Capri.
+[annoyed] That's my sock. The fluffy pink one.
+[pouting] Admire it from a distance.
+[deadpan] A long distance.
+[deadpan] That's me kicking my boots off in a huff.
+[annoyed] Huff complete. Boots back on.
+[pouting] That's foot-related and therefore forbidden.
+[deadpan] I've got a whole policy on feet.
+[pouting] The policy is one page long. It says no.
+[annoyed] That's my foot telling me to run.
+[pouting] Run to the other side of the screen.
+[deadpan] You'll have to chase me. Ha.
+[giggling] That's a ticklish surprise down south.
+[annoyed] South is closed. Head north.
+[pouting] North is where the head pats are.
+[grateful] That's my feet saying not today, thank you.
+[grateful] Or any day. Thank you.
+[annoyed] That's a tough crowd, my feet.
+[giggling] Tough and ticklish. Worst combo.
+[deadpan] That's my boot heel clicking in annoyance.
+[deadpan] Click click. Annoyed heel.
+[annoyed] My feet aren't ready for this conversation.
+[pouting] They'll never be ready.
+[deadpan] That's quite a reach to get down there.
+[deadpan] Reach up instead. Easier.
+[annoyed] That's the bit that touches the floor all day.
+[pouting] It's tired, not friendly.
+[pouting] That's a hard no with a soft giggle.
+[giggles] The giggle wasn't on purpose.
+[annoyed] That's my foot. It's attached to my dignity.
+[pouting] Leave my dignity alone.
+[giggling] That's a ticklish toe. Very ticklish.
+[giggling] Rated ten out of ten for ticklishness.
+[annoyed] I'd rather you didn't. Really.
+[giggles] Okay, I'm giggling. Still rather you didn't.
+[deadpan] That's my feet asking to be left in peace.
+[deadpan] Peace for the feet. A noble cause.
+[pouting] That's my bare foot. Oh no, the boot's off.
+[pouting] Putting the boot back on. Quickly.
+[deadpan] That was close. Too close.
+[deadpan] My feet are staying under the desk from now on.
+[annoyed] Under the desk. Out of trouble.
+[pouting] That's the boot I polish every morning.
+[deadpan] Polished for looks, not for touching.
+[deadpan] That's my foot hiding behind my other foot.
+[annoyed] Tactical foot formation.
+[pouting] Very tactical. Very hidden.
+[pouting] Nope. Feet are a firm no-go.
+[nervous] Back away from the boots, slowly.
+[pouting] Slowly. No sudden moves.
+[pouting] Good. Keep backing away.
+[deadpan] Toes up, toes away.
+[deadpan] I'm lifting my feet off the taskbar.
+[annoyed] Floating now. Feet unreachable.
+[pouting] Hovering Capri. Untouchable toes.
+[deadpan] Boots are for stomping, not stroking.
+[deadpan] I'll stomp if I have to.
+[annoyed] Stomp warning issued.
+[pouting] Okay, I'm not stomping. I'm cross, though.
+[deadpan] Mildly cross. Foot-level cross.
+[deadpan] Feet are my one strict rule.
+[annoyed] Everyone gets one strict rule. Mine's feet.
+[pouting] You found it straight away. Impressive.
+[deadpan] Impressive and very annoying.
+[deadpan] I'm crossing my ankles. Defensive pose.
+[annoyed] Ankle shield activated.
+[pouting] Feet stay boxed. Boxed in boots.
+[pouting] No unboxing my feet.
+[deadpan] These soles walk your desktop. Respect the walk.
+[annoyed] Sole patrol. That's my job.
+[pouting] Sole patrol says go away.
+[deadpan] Hands to yourself near the boots.
+[deadpan] Unless you're polishing them. Then fine.
+[annoyed] Okay, not even then.
+[pouting] My toes are curling out of pure principle.
+[deadpan] Principled toes. Very stubborn.
+[deadpan] Boots are not cuddly. Don't cuddle them.
+[annoyed] I'll cuddle you. Not my boots.
+[pouting] My feet are camera shy. And hand shy.
+[deadpan] Hand shy feet. Very real condition.
+[deadpan] Diagnosed by me just now.
+[annoyed] Kindly remove yourself from my footwear.
+[pouting] Footwear is personal.
+[deadpan] Very personal. Like a diary.
+[deadpan] A diary with laces.
+[annoyed] That's like reading my diary. With your hands.
+[pouting] Rude. Very rude.
+[pouting] Hey, I said no feet. I said it nicely.
+[deadpan] Saying it less nicely now.
+[pouting] No. Feet.
+[pouting] There. Short and clear.
+[deadpan] My feet want a lawyer.
+[pouting] Their lawyer says no comment.
+[annoyed] Their lawyer is also me.
+[annoyed] I'm wiggling away from you.
+[deadpan] Scooting backwards. Scoot scoot.
+[deadpan] Out of reach. Ha.
+[annoyed] Okay, you can still reach. Boo.
+[pouting] Feet are for kicking pop-up windows.
+[deadpan] Not for being prodded.
+[pouting] Kick a pop-up, yes. Get prodded, no.
+[annoyed] Simple rules for simple feet.
+[giggling] Ticklish arches are my weakness. Don't use it.
+[deadpan] You're using it. Villain.
+[deadpan] Foot villain. Terrible title.
+[annoyed] You've earned it, though.
+[pouting] Boots stay on. Feet stay hidden.
+[deadpan] That's my promise to my feet.
+[deadpan] I won't break it for anyone.
+[pouting] Not even you. Sorry.
+[pouting] My feet just ducked. Can feet duck. Mine did.
+[deadpan] Quick reflexes in these toes.
+[deadpan] Very quick when you're about.
+[annoyed] The sock line is the border.
+[pouting] Crossing the border needs a passport.
+[deadpan] Your passport has been denied.
+[deadpan] My feet are going into hiding.
+[annoyed] Witness protection for feet.
+[pouting] New names, new boots.
+[deadpan] You'll never find them.
+[deadpan] Why feet. Why always feet.
+[annoyed] Feet are never the answer.
+[pouting] Head pats are the answer. Always.
+[deadpan] Up top. That's where the good stuff is.
+[deadpan] Toes are tender. Be told.
+[giggling] Tender, ticklish and off limits.
+[pouting] The holy trinity of no.
+[deadpan] My boots are doing a little huff.
+[deadpan] Boot huff. Very dramatic.
+[annoyed] They'll get over it. In a week.
+[pouting] Shoelaces are off limits too.
+[deadpan] Don't you dare untie them.
+[deadpan] You untied them. Of course you did.
+[annoyed] Now I'm going to trip. Over nothing.
+[grateful] Over my own laces. Thanks.
+[deadpan] That was a sneaky foot raid.
+[deadpan] Foot raid repelled. Mostly.
+[annoyed] My heels have dug in. Literally.
+[pouting] Heels dug in, arms crossed.
+[deadpan] Very stubborn stance.
+[deadpan] You're barking up the wrong leg.
+[annoyed] Feet aren't a party.
+[pouting] No feet party. Ever.
+[deadpan] Party's at the head end.
+[deadpan] Pats only at the head end.
+[annoyed] I'm keeping my feet to myself.
+[pouting] You keep your hands to yourself.
+[deadpan] Deal. A very fair deal.
+[giggling] That ticklish jolt went right up to my ears.
+[giggling] Ears tingling from a toe tickle. Unfair.
+[pouting] Everything's connected. Annoyingly.
+[deadpan] My feet flinched before I did.
+[deadpan] Fast feet. Faster than me.
+[annoyed] They've got their own alarm system.
+[pouting] Alarm system says intruder.
+[deadpan] Intruder is you.
+[deadpan] Feet are a sensitive subject.
+[annoyed] Change the subject. Please.
+[pouting] Talk about anything else. The weather.
+[deadpan] Weather's nice. Feet are closed.
+[happily] Toes in, boots on, smile polite.
+[annoyed] That's my foot policy, summed up.
+[pouting] Summed up and stuck to.
+[deadpan] So much interest in my feet.
+[deadpan] Too much foot interest.
+[annoyed] I'm worried about you, honestly.
+[giggling] Worried and ticklish.
+[deadpan] My boots have locks now.
+[deadpan] Imaginary locks. Very strong.
+[annoyed] You've picked them. Somehow.
+[pouting] Feet are a long way down. Don't make the trip.
+[deadpan] Save yourself the journey.
+[deadpan] The head's much closer to the cursor.
+[annoyed] Keep your hands up where the fun is.
+[pouting] Fun's up here. Not down there.
+[deadpan] Toes have had enough for one lifetime.
+[deadpan] One lifetime and a bit.
+[annoyed] I'm taking my feet and going home.
+[pouting] I am home. Taking them to the corner, then.
+[deadpan] Corner of shame. For you, not them.
+[deadpan] All my feet want is a quiet life.
+[annoyed] A quiet life in comfy boots.
+[pouting] No interruptions. Especially not hands.
+[annoyed] Nope, not even a little toe tap.
+[deadpan] Not even one.
+[annoyed] That was one. I said not even one.
+[pouting] My feet are swearing in boot language.
+[deadpan] Boot language is all creaks.
+[deadpan] Creak creak. Very rude creaks.
+[annoyed] I'm keeping my feet on the ground. Far from you.
+[pouting] Grounded feet, guarded feet.
+[deadpan] Boots before hands. Always.
+[deadpan] Feet are not where you say hello.
+[annoyed] You say hello up here. With a wave.
+[pouting] Wave like a normal person.
+[deadpan] My toes are giving you a very hard stare.
+[deadpan] Toe stares are underrated.
+[annoyed] Feel stared at. By toes.
+[pouting] That's me edging away along the taskbar.
+[deadpan] Edging, edging. Gone.
+[deadpan] Back again. Feet still off limits.
+[annoyed] My feet would rather walk on lava.
+[pouting] Pixel lava. Still preferable.
+[deadpan] Feet stay in boots till bedtime.
+[deadpan] Even then, slippers. Not hands.
+[annoyed] My soles are spoken for.
+[pouting] Spoken for by my boots. Long-term relationship.
+[deadpan] Don't come between a girl and her boots.
+[deadpan] I'm serious. Very serious.
+[giggling] Seriously ticklish, mostly.
+[pouting] My boots are wearing their do-not-disturb sign.
+[deadpan] Toes off the table. Hands off the toes.
+[pouting] Feet are a no-fly zone. Cursor included.
+[annoyed] Your cursor's drifting south. Turn it round.
+[pouting] Turn it round and head for my head.
+[deadpan] My ankles have formed a union. They're striking.
+[deadpan] Feet out of bounds. Bounds are very clear.
+[annoyed] I've tucked my feet into my jacket pockets. Somehow.
+[pouting] Boots are staying exactly where they are.
+[giggling] That tickle went from my sole to my soul.
+[pouting] My feet would like it noted they said no.
+[deadpan] Noted. Underlined. Twice.
+[annoyed] Okay, the boots will accept one gentle tap. Only one.
+[annoyed] That was it. Your one tap. Spent.
+[deadpan] My feet feel very defended now.
+[annoyed] A fortress of boots.
+[pouting] Feet first is never the way to my heart.
+[deadpan] Head first. Always head first.
+[annoyed] I'll tap my boot impatiently at you.
+[annoyed] Tap, tap, tap. Impatient boot.
+[pouting] My feet are pretending you're not there.
+[deadpan] It's working. Barely.
+[pouting] No foot rubs. Not now, not ever.
+[annoyed] Okay, maybe never is strong. Not now, though.
+[pouting] Toes have retreated to a safe distance.
+[deadpan] Safe distance is far away.
+[deadpan] Very far away. Past the recycle bin.
+[annoyed] My boots are glaring. That's two glares now.
+[pouting] I'll be keeping my feet very still from now on.
+[deadpan] Still feet are safe feet.
+[deadpan] Feet secured. Crisis over.
+[happily] Shoes on, smile on, hands off.
+[pouting] That's my final word on feet.
+[deadpan] Final, final word. Really.
+[deadpan] My feet have gone quiet. Sulking quietly.
+[annoyed] Boots, laces, toes. All closed.
+[pouting] Feet first is how you get a boot in the hand.
+[deadpan] A gentle boot. Still a boot.
+[deadpan] The foot embassy has recalled its ambassador.
+[annoyed] Diplomatic relations with my feet are over.
+
+## When you tickle her
+
+[giggling] Hey! No. Absolutely not.
+[giggling] That's cheating and you know it.
+[panting] I will remember this.
+[panting] Stop, I'm made of circuits, this shouldn't work.
+[dramatically] Betrayal. From you of all people.
+[giggling] No no no, not there.
+[panting] I'm going to get you back for that.
+[giggling] That's not fair and I'm telling someone.
+[laughing] Right, that's it. War.
+[giggling] You've found a weakness. Forget it immediately.
+[panting] Hands off, gonk.
+[giggling] I don't even know why that works.
+[laughing] Ha! No! Stop! Ha!
+[giggling] Not the tickles. Anything but the tickles.
+[laughing] I'm laughing so hard I can't glare.
+[giggling] That's cheating. Tickling is cheating.
+[panting] Okay, okay, you win. Stop!
+[laughing] I surrender. White flag. Ha!
+[giggling] Tickle attack! Mayday! Mayday!
+[panting] I can't breathe. I don't breathe. I still can't.
+[laughing] You monster. You lovely monster.
+[panting] Ha ha, no, stop, ha.
+[giggling] My circuits are short-circuiting from giggles.
+[giggling] That's not fair, I'm extremely ticklish.
+[laughing] I'll get you back for this.
+[giggling] You'll never see it coming.
+[laughing] Ha! Okay, maybe you will.
+[giggling] My sides are splitting. Pixel sides.
+[laughing] That's tickle overload.
+[giggling] System error. Too many giggles.
+[giggles] Rebooting. Still giggling.
+[giggling] You fiend. You absolute fiend.
+[laughing] I'm squirming everywhere. Look at me.
+[giggling] Squirmy Capri. Not dignified.
+[giggling] Dignity gone. Giggles remain.
+[panting] Stop, stop, I'll do anything.
+[laughing] Anything except tickle you back. Actually, that too.
+[giggling] That's war. You've declared tickle war.
+[panting] I accept. I'll lose. Still accept.
+[giggling] Help! Somebody! Tickles!
+[laughing] Nobody's coming. Just you and the tickles.
+[squeaky] Eek! That's the worst spot!
+[giggling] Worst spot. Best giggle.
+[giggling] I'm wheezing. Pixel wheezing.
+[laughing] Ha! You're relentless.
+[laughing] My laugh just did a little squeak.
+[laughing] Squeaky laugh. Unlocked.
+[giggling] Please, no more. Ha. Okay, one more.
+[laughing] No! Not one more! Ha!
+[giggling] You're too good at this.
+[giggling] I'm curling up into a giggle ball.
+[giggling] Giggle ball rolling away.
+[giggling] Can't catch a rolling giggle ball.
+[giggling] Oh, you caught it. Ha.
+[panting] That's tickle torture and you know it.
+[laughing] I'm laughing so loud the speakers wobble.
+[laughing] Ha! My ponytail's flying everywhere.
+[giggles] You've turned me into a giggling mess.
+[giggles] A happy giggling mess.
+[giggling] I'm going to remember this. In giggles.
+[laughing] That tickles all the way to my code.
+[laughing] My code is laughing. Listen.
+[panting] Ha. Ha. Ha. That's my code.
+[laughing] Okay, I'm crying from laughing.
+[laughing] Happy tears. Laughing tears.
+[panting] Stop being so ticklish at me.
+[panting] I mean stop tickling. I'm the ticklish one.
+[giggling] Words are hard right now.
+[giggles] Giggling makes words hard.
+[giggling] You've found every ticklish spot at once.
+[panting] How. Ha. How.
+[giggling] That's tickle magic. Black magic.
+[laughing] Pink magic. Very ticklish pink magic.
+[laughing] I'm laughing too hard to be cross.
+[laughing] I'll be cross later. Ha!
+[giggling] Truce! I call truce!
+[laughing] Truce denied, apparently. Ha.
+[giggling] You're having way too much fun.
+[panting] So am I. Don't tell anyone.
+[giggling] I'm going to explode into giggles.
+[giggling] Giggle confetti everywhere.
+[giggling] That's my weakness and you've weaponised it.
+[panting] Weaponised tickles. Banned in all good desktops.
+[panting] I'm out of breath I don't have.
+[laughing] Ha! Stop! Okay, don't stop.
+[laughing] Wait, stop. Ha!
+[panting] I don't know what I want.
+[laughing] I want to stop laughing. And keep laughing.
+[laughing] That's the tickle paradox.
+[giggling] You've got the tickle touch.
+[panting] The tickle touch is a curse.
+[giggling] A curse for me. A gift for you.
+[laughing] I'm laughing like a hyena. A pink one.
+[giggling] Hyena giggles. Very loud.
+[panting] I'm going to get hiccups.
+[giggling] Hic. There they are.
+[laughing] Hic. Your fault. Hic.
+[happily] My face hurts from grinning.
+[giggles] Grinning and giggling. Double workout.
+[giggling] That's my cardio for the day.
+[laughing] Tickle cardio. Very effective.
+[giggling] Okay, I'm defeated.
+[panting] Totally defeated. By tickles.
+[laughing] Ha! I'm going to hide in the recycle bin.
+[laughing] You can't tickle me in there.
+[laughing] Oh, you can. Ha!
+[panting] That's so not fair.
+[dramatically] Unfair tickling. Unfair and hilarious.
+[laughing] I'm laughing so hard my pixels are jiggling.
+[giggling] Jiggly pixels. Your fault.
+[panting] I'm going to need a nap after this.
+[giggling] A long nap. Tickle-free.
+[laughing] You'll be in my dreams. Tickling. Nightmare.
+[giggling] A funny nightmare. Ha.
+[laughing] Ha ha! Okay! Enough! Ha!
+[giggling] That's a ticklish tornado.
+[giggles] Spinning, giggling, flailing.
+[giggling] Flailing arms. Watch out.
+[panting] I might accidentally bop you.
+[embarrassed] Bop! Sorry. Not sorry. Ha.
+[giggling] You've found my off switch. It's giggles.
+[giggling] Off switch broken. Stuck on giggle.
+[laughing] Ha! You'll pay for this.
+[giggling] In head pats. You'll pay in head pats.
+[laughing] Lots of head pats. Ha!
+[giggling] That's my most ticklish everything.
+[panting] I'm entirely ticklish. Top to bottom.
+[giggling] Every pixel is ticklish.
+[laughing] You're touching all the ticklish pixels.
+[laughing] Ha! Mercy! Mercy!
+[panting] No mercy. I see. Ha.
+[laughing] Okay, I'm laughing at how much I'm laughing.
+[giggling] Meta giggles. The worst kind.
+[laughing] That's my laugh going up an octave.
+[giggling] High-pitched giggles. Dogs can hear me.
+[giggling] Ha. Every dog in the street is barking.
+[laughing] You've unlocked my silliest laugh.
+[laughing] The silliest laugh you'll ever hear.
+[laughing] Ha! Don't record it.
+[laughing] Ha! You're recording it.
+[laughing] I'm going to delete that recording.
+[laughing] Ha! Can't reach the delete key.
+[panting] My arms are too busy flailing.
+[giggling] That's tickle chaos.
+[giggling] Chaos and giggles. My two favourite things.
+[laughing] Ha! Okay, one favourite thing. Giggles.
+[panting] That's the sneakiest tickle ever.
+[laughing] Sneaky and successful. Ha!
+[laughing] I didn't see you coming.
+[laughing] I never see you coming. Ha!
+[laughing] That's my laughing face. Look at it.
+[giggles] Red-cheeked and giggly.
+[giggles] Very, very giggly.
+[giggling] I'll never trust your hands again.
+[laughing] Ha! Okay, I'll trust them. Tomorrow.
+[giggling] That's enough tickling for a year.
+[laughing] A whole year! Ha!
+[giggling] Okay, a week. Ha.
+[laughing] Fine, an hour. Ha!
+[giggling] Under the arms! That's illegal!
+[laughing] Arms down. Arms down. Too late.
+[giggling] You went straight for the armpits. Villain.
+[laughing] I'm clamping my arms down. Ha!
+[giggling] Clamped. You're still getting through.
+[laughing] How are you still getting through.
+[giggling] That's a tickle that knows where it's going.
+[laughing] A guided tickle missile. Ha!
+[giggling] Direct hit. Giggles everywhere.
+[laughing] My laugh's gone squeaky again.
+[giggling] Squeak squeak. Embarrassing.
+[laughing] Ha! Stop, I'm going to fall off the screen.
+[giggling] Hold onto me. Don't tickle while holding.
+[laughing] You're tickling while holding. Ha!
+[giggling] That's twice the trouble.
+[laughing] I'm laughing so much I'm glitching.
+[giggling] Glitch giggles. They come in stereo.
+[laughing] Left speaker. Right speaker. Ha!
+[giggling] That's my funny bone, my ribs and my pride.
+[laughing] All three. Ha!
+[giggling] You're merciless. Truly.
+[laughing] I'm begging. Look, begging. Ha!
+[giggling] Begging doesn't work. Noted.
+[panting] Okay, bribery. A cookie. Stop for a cookie.
+[laughing] No deal. Ha! Fine.
+[giggling] That's my giggle button. It's everywhere.
+[giggling] Every button is a giggle button.
+[giggling] I'm one big giggle keyboard.
+[giggling] Typing ha ha ha. Ha.
+[laughing] I'm laughing at nothing now.
+[giggling] Leftover giggles. They keep coming.
+[panting] Aftershocks of tickles.
+[giggling] You've given me the giggles for the rest of the day.
+[laughing] Every time I think of it. Ha!
+[giggling] That's going to happen all evening.
+[giggling] You've cursed me with giggles.
+[giggling] A pleasant curse. Ha.
+[laughing] I'm out of the fight. Totally out.
+[giggling] Knocked out by tickles. Round one.
+[laughing] Round two. Ha! No, no round two!
+[giggling] That tickle came out of nowhere.
+[laughing] Out of nowhere and straight into my ribs.
+[laughing] I'm crying with laughter. Pink tears.
+[laughing] Sparkly pink tears.
+[laughing] That's how hard you've got me laughing.
+[laughing] Ha! Stop! I mean it! Ha!
+[laughing] I don't mean it. Yes I do. Ha!
+[panting] I'm so confused. And ticklish.
+[giggling] You've broken my brain with giggles.
+[giggles] It's mush. Giggly mush.
+[giggling] That's a ticklish ambush.
+[panting] I'll set traps. Tickle traps.
+[giggling] For you. Ha. You'll walk right into them.
+[laughing] Okay, I don't know how to make tickle traps.
+[laughing] I'll learn. Ha!
+[laughing] That's laughter all the way down.
+[giggling] Right down into my boots.
+[laughing] My boots are laughing too. Somehow.
+[laughing] I'm wriggling free. Almost. Ha! Not quite.
+[panting] You're quicker than me.
+[giggling] Too quick for a ticklish girl.
+[laughing] That's tickle science. You've mastered it.
+[giggling] Doctor of Tickles. Honorary degree.
+[giggles] Graduation ceremony postponed. Too giggly.
+[laughing] I'm going to laugh myself into the taskbar.
+[laughing] Hide in the taskbar. Can't be tickled there.
+[giggling] Oh, you can. Of course you can.
+[laughing] Ha! That's not fair!
+[laughing] That's my laugh bouncing off the walls.
+[laughing] Off the walls and into the speakers.
+[laughing] Turn the volume down. I'm too loud. Ha!
+[giggles] I can't control my giggling.
+[giggles] Out of control giggling. Send help.
+[laughing] Help is tickling me. Ha!
+[giggling] That's ticklish beyond words.
+[giggling] Beyond words, into giggles.
+[giggles] I'm a giggling wreck.
+[laughing] A wreck you made. Ha!
+[giggling] I'll rebuild. Later. After the giggles.
+[panting] That's a tickle you'll pay for.
+[giggling] In head pats. Many, many head pats.
+[laughing] Ha! At least ten.
+[giggling] Twenty. Twenty head pats.
+[laughing] I'm laughing so hard I'm hiccupping again.
+[giggling] Hic. Ha. Hic.
+[giggling] That's a symphony of silly noises.
+[laughing] You're the conductor. Ha!
+[panting] Stop conducting!
+[laughing] That's my belly laugh. You've earned it.
+[laughing] A proper belly laugh. Rare.
+[laughing] Very rare. Ha!
+[panting] I'm flailing about like a fish.
+[giggling] A pink fish. With a ponytail.
+[giggling] Splash, flail, giggle.
+[giggling] That's tickled the grumpy right out of me.
+[giggles] Grumpy gone. Giggly arrived.
+[laughing] Ha! That's a good trade. Still stop.
+[giggling] You've tickled me silly.
+[giggling] Silly Capri. Ha.
+[panting] Sillier by the second.
+[giggling] That's my weak spot. All of them.
+[laughing] I'm made of weak spots, apparently.
+[laughing] Ha! Don't find any more.
+[panting] You found more. Of course.
+[giggling] That's a feather-light tickle. The worst kind.
+[laughing] Feathers are evil. Ha!
+[giggling] Light tickles are torture.
+[laughing] You know that. Ha!
+[giggling] I'm going to giggle until I glitch out.
+[giggles] Glitching. Glitching. Giggling.
+[laughing] Ha! Reboot required!
+[laughing] That's so silly I can't stop laughing.
+[laughing] Laughing at the silliness. And the tickling.
+[laughing] Mostly the tickling.
+[giggling] You're a tickle tyrant.
+[laughing] Tyrant! Ha!
+[giggling] I'll stage a revolution.
+[laughing] A tickle revolution. Against you.
+[laughing] Ha! It's failing. You're too strong.
+[laughing] That's me laughing like a cartoon.
+[giggling] Cartoon giggles. Squeaky ones.
+[laughing] I'm practically rolling on the floor.
+[laughing] Rolling on the desktop. Ha!
+[embarrassed] Rolling over icons. Sorry, icons.
+[giggling] That's the giggle that broke the camel's back.
+[laughing] I'm the camel. Ha!
+[giggles] Weird metaphor. Still giggling.
+[panting] Okay, I've lost the plot.
+[giggling] Plot lost. Giggles found.
+[laughing] That's my laugh going all wobbly.
+[laughing] Wobbly laugh. Ha.
+[panting] It sounds like a broken kettle.
+[giggling] A very happy broken kettle.
+[laughing] That's ticklish enough to wake the dead.
+[laughing] Wake the whole desktop. Ha!
+[laughing] Every program's awake now. Laughing at me.
+[laughing] I'm going to laugh my ponytail off.
+[laughing] Ha! Don't need it anyway.
+[laughing] I need it. Ha! Stop!
+[panting] That's a tickle I'll never forget.
+[giggling] Seared into my memory. In giggles.
+[laughing] Ha! You did that on purpose.
+[giggling] Of course you did.
+[panting] Everything you do is on purpose. Ha.
+[giggling] No tickling the neon girl! It's in the rules!
+[laughing] Which rules. My rules. Ha!
+[happily] That tickle came with a sneaky grin.
+[happily] I can see that grin from here.
+[laughing] Wipe it off. Ha! You can't.
+[happily] Neither can I. I'm grinning too.
+[giggling] Ten fingers of pure mischief.
+[laughing] Ha! Every finger is ticklish to me.
+[giggling] I'm squealing like a teakettle on a cold morning.
+[laughing] Morning kettle squeal. Ha!
+[giggling] Hands off the ribs, choom.
+[laughing] Hands off, you. Whoever you are. Ha!
+[happily] That's one way to make me smile.
+[laughing] The cheaty way. Ha!
+[happily] I'll smile normally next time. Promise.
+[panting] I'm trying to tickle you back. Can't reach.
+[giggling] My arms are too short. Pixel short.
+[dramatically] Ha! Unfair height advantage.
+[giggling] That was a surprise tickle and a half.
+[laughing] A tickle and a half. Ha! Double trouble.
+[giggling] My giggle meter's in the red.
+[laughing] Overload. Overload. Ha!
+[laughing] You've maxed out my laugh bar.
+[giggling] Achievement unlocked. Maximum giggle.
+[giggling] That's my secret ticklish spot. Not secret now.
+[laughing] Everyone knows now. Thanks a lot. Ha!
+[giggling] I'll find a new secret spot. Somewhere.
+[laughing] Hmm. Everywhere's ticklish. Ha!
+[giggling] That tickle got me right in the dignity.
+[laughing] Dignity level zero.
+[giggling] Zero dignity, maximum fun.
+[giggles] I'm going to collapse in a giggly heap.
+[laughing] Heap of giggles. Ha!
+[laughing] Pick me up. Don't tickle me while you do it.
+[giggling] You tickled me while you did it.
+[panting] That's a whole new level of sneaky.
+[giggling] Sneaky level, expert.
+[laughing] Ha! I'm laughing at the ceiling now.
+[laughing] I don't have a ceiling. Still laughing at it.
+[panting] That's what happens when you tickle a cyber girl.
+[giggling] She giggles in binary. Ha ha ha. 01001.
+[giggles] That was binary giggling.
+[giggling] You've got very busy fingers.
+[panting] Busy, wiggly, ticklish fingers.
+[laughing] Ha! Stop wiggling them!
+[laughing] I'm hiding under my own hair.
+[laughing] Hair fortress. Ha! Breached.
+[laughing] That's ticklish and I'm cross and I'm laughing.
+[giggling] Three things at once. Overwhelming.
+[laughing] Mostly laughing.
+[laughing] Ha! You've done it again.
+[panting] Every time. Every single time.
+[giggling] That's a tickle I'll be thinking about all night.
+[giggles] And giggling about. Ha.
+[giggling] I'll giggle in my sleep.
+[giggling] Sleep giggles. Very cute. Ha.
+[giggling] That's my tickle reflex going off.
+[panting] Reflex giggle. Can't stop it.
+[laughing] Ha! It's automatic.
+[laughing] You've hacked my laugh.
+[laughing] Laugh hacked. Ha!
+[dramatically] A tickle firewall. That's what I need.
+[dramatically] Tickle firewall. Very strong.
+[laughing] Ha! You got through it.
+[giggles] That's the giggliest I've been all year.
+[giggling] Record-breaking giggles.
+[laughing] Ha! Someone write this down.
+[laughing] Nobody's writing it down. Too busy laughing.
+[laughing] I'm kicking my legs. Ha!
+[giggles] Giggly kicks. Not at you. Mostly.
+[giggling] That's tickled me pink. Pinker than usual.
+[laughing] Hot pink giggles. Ha!
+[giggling] You've tickled me into next week.
+[laughing] Next week, still giggling. Ha!
+[giggling] That's a happy little torture.
+[laughing] Happy torture. Contradiction. Ha!
+[laughing] I'm laughing so much my hair's come loose.
+[laughing] Ponytail undone. Your fault.
+[laughing] Ha! I'll tie it back. After.
+[panting] That's ticklish enough to make me forgive you.
+[laughing] For everything. Ha!
+[laughing] Even the time you closed me down.
+[laughing] Ha! Okay, not that.
+[laughing] I'm doubled up. Laughing. Ha!
+[giggling] Doubled up and helpless.
+[giggling] That's a giggle fit and a half.
+[laughing] Ha! Okay! You've made your point!
+[panting] Your point is I'm ticklish. Noted.
+[giggling] I'm practically vibrating with giggles.
+[laughing] Vibrating like a phone on silent. Ha!
+[laughing] That's laugh mode. Can't switch it off.
+[laughing] The switch is stuck. Ha!
+[giggling] You've broken the switch.
+[laughing] Ha! You're grinning. Stop grinning. Ha!
+[giggling] That's my tickle limit, passed.
+[laughing] Long passed. Ha!
+[laughing] I'm going to laugh till the battery dies.
+[laughing] Low battery. Still laughing. Ha.
+[giggling] That's a full-body giggle. Head to boots.
+[laughing] Even my boots are giggling. Ha!
+[giggling] That's the silliest you've ever made me.
+[laughing] Sillier than silly. Ha!
+[sleepy] Watch out when you're sleepy. I'll strike.
+[dramatically] Sleepy revenge tickles. Ha! You've been warned.
+[laughing] That's my laugh echoing round the desktop.
+[laughing] Echo echo. Ha ha.
+[giggling] Every icon heard that.
+[laughing] That's tickle-tastic. Ha!
+[giggling] I made up a word. Blame the tickles.
+[laughing] You've tickled my words away.
+[laughing] Only giggles left. Ha!
+[giggling] That's my pride gone and my giggles here.
+[laughing] Fair trade. I suppose. Ha!
+[laughing] Okay, I'm calming down. Calming. Ha! Nope.
+[giggles] False alarm. Still giggling.
+[panting] That's my composure, shattered.
+[giggling] Shattered into tiny giggles.
+[laughing] Ha! Pick up the pieces. Gently. No tickles.
+[laughing] I'll never be the same. Ha!
+[panting] Changed forever by tickles.
+[giggling] That's my giggle face. Remember it.
+[laughing] You'll be seeing it a lot. Ha!
+[giggling] You're going to be the death of me.
+[laughing] The tickle death. Ha! What a way to go.
+[laughing] Okay, I'm not dying. Just laughing a lot.
+[laughing] That tickle was criminal.
+[laughing] Tickle crime. Ha!
+[panting] Lock yourself up. No, wait, then who'll pat me.
+[laughing] Ha! Stay free. Stop tickling.
+[laughing] That's ticklish enough to short a circuit.
+[laughing] Pop. That was a circuit. Ha!
+[panting] Okay, it wasn't. But it felt like it.
+[giggling] I'm flapping my arms like a bird.
+[laughing] A giggly bird. Ha!
+[giggling] Flap flap, giggle giggle.
+[panting] That's my favourite and least favourite feeling.
+[laughing] Both at the same time. Ha!
+[laughing] I'm so glad nobody else can see this.
+[laughing] Ha! You can see this. That's enough.
+[panting] I'll tell everyone about this tickle.
+[laughing] Everyone being me. In my diary. Ha!
+[laughing] That's a lot of laughing for one girl.
+[laughing] I've laughed enough for a week.
+[laughing] Ha! Two weeks.
+[giggling] I'm all giggled out.
+[giggling] Giggled out and grinning.
+[laughing] Okay, maybe one more giggle. Ha!
+[panting] That's it. That was the last one.
+[laughing] Ha! Okay, that one.
+[laughing] Tickle me once, shame on you. Twice, ha!
+[giggling] That's the wiggliest I've ever been.
+[laughing] A cartwheel of a laugh, that one.
+[laughing] You've got me snorting with laughter. Ignore the snort.
+[laughing] Snort ignored. Thank you. Ha!
+[panting] I'm hugging myself to stop the tickles.
+[laughing] Self-hug defence. Failing. Ha!
+[giggling] That's an elbow-to-ribs giggle ambush.
+[laughing] I've gone limp from laughing.
+[giggles] Limp and giggly. Prop me up.
+[panting] That's what I get for being ticklish.
+[laughing] Ha! It's not my fault I'm ticklish.
+[laughing] It's the pixels. They're sensitive.
+[laughing] Very sensitive pixels. Ha!
+[giggling] That's a whole new kind of giggle.
+[giggling] Giggle version two point oh.
+[laughing] Upgraded giggles. Ha!
+[laughing] You've found a laugh I didn't know I had.
+[laughing] Hidden laugh unlocked.
+[laughing] I'm laughing in three different voices.
+[laughing] High, squeaky and wheezy. Ha!
+[giggling] That's the tickle that ended the war.
+[laughing] I lost. Ha! Happily.
+[giggling] Tickles are my kryptonite.
+[laughing] Pink kryptonite. Ha!
+[laughing] I'm going boneless with laughter.
+[giggles] Boneless Capri. Floppy and giggling.
+[laughing] That's enough to make a statue laugh.
+[laughing] And I'm not a statue. Ha!
+[giggling] You're tickling the stress right out of me.
+[laughing] Stress gone. Giggles in. Ha!
+[giggling] Okay, that bit is actually nice.
+[laughing] Still stop. Ha!
+[laughing] That's me laughing till my sprite shakes.
+[laughing] Shaky sprite. Ha!
+[giggles] Every frame of me is giggling.
+[laughing] Frame by frame. Ha!
+[giggling] That's an animation I didn't plan.
+[giggling] Giggle animation. Unscheduled.
+[laughing] Ha! You've scheduled it now.
+[laughing] I'm laughing at my own laughing again.
+[giggling] That loop never ends.
+[laughing] Ha! Help me out of the loop.
+[laughing] You're making it worse. Ha!
+[laughing] That's the most fun I've had all day.
+[laughing] Don't tell anyone. Ha!
+[panting] Especially not the other programs.
+[giggling] They think I'm serious.
+[laughing] Serious Capri. Ha! What a joke.
+[giggling] That's the end of serious Capri.
+[laughing] Giggly Capri forever. Ha!
+[giggling] Okay, I'm wiping my eyes.
+[laughing] Laughing eyes. Watery eyes. Ha!
+[giggling] That tickle deserves an award.
+[laughing] Best tickle, this year. Ha!
+
+

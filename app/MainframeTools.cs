@@ -119,11 +119,13 @@ namespace CapriDesktop
                 string id = OwnTools[FirstWindow + i, 0];
                 all.Add(new Tool { Id = id, Short = WindowTiles[i, 0], Full = OwnTools[FirstWindow + i, 1], Section = WindowTiles[i, 1], Icon = WindowTiles[i, 2], On = delegate { return capri.ToolOn(id); }, Open = opens[i] });
             }
+            // The brain hub, first in Homelab while its plug-in is on.
+            all.Add(new Tool { Id = "brainhub", Short = "Brain hub", Full = "Brain hub", Section = "homelab", Icon = "plugin", On = delegate { return capri.ModList.HubOn; }, Open = delegate { capri.OpenBrainHub(); } });
             // Cognition engine' plug-in is a setting of hers, switched in Toggles, not a tool; a plug-in naming no
             // section of hers shows in none, Email in Productivity.
             foreach (Mod mod in capri.ModList.All)
             {
-                if (mod.Plugin == null || mod.Plugin.Id == Keyless.PluginId || mod.Plugin.Id == Mods.PlannerStarter || mod.Plugin.Id == Mods.BudgetStarter) continue;
+                if (mod.Plugin == null || mod.Plugin.Id == Keyless.PluginId || mod.Plugin.Id == Mods.PlannerStarter || mod.Plugin.Id == Mods.BudgetStarter || mod.Plugin.Id == Mods.HubStarter) continue;
                 Mod each = mod;
                 bool mail = Array.Exists(mod.Plugin.Servers, server => server.BuiltIn == "mail");
                 all.Add(new Tool

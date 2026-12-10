@@ -164,6 +164,18 @@ namespace CapriDesktop
         // Whether a spot is on one of the screens there are now, so a window is never sent somewhere it can't be found.
         internal static bool OnScreen(Point point) { return MonitorFromPoint(point, 0) != IntPtr.Zero; }
 
+        // The working area of the screen nearest a spot, read from Windows without the display drawing context a Screen
+        // makes each time it is built: cheap enough for her every frame.
+        internal static Rectangle WorkAreaAt(Point point)
+        {
+            MonitorInfo info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+            if (!GetMonitorInfo(MonitorFromPoint(point, 2), ref info)) return Screen.FromPoint(point).WorkingArea;
+            return Rectangle.FromLTRB(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom);
+        }
+
+        [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { internal int Size; internal Box Whole, Work; internal int Flags; }
+        [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
         internal static bool Minimised(IntPtr window) { return IsIconic(window); }
 
         internal static bool FullSize(IntPtr window) { return IsZoomed(window); }

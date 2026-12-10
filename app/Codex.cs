@@ -22,9 +22,8 @@ namespace CapriDesktop
         internal static string NameFor(string version) { return "desktopneon-codex-" + version + ".pack"; }
         // Every codex file, this build's and older ones, named for Capri before DesktopNeon (capri-codex-1.pack before versions).
         internal static readonly string[] Every = { "desktopneon-codex-*.pack", "capri-codex-*.pack" };
-        // In the release for this version, beside the programs, so a build only ever fetches the one its hash
-        // names.
-        internal static string Url { get { return ReleaseFile.Address(Name, CodexSum.Tag); } }
+        // On the mods repo's files release, named for its version, so a build only ever fetches the one its hash names.
+        internal static string Url { get { return ReleaseFile.Address(Name); } }
         // The file's first four bytes, then the hash of the sections, then the sections deflated.
         private static readonly byte[] Mark = { 0x43, 0x50, 0x58, 0x02 };
         private const int HashBytes = 32;
@@ -297,7 +296,7 @@ namespace CapriDesktop
         internal static string Fetch(string data)
         {
             Remove(data, Name);
-            return ReleaseFile.Fetch(Name, CodexSum.Sha, CodexSum.Size, PathIn(data), CodexSum.Tag);
+            return ReleaseFile.Fetch(Name, CodexSum.Sha, CodexSum.Size, PathIn(data));
         }
 
         // Every codex file in her folder but the one named keep (null for all): an older version's is never read
@@ -441,13 +440,14 @@ namespace CapriDesktop
         }
     }
 
-    // One file from the release that carries it, kept only when size and hash match this build's, for her codex and
-    // stories. The tag is the release it first shipped on, so an unchanged file uploads once; empty is this build's.
+    // One file kept only when size and hash match this build's: her codex, stories, dictionary and Mixed voice. All sit
+    // on the mods repo's files release, never its latest, so the programs' release holds only the setup and updates.
     internal static class ReleaseFile
     {
-        internal static string Address(string name, string tag)
+        internal const string FilesTag = "neon-files";
+        internal static string Address(string name)
         {
-            return "https://github.com/YunoTheAlien/capri-abliterated-desktop/releases/download/v" + Own(string.IsNullOrEmpty(tag) ? Companion.Built : tag) + "/" + name;
+            return "https://github.com/" + ModDirectory.ModsRepo + "/releases/download/" + FilesTag + "/" + name;
         }
 
         // Her own release is tagged with the numbers of her version only, so 0.9.427pi fetches from v0.9.427: a word in
@@ -459,7 +459,7 @@ namespace CapriDesktop
         }
 
         // Null when it is in place, otherwise why not.
-        internal static string Fetch(string name, string sha, long size, string path, string tag)
+        internal static string Fetch(string name, string sha, long size, string path)
         {
 #if !CROSS
             if (Recorders.Hold("a download")) return "a test run fetches nothing";
@@ -471,8 +471,8 @@ namespace CapriDesktop
             try
             {
                 ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(Address(name, tag));
-                request.UserAgent = "Capri";
+                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(Address(name));
+                request.UserAgent = CapriDesktop.Anon.Agent;
                 request.Timeout = 30000;
                 request.ReadWriteTimeout = 60000;
                 using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())

@@ -1,5 +1,5 @@
 # Her menus and labels in Mongolian: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe нээх
+Open DesktopNeon Mainframe	DesktopNeon Mainframe нээх
 Her folder	Түүний хавтас
 Play	Тоглуулах
 Music	Хөгжим
@@ -7,7 +7,7 @@ Chess	Шатар
 Connect four	Дөрвөн мөр
 Tic-tac-toe	Тик-так-тоу
 Rock, paper, scissors	Чулуу, даавуу, ханцуй
-Hide Capri	Capri-г нуух
+Hide DesktopNeon	DesktopNeon-г нуух
 Hologram	Голограм
 Normal	Хэвийн
 Small	Жижиг
@@ -37,7 +37,7 @@ Help page	Тусламжийн хуудас
 Join the Discord	Discord-д нэгдэх
 Copy error details	Алдааны дэлгэрэнгүйг хуулах
 Check for updates	Шинэчлэлт шалгах
-Quit Capri	Capri-г гарах
+Quit DesktopNeon	DesktopNeon-г гарах
 MAINFRAME	MAINFRAME
 Settings	Тохиргоо
 Mods	Модууд
@@ -220,4 +220,4 @@ Quiet until turned off	Унтраах хүртэл чимээгүй
 Export settings	Тохиргоог экспортлох
 Import settings	Тохиргоог импортлох
 Save Mainframe position	Mainframe-ийн байрлалыг хадгалах
-Capri options	Capri-ийн тохиргоо
+DesktopNeon options	DesktopNeon-ийн тохиргоо

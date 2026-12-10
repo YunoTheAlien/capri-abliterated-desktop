@@ -53,6 +53,20 @@ top as it is:
 - The Mods list shows each skin's layer. Turn one off and on again to move it to the top.
 - Her colours go on after, so anything drawn in her hair colour follows My Colors.
 
+A model pack's perch art sits on a window's edge at her seat, row 260 of her 384-row cells. If yours sits on another row,
+say which in `skin.json` and its perches are moved to sit where hers do:
+
+```json
+{ "format": 1, "id": "my-model", "name": "My Model", "seat": 228 }
+```
+
+A strip drawn exactly like another doesn't need its own copy. Name it in `same` and it's read from that one's picture,
+facing left too:
+
+```json
+{ "format": 1, "id": "my-model", "name": "My Model", "same": { "laydown_talk": "laydown", "laydown_sleep": "laydown" } }
+```
+
 ## Personalities and moods
 
 A `.neon-mod` can bring whole personalities and moods. Each one is a name and the text of its `.md` file, written
@@ -241,7 +255,7 @@ The Hooks Tour sample draws on her and has an options page, so it's Windows only
 
 Her question also says what changed since you last approved a mod: its version then, any new permission, and anything new or gone in what her scan sees.
 
-A mod that reaches past `ICapriHost` into Capri's own code (reflection with `BindingFlags.NonPublic`, in its source or its compiled code) is named in her question as reaching into Capri's own private code, as High. Beside that, it is named for her chat history, her notes and memories, or her brain when it names them. A path into another mod's data folder is named on its own. None of these are covered by a permission, so use `ICapriHost` instead. Three more are named High as well: code that tries to find the PC's real address, a site not on Capri's trusted list, and private data read (her chat, notes, memories, keys, files outside its folder, a clipboard read or a screen capture) in a mod that also reaches the network. A permission alone is not a read, and nor is adding to her chat with `Chat.AddContext` or `Chat.Send`.
+A mod that reaches past `ICapriHost` into DesktopNeon's own code (reflection with `BindingFlags.NonPublic`, in its source or its compiled code) is named in her question as reaching into DesktopNeon's own private code, as High. Beside that, it is named for her chat history, her notes and memories, or her brain when it names them. A path into another mod's data folder is named on its own. None of these are covered by a permission, so use `ICapriHost` instead. Three more are named High as well: code that tries to find the PC's real address, a site not on DesktopNeon's trusted list, and private data read (her chat, notes, memories, keys, files outside its folder, a clipboard read or a screen capture) in a mod that also reaches the network. A permission alone is not a read, and nor is adding to her chat with `Chat.AddContext` or `Chat.Send`.
 
 ### Permissions
 
@@ -261,6 +275,7 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `hotkeys`: Add keyboard shortcuts that work in any app
 - `music`: See what's playing, control your music apps and their volume, and hear how loud your PC's sound is
 - `pet`: Charge for her food, add to her Tamagotchi menu, and see when she was fed
+- `web`: Show a page of its own in a window, made only of its own files, with no way to the internet
 
 ### The host
 
@@ -268,8 +283,9 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `Say(line)`: She says it, out loud if her voice is on
 - `Log(line)`: A line in `errors.txt`
 - `Art(name)`, `Sound(name)`, `PlayIntro()`: Her sprite strip, one of her sounds, a startup intro
-- `Api`: `19` here. Each call below that came after 4 says the API it needs (`Needs API 12`); `Budget.Show`, `CapriBudget.Earned` and `System.Busy` came in 19, `Pet.Doing` with an ease came in 18, her skills, brain asks besides one, pictures looked at, videos and models in 17; `Pet.Tended` and `Brain.News` came in 15, her budget report came in 14, her own tabs, search field and list (`Ui.Tabs`, `Ui.Field`, `Ui.List`) came in 13, her pet calls, drawers and tiles in 10 to 12. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
+- `Api`: `24` here. Each call below that came after 4 says the API it needs (`Needs API 12`); the mod's page (`Web`) came in 24, her name (`Name`) in 23; `Budget.Show`, `CapriBudget.Earned` and `System.Busy` came in 19, `Pet.Doing` with an ease came in 18, her skills, brain asks besides one, pictures looked at, videos and models in 17; `Pet.Tended` and `Brain.News` came in 15, her budget report came in 14, her own tabs, search field and list (`Ui.Tabs`, `Ui.Field`, `Ui.List`) came in 13, her pet calls, drawers and tiles in 10 to 12. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
 - `CapriVersion`, `Has(permission)`: Her version, and whether this mod asked for a permission
+- `Name`: Her name, from her personality's `name=` line; Capri when it gives none. Needs API 23
 
 ### `capri.Chat`
 
@@ -336,6 +352,28 @@ public void Start(ICapriHost capri)
 }
 ```
 
+### `capri.Web` (web)
+
+A page of the mod's own, made in HTML, in a window of its own titled "DesktopNeon" and the title given, laid out as the planner's. Its files are the mod's own: whatever it keeps in `Folder\web` (its `index.html`, scripts, styles, pictures, fonts, sounds). Needs API 24: put `// requires: api 24` in its header.
+
+- `Web.Open(title, page, heard)`: opens the window on `page` (a file in `Folder\web`, `"index.html"` when null), or brings it forward. `heard(json)` gets each message the page posts, as JSON
+- `Web.Send(json)`: a message to the page, as JSON; one sent before the page is up waits for it
+- `Web.IsOpen`, `Web.Close()`, and the `Web.Closed` event when they close it
+
+On the page, `chrome.webview.postMessage(anything)` sends to the mod, and `chrome.webview.addEventListener("message", e => ...)` hears it, `e.data` already read from its JSON.
+
+The page reaches nothing but its own folder, served at `https://mod.local/`. A picture, script, style, font, fetch or socket from anywhere else, a link going elsewhere, a new window, a download, an app link or a camera, microphone or location ask is refused, and each refusal is written in `errors.txt` with the address it tried. Its browser has no way to the internet or to anything on this PC, no developer tools, and saves no passwords or form fills; it keeps its own data in the mod's data folder. The page is given nothing of hers: what the mod can do still goes through `capri` and its permissions.
+
+```csharp
+public void Start(ICapriHost capri)
+{
+    capri.Mainframe.AddTile("Map", "house", delegate
+    {
+        capri.Web.Open("Map", "index.html", delegate(string json) { capri.Log("the page said " + json); capri.Web.Send("{\"seen\":true}"); });
+    });
+}
+```
+
 ### `capri.Screen` (screen)
 
 - `Capture()`, `Capture(area)`: A screenshot of the screen she's on, or an area. Dispose it when done
@@ -358,7 +396,7 @@ public void Start(ICapriHost capri)
 
 ### `capri.Personality` (personality)
 
-`Add(note)`, `Remove(note)`, `Clear()` and `Notes` change lines in her prompt while the mod runs, up to 10 of 400 characters. They come after her safety rules and character, which they never override. `Nickname` gets or sets what she calls them.
+`Add(note)`, `Remove(note)`, `Clear()` and `Notes` change lines in her prompt while the mod runs, up to 10 of 400 characters. They come after her safety rules and character, which they never override. `Nickname` gets or sets what she calls them. `Who` (API 25) is who she is, from the personality she wears now (a model pack's own when one is worn), as plain words; with `capri.Name` it lets a mod's own asks write her as the character worn rather than a fixed one.
 
 ### `capri.Settings` (settings)
 
@@ -385,6 +423,7 @@ These are the same switches and sliders her own settings tool uses. API keys and
 - `MoveTo(hip)`: She glitches over with her hip on that point, then drops onto whatever's under her
 - `Move(action)`: Her own moves: `come_here`, `other_screen`, `sit`, `stand_up`, `lie_down`, `sit_up`, `walk_around`, `wander`, `hang`, `ride_cursor`, `hop_off`, `hide` or `show`. Returns her line about it
 - `SitOn(window)`: Sit on top of a window they'd name, like `Discord` or `taskbar`
+- `Colours` (API 26): Her look's colours by part (`skin`, `hair`, `top`, `bottom`, `shoes`) as `#rrggbb`, read off how she stands now, a worn model and outfit included; a part not found is left out
 
 ### `capri.Brain`
 
@@ -398,6 +437,7 @@ These are the same switches and sliders her own settings tool uses. API keys and
 - `Brain.Videos(words, got)` (needs brain): up to three videos on YouTube for the words, each `title`, or `title: its captions` (plain words, cut short) where YouTube gives them; none while her free brains are off. Only the words go out. Needs API 17
 - `Models.Look(stl)`, `Models.Why` (needs models): what a made model is, read from its `.stl` (`"1 piece, 61 x 18 x 39 mm, standing on its base"`, or how many separate pieces and whether it floats), only for the mod's own models; and OpenSCAD's own error line when the mod's last model wasn't made. Needs API 17
 - `Models.Ready`, `Models.Get(done)`, `Models.Make(script, name, made)` (needs models): OpenSCAD for 3D models. `Get` fetches it once from files.openscad.org (22 MB), its size and sha256 checked, and lays it in her folder; nothing is fetched until it is called. `Make` runs an OpenSCAD script with no window and keeps its `.scad`, `.stl` and picture in the mod's own `models` folder, telling `made(stl path, picture)` on her thread, or `(null, null)`. Needs API 17
+- `Books.Pick(title, chosen)`, `Books.Pages(pdf)`, `Books.Page(pdf, number, read)` (needs books): a PDF book they pick in a file window, read a page at a time by Windows' own text recognition on this PC. Only a book they picked for the mod, or one in the mod's own folder, is read, and nothing is sent anywhere. `Pages` is -1 for any other; `Page` reads off her thread (a second or two a page) and tells `read(words)` on her thread, or null. Needs API 22
 - `AskFree(instructions, question, answered)` (needs brain): The same through the free online brains (when her Cognition engine is on), then her own local brain, never a paid one, for a mod's background work. Needs API 14
 - `AskFreeTold(instructions, question, answered)` (needs brain): The same, told who answered and how long it took: `answered(said, who, ms)`, `said` null when no brain did. For a mod that shows its own asks. Needs API 17
 - `Picture(words, got)` (needs brain): A picture from AI Horde for `words`, safe for all ages, one at a time and only while her free brains are on; `got(picture)` on her thread, `null` when none came (it can take up to ten minutes). Only the words go out. Needs API 16
@@ -492,14 +532,14 @@ A value past its limit throws `ArgumentOutOfRangeException`. Everything the mod 
 
 She keeps feeding and hunger; a pet game mod keeps the game. Needs API 9, so it says `// requires: api 9`. Her own
 Tamagotchi is one: `tamagotchi.neon-code`, carried in her and laid in off. Her hunger runs only while a pet
-game runs with `Feeding` on. Without one, Feed her is free like a headpat and nothing about it is kept. A gift she
+game runs with `Feeding` on. Without one, Feed (in Interactions) is free like a headpat and nothing about it is kept. A gift she
 likes, given through `Acts.Did` by a pet game, nudges her forwardness when it is set to drift.
 
-- The mod's class implements `ICapriPet` as well as `ICapriMod`: `Heading` and `HeadingColour` (a line at the top of her Tamagotchi menu, like `Points: 412`, empty for none), `Cost(food)` (a food's price by its label in Feed her, 0 for free), `Pay(food)` (paid just before she is fed; false when it can't be), `CanPay(food)` (whether `Pay` would go through now; a food it can't pay for is greyed in her menu) and `Feeding` (off, Feed her is gone and she never says she's hungry)
+- The mod's class implements `ICapriPet` as well as `ICapriMod`: `Heading` and `HeadingColour` (a line at the top of her Tamagotchi menu, like `Points: 412`, empty for none), `Cost(food)` (a food's price by its label in Feed, 0 for free), `Pay(food)` (paid just before she is fed; false when it can't be), `CanPay(food)` (whether `Pay` would go through now; a food it can't pay for is greyed in her menu) and `Feeding` (off, Feed is gone and she never says she's hungry)
 - `Pet.SinceFed`: Hours since she was fed, time at a desk counting for less, or -1 when she never has been
 - `Pet.Hunger`: `fed`, `peckish` or `hungry`
 - `Pet.Fed(food)`: Each feed as it lands, by the food's act name
-- `Pet.Menu`: Her Tamagotchi menu as an `ICapriMenu`. What the mod puts in goes under Feed her, above a line; under that line she adds the mod's window herself, named for the mod, when it has options. What the mod puts in goes when it stops; hers stays
+- `Pet.Menu`: Her Tamagotchi menu as an `ICapriMenu`. What the mod puts in goes under its heading, above a line; under that line she adds the mod's window herself, named for the mod, when it has options. What the mod puts in goes when it stops; hers stays
 - `Pet.Stat(need)`, `Pet.StatsChanged`: One of her six needs, 0 to 100 (`energy`, `fullness`, `stimulation`, `social`, `comfort`, `cleanliness`), and told as they move. Needs API 10
 - `Pet.Ate(dish, fills)`: She ate something she made herself, filling her by `fills` (1 a nibble to 10 a feast): her hunger starts over, written in her log (the mod says whatever she tells of it), with no change to her mood toward them. Needs API 12
 - `Pet.Tended(need, fills)`: She saw to one of her other needs herself (`cleanliness` from a shower, `comfort`, `social`, `stimulation` or `energy`), raising it by `fills` (1 to 10), or lowering it (-1 to -10, a mess of hers), with no change to her mood toward them. Food goes through `Pet.Ate`. Needs API 15

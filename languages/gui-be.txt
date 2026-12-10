@@ -1,5 +1,5 @@
 # Her menus and labels in Belarusian: the English, a tab, then the translation.
-Open Capri Mainframe	Адкрыць Capri Mainframe
+Open DesktopNeon Mainframe	Адкрыць DesktopNeon Mainframe
 Her folder	Яе папка
 Play	Прайграць
 Music	Музыка
@@ -7,7 +7,7 @@ Chess	Шахматы
 Connect four	Чатыры ў радок
 Tic-tac-toe	Крыжыкі-нулікі
 Rock, paper, scissors	Камень, папера, нажніцы
-Hide Capri	Схаваць Capri
+Hide DesktopNeon	Схаваць DesktopNeon
 Hologram	Голаграма
 Normal	Звычайны
 Small	Маленькі
@@ -37,7 +37,7 @@ Help page	Старонка даведкі
 Join the Discord	Далучыцца да Discord
 Copy error details	Скапіяваць дэталі памылкі
 Check for updates	Праверыць абнаўленні
-Quit Capri	Выйсці з Capri
+Quit DesktopNeon	Выйсці з DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Налады
 Mods	Моды
@@ -220,4 +220,4 @@ Quiet until turned off	Ціха да выключэння
 Export settings	Экспарт налад
 Import settings	Імпарт налад
 Save Mainframe position	Захаваць пазіцыю Mainframe
-Capri options	Налады Capri
+DesktopNeon options	Налады DesktopNeon

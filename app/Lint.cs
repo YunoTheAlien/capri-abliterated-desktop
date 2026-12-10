@@ -25,6 +25,9 @@ namespace CapriDesktop
             "%gender%", "%boy%", "%userPetName%", "%neonPetName%", "%capriPetName%", "%he%", "%them%", "%their%", "%is%", "%name%", "%bits%", "%mate%", "%petname%", "%it%"
         };
 
+        // Filled only in a section whose heading says the word after the bar.
+        private static readonly string[] SectionTokens = { "%site%|scroll", "%time%|scroll", "%ai%|another AI" };
+
         // Fault lines, worst first. Empty when the pools are clean.
         internal static List<string> Check(Dictionary<string, string[]> pools) { return Check(pools, true); }
 
@@ -56,6 +59,9 @@ namespace CapriDesktop
                         foreach (string ok in Tokens) if (string.Equals(ok, mark.Value, StringComparison.OrdinalIgnoreCase)) { good = true; break; }
                         // Her favourite gift's name, filled in as she says a line from this pool (the Tamagotchi mod).
                         if (!good && string.Equals(mark.Value, "%gift%", StringComparison.OrdinalIgnoreCase) && string.Equals(name, "gift remembered", StringComparison.OrdinalIgnoreCase)) good = true;
+                        // The site and how long in the scrolling sections, the other AI's name in its own.
+                        foreach (string scoped in SectionTokens)
+                            if (!good && scoped.StartsWith(mark.Value.ToLowerInvariant() + "|", StringComparison.Ordinal) && name.IndexOf(scoped.Substring(scoped.IndexOf('|') + 1), StringComparison.OrdinalIgnoreCase) >= 0) good = true;
                         if (!good) found.Add(name + ": unknown token " + mark.Value + " in \"" + one + "\"");
                     }
 

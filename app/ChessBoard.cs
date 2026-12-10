@@ -31,7 +31,7 @@ namespace CapriDesktop
             played.Clear();
             Result = 0; expected = null; Moment = "reset";
             LastMove = new ChessMove(-1, -1, 0);
-            Last = You == 1 ? "Your move." : "Capri has white.";
+            Last = You == 1 ? "Your move." : Brain.HerName + " has white.";
         }
 
         internal bool Move(ChessMove move, ChessChoice thinking)
@@ -45,7 +45,7 @@ namespace CapriDesktop
             played.Add(undo);
             LastMove = move;
             Moment = null;
-            Last = (yours ? "You: " : "Capri: ") + ChessPosition.Square(move.From) + " - " + ChessPosition.Square(move.To) + (move.Promotion == 0 ? "" : " = " + " PNBRQK"[move.Promotion]);
+            Last = (yours ? "You: " : Brain.HerName + ": ") + ChessPosition.Square(move.From) + " - " + ChessPosition.Square(move.To) + (move.Promotion == 0 ? "" : " = " + " PNBRQK"[move.Promotion]);
             string end = Board.Ending();
             if (end != null)
             {
@@ -97,14 +97,14 @@ namespace CapriDesktop
         {
             get
             {
-                if (Result != 0) return Last + (Result == 1 ? " You win." : Result == 2 ? " Capri wins." : " Draw.");
-                return (Board.Check ? "Check. " : "") + (Board.Turn == You ? "Your turn." : "Capri is thinking.");
+                if (Result != 0) return Last + (Result == 1 ? " You win." : Result == 2 ? " " + Brain.HerName + " wins." : " Draw.");
+                return (Board.Check ? "Check. " : "") + (Board.Turn == You ? "Your turn." : Brain.HerName + " is thinking.");
             }
         }
 
         internal string BoardText()
         {
-            return "\nCapri's desktop board: CHESS. User is " + (You == 1 ? "white" : "black") + ", Capri is " + (You == 1 ? "black" : "white") + ". Level: " + Level + ".\nPosition (FEN): " + Board.Fen() + "\n" + Status + " " + Last + "\nSession: " + Score.Text + ".\nMoves use the mouse. mini_game also takes undo, again, hint, resign and close.\n";
+            return "\n" + Brain.HerName + "'s desktop board: CHESS. User is " + (You == 1 ? "white" : "black") + ", " + Brain.HerName + " is " + (You == 1 ? "black" : "white") + ". Level: " + Level + ".\nPosition (FEN): " + Board.Fen() + "\n" + Status + " " + Last + "\nSession: " + Score.Text + ".\nMoves use the mouse. mini_game also takes undo, again, hint, resign and close.\n";
         }
 
         internal static ToolArguments Input(string words)
@@ -255,7 +255,7 @@ namespace CapriDesktop
             if (action == "hint")
             {
                 if (Game.Result != 0) { note = Game.Status; Redraw(); return; }
-                if (Game.Board.Turn != Game.You) { hintAfter = true; note = "Hint after Capri's move."; Redraw(); return; }
+                if (Game.Board.Turn != Game.You) { hintAfter = true; note = "Hint after " + Brain.HerName + "'s move."; Redraw(); return; }
                 Cancel();
                 Think(true);
                 return;

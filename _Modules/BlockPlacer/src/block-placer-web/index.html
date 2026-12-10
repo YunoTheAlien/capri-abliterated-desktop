@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DesktopNeon Block placer</title>
+<link rel="stylesheet" href="css/placer.css">
+</head>
+<body>
+<canvas id="world"></canvas>
+<div id="cross"></div>
+<div id="her" hidden><i></i><span></span></div>
+<div id="toast" hidden></div>
+<div id="fishbar" hidden><i></i><div><b></b></div></div>
+<div id="ring" hidden><canvas id="ringc" width="120" height="120"></canvas><b id="ringKey"></b></div>
+<div id="paused" hidden><svg width="14" height="20" viewBox="0 0 16 24"><rect x="1" y="1" width="14" height="22" rx="7" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="8" y1="4" x2="8" y2="9" stroke="currentColor" stroke-width="2"/></svg><span>Paused</span></div>
+<div id="bpbar" hidden><span class="k">BLUEPRINT</span><span class="n" id="bpName"></span><button class="gold" id="bpSave">Save blueprint</button><select id="bpTurns"><option value="4">4 views</option><option value="8">8 views</option></select><label class="chk"><input type="checkbox" id="bpShadow">Shadow</label><button id="bpViews">Export views</button><button id="bpLeave">Leave</button></div>
+<div id="map"><canvas id="mapc" width="122" height="122"></canvas><div id="maptext"></div></div>
+<div id="bars">
+  <div class="mini" id="barUp"></div>
+  <div class="row2">
+    <div id="bar"></div>
+    <div id="barKeys"><div class="keys"><b>&#8679;</b><span>+</span><svg width="16" height="24" viewBox="0 0 16 24"><rect x="1" y="1" width="14" height="22" rx="7" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="8" y1="4" x2="8" y2="9" stroke="currentColor" stroke-width="2"/></svg></div><div class="dots" id="barDots"></div></div>
+    <div id="mode"><b>Q</b><span data-mode="block">Block</span><span data-mode="flat">Flat fill</span><span data-mode="down">Fill down</span><b class="rk">R</b><span id="turnTag">Turn</span><canvas id="heldc" width="48" height="48"></canvas></div>
+  </div>
+  <div class="mini" id="barDown"></div>
+</div>
+<div id="dim" hidden></div>
+<div id="blocks" class="win" hidden>
+  <div class="wt">BLOCKS<span class="x" data-close="blocks">&#10005;</span></div>
+  <div class="tabs" id="blockTabs"><span data-tab="all" class="on">All blocks</span><span data-tab="mine">My blocks</span><span data-tab="hers">Hers</span><span data-tab="saves">Saves</span></div>
+  <div class="body" id="blockBody">
+    <div class="side" id="folders"></div>
+    <div class="main"><div class="row"><input id="search" placeholder="Search blocks..." spellcheck="false"><button id="openPainter" class="gold">&#9998; Block editor</button></div><div class="grid" id="blockGrid"></div></div>
+  </div>
+  <div class="body" id="savesBody" hidden>
+    <div class="side" id="saveKinds"></div>
+    <div class="main"><div class="row" id="saveRow"><input id="saveName" spellcheck="false"></div><div class="list" id="saveList"></div><div class="foot mono" id="saveFoot"></div></div>
+  </div>
+</div>
+<div id="painter" class="win" hidden></div>
+<div id="quick" class="win" hidden></div>
+<!-- The animation maker's keys panel and its angle tip (js/animate.js). -->
+<div id="anim" hidden></div>
+<div id="animTip" hidden></div>
+<!-- Blueprinting (js/blueprinting.js): its window, the tag over the watched creature, and what creatures say. -->
+<div id="bpw" class="win" hidden></div><div id="bpwTag" hidden></div><div id="says"></div>
+<script src="js/errors.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

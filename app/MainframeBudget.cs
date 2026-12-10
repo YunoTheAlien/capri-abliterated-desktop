@@ -79,7 +79,7 @@ namespace CapriDesktop
                 for (int i = 0; i < tabKeys.Length; i++) { int which = i; tabKeys[i] = Make(TabNames[i], 190 + i * 94, 17, 92, 24, delegate { ShowTab(which); }); }
                 says = Words("", Wide - 224, 21, 82, 18, Small(), Faint);
                 says.TextAlign = ContentAlignment.MiddleRight;
-                head = new HeadSwitch { Bounds = Box(Wide - 140, 9, 42, 42), AccessibleName = "Let Capri see your budget" };
+                head = new HeadSwitch { Bounds = Box(Wide - 140, 9, 42, 42), AccessibleName = "Let " + Brain.HerName + " see your budget" };
                 head.Click += delegate { FlipHead(); };
                 Controls.Add(head);
                 weekName = Words("", 24, 54, 400, 22, Type(12f * zoom, true), White);
@@ -90,7 +90,8 @@ namespace CapriDesktop
                     int at = i;
                     // The band runs the width of its list, its Add key on the band's right end.
                     heads[i] = Heading(this, Names[i], new Point(Z(ListLeft - 4), Z(HeadTops[i])), Type(10f * zoom, true), White, ListWide + 31);
-                    adds[i] = Make("Add", ListLeft + ListWide + 12 - 66, HeadTops[i] - 4, 62, 22, delegate { if (Adding[tab][at] != null) Edit(Adding[tab][at], null); });
+                    // Its right edge on the list frame's right edge below it (the frame is 4 out from the list and round its bar).
+                    adds[i] = Make("Add", ListLeft + ListWide + 13 - 62, HeadTops[i] - 4, 62, 22, delegate { if (Adding[tab][at] != null) Edit(Adding[tab][at], null); });
                     adds[i].AccessibleName = "Add " + (i == 0 ? "pay" : i == 1 ? "a bill" : "spending");
                     ScrollPanel list = new ScrollPanel { BackColor = Ground, Bounds = Box(ListLeft, ListTops[i], ListWide, ListTalls[i]) };
                     SlimBar bar = new SlimBar { Bounds = new Rectangle(list.Right + Z(3), list.Top + Z(2), Z(SlimBar.Thin), list.Height - Z(4)), BackColor = Ground };
@@ -156,8 +157,8 @@ namespace CapriDesktop
                 bool sees = Budget.Book.CapriSees;
                 head.Off = !sees;
                 head.Visible = says.Visible = !onHers;
-                says.Text = sees ? "Capri: on" : "Capri: off";
-                head.AccessibleName = sees ? "Capri sees your budget" : "Capri doesn't see your budget";
+                says.Text = Brain.HerName + (sees ? ": on" : ": off");
+                head.AccessibleName = Brain.HerName + (sees ? " sees your budget" : " doesn't see your budget");
                 head.Invalidate();
                 string week = Budget.WeekOf(SimTime.Now).ToString("d MMM", CultureInfo.InvariantCulture);
                 string[] named = { "Week of " + week, "Plan for the week of " + week, "Bills and what repeats", "Savings, needs and wants", "Accounts and debts", "Her week" };

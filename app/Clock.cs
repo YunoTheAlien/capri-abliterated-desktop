@@ -14,7 +14,7 @@ namespace CapriDesktop
         private sealed class Job
         {
             internal string Name;
-            internal long Due, WasDue;
+            internal long Due, WasDue, Yielded;
             internal long Every;
             internal Action Run;
             internal SynchronizationContext Thread;
@@ -36,7 +36,10 @@ namespace CapriDesktop
         private static SynchronizationContext ui;
         private static int uiThread;
         private static System.Threading.Thread counter;
-        private static long ticks, frames;
+        private static long ticks, frames, idleTicks;
+        // When the clock's thread means to wake next. A repeat that finishes in time for that waits for it, so each run is
+        // one wake, not a second to look again; one that ran late wakes it.
+        private static long planned;
         private static double frameMs;
         private static int numbered;
 
@@ -54,6 +57,9 @@ namespace CapriDesktop
         // For the checks: whether the clock holds 1 ms waits now, and how often its thread has woken.
         internal static bool Fine { get { return fine; } }
         internal static long Wakes { get { lock (gate) return ticks; } }
+
+        // Wakes that found nothing due: woken early by Windows' coarse timer, or pulsed for nothing.
+        internal static long IdleWakes { get { lock (gate) return idleTicks; } }
 
         private static long Span(double ms) { return (long)(Math.Max(0, ms) * Stopwatch.Frequency / 1000); }
 
@@ -140,6 +146,15 @@ namespace CapriDesktop
             }
         }
 
+        // How early an entry may run on a wake that comes before it: none with fine waits, else under a coarse tick and
+        // never more than a quarter of its repeat, so a quick repeat keeps its pace; never inside a window repeat's yield.
+        private const int SlackMs = 12;
+        private static long Slack(Job job)
+        {
+            if (fine) return 0;
+            return job.Every > 0 ? Math.Min(Span(SlackMs), job.Every / 4) : Span(SlackMs);
+        }
+
         // The clock's one thread: sleep to the soonest entry, a second at most, then send out whatever is due. A repeat
         // out or still running isn't sent again, so a long tick has the next one after it, behind what it posted.
         private static void Count()
@@ -154,8 +169,11 @@ namespace CapriDesktop
                     foreach (Job job in jobs.Values)
                     {
                         if (job.Every > 0 && job.Every <= short_) quick = true;
-                        if (job.Due < next && !job.Queued && (!job.Window || job.To != null)) next = job.Due;
+                        // A repeat still running counts by its next due time when that is still ahead.
+                        bool waiting = !job.Queued || job.Every > 0 && job.Due > now;
+                        if (job.Due < next && waiting && (!job.Window || job.To != null)) next = job.Due;
                     }
+                    planned = next;
                     if (quick != fine)
                     {
                         try { if (quick) quick = timeBeginPeriod(1) == 0; else timeEndPeriod(1); }
@@ -165,12 +183,16 @@ namespace CapriDesktop
                     if (next > now) Monitor.Wait(gate, (int)Math.Max(1, Math.Min(1000, (next - now) * 1000 / Stopwatch.Frequency)));
                     now = Now;
                     ticks++;
+                    // Windows' coarse timer wakes this thread a little early as often as not; work due within a slack of now
+                    // runs on this wake, where waiting again would cost a whole coarse tick and a wake for nothing.
                     foreach (Job job in jobs.Values)
-                        if (job.Due <= now && !job.Queued && (!job.Window || job.To != null)) due.Add(job);
+                        if (job.Due <= now + Slack(job) && now >= job.Yielded && !job.Queued && (!job.Window || job.To != null)) due.Add(job);
+                    if (due.Count == 0) idleTicks++;
                     foreach (Job job in due)
                     {
                         job.Queued = true;
-                        job.WasDue = job.Due;
+                        // Lateness counts from the post: a wake of this thread's own that came late isn't her window held.
+                        job.WasDue = Math.Max(job.Due, now);
                         if (job.Every > 0) job.Due = now + job.Every;
                         else jobs.Remove(job.Name);
                     }
@@ -207,8 +229,8 @@ namespace CapriDesktop
             lock (gate)
             {
                 job.Queued = false;
-                if (job.Every > 0 && job.Window) job.Due = Math.Max(job.Due, Now + Span(YieldMs));
-                if (job.Every > 0) Monitor.PulseAll(gate);
+                if (job.Every > 0 && job.Window) { job.Yielded = Now + Span(YieldMs); job.Due = Math.Max(job.Due, job.Yielded); }
+                if (job.Every > 0 && job.Due < planned) Monitor.PulseAll(gate);
             }
             double ms = took.Elapsed.TotalMilliseconds;
             int mark = job.Name.IndexOf('#');
@@ -337,6 +359,21 @@ namespace CapriDesktop
         }
 
         internal static long Stalls { get { lock (stalls) return stallCount; } }
+
+        // Each stalled name with how many times so far, so a span's own stalls can be told from earlier ones.
+        internal static Dictionary<string, double> StallCounts()
+        {
+            Dictionary<string, double> counts = new Dictionary<string, double>(StringComparer.Ordinal);
+            lock (stalls) foreach (KeyValuePair<string, double[]> one in stalls) counts[one.Key] = one.Value[0];
+            return counts;
+        }
+
+        // The longest a name has held her window so far, nought if it never has.
+        internal static double StallWorst(string name)
+        {
+            double[] had;
+            lock (stalls) return stalls.TryGetValue(name, out had) ? had[1] : 0;
+        }
 
         // Each stalled name with its count and worst, worst first.
         internal static string StallsSaid()
@@ -597,6 +634,14 @@ namespace CapriDesktop
         }
 
         // One line: CPU, frame time, wakes and the dearest entries.
+        // Each entry's runs so far, for counting what woke her over a while.
+        internal static Dictionary<string, long> Runs()
+        {
+            Dictionary<string, long> made = new Dictionary<string, long>(StringComparer.Ordinal);
+            lock (costs) foreach (KeyValuePair<string, Cost> one in costs) made[one.Key] = one.Value.Runs;
+            return made;
+        }
+
         internal static string Summary(int dearest)
         {
             List<KeyValuePair<string, Cost>> all;

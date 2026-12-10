@@ -1,5 +1,5 @@
 # Her menus and labels in Spanish: the English, a tab, then the translation.
-Open Capri Mainframe	Abrir Capri Mainframe
+Open DesktopNeon Mainframe	Abrir DesktopNeon Mainframe
 Her folder	Su carpeta
 MD editor	Editor MD
 Play	Reproducir
@@ -8,7 +8,9 @@ Chess	Ajedrez
 Connect four	Cuatro en línea
 Tic-tac-toe	Tres en línea
 Rock, paper, scissors	Piedra, papel, tijeras
-Hide Capri	Ocultar Capri
+Hide DesktopNeon	Ocultar DesktopNeon
+Models	Modelos
+Touch her	Tocarla
 Display	Mostrar
 Hologram	Holograma
 Clicks go through her until you turn it off from her tray icon	Los clics pasan a través de ella hasta que la apagas desde su icono de bandeja
@@ -71,6 +73,12 @@ Lets a furious or ignored mood set off her icon rampage and window mischief	Deja
 Personality editor	Editor de personalidad
 Personality settings	Configuración de personalidad
 Feed her	Aliméntala
+Feed	Alimentar
+Interactions	Interacciones
+Touch	Tocar
+Wash	Lavar
+Tickle	Hacer cosquillas
+High five	Chocar los cinco
 A snack	Un aperitivo
 A proper meal	Una comida adecuada
 Something to drink	Algo de beber
@@ -150,7 +158,7 @@ Join the Discord	Unirse a Discord
 Copy error details	Copiar detalles del error
 Check for updates	Comprobar actualizaciones
 Clear her drawing	Borrar su dibujo
-Quit Capri	Salir de Capri
+Quit DesktopNeon	Salir de DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Configuración
 Mods	Mods
@@ -398,7 +406,7 @@ GENERAL SETTINGS	CONFIGURACIÓN GENERAL
 I speak	Hablo
 She answers in	Ella responde en
 Save Mainframe position	Guardar posición del Mainframe
-Capri options	Opciones de Capri
+DesktopNeon options	Opciones de DesktopNeon
 Default all	Restablecer todo
 Defaults	Predeterminados
 Hear her	Escúchala
@@ -412,7 +420,7 @@ Back to stock	Volver a lo original
 BRAIN PROVIDER	PROVEEDOR DEL CEREBRO
 Browse	Examinar
 Capri only	Solo Capri
-Capri Remote	Capri Remote
+DesktopNeon Remote	DesktopNeon Remote
 Capri resources	Recursos de Capri
 Clear	Borrar
 Deny	Denegar
@@ -522,6 +530,11 @@ Merge	Combinar
 Mod maker	Creador de mods
 Save collection	Guardar colección
 Colours	Colores
+Wearables	Prendas
+Wearing	Puesto
+Other wearables	Otras prendas
+Take it off	Quitárselo
+Put it on	Ponérselo
 Security	Seguridad
 Modding	Modding
 Workspace	Espacio de trabajo
@@ -567,3 +580,22 @@ Check new cards with a second brain	Revisar las tarjetas nuevas con un segundo c
 Switch on	Activar
 Switch off	Desactivar
 Check new cards with JMdict	Revisar las tarjetas nuevas con JMdict
+Anchors	Anclajes
+Front	Delante
+Behind	Detrás
+Turn	Giro
+Prev	Anterior
+Key	Clave
+Unkey	Quitar clave
+Reset dot	Restablecer punto
+Reset to pack	Restablecer al paquete
+Save into pack	Guardar en el paquete
+Wearable dots	Puntos de prendas
+Touch zones	Zonas táctiles
+Sit and lie	Sentarse y tumbarse
+Bubble and heart	Burbuja y corazón
+More	Más
+Standing	De pie
+Perched	Sentada
+Lying	Tumbada
+Moves	Movimientos

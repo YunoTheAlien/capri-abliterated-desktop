@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Microsoft.Win32;
 
 namespace CapriDesktop
@@ -15,20 +16,84 @@ namespace CapriDesktop
     {
         internal const string Pending = "moving-from.txt";
 
-        // A move the setup started that something held back: tried again on each start until it is done.
+        // The old starter and core left in her folder, removed once nothing holds them. An old Capri folder is never looked
+        // at any more, so a move from one is never carried on.
         internal static bool Run(ref string[] args)
         {
             try
             {
-                string home = Path.GetDirectoryName(typeof(Updater).Assembly.Location);
+                string own = typeof(Updater).Assembly.Location, home = Path.GetDirectoryName(own);
                 if (!CapriSetup.Program.Marked(home)) return false;
-                string waiting = Path.Combine(home, Pending), data = CapriSetup.Program.DataFolder(), heldThere = Path.Combine(data, Pending);
-                if (File.Exists(waiting)) Moved(File.ReadAllText(waiting).Trim(), home);
-                else if (File.Exists(heldThere)) Moved(File.ReadAllText(heldThere).Trim(), data, home);
-                else Tidy(home);
+                // Started as CapriCore.dll by her old starter, after its update: she becomes DesktopNeon in the same folder.
+                if (string.Equals(Path.GetFileName(own), Updater.OldCore, StringComparison.OrdinalIgnoreCase)) return Bridge(own, home, args);
+                Tidy(home);
             }
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
             return false;
+        }
+
+        // Where the bridge reads the latest release; a check's stand-in sets it, and its files come over loopback only.
+        internal static Func<Release> Releases;
+
+        // An old install's own start, or a bench of it: today's starter fetched and checked, her core copied beside it under
+        // today's name, her shortcuts and entries pointed at it, and she starts again as DesktopNeon. On a failure she runs
+        // on as she is and tries next start.
+        private static bool Bridge(string own, string home, string[] args)
+        {
+            if (!(args.Length == 0 || args.Length == 2 && args[0] == "--bench") || Updater.Elevated()) return false;
+#if CHECKS
+            string standIn = Environment.GetEnvironmentVariable("CAPRI_BRIDGE_RELEASE");
+            if (Releases == null && !string.IsNullOrEmpty(standIn)) Releases = delegate { using (FileStream body = File.OpenRead(standIn)) return Companion.ParseRelease(body); };
+#endif
+            string exe = Path.Combine(home, CapriSetup.Program.AppFile), core = Path.Combine(home, Updater.Core), oldExe = Path.Combine(home, CapriSetup.Program.OldAppFile);
+            bool mine;
+            using (Mutex gate = new Mutex(true, "Local\\DesktopNeon-bridge", out mine))
+            {
+                if (!mine) return false;
+                try
+                {
+                    if (!File.Exists(exe))
+                    {
+                        Updater updater = new Updater(home, oldExe, Releases != null);
+                        if (updater.Package() != null) return false;
+                        if (Releases != null) updater.Latest = Releases;
+                        string taken = updater.Starter(updater.Latest());
+                        if (taken == null) { Brain.Log("switchover", -1, "the latest release has no " + CapriSetup.Program.AppFile + " to cross over with"); return false; }
+                        Lay(taken, exe);
+                    }
+                    // Her core is the release's, checked by the old updater as it took it; DesktopNeonCore.dll is the same file.
+                    CrossOver(home, null, own, args);
+                    return true;
+                }
+                finally { gate.ReleaseMutex(); }
+            }
+        }
+
+        // An old install becomes DesktopNeon where it is: today's starter and core laid in its folder, her install marker,
+        // Uninstall.exe, shortcuts and entries pointed at DesktopNeon.exe, which starts once this program has gone.
+        internal static void CrossOver(string home, string starter, string core, string[] args)
+        {
+            string exe = Path.Combine(home, CapriSetup.Program.AppFile), oldExe = Path.Combine(home, CapriSetup.Program.OldAppFile);
+            if (starter != null) Lay(starter, exe);
+            Lay(core, Path.Combine(home, Updater.Core));
+            if (!CapriSetup.Program.Marked(home)) File.WriteAllText(Path.Combine(home, CapriSetup.Program.Marker), "Capri desktop companion " + Companion.Built);
+            try { File.Copy(exe, Path.Combine(home, "Uninstall.exe"), true); }
+            catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+            catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+            Pointed(oldExe, exe, home, home);
+            Brain.Log("switchover", -1, "an old install in " + home + " crossed over to " + CapriSetup.Program.AppFile);
+            List<string> passed = new List<string> { "--after-update", Process.GetCurrentProcess().Id.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            foreach (string one in args) passed.Add(one.IndexOf(' ') >= 0 ? "\"" + one + "\"" : one);
+            using (Process.Start(new ProcessStartInfo(exe, string.Join(" ", passed.ToArray())) { UseShellExecute = false, WorkingDirectory = home })) { }
+        }
+
+        // A file laid whole or not at all: copied beside its place first, then moved in.
+        private static void Lay(string from, string to)
+        {
+            string partial = to + ".partial";
+            File.Copy(from, partial, true);
+            if (File.Exists(to)) File.Delete(to);
+            File.Move(partial, to);
         }
 
         private static bool Same(string a, string b)

@@ -1,5 +1,5 @@
 # Her menus and labels in Romanian: the English, a tab, then the translation.
-Open Capri Mainframe	Deschide Capri Mainframe
+Open DesktopNeon Mainframe	Deschide DesktopNeon Mainframe
 Her folder	Folderul ei
 Play	Redă
 Music	Muzică
@@ -7,7 +7,7 @@ Chess	Șah
 Connect four	Patru în linie
 Tic-tac-toe	X și 0
 Rock, paper, scissors	Piatră, hârtie, foarfecă
-Hide Capri	Ascunde Capri
+Hide DesktopNeon	Ascunde DesktopNeon
 Hologram	Holograma
 Normal	Normal
 Small	Mic
@@ -37,7 +37,7 @@ Help page	Pagina de ajutor
 Join the Discord	Intră pe Discord
 Copy error details	Copiază detaliile erorii
 Check for updates	Verifică actualizările
-Quit Capri	Închide Capri
+Quit DesktopNeon	Închide DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Setări
 Mods	Moduri
@@ -220,4 +220,4 @@ Quiet until turned off	Liniște până la oprire
 Export settings	Exportă setările
 Import settings	Importă setările
 Save Mainframe position	Salvează poziția Mainframe
-Capri options	Opțiuni Capri
+DesktopNeon options	Opțiuni DesktopNeon

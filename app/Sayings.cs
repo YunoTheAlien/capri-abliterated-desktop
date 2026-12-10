@@ -25,7 +25,8 @@ namespace CapriDesktop
 
         // One line for this act: her personality's core or ours, with an opener and tail often enough to stay fresh.
         // Finished lines are remembered with their time and refused while still recent, across restarts.
-        private const int RememberMost = 6000;
+        // Room for a week of what she says, a line and its core each (WeekHours).
+        private const int RememberMost = 16000;
         // Keyed by a 64-bit fingerprint of the line, not the line: the same text always gives the same number, so an
         // edited file needs no remapping, and the store is a twelfth of the size. Case does not count, as before.
         private static readonly Dictionary<ulong, DateTime> saidAt = new Dictionary<ulong, DateTime>();
@@ -41,6 +42,12 @@ namespace CapriDesktop
         private static bool loadedSaid;
 
         internal static double RecentHours = 24;
+
+        // A line said within a week is passed over too while its pool has one not said that week, the one said longest
+        // ago used when none is left. RecentHours at 0 still keeps no memory.
+        internal static double WeekHours = 168;
+
+        private static double Window(double hours) { return hours >= 0 ? hours : RecentHours <= 0 ? 0 : Math.Max(RecentHours, WeekHours); }
 
         // A log of the lines she builds, with who she was and her mood for each, for looking back when a line landed
         // wrong. Nothing reads it back; her lines only, through her logs' scrub.
@@ -177,6 +184,9 @@ namespace CapriDesktop
         internal static string LastSource { get { lock (logGate) return unsaid.Count == 0 ? null : unsaid[unsaid.Count - 1].Source; } }
 
         // A pool's rows, named for her log. Returns the rows, so a pool can be named where it is handed over.
+        // The name a grown line's pool carries, before its personality, mood and moment.
+        internal const string GrownLead = "grown ";
+
         internal static string[] Named(string[] rows, string source)
         {
             if (rows == null || string.IsNullOrEmpty(source)) return rows;
@@ -415,8 +425,60 @@ namespace CapriDesktop
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
         }
 
-        // The store reads a file from before fingerprints, matches a line whatever its case, and writes nothing readable.
 #if CHECKS
+        // A 500-line pool said at a normal pace for a week (60 a day) says no line twice; at twice that pace none twice in
+        // a day and none more than twice in the week. On her clock, moved forward, with her memory kept apart and put back.
+        internal static void WeekCheck(List<string> checks, string[] given = null, string named = null)
+        {
+            string pathWas;
+            bool loadedWas;
+            Dictionary<ulong, DateTime> heldWas;
+            lock (gate) { pathWas = heardPath; loadedWas = loadedSaid; heldWas = new Dictionary<ulong, DateTime>(saidAt); }
+            TimeSpan offsetWas = SimTime.Offset;
+            List<string> wrong = new List<string>();
+            try
+            {
+                string[] pool = given;
+                if (pool == null)
+                {
+                    pool = new string[500];
+                    for (int i = 0; i < pool.Length; i++) pool[i] = "Week guard line number " + (i + 1) + ".";
+                }
+                foreach (int perDay in new[] { 60, 120 })
+                {
+                    lock (gate) { heardPath = null; loadedSaid = true; saidAt.Clear(); }
+                    Dictionary<string, List<DateTime>> when = new Dictionary<string, List<DateTime>>(StringComparer.Ordinal);
+                    TimeSpan gap = TimeSpan.FromTicks(TimeSpan.FromDays(1).Ticks / perDay);
+                    int mostInDay = 0, mostInWeek = 0;
+                    for (int n = 0; n < perDay * 7; n++)
+                    {
+                        string said = OneOf(pool);
+                        if (said == null) { wrong.Add(perDay + " a day: nothing said"); break; }
+                        List<DateTime> times;
+                        if (!when.TryGetValue(said, out times)) when[said] = times = new List<DateTime>();
+                        DateTime now = SimTime.UtcNow;
+                        times.Add(now);
+                        mostInDay = Math.Max(mostInDay, times.FindAll(one => (now - one).TotalHours < 24).Count);
+                        mostInWeek = Math.Max(mostInWeek, times.Count);
+                        SimTime.Advance(gap);
+                    }
+                    if (mostInDay > 1) wrong.Add(perDay + " a day: a line twice in a day");
+                    if (perDay == 60 && mostInWeek > 1) wrong.Add("60 a day: a line " + mostInWeek + " times in the week");
+                    if (perDay == 120 && mostInWeek > 2) wrong.Add("120 a day: a line " + mostInWeek + " times in the week");
+                }
+            }
+            finally
+            {
+                SimTime.Reset();
+                SimTime.Advance(offsetWas);
+                lock (gate) { heardPath = pathWas; loadedSaid = loadedWas; saidAt.Clear(); foreach (KeyValuePair<ulong, DateTime> one in heldWas) saidAt[one.Key] = one.Value; }
+            }
+            if (wrong.Count > 0) throw new Exception("Her week of lines went wrong" + (named == null ? "" : " over " + named) + ": " + string.Join("; ", wrong.ToArray()));
+            if (named != null) { checks.Add("PASS her week of lines over " + named + " (" + given.Length + "): said 60 times a day for a week no line twice; at 120 a day none twice in a day and none more than twice in the week"); return; }
+            checks.Add("PASS her week of lines: a 500-line pool said 60 times a day for a week says no line twice; at 120 a day none twice in a day and none more than twice in the week");
+        }
+
+        // The store reads a file from before fingerprints, matches a line whatever its case, and writes nothing readable.
         internal static void PrintCheck(List<string> checks)
         {
             string folder = Path.Combine(Path.GetTempPath(), "capri-prints-" + Guid.NewGuid().ToString("N"));
@@ -544,7 +606,7 @@ namespace CapriDesktop
                 if (added.Length != 2 || added[0].IndexOf(" | Emo: hungry", StringComparison.Ordinal) < 0 || added[0].IndexOf(" (from: i could eat. nuggies, ideally) | ", StringComparison.Ordinal) < 0 || !added[0].EndsWith(" | voice free, 812 ms, 3.1 s", StringComparison.Ordinal)
                     || added[1].IndexOf(" | Emo: sleepy | Nap time, I think. | voice free, 640 ms, 1.2 s", StringComparison.Ordinal) < 0)
                     throw new Exception("One said line didn't come out as one row with its source, what it was built from and its voice: " + string.Join(" / ", added));
-                checks.Add("PASS one said line is one row in her line log: a pool line dressed into a longer line is that line's \"from\" rather than a row of its own, and her voice joins the row whether it came before her bubble or after (question 102)");
+                checks.Add("PASS one said line is one row in her line log: a pool line dressed into a longer line is that line's \"from\" rather than a row of its own, and her voice joins the row whether it came before her bubble or after");
                 checks.Add("PASS her line log names where each line came from: a pool by its name, a line nothing named as ?, her brain's by which brain, what asked and the parts of that ask by name, a line of hers in code by what showed it, and chat read aloud not at all");
                 checks.Add("PASS her line log has only what she said: built lines wait until her bubble shows them, keep who she was and her mood from when they were built, go in once, and a replaced or dropped line never goes in");
 
@@ -642,6 +704,15 @@ namespace CapriDesktop
             string made = Dressed(core, true, false);
             pickedFrom = null;
             return made;
+        }
+
+        // The line said longest ago, kept as said now: for a pool picked outside her dressing (a scene ask, a beg), so one said
+        // in the last day isn't picked again while others are free.
+        internal static string Freshest(IList<string> pool, Random dice)
+        {
+            string one = pool == null || pool.Count == 0 ? null : Longest(pool, dice);
+            if (one != null) Rested(one, 0);
+            return one;
         }
 
         // The line in a set said longest ago; ones never said tie, and a tie goes at random.
@@ -799,12 +870,13 @@ namespace CapriDesktop
                 fitted = true;
                 // A core she said lately is a repeat however it is dressed, which is the whole of what makes
                 // one sound like a repeat: the opener and the tail change and the middle does not.
-                if (!Lately(said, hours) && (core == null || core == said || !Lately(core, hours))) { oldest = null; break; }
+                double window = Window(hours);
+                if (!Lately(said, window) && (core == null || core == said || !Lately(core, window))) { oldest = null; break; }
                 // A small pool can sit wholly inside the window, so when every line is recent she says the one she said
                 // longest ago.
                 DateTime when;
                 // Aged by its core when it has one: a new wrapper round a core said lately is not a line she hasn't said.
-                string aged = core != null && core != said && Lately(core, hours) ? core : said;
+                string aged = core != null && core != said && Lately(core, Window(hours)) ? core : said;
                 if (!Said(aged, out when)) { oldest = said; oldestCore = core; oldestFrom = from; break; }
                 if (when < oldestAt) { oldestAt = when; oldest = said; oldestCore = core; oldestFrom = from; }
             }
@@ -1296,7 +1368,8 @@ namespace CapriDesktop
             // The core's name, set before the openers and tails are picked, so theirs never stands for the line.
             if (pickedFrom == null) pickedFrom = SourceOf(core) ?? Unknown;
             dressedWith = null;
-            if (string.IsNullOrEmpty(core) || IsMeme(core)) return core;
+            // A grown line was written whole for her personality, mood and moment: an opener or tail round it fights it.
+            if (string.IsNullOrEmpty(core) || IsMeme(core) || (SourceOf(core) ?? "").StartsWith(GrownLead, StringComparison.Ordinal)) return core;
             Fresh();
             string said = core;
             bool moodOpened = false;
@@ -1367,9 +1440,20 @@ namespace CapriDesktop
                 }
             }
             // Two or more parts joined: its smoothed line when one is kept, tokens still tokens, so nothing of theirs is sent.
+            string joined = null;
             if (dressedWith != null)
-                try { said = Smooth.Of(said); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { string smooth = Smooth.Of(said); if (smooth == said) joined = said; said = smooth; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            said = Finish(said, core);
+            if (joined != null) Smooth.Finished(joined, said);
+            return said;
+        }
 
+        // The last passes over a built line, a smoothed one too: capital, full stop, mending.
+        internal static string Finish(string said) { return Finish(said, null); }
+
+        internal static string Finish(string said, string core)
+        {
+            if (said == null) return null;
             // Cores are written lower case so they read naturally after an opener. Whatever ends up first in the
             // finished line takes the capital, and the line gets a full stop if it has no punctuation of its own.
             said = Upper(Them.Fill(said));
@@ -1380,17 +1464,24 @@ namespace CapriDesktop
             }
             // The last pass after every part is joined, for faults that only exist once the parts are together; Lint
             // checks the parts where they are written.
-            try { said = Grammar.Mend(said); }
+            try { said = core == null ? Grammar.Mend(said) : Grammar.Mend(said, core); }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
             return said;
         }
 
         // First letter up, leaving anything already capitalised or starting with a symbol alone.
+        // The first letter past any voice cue in front ("[softly] you're" to "[softly] You're").
         private static string Upper(string said)
         {
             if (string.IsNullOrEmpty(said)) return said;
-            if (!char.IsLetter(said[0]) || char.IsUpper(said[0])) return said;
-            return char.ToUpperInvariant(said[0]) + said.Substring(1);
+            int at = 0;
+            while (at < said.Length && said[at] == '[' && said.IndexOf(']', at) > at)
+            {
+                at = said.IndexOf(']', at) + 1;
+                while (at < said.Length && said[at] == ' ') at++;
+            }
+            if (at >= said.Length || !char.IsLetter(said[at]) || char.IsUpper(said[at])) return said;
+            return said.Substring(0, at) + char.ToUpperInvariant(said[at]) + said.Substring(at + 1);
         }
 
         private static string Group(string act, bool liked)
@@ -1471,6 +1562,8 @@ namespace CapriDesktop
             // A line picked whole keeps a word it says twice on purpose; a join still loses one said twice across it.
             if (Grammar.Mend("Knock knock. It's the small one.", true) != "Knock knock. It's the small one.") wrong.Add("a whole line lost its knock knock");
             if (Grammar.Mend("I think that and and this works.") != "I think that and this works.") wrong.Add("a join kept and and");
+            if (Grammar.Mend("Pat pat. Mm. Yes. Good. I like your brand of weird.", "[playfully] Pat pat. Mm. Yes. Good.") != "Pat pat. Mm. Yes. Good. I like your brand of weird.") wrong.Add("a tailed line lost its pat pat");
+            if (Grammar.Mend("Pat pat. You you know it.", "Pat pat.") != "Pat pat. You know it.") wrong.Add("a tailed line kept a join's you you");
             if (wrong.Count > 0) throw new Exception("Her parts joined wrongly: " + string.Join(" | ", wrong.ToArray()));
             checks.Add("PASS her parts join without running on: two clauses take a comma, a part written as its own sentence ends the one before it, and a comma on either side ends the sentence rather than taking a third clause, which is what turned \"I am a simple construct, I like this\" plus a tail, and a core in front of \"do that again, slowly.\", into one long line with two commas");
         }

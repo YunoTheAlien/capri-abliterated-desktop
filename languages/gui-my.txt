@@ -1,5 +1,5 @@
 # Her menus and labels in Burmese: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe ဖွင့်
+Open DesktopNeon Mainframe	DesktopNeon Mainframe ဖွင့်
 Her folder	သူမ၏ ဖိုဒါ
 Play	Play
 Music	Music
@@ -7,7 +7,7 @@ Chess	ချက်စ်
 Connect four	Connect four
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	ကျောက်ခဲ၊ စက္ကူ၊ ကတ်ကြေး
-Hide Capri	Capri ဖျောက်
+Hide DesktopNeon	DesktopNeon ဖျောက်
 Hologram	Hologram
 Normal	ပုံမှန်
 Small	သေး
@@ -37,7 +37,7 @@ Help page	အကူအညီ စာမျက်နှာ
 Join the Discord	Discord သို့ ဝင်ပါ
 Copy error details	Error အသေးစိတ် ကူးယူ
 Check for updates	အပ်ဒိတ်များ စစ်ဆေးရန်
-Quit Capri	Capri ထွက်
+Quit DesktopNeon	DesktopNeon ထွက်
 MAINFRAME	MAINFRAME
 Settings	Settings
 Mods	Mods
@@ -220,4 +220,4 @@ Quiet until turned off	ပိတ်သည်အထိ တိတ်ဆိတ်
 Export settings	ဆက်တင်များ ထုတ်ယူရန်
 Import settings	ဆက်တင်များ ထည့်သွင်းရန်
 Save Mainframe position	Mainframe နေရာကို သိမ်းရန်
-Capri options	Capri ရွေးချယ်စရာများ
+DesktopNeon options	DesktopNeon ရွေးချယ်စရာများ

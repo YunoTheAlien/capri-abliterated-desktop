@@ -1,5 +1,5 @@
 # Her menus and labels in Irish: the English, a tab, then the translation.
-Open Capri Mainframe	Oscail Capri Mainframe
+Open DesktopNeon Mainframe	Oscail DesktopNeon Mainframe
 Her folder	A fillteán
 Play	Seinn
 Music	Ceol
@@ -7,7 +7,7 @@ Chess	Ficheall
 Connect four	Ceithre i líne
 Tic-tac-toe	Cluiche X agus O
 Rock, paper, scissors	Carraig, páipéar, siosúr
-Hide Capri	Folaigh Capri
+Hide DesktopNeon	Folaigh DesktopNeon
 Hologram	Holagram
 Normal	Gnáthach
 Small	Beag
@@ -37,7 +37,7 @@ Help page	Leathanach cabhrach
 Join the Discord	Téigh isteach sa Discord
 Copy error details	Cóipeáil sonraí earráide
 Check for updates	Lorg nuashonruithe
-Quit Capri	Scoir de Capri
+Quit DesktopNeon	Scoir de DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Socruithe
 Mods	Modanna
@@ -220,4 +220,4 @@ Quiet until turned off	Ciúin go múchtar é
 Export settings	Easpórtáil socruithe
 Import settings	Iompórtáil socruithe
 Save Mainframe position	Sábháil suíomh an Mainframe
-Capri options	Roghanna Capri
+DesktopNeon options	Roghanna DesktopNeon

@@ -57,10 +57,10 @@ namespace CapriDesktop
                 request.Method = method;
                 request.Timeout = request.ReadWriteTimeout = 60000;
                 request.AllowAutoRedirect = false;
-                request.UserAgent = "Capri";
+                request.UserAgent = CapriDesktop.Anon.Agent;
                 request.Headers["apikey"] = "0000000000";
-                // AI Horde asks each app to name itself; the name and where it comes from, nothing of theirs.
-                request.Headers["Client-Agent"] = "Capri:1:github.com/YunoTheAlien";
+                // AI Horde asks each app to name itself: a made-up name, kept through a burst of asks and new at least hourly, so nothing ties her asks together.
+                request.Headers["Client-Agent"] = CapriDesktop.Anon.Client();
                 if (body != null)
                 {
                     request.ContentType = "application/json";

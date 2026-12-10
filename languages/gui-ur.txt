@@ -1,5 +1,5 @@
 # Her menus and labels in Urdu: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe کھولیں
+Open DesktopNeon Mainframe	DesktopNeon Mainframe کھولیں
 Her folder	اس کا فولڈر
 Play	چلائیں
 Music	موسیقی
@@ -7,7 +7,7 @@ Chess	شطرنج
 Connect four	کنیکٹ فور
 Tic-tac-toe	ٹک ٹیک ٹو
 Rock, paper, scissors	پتھر، کاغذ، قینچی
-Hide Capri	Capri چھپائیں
+Hide DesktopNeon	DesktopNeon چھپائیں
 Hologram	ہولوگرام
 Normal	عام
 Small	چھوٹا
@@ -37,7 +37,7 @@ Help page	مدد کا صفحہ
 Join the Discord	Discord میں شامل ہوں
 Copy error details	خرابی کی تفصیلات کاپی کریں
 Check for updates	اپ ڈیٹس چیک کریں
-Quit Capri	Capri بند کریں
+Quit DesktopNeon	DesktopNeon بند کریں
 MAINFRAME	MAINFRAME
 Settings	سیٹنگز
 Mods	موڈز
@@ -220,4 +220,4 @@ Quiet until turned off	بند ہونے تک خاموش
 Export settings	ترتیبات برآمد کریں
 Import settings	ترتیبات درآمد کریں
 Save Mainframe position	Mainframe کی جگہ محفوظ کریں
-Capri options	Capri کے اختیارات
+DesktopNeon options	DesktopNeon کے اختیارات

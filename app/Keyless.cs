@@ -133,8 +133,38 @@ namespace CapriDesktop
                 Send = delegate(Engine one, string system, string words) { if (one == Engines[0]) throw new Exception("The operation has timed out"); return "{\"ok\":1}"; };
                 got = AskWith("You make cards.", "Ten cards.", out who, reply => reply.IndexOf('{') >= 0);
                 if (got != "{\"ok\":1}" || Engines[0].Fails != 1 || Engines[0].WaitUntil <= DateTime.MinValue) wrong.Add("a brain that failed outright stopped the asking or wasn't rested");
+                // Cut off by its room: asked to carry on with what it said so far, the parts joined; still cut off after the
+                // last ask, ended at its last whole sentence.
+                Send = sendWas;
+                Func<Engine, ChatMessage[], CompletionChoice> exchangeWas = Exchange;
+                try
+                {
+                    List<int> rounds = new List<int>();
+                    Func<string, string, CompletionChoice> part = (text, stop) => new CompletionChoice { Message = new CompletionMessage { Content = text }, Stopped = stop };
+                    Exchange = delegate(Engine one, ChatMessage[] messages)
+                    {
+                        rounds.Add(messages.Length);
+                        if (messages.Length == 2) return part("Today I drew a sunset. Then came the blog post, fingers twitch", "length");
+                        if (messages[2].Content.EndsWith("twitch", StringComparison.Ordinal) && messages[3].Content == CarryOn) return part("ing over the keys. A good day.", "stop");
+                        return part("nothing", "stop");
+                    };
+                    Engine first = Engines[0];
+                    string modelWas = first.Model;
+                    first.Model = first.Model ?? "stand-in";
+                    try
+                    {
+                        string whole = Post(first, "You write her journal.", "Today.");
+                        if (whole != "Today I drew a sunset. Then came the blog post, fingers twitching over the keys. A good day." || rounds.Count != 2) wrong.Add("a cut-off answer wasn't carried on: " + whole);
+                        rounds.Clear();
+                        Exchange = delegate(Engine one, ChatMessage[] messages) { rounds.Add(messages.Length); return part(messages.Length == 2 ? "One whole line. Then a half" : " and more half", "length"); };
+                        whole = Post(first, "You write her journal.", "Today.");
+                        if (whole != "One whole line." || rounds.Count != 1 + MostCarryOns) wrong.Add("one cut off every time wasn't ended at its last sentence: " + whole + ", asked " + rounds.Count);
+                    }
+                    finally { first.Model = modelWas; }
+                }
+                finally { Exchange = exchangeWas; }
                 if (wrong.Count > 0) throw new Exception("The free ask went wrong: " + string.Join("; ", wrong.ToArray()));
-                checks.Add("PASS a mod's free ask keeps a plain answer and rests nothing; a line ask still refuses one with no '{'; an error page is refused; a brain that fails outright is rested and the next asked");
+                checks.Add("PASS a mod's free ask keeps a plain answer and rests nothing; a line ask still refuses one with no '{'; an error page is refused; a brain that fails outright is rested and the next asked; one cut off by its room is asked to carry on, and ended at its last sentence if it still is");
             }
             finally
             {
@@ -386,14 +416,59 @@ namespace CapriDesktop
         // A spent free tier: 429, or Pollinations' 402 "Free limit reached".
         internal static bool Spent(int status) { return status == 429 || status == 402; }
 
+        // How often an answer cut off by its room is asked to carry on before what it has is ended at its last sentence.
+        internal const int MostCarryOns = 2;
+        internal const string CarryOn = "You were cut off. Carry on from exactly where you stopped, without repeating anything.";
+
+        // One answer, and while it stops for room, the rest asked for, so a piece of writing never ends mid-sentence.
         private static string Post(Engine one, string system, string words)
         {
             if (one.Model == null) one.Model = one.Fixed ?? Pick(Brain.ServerModels(one.Address, one.Key), one.Prefer, one.Passed);
             if (one.Model == null) throw new Exception("lists no model to use");
+            StringBuilder whole = new StringBuilder();
+            for (int round = 0; ; round++)
+            {
+                ChatMessage[] messages = round == 0
+                    ? new[] { new ChatMessage("system", system), new ChatMessage("user", words) }
+                    : new[] { new ChatMessage("system", system), new ChatMessage("user", words), new ChatMessage("assistant", whole.ToString()), new ChatMessage("user", CarryOn) };
+                CompletionChoice first = Exchange(one, messages);
+                string said = first != null && first.Message != null ? first.Message.Content : null;
+                if (string.IsNullOrWhiteSpace(said))
+                {
+                    if (round > 0) return Ended(whole.ToString());
+                    // Nothing said: why, for her log (a model that spent its room thinking stops at "length"). Cut off twice in
+                    // a row, the model is passed over and the next it lists is picked.
+                    if (first != null)
+                    {
+                        bool thought = first.Message != null && (!string.IsNullOrEmpty(first.Message.Thinking) || !string.IsNullOrEmpty(first.Message.Reasoning));
+                        if (first.Stopped == "length" && Cutoff(one)) Brain.Log("PROBLEM", -1, "A mod's free ask: " + one.Name + " keeps thinking past its room, so its next model is used.");
+                        throw new Exception("answered with nothing" + (first.Stopped != null ? ", stopped by " + first.Stopped : "") + (thought ? " after thinking" : ""));
+                    }
+                    return said;
+                }
+                one.Cut = 0;
+                whole.Append(said);
+                if (first.Stopped != "length") return whole.ToString();
+                if (round >= MostCarryOns) return Ended(whole.ToString());
+            }
+        }
+
+        // An answer still cut off, ended after its last whole sentence; one with none is kept as it is.
+        internal static string Ended(string text)
+        {
+            Match last = Regex.Match(text ?? "", @"[.!?\u2026][""'\u201D\u2019)*_\]]*(?=\s|$)", RegexOptions.RightToLeft);
+            return last.Success ? text.Substring(0, last.Index + last.Length) : text;
+        }
+
+        // One request to a service and its first choice; stood in by the checks.
+        internal static Func<Engine, ChatMessage[], CompletionChoice> Exchange = Once;
+
+        private static CompletionChoice Once(Engine one, ChatMessage[] messages)
+        {
             CompletionRequest body = new CompletionRequest
             {
                 Model = one.Model,
-                Messages = new[] { new ChatMessage("system", system), new ChatMessage("user", words) },
+                Messages = messages,
                 Limit = longer ? 2400 : 900,
                 Temperature = 0.9
             };
@@ -402,10 +477,10 @@ namespace CapriDesktop
             request.ContentType = "application/json";
             request.Timeout = request.ReadWriteTimeout = 60000;
             request.AllowAutoRedirect = false;
-            request.UserAgent = "Capri";
+            request.UserAgent = CapriDesktop.Anon.Agent;
             if (one.Key != null) request.Headers["Authorization"] = "Bearer " + one.Key;
-            // AI Horde asks each app to name itself; the name and where it comes from, nothing of theirs.
-            if (one.Agent) request.Headers["Client-Agent"] = "Capri:1:github.com/YunoTheAlien";
+            // AI Horde asks each app to name itself: a made-up name, kept through a burst of asks and new at least hourly, so nothing ties her asks together.
+            if (one.Agent) request.Headers["Client-Agent"] = CapriDesktop.Anon.Client();
             using (Stream into = request.GetRequestStream()) new DataContractJsonSerializer(typeof(CompletionRequest)).WriteObject(into, body);
             WebResponse answered;
             try { answered = request.GetResponse(); }
@@ -425,18 +500,7 @@ namespace CapriDesktop
             using (Stream back = response.GetResponseStream())
             {
                 CompletionReply reply = (CompletionReply)new DataContractJsonSerializer(typeof(CompletionReply)).ReadObject(back);
-                CompletionChoice first = reply != null && reply.Choices != null && reply.Choices.Length > 0 ? reply.Choices[0] : null;
-                string said = first != null && first.Message != null ? first.Message.Content : null;
-                // Nothing said: why, for her log (a model that spent its room thinking stops at "length"). Cut off twice in a row,
-                // the model is passed over and the next it lists is picked.
-                if (string.IsNullOrWhiteSpace(said) && first != null)
-                {
-                    bool thought = first.Message != null && (!string.IsNullOrEmpty(first.Message.Thinking) || !string.IsNullOrEmpty(first.Message.Reasoning));
-                    if (first.Stopped == "length" && Cutoff(one)) Brain.Log("PROBLEM", -1, "A mod's free ask: " + one.Name + " keeps thinking past its room, so its next model is used.");
-                    throw new Exception("answered with nothing" + (first.Stopped != null ? ", stopped by " + first.Stopped : "") + (thought ? " after thinking" : ""));
-                }
-                one.Cut = 0;
-                return said;
+                return reply != null && reply.Choices != null && reply.Choices.Length > 0 ? reply.Choices[0] : null;
             }
         }
 
@@ -521,7 +585,7 @@ namespace CapriDesktop
             request.ContentType = "application/json";
             request.Timeout = request.ReadWriteTimeout = 90000;
             request.AllowAutoRedirect = false;
-            request.UserAgent = "Capri";
+            request.UserAgent = CapriDesktop.Anon.Agent;
             byte[] bytes = Encoding.UTF8.GetBytes(body);
             using (Stream into = request.GetRequestStream()) into.Write(bytes, 0, bytes.Length);
             WebResponse answered;
@@ -569,10 +633,21 @@ namespace CapriDesktop
             words.Append("For the situation below, write ").Append(many).Append(" new short lines this character would say, in their own voice coloured by this mood. ");
             words.Append("Keep any word in percent signs, like %petname%, exactly as it is, and use only the ones shown. One or two sentences each, no quotes, no emoji, no stage directions").Append(Brain.SenpaiLive ? ".\n" : ", all of it wholesome.\n");
             words.Append("\nSituation: ").Append(set).Append('\n');
+            // What the moment is, said from her side, so a bare name isn't guessed the wrong way round.
+            string meaning = Meaning(set);
+            if (meaning != null) words.Append("What it means: ").Append(meaning).Append('\n');
             List<string> shown = Blends.Sample(lines);
             if (shown.Count > 0) words.Append("Usually they say: ").Append(string.Join(" | ", shown.ToArray())).Append('\n');
             words.Append("\nReply with only a JSON object and nothing else: the situation's name as the key, and an array of its lines as the value.\n");
             return words.ToString();
+        }
+
+        // A moment's meaning for the grow ask: the plain ones from their heading, the one read the wrong way round said outright.
+        internal static string Meaning(string set)
+        {
+            if (string.Equals(set, "dodging", StringComparison.OrdinalIgnoreCase)) return "she is sulking and pulls away when the player reaches for her; she is the one dodging, not them.";
+            string heading = Personalities.SetHeading(set);
+            return heading == null ? null : heading.Replace("you", "the player") + ".";
         }
 
         // D-010: her lines for a reaction, hers and the grown ones together from the start, as a new roll needs growing into.
@@ -785,6 +860,18 @@ namespace CapriDesktop
                 File.AppendAllText(Path.Combine(root, "Sassy Playful wanting 3_1.txt"), "Two." + Environment.NewLine + "Six." + Environment.NewLine);
                 if (Expansion.Tidy(root) != 1 || File.ReadAllText(Path.Combine(root, "Sassy Playful wanting 3_1.txt")).Contains("Two.") || !File.ReadAllText(first).Contains("Two.") || !File.Exists(Path.Combine(root, Expansion.StampFile)))
                     throw new Exception("The cleanup didn't keep a repeated line in the oldest file only, or didn't stamp its time.");
+                // A retired section moves out once, kept under retired, the rest of its file left as it was; the ask says what a
+                // moment means, dodging from her side.
+                File.WriteAllText(Path.Combine(root, "Sassy Calm wanting 2.txt"), "# Sassy Calm wanting 2\n\n## petted\n\nStays.\n\n## dodging\n\nYou dodged me.\nCaught you dodging.\n\n## kissed\n\nAlso stays.\n");
+                int retired = Expansion.Retire(root), again = Expansion.Retire(root);
+                string left = File.ReadAllText(Path.Combine(root, "Sassy Calm wanting 2.txt"));
+                string kept = File.Exists(Path.Combine(root, "retired", "dodging.txt")) ? File.ReadAllText(Path.Combine(root, "retired", "dodging.txt")) : "";
+                if (retired != 2 || again != 0 || left.Contains("dodging") || !left.Contains("Stays.") || !left.Contains("Also stays.") || !kept.Contains("You dodged me.") || !kept.Contains("Sassy Calm wanting 2.txt"))
+                    throw new Exception("The dodging section wasn't retired once and kept: moved " + retired + " then " + again + ", left \"" + left + "\", kept \"" + kept + "\"");
+                File.Delete(Path.Combine(root, "Sassy Calm wanting 2.txt"));
+                string meant = Words("Sassy", "Calm", 2, "dodging", new[] { "Not now." });
+                if (meant.IndexOf("she is the one dodging", StringComparison.Ordinal) < 0 || Words("Sassy", "Calm", 2, "petted", new[] { "Hi." }).IndexOf("What it means: When the player pet her.", StringComparison.Ordinal) < 0)
+                    throw new Exception("The grow ask didn't say what its moment means: " + meant);
 
                 // Hers first; with the switch off nothing joins.
                 On = delegate { return false; };
@@ -801,7 +888,7 @@ namespace CapriDesktop
                     if (Grown("Sassy", "Focused", "petted", hers).Length != 5) throw new Exception("Grown lines didn't join hers from the start.");
                 }
                 finally { Blends.Feeling = feelingWas; }
-                checks.Add("PASS Cognition engine with stand-in services: asked in turn, the next on a refusal, a drop or a limit, a failed one resting 1 then 2 minutes and the status saying so, her own brain last; the ask holds only the names, the band and her tokens; grown lines kept once, read back, rolled into _1 at the size, repeats cleaned out of the newer file, and joining hers from the start with the switch on");
+                checks.Add("PASS Cognition engine with stand-in services: asked in turn, the next on a refusal, a drop or a limit, a failed one resting 1 then 2 minutes and the status saying so, her own brain last; the ask holds only the names, the band and her tokens; grown lines kept once, read back, rolled into _1 at the size, repeats cleaned out of the newer file, and joining hers from the start with the switch on; a retired section (dodging, written the wrong way round) moved into retired once; the ask says what its moment means");
                 // The weekly meme search: one ask a week, its lines filtered, joining her funny lines after hers have gone round.
                 Send = delegate(Engine one, string system, string asked) { return "{\"funny\": [\"Touch grass, choom.\", \"see https://x.com/meme\", \"ok\", \"Skill issue, honestly.\"]}"; };
                 foreach (Engine one in Engines) { one.Fails = 0; one.WaitUntil = DateTime.MinValue; one.Sent.Clear(); }
@@ -966,6 +1053,9 @@ namespace CapriDesktop
             Func<string> folder = Folder;
             string root = folder == null ? null : folder();
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
+            try { Retire(root); }
+            catch (IOException error) { Brain.Log("conversations", -1, "expansionLines: " + error.Message); }
+            catch (UnauthorizedAccessException error) { Brain.Log("conversations", -1, "expansionLines: " + error.Message); }
             lock (gate) { if (tidying) return; tidying = true; }
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -981,6 +1071,47 @@ namespace CapriDesktop
             string stamp = Path.Combine(root, StampFile);
             long now = (long)(Clock() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
             return !File.Exists(stamp) || !long.TryParse(File.ReadAllText(stamp).Trim(), out last) || now - last >= 7 * 24 * 3600;
+        }
+
+        // Sections grown before their meaning was asked with them, once: the dodging lines were written as if the player
+        // dodged her. Moved into retired\<section>.txt with the file each came from, never deleted.
+        internal static readonly string[] Retired = { "dodging" };
+        internal const string RetiredMark = "retired.txt";
+
+        internal static int Retire(string root)
+        {
+            string mark = Path.Combine(root, RetiredMark);
+            List<string> done = File.Exists(mark) ? new List<string>(File.ReadAllLines(mark)) : new List<string>();
+            int moved = 0;
+            lock (gate)
+                foreach (string section in Retired)
+                {
+                    if (done.Contains(section)) continue;
+                    StringBuilder kept = new StringBuilder();
+                    foreach (string file in Directory.GetFiles(root, "*.txt"))
+                    {
+                        string name = Path.GetFileName(file);
+                        if (string.Equals(name, StampFile, StringComparison.OrdinalIgnoreCase) || string.Equals(name, RetiredMark, StringComparison.OrdinalIgnoreCase)) continue;
+                        List<string> rows = new List<string>(File.ReadAllText(file, Encoding.UTF8).Replace("\r\n", "\n").Split('\n'));
+                        int at = rows.FindIndex(row => string.Equals(row.Trim(), "## " + section, StringComparison.OrdinalIgnoreCase));
+                        if (at < 0) continue;
+                        int end = at + 1;
+                        while (end < rows.Count && !rows[end].TrimStart().StartsWith("## ", StringComparison.Ordinal)) end++;
+                        kept.Append("# from ").Append(name).Append(Environment.NewLine);
+                        for (int i = at + 1; i < end; i++) if (rows[i].Trim().Length > 0) { kept.Append(rows[i].Trim()).Append(Environment.NewLine); moved++; }
+                        rows.RemoveRange(at, end - at);
+                        File.WriteAllText(file, string.Join(Environment.NewLine, rows.ToArray()).TrimEnd() + Environment.NewLine, new UTF8Encoding(false));
+                    }
+                    if (kept.Length > 0)
+                    {
+                        Directory.CreateDirectory(Path.Combine(root, "retired"));
+                        File.AppendAllText(Path.Combine(root, "retired", section + ".txt"), kept.ToString(), new UTF8Encoding(false));
+                    }
+                    done.Add(section);
+                    File.WriteAllLines(mark, done.ToArray());
+                }
+            if (moved > 0) Brain.Log("conversations", -1, "expansionLines: " + moved + " grown lines from retired sections moved into retired");
+            return moved;
         }
 
         internal static int Tidy(string root)

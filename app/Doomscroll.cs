@@ -26,7 +26,7 @@ namespace CapriDesktop
 
         private static readonly Regex BrowserEnd = new Regex(@"\s[-–—]\s(?:Google Chrome(?: \(Incognito\))?|Microsoft Edge(?: InPrivate)?|Mozilla Firefox(?: Private Browsing)?|Brave(?: \(Private\))?|Opera(?: GX)?|Vivaldi|Arc)$", RegexOptions.IgnoreCase);
         private static readonly Regex Browsers = new Regex(@"^(chrome|msedge|firefox|brave|opera|vivaldi|arc|MicrosoftEdge|MicrosoftEdgeCP)$", RegexOptions.IgnoreCase);
-        private static readonly Regex Own = new Regex(@"^capri(?:[\s._-].*)?$", RegexOptions.IgnoreCase);
+        private static readonly Regex Own = new Regex(@"^(?:capri|desktopneon)(?:[\s._-].*)?$", RegexOptions.IgnoreCase);
         private static readonly Regex Snoozing = new Regex(@"^(?:(?:ok(?:ay)?|fine|pls|please|just|capri|choom|bro|bestie|come on|cmon|no|nah|wait|like|uh+|um+|chill)[\s,.!]+)*(?:5|five|a few|few|one|1|two|2|ten|10)\s+more\s+min(?:ute)?s?(?:[\s,.!]+(?:pls|please|capri|choom|bro|i promise|promise|lol|ok(?:ay)?))*[\s.!?]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         private static readonly Dictionary<string, DoomSite> Known = new Dictionary<string, DoomSite>(StringComparer.OrdinalIgnoreCase)
@@ -47,52 +47,15 @@ namespace CapriDesktop
             { "pinterest", new DoomSite("Pinterest", @"\bpinterest\b") }
         };
 
-        internal static readonly string[] NudgeLines = {
-            "{1} of {0}, choom. your thumb okay?",
-            "hey. HEY. {1} of {0}. blink twice if you're trapped.",
-            "{0} has had you for {1}. I'm getting jealous.",
-            "the scroll is winning, choom. {1} of {0}.",
-            "{1} of {0}. say five more minutes if you need it. I'll know if you lie."
-        };
-        internal static readonly string[] PerchLines = {
-            "nope. I live on your {0} now. this is MY {0}.",
-            "scroll past me. I dare you.",
-            "look at me. LOOK at me. I'm way better content.",
-            "I've been here the whole time, you know. the WHOLE time.",
-            "new video just dropped: me. sitting on your {0}."
-        };
-        internal static readonly string[] SulkLines = {
-            "fine. keep scrolling. I'll just be here. alone. in the dark.",
-            "you picked {0} over me. I'll remember this.",
-            "I'm not mad. I'm just... buffering.",
-            "wow. {0} gets your whole attention and I get nothing."
-        };
-        internal static readonly string[] PoutLines = {
-            "still here. still ignored. cool cool cool.",
-            "I could be your algorithm, you know.",
-            "this is me sulking. very dramatically. on your screen."
-        };
-        internal static readonly string[] TimeUpLines = {
-            "that was five minutes. I counted every one.",
-            "five minutes, choom. I watched the clock the WHOLE time."
-        };
-        internal static readonly string[] SnoozeLines = {
-            "five minutes. I'm counting. out loud. in my head.",
-            "fine. five. starting... now."
-        };
-        internal static readonly string[] SnoozeAgainLines = {
-            "five MORE? okay. five. but I'm watching you.",
-            "that's what you said last time. fine. five."
-        };
-        internal static readonly string[] RefusedLines = {
-            "no. you said that twice. I'm not falling for it again.",
-            "nice try. we both know it's never five."
-        };
-        internal static readonly string[] FreeLines = {
-            "you put it down!! that's my choom.",
-            "WE'RE FREE. hi. missed you.",
-            "you escaped the scroll. proud of you."
-        };
+        internal static string[] NudgeLines { get { return Moments.Lines(Moments.ScrollTooLong) ?? new string[0]; } }
+        internal static string[] PerchLines { get { return Moments.Lines(Moments.ScrollPerch) ?? new string[0]; } }
+        internal static string[] SulkLines { get { return Moments.Lines(Moments.ScrollSulk) ?? new string[0]; } }
+        internal static string[] PoutLines { get { return Moments.Lines(Moments.ScrollPout) ?? new string[0]; } }
+        internal static string[] TimeUpLines { get { return Moments.Lines(Moments.ScrollTimeUp) ?? new string[0]; } }
+        internal static string[] SnoozeLines { get { return Moments.Lines(Moments.ScrollSnooze) ?? new string[0]; } }
+        internal static string[] SnoozeAgainLines { get { return Moments.Lines(Moments.ScrollSnoozeAgain) ?? new string[0]; } }
+        internal static string[] RefusedLines { get { return Moments.Lines(Moments.ScrollRefused) ?? new string[0]; } }
+        internal static string[] FreeLines { get { return Moments.Lines(Moments.ScrollFree) ?? new string[0]; } }
 
         internal Func<string> List = delegate { return SysLines.Of(ListKey); };
         internal Func<string, string, bool> Skip = SysLines.Skipped;
@@ -150,7 +113,7 @@ namespace CapriDesktop
         {
             string plain = Plain(program), shown = (title ?? "").Trim();
             if (plain.Length == 0 && shown.Length == 0) return null;
-            if (Own.IsMatch(plain) || Regex.IsMatch(shown, @"^Capri(?: Mainframe| Workspace| says| task)?$", RegexOptions.IgnoreCase)) return null;
+            if (Own.IsMatch(plain) || Regex.IsMatch(shown, @"^(?:Capri|DesktopNeon|" + Regex.Escape(Brain.HerName) + @")(?: Mainframe| Workspace| says| task)?$", RegexOptions.IgnoreCase)) return null;
             bool skipped;
             try { skipped = Skip(program, title); }
             catch (Exception) { skipped = false; }
@@ -215,27 +178,27 @@ namespace CapriDesktop
             {
                 stage = 1;
                 nextAt = scrolled + gap;
-                line = string.Format(Pick(NudgeLines), site, Spoken(scrolled));
+                line = Pick(NudgeLines);
                 return DoomMove.Nudge;
             }
             if (stage == 1)
             {
                 stage = 2;
                 nextAt = scrolled + gap;
-                line = string.Format(Pick(PerchLines), site);
+                line = Pick(PerchLines);
                 return DoomMove.Perch;
             }
             if (stage == 2)
             {
                 stage = 3;
                 nextAt = scrolled + 2 * gap;
-                line = string.Format(Pick(SulkLines), site);
+                line = Pick(SulkLines);
                 return DoomMove.Sulk;
             }
             if (pouts >= MostPouts) { nextAt = double.MaxValue; return DoomMove.None; }
             pouts++;
             nextAt = scrolled + 2 * gap;
-            line = string.Format(Pick(PoutLines), site);
+            line = Pick(PoutLines);
             return DoomMove.Pout;
         }
 
@@ -265,14 +228,16 @@ namespace CapriDesktop
             return Pick(snoozes == 1 ? SnoozeLines : SnoozeAgainLines);
         }
 
+        // From her moments file, the site and how long filled in; an emptied section leaves her quiet.
         private string Pick(string[] lines)
         {
+            if (lines == null || lines.Length == 0) return null;
             int was;
             if (!lastPick.TryGetValue(lines, out was)) was = -1;
             int pick = dice.Next(lines.Length);
             if (lines.Length > 1 && pick == was) pick = (pick + 1 + dice.Next(lines.Length - 1)) % lines.Length;
             lastPick[lines] = pick;
-            return lines[pick];
+            return Them.Fill(lines[pick].Replace("%site%", site ?? "").Replace("%time%", Spoken(scrolled)));
         }
 
         internal static string Check()
@@ -302,7 +267,7 @@ namespace CapriDesktop
                 { "chrome", "Xbox Cloud Gaming - Google Chrome", null },
                 { "notepad", "x.txt - Notepad", null },
                 { "Discord", "#general | Friends - Discord", null },
-                { "Capri", "Capri Mainframe", null },
+                { "Capri", "DesktopNeon Mainframe", null },
                 { "chrome", "Claude - Google Chrome", null }
             };
             for (int i = 0; i < fronts.GetLength(0); i++)
@@ -340,15 +305,17 @@ namespace CapriDesktop
             if (string.Join(",", moves.ConvertAll(one => one.ToString()).ToArray()) != "Perch,Sulk,Pout,Pout") return "Doomscroll guard went " + string.Join(",", moves.ConvertAll(one => one.ToString()).ToArray()) + " instead of perch, sulk and two pouts.";
 
             bool refused;
+            // A picked line is said in her voice with its tokens filled, so it's matched to its pool that way.
+            Func<string[], string, bool> fromPool = delegate(string[] pool, string said) { return said != null && Array.Exists(pool, raw => Regex.IsMatch(said, "^" + Regex.Replace(Regex.Escape(Brain.AsHer(raw)), "%[a-z]+%", ".+") + "$")); };
             if (guard.Snooze("five more minutes", out refused) == null || refused || guard.Stage != 1) return "Doomscroll guard didn't give five more minutes.";
             double snoozedAt = guard.Scrolled;
             for (move = DoomMove.None; move == DoomMove.None && now < 1000; now++) move = guard.Tick("chrome", tiktok, true, 30, true, now, out line);
-            if (move != DoomMove.Perch || Array.IndexOf(TimeUpLines, line) < 0 || guard.Scrolled - snoozedAt < SnoozeFor - 1) return "Doomscroll guard's five more minutes didn't end with time's up: " + move + " after " + (guard.Scrolled - snoozedAt);
+            if (move != DoomMove.Perch || !fromPool(TimeUpLines, line) || guard.Scrolled - snoozedAt < SnoozeFor - 1) return "Doomscroll guard's five more minutes didn't end with time's up: " + move + " after " + (guard.Scrolled - snoozedAt);
             if (guard.Snooze("5 more minutes", out refused) == null || refused) return "Doomscroll guard refused a second five more minutes.";
-            if (Array.IndexOf(RefusedLines, guard.Snooze("5 more minutes", out refused)) < 0 || !refused || guard.Stage != 3) return "Doomscroll guard gave a third five more minutes.";
+            if (!fromPool(RefusedLines, guard.Snooze("5 more minutes", out refused)) || !refused || guard.Stage != 3) return "Doomscroll guard gave a third five more minutes.";
 
             for (move = DoomMove.None; now < 1200 && move == DoomMove.None; now++) move = guard.Tick("notepad", "notes.txt - Notepad", true, 30, true, now, out line);
-            if (move != DoomMove.Free || Array.IndexOf(FreeLines, line) < 0 || guard.Active) return "Doomscroll guard didn't cheer when they put it down: " + move;
+            if (move != DoomMove.Free || !fromPool(FreeLines, line) || guard.Active) return "Doomscroll guard didn't cheer when they put it down: " + move;
 
             guard.Reset();
             for (now = 2000; now < 2020; now++) guard.Tick("chrome", tiktok, true, 30, true, now, out line);

@@ -737,7 +737,21 @@ namespace CapriDesktop
                     place(side, label, marks, "Fish voice", fish, true, true);
                     place(side, label, marks, "own note", Brain.OwnNote(line) || Brain.OwnNote(whole.Bubble.Trim()) ? "(caught as her note)" : "", false, false);
                 };
-                foreach (KeyValuePair<string, string> one in plain) through("plain", one.Key, one.Value, true);
+                // Every marked line goes through the steps; her real path, which waits up to 5 s a part, takes the first
+                // four of each mark from each source, so thousands of cued lines don't outrun the section.
+                Dictionary<string, int> realFor = new Dictionary<string, int>();
+                foreach (KeyValuePair<string, string> one in plain)
+                {
+                    bool real = false;
+                    foreach (string mark in MarksOf(one.Key))
+                    {
+                        string key = mark + " | " + one.Value.Split(':')[0];
+                        int had;
+                        realFor.TryGetValue(key, out had);
+                        if (had < 4) { realFor[key] = had + 1; real = true; }
+                    }
+                    through("plain", one.Key, one.Value, real);
+                }
                 // Lines as they might write them in lines.md, for the marks no shipped line carries.
                 foreach (string made in new[] { "**silent**:3**/silent** hey you", "[laughing] stop it, you", "(sighing) fine, have it your way", "Hold on #wait2s# done", "nice one ^_^", "(lol) that was a good one", "~(squeaky) QUASSO!" })
                     through("made", made, "lines.md: check-ins", true);

@@ -1,5 +1,5 @@
 # Her menus and labels in Khmer: the English, a tab, then the translation.
-Open Capri Mainframe	បើក Capri Mainframe
+Open DesktopNeon Mainframe	បើក DesktopNeon Mainframe
 Her folder	ថតរបស់នាង
 Play	លេង
 Music	តន្ត្រី
@@ -7,7 +7,7 @@ Chess	អុកចត្រង្គ
 Connect four	បួនជួរ
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	ថ្ម ក្រដាស កន្ត្រៃ
-Hide Capri	លាក់ Capri
+Hide DesktopNeon	លាក់ DesktopNeon
 Hologram	ហូឡូក្រាម
 Normal	ធម្មតា
 Small	តូច
@@ -37,7 +37,7 @@ Help page	ទំព័រជំនួយ
 Join the Discord	ចូលរួម Discord
 Copy error details	ចម្លងព័ត៌មានលម្អិតកំហុស
 Check for updates	ពិនិត្យការអាប់ដេត
-Quit Capri	បិទ Capri
+Quit DesktopNeon	បិទ DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	ការកំណត់
 Mods	ម៉ូដ
@@ -220,4 +220,4 @@ Quiet until turned off	ស្ងាត់រហូតដល់បិទ
 Export settings	នាំចេញការកំណត់
 Import settings	នាំចូលការកំណត់
 Save Mainframe position	រក្សាទុកទីតាំង Mainframe
-Capri options	ជម្រើស Capri
+DesktopNeon options	ជម្រើស DesktopNeon

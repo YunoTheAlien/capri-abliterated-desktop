@@ -20,7 +20,7 @@ namespace CapriDesktop
         // The panel's names, a line each (Lachy).
         internal const string PanelName = "CAPRI";                  // Her artist's NAME HERE. The file's name is the title.
         internal const string ProjectName = "HER FILES";            // Her artist's PROJECT NOTES NAME.
-        internal const string TitleFace = "Capri.Font.Title.ttf";   // Capri Mainframe Bold: the title, the labels and the buttons.
+        internal const string TitleFace = "Capri.Font.Title.ttf";   // Capri Mainframe Bold, the font: the title, the labels and the buttons.
         internal const float BodySize = 17;                         // Share Tech Mono in px at 100%: Look.Mono in Page.Style.
         internal const float Zoom = 1.6f;                           // The panel's size against the art's frames, at 100%, on a big enough screen.
         // Its frame, titles and buttons, from the File editor fold in Custom colours.
@@ -149,6 +149,8 @@ namespace CapriDesktop
                 new Doc(SysLines.FileName, delegate { return SysLines.Open(); }),
                 new Doc(Sayings.FileName, delegate { return Sayings.Open(); }),
                 new Doc(Moments.FileName, delegate { return Moments.Open(); }),
+                new Doc(ActLines.FileName, delegate { return ActLines.Open(); }),
+                new Doc(Answers.FileName, delegate { return Answers.Open(); }),
                 new Doc(Angles.FileName, delegate { return Angles.Open(); }),
                 new Doc(Topics.FileName, delegate { return Topics.Open(); }),
                 // Her stories, while a size anybody would open: this editor lays a whole document out as pages and
@@ -278,9 +280,9 @@ namespace CapriDesktop
         // The first frame goes up straight away and the page after it: the first panel of a session takes a moment to build.
         private void Begin(int which)
         {
-            Point mouse = Cursor.Position;
-            Rectangle area = Screen.FromPoint(mouse).WorkingArea;
-            Measure(Arrange.DpiAt(mouse), area);
+            // On their screen (WindowPlace), at its scale.
+            Rectangle area = WindowPlace.Area();
+            Measure(Arrange.DpiAt(new Point(area.Left + area.Width / 2, area.Top + area.Height / 2)), area);
             Size = PlateSize;
             // Above and left of the screen's centre, as her artist asked.
             Location = new Point(Math.Max(area.Left, Math.Min(area.Right - Width, area.Left + (area.Width - Width) / 2 - area.Width / 16)), Math.Max(area.Top, Math.Min(area.Bottom - Height, area.Top + (area.Height - Height) / 2 - area.Height / 16)));
@@ -1513,7 +1515,7 @@ namespace CapriDesktop
             internal Page(FileEditor panel)
             {
                 this.panel = panel;
-                Text = "Capri file editor";
+                Text = "DesktopNeon file editor";
                 FormBorderStyle = FormBorderStyle.None;
                 Neon.NeverFullScreen(this);
                 StartPosition = FormStartPosition.Manual;
@@ -1820,7 +1822,7 @@ namespace CapriDesktop
                 else if (doc.Told != null) Say(doc.Told, false);
             }
 
-            // Capri Mainframe has Latin letters only: a file with any other name gets Windows' own title font. On a small screen a long
+            // DesktopNeon Mainframe has Latin letters only: a file with any other name gets Windows' own title font. On a small screen a long
             // name comes down in size before it loses its end.
             private void FitTitle(string name)
             {

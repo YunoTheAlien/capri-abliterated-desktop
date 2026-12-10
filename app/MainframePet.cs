@@ -7,7 +7,7 @@ using System.Windows.Forms;
 namespace CapriDesktop
 {
     // Tamagotchi mode: the pet game inside her Mainframe, in TOOLS' place. She is drawn live in the well, her needs ring down its
-    // side, Feed, Gifts, Wash, Pat and Play sit under her. Back, Esc or leaving the page puts her back on the desktop.
+    // side, Feed, Gifts, Wash, Touch and Play sit under her. Back, Esc or leaving the page puts her back on the desktop.
     internal sealed partial class Mainframe
     {
         // Five buttons across the well's and rings' width, as tall as before.
@@ -45,7 +45,7 @@ namespace CapriDesktop
                 petRings.Add(ring);
                 Controls.Add(ring);
             }
-            string[,] actions = { { "Feed", "feed" }, { "Gifts", "gift" }, { "Wash", "cleanliness" }, { "Pat", "pat" }, { "Play", "play" } };
+            string[,] actions = { { "Feed", "feed" }, { "Gifts", "gift" }, { "Wash", "cleanliness" }, { "Touch", "pat" }, { "Play", "play" } };
             for (int i = 0; i < petTiles.Length; i++)
             {
                 int at = i;
@@ -186,7 +186,7 @@ namespace CapriDesktop
             Point under = new Point(0, tile.Height);
             if (at == 0 || at == 1) ListFrom(capri.PetList(at == 0 ? "feed" : "gift"), tile, under);
             else if (at == 2) { foreach (ToolStripItem one in capri.NeedItems("cleanliness")) if (one.Available && one.Enabled) { one.PerformClick(); break; } }
-            else if (at == 3) capri.PatFromPet();
+            else if (at == 3) ListFrom(capri.TouchList(), tile, under);
             else MiniChoices().Show(tile, under);
         }
 
@@ -204,6 +204,22 @@ namespace CapriDesktop
             if (from != null) ListOf(from.DropDownItems, tile, under);
         }
 
+        // One of her items as a choice of this list, a folder's items with it (Touch's places hold what is done there).
+        private ToolStripMenuItem Copied(ToolStripMenuItem hers)
+        {
+            ToolStripMenuItem choice = Choice(hers.Text, hers.Checked, hers.HasDropDownItems ? (EventHandler)null : delegate { hers.PerformClick(); });
+            choice.Enabled = hers.Enabled;
+            choice.ShortcutKeyDisplayString = hers.ShortcutKeyDisplayString;
+            choice.ShowShortcutKeys = hers.ShowShortcutKeys;
+            choice.ToolTipText = hers.ToolTipText;
+            foreach (ToolStripItem inner in hers.DropDownItems)
+            {
+                ToolStripMenuItem sub = inner as ToolStripMenuItem;
+                if (sub != null && sub.Available) choice.DropDownItems.Add(Copied(sub));
+            }
+            return choice;
+        }
+
         private void ListOf(System.Collections.IEnumerable items, Control tile, Point under)
         {
             ContextMenuStrip list = Dropdown();
@@ -213,12 +229,7 @@ namespace CapriDesktop
                 if (one is ToolStripSeparator) { list.Items.Add(new ToolStripSeparator()); continue; }
                 ToolStripMenuItem hers = one as ToolStripMenuItem;
                 if (hers == null) continue;
-                ToolStripMenuItem choice = Choice(hers.Text, hers.Checked, delegate { hers.PerformClick(); });
-                choice.Enabled = hers.Enabled;
-                choice.ShortcutKeyDisplayString = hers.ShortcutKeyDisplayString;
-                choice.ShowShortcutKeys = hers.ShowShortcutKeys;
-                choice.ToolTipText = hers.ToolTipText;
-                list.Items.Add(choice);
+                list.Items.Add(Copied(hers));
             }
             list.Closed += delegate { if (PetListShown == list) PetListShown = null; };
             PetListShown = list;
@@ -321,16 +332,20 @@ namespace CapriDesktop
             // The box round every pixel of hers that shows.
             internal static Rectangle Lit(Bitmap drawn)
             {
-                int left = drawn.Width, top = drawn.Height, right = -1, bottom = -1;
+                // Its size read once: each Width is a call into GDI+, and asked per pixel a large canvas took minutes.
+                int wide = drawn.Width, high = drawn.Height;
+                int left = wide, top = high, right = -1, bottom = -1;
                 System.Drawing.Imaging.BitmapData data = null;
                 try
                 {
-                    data = drawn.LockBits(new Rectangle(Point.Empty, drawn.Size), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                    int[] row = new int[drawn.Width];
-                    for (int y = 0; y < drawn.Height; y++)
+                    // Premultiplied keeps its alpha where plain does, so a premultiplied canvas is read as it is, unconverted.
+                    System.Drawing.Imaging.PixelFormat format = drawn.PixelFormat == System.Drawing.Imaging.PixelFormat.Format32bppPArgb ? drawn.PixelFormat : System.Drawing.Imaging.PixelFormat.Format32bppArgb;
+                    data = drawn.LockBits(new Rectangle(0, 0, wide, high), System.Drawing.Imaging.ImageLockMode.ReadOnly, format);
+                    int[] row = new int[wide];
+                    for (int y = 0; y < high; y++)
                     {
-                        System.Runtime.InteropServices.Marshal.Copy(new IntPtr(data.Scan0.ToInt64() + (long)y * data.Stride), row, 0, drawn.Width);
-                        for (int x = 0; x < drawn.Width; x++)
+                        System.Runtime.InteropServices.Marshal.Copy(new IntPtr(data.Scan0.ToInt64() + (long)y * data.Stride), row, 0, wide);
+                        for (int x = 0; x < wide; x++)
                         {
                             if (((row[x] >> 24) & 0xFF) < 8) continue;
                             if (x < left) left = x;

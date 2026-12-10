@@ -52,7 +52,7 @@ namespace CapriDesktop
                 double built = watch.Elapsed.TotalMilliseconds;
                 sheet.Refresh();
                 took.Add(new KeyValuePair<string, double>(name, watch.Elapsed.TotalMilliseconds));
-                split.Add(name + " " + built.ToString("0") + " + " + (watch.Elapsed.TotalMilliseconds - built).ToString("0") + " drawn");
+                split.Add(name + " " + built.ToString("0") + " + " + (watch.Elapsed.TotalMilliseconds - built).ToString("0") + " drawn [" + sheet.FillSplit + "]");
                 Application.DoEvents();
             };
             sheet.ShowPart(true);
@@ -103,9 +103,37 @@ namespace CapriDesktop
             internal readonly float Zoom;
             private readonly Mainframe owner;
             private readonly ScrollPanel whoBox = new ScrollPanel(), setBox = new ScrollPanel();
-            // The settings page and the Topics page, each its own panel in the box, so a switch shows one and hides the
-            // other instead of each of their controls.
-            private readonly System.Windows.Forms.Panel rowsBox = new System.Windows.Forms.Panel(), topicsBox0 = new System.Windows.Forms.Panel();
+            // The Topics page and a settings page for each kind of row (her baseline and the personalities, the moods,
+            // Dynamic), each its own panel with its own rows: a switch shows one and hides the rest, never each control.
+            private readonly System.Windows.Forms.Panel topicsBox0 = new System.Windows.Forms.Panel();
+            private readonly Dictionary<string, System.Windows.Forms.Panel> rowPages = new Dictionary<string, System.Windows.Forms.Panel>(StringComparer.Ordinal);
+            private readonly Dictionary<string, Dictionary<string, RowParts>> rowCaches = new Dictionary<string, Dictionary<string, RowParts>>(StringComparer.Ordinal);
+            private string RowKind { get { return picked == Personalities.Dynamic ? "dynamic" : pickedMood ? "mood" : "who"; } }
+            private System.Windows.Forms.Panel rowsBox
+            {
+                get
+                {
+                    System.Windows.Forms.Panel page;
+                    if (!rowPages.TryGetValue(RowKind, out page)) { page = new System.Windows.Forms.Panel { Visible = false }; Dress(page); rowPages[RowKind] = page; }
+                    return page;
+                }
+            }
+            private Dictionary<string, RowParts> rowCache
+            {
+                get
+                {
+                    Dictionary<string, RowParts> cache;
+                    if (!rowCaches.TryGetValue(RowKind, out cache)) rowCaches[RowKind] = cache = new Dictionary<string, RowParts>(StringComparer.Ordinal);
+                    return cache;
+                }
+            }
+            private void Dress(System.Windows.Forms.Panel page)
+            {
+                page.BackColor = Ground;
+                page.Location = Point.Empty;
+                page.Width = setBox.ClientSize.Width;
+                setBox.Controls.Add(page);
+            }
             private System.Windows.Forms.Panel topicsBox;
             private Control Into { get { return topicsShown ? (Control)(topicsBox ?? (topicsBox = topicsBox0)) : rowsBox; } }
             private readonly SlimBar whoBar = new SlimBar(), setBar = new SlimBar();
@@ -177,8 +205,8 @@ namespace CapriDesktop
                 // Its band from the list's box at the left to the end of Default all, the box's right edge.
                 capriHead = Heading(this, "CAPRI >", new Point(Z(38), Z(84)), Type(10f * zoom, true), White, Picks + 6);
                 // Topics' own line, at the right edge: a personality and a mood to roll by, then Reroll Capri.
-                rollKey = Make("Reroll Capri", Edge - 160, 78, 160, 22, delegate { Reroll(); });
-                rollKey.AccessibleName = "Reroll Capri: her topics picked again for the personality and mood chosen";
+                rollKey = Make("Reroll " + Brain.HerName, Edge - 160, 78, 160, 22, delegate { Reroll(); });
+                rollKey.AccessibleName = "Reroll " + Brain.HerName + ": her topics picked again for the personality and mood chosen";
                 moodMenu = owner.Dropdown();
                 moodKey = Make("", Edge - 160 - 8 - 170, 78, 170, 22, delegate { moodMenu.Show(moodKey, new Point(0, moodKey.Height)); });
                 moodKey.Chevron = true;
@@ -195,13 +223,7 @@ namespace CapriDesktop
                 ShowPart(false);
                 Boxed(whoBox, whoBar, Box(28, Top, Picks, Tall - Top - 28));
                 Boxed(setBox, setBar, Box(Right + 4, Top, Panel, Tall - Top - 28));
-                foreach (System.Windows.Forms.Panel page in new[] { rowsBox, topicsBox ?? (topicsBox = topicsBox0) })
-                {
-                    page.BackColor = Ground;
-                    page.Location = Point.Empty;
-                    page.Width = setBox.ClientSize.Width;
-                    setBox.Controls.Add(page);
-                }
+                Dress(topicsBox ?? (topicsBox = topicsBox0));
                 Pages();
                 BuildWho();
                 owner.Fit(this);
@@ -871,7 +893,15 @@ namespace CapriDesktop
             // steps is kept and only its value set again, handlers quiet; making and freeing them took a switch 200 ms.
             private void Fill()
             {
+                System.Diagnostics.Stopwatch parts = System.Diagnostics.Stopwatch.StartNew();
+                double hid = 0, filled = 0, paged = 0;
+                madeNow = 0;
+                // Drawing held while its rows are shown, hidden and moved, then the window drawn once, as Toggles does: each
+                // row shown again on its own cost a redraw and a layout.
+                if (IsHandleCreated) SendMessage(Handle, 0x000B, IntPtr.Zero, IntPtr.Zero);
                 setBox.SuspendLayout();
+                rowsBox.SuspendLayout();
+                topicsBox0.SuspendLayout();
                 refilling = true;
                 try
                 {
@@ -892,7 +922,11 @@ namespace CapriDesktop
                     rows.Clear();
                     rowValues.Clear();
                     setBox.AutoScrollPosition = Point.Empty;
+                    hid = parts.Elapsed.TotalMilliseconds;
+                    int onBefore = Into.Controls.Count;
                     FillRows();
+                    addedNow = Into.Controls.Count - onBefore;
+                    filled = parts.Elapsed.TotalMilliseconds;
                     foreach (RowParts one in rowCache.Values)
                         if (!one.Used) foreach (Control c in one.Controls) { c.Visible = false; c.Top = 0; }
                     if (topicsShown)
@@ -904,11 +938,25 @@ namespace CapriDesktop
                                 if (one.Adding != null) one.Adding.Visible = one.Plus.Visible = false;
                             }
                     Pages();
+                    paged = parts.Elapsed.TotalMilliseconds;
                 }
-                finally { refilling = false; }
-                setBox.ResumeLayout();
+                finally
+                {
+                    refilling = false;
+                    topicsBox0.ResumeLayout(false);
+                    rowsBox.ResumeLayout(false);
+                    setBox.ResumeLayout();
+                    if (IsHandleCreated) { SendMessage(Handle, 0x000B, new IntPtr(1), IntPtr.Zero); Invalidate(true); }
+                }
                 setBar.Sync();
+                FillSplit = "hide " + hid.ToString("0") + ", rows " + (filled - hid).ToString("0") + " (" + madeNow + " kept new, " + addedNow + " added), pages " + (paged - filled).ToString("0") + ", layout " + (parts.Elapsed.TotalMilliseconds - paged).ToString("0")
+                    + " {" + RowsSplit + " | " + PagesSplit + "}; " + rowCache.Count + " kept, " + leaving.Count + " leaving, " + rowsBox.Controls.Count + " on the page";
             }
+
+            // The last fill's parts in ms and what it made, kept and was letting go, for a check that found a switch slow.
+            internal string FillSplit = "";
+            private int madeNow, addedNow;
+            [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wide, IntPtr high);
 
             private const int MostKept = 900, LetGoMs = 40, LetGoAtOnce = 20;
 
@@ -917,6 +965,7 @@ namespace CapriDesktop
             {
                 System.Windows.Forms.Panel showing = topicsShown ? topicsBox : rowsBox, other = topicsShown ? rowsBox : topicsBox;
                 if (!showing.Visible || other.Visible) return "the wrong page shows";
+                foreach (System.Windows.Forms.Panel one in rowPages.Values) if (one != showing && one.Visible) return "two pages show";
                 int bottom = 0, seen = 0;
                 foreach (Control c in Each(showing.Controls)) if (c.Visible) { bottom = Math.Max(bottom, c.Bottom); seen++; }
                 if (seen == 0) return "nothing shows on it";
@@ -929,13 +978,21 @@ namespace CapriDesktop
                 if (topicsBox == null) topicsBox = topicsBox0;
                 System.Windows.Forms.Panel showing = topicsShown ? topicsBox : rowsBox, other = topicsShown ? rowsBox : topicsBox;
                 // Shown first: a control in a hidden panel reads as hidden, whatever it was set to.
+                System.Diagnostics.Stopwatch t = System.Diagnostics.Stopwatch.StartNew();
                 showing.Visible = true;
                 other.Visible = false;
+                foreach (System.Windows.Forms.Panel one in rowPages.Values) if (one != showing) one.Visible = false;
+                double shown = t.Elapsed.TotalMilliseconds;
                 int bottom = 0;
                 foreach (Control c in Each(showing.Controls)) if (c.Visible) bottom = Math.Max(bottom, c.Bottom);
+                double read = t.Elapsed.TotalMilliseconds;
+                int was = showing.Height;
                 showing.Height = bottom + Z(4);
+                double tall = t.Elapsed.TotalMilliseconds;
                 showing.Width = Math.Max(showing.Width, setBox.ClientSize.Width);
+                PagesSplit = "shown " + shown.ToString("0") + ", read " + (read - shown).ToString("0") + ", height " + was + " to " + showing.Height + " " + (tall - read).ToString("0") + ", width " + (t.Elapsed.TotalMilliseconds - tall).ToString("0");
             }
+            internal string PagesSplit = "", RowsSplit = "";
             private readonly List<Control> leaving = new List<Control>();
             private readonly string letGo = Clock.Named("personality rows let go");
 
@@ -951,7 +1008,6 @@ namespace CapriDesktop
                 if (leaving.Count > 0) Clock.After(letGo, TimeSpan.FromMilliseconds(LetGoMs), LetSomeGo);
             }
             private bool refilling;
-            private readonly Dictionary<string, RowParts> rowCache = new Dictionary<string, RowParts>(StringComparer.Ordinal);
 
             // One row's controls, where each sits from the row's top, and how its value is set again.
             private sealed class RowParts
@@ -986,6 +1042,7 @@ namespace CapriDesktop
                 Control[] made = new Control[count];
                 int[] offsets = new int[count];
                 for (int i = 0; i < count; i++) { made[i] = Into.Controls[had + i]; offsets[i] = made[i].Top - Z(rowAt); }
+                madeNow += count;
                 rowCache[signature] = new RowParts { Controls = made, Offsets = offsets, Height = height, Used = true, Set = set };
             }
 
@@ -1015,8 +1072,12 @@ namespace CapriDesktop
                     TopicsPage(wide);
                     return;
                 }
+                System.Diagnostics.Stopwatch t = System.Diagnostics.Stopwatch.StartNew();
+                List<string> marks = new List<string>();
+                Action<string> mark = delegate(string what) { marks.Add(what + " " + t.Elapsed.TotalMilliseconds.ToString("0")); };
                 string text = picked.Length == 0 ? "" : FileText();
                 List<KeyValuePair<string, List<KeyValuePair<string, string>>>> sections = Sections(text);
+                mark("read");
                 if (picked == Personalities.Dynamic)
                 {
                     foreach (KeyValuePair<string, List<KeyValuePair<string, string>>> part in sections) Section(part.Key, part.Value, false, ref y, wide);
@@ -1034,8 +1095,11 @@ namespace CapriDesktop
                     // A personality's own boredom where her settings say nothing: her rolled trait.
                     string rolledFor = picked;
                     List<KeyValuePair<string, string>> reacts = Ordered(Find(sections, "How she reacts"), ReactsOrder, true, pickedMood ? (Func<string, string>)MoodNothing : delegate(string key) { return key == Personalities.BoredKey ? Number(Personalities.BoredTrait(rolledFor)) : null; });
+                    mark("scenes");
                     Section("How she reacts", reacts, false, ref y, wide);
+                    mark("reacts");
                     Likes(Find(sections, "What she likes"), ref y, wide);
+                    mark("likes");
                     // Settings only: her character, pet names, word lists and lines stay in her file.
                     // Every personality has the same folds with the same settings in the same places; a mood only what it changes.
                     string who = picked;
@@ -1047,6 +1111,8 @@ namespace CapriDesktop
                     List<KeyValuePair<string, string>> switches = Ordered(Find(sections, Personalities.SwitchHeading), SwitchKeys, true, delegate { return "no"; });
                     if (Wanted(switches)) Section(Personalities.SwitchHeading, switches, false, ref y, wide);
                 }
+                mark("rest");
+                RowsSplit = string.Join(", ", marks.ToArray());
             }
 
             // How she reacts, the same for every personality: each setting there is, the file's value or her stock one, and
@@ -1507,9 +1573,8 @@ namespace CapriDesktop
             protected override void OnLoad(EventArgs e)
             {
                 base.OnLoad(e);
-                Rectangle area = Fits.Area(owner);
-                int x = owner.Left + (owner.Width - Width) / 2, y = owner.Top + (int)(48 * ScaleOf(this));
-                Location = new Point(Math.Max(area.Left, Math.Min(area.Right - Width, x)), Math.Max(area.Top, Math.Min(area.Bottom - Height, y)));
+                int down = (int)(48 * ScaleOf(this));
+                WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
             protected override void OnSizeChanged(EventArgs e)

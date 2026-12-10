@@ -1,0 +1,861 @@
+{
+ "cell": 64,
+ "grounds": [
+  {
+   "name": "grass",
+   "file": "grounds/grass.png",
+   "span": 1,
+   "colour": "#515727"
+  },
+  {
+   "name": "dirt road",
+   "file": "grounds/dirt-road.png",
+   "span": 1,
+   "colour": "#7b5d3e"
+  },
+  {
+   "name": "cobblestone",
+   "file": "grounds/cobblestone.png",
+   "span": 1,
+   "colour": "#6c6254"
+  },
+  {
+   "name": "sand",
+   "file": "grounds/sand.png",
+   "span": 1,
+   "colour": "#c29c66"
+  },
+  {
+   "name": "mud",
+   "file": "grounds/mud.png",
+   "span": 1,
+   "colour": "#4e3c29"
+  },
+  {
+   "name": "wood planks",
+   "file": "grounds/wood-planks.png",
+   "span": 1,
+   "colour": "#5a3e29"
+  },
+  {
+   "name": "flagstone",
+   "file": "grounds/flagstone.png",
+   "span": 1,
+   "colour": "#5e5f5c"
+  },
+  {
+   "name": "forest floor",
+   "file": "grounds/forest-floor.png",
+   "span": 1,
+   "colour": "#644827"
+  },
+  {
+   "name": "shallow water",
+   "file": "grounds/shallow-water.png",
+   "span": 1,
+   "colour": "#609c8f"
+  },
+  {
+   "name": "snow",
+   "file": "grounds/snow.png",
+   "span": 1,
+   "colour": "#cfdbe4"
+  }
+ ],
+ "pieces": [
+  {
+   "name": "barn",
+   "file": "pieces/barn.png",
+   "w": 4,
+   "h": 2
+  },
+  {
+   "name": "chapel",
+   "file": "pieces/chapel.png",
+   "w": 2,
+   "h": 4
+  },
+  {
+   "name": "cottage",
+   "file": "pieces/cottage.png",
+   "w": 3,
+   "h": 2
+  },
+  {
+   "name": "forge",
+   "file": "pieces/forge.png",
+   "w": 3,
+   "h": 3
+  },
+  {
+   "name": "inn",
+   "file": "pieces/inn.png",
+   "w": 3,
+   "h": 3
+  },
+  {
+   "name": "market stall",
+   "file": "pieces/market-stall.png",
+   "w": 2,
+   "h": 1
+  },
+  {
+   "name": "stone house",
+   "file": "pieces/stone-house.png",
+   "w": 3,
+   "h": 2
+  },
+  {
+   "name": "townhouse",
+   "file": "pieces/townhouse.png",
+   "w": 3,
+   "h": 2
+  },
+  {
+   "name": "watchtower",
+   "file": "pieces/watchtower.png",
+   "w": 2,
+   "h": 2
+  },
+  {
+   "name": "well house",
+   "file": "pieces/well-house.png",
+   "w": 2,
+   "h": 2
+  },
+  {
+   "name": "wall lamp 1",
+   "file": "pieces/wall-lamp-1.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall lamp 2",
+   "file": "pieces/wall-lamp-2.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall lantern 1",
+   "file": "pieces/wall-lantern-1.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall lantern 2",
+   "file": "pieces/wall-lantern-2.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall lantern 3",
+   "file": "pieces/wall-lantern-3.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall light 1",
+   "file": "pieces/wall-light-1.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall light 2",
+   "file": "pieces/wall-light-2.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall light 3",
+   "file": "pieces/wall-light-3.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall light 4",
+   "file": "pieces/wall-light-4.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall oil lamp 1",
+   "file": "pieces/wall-oil-lamp-1.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall oil lamp 2",
+   "file": "pieces/wall-oil-lamp-2.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall oil lamp 3",
+   "file": "pieces/wall-oil-lamp-3.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall torch lamp 1",
+   "file": "pieces/wall-torch-lamp-1.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall torch lamp 2",
+   "file": "pieces/wall-torch-lamp-2.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall torch lamp 3",
+   "file": "pieces/wall-torch-lamp-3.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "wall torch lamp 4",
+   "file": "pieces/wall-torch-lamp-4.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "bookcase 1 wall",
+   "file": "pieces/bookcase-1-wall.png",
+   "w": 2,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "bookcase 2 wall",
+   "file": "pieces/bookcase-2-wall.png",
+   "w": 2,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "shelf 1 wall",
+   "file": "pieces/shelf-1-wall.png",
+   "w": 2,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "shelf 2 wall",
+   "file": "pieces/shelf-2-wall.png",
+   "w": 2,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "small bookcase 1 corner",
+   "file": "pieces/small-bookcase-1-corner.png",
+   "w": 1,
+   "h": 1,
+   "wall": true,
+   "corner": true
+  },
+  {
+   "name": "small bookcase 1 mid",
+   "file": "pieces/small-bookcase-1-mid.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "small bookcase 1 wall",
+   "file": "pieces/small-bookcase-1-wall.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "small bookcase 2 corner",
+   "file": "pieces/small-bookcase-2-corner.png",
+   "w": 1,
+   "h": 1,
+   "wall": true,
+   "corner": true
+  },
+  {
+   "name": "small bookcase 2 mid",
+   "file": "pieces/small-bookcase-2-mid.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "small bookcase 2 wall",
+   "file": "pieces/small-bookcase-2-wall.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "small shelf 1 corner",
+   "file": "pieces/small-shelf-1-corner.png",
+   "w": 1,
+   "h": 1,
+   "wall": true,
+   "corner": true
+  },
+  {
+   "name": "small shelf 1 mid",
+   "file": "pieces/small-shelf-1-mid.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "small shelf 1 wall",
+   "file": "pieces/small-shelf-1-wall.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "small shelf 2 corner",
+   "file": "pieces/small-shelf-2-corner.png",
+   "w": 1,
+   "h": 1,
+   "wall": true,
+   "corner": true
+  },
+  {
+   "name": "small shelf 2 mid",
+   "file": "pieces/small-shelf-2-mid.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "small shelf 2 wall",
+   "file": "pieces/small-shelf-2-wall.png",
+   "w": 1,
+   "h": 1,
+   "wall": true
+  },
+  {
+   "name": "table lamp 1",
+   "file": "pieces/table-lamp-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "shop shelf 1",
+   "file": "pieces/shop-shelf-1.png",
+   "w": 2,
+   "h": 1
+  },
+  {
+   "name": "shop shelf 2",
+   "file": "pieces/shop-shelf-2.png",
+   "w": 2,
+   "h": 1
+  },
+  {
+   "name": "shop shelf 3",
+   "file": "pieces/shop-shelf-3.png",
+   "w": 2,
+   "h": 1
+  },
+  {
+   "name": "shop shelf 4",
+   "file": "pieces/shop-shelf-4.png",
+   "w": 2,
+   "h": 1
+  },
+  {
+   "name": "shop counter 1",
+   "file": "pieces/shop-counter-1.png",
+   "w": 2,
+   "h": 1
+  },
+  {
+   "name": "shop counter 2",
+   "file": "pieces/shop-counter-2.png",
+   "w": 2,
+   "h": 1
+  },
+  {
+   "name": "shop counter 3",
+   "file": "pieces/shop-counter-3.png",
+   "w": 2,
+   "h": 1
+  },
+  {
+   "name": "small shop counter 1",
+   "file": "pieces/small-shop-counter-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "small shop counter 2",
+   "file": "pieces/small-shop-counter-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "small shop counter 3",
+   "file": "pieces/small-shop-counter-3.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "small shop counter 4",
+   "file": "pieces/small-shop-counter-4.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "shop counter till 1",
+   "file": "pieces/shop-counter-till-1.png",
+   "w": 2,
+   "h": 1
+  },
+  {
+   "name": "shop counter till 2",
+   "file": "pieces/shop-counter-till-2.png",
+   "w": 2,
+   "h": 1
+  },
+  {
+   "name": "shop counter till 3",
+   "file": "pieces/shop-counter-till-3.png",
+   "w": 2,
+   "h": 1
+  },
+  {
+   "name": "shop counter till 4",
+   "file": "pieces/shop-counter-till-4.png",
+   "w": 2,
+   "h": 1
+  },
+  {
+   "name": "token wool yarn 1",
+   "file": "pieces/token-wool-yarn-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token wool yarn 2",
+   "file": "pieces/token-wool-yarn-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token eggs 1",
+   "file": "pieces/token-eggs-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token eggs 2",
+   "file": "pieces/token-eggs-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token flowers 1",
+   "file": "pieces/token-flowers-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token flowers 2",
+   "file": "pieces/token-flowers-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token candles 1",
+   "file": "pieces/token-candles-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token candles 2",
+   "file": "pieces/token-candles-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token carrots 1",
+   "file": "pieces/token-carrots-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token carrots 2",
+   "file": "pieces/token-carrots-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token herbs 1",
+   "file": "pieces/token-herbs-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token herbs 2",
+   "file": "pieces/token-herbs-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token juice 1",
+   "file": "pieces/token-juice-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token juice 2",
+   "file": "pieces/token-juice-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token jam 1",
+   "file": "pieces/token-jam-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token jam 2",
+   "file": "pieces/token-jam-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token milk bottles 1",
+   "file": "pieces/token-milk-bottles-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token milk bottles 2",
+   "file": "pieces/token-milk-bottles-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token bread loaves 1",
+   "file": "pieces/token-bread-loaves-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token bread loaves 2",
+   "file": "pieces/token-bread-loaves-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token fish 1",
+   "file": "pieces/token-fish-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token fish 2",
+   "file": "pieces/token-fish-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token apples 1",
+   "file": "pieces/token-apples-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token apples 2",
+   "file": "pieces/token-apples-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token flour 1",
+   "file": "pieces/token-flour-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token flour 2",
+   "file": "pieces/token-flour-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token potatoes 1",
+   "file": "pieces/token-potatoes-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token potatoes 2",
+   "file": "pieces/token-potatoes-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token cheese wheels 1",
+   "file": "pieces/token-cheese-wheels-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token cheese wheels 2",
+   "file": "pieces/token-cheese-wheels-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token tin cans 1",
+   "file": "pieces/token-tin-cans-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token tin cans 2",
+   "file": "pieces/token-tin-cans-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token clay bowls 1",
+   "file": "pieces/token-clay-bowls-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token clay bowls 2",
+   "file": "pieces/token-clay-bowls-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token rope 1",
+   "file": "pieces/token-rope-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token rope 2",
+   "file": "pieces/token-rope-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token hand tools 1",
+   "file": "pieces/token-hand-tools-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token hand tools 2",
+   "file": "pieces/token-hand-tools-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token cloth 1",
+   "file": "pieces/token-cloth-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token cloth 2",
+   "file": "pieces/token-cloth-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token crates 1",
+   "file": "pieces/token-crates-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token crates 2",
+   "file": "pieces/token-crates-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token books 1",
+   "file": "pieces/token-books-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token books 2",
+   "file": "pieces/token-books-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token toys 1",
+   "file": "pieces/token-toys-1.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token toys 2",
+   "file": "pieces/token-toys-2.png",
+   "w": 1,
+   "h": 1
+  },
+  {
+   "name": "token soap 1",
+   "file": "pieces/token-soap-1.png",
+   "w": 1,
+   "h": 1
+  }
+ ],
+ "walls": [
+  {
+   "name": "forest edge",
+   "folder": "walls/forest-grass",
+   "masks": [
+    "E",
+    "ES",
+    "ESW",
+    "ESW_doorE",
+    "ESW_doorS",
+    "ESW_doorW",
+    "ES_doorE",
+    "ES_doorS",
+    "EW",
+    "EW_doorE",
+    "EW_doorW",
+    "E_doorE",
+    "N",
+    "NE",
+    "NES",
+    "NESW",
+    "NESW_doorE",
+    "NESW_doorN",
+    "NESW_doorS",
+    "NESW_doorW",
+    "NES_doorE",
+    "NES_doorN",
+    "NES_doorS",
+    "NEW",
+    "NEW_doorE",
+    "NEW_doorN",
+    "NEW_doorW",
+    "NE_doorE",
+    "NE_doorN",
+    "NS",
+    "NSW",
+    "NSW_doorN",
+    "NSW_doorS",
+    "NSW_doorW",
+    "NS_doorN",
+    "NS_doorS",
+    "NW",
+    "NW_doorN",
+    "NW_doorW",
+    "N_doorN",
+    "S",
+    "SW",
+    "SW_doorS",
+    "SW_doorW",
+    "S_doorS",
+    "W",
+    "W_doorW",
+    "none"
+   ],
+   "grounds": {
+    "grass": "walls/forest-grass",
+    "dirt road": "walls/forest-dirt-road",
+    "cobblestone": "walls/forest-cobblestone",
+    "sand": "walls/forest-sand",
+    "mud": "walls/forest-mud",
+    "forest floor": "walls/forest-forest-floor",
+    "snow": "walls/forest-snow"
+   }
+  },
+  {
+   "name": "rock edge",
+   "folder": "walls/rock-grass",
+   "masks": [
+    "E",
+    "ES",
+    "ESW",
+    "ESW_doorE",
+    "ESW_doorS",
+    "ESW_doorW",
+    "ES_doorE",
+    "ES_doorS",
+    "EW",
+    "EW_doorE",
+    "EW_doorW",
+    "E_doorE",
+    "N",
+    "NE",
+    "NES",
+    "NESW",
+    "NESW_doorE",
+    "NESW_doorN",
+    "NESW_doorS",
+    "NESW_doorW",
+    "NES_doorE",
+    "NES_doorN",
+    "NES_doorS",
+    "NEW",
+    "NEW_doorE",
+    "NEW_doorN",
+    "NEW_doorW",
+    "NE_doorE",
+    "NE_doorN",
+    "NS",
+    "NSW",
+    "NSW_doorN",
+    "NSW_doorS",
+    "NSW_doorW",
+    "NS_doorN",
+    "NS_doorS",
+    "NW",
+    "NW_doorN",
+    "NW_doorW",
+    "N_doorN",
+    "S",
+    "SW",
+    "SW_doorS",
+    "SW_doorW",
+    "S_doorS",
+    "W",
+    "W_doorW",
+    "none"
+   ],
+   "grounds": {
+    "grass": "walls/rock-grass",
+    "dirt road": "walls/rock-dirt-road",
+    "cobblestone": "walls/rock-cobblestone",
+    "sand": "walls/rock-sand",
+    "mud": "walls/rock-mud",
+    "forest floor": "walls/rock-forest-floor",
+    "snow": "walls/rock-snow"
+   }
+  }
+ ]
+}

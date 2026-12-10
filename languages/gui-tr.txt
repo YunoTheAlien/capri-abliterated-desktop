@@ -1,5 +1,5 @@
 # Her menus and labels in Turkish: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe'i aç
+Open DesktopNeon Mainframe	DesktopNeon Mainframe'i aç
 Her folder	Onun klasörü
 Play	Oynat
 Music	Müzik
@@ -7,7 +7,7 @@ Chess	Satranç
 Connect four	Dört sırada
 Tic-tac-toe	XOX
 Rock, paper, scissors	Taş, kağıt, makas
-Hide Capri	Capri'yi gizle
+Hide DesktopNeon	DesktopNeon'yi gizle
 Hologram	Hologram
 Normal	Normal
 Small	Küçük
@@ -37,7 +37,7 @@ Help page	Yardım sayfası
 Join the Discord	Discord'a katıl
 Copy error details	Hata ayrıntılarını kopyala
 Check for updates	Güncellemeleri denetle
-Quit Capri	Capri'den çık
+Quit DesktopNeon	DesktopNeon'den çık
 MAINFRAME	MAINFRAME
 Settings	Ayarlar
 Mods	Modlar
@@ -220,4 +220,4 @@ Quiet until turned off	Kapatılana kadar sessiz
 Export settings	Ayarları dışa aktar
 Import settings	Ayarları içe aktar
 Save Mainframe position	Mainframe konumunu kaydet
-Capri options	Capri seçenekleri
+DesktopNeon options	DesktopNeon seçenekleri

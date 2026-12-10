@@ -1,5 +1,5 @@
 # Her menus and labels in Ukrainian: the English, a tab, then the translation.
-Open Capri Mainframe	Відкрити Capri Mainframe
+Open DesktopNeon Mainframe	Відкрити DesktopNeon Mainframe
 Her folder	Її папка
 Play	Відтворити
 Music	Музика
@@ -7,7 +7,7 @@ Chess	Шахи
 Connect four	Чотири в ряд
 Tic-tac-toe	Хрестики-нулики
 Rock, paper, scissors	Камінь, ножиці, папір
-Hide Capri	Приховати Capri
+Hide DesktopNeon	Приховати DesktopNeon
 Hologram	Голограма
 Normal	Звичайний
 Small	Малий
@@ -37,7 +37,7 @@ Help page	Сторінка довідки
 Join the Discord	Приєднатися до Discord
 Copy error details	Копіювати деталі помилки
 Check for updates	Перевірити оновлення
-Quit Capri	Вийти з Capri
+Quit DesktopNeon	Вийти з DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Налаштування
 Mods	Модифікації
@@ -220,4 +220,4 @@ Quiet until turned off	Тиша до вимкнення
 Export settings	Експорт налаштувань
 Import settings	Імпорт налаштувань
 Save Mainframe position	Зберігати положення Mainframe
-Capri options	Параметри Capri
+DesktopNeon options	Параметри DesktopNeon

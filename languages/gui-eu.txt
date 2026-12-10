@@ -1,5 +1,5 @@
 # Her menus and labels in Basque: the English, a tab, then the translation.
-Open Capri Mainframe	Ireki Capri Mainframe
+Open DesktopNeon Mainframe	Ireki DesktopNeon Mainframe
 Her folder	Bere karpeta
 Play	Erreproduzitu
 Music	Musika
@@ -7,7 +7,7 @@ Chess	Xakea
 Connect four	Lau ondo konektatu
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Harria, papera, makila
-Hide Capri	Ezkutatu Capri
+Hide DesktopNeon	Ezkutatu DesktopNeon
 Hologram	Hologramak
 Normal	Arrunta
 Small	Txikia
@@ -37,7 +37,7 @@ Help page	Laguntza orria
 Join the Discord	Sartu Discord-era
 Copy error details	Kopiatu errorearen xehetasunak
 Check for updates	Bilatu eguneraketak
-Quit Capri	Itxi Capri
+Quit DesktopNeon	Itxi DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Ezarpenak
 Mods	Modak
@@ -220,4 +220,4 @@ Quiet until turned off	Isilik itzali arte
 Export settings	Esportatu ezarpenak
 Import settings	Inportatu ezarpenak
 Save Mainframe position	Gorde Mainframe-ren kokapena
-Capri options	Capri aukerak
+DesktopNeon options	DesktopNeon aukerak

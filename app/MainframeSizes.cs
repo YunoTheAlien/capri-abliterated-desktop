@@ -85,7 +85,9 @@ namespace CapriDesktop
             int usual = 0, most = 0;
             foreach (KeyValuePair<int, int> one in counted) if (one.Value > most) { most = one.Value; usual = one.Key; }
             List<string> off = new List<string>();
-            foreach (KeyValuePair<string, int> start in starts) if (Math.Abs(start.Value - usual) > 1) off.Add(start.Key + " at " + start.Value + " for " + usual);
+            // Two pixels either way: a T's bar starts left of other letters' stems by that on a PC smoothing text without
+            // ClearType (Typing sound and Thinking at 42 for 44 on the test box), which nobody sees as out of line.
+            foreach (KeyValuePair<string, int> start in starts) if (Math.Abs(start.Value - usual) > 2) off.Add(start.Key + " at " + start.Value + " for " + usual);
             return off.Count == 0 ? null : string.Join("; ", off.ToArray());
         }
 

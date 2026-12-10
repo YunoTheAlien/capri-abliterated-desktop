@@ -1,5 +1,5 @@
 # Her menus and labels in Tamil: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe-ஐத் திற
+Open DesktopNeon Mainframe	DesktopNeon Mainframe-ஐத் திற
 Her folder	அவள் கோப்புறை
 Play	இயக்கு
 Music	இசை
@@ -7,7 +7,7 @@ Chess	சதுரங்கம்
 Connect four	நான்கு வரிசை
 Tic-tac-toe	டிக்-டாக்-டோ
 Rock, paper, scissors	கல், காகிதம், கத்தரிக்கோல்
-Hide Capri	Capri-ஐ மறை
+Hide DesktopNeon	DesktopNeon-ஐ மறை
 Hologram	ஹோலோகிராம்
 Normal	சாதாரண
 Small	சிறிய
@@ -37,7 +37,7 @@ Help page	உதவிப் பக்கம்
 Join the Discord	Discord-இல் சேர்
 Copy error details	பிழை விவரங்களை நகலெடு
 Check for updates	புதுப்பிப்புகளைச் சரிபார்
-Quit Capri	Capri-யிலிருந்து வெளியேறு
+Quit DesktopNeon	DesktopNeon-யிலிருந்து வெளியேறு
 MAINFRAME	MAINFRAME
 Settings	அமைப்புகள்
 Mods	மோட்கள்
@@ -220,4 +220,4 @@ Quiet until turned off	அணைக்கும் வரை அமைதி
 Export settings	அமைப்புகளை ஏற்றுமதி செய்
 Import settings	அமைப்புகளை இறக்குமதி செய்
 Save Mainframe position	Mainframe இடத்தைச் சேமி
-Capri options	Capri விருப்பங்கள்
+DesktopNeon options	DesktopNeon விருப்பங்கள்

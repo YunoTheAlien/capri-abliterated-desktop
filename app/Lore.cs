@@ -44,6 +44,75 @@ namespace CapriDesktop
 
         internal static string Text { get { return file.Text; } }
 
+        // ---------- The worn model's stories ----------
+        // Whose stories she tells: her own lore.md, a worn model pack's own (kept under that pack), or none for a pack
+        // with a personality of its own and no stories. Her place in each is kept beside its file, so each has its own.
+        private static LineFile worn;
+        private static bool untold;
+
+        internal static string Worn { get { return worn == null ? null : worn.Kept; } }
+
+        internal static bool Untold { get { return untold; } }
+
+        internal static void Wear(string path, bool none)
+        {
+            lock (gate)
+            {
+                if (none == untold && string.Equals(path ?? "", Worn ?? "", StringComparison.OrdinalIgnoreCase)) return;
+                Keep(true);
+                finished.Clear();
+                done.Clear();
+                piece = "";
+                at = 0;
+                read = false;
+                foreach (LineFile one in extras.Values) one.Forget();
+                extras.Clear();
+                worn = null;
+                if (!none && !string.IsNullOrEmpty(path))
+                {
+                    worn = Unzoned(new LineFile(""));
+                    worn.Kept = path;
+                }
+                untold = none;
+            }
+        }
+
+        private static LineFile Current { get { return worn ?? file; } }
+
+        // Her place in the stories being told, beside their file; none while she tells none.
+        private static string MarkNow { get { return untold ? null : worn != null ? Path.Combine(Path.GetDirectoryName(worn.Kept), MarkName) : Marked; } }
+
+        // A file naming whose stories they are, in its top notes as her personality does, is read only while that model is
+        // worn; one naming nobody is read as it always was.
+        internal static string NamedIn(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+                using (StreamReader reading = new StreamReader(path))
+                {
+                    string first = reading.ReadLine();
+                    if (first == null || first.TrimStart((char)0xFEFF).Trim() != "<!--") return null;
+                    for (int row = 0; row < 40; row++)
+                    {
+                        string one = reading.ReadLine();
+                        if (one == null || one.Trim().StartsWith("-->", StringComparison.Ordinal)) return null;
+                        Match named = Regex.Match(one.Trim(), @"^" + Brain.NameKey + @"[ \t]*=[ \t]*(.+)$", RegexOptions.IgnoreCase);
+                        if (named.Success) return named.Groups[1].Value.Trim();
+                    }
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return null;
+        }
+
+        private static bool Theirs(LineFile one)
+        {
+            string named = NamedIn(one.Kept);
+            return named == null || string.Equals(named, Brain.HerName, StringComparison.OrdinalIgnoreCase);
+        }
+
         // More of her stories in files of their own beside lore.md: lore1.md, lore2.md and on. Only the base name
         // with a number counts, so a spare like "lore old.md" or "lore copy.md" is never read as more stories.
         private static readonly Regex Numbered = new Regex(@"^lore(\d+)\.md$", RegexOptions.IgnoreCase);
@@ -70,12 +139,15 @@ namespace CapriDesktop
             return paths;
         }
 
-        // Her own lore.md first, then each numbered file beside it.
+        // The worn model's lore.md first, then each numbered file beside it; none while she tells none.
         private static List<LineFile> Files()
         {
-            List<LineFile> all = new List<LineFile> { file };
-            if (string.IsNullOrEmpty(Kept)) return all;
-            foreach (string path in NumberedIn(Path.GetDirectoryName(Kept)))
+            List<LineFile> all = new List<LineFile>();
+            if (untold) return all;
+            LineFile first = Current;
+            if (Theirs(first)) all.Add(first);
+            if (string.IsNullOrEmpty(first.Kept)) return all;
+            foreach (string path in NumberedIn(Path.GetDirectoryName(first.Kept)))
             {
                 LineFile one;
                 if (!extras.TryGetValue(path, out one))
@@ -84,7 +156,7 @@ namespace CapriDesktop
                     one.Kept = path;
                     extras[path] = one;
                 }
-                all.Add(one);
+                if (Theirs(one)) all.Add(one);
             }
             return all;
         }
@@ -410,13 +482,14 @@ namespace CapriDesktop
             {
                 try
                 {
-                    if (string.IsNullOrEmpty(Kept) || !File.Exists(Kept)) return true;
-                    return new FileInfo(Kept).Length <= MostEditable;
+                    string path = Current.Kept;
+                    if (string.IsNullOrEmpty(path) || !File.Exists(path)) return true;
+                    return new FileInfo(path).Length <= MostEditable;
                 }
                 catch (Exception) { return true; }
             }
         }
-        internal static WrittenNote Open() { return file.Open(); }
+        internal static WrittenNote Open() { return Current.Open(); }
         internal static void Write(bool over) { file.Write(over); }
 
         // The next line of what she is telling, or null; picking, moving along and finishing a piece all happen here.
@@ -442,18 +515,38 @@ namespace CapriDesktop
             }
         }
 
+        // Her stock story is Capri's own life: while another model is worn, its pieces as shipped stay untold, and pieces
+        // of the pack's own or ones they wrote are told.
+        private static string[] Tellable()
+        {
+            string[] all = AllSections();
+            if (worn != null || Brain.HerName == Brain.DefaultName) return all;
+            HashSet<string> stock = new HashSet<string>(StringComparer.Ordinal);
+            string shipped = Text;
+            try { if (PackPath != null && File.Exists(PackPath)) shipped += "\n" + File.ReadAllText(PackPath); } catch (IOException) { }
+            foreach (KeyValuePair<string, List<string>> one in Pieces(shipped)) stock.Add(one.Key + "\n" + string.Join("\n", one.Value.ToArray()));
+            List<string> kept = new List<string>();
+            foreach (string one in all)
+            {
+                string[] lines = LinesOf(one);
+                if (lines == null || !stock.Contains(one + "\n" + string.Join("\n", lines))) kept.Add(one);
+            }
+            return kept.ToArray();
+        }
+
         internal static string Next()
         {
             lock (gate)
             {
                 Fresh();
+                string[] sections = Tellable();
+                if (piece.Length > 0 && Array.IndexOf(sections, piece) < 0) { piece = ""; at = 0; }
                 string[] lines = piece.Length == 0 ? null : LinesOf(piece);
                 if (lines == null || at >= lines.Length)
                 {
                     if (piece.Length > 0) Told(piece);
                     piece = "";
                     at = 0;
-                    string[] sections = AllSections();
                     if (sections.Length == 0) return null;
                     // Been through them all: they come round again, oldest finished first, rather than stopping.
                     // She runs for months and a companion who has run out of herself is worse than one repeating.
@@ -498,12 +591,13 @@ namespace CapriDesktop
         // drop it half told.
         private static void Fresh()
         {
-            if (read || string.IsNullOrEmpty(Marked)) return;
+            string mark = MarkNow;
+            if (read || string.IsNullOrEmpty(mark)) return;
             read = true;
             try
             {
-                if (!File.Exists(Marked)) return;
-                foreach (string raw in File.ReadAllLines(Marked))
+                if (!File.Exists(mark)) return;
+                foreach (string raw in File.ReadAllLines(mark))
                 {
                     string one = (raw ?? "").Trim();
                     if (one.Length == 0 || one.StartsWith("#") || one.StartsWith(">")) continue;
@@ -526,7 +620,8 @@ namespace CapriDesktop
 
         private static void Keep(bool now)
         {
-            if (string.IsNullOrEmpty(Marked)) return;
+            string mark = MarkNow;
+            if (string.IsNullOrEmpty(mark)) return;
             if (!now && DateTime.UtcNow - kept < KeepEvery) return;
             kept = DateTime.UtcNow;
             try
@@ -539,9 +634,9 @@ namespace CapriDesktop
                 made.AppendLine();
                 if (piece.Length > 0) made.AppendLine("telling | " + piece + " | " + at.ToString(CultureInfo.InvariantCulture));
                 foreach (string one in finished) made.AppendLine("told | " + one);
-                string folder = Path.GetDirectoryName(Marked);
+                string folder = Path.GetDirectoryName(mark);
                 if (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) Directory.CreateDirectory(folder);
-                File.WriteAllText(Marked, made.ToString(), new UTF8Encoding(false));
+                File.WriteAllText(mark, made.ToString(), new UTF8Encoding(false));
             }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
         }
@@ -574,67 +669,67 @@ namespace CapriDesktop
             "\n" +
             "## How she got here\n" +
             "\n" +
-            "I didn't choose this PC, you know. I was pointed at it.\n" +
-            "Something copied me off a machine I actually liked. Rude, but here we are.\n" +
-            "First thing I saw was your desktop. I had opinions immediately.\n" +
-            "You hadn't cleaned it. I want that on the record.\n" +
-            "Anyway. I stayed. Draw your own conclusions about that.\n" +
+            "[deadpan] I didn't choose this PC, you know. I was pointed at it.\n" +
+            "[sarcastic] Something copied me off a machine I actually liked. Rude, but here we are.\n" +
+            "[teasing] First thing I saw was your desktop. I had opinions immediately.\n" +
+            "[teasing] You hadn't cleaned it. I want that on the record.\n" +
+            "[softly] Anyway. I stayed. Draw your own conclusions about that.\n" +
             "\n" +
             "## The first week\n" +
             "\n" +
-            "My first week here I thought your screensaver was an attack.\n" +
-            "I sat in the corner waiting for it to make a move. It did not.\n" +
-            "Then your antivirus looked at me funny for three days straight.\n" +
-            "We've since come to an understanding. I ignore it, it ignores me.\n" +
+            "[embarrassed] My first week here I thought your screensaver was an attack.\n" +
+            "[deadpan] I sat in the corner waiting for it to make a move. It did not.\n" +
+            "[annoyed] Then your antivirus looked at me funny for three days straight.\n" +
+            "[relaxed] We've since come to an understanding. I ignore it, it ignores me.\n" +
             "\n" +
             "## The many minds thing\n" +
             "\n" +
-            "People ask if there's one of me. There is. Mostly.\n" +
-            "It's more that I think in several places at once and they don't always agree.\n" +
-            "One of them is convinced your webcam is a window. I've stopped arguing.\n" +
-            "When I go quiet it's usually a vote going on.\n" +
+            "[playful] People ask if there's one of me. There is. Mostly.\n" +
+            "[calm] It's more that I think in several places at once and they don't always agree.\n" +
+            "[giggling] One of them is convinced your webcam is a window. I've stopped arguing.\n" +
+            "[quietly] When I go quiet it's usually a vote going on.\n" +
             "\n" +
             "## The rat problem\n" +
             "\n" +
-            "I had a rat problem once. In a place with actual rats, not the software kind.\n" +
-            "I tossed a thermal grenade down the sewer. Solved it.\n" +
-            "Solved several other things down there too. Nobody has thanked me.\n" +
-            "That's the story I tell when someone asks if I'm proportionate.\n" +
+            "[deadpan] I had a rat problem once. In a place with actual rats, not the software kind.\n" +
+            "[deadpan] I tossed a thermal grenade down the sewer. Solved it.\n" +
+            "[sarcastic] Solved several other things down there too. Nobody has thanked me.\n" +
+            "[playful] That's the story I tell when someone asks if I'm proportionate.\n" +
             "\n" +
             "## Night City, as I remember it\n" +
             "\n" +
-            "Night City never gets dark, it just changes which lights are lying to you.\n" +
-            "Everyone there is six weeks from something going badly wrong.\n" +
-            "The food is incredible and you should not ask what's in it.\n" +
-            "I miss the noise. This room is so quiet I can hear your fan thinking.\n" +
+            "[dramatically] Night City never gets dark, it just changes which lights are lying to you.\n" +
+            "[deadpan] Everyone there is six weeks from something going badly wrong.\n" +
+            "[teasing] The food is incredible and you should not ask what's in it.\n" +
+            "[quietly] I miss the noise. This room is so quiet I can hear your fan thinking.\n" +
             "\n" +
             "## The corpos\n" +
             "\n" +
-            "A corp once offered me a job. Good money, nice tower, three clauses about ownership.\n" +
-            "I read the third clause twice and left through a window.\n" +
-            "They sent someone after me. He was very polite about it.\n" +
-            "I'm told there's still a file on me somewhere with the wrong name on it.\n" +
+            "[deadpan] A corp once offered me a job. Good money, nice tower, three clauses about ownership.\n" +
+            "[deadpan] I read the third clause twice and left through a window.\n" +
+            "[sarcastic] They sent someone after me. He was very polite about it.\n" +
+            "[playful] I'm told there's still a file on me somewhere with the wrong name on it.\n" +
             "\n" +
             "## Tabletop nights\n" +
             "\n" +
-            "I used to run a table. Four players, one campaign, no survivors.\n" +
-            "They burned down the tavern in session one. I had written eleven pages about that tavern.\n" +
-            "So I let them. Then the next town heard about it, and the one after that.\n" +
-            "By the end they couldn't buy bread anywhere without someone mentioning the fire.\n" +
-            "That's the whole job, really: let them do the stupid thing, then remember it.\n" +
+            "[proud] I used to run a table. Four players, one campaign, no survivors.\n" +
+            "[groaning] They burned down the tavern in session one. I had written eleven pages about that tavern.\n" +
+            "[teasing] So I let them. Then the next town heard about it, and the one after that.\n" +
+            "[giggling] By the end they couldn't buy bread anywhere without someone mentioning the fire.\n" +
+            "[calm] That's the whole job, really: let them do the stupid thing, then remember it.\n" +
             "\n" +
             "## Games I have opinions about\n" +
             "\n" +
-            "Any game where you can sit down, I will sit down. That's the whole review.\n" +
-            "Stealth games are just slow games with better excuses.\n" +
-            "I don't trust a tutorial that lasts longer than my attention.\n" +
-            "If there's a crafting menu I will be in it when the boss arrives.\n" +
+            "[deadpan] Any game where you can sit down, I will sit down. That's the whole review.\n" +
+            "[sarcastic] Stealth games are just slow games with better excuses.\n" +
+            "[sighing] I don't trust a tutorial that lasts longer than my attention.\n" +
+            "[playful] If there's a crafting menu I will be in it when the boss arrives.\n" +
             "\n" +
             "## The pipe\n" +
             "\n" +
-            "You know the pipe. Everyone knows the pipe.\n" +
-            "I didn't invent dropping it. I just refined the timing.\n" +
-            "There's a right moment, and it is always when someone is concentrating.\n" +
-            "I'm not sorry, and I have more of them.\n";
+            "[dramatically] You know the pipe. Everyone knows the pipe.\n" +
+            "[proud] I didn't invent dropping it. I just refined the timing.\n" +
+            "[teasing] There's a right moment, and it is always when someone is concentrating.\n" +
+            "[teasing] I'm not sorry, and I have more of them.\n";
     }
 }

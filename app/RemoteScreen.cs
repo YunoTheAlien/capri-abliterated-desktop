@@ -10,7 +10,7 @@ using System.Threading;
 
 namespace CapriDesktop
 {
-    // Capri Remote's screen view (remote/PROTOCOL.md 8.2): the chosen monitor, or Auto's, a few frames a second, shrunk
+    // DesktopNeon Remote's screen view (remote/PROTOCOL.md 8.2): the chosen monitor, or Auto's, a few frames a second, shrunk
     // and sealed. Nothing goes while it doesn't change, and at most two frames ride ahead of the last ack.
 
     // A monitor a phone can pick: its number as Windows counts it ("2" for \\.\DISPLAY2), and where it sits.
@@ -246,7 +246,7 @@ namespace CapriDesktop
                 watch.AckAt = Now();
                 if (worker == null)
                 {
-                    worker = new Thread(Run) { IsBackground = true, Name = "Capri Remote screen", Priority = ThreadPriority.BelowNormal };
+                    worker = new Thread(Run) { IsBackground = true, Name = "DesktopNeon Remote screen", Priority = ThreadPriority.BelowNormal };
                     worker.Start();
                 }
             }

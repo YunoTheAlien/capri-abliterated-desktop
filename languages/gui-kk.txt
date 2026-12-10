@@ -1,5 +1,5 @@
 # Her menus and labels in Kazakh: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe ашу
+Open DesktopNeon Mainframe	DesktopNeon Mainframe ашу
 Her folder	Оның қапқасы
 Play	Ойнату
 Music	Музыка
@@ -7,7 +7,7 @@ Chess	Шахмат
 Connect four	Төртеу қатарынан
 Tic-tac-toe	Крестики-нолики
 Rock, paper, scissors	Тас, қағаз, қайшы
-Hide Capri	Capri-ді жасыру
+Hide DesktopNeon	DesktopNeon-ді жасыру
 Hologram	Голограмма
 Normal	Қалыпты
 Small	Кіші
@@ -37,7 +37,7 @@ Help page	Анықтама беті
 Join the Discord	Discord-қа қосылу
 Copy error details	Қате мәліметтерін көшіру
 Check for updates	Жаңартуларды тексеру
-Quit Capri	Capri-ден шығу
+Quit DesktopNeon	DesktopNeon-ден шығу
 MAINFRAME	MAINFRAME
 Settings	Параметрлер
 Mods	Модтар
@@ -220,4 +220,4 @@ Quiet until turned off	Өшірілгенше үнсіз
 Export settings	Баптауларды экспорттау
 Import settings	Баптауларды импорттау
 Save Mainframe position	Mainframe орнын сақтау
-Capri options	Capri параметрлері
+DesktopNeon options	DesktopNeon параметрлері

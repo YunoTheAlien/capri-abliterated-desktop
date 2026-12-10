@@ -367,7 +367,7 @@ namespace CapriDesktop
             };
             string[,] files =
             {
-                { Moments.FileName, Moments.Kept }, { Angles.FileName, Angles.Kept },
+                { Moments.FileName, Moments.Kept }, { ActLines.FileName, ActLines.Kept }, { Answers.FileName, Answers.Kept }, { Angles.FileName, Angles.Kept },
                 { Touch.FileName, Touch.Kept }, { ChessTalk.FileName, ChessTalk.Kept }
             };
             int read = 0, pooled = 0;
@@ -413,7 +413,7 @@ namespace CapriDesktop
         {
             string folder = Path.Combine(output, "spares");
             Directory.CreateDirectory(folder);
-            string program = Path.Combine(folder, "Capri.exe");
+            string program = Path.Combine(folder, CapriSetup.Program.AppFile);
             File.WriteAllText(program, "build 1");
             if (CapriSetup.Program.SpareForTest(Path.Combine(folder, "NotHere.exe")) != null) throw new Exception("A program that is not there was spared.");
 

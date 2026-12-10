@@ -56,7 +56,7 @@ namespace CapriDesktop
             new Act("insulted", "words", null, 20, 20, -2),
             new Act("called on", "words", null, 30, 30, 0),
             new Act("ignored", "other", null, 240, 8, -1),
-            // Feed her, cheapest first once sorted, each food its own act. A file that names only "fed" or "treat"
+            // Feed, cheapest first once sorted, each food its own act. A file that names only "fed" or "treat"
             // gives that to each food in it.
             new Act("snack", "fed", 2, new Offer("A snack", 10)),
             new Act("meal", "fed", 2, new Offer("A proper meal", 25)),

@@ -1,5 +1,5 @@
 # Her menus and labels in Icelandic: the English, a tab, then the translation.
-Open Capri Mainframe	Opna Capri Mainframe
+Open DesktopNeon Mainframe	Opna DesktopNeon Mainframe
 Her folder	Mappan hennar
 Play	Spila
 Music	Tónlist
@@ -7,7 +7,7 @@ Chess	Skák
 Connect four	Fjórir í röð
 Tic-tac-toe	Krossa-bolti
 Rock, paper, scissors	Steinn, skæri, blað
-Hide Capri	Fela Capri
+Hide DesktopNeon	Fela DesktopNeon
 Hologram	Hólógram
 Normal	Venjulegt
 Small	Lítið
@@ -37,7 +37,7 @@ Help page	Hjálparsíða
 Join the Discord	Taktu þátt í Discord
 Copy error details	Afrita villuupplýsingar
 Check for updates	Athuga uppfærslur
-Quit Capri	Hætta Capri
+Quit DesktopNeon	Hætta DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Stillingar
 Mods	Mod
@@ -220,4 +220,4 @@ Quiet until turned off	Þögn þar til slökkt er
 Export settings	Flytja út stillingar
 Import settings	Flytja inn stillingar
 Save Mainframe position	Vista staðsetningu Mainframe
-Capri options	Capri valkostir
+DesktopNeon options	DesktopNeon valkostir

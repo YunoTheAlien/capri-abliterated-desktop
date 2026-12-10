@@ -891,12 +891,12 @@ namespace CapriDesktop
             if (!IsNewer("v0.9.427", new Version(0, 9, 426)) || IsNewer("v0.9.427pi", new Version(0, 9, 426)))
                 throw new Exception("An older build's view of the release tags changed.");
             if (ReleaseFile.Own("0.9.427pi") != "0.9.427" || ReleaseFile.Own("0.9.426") != "0.9.426" || ReleaseFile.Own("0.9.070") != "0.9.070"
-                || !ReleaseFile.Address("capri-codex-1.pack", "0.9.425").EndsWith("/releases/download/v0.9.425/capri-codex-1.pack", StringComparison.Ordinal)
-                || !ReleaseFile.Address(Codex.NameFor("0.9.432test"), "0.9.432test").EndsWith("/releases/download/v0.9.432/desktopneon-codex-0.9.432test.pack", StringComparison.Ordinal))
+                || ReleaseFile.Address(Codex.NameFor("0.9.432test")) != "https://github.com/" + ModDirectory.ModsRepo + "/releases/download/neon-files/desktopneon-codex-0.9.432test.pack"
+                || LearnDictionary.Url != "https://github.com/" + ModDirectory.ModsRepo + "/releases/download/neon-files/JMdict_e.gz")
                 throw new Exception("A release file was looked for under the wrong tag.");
             if (Codex.Name != Codex.NameFor(string.IsNullOrEmpty(CodexSum.Tag) ? Companion.Built : CodexSum.Tag) || Codex.NameFor("0.9.433") != "desktopneon-codex-0.9.433.pack")
                 throw new Exception("Her codex isn't named for the release that carries it: " + Codex.Name);
-            checks.Add("PASS release tags: 0.9.427pi is 0.9.427 to her update check, so v0.9.428 replaces it; an older build sees v0.9.427 and not v0.9.427pi; her own files come from the numbers-only tag; her codex is named for its release, capri-codex-0.9.432test.pack from v0.9.432");
+            checks.Add("PASS release tags: 0.9.427pi is 0.9.427 to her update check, so v0.9.428 replaces it; an older build sees v0.9.427 and not v0.9.427pi; her codex, stories, dictionary and Mixed voice come from the mods repo's neon-files release, the codex named for its version");
         }
 
         // A site that is also an app: the app first, what they use or say decides it after, and a question when they
@@ -1646,7 +1646,7 @@ namespace CapriDesktop
                 string faked = planner.Ask("make yourself even bigger");
                 string[] sent;
                 lock (asked) sent = asked.ToArray();
-                if (senpai != "There, a bit bigger, choom." || still != "Okay, I'll stay put." || faked != "That setting hasn't changed yet. It's in Capri Mainframe > Settings." || sent.Length != 6
+                if (senpai != "There, a bit bigger, choom." || still != "Okay, I'll stay put." || faked != "That setting hasn't changed yet. It's in DesktopNeon Mainframe > Settings." || sent.Length != 6
                     || string.Join(",", did.ToArray()) != "capri_settings:size:set:bigger,capri_settings:wander:off" || levels["size"] != 4 || switches["wander"] != false
                     || !sent[0].Contains("like set size bigger for make yourself bigger") || !sent[0].Contains("\"voice_speed\"") || !sent[1].Contains("Set my size to Medium+.") || !sent[3].Contains("Turned Wander off.")
                     || !sent[5].Contains("You said you did something that needs capri_settings"))
@@ -2295,6 +2295,57 @@ namespace CapriDesktop
             checks.Add("PASS her stories are told a piece at a time: the lines of one come in the order they are written, the piece is finished before another starts, the set comes round again once she has been through it, her place survives being closed mid-story, an empty file says nothing, and a story matching her mood comes first with the next one as the fallback; a piece the pack renamed is followed rather than doubled, and lore1.md is read as more of her stories while other names are not");
         }
 
+        // Her questions answered: a short answer to a line of hers that asked something goes with it, her own line for that
+        // answer first (answers.md), else her brain told what she asked.
+        private void SmokeQuestionAnswers(List<string> checks)
+        {
+            List<string> problems = new List<string>();
+            if (!Answers.Asks("Uppies?") || !Answers.Asks("Want a joke? ") || Answers.Asks("Hi there.") || Answers.Asks("")) problems.Add("a question of hers wasn't told from a line that isn't one");
+            string[,] kinds = { { "yes", Answers.Yes }, { "Sure!", Answers.Yes }, { "go for it", Answers.Yes }, { "nah", Answers.No }, { "no thanks", Answers.No },
+                { "not now", Answers.No }, { "the blue one", Answers.Other }, { "I was going to make dinner and then watch something with my sister tonight", null } };
+            for (int i = 0; i < kinds.GetLength(0); i++)
+                if (Answers.Kind(kinds[i, 0]) != kinds[i, 1]) problems.Add("\"" + kinds[i, 0] + "\" read as " + (Answers.Kind(kinds[i, 0]) ?? "no answer") + ", not " + (kinds[i, 1] ?? "no answer"));
+            string keptWas = Answers.Kept;
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "capri-answers-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                System.IO.Directory.CreateDirectory(folder);
+                Answers.Kept = System.IO.Path.Combine(folder, Answers.FileName);
+                Answers.Write(false);
+                if (!System.IO.File.Exists(Answers.Kept)) problems.Add("answers.md was not written");
+                System.IO.File.WriteAllText(Answers.Kept, "# What she says when you answer her\r\n\r\n## Want a joke? / yes\r\n\r\nRight, here goes.\r\n\r\n## Want a joke? / no\r\n\r\nYour loss.\r\n");
+                if (Answers.For("Want a joke?", Answers.Yes) != "Right, here goes." || Answers.For("Want a joke?", Answers.No) != "Your loss.")
+                    problems.Add("her own answer lines weren't found by question and answer");
+                if (Answers.For("Want a joke?", Answers.Other) != null || Answers.For("Pat me?", Answers.Yes) != null) problems.Add("an answer with no line written still gave one");
+                // A family: "...Again?" answers every question ending Again?, the longest ending first, its own section before both.
+                System.IO.File.AppendAllText(Answers.Kept, "\r\n## ...Again? / no\r\n\r\nLet it go.\r\n\r\n## ...me. Again? / no\r\n\r\nMe neither.\r\n\r\n## Want a joke? Again? / no\r\n\r\nNo second joke.\r\n");
+                if (Answers.For("Brain freeze. Again?", Answers.No) != "Let it go." || Answers.For("Lost me. Again?", Answers.No) != "Me neither." || Answers.For("Want a joke? Again?", Answers.No) != "No second joke." || Answers.For("Brain freeze. Again?", Answers.Yes) != null)
+                    problems.Add("a family's lines weren't found by the question's ending, longest first, after its own");
+                // The lines she ships: every question of hers that ends Again? has a yes, a no and an other.
+                foreach (string answered in new[] { Answers.Yes, Answers.No, Answers.Other })
+                    if (!AnswerLines.Offers.Contains("## ...Again? / " + answered + "\n")) problems.Add("her shipped lines have no ...Again? / " + answered);
+                if (Answers.Note("Want a joke?").IndexOf("You just asked them: \"Want a joke?\"", StringComparison.Ordinal) < 0) problems.Add("her brain's note doesn't say what she asked");
+                if (Answers.Note("Want a joke?", Answers.Yes).IndexOf("do it now", StringComparison.Ordinal) < 0 || Answers.Note("Want a joke?", Answers.No).IndexOf("don't ask it again", StringComparison.Ordinal) < 0 || Answers.Note("Want a joke?", Answers.Other).IndexOf("do it now", StringComparison.Ordinal) >= 0)
+                    problems.Add("her brain wasn't told to do an offer on yes and leave it on no");
+
+                // In her brain: the answer goes with her question only while her own line asking it is the last thing said.
+                Brain probe = new Brain();
+                string kind;
+                probe.Own("Want a joke?");
+                if (probe.AnswerTo("sure", out kind) != "Want a joke?" || kind != Answers.Yes) problems.Add("a yes to her question wasn't tied to it: " + (kind ?? "nothing"));
+                if (probe.AnswerTo("so I was reading about the history of trains today and wondered what you thought about it", out kind) != null) problems.Add("a long message of their own was read as an answer");
+                probe.Own("Hello again.");
+                if (probe.AnswerTo("yes", out kind) != null) problems.Add("a yes was tied to a line of hers that asked nothing");
+            }
+            finally
+            {
+                Answers.Kept = keptWas;
+                try { System.IO.Directory.Delete(folder, true); } catch (Exception caughtOne) { Brain.Caught(caughtOne); }
+            }
+            if (problems.Count > 0) throw new Exception("Her questions' answers went wrong: " + string.Join("; ", problems.ToArray()));
+            checks.Add("PASS her questions answered: a short yes, no or other answer goes with a line of hers that asked something, her own line for it from answers.md first, else her brain told what she asked, to do an offer on a yes and leave it on a no, a family's lines (...Again?) for every question ending so; a long message or one after a line that asked nothing stays its own");
+        }
+
         // The lines she says on her own: that they come out of her file, that her file can be edited and emptied
         // without leaving her mute, and that topping it up never touches a line of theirs.
         private void SmokeOwnMoments(List<string> checks)
@@ -2319,6 +2370,21 @@ namespace CapriDesktop
                 // A line out of the file, not the source.
                 string said = Moments.Pick(Moments.PopIn, stock);
                 if (said == null || Array.IndexOf(stock, said) >= 0) problems.Add("popping in did not come from her file: " + (said ?? "nothing"));
+
+                // Grown lines join a moment as they do her reactions: with the file's lines all heard, a grown one is said. A
+                // section of two, so the one grown line comes up within the tries whatever size the shipped pool grows to.
+                Func<string, string, string, string[], string[]> grownWas = Personalities.Grown;
+                string grownFile = System.IO.File.ReadAllText(Moments.Kept);
+                try
+                {
+                    System.IO.File.WriteAllText(Moments.Kept, "# Capri's own moments\r\n\r\n## " + Moments.PopIn + "\r\n\r\nFirst.\r\nSecond.\r\n");
+                    Personalities.Grown = delegate(string personality, string mood, string set, string[] hers)
+                    { return set == Moments.PopIn ? new List<string>(hers) { "grown pop in" }.ToArray() : hers; };
+                    bool grownSaid = false;
+                    for (int tries = 0; tries < 200 && !grownSaid; tries++) grownSaid = Moments.Pick(Moments.PopIn, stock) == "grown pop in";
+                    if (!grownSaid) problems.Add("a grown line never joined popping in");
+                }
+                finally { Personalities.Grown = grownWas; System.IO.File.WriteAllText(Moments.Kept, grownFile); }
 
                 // Their own line is the one she says when it is the only one there, and between versions the file is left as
                 // they wrote it: a section they took out stays out until a new version writes the file new.
@@ -2346,7 +2412,7 @@ namespace CapriDesktop
                 try { System.IO.Directory.Delete(folder, true); } catch (System.IO.IOException) { }
             }
             if (problems.Count > 0) throw new Exception("Her own moments went wrong: " + string.Join("; ", problems.ToArray()));
-            checks.Add("PASS the lines she says on her own come out of moments.md: every pool the code asks for is a section in it, a line of theirs is what she says, their file is left as they wrote it between versions, and an emptied section or a deleted file falls back to the lines in the build rather than leaving her mute");
+            checks.Add("PASS the lines she says on her own come out of moments.md: every pool the code asks for is a section in it, grown lines join it, a line of theirs is what she says, their file is left as they wrote it between versions, and an emptied section or a deleted file falls back to the lines in the build rather than leaving her mute");
         }
 
         // Her spells away from the PC: short ones aren't sleep, long ones get a question, their answer decides, and the

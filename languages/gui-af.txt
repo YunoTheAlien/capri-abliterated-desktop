@@ -1,5 +1,5 @@
 # Her menus and labels in Afrikaans: the English, a tab, then the translation.
-Open Capri Mainframe	Maak Capri Mainframe oop
+Open DesktopNeon Mainframe	Maak DesktopNeon Mainframe oop
 Her folder	Haar gids
 Play	Speel
 Music	Musiek
@@ -7,7 +7,7 @@ Chess	Skaak
 Connect four	Vier op 'n ry
 Tic-tac-toe	Boter, kaas en eiers
 Rock, paper, scissors	Klip, papier, skêr
-Hide Capri	Versteek Capri
+Hide DesktopNeon	Versteek DesktopNeon
 Hologram	Hologram
 Normal	Normaal
 Small	Klein
@@ -37,7 +37,7 @@ Help page	Hulpbladsy
 Join the Discord	Sluit aan by die Discord
 Copy error details	Kopieer foutbesonderhede
 Check for updates	Soek vir opdaterings
-Quit Capri	Sluit Capri af
+Quit DesktopNeon	Sluit DesktopNeon af
 MAINFRAME	MAINFRAME
 Settings	Instellings
 Mods	Modifikasies
@@ -220,4 +220,4 @@ Quiet until turned off	Stil tot afgeskakel
 Export settings	Voer instellings uit
 Import settings	Voer instellings in
 Save Mainframe position	Stoor Mainframe-posisie
-Capri options	Capri-opsies
+DesktopNeon options	DesktopNeon-opsies

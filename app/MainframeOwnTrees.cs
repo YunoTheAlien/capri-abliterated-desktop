@@ -136,8 +136,8 @@ namespace CapriDesktop
             dangerConfirm = (Key)rows["Confirm"];
             dangerAsk = (Key)rows["Uninstall"];
             dangerConfirm.Loud = true;
-            dangerConfirm.AccessibleName = "Opens Uninstall Capri. Nothing is removed until its own Uninstall button";
-            dangerAsk.AccessibleName = "Uninstall Capri: asks to confirm first";
+            dangerConfirm.AccessibleName = "Opens Uninstall DesktopNeon. Nothing is removed until its own Uninstall button";
+            dangerAsk.AccessibleName = "Uninstall DesktopNeon: asks to confirm first";
             dangerConfirm.Visible = false;
         }
 
@@ -183,8 +183,8 @@ namespace CapriDesktop
             + "--Keys note [caption]\n--Cancel [buttonSmall, hidden] 60 (command: cancel keys)\n--Confirm [buttonSmall, hidden] 78 (command: confirm keys)\n"
             + "--Off [buttonSmall, hidden] 46 (command: push off)\n";
 
-        // DANGER ZONE, last on the page: Uninstall Capri, its key turning to Confirm and Cancel for 10 seconds when pressed.
-        internal const string DangerTree = "settings\n-DANGER ZONE\n--Uninstall Capri [buttonRow]\n---Confirm [buttonSmall] (command: uninstall confirm)\n"
+        // DANGER ZONE, last on the page: Uninstall DesktopNeon, its key turning to Confirm and Cancel for 10 seconds when pressed.
+        internal const string DangerTree = "settings\n-DANGER ZONE\n--Uninstall DesktopNeon [buttonRow]\n---Confirm [buttonSmall] (command: uninstall confirm)\n"
             + "---Uninstall [buttonSmall] (command: uninstall ask)\n";
 
         internal const string GeneralTree = "settings\n-GENERAL SETTINGS\n--Save Mainframe position [switch] (command: remember panel)\n"

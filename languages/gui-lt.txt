@@ -1,5 +1,5 @@
 # Her menus and labels in Lithuanian: the English, a tab, then the translation.
-Open Capri Mainframe	Atidaryti Capri Mainframe
+Open DesktopNeon Mainframe	Atidaryti DesktopNeon Mainframe
 Her folder	Jos aplankas
 Play	Groti
 Music	Muzika
@@ -7,7 +7,7 @@ Chess	Šachmatai
 Connect four	Keturi iš eilės
 Tic-tac-toe	Kryžiukai nuliukai
 Rock, paper, scissors	Akmuo, popierius, žirklės
-Hide Capri	Slėpti Capri
+Hide DesktopNeon	Slėpti DesktopNeon
 Hologram	Holograma
 Normal	Normalus
 Small	Mažas
@@ -37,7 +37,7 @@ Help page	Pagalbos puslapis
 Join the Discord	Prisijunkite prie Discord
 Copy error details	Kopijuoti klaidos detales
 Check for updates	Tikrinti atnaujinimus
-Quit Capri	Išjungti Capri
+Quit DesktopNeon	Išjungti DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Nustatymai
 Mods	Modifikacijos
@@ -220,4 +220,4 @@ Quiet until turned off	Tyla, kol išjungsiu
 Export settings	Eksportuoti nustatymus
 Import settings	Importuoti nustatymus
 Save Mainframe position	Išsaugoti Mainframe padėtį
-Capri options	Capri parinktys
+DesktopNeon options	DesktopNeon parinktys

@@ -419,7 +419,7 @@ namespace CapriDesktop
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             HttpWebRequest request = (HttpWebRequest)WebRequest.Create(Host + path);
             request.Method = method;
-            request.UserAgent = "Capri-Desktop";
+            request.UserAgent = CapriDesktop.Anon.Agent;
             request.Headers["xi-api-key"] = key;
             request.ServicePoint.Expect100Continue = false;
             request.Timeout = Patience;
@@ -821,7 +821,7 @@ namespace CapriDesktop
     }
 
     // Bonk is her thud when she's thrown into an edge of her screen or the taskbar.
-    internal enum Cue { Arrive, Leave, Hop, Click, Bonk, Snap, Pipe }
+    internal enum Cue { Arrive, Leave, Hop, Click, Bonk, Snap, Pipe, Liked, Disliked }
 
     internal static class Sfx
     {
@@ -833,8 +833,17 @@ namespace CapriDesktop
         internal static Action Untyped;
         internal const double TypeLimit = 6;
 
+#if CHECKS
+        // For the checks: every sound asked for, before her volume or speakers have a say.
+        internal static Action<Cue> Asked;
+#endif
+
         internal static void Play(Cue cue)
         {
+#if CHECKS
+            Action<Cue> asked = Asked;
+            if (asked != null) asked(cue);
+#endif
             Action<short[]> output = Out;
             int level = Level;
             if (output == null || level <= 0) return;
@@ -980,6 +989,9 @@ namespace CapriDesktop
                 // Shorter and brighter than a bonk, and gone almost at once: a crack, not a thud.
                 case Cue.Snap: return Sweep(0.07, 2300, 320, 0.0008, level);
                 case Cue.Pipe: return Pipe(level);
+                // Her little heart: a short lift up for something she likes, a short drop for something she doesn't.
+                case Cue.Liked: return Sweep(0.12, 880, 1320, 0.006, level * 3 / 5);
+                case Cue.Disliked: return Sweep(0.15, 560, 300, 0.008, level * 3 / 5);
                 default: return Sweep(0.05, 1600, 1350, 0.003, level * 3 / 4);
             }
         }
@@ -3016,8 +3028,6 @@ namespace CapriDesktop
         internal const string MixedName = "desktopneon-voice-mixed-1.onnx";
         internal const long MixedSize = 278125275;
         internal const string MixedSha = "aed884751a5af6a0575b1c5c33f17a3b145b972f2d27babf7ca12bdc21ed468d";
-        // The release it first went out on; empty is this build's own.
-        internal static string MixedTag = "";
         internal static string LqUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2";
         internal const long LqArchiveSize = 132353410, LqSize = 114202993;
         internal const string LqArchiveSha = "72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653";
@@ -3090,7 +3100,7 @@ namespace CapriDesktop
             string target = Path.Combine(folder, FileOf(quality));
             if (quality == Mixed)
             {
-                Engine.Fetch(ReleaseFile.Address(MixedName, MixedTag), target, MixedSize, MixedSha, "her Mixed voice", progress, stopped);
+                Engine.Fetch(ReleaseFile.Address(MixedName), target, MixedSize, MixedSha, "her Mixed voice", progress, stopped);
                 return;
             }
             // LQ comes inside k2-fsa's archive: only its model is kept, beside her own voices.
@@ -3297,7 +3307,7 @@ namespace CapriDesktop
             string quality = Quality, model = VoiceQuality.Model(folder, quality);
             if (tts != IntPtr.Zero && lang == wanted && openModel == model) return;
             if (IntPtr.Size != 8) throw new VoiceException("Her free voice needs 64-bit Windows.");
-            if (!Installed) throw new VoiceException("Set up her free voice in Capri Mainframe.");
+            if (!Installed) throw new VoiceException("Set up her free voice in DesktopNeon Mainframe.");
             Load(folder);
             Close();
             List<IntPtr> held = new List<IntPtr>();
@@ -3998,6 +4008,15 @@ namespace CapriDesktop
         internal static Func<string, long> DiskRoom = delegate(string drive) { return new DriveInfo(drive).AvailableFreeSpace; };
         internal Machine Hardware;
         internal volatile bool CpuOnly;
+        // The side she woke on: the card, or the processor when the card was short of room or busy.
+        private volatile bool onCpu;
+        internal bool OnCpu { get { return CpuOnly || onCpu; } }
+        // Room on the card her talker and codec need, with a margin, and the load past which the card is left to others.
+        internal const long CardNeeds = 2560L << 20;
+        internal const double CardTooBusy = 90;
+        // The card's memory in use and its busy share, -1 when Windows can't say; stood in by the checks.
+        internal static Func<long> CardUsed = SystemUse.CardMemoryUsed;
+        internal static Func<double> CardLoad = SystemUse.CardBusy;
         private readonly string folder;
         private readonly string engine;
         private readonly object gate = new object();
@@ -4087,7 +4106,7 @@ namespace CapriDesktop
         internal ProcessStartInfo StartInfo(int number)
         {
             Machine machine = Hardware ?? (Hardware = Machine.Read());
-            ProcessStartInfo info = new ProcessStartInfo(Server, "--model \"" + Path.Combine(folder, ModelFile) + "\" --codec \"" + Path.Combine(folder, CodecFile) + "\" --host 127.0.0.1 --port " + number + " --ctx-size 1024 --codec-chunk-dur " + (Smaller(machine) ? "2" : "6") + (CpuOnly ? " --device CPU" : ""));
+            ProcessStartInfo info = new ProcessStartInfo(Server, "--model \"" + Path.Combine(folder, ModelFile) + "\" --codec \"" + Path.Combine(folder, CodecFile) + "\" --host 127.0.0.1 --port " + number + " --ctx-size 1024 --codec-chunk-dur " + (Smaller(machine) ? "2" : "6") + (OnCpu ? " --device CPU" : ""));
             info.UseShellExecute = false;
             info.CreateNoWindow = true;
             info.RedirectStandardError = true;
@@ -4096,6 +4115,76 @@ namespace CapriDesktop
         }
 
         internal static bool Smaller(Machine machine) { return machine.Vram < CardRecommended; }
+
+        // Card or processor for her next wake, and why: the processor when Use CPU for HD is on, or the card has too little room
+        // or is too busy for her; the card otherwise, and when Windows can't say. Her own room counts as free while she is on it.
+        internal bool Side(out string why)
+        {
+            if (CpuOnly) { why = "Use CPU for HD is on"; return true; }
+            Machine machine = Hardware ?? (Hardware = Machine.Read());
+            long total = machine.Vram, used = total > 0 ? CardUsed() : -1;
+            if (total <= 0 || used < 0) { why = "the card's room is unknown"; return false; }
+            long free = Math.Max(0, total - used) + (Awake && !onCpu ? CardNeeds : 0);
+            if (free < CardNeeds) { why = "the card has " + Engine.Amount(free) + " free of " + Engine.Amount(total) + ", under the " + Engine.Amount(CardNeeds) + " she needs"; return true; }
+            double busy = CardLoad();
+            if (busy >= CardTooBusy) { why = "the card is " + (int)busy + "% busy"; return true; }
+            why = "the card has " + Engine.Amount(free) + " free" + (busy >= 0 ? " and is " + (int)busy + "% busy" : "");
+            return false;
+        }
+
+        // At a rest, the side she'd wake on now when it isn't the one she is on: she moves there, never mid-line.
+        internal void Reconsider()
+        {
+            if (!Awake || CpuOnly) return;
+            string why;
+            bool want = Side(out why);
+            if (want == onCpu) return;
+            lock (gate) { if (!awake || busyLines > 0) return; }
+            Brain.Log("HD voice", -1, "moving to " + (want ? "the processor" : "the graphics card") + " at a rest: " + why + ".");
+            Stop();
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { Warm(); } catch (VoiceException) { } catch (OperationCanceledException) { } });
+        }
+
+        private int busyLines;
+
+#if CHECKS
+        // Card or processor from the card's room and load: short of room or too busy, the processor; with room, the card; Use
+        // CPU for HD forces the processor; unknown keeps the card; the side picked is the launch's.
+        internal static void SideCheck(List<string> checks, string data)
+        {
+            Func<long> usedWas = CardUsed;
+            Func<double> loadWas = CardLoad;
+            List<string> wrong = new List<string>();
+            try
+            {
+                QwenVoice voice = new QwenVoice(data) { Hardware = new Machine { Vram = 16303L << 20, Ram = 32L << 30 } };
+                string why;
+                long used = 14595L << 20;
+                double load = 20;
+                CardUsed = delegate { return used; };
+                CardLoad = delegate { return load; };
+                if (!voice.Side(out why) || why.IndexOf("free of", StringComparison.Ordinal) < 0) wrong.Add("a nearly full card kept her on it: " + why);
+                used = 4L << 30;
+                if (voice.Side(out why) || why.IndexOf("free", StringComparison.Ordinal) < 0) wrong.Add("a card with room sent her to the processor: " + why);
+                load = 97;
+                if (!voice.Side(out why) || why.IndexOf("97% busy", StringComparison.Ordinal) < 0) wrong.Add("a busy card kept her on it: " + why);
+                load = 20;
+                voice.CpuOnly = true;
+                if (!voice.Side(out why) || why != "Use CPU for HD is on") wrong.Add("Use CPU for HD didn't force the processor: " + why);
+                voice.CpuOnly = false;
+                used = -1;
+                if (voice.Side(out why)) wrong.Add("an unknown card sent her to the processor: " + why);
+                voice.onCpu = true;
+                bool cpuLaunch = voice.StartInfo(1234).Arguments.EndsWith(" --device CPU", StringComparison.Ordinal);
+                voice.onCpu = false;
+                bool cardLaunch = !voice.StartInfo(1234).Arguments.Contains("--device");
+                if (!cpuLaunch || !cardLaunch) wrong.Add("the side picked wasn't the launch's: processor " + cpuLaunch + ", card " + cardLaunch);
+            }
+            finally { CardUsed = usedWas; CardLoad = loadWas; }
+            if (wrong.Count > 0) throw new Exception("Her HD voice's side went wrong: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS her HD voice's side: the processor when the card is nearly full or too busy or Use CPU for HD is on, the card when it has room or Windows can't say, and the launch follows the side picked");
+        }
+#endif
 
         internal static bool Warn(Machine machine) { return Smaller(machine) || machine.Ram < RamRecommended; }
 
@@ -4146,7 +4235,10 @@ namespace CapriDesktop
                     if (awake && (server == null || !server.HasExited)) return;
                     Close();
                     memoryFailed = false;
-                    if (!Installed) throw new VoiceException("Get her HD voice in Capri Mainframe first.");
+                    if (!Installed) throw new VoiceException("Get her HD voice in DesktopNeon Mainframe first.");
+                    string why;
+                    onCpu = Side(out why);
+                    Brain.Log("HD voice", -1, "waking on " + (onCpu ? "the processor" : "the graphics card") + ": " + why + ".");
                     number = port = Engine.FreePort();
                     spawned++;
                     try { running = server = Spawn(StartInfo(number)); }
@@ -4160,7 +4252,7 @@ namespace CapriDesktop
                     Engine.Bind(running);
                 }
                 Stopwatch waited = Stopwatch.StartNew();
-                while (waited.Elapsed.TotalSeconds < (CpuOnly ? 600 : 120))
+                while (waited.Elapsed.TotalSeconds < (OnCpu ? 600 : 120))
                 {
                     // Stop() while she's waking hands back a disposed process, so a stop is a quiet cancel rather than a crash.
                     lock (gate)
@@ -4338,12 +4430,16 @@ namespace CapriDesktop
             return delegate(string words)
             {
                 Stopwatch took = Stopwatch.StartNew();
+                lock (gate) busyLines++;
                 try
                 {
                     byte[] wav = Speak(words);
                     lock (gate) { noted = null; memoryFailed = false; }
-                    // A slow line still played in HD, so it only goes in her log. Resting HD for one put her next lines in her free voice.
-                    if (!CpuOnly && (Hardware == null || !Smaller(Hardware)) && took.Elapsed.TotalSeconds > Math.Max(SlowSeconds, Voice.Seconds(wav) * 1.2)) Brain.Log("HD voice", took.ElapsedMilliseconds, "slow, " + Voice.Seconds(wav).ToString("0.0") + " s of speech");
+                    // A slow line still played in HD, so it only goes in her log, judged against the side it ran on: the
+                    // processor is given three times its speech. Resting HD for one put her next lines in her free voice.
+                    bool cpu = OnCpu;
+                    double allowed = cpu ? Math.Max(SlowSeconds * 2, Voice.Seconds(wav) * 3) : Math.Max(SlowSeconds, Voice.Seconds(wav) * 1.2);
+                    if ((cpu || Hardware == null || !Smaller(Hardware)) && took.Elapsed.TotalSeconds > allowed) Brain.Log("HD voice", took.ElapsedMilliseconds, "slow on " + (cpu ? "the processor" : "the graphics card") + ", " + Voice.Seconds(wav).ToString("0.0") + " s of speech");
                     return wav;
                 }
                 catch (VoiceException error)
@@ -4352,6 +4448,12 @@ namespace CapriDesktop
                     string problem = Failure(error.Message);
                     if (NewProblem(problem)) trouble(problem);
                     return fallback(words);
+                }
+                finally
+                {
+                    lock (gate) busyLines--;
+                    // Half a minute without a line is a rest: she looks then whether the card has freed up or filled.
+                    Clock.After("HD voice side", TimeSpan.FromSeconds(30), delegate { System.Threading.ThreadPool.QueueUserWorkItem(delegate { Reconsider(); }); });
                 }
             };
         }
@@ -4688,7 +4790,7 @@ namespace CapriDesktop
                 if (tts.Scheme == Uri.UriSchemeHttps) ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
                 HttpWebRequest request = (HttpWebRequest)WebRequest.Create(at.Uri);
                 request.Method = "GET";
-                request.UserAgent = "Capri-Desktop";
+                request.UserAgent = CapriDesktop.Anon.Agent;
                 if (tts.IsLoopback) request.Proxy = null;
                 if (!string.IsNullOrEmpty(key)) request.Headers[HttpRequestHeader.Authorization] = "Bearer " + key;
                 request.Timeout = Patience;
@@ -4742,7 +4844,7 @@ namespace CapriDesktop
             if (tts.Scheme == Uri.UriSchemeHttps) ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             HttpWebRequest request = (HttpWebRequest)WebRequest.Create(new UriBuilder(tts.Scheme, tts.Host, tts.Port, "/model").Uri);
             request.Method = "POST";
-            request.UserAgent = "Capri-Desktop";
+            request.UserAgent = CapriDesktop.Anon.Agent;
             if (tts.IsLoopback) request.Proxy = null;
             request.Headers[HttpRequestHeader.Authorization] = "Bearer " + key;
             request.ContentType = "multipart/form-data; boundary=" + boundary;
@@ -4896,7 +4998,7 @@ namespace CapriDesktop
             request.Method = "POST";
             // A server on this PC is reached directly, never through a proxy.
             if (endpoint.IsLoopback) request.Proxy = null;
-            request.UserAgent = "Capri-Desktop";
+            request.UserAgent = CapriDesktop.Anon.Agent;
             request.ContentType = "application/json";
             request.ContentLength = payload.Length;
             if (!string.IsNullOrEmpty(key)) request.Headers[HttpRequestHeader.Authorization] = "Bearer " + key;

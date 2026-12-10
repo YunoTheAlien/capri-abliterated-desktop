@@ -1,5 +1,5 @@
 # Her menus and labels in Maltese: the English, a tab, then the translation.
-Open Capri Mainframe	Iftaħ Capri Mainframe
+Open DesktopNeon Mainframe	Iftaħ DesktopNeon Mainframe
 Her folder	Il-folder tagħha
 Play	Ipplej
 Music	Mużika
@@ -7,7 +7,7 @@ Chess	Taraġ
 Connect four	Erba' f'ringiela
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Ġebla, karta, qasab
-Hide Capri	Aħbi lil Capri
+Hide DesktopNeon	Aħbi lil DesktopNeon
 Hologram	Ologramma
 Normal	Normali
 Small	Żgħir
@@ -37,7 +37,7 @@ Help page	Paġna tal-għajnuna
 Join the Discord	Ingħaqad mad-Discord
 Copy error details	Ikkopja d-dettalji tal-iżball
 Check for updates	Iċċekkja għal aġġornamenti
-Quit Capri	Ħalli Capri
+Quit DesktopNeon	Ħalli DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Impostazzjonijiet
 Mods	Mods
@@ -220,4 +220,4 @@ Quiet until turned off	Kwiet sakemm jintefa
 Export settings	Esporta s-settings
 Import settings	Importa s-settings
 Save Mainframe position	Issejvja l-pożizzjoni tal-Mainframe
-Capri options	Għażliet ta' Capri
+DesktopNeon options	Għażliet ta' DesktopNeon

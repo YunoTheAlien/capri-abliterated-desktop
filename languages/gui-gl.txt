@@ -1,5 +1,5 @@
 # Her menus and labels in Galician: the English, a tab, then the translation.
-Open Capri Mainframe	Abrir Capri Mainframe
+Open DesktopNeon Mainframe	Abrir DesktopNeon Mainframe
 Her folder	A súa carpeta
 Play	Reproducir
 Music	Música
@@ -7,7 +7,7 @@ Chess	Xadrez
 Connect four	Conecta catro
 Tic-tac-toe	Tres en raia
 Rock, paper, scissors	Pedra, papel, tesoira
-Hide Capri	Ocultar Capri
+Hide DesktopNeon	Ocultar DesktopNeon
 Hologram	Holograma
 Normal	Normal
 Small	Pequeno
@@ -37,7 +37,7 @@ Help page	Páxina de axuda
 Join the Discord	Únete ao Discord
 Copy error details	Copiar detalles do erro
 Check for updates	Buscar actualizacións
-Quit Capri	Saír de Capri
+Quit DesktopNeon	Saír de DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Configuración
 Mods	Modificacións
@@ -220,4 +220,4 @@ Quiet until turned off	Silencio ata desactivalo
 Export settings	Exportar axustes
 Import settings	Importar axustes
 Save Mainframe position	Gardar a posición do Mainframe
-Capri options	Opcións de Capri
+DesktopNeon options	Opcións de DesktopNeon

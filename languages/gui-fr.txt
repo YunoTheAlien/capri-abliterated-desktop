@@ -1,5 +1,5 @@
 # Her menus and labels in French: the English, a tab, then the translation.
-Open Capri Mainframe	Ouvrir Capri Mainframe
+Open DesktopNeon Mainframe	Ouvrir DesktopNeon Mainframe
 Her folder	Son dossier
 MD editor	Éditeur MD
 Play	Jouer
@@ -8,7 +8,9 @@ Chess	Échecs
 Connect four	Puissance 4
 Tic-tac-toe	Morpion
 Rock, paper, scissors	Pierre, papier, ciseaux
-Hide Capri	Masquer Capri
+Hide DesktopNeon	Masquer DesktopNeon
+Models	Modèles
+Touch her	La toucher
 Display	Afficher
 Hologram	Hologramme
 Clicks go through her until you turn it off from her tray icon	Les clics passent à travers elle jusqu'à ce que vous l'éteigniez depuis son icône de barre des tâches
@@ -71,6 +73,12 @@ Lets a furious or ignored mood set off her icon rampage and window mischief	Lais
 Personality editor	Éditeur de personnalité
 Personality settings	Paramètres de personnalité
 Feed her	Nourris-la
+Feed	Nourrir
+Interactions	Interactions
+Touch	Toucher
+Wash	Laver
+Tickle	Chatouiller
+High five	Taper dans la main
 A snack	Une collation
 A proper meal	Un repas complet
 Something to drink	Quelque chose à boire
@@ -150,7 +158,7 @@ Join the Discord	Rejoindre le Discord
 Copy error details	Copier les détails de l'erreur
 Check for updates	Vérifier les mises à jour
 Clear her drawing	Effacer son dessin
-Quit Capri	Quitter Capri
+Quit DesktopNeon	Quitter DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Paramètres
 Mods	Mods
@@ -398,7 +406,7 @@ GENERAL SETTINGS	PARAMÈTRES GÉNÉRAUX
 I speak	Je parle
 She answers in	Elle répond en
 Save Mainframe position	Mémoriser la position du Mainframe
-Capri options	Options de Capri
+DesktopNeon options	Options de DesktopNeon
 Default all	Tout par défaut
 Defaults	Par défaut
 Hear her	L'écouter
@@ -412,7 +420,7 @@ Back to stock	Retour à l'original
 BRAIN PROVIDER	FOURNISSEUR DU CERVEAU
 Browse	Parcourir
 Capri only	Capri seulement
-Capri Remote	Capri Remote
+DesktopNeon Remote	DesktopNeon Remote
 Capri resources	Ressources de Capri
 Clear	Effacer
 Deny	Refuser
@@ -522,6 +530,11 @@ Merge	Fusionner
 Mod maker	Créateur de mods
 Save collection	Enregistrer la collection
 Colours	Couleurs
+Wearables	Tenues
+Wearing	Porté
+Other wearables	Autres tenues
+Take it off	L’enlever
+Put it on	Le mettre
 Security	Sécurité
 Modding	Modding
 Workspace	Espace de travail
@@ -567,3 +580,22 @@ Check new cards with a second brain	Vérifier les nouvelles cartes avec un secon
 Switch on	Activer
 Switch off	Désactiver
 Check new cards with JMdict	Vérifier les nouvelles cartes avec JMdict
+Anchors	Ancrages
+Front	Devant
+Behind	Derrière
+Turn	Rotation
+Prev	Préc.
+Key	Clé
+Unkey	Retirer la clé
+Reset dot	Réinitialiser le point
+Reset to pack	Revenir au pack
+Save into pack	Enregistrer dans le pack
+Wearable dots	Points des tenues
+Touch zones	Zones de contact
+Sit and lie	Assise et couchée
+Bubble and heart	Bulle et cœur
+More	Plus
+Standing	Debout
+Perched	Assise
+Lying	Allongée
+Moves	Mouvements

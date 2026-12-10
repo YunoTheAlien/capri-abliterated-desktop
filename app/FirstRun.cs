@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -15,10 +16,7 @@ namespace CapriDesktop
         internal const int Free = 0, Local = 1, Own = 2, NoAi = 3;
         internal const int NoBrain = 0, Coming = 1, Connecting = 2, Ready = 3, Stopped = 4;
 
-        internal const string ReadyLine = "Hey, choom. I'm Capri. Ready to set me up?";
-        internal const string ReadyAgainLine = "Hey, choom. Ready to finish setting me up?";
         internal const string LaterLine = "No rush. I'll ask again in a few minutes.";
-        internal const string Hello = "Hey, choom. I'm Capri. I need a brain before I can talk back. Pick one.";
         internal const string ModelsLine = "Pick which brain comes down. Nothing downloads until you press Next.";
         internal const string GoogleLine = "Open the key page, sign in, press Create API key and copy it. Then press Paste and I'll connect.";
         internal const string KeyLine = "Open the key page, sign in, make a key and copy it. Then press Paste and I'll connect.";
@@ -29,9 +27,15 @@ namespace CapriDesktop
         internal const string ExtrasLine = "These cost a little or use your mic, so they're your pick.";
         internal const string ExtrasMeetLine = "These cost a little or use your mic, so they're your pick. Then give me my first job.";
         internal const string WaitLine = "Almost there. I'll say hi the second my brain's in.";
-        internal const string BackLine = "Welcome back, choom. Let's finish setting me up.";
-        internal const string AloneLine = "Got it, just me. Right-click me any time for Capri Mainframe.";
-        internal static readonly string[] Lines = { ReadyLine, ReadyAgainLine, LaterLine, Hello, ModelsLine, GoogleLine, KeyLine, PlanLine, WhileLine, VoiceLine, NoVoiceLine, ExtrasLine, ExtrasMeetLine, WaitLine, BackLine, AloneLine, Onboarding.MeLine, Onboarding.JobLine, Onboarding.JobWaitLine, Onboarding.JobQueuedLine };
+        internal const string AloneLine = "Got it, just me. Right-click me any time for DesktopNeon Mainframe.";
+        internal static readonly string[] Lines = Joined(FirstGreetings.All, new[] { LaterLine, ModelsLine, GoogleLine, KeyLine, PlanLine, WhileLine, VoiceLine, NoVoiceLine, ExtrasLine, ExtrasMeetLine, WaitLine, AloneLine, Onboarding.MeLine, Onboarding.JobLine, Onboarding.JobWaitLine, Onboarding.JobQueuedLine });
+
+        private static string[] Joined(string[] first, string[] then)
+        {
+            List<string> all = new List<string>(first);
+            all.AddRange(then);
+            return all.ToArray();
+        }
 
         // The free key pages, Google AI Studio first: any Google account works and it doesn't ask for a phone.
         internal static readonly string[] Providers = { "Google AI Studio", "NVIDIA", "OpenRouter" };
@@ -115,7 +119,9 @@ namespace CapriDesktop
             private Toggle[] extras;
             private Entry nameBox, jobBox;
             private Key[] vibes;
-            private LookPick[] looks;
+            private readonly List<Control> modelParts = new List<Control>();
+            private int shownModels = -1;
+            private Gauge modelGauge;
             private Pickable[] jobs;
             private FirstJob[] offered;
             internal int JobPicked;
@@ -130,7 +136,7 @@ namespace CapriDesktop
                 SuspendLayout();
                 this.owner = owner;
                 capri = owner.capri;
-                Text = "Capri";
+                Text = "DesktopNeon";
                 Icon = owner.Icon;
                 ShowInTaskbar = false;
                 // She's always on top and this sits beside her, so it is too.
@@ -202,6 +208,7 @@ namespace CapriDesktop
             {
                 get
                 {
+                    if (ModelOnly && Screen == FirstRun.Me) return "";
                     int[] route = Route();
                     int at = Array.IndexOf(route, Screen == FirstRun.Wait ? FirstRun.Online : Screen);
                     return at < 0 ? "" : (at + 1) + " OF " + route.Length;
@@ -213,7 +220,7 @@ namespace CapriDesktop
                 Picked = pick;
                 quiet = false;
                 Go(screen);
-                if (resumed) capri.FirstRunSay(FirstRun.BackLine);
+                if (resumed) capri.FirstRunSay(capri.Greeting(FirstGreetings.Back));
                 pulse.Start();
             }
 
@@ -227,7 +234,7 @@ namespace CapriDesktop
                 // is dropped from here on.
                 built++;
                 shownBrain = Brain;
-                if (Screen == FirstRun.Me && screen != FirstRun.Me) KeepName();
+                if (Screen == FirstRun.Me && screen != FirstRun.Me) { KeepName(); capri.FirstModelPicked(); }
                 bool leavingVoice = Screen == FirstRun.Voice && screen != FirstRun.Voice;
                 if (leavingVoice && owner.MicTesting) capri.TestMic();
                 Screen = screen;
@@ -242,7 +249,7 @@ namespace CapriDesktop
                 Action drop = delegate { foreach (Control control in old) control.Dispose(); foreach (Font font in gone) font.Dispose(); };
                 if (IsHandleCreated) BeginInvoke(drop); else drop();
                 picks = null; voiceFree = voiceText = null; keyBox = null; status = heard = null; gauge = null; faster = null; bars = null; languagePick = micPick = micTest = null; extras = null; tabs = null; primary = null;
-                nameBox = jobBox = null; vibes = null; looks = null; jobs = null; offered = null;
+                nameBox = jobBox = null; vibes = null; modelParts.Clear(); modelGauge = null; shownModels = -1; jobs = null; offered = null;
                 string[] titles = { "", "WAKE ME UP >", "FREE KEY >", "BRAIN ONLINE >", "HOW I SOUND >", "EXTRAS >", "MY PLAN OR KEY >", "ALMOST THERE >", "JUST ME >", "WHICH BRAIN >", "MAKE ME YOURS >", "FIRST JOB >" };
                 Heading(this, titles[screen], new Point(Z(28), Z(18)), Title(30), Rose, 0);
                 Note count = Caption(Count, Wide - 28 - 120, 28, 120, 20, Mono(16), Faint);
@@ -256,7 +263,7 @@ namespace CapriDesktop
                 else if (screen == FirstRun.Voice) y = BuildVoice();
                 else if (screen == FirstRun.Extras) y = BuildExtras();
                 else if (screen == FirstRun.Alone) y = BuildAlone();
-                else if (screen == FirstRun.Me) y = BuildMe();
+                else if (screen == FirstRun.Me) y = ModelOnly ? BuildModelOnly() : BuildMe();
                 else if (screen == FirstRun.Job) y = BuildJob();
                 else y = BuildWait();
                 y = Strip(y);
@@ -267,13 +274,14 @@ namespace CapriDesktop
                 Place();
                 Invalidate(true);
                 Refresh();
+                if (ModelOnly) return;
                 capri.FirstRunAt(screen, Picked);
                 if (!quiet) SayFor(screen);
             }
 
             private void SayFor(int screen)
             {
-                string line = screen == FirstRun.Pick ? FirstRun.Hello
+                string line = screen == FirstRun.Pick ? capri.Greeting(FirstGreetings.Hello)
                     : screen == FirstRun.Models ? FirstRun.ModelsLine
                     : screen == FirstRun.Key ? (Provider == 0 ? FirstRun.GoogleLine : FirstRun.KeyLine)
                     : screen == FirstRun.Plan ? FirstRun.PlanLine
@@ -708,7 +716,7 @@ namespace CapriDesktop
                 {
                     int row = i, y = 116 + 78 * i;
                     Toggle box = new Toggle();
-                    box.Text = names[i];
+                    box.Text = CapriDesktop.Brain.Called(names[i]);
                     box.Font = Body(21, true);
                     box.Switch = 108;
                     box.Bounds = Box(28, y, Wide - 56, 28);
@@ -748,7 +756,7 @@ namespace CapriDesktop
             private int BuildAlone()
             {
                 Caption("I won't talk back, and nothing is sent anywhere. I'll still hang out, dance to your music and do the quick things you ask, like the volume.", 28, 74, Wide - 56, 76, Body(19), Faint);
-                Caption("Right-click me any time for Capri Mainframe. A brain switches on under BRAIN.", 28, 160, Wide - 56, 50, Body(19), White);
+                Caption("Right-click me any time for DesktopNeon Mainframe. A brain switches on under BRAIN.", 28, 160, Wide - 56, 50, Body(19), White);
                 return 210;
             }
 
@@ -756,8 +764,8 @@ namespace CapriDesktop
 
             internal bool BrainComing { get { return !BrainReady && (Brain == FirstRun.Coming || Brain == FirstRun.Stopped || pendingLocal); } }
 
-            // MAKE ME YOURS: what she calls them, her vibe (her reply length) and her look (five colour sets), each kept the
-            // moment it changes (Lachy, 0.9.7).
+            // MAKE ME YOURS: what she calls them, her vibe (her reply length) and her model, each kept the moment it changes
+            // (Lachy, 0.9.7).
             private int BuildMe()
             {
                 Caption("", 28, 74, Wide - 56, 26, Body(19), Faint);
@@ -782,27 +790,91 @@ namespace CapriDesktop
                     vibes[i].Picked = i == vibe;
                 }
                 status = Caption(Onboarding.VibeNotes[vibe], 28, 266, Wide - 56, 24, Body(17), Faint);
-                Caption("LOOK", 28, 306, 200, 20, Mono(15), Faint);
-                looks = new LookPick[Onboarding.Looks.Length];
-                int now = capri.FirstRunLookNow, wide = (Wide - 56 - 8 * (looks.Length - 1)) / looks.Length;
-                for (int i = 0; i < looks.Length; i++)
-                {
-                    int which = i;
-                    Outfit outfit = Onboarding.Looks[i];
-                    LookPick swatch = new LookPick();
-                    swatch.Text = outfit.Name;
-                    swatch.Colours = outfit.Colours ?? ArtColors.Usual;
-                    swatch.Picked = i == now;
-                    swatch.Font = Body(16, true);
-                    swatch.AccessibleName = "Her look: " + outfit.Name;
-                    swatch.Bounds = Box(28 + (wide + 8) * i, 330, wide, 84);
-                    swatch.Click += Live(delegate { Dress(which); });
-                    Controls.Add(swatch);
-                    looks[i] = swatch;
-                }
-                Linked("More looks and outfits in Mods", 28, 424, Body(18, true), Rose, delegate { capri.FirstRunMods(); });
+                Caption("MODEL", 28, 306, 200, 20, Mono(15), Faint);
+                modelParts.Clear();
+                modelTop = 330;
+                Models();
                 return 452;
             }
+
+            // After an update, when her personality file names no model: MODEL alone, the model worn picked to start, a box
+            // to keep their own file, and where the worn one is backed up. Done applies it; closing changes nothing.
+            internal bool ModelOnly;
+            internal string Chosen;
+            private int modelTop = 330;
+            private Boxed keepOwn;
+
+            internal bool KeepOwn { get { return keepOwn != null && keepOwn.Checked; } set { if (keepOwn != null) keepOwn.Checked = value; } }
+            internal string BackupShown { get { return backupShown == null ? null : backupShown.Text.Replace(Environment.NewLine, ""); } }
+            private Note backupShown;
+
+            private int BuildModelOnly()
+            {
+                Caption("MODEL", 28, 84, 200, 20, Mono(15), Faint);
+                modelParts.Clear();
+                modelTop = 108;
+                Models();
+                keepOwn = new Boxed { Text = "Keep my own personality file", Font = Body(18, true), AccessibleName = "Keep my own personality file" };
+                keepOwn.Bounds = Box(28, 330, Wide - 56, 30);
+                Controls.Add(keepOwn);
+                Caption("BACKED UP", 28, 380, 200, 20, Mono(15), Faint);
+                backupShown = Caption(TwoLines(capri.ModelPickBackup ?? ""), 28, 404, Wide - 56, 44, Mono(14), White);
+                return 450;
+            }
+
+            // A long path broken after the folder nearest its middle, so it shows whole on two lines.
+            private static string TwoLines(string path)
+            {
+                if (path.Length <= 56) return path;
+                int cut = path.LastIndexOf(Path.DirectorySeparatorChar, path.Length / 2 + 10);
+                return cut <= 0 ? path : path.Substring(0, cut + 1) + Environment.NewLine + path.Substring(cut + 1);
+            }
+
+            // MODEL: hers and each model pack on offer or in the Mods directory, a tile each; the one coming down has its bar
+            // in the link's place, and she stays as she is until it's in. Made again when the list or a download moves on.
+            private void Models()
+            {
+                foreach (Control old in modelParts) { Controls.Remove(old); old.Dispose(); }
+                modelParts.Clear();
+                modelGauge = null;
+                List<Companion.FirstModel> all = capri.FirstRunModels();
+                shownModels = capri.FirstModelsVersion;
+                string worn = capri.ModelWorn, coming = capri.FirstModelComing;
+                int count = Math.Min(ModelOnly ? 10 : 5, all.Count), wide = (Wide - 56 - 8 * 4) / 5, rows = ModelOnly ? 2 : 1;
+                for (int i = 0; i < count; i++)
+                {
+                    Companion.FirstModel model = all[i];
+                    string id = model.Id;
+                    ModelPick tile = new ModelPick { Text = model.Name, Picture = model.Picture, Picked = coming != null ? id == coming : string.Equals(id, ModelOnly ? Chosen : worn, StringComparison.OrdinalIgnoreCase), Font = Body(16, true) };
+                    tile.AccessibleName = "Her model: " + model.Name;
+                    tile.Bounds = Box(28 + (wide + 8) * (i % 5), modelTop + 92 * (i / 5), wide, 84);
+                    tile.Click += Live(delegate { if (ModelOnly) { Chosen = id; Models(); } else capri.FirstRunModel(id); });
+                    Controls.Add(tile);
+                    modelParts.Add(tile);
+                }
+                if (coming != null)
+                {
+                    modelGauge = new Gauge { Font = Mono(15), Label = (capri.FirstModelName ?? "").ToUpperInvariant(), Amount = capri.FirstModelAmount ?? "", Share = capri.FirstModelShare };
+                    modelGauge.Bounds = Box(28, modelTop + 92 * rows - 6, Wide - 56, 40);
+                    Controls.Add(modelGauge);
+                    modelParts.Add(modelGauge);
+                    return;
+                }
+                modelParts.Add(Linked("More models in Mods", 28, modelTop + 92 * rows + 2, Body(18, true), Rose, delegate { capri.FirstRunMods(); }));
+                if (capri.FirstModelProblem != null && status != null) { status.ForeColor = Hot; status.Text = capri.FirstModelProblem; }
+            }
+
+            internal string ModelsShown
+            {
+                get
+                {
+                    List<string> said = new List<string>();
+                    foreach (Control one in modelParts) { ModelPick tile = one as ModelPick; if (tile != null) said.Add(tile.Text + (tile.Picked ? "*" : "")); }
+                    return string.Join(", ", said.ToArray()) + (modelGauge != null ? " | " + modelGauge.Label : "");
+                }
+            }
+
+            internal void PickHerModel(string id) { capri.FirstRunModel(id); Models(); }
 
             internal void Vibe(int which)
             {
@@ -812,20 +884,9 @@ namespace CapriDesktop
                 if (status != null) status.Text = Onboarding.VibeNotes[which];
             }
 
-            internal void Dress(int which)
-            {
-                if (looks == null) return;
-                string problem = capri.FirstRunLook(which);
-                int now = capri.FirstRunLookNow;
-                for (int i = 0; i < looks.Length; i++) { looks[i].Picked = i == now; looks[i].Invalidate(); }
-                if (problem != null && status != null) { status.ForeColor = Hot; status.Text = problem; }
-            }
-
             internal string Named { get { return nameBox == null ? null : nameBox.Box.Text; } set { if (nameBox != null) nameBox.Box.Text = value; } }
 
             internal int VibeShown { get { if (vibes != null) for (int i = 0; i < vibes.Length; i++) if (vibes[i].Picked) return i; return -1; } }
-
-            internal int LookShown { get { if (looks != null) for (int i = 0; i < looks.Length; i++) if (looks[i].Picked) return i; return -1; } }
 
             private void KeepName()
             {
@@ -993,6 +1054,7 @@ namespace CapriDesktop
                 primary.Picked = true;
                 AcceptButton = primary;
                 ActiveControl = primary;
+                if (ModelOnly && Screen == FirstRun.Me) { primary.Text = "Done"; return top + 40 + 22; }
                 int x = 28;
                 Font small = Body(18, true);
                 if (Screen == FirstRun.Models || Screen == FirstRun.Key || Screen == FirstRun.Plan || Screen == FirstRun.Alone)
@@ -1013,6 +1075,15 @@ namespace CapriDesktop
 
             internal void Next()
             {
+                if (ModelOnly)
+                {
+                    if (Finished) return;
+                    Finished = true;
+                    pulse.Stop();
+                    capri.ModelPickDone(Chosen, KeepOwn);
+                    Close();
+                    return;
+                }
                 if (Screen == FirstRun.Pick)
                 {
                     BrainSkipped = false;
@@ -1113,6 +1184,8 @@ namespace CapriDesktop
                 if (Screen == FirstRun.Pick && Brain == FirstRun.NoBrain && capri.BrainModel != null && !capri.SettingUp) { Brain = FirstRun.Coming; capri.FirstRunGreet(); }
                 if (waitingOllama && capri.BrainModel != null) { waitingOllama = false; capri.FirstRunGreet(); }
                 Gauged();
+                // MODEL's row again when the list came in or a pack's download moved on.
+                if (Screen == FirstRun.Me && shownModels >= 0 && shownModels != capri.FirstModelsVersion) Models();
                 if (voiceFree != null && voiceFree.Aside != capri.FreeVoiceAside) { voiceFree.Aside = capri.FreeVoiceAside; voiceFree.Invalidate(); }
                 if (micPick != null)
                 {
@@ -1188,7 +1261,7 @@ namespace CapriDesktop
             // Closing it with Alt + F4 skips the rest. Her quitting closes it too, and that keeps the step for next time.
             protected override void OnFormClosing(FormClosingEventArgs e)
             {
-                if (!Finished && e.CloseReason == CloseReason.UserClosing) Finish(true);
+                if (!Finished && e.CloseReason == CloseReason.UserClosing) { if (ModelOnly) Finished = true; else Finish(true); }
                 base.OnFormClosing(e);
             }
 
@@ -1220,13 +1293,13 @@ namespace CapriDesktop
         }
 
         // One look on MAKE ME YOURS: her head drawn in its colours, its name under it (Lachy, 0.9.7).
-        private sealed class LookPick : Control
+        private sealed class ModelPick : Control
         {
-            internal string[] Colours;
+            internal Image Picture;
             internal bool Picked;
             private bool hot;
 
-            internal LookPick()
+            internal ModelPick()
             {
                 SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Selectable, true);
                 Cursor = Cursors.Hand;
@@ -1247,13 +1320,6 @@ namespace CapriDesktop
                 base.OnKeyDown(e);
             }
 
-            private static Color Of(string hex, Color usual)
-            {
-                if (hex == null || hex.Length != 7) return usual;
-                try { return ColorTranslator.FromHtml(hex); }
-                catch (Exception) { return usual; }
-            }
-
             protected override void OnPaint(PaintEventArgs e)
             {
                 float s = ScaleOf(this);
@@ -1267,20 +1333,15 @@ namespace CapriDesktop
                     using (Brush brush = new SolidBrush(hot ? Hover : Field)) graphics.FillPath(brush, plate);
                     using (Pen pen = new Pen(Picked ? Cyan : hot || Focused ? Hot : Edge, Picked ? 2 * line : line)) graphics.DrawPath(pen, plate);
                 }
-                string[] usual = ArtColors.Usual;
-                Color hair = Of(Colours[0], Of(usual[0], Rose)), accent = Of(Colours[1], Of(usual[1], Cyan)), eyes = Of(Colours[2], Of(usual[2], Cyan)), body = Of(Colours[4], Of(usual[4], Ground));
-                float size = Math.Min(Width - 20 * s, Height - 34 * s), x = (Width - size) / 2f, y = 8 * s;
-                RectangleF ring = new RectangleF(x, y, size, size);
-                using (Brush fill = new SolidBrush(body)) graphics.FillEllipse(fill, ring);
-                using (Brush fill = new SolidBrush(hair)) graphics.FillPie(fill, ring.X, ring.Y, ring.Width, ring.Height, 180, 180);
-                using (Pen pen = new Pen(accent, 2.5f * s)) graphics.DrawEllipse(pen, ring);
-                float eye = Math.Max(3 * s, size * 0.14f);
-                using (Brush fill = new SolidBrush(eyes))
+                float tall = Height - 34 * s, top = 6 * s;
+                if (Picture != null && Picture.Width > 0 && Picture.Height > 0)
                 {
-                    graphics.FillEllipse(fill, x + size * 0.3f - eye / 2, y + size * 0.62f - eye / 2, eye, eye);
-                    graphics.FillEllipse(fill, x + size * 0.7f - eye / 2, y + size * 0.62f - eye / 2, eye, eye);
+                    float fit = Math.Min((Width - 12 * s) / Picture.Width, tall / Picture.Height);
+                    float w = Picture.Width * fit, h = Picture.Height * fit;
+                    graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    graphics.DrawImage(Picture, (Width - w) / 2f, top + (tall - h) / 2f, w, h);
                 }
-                TextRenderer.DrawText(graphics, Text, Font, new Rectangle(0, (int)(y + size + 2 * s), Width, Height - (int)(y + size + 2 * s)), Picked ? Cyan : White, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(graphics, Text, Font, new Rectangle(0, (int)(top + tall + 2 * s), Width, Height - (int)(top + tall + 2 * s)), Picked ? Cyan : White, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             }
 
         }
@@ -1418,6 +1479,37 @@ namespace CapriDesktop
                     tick.LineJoin = LineJoin.Miter;
                     graphics.DrawLines(tick, new[] { new PointF(x - 7 * s, y), new PointF(x - 2 * s, y + 6 * s), new PointF(x + 8 * s, y - 6 * s) });
                 }
+            }
+        }
+
+        // A box with its name beside it, ticked in cyan when on; a click anywhere on it, or Space, flips it.
+        private sealed class Boxed : CheckBox
+        {
+            internal Boxed()
+            {
+                SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true);
+                BackColor = Ground;
+                Cursor = Cursors.Hand;
+            }
+
+            protected override void OnCheckedChanged(EventArgs e) { Invalidate(); base.OnCheckedChanged(e); }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                float s = ScaleOf(this);
+                Graphics graphics = e.Graphics;
+                Backdrop(graphics, this, s);
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                float side = 18 * s, top = (Height - side) / 2f;
+                RectangleF box = new RectangleF(1 * s, top, side, side);
+                using (Brush fill = new SolidBrush(Checked ? Cyan : Deep)) graphics.FillRectangle(fill, box);
+                using (Pen pen = new Pen(Checked ? Cyan : DeepEdge, 1.2f * s)) graphics.DrawRectangle(pen, box.X, box.Y, box.Width, box.Height);
+                if (Checked)
+                    using (Pen tick = new Pen(Ground, 2.4f * s))
+                        graphics.DrawLines(tick, new[] { new PointF(box.X + 4 * s, box.Y + side / 2), new PointF(box.X + 7.5f * s, box.Y + side - 5 * s), new PointF(box.Right - 4 * s, box.Y + 4.5f * s) });
+                if (Focused && ShowFocusCues) using (Pen ring = new Pen(Cyan, 1 * s)) graphics.DrawRectangle(ring, box.X - 2 * s, box.Y - 2 * s, box.Width + 4 * s, box.Height + 4 * s);
+                int left = (int)Math.Ceiling(side + 12 * s);
+                TextRenderer.DrawText(graphics, Text, Font, new Rectangle(left, 0, Width - left, Height), Checked ? Cyan : White, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
             }
         }
 
@@ -1592,7 +1684,8 @@ namespace CapriDesktop
             Said.Know(FirstRun.Lines);
             heard = "first run";
             box.Prompt = "";
-            Remark("first run", resumed ? FirstRun.ReadyAgainLine : FirstRun.ReadyLine, true);
+            readyLine = Greeting(resumed ? FirstGreetings.ReadyAgain : FirstGreetings.Ready);
+            Remark("first run", readyLine, true);
             box.Choose(delegate(bool yes)
             {
                 ++readyAsks;
@@ -1620,7 +1713,10 @@ namespace CapriDesktop
             Brain.Log("first run", -1, "Setup card opened " + clock.Elapsed.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s after her start, by " + by + ".");
         }
 
-        internal bool ReadyAsking { get { return box.Choosing && box.Reply != null && (box.Reply.Contains(FirstRun.ReadyLine) || box.Reply.Contains(FirstRun.ReadyAgainLine)); } }
+        // The ready line last asked, for ReadyAsking.
+        private string readyLine;
+
+        internal bool ReadyAsking { get { return box.Choosing && box.Reply != null && readyLine != null && box.Reply.Contains(readyLine); } }
 
         internal void ReadyAnswer(bool yes) { box.Pick(yes); }
 
@@ -1757,18 +1853,156 @@ namespace CapriDesktop
 
         internal string FirstJobWaiting { get { return firstJob; } }
 
-        internal int FirstRunLookNow { get { return Onboarding.LookOf(ModList.ColoursNow); } }
-
-        internal string FirstRunLook(int which)
+        // MAKE ME YOURS's models: hers, each model pack she has on offer, and each the Mods directory lists, read once in the
+        // background; with no internet, hers and her own.
+        internal sealed class FirstModel
         {
-            if (which < 0 || which >= Onboarding.Looks.Length) return null;
-            try { ModList.UseColours(Onboarding.Looks[which].Colours); }
-            catch (ModException error) { return error.Message; }
-            catch (System.IO.IOException error) { return Brain.Brief(error.Message) ?? "Couldn't save that look."; }
-            catch (UnauthorizedAccessException) { return "Couldn't save that look."; }
-            mainframe.Sync();
-            return null;
+            internal string Id, Name;
+            internal ModListing Listing;
+            internal Image Picture;
         }
+
+        private List<FirstModel> firstModels;
+        internal int FirstModelsVersion;
+        internal string FirstModelComing, FirstModelName, FirstModelAmount, FirstModelProblem;
+        internal float FirstModelShare = -1;
+        // Where the directory's model packs are read from; the checks give their own.
+        private static readonly Func<List<ModListing>> DirectoryModels = delegate { string trouble; return ModDirectory.Browse(out trouble); };
+        internal Func<List<ModListing>> FirstModelListings = DirectoryModels;
+
+        internal string ModelWorn { get { return ModList == null ? Mods.OwnModel : ModList.ModelNow(); } }
+
+        internal List<FirstModel> FirstRunModels()
+        {
+            if (firstModels != null) return firstModels;
+            firstModels = new List<FirstModel> { new FirstModel { Id = Mods.OwnModel, Name = "Capri", Picture = ModelPicture(null) } };
+            if (ModList != null)
+                foreach (Mod offered in ModList.Offered)
+                    firstModels.Add(new FirstModel { Id = offered.File.Id, Name = string.IsNullOrEmpty(offered.File.Name) ? offered.File.Id : offered.File.Name, Picture = ModelPicture(ModList.SkinHome(offered.File.Id)) });
+            if (testing && FirstModelListings == DirectoryModels) return firstModels;
+            Func<List<ModListing>> listings = FirstModelListings;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                List<FirstModel> found = new List<FirstModel>();
+                try
+                {
+                    foreach (ModListing listing in listings() ?? new List<ModListing>())
+                    {
+                        // A model pack of the new kind; the old .capri-skin looks over her art aren't models of their own.
+                        if (listing.Colours || !listing.FileName.EndsWith(Mods.SkinExtension, StringComparison.OrdinalIgnoreCase)) continue;
+                        Image picture = null;
+                        try { byte[] bytes = ModDirectory.Preview(listing, ModDirectory.PreviewFolder); if (bytes != null) picture = ModDirectory.Picture(bytes); }
+                        catch (ModException) { }
+                        catch (System.Net.WebException) { }
+                        catch (IOException) { }
+                        found.Add(new FirstModel { Id = listing.Id, Name = listing.Title, Listing = listing, Picture = picture });
+                    }
+                }
+                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                Post(delegate
+                {
+                    foreach (FirstModel one in found) if (!firstModels.Exists(had => string.Equals(had.Id, one.Id, StringComparison.OrdinalIgnoreCase))) firstModels.Add(one);
+                    FirstModelsVersion++;
+                });
+            });
+            return firstModels;
+        }
+
+        // A model's first idle frame, cut to what's drawn: hers, or a pack's from its folder.
+        private static Image ModelPicture(string folder)
+        {
+            const string stand = "Capri.Sprite.idle.png";
+            int frames = Mods.OwnFramesOf(stand);
+            if (frames <= 0 || !HasArt(stand)) return null;
+            int cell = ArtSize(stand).Width / frames;
+            Bitmap strip = null;
+            try
+            {
+                string file = folder == null ? null : Path.Combine(folder, "idle.png");
+                if (file != null && File.Exists(file)) using (MemoryStream bytes = new MemoryStream(File.ReadAllBytes(file))) using (Bitmap read = new Bitmap(bytes)) strip = new Bitmap(read);
+                else using (Stream image = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(Mods.StandArt(stand, LegacyArt))) if (image != null) using (Bitmap read = new Bitmap(image)) strip = new Bitmap(read);
+                if (strip == null || strip.Width < cell) return null;
+                Rectangle drawn = Rectangle.Empty;
+                for (int y = 0; y < strip.Height; y += 2)
+                    for (int x = 0; x < cell; x += 2)
+                        if (strip.GetPixel(x, y).A > 24) drawn = drawn.IsEmpty ? new Rectangle(x, y, 1, 1) : Rectangle.Union(drawn, new Rectangle(x, y, 1, 1));
+                if (drawn.IsEmpty) drawn = new Rectangle(0, 0, cell, strip.Height);
+                Bitmap first = new Bitmap(drawn.Width, drawn.Height);
+                using (Graphics paint = Graphics.FromImage(first)) paint.DrawImage(strip, new Rectangle(0, 0, drawn.Width, drawn.Height), drawn, GraphicsUnit.Pixel);
+                return first;
+            }
+            catch (IOException) { return null; }
+            catch (ArgumentException) { return null; }
+            finally { if (strip != null) strip.Dispose(); }
+        }
+
+        // A model picked on the card: hers or one on offer is worn now; one from the directory comes down beside her brain
+        // with its own bar, then is taken in and worn. She stays as she is until it's in, and one at a time.
+        internal void FirstRunModel(string id)
+        {
+            FirstModel model = (firstModels ?? new List<FirstModel>()).Find(one => string.Equals(one.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (model == null || ModList == null) return;
+            FirstModelPicked();
+            FirstModelProblem = null;
+            if (model.Listing == null)
+            {
+                try { ModList.Wear(model.Id == Mods.OwnModel ? null : model.Id); }
+                catch (ModException error) { FirstModelProblem = error.Message; }
+                FirstModelsVersion++;
+                mainframe.Sync();
+                return;
+            }
+            if (FirstModelComing != null) return;
+            ModListing listing = model.Listing;
+            FirstModelComing = model.Id;
+            FirstModelName = model.Name;
+            FirstModelShare = 0;
+            FirstModelAmount = "0 MB of " + Engine.Amount(listing.Size);
+            FirstModelsVersion++;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                string file = null, problem = null;
+                try
+                {
+                    file = ModDirectory.Download(listing, Path.Combine(Path.GetTempPath(), "capri-first-model"), delegate(long got)
+                    {
+                        Post(delegate
+                        {
+                            if (FirstModelComing != model.Id) return;
+                            FirstModelShare = listing.Size <= 0 ? 0 : (float)Math.Min(1, got / (double)listing.Size);
+                            FirstModelAmount = Engine.Amount(got) + " of " + Engine.Amount(listing.Size);
+                            FirstModelsVersion++;
+                        });
+                    });
+                }
+                catch (ModException error) { problem = error.Message; }
+                catch (System.Net.WebException error) { problem = ModDirectory.Trouble(error); }
+                catch (IOException error) { problem = error.Message; }
+                Post(delegate
+                {
+                    try
+                    {
+                        if (problem == null)
+                        {
+                            Mod taken = ModList.Import(file, null);
+                            if (taken != null && !ModList.Wear(taken.File.Id)) problem = taken.File.Name + " came in but couldn't be put on.";
+                            else if (taken != null && refreshAfterWear) { refreshAfterWear = false; StockWornPersonality(null); }
+                        }
+                    }
+                    catch (ModException error) { problem = error.Message; }
+                    finally { refreshAfterWear = false; if (file != null) ModDirectory.Clean(file); }
+                    FirstModelComing = null;
+                    FirstModelProblem = problem;
+                    FirstModelsVersion++;
+                    mainframe.Sync();
+                });
+            });
+        }
+
+#if CHECKS
+        // For the checks: the card's model list read again.
+        internal void FirstRunModelsForget() { firstModels = null; FirstModelComing = null; FirstModelProblem = null; FirstModelsVersion++; }
+#endif
 
         internal void FirstRunMods()
         {
@@ -1804,6 +2038,7 @@ namespace CapriDesktop
         {
             firstRun = null;
             preferences.FirstRunStep = FirstRun.None;
+            preferences.ModelPickDone = true;
             SavePreferences();
             greetTried = true;
             setupDoneAt = clock.Elapsed.TotalSeconds;

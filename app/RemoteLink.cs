@@ -17,14 +17,14 @@ namespace CapriDesktop
         internal RemoteChannel Channel;
     }
 
-    // The PC's side of Capri Remote: one connection to the relay, pairing, a session per phone, chat. One pump per
+    // The PC's side of DesktopNeon Remote: one connection to the relay, pairing, a session per phone, chat. One pump per
     // connection numbers and sends under one lock, so frames go in order and one SendAsync runs.
     // Shared state sits behind gate; events are raised outside it and must return quickly.
     internal sealed partial class RemoteLink
     {
         // The relay Remote uses unless they type their own: one of ours, none yet.
         internal static string DefaultHost = "";
-        internal const string NoRemote = "Capri Remote isn't available until we have our own server.";
+        internal const string NoRemote = "DesktopNeon Remote isn't available until we have our own server.";
 
         // Remote needs a phone page to pair through; until there's one of ours it stays off.
         internal static bool Available { get { return RemoteCrypto.QrBase.Length > 0; } }

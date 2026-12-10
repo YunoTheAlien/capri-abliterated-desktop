@@ -1,5 +1,5 @@
 # Her menus and labels in Hausa: the English, a tab, then the translation.
-Open Capri Mainframe	Buɗe Capri Mainframe
+Open DesktopNeon Mainframe	Buɗe DesktopNeon Mainframe
 Her folder	Babban fayil ɗinta
 Play	Kunna
 Music	Kiɗa
@@ -7,7 +7,7 @@ Chess	Chess
 Connect four	Hudu a jere
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Dutse, takarda, almakashi
-Hide Capri	Ɓoye Capri
+Hide DesktopNeon	Ɓoye DesktopNeon
 Hologram	Hologram
 Normal	Na al'ada
 Small	Ƙarami
@@ -37,7 +37,7 @@ Help page	Shafin taimako
 Join the Discord	Shiga Discord
 Copy error details	Kwafi cikakkun bayanai na kuskure
 Check for updates	Duba sabuntawa
-Quit Capri	Rufe Capri
+Quit DesktopNeon	Rufe DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Saitunan
 Mods	Mods
@@ -220,4 +220,4 @@ Quiet until turned off	Shiru har sai an kashe
 Export settings	Fitar da saituna
 Import settings	Shigo da saituna
 Save Mainframe position	Ajiye matsayin Mainframe
-Capri options	Zaɓuɓɓukan Capri
+DesktopNeon options	Zaɓuɓɓukan DesktopNeon

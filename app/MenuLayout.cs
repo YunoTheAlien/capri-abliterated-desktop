@@ -7,11 +7,11 @@ using System.Windows.Forms;
 namespace CapriDesktop
 {
     // Her right-click menu laid out from a tree file (moddingLogic 8.3, root "menu"). The same items move between lists,
-    // so every opening, tick and translation keeps working; her title, Quit Capri and the items she shows when they apply
+    // so every opening, tick and translation keeps working; her title, Quit DesktopNeon and the items she shows when they apply
     // stay where she puts them.
     internal sealed partial class Companion
     {
-        internal const string MenuRoot = "menu", GatherFolder = "pluginsApps", MenuMainframe = "Open Capri Mainframe";
+        internal const string MenuRoot = "menu", GatherFolder = "pluginsApps", MenuMainframe = "Open DesktopNeon Mainframe";
 
         // Each item's stock English words, taken at build before any translation or opening changes them; where each sat;
         // the lists she fills as they open, by name; and the words two items share.
@@ -30,7 +30,7 @@ namespace CapriDesktop
         // Lines a layout skipped, for her checks.
         internal readonly List<string> MenuLayoutSkipped = new List<string>();
 
-        // The line over Quit Capri. Clear her drawing is put in under it later, so her laid items end at this line, not two
+        // The line over Quit DesktopNeon. Clear her drawing is put in under it later, so her laid items end at this line, not two
         // from the end; counted from the end, a layout took the line for one of hers and dropped it.
         private ToolStripItem quitLine;
 
@@ -41,7 +41,7 @@ namespace CapriDesktop
         {
             foreach (KeyValuePair<ToolStripMenuItem, string> one in lists) if (one.Key != null) menuLists[one.Key] = one.Value;
             Dictionary<string, int> seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            // Her title and its line first, the line and Quit Capri last: fixed, never in the file.
+            // Her title and its line first, the line and Quit DesktopNeon last: fixed, never in the file.
             quitLine = menu.Items[menu.Items.Count - 2];
             for (int at = 2; at < menu.Items.Count - 2; at++)
             {
@@ -193,7 +193,10 @@ namespace CapriDesktop
                     if (body.StartsWith("[title]", StringComparison.Ordinal)) body = body.Substring(7).Trim();
                     else if (body.StartsWith("[", StringComparison.Ordinal)) { skip(row, body + " isn't a piece a menu has"); continue; }
                     if (string.Equals(body, GatherFolder, StringComparison.OrdinalIgnoreCase)) { node.Gather = true; node.Item = Gather(); }
-                    else node.Item = MenuItemNamed(body, from);
+                    // An item's old name in a layout made before it was renamed finds it: Feed her is Interactions now, and the
+                    // program's own words say DesktopNeon where they said Capri. Words matching an item as written come first:
+                    // Hide Capri is her name, not the program's.
+                    else node.Item = MenuItemNamed(body, from) ?? MenuItemNamed(Renamed(body), from);
                     if (node.Item == null) { skip(row, "\"" + body + "\" matches nothing in her menu"); continue; }
                     if (named.Contains(node.Item)) { skip(row, "\"" + body + "\" is named twice; the first counts"); continue; }
                     if (hide && menuWords.ContainsKey(node.Item) && menuWords[node.Item] == MenuMainframe) { skip(row, MenuMainframe + " can't be hidden"); hide = false; }
@@ -251,6 +254,14 @@ namespace CapriDesktop
             gatherItem = new ToolStripMenuItem(GatherFolder);
             LikeMenu(gatherItem);
             return gatherItem;
+        }
+
+        internal static string Renamed(string words)
+        {
+            if (string.Equals(words, "Feed her", StringComparison.OrdinalIgnoreCase)) return "Interactions";
+            foreach (string old in new[] { "Open Capri Mainframe", "Capri options", "Hide Capri", "Show Capri", "Quit Capri", "Restart Capri", "Capri Remote" })
+                if (string.Equals(words, old, StringComparison.OrdinalIgnoreCase)) return old.Replace("Capri", "DesktopNeon");
+            return words;
         }
 
         private ToolStripItem MenuItemNamed(string words, string from)
@@ -318,7 +329,7 @@ namespace CapriDesktop
         }
 
 #if CHECKS
-        // Capri options' Mute her, Quiet timer and Focus mode: each flips the setting its Toggles switch flips, and each
+        // DesktopNeon options' Mute her, Quiet timer and Focus mode: each flips the setting its Toggles switch flips, and each
         // menu's tick follows a flip made in the other.
         private void SmokeOptionsQuick(List<string> checks)
         {
@@ -347,8 +358,8 @@ namespace CapriDesktop
                 }
                 finally { if (one.Value() != was) one.Key.PerformClick(); }
             }
-            if (wrong.Count > 0) throw new Exception("Capri options' quick switches went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS Capri options has Mute her, Quiet timer and Focus mode under Hologram, each flipping the same setting as its Toggles switch, the ticks in step both ways");
+            if (wrong.Count > 0) throw new Exception("DesktopNeon options' quick switches went wrong: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS DesktopNeon options has Mute her, Quiet timer and Focus mode under Hologram, each flipping the same setting as its Toggles switch, the ticks in step both ways");
         }
 
         // Her menu laid from a tree file and put back: the stock file read back gives the built menu, a layout moves,
@@ -378,10 +389,10 @@ namespace CapriDesktop
                 }
                 if (!tree.Contains("-" + MenuMainframe + "\n") || !tree.Contains("(list: personalities)") || !tree.Contains("-Play\n--")) wrong.Add("the stock tree lacks her pieces: " + tree);
 
-                // Moved to the top, Play above Capri options, Streaming hidden.
-                LayMenu("menu\n-Screensavers\n-Play\n-Capri options\n-Streaming -=\n", "layout");
+                // Moved to the top, Play above DesktopNeon options, Streaming hidden.
+                LayMenu("menu\n-Screensavers\n-Play\n-DesktopNeon options\n-Streaming -=\n", "layout");
                 string laid = MenuNow();
-                if (!laid.StartsWith("-Screensavers\n-Play\n", StringComparison.Ordinal) || laid.IndexOf("-Play\n", StringComparison.Ordinal) > laid.IndexOf("-Capri options\n", StringComparison.Ordinal) || laid.Contains("-Streaming\n") || laid.Contains("---Screensavers\n") || MenuLayoutSkipped.Count > 0)
+                if (!laid.StartsWith("-Screensavers\n-Play\n", StringComparison.Ordinal) || laid.IndexOf("-Play\n", StringComparison.Ordinal) > laid.IndexOf("-DesktopNeon options\n", StringComparison.Ordinal) || laid.Contains("-Streaming\n") || laid.Contains("---Screensavers\n") || MenuLayoutSkipped.Count > 0)
                     wrong.Add("a layout didn't move and hide: " + laid);
                 if (Undressed(menu.Items, "") != null) wrong.Add("a list wasn't dressed after a layout: " + Undressed(menu.Items, ""));
 
@@ -392,12 +403,16 @@ namespace CapriDesktop
                 if (helpAt < 0 || !help.Substring(helpAt).StartsWith("-Help\n--Her log\n--Commands\n", StringComparison.Ordinal)) wrong.Add("a partial list: " + help);
 
                 // pluginsApps gathers, and is the only folder a layout makes.
-                LayMenu("menu\n-pluginsApps\n--Feed her\n--Play\n", "gather");
+                LayMenu("menu\n-pluginsApps\n--Interactions\n--Play\n", "gather");
                 string gathered = MenuNow();
-                if (!gathered.Contains("-" + GatherFolder + "\n--Feed her\n--Play\n")) wrong.Add("pluginsApps didn't gather: " + gathered);
+                int gatheredAt = gathered.IndexOf("-" + GatherFolder + "\n--Interactions\n---Touch\n", StringComparison.Ordinal);
+                if (gatheredAt < 0 || gathered.IndexOf("\n--Play\n", gatheredAt, StringComparison.Ordinal) < 0) wrong.Add("pluginsApps didn't gather: " + gathered);
+                // A layout naming Feed her, from before Interactions, still finds it.
+                LayMenu("menu\n-pluginsApps\n--Feed her\n", "old name");
+                if (MenuLayoutSkipped.Count > 0 || !MenuNow().Contains("-" + GatherFolder + "\n--Interactions\n")) wrong.Add("Feed her didn't find Interactions: " + string.Join(" / ", MenuLayoutSkipped.ToArray()));
 
                 // Each bad line skipped with a log line, the rest laid.
-                LayMenu("menu\n-No such item\n-Play (window: games)\n-Help\n---Commands\n-Toggles\n--Hologram\n-Play\n-Play\n-Open Capri Mainframe -=\n", "bad");
+                LayMenu("menu\n-No such item\n-Play (window: games)\n-Help\n---Commands\n-Toggles\n--Hologram\n-Play\n-Play\n-Open DesktopNeon Mainframe -=\n", "bad");
                 string bad = MenuNow();
                 string skipped = string.Join(" / ", MenuLayoutSkipped.ToArray());
                 foreach (string want in new[] { "matches nothing", "isn't a reference", "more than one level deeper", "is an action", "named twice", "can't be hidden" })
@@ -427,12 +442,12 @@ namespace CapriDesktop
                 List<KeyValuePair<string, string>> packs = new List<KeyValuePair<string, string>>
                 {
                     new KeyValuePair<string, string>("first pack", "menu\n-Play\n-Help -=\n"),
-                    new KeyValuePair<string, string>("second pack", "menu\n-Capri options\n--Play\n")
+                    new KeyValuePair<string, string>("second pack", "menu\n-DesktopNeon options\n--Play\n")
                 };
                 MenuLayoutPacks = delegate { return packs; };
                 LayMenuIfChanged();
                 string layered = MenuNow();
-                if (layered.Contains("-Help\n") || !layered.StartsWith("-Capri options\n--Play\n", StringComparison.Ordinal) || MenuLayoutSkipped.Count > 0) wrong.Add("packs in load order: " + layered);
+                if (layered.Contains("-Help\n") || !layered.StartsWith("-DesktopNeon options\n--Play\n", StringComparison.Ordinal) || MenuLayoutSkipped.Count > 0) wrong.Add("packs in load order: " + layered);
                 MenuLayoutPacks = delegate { return new List<KeyValuePair<string, string>>(); };
                 LayMenuIfChanged();
                 if (MenuNow() != stock) wrong.Add("turning the packs off didn't put her menu back");
@@ -445,7 +460,7 @@ namespace CapriDesktop
                     ModFile read = Mods.Read(template);
                     if (read.Menu == null || read.Menu.Length < 2 || Mods.TypeOf("menu-layout.neon-mod", template) != Mods.MainframeLayout) wrong.Add("the template didn't read as a menu layout pack");
                     LayMenu(string.Join("\n", read.Menu), "template");
-                    if (MenuLayoutSkipped.Count > 0 || !MenuNow().Contains("-" + GatherFolder + "\n--Feed her\n")) wrong.Add("the template's lines: " + string.Join(" / ", MenuLayoutSkipped.ToArray()));
+                    if (MenuLayoutSkipped.Count > 0 || !MenuNow().Contains("-" + GatherFolder + "\n--Interactions\n")) wrong.Add("the template's lines: " + string.Join(" / ", MenuLayoutSkipped.ToArray()));
                     LayMenu(null, "stock");
                     ModTemplates.Kept = System.IO.Path.Combine(output, "mods");
                     string laidAt = System.IO.Path.Combine(ModTemplates.Kept, ModTemplates.FolderName, "menu-layout.neon-mod");
@@ -467,11 +482,11 @@ namespace CapriDesktop
                         wrong.Add("an older mods\\template wasn't carried into templates once");
                 }
 
-                // The line over Quit Capri stays through layouts laid and taken off, Clear her drawing under it.
+                // The line over Quit DesktopNeon stays through layouts laid and taken off, Clear her drawing under it.
                 LayMenu(null, "stock");
                 int lineAt = quitLine == null ? -1 : menu.Items.IndexOf(quitLine);
-                if (!(quitLine is ToolStripSeparator) || lineAt < 2 || menu.Items[menu.Items.Count - 1].Text != "Quit Capri" || !menu.Items.Contains(clearInkItem) || menu.Items.IndexOf(clearInkItem) < lineAt)
-                    wrong.Add("the line over Quit Capri didn't stay where it was built, at " + lineAt + " of " + menu.Items.Count);
+                if (!(quitLine is ToolStripSeparator) || lineAt < 2 || menu.Items[menu.Items.Count - 1].Text != "Quit DesktopNeon" || !menu.Items.Contains(clearInkItem) || menu.Items.IndexOf(clearInkItem) < lineAt)
+                    wrong.Add("the line over Quit DesktopNeon didn't stay where it was built, at " + lineAt + " of " + menu.Items.Count);
                 if (wrong.Count > 0) throw new Exception("Her menu layout went wrong: " + string.Join("; ", wrong.ToArray()));
                 checks.Add("PASS her menu laid from a tree file: the stock tree read back is her menu, a layout moves, hides and gathers into pluginsApps, a partial one keeps the rest in stock order, bad lines are skipped with a log line, translated words don't matter, every list stays dressed, and no layout puts her menu back; packs lay in load order, the later over the earlier, and off puts her menu back; the menu-layout template reads as a pack for the layouts' folder and is laid as a loose file in mods\\templates, a folder never read as mods, in pluginsApps either");
             }
@@ -483,6 +498,43 @@ namespace CapriDesktop
                 ModTemplates.Kept = templatesWas;
                 LayMenu(null, "stock");
             }
+        }
+#endif
+
+#if CHECKS
+        // The program's name on her windows is DesktopNeon: no item of her menu (her tray's too) names it Capri; her as a
+        // person, Capri the model, "Hey Capri" and Capri Camera are hers and stay. The Mainframe's words naming Capri are
+        // listed for a look, as most are her.
+        private void SmokeProgramName(List<string> checks, string output)
+        {
+            List<string> found = new List<string>(), mainframeSays = new List<string>();
+            Func<string, string, bool> names = delegate(string text, string path)
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(text ?? "", @"\bCapri\b")) return false;
+                // Hide and Show carry her own name, Capri until another is worn; that names her, not the program.
+                if (text == "Capri" || text.Contains("Hey Capri") || text.Contains("Capri Camera") || text == Brain.HideShow(false, Gui.T) || text == Brain.HideShow(true, Gui.T)) return false;
+                return path.IndexOf("Models", StringComparison.Ordinal) < 0 && path.IndexOf("Personality", StringComparison.Ordinal) < 0;
+            };
+            Action<ToolStripItemCollection, string> walk = null;
+            walk = delegate(ToolStripItemCollection items, string path)
+            {
+                foreach (ToolStripItem one in items)
+                {
+                    string text = one.Text ?? "";
+                    if (names(text, path)) found.Add(path + text);
+                    ToolStripDropDownItem drop = one as ToolStripDropDownItem;
+                    if (drop != null && drop.HasDropDownItems) walk(drop.DropDownItems, path + text + " > ");
+                }
+            };
+            walk(menu.Items, "");
+            foreach (Control one in FindAll<Control>(mainframe)) if (names(one.Text, "")) mainframeSays.Add(one.GetType().Name + ": " + one.Text);
+            System.IO.Directory.CreateDirectory(output);
+            System.IO.File.WriteAllLines(System.IO.Path.Combine(output, "mainframe-says-capri.txt"), mainframeSays.ToArray());
+            if (found.Count > 0) throw new Exception("Her menu still names the program Capri: " + string.Join(" | ", found.ToArray()));
+            string tops = string.Join(",", new List<ToolStripItem>(System.Linq.Enumerable.Cast<ToolStripItem>(menu.Items)).ConvertAll(one => one.Text).ToArray());
+            if (tops.IndexOf("Quit DesktopNeon", StringComparison.Ordinal) < 0 || tops.IndexOf("Open DesktopNeon Mainframe", StringComparison.Ordinal) < 0 || Renamed("Quit Capri") != "Quit DesktopNeon" || Renamed("Feed her") != "Interactions")
+                throw new Exception("Her menu's program words or a layout's old names went wrong: " + tops);
+            checks.Add("PASS the program is DesktopNeon on her menu (Open DesktopNeon Mainframe, Quit DesktopNeon and the rest), a layout's old names find them, and no item names it Capri; the Mainframe's " + mainframeSays.Count + " lines naming her are listed for a look");
         }
 #endif
     }

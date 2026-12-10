@@ -1,5 +1,5 @@
 # Her menus and labels in Simplified Chinese: the English, a tab, then the translation.
-Open Capri Mainframe	打开 Capri Mainframe
+Open DesktopNeon Mainframe	打开 DesktopNeon Mainframe
 Her folder	她的文件夹
 Play	播放
 Music	音乐
@@ -7,7 +7,7 @@ Chess	国际象棋
 Connect four	四子棋
 Tic-tac-toe	井字棋
 Rock, paper, scissors	石头、剪刀、布
-Hide Capri	隐藏 Capri
+Hide DesktopNeon	隐藏 DesktopNeon
 Hologram	全息
 Normal	普通
 Small	小
@@ -37,7 +37,7 @@ Help page	帮助页面
 Join the Discord	加入 Discord
 Copy error details	复制错误详情
 Check for updates	检查更新
-Quit Capri	退出 Capri
+Quit DesktopNeon	退出 DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	设置
 Mods	模组
@@ -220,4 +220,4 @@ Quiet until turned off	静默直到关闭
 Export settings	导出设置
 Import settings	导入设置
 Save Mainframe position	保存 Mainframe 位置
-Capri options	Capri 选项
+DesktopNeon options	DesktopNeon 选项

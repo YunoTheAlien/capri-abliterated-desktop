@@ -19,7 +19,7 @@ Check in on me	मेरे बारे में जाँच करें
 Watch my screen	मेरी स्क्रीन देखें
 Personality	व्यक्तित्व
 Mood	
-Hide Capri	Capri छिपाएँ
+Hide DesktopNeon	DesktopNeon छिपाएँ
 Open	
 Close	
 Off	बंद

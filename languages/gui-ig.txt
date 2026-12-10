@@ -1,5 +1,5 @@
 # Her menus and labels in Igbo: the English, a tab, then the translation.
-Open Capri Mainframe	Mepee Capri Mainframe
+Open DesktopNeon Mainframe	Mepee DesktopNeon Mainframe
 Her folder	Folda ya
 Play	Kpọọ egwu
 Music	Egwu
@@ -7,7 +7,7 @@ Chess	Chess
 Connect four	Jikọọ anọ
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Okwute, akwụkwọ, mkpịsị ọdụ
-Hide Capri	Zoo Capri
+Hide DesktopNeon	Zoo DesktopNeon
 Hologram	Hologram
 Normal	Nkịtị
 Small	Nta
@@ -37,7 +37,7 @@ Help page	Ibe enyemaka
 Join the Discord	Sonyere Discord
 Copy error details	Detuo nkọwa njehie
 Check for updates	Lelee mmelite
-Quit Capri	Pụọ Capri
+Quit DesktopNeon	Pụọ DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Ntọala
 Mods	Mods
@@ -220,4 +220,4 @@ Quiet until turned off	Dara jụụ ruo mgbe e gbanyụrụ ya
 Export settings	Bupụ ntọala
 Import settings	Bubata ntọala
 Save Mainframe position	Chekwaa ọnọdụ Mainframe
-Capri options	Nhọrọ Capri
+DesktopNeon options	Nhọrọ DesktopNeon

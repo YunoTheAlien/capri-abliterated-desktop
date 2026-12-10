@@ -1,4 +1,4 @@
-﻿param([string]$OutputDirectory, [switch]$SmokeTest, [int]$SmokeSeconds = 60, [switch]$Store, [switch]$Checks, [switch]$Split)
+﻿param([string]$OutputDirectory, [switch]$SmokeTest, [int]$SmokeSeconds = 60, [switch]$Store, [switch]$Checks, [switch]$Split, [switch]$Carry)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -34,8 +34,8 @@ if (-not $winmd) { throw 'Windows.winmd not found. Install the Windows 10 or 11 
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $OutputDirectory = Join-Path $root 'out\windows' }
 $out = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Path $out -Force | Out-Null
-$app = Join-Path $out 'Capri.exe'
-$setup = Join-Path $out 'Capri-Setup.exe'
+$app = Join-Path $out 'DesktopNeon.exe'
+$setup = Join-Path $out 'DesktopNeon-Setup.exe'
 $icon = Join-Path $root 'assets\chip.ico'
 $shared = @('/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/utf8output', '/warn:4', ('/win32manifest:' + (Join-Path $root 'app\app.manifest')), ('/win32icon:' + $icon), '/reference:System.dll', '/reference:System.Core.dll', '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll')
 # Her checks are in the test build only (-Checks); the build that ships carries none of them. A smoke run after the
@@ -52,9 +52,37 @@ $resources += ('/resource:' + (Join-Path $root 'assets\fonts\CapriMainframe-Bold
 $resources += ('/resource:' + (Join-Path $root 'assets\cursor.png') + ',Capri.Cursor.png')
 $resources += ('/resource:' + (Join-Path $root 'assets\words\common-words.txt') + ',Capri.CommonWords.txt')
 $resources += ('/resource:' + (Join-Path $root 'assets\mod-fixes.json') + ',Capri.ModFixes.json')
+# Her own art's anchors for wearables, once they are made.
+$ownAnchors = Join-Path $root 'assets\anchors.json'
+if (Test-Path -LiteralPath $ownAnchors) { $resources += ('/resource:' + $ownAnchors + ',Capri.Anchors.json') }
 # The newer personalities' lines, a library read only for the one she is (Personalities.Library).
 $resources += Get-ChildItem -LiteralPath (Join-Path $root 'assets\lines') -Filter '*.md' | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Lines.' + $_.Name }
 # The defaults lock's list rides in the test build only, for SmokeDefaultsLock to hold a new install's settings to.
+# Each module's own source: _Modules inside her tree in the public copy, else beside it.
+$modules = @((Join-Path $root '_Modules'), (Join-Path $root '..\_Modules')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1 | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
+if (-not $modules) { $modules = Join-Path $root '_Modules' }
+# DragonStory and its page zipped as the mods directory serves them, in the test build only, for SmokeDragonStory.
+$dragon = Join-Path $modules 'DragonStory\src\dragon-story.neon-code'
+if ($Checks -and (Test-Path -LiteralPath $dragon)) {
+    $dragonZip = Join-Path ([IO.Path]::GetTempPath()) ('capri-dragon-story-web-' + [Guid]::NewGuid().ToString('N') + '.zip')
+    & python -I (Join-Path $root 'ci\pack-web.py') (Join-Path $modules 'DragonStory\src\dragon-story-web') $dragonZip | Out-Null
+    $resources += ('/resource:' + $dragon + ',Capri.CheckMod.dragon-story.neon-code')
+    if (Test-Path -LiteralPath $dragonZip) { $resources += ('/resource:' + $dragonZip + ',Capri.CheckMod.dragon-story-web.zip') }
+}
+# MapMaker and its page zipped as the mods directory serves them, in the test build only, for SmokeMapMaker.
+$mapMod = Join-Path $modules 'MapMaker\src\mapmaker.neon-code'
+if ($Checks -and (Test-Path -LiteralPath $mapMod)) {
+    $mapZip = Join-Path ([IO.Path]::GetTempPath()) ('capri-mapmaker-web-' + [Guid]::NewGuid().ToString('N') + '.zip')
+    & python -I (Join-Path $root 'ci\pack-web.py') (Join-Path $modules 'MapMaker\src\mapmaker-web') $mapZip | Out-Null
+    if (Test-Path -LiteralPath $mapZip) { $resources += @(('/resource:' + $mapMod + ',Capri.CheckMod.mapmaker.neon-code'), ('/resource:' + $mapZip + ',Capri.CheckMod.mapmaker-web.zip')) }
+}
+# The block placer and its page zipped the same way, in the test build only, for SmokeBlockPlacer.
+$placerMod = Join-Path $modules 'BlockPlacer\src\block-placer.neon-code'
+if ($Checks -and (Test-Path -LiteralPath $placerMod)) {
+    $placerZip = Join-Path ([IO.Path]::GetTempPath()) ('capri-block-placer-web-' + [Guid]::NewGuid().ToString('N') + '.zip')
+    & python -I (Join-Path $root 'ci\pack-web.py') (Join-Path $modules 'BlockPlacer\src\block-placer-web') $placerZip | Out-Null
+    if (Test-Path -LiteralPath $placerZip) { $resources += @(('/resource:' + $placerMod + ',Capri.CheckMod.block-placer.neon-code'), ('/resource:' + $placerZip + ',Capri.CheckMod.block-placer-web.zip')) }
+}
 $defaultsList = Join-Path $root 'ci\defaults.txt'
 if ($Checks -and (Test-Path -LiteralPath $defaultsList)) { $resources += ('/resource:' + $defaultsList + ',Capri.Defaults.txt') }
 # Capri Camera, her own camera device (Lachu), built with Visual Studio's C++ tools when they are here.
@@ -64,18 +92,23 @@ $cameraDlls = @('64', '32') | ForEach-Object { Join-Path $camera ('CapriCamera' 
 $cameraNewest = (Get-ChildItem -LiteralPath (Join-Path $root 'native\softcam') -Recurse -File | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum
 $cameraFresh = -not ($cameraDlls | Where-Object { -not (Test-Path -LiteralPath $_) -or (Get-Item -LiteralPath $_).LastWriteTimeUtc -lt $cameraNewest })
 if ($cameraFresh -or (& (Join-Path $PSScriptRoot 'build-camera.ps1') -OutputDirectory $camera)) { foreach ($bits in @('64', '32')) { $resources += ('/resource:' + (Join-Path $camera ('CapriCamera' + $bits + '.dll')) + ',Capri.Camera' + $bits + '.dll') } }
-# Mods she carries and lays into her mods folder herself.
+# The brain hub's page, laid in its own folder when its window opens.
+$resources += Get-ChildItem -LiteralPath (Join-Path $root 'assets\brainhub') -File | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.BrainHub.' + $_.Name }
+# Mods she carries and lays into her mods folder herself. The screensaver, pet game, Neoni and the intros come from our
+# mods directory as her starter pack (StarterPack.cs); the test build carries them too, so its checks need no internet.
 $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\door-intro') -Filter 'door-intro.neon-code'  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Mod.' + $_.Name }
-# Her screensaver and her pet game, carried and laid the same way; the pet game is laid in off.
-$resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods') -File | Where-Object { $_.Name -eq 'screensaver.neon-code' -or $_.Name -eq 'tamagotchi.neon-code' -or $_.Name -eq 'neoni.neon-code' }  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Mod.' + $_.Name }
+# Her screensaver, pet game and Neoni, carried in the test build and her own deploy (-Carry, so her copies stay
+# current) and laid the same way; the pet game is laid in off.
+if ($Checks -or $Carry) { $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods') -File | Where-Object { $_.Name -eq 'screensaver.neon-code' -or $_.Name -eq 'tamagotchi.neon-code' -or $_.Name -eq 'neoni.neon-code' }  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Mod.' + $_.Name } }
 # Legacy Names, the translating mod, laid before her mods are read.
 $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods') -File | Where-Object { $_.Name -eq 'legacy-names.neon-mod' } | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Legacy.' + $_.Name }
 # And both doors' sounds and pop-up pictures, which live in the same folder as the doors and are laid into its own
 # folder the first time the door is stocked.
 $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\door-intro') -File | Where-Object { $_.Extension -ne '.neon-code' }  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.DoorArt.' + $_.Name }
-$resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods') -File | Where-Object { $_.Name -eq 'startup-intros.capri-code' -or $_.Name -eq 'grammar.neon-code' }  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Checked.' + $_.Name }
-# Neoni's pictures (her dishes), laid into its own folder's art the first time it is stocked, as the doors' are.
-$resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\neoni-art') -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.NeoniArt.' + $_.Name }
+# Startup Intros and Grammar to be checked against, in the test build only; the public build reads our signed list for them.
+if ($Checks -or $Carry) { $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods') -File | Where-Object { $_.Name -eq 'startup-intros.capri-code' -or $_.Name -eq 'grammar.neon-code' }  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Checked.' + $_.Name } }
+# Neoni's pictures (her dishes), in the test build only; the public build's come in Neoni's art.zip from the directory.
+if ($Checks -or $Carry) { $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\neoni-art') -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.NeoniArt.' + $_.Name } }
 # Spout2's SpoutLibrary (BSD 2-Clause), for Transparent through OBS's Spout2 plugin; laid in her folder when used.
 $spout = Join-Path $root 'native\spout\SpoutLibrary.dll'
 if (Test-Path -LiteralPath $spout) { $resources += ('/resource:' + $spout + ',Capri.Spout.SpoutLibrary.dll') }
@@ -100,6 +133,19 @@ if (Test-Path -LiteralPath $lorePack) {
     $zip = New-Object IO.Compression.GZipStream($packed, [IO.Compression.CompressionLevel]::Optimal)
     $zip.Write($plain, 0, $plain.Length); $zip.Dispose(); $packed.Dispose()
     $resources += ('/resource:' + $loreGz + ',Capri.Lore.md.gz')
+}
+# Pool text from app\pools, gzipped like her stories and read at start by PoolText.cs. A *.local.txt is on this
+# machine only, as the *.local.cs files are: the export leaves it out, so no public build carries one.
+$poolFolder = Join-Path $root 'app\pools'
+if (Test-Path -LiteralPath $poolFolder) {
+    foreach ($poolFile in (Get-ChildItem -LiteralPath $poolFolder -Filter '*.txt' -File | Sort-Object Name)) {
+        $poolGz = Join-Path $out ('pool-' + $poolFile.Name + '.gz')
+        $poolPlain = [IO.File]::ReadAllBytes($poolFile.FullName)
+        $poolPacked = [IO.File]::Create($poolGz)
+        $poolZip = New-Object IO.Compression.GZipStream($poolPacked, [IO.Compression.CompressionLevel]::Optimal)
+        $poolZip.Write($poolPlain, 0, $poolPlain.Length); $poolZip.Dispose(); $poolPacked.Dispose()
+        $resources += ('/resource:' + $poolGz + ',Capri.Pool.' + $poolFile.Name + '.gz')
+    }
 }
 # The topics and hobbies list she writes into topics.md.
 $resources += ('/resource:' + (Join-Path $root 'assets\topics.md') + ',Capri.Topics.md')
@@ -126,22 +172,30 @@ if ((Test-Path -LiteralPath $webviewCore) -and (Test-Path -LiteralPath $webviewF
         if (Test-Path -LiteralPath $loader) { $resources += ('/resource:' + $loader + ',Capri.WebView2.Loader.' + $bits + '.dll') }
     }
 }
-$plannerSource = Join-Path $root 'planner'
-if (Test-Path -LiteralPath (Join-Path $plannerSource 'app\index.html')) {
+# The planner's parts from their modules: the shared frame, the Project planner, StoryBoard's, the animation editor.
+$plannerParts = @('_Shared', 'ProjectPlanner', 'VisualNovelPlanner') | ForEach-Object { Join-Path $modules ($_ + '\src') }
+$plannerShared = $plannerParts[0]
+if (Test-Path -LiteralPath (Join-Path $plannerShared 'app\index.html')) {
     # One zip of the editor (app\, its licence beside it) and its starter project (project\), in a fixed order.
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $plannerZip = Join-Path $out 'planner.zip'
     if (Test-Path -LiteralPath $plannerZip) { Remove-Item -LiteralPath $plannerZip -Force }
     $to = [IO.Compression.ZipFile]::Open($plannerZip, 'Create')
     try {
-        $files = @(Get-ChildItem -LiteralPath (Join-Path $plannerSource 'app') -Recurse -File) + @(Get-ChildItem -LiteralPath (Join-Path $plannerSource 'project') -Recurse -File) | Sort-Object FullName
-        foreach ($file in $files) {
-            $inside = $file.FullName.Substring($plannerSource.Length + 1).Replace([IO.Path]::DirectorySeparatorChar, '/')
-            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($to, $file.FullName, $inside, [IO.Compression.CompressionLevel]::Optimal)
+        $files = foreach ($part in $plannerParts) {
+            foreach ($top in @('app', 'project')) {
+                $from = Join-Path $part $top
+                if (Test-Path -LiteralPath $from) {
+                    Get-ChildItem -LiteralPath $from -Recurse -File | ForEach-Object { [pscustomobject]@{ Inside = $_.FullName.Substring($part.Length + 1); Path = $_.FullName } }
+                }
+            }
         }
-        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($to, (Join-Path $plannerSource 'LICENSE'), 'app/LICENSE', [IO.Compression.CompressionLevel]::Optimal)
-        # The animation editor's page, from its own source folder, as app/anim/.
-        $animSource = Join-Path $plannerSource 'anim-src'
+        foreach ($file in ($files | Sort-Object Inside)) {
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($to, $file.Path, $file.Inside.Replace([IO.Path]::DirectorySeparatorChar, '/'), [IO.Compression.CompressionLevel]::Optimal)
+        }
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($to, (Join-Path $plannerShared 'LICENSE'), 'app/LICENSE', [IO.Compression.CompressionLevel]::Optimal)
+        # The animation editor's page, from its own module, as app/anim/.
+        $animSource = Join-Path $modules 'AnimationEditor\src'
         if (Test-Path -LiteralPath $animSource) {
             foreach ($file in (Get-ChildItem -LiteralPath $animSource -Recurse -File | Sort-Object FullName)) {
                 $inside = 'app/anim/' + $file.FullName.Substring($animSource.Length + 1).Replace([IO.Path]::DirectorySeparatorChar, '/')
@@ -160,6 +214,7 @@ $sources = @(
     'Agent',
     'AlertScreen',
     'AnimApi',
+    'AnimWear',
     'Aloud',
     'Angles',
     'AreaShots',
@@ -231,6 +286,7 @@ $sources = @(
     'Files',
     'FileSlots',
     'FirstRun',
+    'FirstGreetings',
     'FirstRunChecks',
     'FitChecks',
     'Fits',
@@ -285,6 +341,7 @@ $sources = @(
     'Legacy',
     'Library',
     'LineFile',
+    'LinePools',
     'Lint',
     'ListenThrough',
     'LogChecks',
@@ -332,6 +389,7 @@ $sources = @(
     'MainframeToggles',
     'MainframeTools',
     'MainframeBudget',
+    'MainframeWearables',
     'Mcp',
     'McpOnline',
     'McpSignIn',
@@ -348,15 +406,31 @@ $sources = @(
     'ModCollections',
     'ModConflicts',
     'ModDirectory',
+    'StarterPack',
+    'BrainHub',
+    'BrainHubWindow',
     'ModFixes',
     'ModFolders',
     'ModGuide',
     'ModHooks',
     'ModModelHooks',
+    'ActLines',
+    'Answers',
+    'AnswerLines',
+    'Anon',
+    'ModBookHooks',
+    'ModWeb',
+    'MapMakerChecks',
+    'MainframeAnchors',
+    'OwnTouchLines',
+    'WearFit',
+    'BlockPlacerChecks',
+    'DragonStoryChecks',
+    'LinesInCode',
     'LessonVideos',
     'ModImportRun',
     'ModMusic',
-    'ModPetHooks',
+    'ModPetHooks', 'PageSizes', 'PageGripChecks', 'NoticeHushChecks', 'BlockTileChecks', 'PracticeBuildChecks', 'NeoniHouseChecks', 'WornNameChecks', 'LoreModelChecks', 'HelpersGrowChecks',
     'ModReadout',
     'Mods',
     'ModsOff',
@@ -375,6 +449,11 @@ $sources = @(
     'Opening',
     'OwnFiles',
     'OwnSet',
+    'PackPersonality',
+    'ModelPick',
+    'IntroApproval',
+    'DayWithYou',
+    'HeartMark',
     'Packaged',
     'PanelFolds',
     'PanelRows',
@@ -405,6 +484,7 @@ $sources = @(
     'PluginMods',
     'Plugins',
     'PluginSettings',
+    'PoolText',
     'Presence',
     'ProbeMods',
     'Probes',
@@ -490,6 +570,7 @@ $sources = @(
     'WatchAlong',
     'Weather',
     'WeatherSettings',
+    'Wearables',
     'Websites',
     'Switchover',
     'ScreenTopics',
@@ -505,6 +586,9 @@ $sources = @(
     'WorkspaceWords',
     'Zones'
 ) | ForEach-Object { Join-Path $root ('app\' + $_ + '.cs') }
+# AniCraft's crates as ported to C# (app\AniCraft) go into the test build with their tests; nothing in the
+# release uses them yet.
+if ($Checks) { $sources += @(Get-ChildItem -LiteralPath (Join-Path $root 'app\AniCraft') -Filter '*.cs' -File -Recurse | Sort-Object FullName | ForEach-Object { $_.FullName }) }
 # Any *.local.cs in app\ is compiled in when present; none are named here. A build without them is the ordinary one.
 $local = @(Get-ChildItem -LiteralPath (Join-Path $root 'app') -Filter '*.local.cs' -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { $_.FullName })
 # Silent when there is nothing to compile in: an ordinary build says nothing about what it does not have.
@@ -528,7 +612,9 @@ if ($infoText -match 'AssemblyFileVersion\("0\.9\.1"\)' -and (Test-Path -Literal
 }
 # Handed over in a response file: the sources and resources alone come near Windows' 32,767 character limit for a
 # command line, and a build from a longer folder went past it.
-$arguments = @($shared + $stable + $references + $resources + @('/unsafe+', ('/out:' + $app)) + $sources + $local)
+# Outside the test build the one program is the old installs' bridge, built without what it never uses.
+$oneProgram = if ($Checks) { @() } else { @('/define:ONEPROGRAM') }
+$arguments = @($shared + $oneProgram + $stable + $references + $resources + @('/unsafe+', ('/out:' + $app)) + $sources + $local)
 $response = Join-Path $out 'csc-args.rsp'
 [IO.File]::WriteAllLines($response, [string[]]($arguments | ForEach-Object { '"' + $_ + '"' }), (New-Object Text.UTF8Encoding $false))
 & $compiler ('@' + $response)

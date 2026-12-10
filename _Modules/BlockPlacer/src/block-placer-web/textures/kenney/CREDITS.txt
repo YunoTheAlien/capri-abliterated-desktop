@@ -1,0 +1,3 @@
+Voxel Pack (base) by Kenney (www.kenney.nl), CC0 1.0 (License.txt). Taken from https://opengameart.org/sites/default/files/voxel-pack-updated.zip, sha256 667c05e3f6d95718aaef888c7fc06f7137ba5dede95f4574deb17d4436257958; scaled from 128 to 64 pixels for the block placer.
+
+Items (items/): fishingPole, fish and fish_cooked from the same pack's PNG/Items, same CC0 licence, scaled from 128 to 64 pixels. fishingPole_held is fishingPole with its line and hook cut off, for the rod in hand. pick_iron, axe_iron and shovel_iron (the tools) from the same PNG/Items, scaled the same way.

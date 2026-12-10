@@ -1,5 +1,5 @@
 # Her menus and labels in Korean: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe 열기
+Open DesktopNeon Mainframe	DesktopNeon Mainframe 열기
 Her folder	그녀의 폴더
 Play	재생
 Music	음악
@@ -7,7 +7,7 @@ Chess	체스
 Connect four	Connect Four
 Tic-tac-toe	틱택토
 Rock, paper, scissors	가위바위보
-Hide Capri	Capri 숨기기
+Hide DesktopNeon	DesktopNeon 숨기기
 Hologram	홀로그램
 Normal	보통
 Small	작게
@@ -37,7 +37,7 @@ Help page	도움말 페이지
 Join the Discord	Discord 참여
 Copy error details	오류 세부 정보 복사
 Check for updates	업데이트 확인
-Quit Capri	Capri 종료
+Quit DesktopNeon	DesktopNeon 종료
 MAINFRAME	MAINFRAME
 Settings	설정
 Mods	모드
@@ -220,4 +220,4 @@ Quiet until turned off	끌 때까지 조용히
 Export settings	설정 내보내기
 Import settings	설정 가져오기
 Save Mainframe position	Mainframe 위치 저장
-Capri options	Capri 옵션
+DesktopNeon options	DesktopNeon 옵션

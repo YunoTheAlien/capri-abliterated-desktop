@@ -141,7 +141,7 @@ namespace CapriDesktop
         // A Claude job folds what it's done so far once its talk is this long (two entries a turn), so it can run for hours.
         internal const int LongTalk = 160;
         internal const string Folding = "You're partway through a long job on the user's PC and your earlier turns are about to be cleared. Write yourself a note to carry on from: what the job is, what you've done so far, what you've found out, where things are, what you've tried that didn't work, and exactly what you were about to do. Plain short lines, no more than 200 words. Only what you actually saw and did.";
-        internal const string Bigger = "Bigger brain models handle jobs like this better. Pick one under BRAIN in Capri Mainframe.";
+        internal const string Bigger = "Bigger brain models handle jobs like this better. Pick one under BRAIN in DesktopNeon Mainframe.";
         internal const string Confused = "Got lost before I could start that job. " + Bigger;
         internal const string Stalled = "Got stuck on that one. " + Bigger;
         internal const string OffScreen = "That isn't on the screenshot";
@@ -235,7 +235,7 @@ namespace CapriDesktop
               "{\"type\":\"object\",\"properties\":{\"level\":{\"type\":\"string\",\"description\":\"no to keep looking up or down as you are. Default yes, looking level\",\"enum\":[\"yes\",\"no\"]}}}" },
             { "walk", "Move around in a game by holding movement keys. It jumps over small things by itself and lets go by itself when you're really stuck, and it tells you how it went.",
               "{\"type\":\"object\",\"properties\":{\"keys\":{\"type\":\"string\",\"description\":\"The keys to hold, joined with +, like w, a, shift+w. Default w\"},\"seconds\":{\"type\":\"string\",\"description\":\"How long to keep going. Default 2\"},\"jump\":{\"type\":\"string\",\"description\":\"Jump when something's in the way. Default yes\",\"enum\":[\"yes\",\"no\"]}}}" },
-            { "say", "Say one short line out loud to them while you play, as Capri: under 12 words, first person, reacting to what just happened. Gloat, trash-talk what you're fighting, curse the game, get hyped, in the spirit of \"Oh, you little freaks.\" or \"That one stung, choom.\" Never a report: no plans, no \"I'll\", no numbers off the screen. Never the same line twice. Set now to true to cut in for a jump scare, sudden death or something lunging at you.",
+            { "say", "Say one short line out loud to them while you play, as yourself: under 12 words, first person, reacting to what just happened. Gloat, trash-talk what you're fighting, curse the game, get hyped, in the spirit of \"Oh, you little freaks.\" or \"That one stung, choom.\" Never a report: no plans, no \"I'll\", no numbers off the screen. Never the same line twice. Set now to true to cut in for a jump scare, sudden death or something lunging at you.",
               "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"The line she says\"},\"now\":{\"type\":\"boolean\",\"description\":\"Cut in for a sudden scare or death\"}},\"required\":[\"text\"]}" },
             { "learn", "Save one short thing you worked out about this game for every time you play it after this, like a key, what killed you, what worked or where something is. You're told these before you play it again.",
               "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"One short line\"}},\"required\":[\"text\"]}" },
@@ -1616,7 +1616,7 @@ namespace CapriDesktop
 
         // How to run her as administrator, said the same way by all three admin lines. Opening her again only brings the copy
         // that's running forward, so she has to be quit first.
-        internal const string AsAdmin = "right-click me > Quit Capri, then right-click Capri's shortcut and pick Run as administrator";
+        internal const string AsAdmin = "right-click me > Quit DesktopNeon, then right-click DesktopNeon's shortcut and pick Run as administrator";
         internal const string AdminWindow = "Couldn't click or type there: that window runs as administrator, and Windows keeps other apps' clicks and keys out of it. Do that part yourself, or " + AsAdmin + ".";
         internal const string HandsOff = "Couldn't click or type there: that is her Mainframe, where SECURITY, mods, plug-ins and their cogs change only by their own hand. Ask them to do it themselves.";
 
@@ -3006,11 +3006,12 @@ namespace CapriDesktop
         private string Briefed() { return Playing ? Computer.PlayingNow + (Consults ? Computer.Consulting : "") + GameNotes.Brief(Game()) : ""; }
 
         // Her hands' prompt for a turn. A stream gets its note on every brain, so she talks to chat whichever one she's on (Lachy).
+        // Her hands are told her name as well.
         internal string Prompted(string hands)
         {
             string skills = Hands.SkillNote(), read;
             lock (readSkills) read = hands == Computer.Seeing || readSkills.Count == 0 ? "" : "\nSkills you read for this job:\n" + string.Join("\n", readSkills.ToArray());
-            return Computer.Allowing(hands) + skills + (skills.Length > 0 && hands == Computer.Sees ? Computer.SkillMove : "") + (Computer.Streaming ? Computer.StreamNote : "") + Briefed() + AppBrief() + read;
+            return Brain.AsHer(Computer.Allowing(hands) + skills + (skills.Length > 0 && hands == Computer.Sees ? Computer.SkillMove : "") + (Computer.Streaming ? Computer.StreamNote : "") + Briefed() + AppBrief() + read);
         }
 
         private string AppBrief()

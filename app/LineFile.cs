@@ -125,14 +125,22 @@ namespace CapriDesktop
 
         // One line from a section, through the recency she keeps for everything else she says, with the tokens
         // filled in. Falls back to the lines handed in, which are the ones in the build.
-        internal string Pick(string section, string[] stock)
+        internal string Pick(string section, string[] stock) { return Pick(section, stock, null); }
+
+        // through: what else joins the pool, as her personality's, mood's and grown lines do for her moments.
+        internal string Pick(string section, string[] stock, Func<string, string[], string[]> through)
         {
             string[] mine = Lines(section);
             string[] pool = mine != null && mine.Length > 0 ? mine : stock;
             if (pool == null || pool.Length == 0) return null;
+            string[] file = pool;
+            if (through != null)
+                try { pool = through(section, pool) ?? file; }
+                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); pool = file; }
+            if (pool.Length == 0) return null;
             // Named for her log, so a touch or moment line says where it came from rather than "?".
             string named = string.IsNullOrEmpty(Kept) ? "code" : Path.GetFileName(Kept);
-            Sayings.Named(pool, (mine != null && mine.Length > 0 ? named : "code") + ": " + section.Replace(SenpaiMark, ""));
+            Sayings.Named(file, (mine != null && mine.Length > 0 ? named : "code") + ": " + section.Replace(SenpaiMark, ""));
             string said = Sayings.OneOf(pool);
             return said == null ? null : Them.Fill(said);
         }

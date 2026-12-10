@@ -214,8 +214,8 @@ namespace CapriDesktop
                 List<string> lines = Read(path, key, out good);
                 if (good) { Parse(lines); return; }
                 // Changed outside her cog: none of it is used, and a clean file takes its place.
-                string said = "Your mod and plug-in security overrides were changed outside Capri, so she isn't using them: every one is back to /, following SECURITY. Set them again with each row's cog in Mods.";
-                Brain.Log("PROBLEM", -1, "security overrides: " + path + " was changed outside Capri, so every override is back to /.");
+                string said = "Your mod and plug-in security overrides were changed outside DesktopNeon, so she isn't using them: every one is back to /, following SECURITY. Set them again with each row's cog in Mods.";
+                Brain.Log("PROBLEM", -1, "security overrides: " + path + " was changed outside DesktopNeon, so every override is back to /.");
                 Save();
                 try { Tampered(said); } catch (Exception caughtOne) { Brain.Caught(caughtOne); }
             }
@@ -449,7 +449,7 @@ namespace CapriDesktop
         // A signed file changed outside her: a PROBLEM line and her warning box, saying what goes back to asking.
         internal static void Refused(string path, string said)
         {
-            Brain.Log("PROBLEM", -1, path + " was changed outside Capri, so it isn't used.");
+            Brain.Log("PROBLEM", -1, path + " was changed outside DesktopNeon, so it isn't used.");
             try { Tampered(said); } catch (Exception caughtOne) { Brain.Caught(caughtOne); }
         }
 

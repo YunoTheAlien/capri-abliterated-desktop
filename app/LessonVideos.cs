@@ -40,7 +40,7 @@ namespace CapriDesktop
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             HttpWebRequest request = (HttpWebRequest)WebRequest.Create(address);
-            request.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
+            request.UserAgent = CapriDesktop.Anon.Agent;
             request.Headers["Accept-Language"] = "en";
             request.Timeout = 10000;
             request.ReadWriteTimeout = 10000;

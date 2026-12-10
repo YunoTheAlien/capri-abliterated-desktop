@@ -1,5 +1,5 @@
 # Her menus and labels in Telugu: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe తెరువు
+Open DesktopNeon Mainframe	DesktopNeon Mainframe తెరువు
 Her folder	ఆమె ఫోల్డర్
 Play	ప్లే
 Music	సంగీతం
@@ -7,7 +7,7 @@ Chess	చెస్
 Connect four	కనెక్ట్ ఫోర్
 Tic-tac-toe	టిక్-టాక్-టో
 Rock, paper, scissors	రాయి, కాగితం, కత్తెర
-Hide Capri	Capri దాచు
+Hide DesktopNeon	DesktopNeon దాచు
 Hologram	హోలోగ్రామ్
 Normal	సాధారణం
 Small	చిన్నది
@@ -37,7 +37,7 @@ Help page	సహాయ పేజీ
 Join the Discord	Discordలో చేరు
 Copy error details	లోపం వివరాలను కాపీ చేయి
 Check for updates	అప్‌డేట్‌ల కోసం చూడు
-Quit Capri	Capri నిష్క్రమించు
+Quit DesktopNeon	DesktopNeon నిష్క్రమించు
 MAINFRAME	MAINFRAME
 Settings	సెట్టింగ్‌లు
 Mods	మోడ్‌లు
@@ -220,4 +220,4 @@ Quiet until turned off	ఆఫ్ చేసే వరకు నిశ్శబ్
 Export settings	సెట్టింగ్‌లను ఎగుమతి చేయి
 Import settings	సెట్టింగ్‌లను దిగుమతి చేయి
 Save Mainframe position	Mainframe స్థానాన్ని సేవ్ చేయి
-Capri options	Capri ఎంపికలు
+DesktopNeon options	DesktopNeon ఎంపికలు

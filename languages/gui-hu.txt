@@ -1,5 +1,5 @@
 # Her menus and labels in Hungarian: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe megnyitása
+Open DesktopNeon Mainframe	DesktopNeon Mainframe megnyitása
 Her folder	Az ő mappája
 Play	Lejátszás
 Music	Zene
@@ -7,7 +7,7 @@ Chess	Sakk
 Connect four	Négy a sorban
 Tic-tac-toe	Amőba
 Rock, paper, scissors	Kő, papír, olló
-Hide Capri	Capri elrejtése
+Hide DesktopNeon	DesktopNeon elrejtése
 Hologram	Hologram
 Normal	Normál
 Small	Kicsi
@@ -37,7 +37,7 @@ Help page	Súgóoldal
 Join the Discord	Csatlakozz a Discordhoz
 Copy error details	Hibaadatok másolása
 Check for updates	Frissítések keresése
-Quit Capri	Capri bezárása
+Quit DesktopNeon	DesktopNeon bezárása
 MAINFRAME	MAINFRAME
 Settings	Beállítások
 Mods	Modok
@@ -220,4 +220,4 @@ Quiet until turned off	Csend kikapcsolásig
 Export settings	Beállítások exportálása
 Import settings	Beállítások importálása
 Save Mainframe position	Mainframe helyének mentése
-Capri options	Capri beállítások
+DesktopNeon options	DesktopNeon beállítások

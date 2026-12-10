@@ -1,5 +1,5 @@
 # Her menus and labels in Javanese: the English, a tab, then the translation.
-Open Capri Mainframe	Bukak Capri Mainframe
+Open DesktopNeon Mainframe	Bukak DesktopNeon Mainframe
 Her folder	Folder dheweke
 Play	Puter
 Music	Musik
@@ -7,7 +7,7 @@ Chess	Catur
 Connect four	Connect four
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Batu, gunting, kertas
-Hide Capri	Didhelikake Capri
+Hide DesktopNeon	Didhelikake DesktopNeon
 Hologram	Hologram
 Normal	Normal
 Small	Cilik
@@ -37,7 +37,7 @@ Help page	Kaca bantuan
 Join the Discord	Gabung karo Discord
 Copy error details	Salin rincian kesalahan
 Check for updates	Priksa pembaruan
-Quit Capri	Metu Capri
+Quit DesktopNeon	Metu DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Setelan
 Mods	Mod
@@ -220,4 +220,4 @@ Quiet until turned off	Meneng nganti dipateni
 Export settings	Ekspor setelan
 Import settings	Impor setelan
 Save Mainframe position	Simpen posisi Mainframe
-Capri options	Pilihan Capri
+DesktopNeon options	Pilihan DesktopNeon

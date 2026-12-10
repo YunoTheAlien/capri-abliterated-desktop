@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation editor</title>
+<link rel="stylesheet" href="anim.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <canvas id="skin-mark" width="24" height="24" aria-hidden="true"></canvas>
+    <span id="skin-name">Her own</span>
+    <span id="crumb"></span>
+    <span class="grow"></span>
+    <button class="glyph" id="undo" title="Undo" aria-label="Undo">&#x21B6;</button>
+    <button class="glyph" id="redo" title="Redo" aria-label="Redo">&#x21B7;</button>
+    <span id="status" role="status">All changes saved</span>
+    <button id="wear" title="Save the model pack and put it on her">Wear it</button>
+  </header>
+
+  <aside id="side">
+    <div class="tabs" role="tablist">
+      <button class="tab on" id="tab-strips" role="tab" aria-selected="true">Strips</button>
+      <button class="tab" id="tab-media" role="tab" aria-selected="false">Media</button>
+    </div>
+    <input id="search" type="search" placeholder="Search strips and media..." aria-label="Search strips and media">
+    <button class="plain wide" id="new-move" title="A move of the model pack's own, played by name">New move</button>
+    <div id="new-move-row" hidden>
+      <input id="new-move-name" placeholder="move name" aria-label="New move name">
+    </div>
+    <div class="list slim" id="lists">
+      <div id="strips-pane">
+        <button class="fold" id="fold-strips" aria-expanded="true"><span class="arrow"></span>STRIPS <span class="count" id="strips-count">0</span></button>
+        <div class="rows" id="strip-rows"></div>
+        <button class="fold" id="fold-moves" aria-expanded="true"><span class="arrow"></span>MOVES <span class="count" id="moves-count">0</span></button>
+        <div class="rows" id="move-rows"></div>
+      </div>
+      <div id="media-pane" hidden>
+        <div class="rows" id="media-rows"></div>
+      </div>
+    </div>
+  </aside>
+
+  <main id="middle">
+    <section class="panel" id="preview-panel">
+      <h2>PREVIEW</h2>
+      <canvas id="preview" width="220" height="250" aria-label="Preview"></canvas>
+      <div id="preview-line"><b id="preview-name"></b><span id="preview-frame"></span><span id="preview-fps"></span></div>
+    </section>
+    <section class="panel" id="flow-panel">
+      <h2 id="flow-title">MOVE</h2>
+      <div id="flow"></div>
+    </section>
+    <section class="panel" id="timeline-panel">
+      <h2>TIMELINE</h2>
+      <div id="timeline">
+        <div id="tl-scroll" class="slim">
+          <div id="tl-head"><div class="sws"><span>SHOW</span><span>LOCK</span><span>LINE</span></div><div id="tl-ruler"></div></div>
+          <div id="tl-layers"></div>
+        </div>
+        <div id="tl-readout"><span>Frame <b id="tl-frame">1</b></span><span><b id="tl-fps">12</b> fps</span><span><b id="tl-time">0.0</b> s</span></div>
+        <div id="tl-keys">
+          <button class="key" id="kf-frame" title="One more frame of the picked layer's key at the playhead">Insert frame</button>
+          <button class="key" id="kf-key" title="A key at the playhead, what is there now">Insert keyframe</button>
+          <button class="key" id="kf-blank" title="An empty key after the playhead">Insert blank keyframe</button>
+          <button class="key" id="kf-remove" title="One frame less of the key at the playhead">Remove frame</button>
+          <button class="key" id="kf-clear" title="The key at the playhead held from the one before">Clear keyframe</button>
+          <span class="chips"><button class="key chip" id="kf-motion" title="The pin moved in a straight line between its keys">Motion tween</button></span>
+          <button class="key" id="add-guide" title="A path for the picked pin's tweens to follow, drawn on the preview">+ Guide</button>
+          <button class="key" id="add-layer" title="Another audio layer">+ Layer</button>
+        </div>
+      </div>
+    </section>
+    <nav id="toolbar">
+      <button class="tool" id="onion" aria-pressed="false" title="The frames between the markers on the ruler, tinted and faded">&#x25D0; Onion skin</button>
+      <button class="tool" id="several" aria-pressed="false" title="A pin dragged moves on every key between the markers">Edit several frames</button>
+      <button class="tool" id="facing" aria-pressed="false" title="Shown as she faces left">&#x21C6; Facing left</button>
+      <span class="sep"></span>
+      <button class="tool" id="prev">&#x25C0; Prev</button>
+      <button class="tool" id="play">&#x25B6; Play</button>
+      <button class="tool" id="next">&#x25B6; Next</button>
+      <span class="sep"></span>
+      <button class="tool" id="slower">Slower</button>
+      <button class="tool" id="faster">Faster</button>
+    </nav>
+  </main>
+
+  <aside id="inspector" class="slim">
+    <div class="tabs ins-tabs" role="tablist">
+      <button class="tab on" id="ins-tab-strip" role="tab" aria-selected="true">Strip</button>
+      <button class="tab" id="ins-tab-anchors" role="tab" aria-selected="false">Anchors</button>
+      <button class="tab" id="ins-tab-layers" role="tab" aria-selected="false">Layers</button>
+    </div>
+    <div class="pane" id="pane-strip">
+    <h3>STRIP <span class="count" id="ins-frames">0</span></h3>
+    <input id="ins-name" readonly aria-label="Strip name">
+    <h4>HOLD THIS FRAME</h4>
+    <div class="row">
+      <input id="hold" type="number" min="1" max="60" value="1" aria-label="Hold this frame">
+      <label class="check"><input type="checkbox" id="loops"> Loops</label>
+    </div>
+    <h4>THIS FRAME</h4>
+    <div class="keys">
+      <button class="key" id="dup">Duplicate</button>
+      <button class="key" id="del">Delete</button>
+      <button class="key" id="replace" title="Replace this frame with a PNG">Replace</button>
+      <button class="key" id="add-after" title="A PNG after this frame">Add after</button>
+      <button class="key" id="edit-frame" title="Opens this frame in your picture app; saving there brings it back">Edit frame in</button>
+      <button class="key" id="save-frames" title="Every frame as its own PNG">Save frames</button>
+    </div>
+    <h4>WHOLE STRIP</h4>
+    <div class="keys">
+      <button class="key" id="save-png">Save PNG</button>
+      <button class="key" id="load-png" title="A whole strip from a PNG">Load PNG</button>
+      <button class="key" id="edit-strip" title="Opens the whole strip in your picture app; saving there brings it back">Edit strip in</button>
+      <button class="key" id="load-frames" title="Several PNGs, one a frame, in order">Load frames</button>
+      <button class="key" id="undo-strip" title="Back to the model pack's own strip">Undo changes</button>
+      <button class="key" id="her-own" title="Her own art for this strip">Her own</button>
+    </div>
+    </div>
+    <div class="pane" id="pane-anchors" hidden>
+      <h3>ANCHORS <span class="count" id="pins-count">0</span></h3>
+      <div class="pins" id="pin-rows"></div>
+      <div class="keys">
+        <button class="key" id="pin-add" title="A pin on this strip, where worn items hang">+ Pin</button>
+        <button class="key" id="pin-del">Delete pin</button>
+      </div>
+      <div id="new-pin-row" hidden><input id="new-pin-name" placeholder="pin name" aria-label="New pin name"></div>
+      <h4>THIS PIN</h4>
+      <input id="pin-name" aria-label="Pin name">
+      <div class="field2">
+        <label for="pin-x">X</label><input id="pin-x" type="number" step="0.5">
+        <label for="pin-y">Y</label><input id="pin-y" type="number" step="0.5">
+        <label for="pin-angle">Angle</label><input id="pin-angle" type="number" step="1">
+        <label for="pin-scale">Scale</label><input id="pin-scale" type="number" step="0.05" min="0" max="10">
+      </div>
+      <h4>THIS FRAME</h4>
+      <div class="keys">
+        <button class="key" id="pin-key" title="This frame's place is one of the pin's keys">Key here</button>
+        <button class="key" id="pin-unkey">Clear key</button>
+      </div>
+      <div class="copy">
+        <button class="key" id="pin-copy" title="This frame's place on the next frames">Copy to next</button>
+        <input id="pin-copy-count" type="number" min="1" max="240" value="1" aria-label="Frames to copy to">
+      </div>
+      <div class="keys">
+        <button class="key" id="pin-tween" title="Every frame between two keys stepped from one to the next">Tween keys</button>
+        <button class="key" id="pin-same" title="This frame's place for the whole strip">Whole strip</button>
+      </div>
+    </div>
+    <div class="pane" id="pane-layers" hidden>
+      <h3>LAYERS <span class="count" id="parts-count">0</span></h3>
+      <div id="part-cards"></div>
+      <div class="keys">
+        <button class="key" id="item-add" title="A PNG worn on the picked pin">+ Item</button>
+        <button class="key" id="item-del">Remove</button>
+        <button class="key" id="item-png">Replace PNG</button>
+        <button class="key" id="item-edit" title="Opens its picture in your picture app">Edit in</button>
+      </div>
+    </div>
+    <h4>MODEL PACK NAME</h4>
+    <input id="skin-field" aria-label="Model pack name">
+    <span class="grow"></span>
+    <button class="key wide" id="save-skin" title="Saved as a model pack file in her skins-made folder">Save model pack</button>
+  </aside>
+</div>
+<input type="file" id="pick-one" accept="image/png" hidden>
+<input type="file" id="pick-many" accept="image/png" multiple hidden>
+<script src="anim.js"></script>
+<script src="anim-wear.js"></script>
+<script src="anim-keys.js"></script>
+</body>
+</html>

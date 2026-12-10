@@ -25,7 +25,7 @@ function Run([string]$flags) {
 }
 try {
     $done = Run '--silent'
-    if ($done[0] -ne 0) { throw "Capri-Setup.exe --silent exited $($done[0]): $($done[1])" }
+    if ($done[0] -ne 0) { throw "DesktopNeon-Setup.exe --silent exited $($done[0]): $($done[1])" }
     foreach ($file in 'DesktopNeon.exe', 'Uninstall.exe', '.capri-install') {
         if (!(Test-Path (Join-Path $capriDir $file))) { throw "$file is missing after a silent install." }
     }
@@ -49,8 +49,8 @@ try {
 
     foreach ($flags in '--silent --unknown', '--silent --update', '--silent --remove-files') {
         $wrong = Run $flags
-        if ($wrong[0] -eq 0) { throw "Capri-Setup.exe $flags was accepted." }
-        if ([string]::IsNullOrWhiteSpace($wrong[1])) { throw "Capri-Setup.exe $flags failed without a reason." }
+        if ($wrong[0] -eq 0) { throw "DesktopNeon-Setup.exe $flags was accepted." }
+        if ([string]::IsNullOrWhiteSpace($wrong[1])) { throw "DesktopNeon-Setup.exe $flags failed without a reason." }
     }
     if (!(Test-Path (Join-Path $capriDir '.capri-install'))) { throw 'A refused command removed her.' }
     Write-Output 'PASS silent install: app, uninstaller, marker, Start menu shortcut and uninstall entry, no desktop shortcut, Start with Windows entry, speech model or launch; a second run installs over it and keeps the Start with Windows entry she had, and a wrong flag fails with a reason instead of opening a window'

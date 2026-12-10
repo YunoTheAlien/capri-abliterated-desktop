@@ -130,6 +130,17 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 - **She learns as she goes.** Each task keeps what happened so far and what could come next, and the ways that worked rise while the rest drop away; an editor judges her articles, drawing lessons come from videos, and 3D printing makes real models once you turn it on
 - **Her journal,** written on her breaks about her days and how you treat her
 
+<h3 align="center">The block placer</h3>
+
+<p align="center">
+  <img src="assets/readme/ours/blockplacer.png" alt="The block placer's world with trees, hills and her hotbar" width="470">
+  <img src="assets/readme/ours/blockplacer-animation.png" alt="The animation maker with the spider's walk on its timeline" width="470">
+</p>
+
+- **A block world of your own.** Build block by block or bit by bit, opened from Neoni's Craft Corner; she walks in and builds beside you
+- **Animals with minds of your making.** A spider, a chicken, a fox and a ferret walk it; the animation maker and creature graphs give them their moves and what they do
+- **Tools that wear blocks down.** The right tool takes stone to cobble to gravel; stop, and it heals
+
 <h3 align="center">Budget</h3>
 
 <p align="center">
@@ -153,7 +164,7 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 - **Mods that work together.** Collections, load order and Conflicts show which mod's file wins, and every mod sorts into its own type folder
 - **Make your own.** The Mod maker changes a part of her and puts it in your pack; Send it shares it with us for the directory
 - **Our mods ride on every release,** and Lachy's store mods are translated for this build when you import them
-- **A Cortana (Halo 4) skin** in the Mods directory, her own poses for every animation, off until you pick it
+- **A Cortani skin** in the Mods directory, her own poses for every animation, off until you pick it
 
 <h3 align="center">Planners</h3>
 

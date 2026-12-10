@@ -1,5 +1,5 @@
 # Her menus and labels in Armenian: the English, a tab, then the translation.
-Open Capri Mainframe	Բացել Capri Mainframe-ը
+Open DesktopNeon Mainframe	Բացել DesktopNeon Mainframe-ը
 Her folder	Նրա թղթապանակը
 Play	Նվագարկել
 Music	Երաժշտություն
@@ -7,7 +7,7 @@ Chess	Շախմատ
 Connect four	Չորս շարքով
 Tic-tac-toe	Խաչ ու զրո
 Rock, paper, scissors	Քար, թուղթ, մկրատ
-Hide Capri	Թաքցնել Capri
+Hide DesktopNeon	Թաքցնել DesktopNeon
 Hologram	Հոլոգրամ
 Normal	Նորմալ
 Small	Փոքր
@@ -37,7 +37,7 @@ Help page	Օգնության էջ
 Join the Discord	Միանալ Discord-ին
 Copy error details	Պատճենել սխալի մանրամասները
 Check for updates	Ստուգել թարմացումները
-Quit Capri	Փակել Capri-ն
+Quit DesktopNeon	Փակել DesktopNeon-ն
 MAINFRAME	MAINFRAME
 Settings	Կարգավորումներ
 Mods	Մոդեր
@@ -220,4 +220,4 @@ Quiet until turned off	Լուռ մինչև անջատելը
 Export settings	Արտահանել կարգավորումները
 Import settings	Ներմուծել կարգավորումները
 Save Mainframe position	Պահել Mainframe-ի դիրքը
-Capri options	Capri-ի ընտրանքներ
+DesktopNeon options	DesktopNeon-ի ընտրանքներ

@@ -137,7 +137,7 @@ namespace CapriDesktop
 
     internal sealed partial class Companion
     {
-        // Where her scan plays: as she starts, on Show Capri and on Bring here.
+        // Where her scan plays: as she starts, on Show DesktopNeon and on Bring here.
         internal static readonly string[] ScanLandings = { "start", "show", "bring" };
         private ScanWave scanWave;
         // For the checks: lets her scan run in a test, where nothing else of hers starts one.
@@ -231,7 +231,7 @@ namespace CapriDesktop
                 FullScreen = fullWas;
             }
             if (wrong.Count > 0) throw new Exception("Her scan wave went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS her scan wave: a dim cyan ring from where she lands with a grid fading behind it, each screen reached as the ring gets there; it plays as she starts, on Show Capri and on Bring here, never on a hop, over a full-screen game, switched off or with Motion off, and ends with its windows put away");
+            checks.Add("PASS her scan wave: a dim cyan ring from where she lands with a grid fading behind it, each screen reached as the ring gets there; it plays as she starts, on Show DesktopNeon and on Bring here, never on a hop, over a full-screen game, switched off or with Motion off, and ends with its windows put away");
         }
 #endif
     }

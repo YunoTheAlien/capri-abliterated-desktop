@@ -477,7 +477,7 @@ namespace CapriDesktop
             heartbeat.Tick += delegate { Heartbeat(); };
             VisibleChanged += delegate { heartbeat.Enabled = Visible; };
             capri = owner;
-            Text = "Capri Mainframe";
+            Text = "DesktopNeon Mainframe";
             Icon = icon;
             ShowInTaskbar = true;
             FormBorderStyle = FormBorderStyle.None;
@@ -720,7 +720,7 @@ namespace CapriDesktop
             // Shorter than a band's other keys and level with CAPRI, so its lit rim stays off the band's teal rule (Lachy).
             support = Lower(Make("Support", 268, 183 + v, 88, 18, delegate { capri.OpenSupport(); }));
             support.Heart = true;
-            support.AccessibleName = "Support Capri: opens Lachy's Ko-fi in your browser";
+            support.AccessibleName = "Support Neon: opens our repo page in your browser";
             MakeRemoteKey(183 + v);
             // Her version sits where Mods was, beside Support, now Mods is up by Settings.
             build = Lower(Caption(version, 196, 183 + v, small, Faint));
@@ -731,15 +731,18 @@ namespace CapriDesktop
             // The caption shrinks to fit the gap between Remote and Support, so a longer build number never clips the
             // word Store.
             build.Font = Narrowed(version, build.Width - 2, build.Font);
-            showHide = Lower(Make("Hide Capri", 28, 206 + v, 104, 28, delegate { capri.ToggleHidden(); }));
-            Lower(Make("Bring here", 140, 206 + v, 104, 28, delegate { capri.BringHere(); }));
-            perch = Lower(Make("Ride cursor", 252, 206 + v, 104, 28, delegate { capri.TogglePerch(); }));
-            Lower(Make("Check for updates", 28, 250 + v, 150, 28, delegate { capri.CheckUpdates(); }));
-            Key help = Lower(Make("Help", 186, 250 + v, 62, 28, delegate { capri.OpenHelp(); }));
+            // Her name takes a little of its neighbours' room, the row's ends where they were; a longer one is cut with ...
+            // and read whole in its tip.
+            showHide = Lower(Make(Brain.HideShow(false, Gui.T), 28, 206 + v, 112, 28, delegate { capri.ToggleHidden(); }));
+            showHide.Ellipsis = true;
+            Lower(Make("Bring here", 148, 206 + v, 100, 28, delegate { capri.BringHere(); }));
+            perch = Lower(Make("Ride cursor", 256, 206 + v, 100, 28, delegate { capri.TogglePerch(); }));
+            Lower(Make("Check for updates", 28, 250 + v, 138, 28, delegate { capri.CheckUpdates(); }));
+            Key help = Lower(Make("Help", 174, 250 + v, 62, 28, delegate { capri.OpenHelp(); }));
             help.AccessibleName = "Help: ask Capri on the website";
-            Key quit = Lower(Make("Quit Capri", 256, 250 + v, 100, 28, delegate { capri.Quit(); }));
+            Key quit = Lower(Make("Quit DesktopNeon", 244, 250 + v, 112, 28, delegate { capri.Quit(); }));
             quit.Accent = Hot;
-            // The full width of the row above it, from Check for updates to Quit Capri.
+            // The full width of the row above it, from Check for updates to Quit DesktopNeon.
             // Only with the switch on, and gone rather than greyed out when it is off. The rows under it move up
             // by its height.
             abliterated = Lower(Make("Abliterated updates", 28, AbliteratedAt + v, 328, 28, delegate { capri.OpenAbliterated(); }));
@@ -844,6 +847,7 @@ namespace CapriDesktop
             typing.HintFont = small;
             typing.AccessibleName = "Typing sound. A soft typing sound while her text replies type out";
             listenCapri = (Toggle)voiceRows["Listen for Capri"];
+            listenCapri.Text = Brain.Called(listenCapri.Text);
             listenCapri.Hint = "Say her name anywhere";
             listenCapri.HintFont = small;
             // How long a chat keeps going without her name, from 5 seconds to a minute. A pixel clear of Hearing's key, so
@@ -851,7 +855,7 @@ namespace CapriDesktop
             listenWindow = (Slider)voiceRows["Listen window"];
             listenWindow.AccessibleName = "Listen window: how long she keeps hearing you without her name once a chat is going";
             listenWindowName = new Readout(listenWindow);
-            listenCapri.AccessibleName = "Listen for Capri. Keep the mic open; say her name anywhere in your sentence, then just talk until you go quiet. Stop and push to talk still work";
+            listenCapri.AccessibleName = Brain.Called("Listen for Capri") + ". Keep the mic open; say her name anywhere in your sentence, then just talk until you go quiet. Stop and push to talk still work";
             Flushed(Caption("Hearing", 28, 342, Type(9.5f), Rose)).AccessibleName = "Hearing";
             hearingMenu = Dropdown();
             hearingMenu.AccessibleName = "Hearing engine choices";
@@ -1249,7 +1253,7 @@ namespace CapriDesktop
             Dictionary<string, Control> games = HerPanel(GamesTree, 0, 914, small);
             gamesHead = (Head)games["GAMES"];
             miniGames = (Key)games["Play..."];
-            miniGames.AccessibleName = "Play a mini-game with Capri";
+            miniGames.AccessibleName = "Play a mini-game with " + Brain.HerName;
             gameNotes = (Key)games["Controls"];
             gameNotes.AccessibleName = "Game controls: teach her the keys before she plays";
             // What she says about a game they're playing, from what happens in it rather than on a timer.
@@ -1264,7 +1268,7 @@ namespace CapriDesktop
             gameSounds = (Toggle)games["Game sounds"];
             gameSounds.AccessibleName = "Game sounds. Big bursts of your game's sound count as moments for her reactions and comments. Off, she ignores them and still reacts to hits, deaths and kills";
             gamingMode = (Toggle)games["Gaming Mode"];
-            gamingMode.AccessibleName = "Gaming Mode. She reacts to your game until you close it. \"Hey Capri, activate gaming mode\" turns it on. Works best on MAX INTELLIGENCE.";
+            gamingMode.AccessibleName = "Gaming Mode. She reacts to your game until you close it. \"Hey " + Brain.HerName + ", activate gaming mode\" turns it on. Works best on MAX INTELLIGENCE.";
             fastHands = (Toggle)games["Fast hands in games"];
             // Mute her is built here and goes to CAPRI, above the Quiet timer, when the page is regrouped.
             gameMute = (Toggle)games["Mute her"];
@@ -4005,7 +4009,9 @@ namespace CapriDesktop
             hearingChoice.Text = HearingStatus.Choices[capri.HearingChoice];
             hearingChoice.AccessibleName = "Hearing: " + hearingChoice.Text;
             for (int i = 0; i < hearingMenu.Items.Count; i++) ((ToolStripMenuItem)hearingMenu.Items[i]).Checked = i == capri.HearingChoice;
-            showHide.Text = capri.IsHidden ? "Show Capri" : "Hide Capri";
+            string showHideWas = showHide.Text;
+            showHide.Text = Brain.HideShow(capri.IsHidden, Gui.T);
+            if (showHide.Text != showHideWas) NameHint();
             perch.Text = capri.Riding ? "Hop off" : "Ride cursor";
             int near = 0;
             for (int i = 0; i < SizeSteps.Length; i++) if (Math.Abs(SizeSteps[i] - capri.CharacterSize) < Math.Abs(SizeSteps[near] - capri.CharacterSize)) near = i;
@@ -4390,19 +4396,76 @@ namespace CapriDesktop
         // A control as an overlap names it: its text, or its kind and place when it has none.
         private static string Named(Control control) { return (control.Text.Length > 0 ? control.Text : control.GetType().Name) + " (" + control.AccessibleName + ") " + control.Bounds; }
 
-        internal string Overlap()
+        // Which page list each control is in, read once for a whole pass: the first list holding it, as OffPage reads them.
+        private Dictionary<Control, int> PageLists()
         {
-            for (int i = 0; i < Controls.Count; i++)
-                for (int j = i + 1; j < Controls.Count; j++)
+            Dictionary<Control, int> of = new Dictionary<Control, int>();
+            List<KeyValuePair<Control, int>>[] lists = { mainLeft, pageLeft, modLeft, setupLeft, toolLeft, petLeft };
+            for (int k = lists.Length - 1; k >= 0; k--) foreach (KeyValuePair<Control, int> entry in lists[k]) of[entry.Key] = k;
+            return of;
+        }
+
+        // OffPage and Hidden over that read: one look-up a control, not six lists scanned for it and each of its parents.
+        private bool OffPage(Control control, Dictionary<Control, int> of)
+        {
+            int list;
+            if (!of.TryGetValue(control, out list)) return false;
+            bool main = !paged && !modded && !setuped;
+            switch (list)
+            {
+                case 0: return capriPart.Contains(control) ? !main : !setuped;
+                case 1: return !paged;
+                case 2: return !modded;
+                case 3: return !setuped || !control.Visible;
+                case 4: return !main || petShown || !control.Visible;
+                default: return !main || !petShown || !control.Visible;
+            }
+        }
+
+        private bool Hidden(Control control, Dictionary<Control, int> of)
+        {
+            for (Control top = control; top != null && top != this; top = top.Parent)
+                if (OffPage(top, of)) return true;
+            return false;
+        }
+
+        // The controls an overlap is looked for among: shown, on the page showing, and not an empty label. Asked once a
+        // control, not once a pair, so a page of hundreds of rows is measured in a moment on a slow PC too.
+        private List<Control> ShownForOverlap()
+        {
+            List<Control> shown = new List<Control>();
+            Dictionary<Control, int> of = PageLists();
+            foreach (Control control in Controls)
+                if (control.Visible && !(control is Label && control.Text.Length == 0) && !Hidden(control, of)) shown.Add(control);
+            return shown;
+        }
+
+        // The first two shown controls that overlap, or -1. Each one's box is read once, the title row and the scrolled rows
+        // looked up in sets, and a pair's boxes tried before anything else.
+        private int[] FirstOverlap(List<Control> shown)
+        {
+            HashSet<Control> title = new HashSet<Control>(titleRow), rows = new HashSet<Control>(scrolled);
+            Rectangle[] box = new Rectangle[shown.Count];
+            for (int i = 0; i < shown.Count; i++) box[i] = shown[i].Bounds;
+            bool band = titleBand.Visible;
+            int bandBottom = titleBand.Bottom;
+            for (int i = 0; i < shown.Count; i++)
+                for (int j = i + 1; j < shown.Count; j++)
                 {
-                    Control a = Controls[i], b = Controls[j];
-                    if (Hidden(a) || Hidden(b)) continue;
-                    if (!a.Visible || !b.Visible || (a is Label && a.Text.Length == 0) || (b is Label && b.Text.Length == 0)) continue;
+                    if (!box[i].IntersectsWith(box[j])) continue;
+                    Control a = shown[i], b = shown[j];
                     // A page row scrolled under her title bar is covered by its band, not overlapping its keys.
-                    if (titleRow.Contains(a) != titleRow.Contains(b) && (scrolled.Contains(a) || scrolled.Contains(b)) && Math.Min(a.Top, b.Top) < titleBand.Bottom && titleBand.Visible) continue;
-                    if (a.Bounds.IntersectsWith(b.Bounds)) return Named(a) + " / " + Named(b);
+                    if (band && title.Contains(a) != title.Contains(b) && (rows.Contains(a) || rows.Contains(b)) && Math.Min(box[i].Top, box[j].Top) < bandBottom) continue;
+                    return new[] { i, j };
                 }
             return null;
+        }
+
+        internal string Overlap()
+        {
+            List<Control> shown = ShownForOverlap();
+            int[] pair = FirstOverlap(shown);
+            return pair == null ? null : Named(shown[pair[0]]) + " / " + Named(shown[pair[1]]);
         }
 
         internal string TextFits()
@@ -5648,7 +5711,7 @@ namespace CapriDesktop
             Color[] before = Neon.LookColours(look), after = Neon.LookColours(other);
             string languageWas = Brain.Language;
             Brain.Language = "French";
-            bool french = Gui.T("Hide Capri") != "Hide Capri";
+            bool french = Gui.T("Hide DesktopNeon") != "Hide DesktopNeon";
             Brain.Language = languageWas;
             List<string> times = new List<string>(), slow = new List<string>();
             try
@@ -5659,7 +5722,7 @@ namespace CapriDesktop
                     opens[one]();
                     Form first = slots[one]();
                     if (first == null || first.IsDisposed || !first.Visible) throw new Exception("The " + name + " window did not open.");
-                    Label probe = new Label { Text = "Hide Capri", Visible = false, AutoSize = false, Size = new Size(1, 1) };
+                    Label probe = new Label { Text = "Hide DesktopNeon", Visible = false, AutoSize = false, Size = new Size(1, 1) };
                     first.Controls.Add(probe);
                     Gui.Window(first);
                     int ground = Array.FindIndex(before, colour => colour.ToArgb() == first.BackColor.ToArgb());
@@ -5676,7 +5739,7 @@ namespace CapriDesktop
                         if (!ReferenceEquals(first, second)) throw new Exception("The " + name + " window was made again on its second open.");
                         if (!second.Visible) throw new Exception("The " + name + " window did not show on its second open.");
                         if (ground >= 0 && second.BackColor.ToArgb() != after[ground].ToArgb()) throw new Exception("The " + name + " window kept the colours it was hidden in.");
-                        if (french && probe.Text == "Hide Capri") throw new Exception("The " + name + " window stayed in the language it was hidden in.");
+                        if (french && probe.Text == "Hide DesktopNeon") throw new Exception("The " + name + " window stayed in the language it was hidden in.");
                         times.Add(name + " " + ms + " ms");
                         if (ms > 150) slow.Add(name + " " + ms + " ms");
                     }
@@ -5685,7 +5748,7 @@ namespace CapriDesktop
                         Neon.Repaint(look);
                         if (french) { Brain.Language = languageWas; Gui.Windows(); }
                     }
-                    if (french && languageWas == null && probe.Text != "Hide Capri") throw new Exception("The " + name + " window did not come back to English: " + probe.Text);
+                    if (french && languageWas == null && probe.Text != "Hide DesktopNeon") throw new Exception("The " + name + " window did not come back to English: " + probe.Text);
                     first.Controls.Remove(probe);
                     probe.Dispose();
                     first.Close();
@@ -8254,9 +8317,8 @@ namespace CapriDesktop
             {
                 base.OnLoad(e);
                 float s = ScaleOf(this);
-                Rectangle area = Fits.Area(owner);
-                int x = owner.Left + (owner.Width - Width) / 2, y = owner.Top + (int)(48 * s);
-                Location = new Point(Math.Max(area.Left, Math.Min(area.Right - Width, x)), Math.Max(area.Top, Math.Min(area.Bottom - Height, y)));
+                int down = (int)(48 * s);
+                WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
             protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Clip(this, ScaleOf(this)); Invalidate(true); }
@@ -8379,9 +8441,8 @@ namespace CapriDesktop
             {
                 base.OnLoad(e);
                 float s = ScaleOf(this);
-                Rectangle area = Fits.Area(owner);
-                int x = owner.Left + (owner.Width - Width) / 2, y = owner.Top + (int)(48 * s);
-                Location = new Point(Math.Max(area.Left, Math.Min(area.Right - Width, x)), Math.Max(area.Top, Math.Min(area.Bottom - Height, y)));
+                int down = (int)(48 * s);
+                WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
             protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Clip(this, ScaleOf(this)); Invalidate(true); }
@@ -8841,9 +8902,8 @@ namespace CapriDesktop
                 float s = ScaleOf(this);
                 foreach (Control control in Controls) if (control is Label) control.MaximumSize = new Size((int)Math.Round(328 * s), 0);
                 FitHint();
-                Rectangle area = Fits.Area(owner);
-                int x = owner.Left + (owner.Width - Width) / 2, y = owner.Top + (int)(48 * s);
-                Location = new Point(Math.Max(area.Left, Math.Min(area.Right - Width, x)), Math.Max(area.Top, Math.Min(area.Bottom - Height, y)));
+                int down = (int)(48 * s);
+                WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
             protected override void OnSizeChanged(EventArgs e)
@@ -9100,9 +9160,8 @@ namespace CapriDesktop
             protected override void OnLoad(EventArgs e)
             {
                 base.OnLoad(e);
-                Rectangle area = Fits.Area(owner);
-                int x = owner.Left + (owner.Width - Width) / 2, y = owner.Top + (int)(48 * ScaleOf(this));
-                Location = new Point(Math.Max(area.Left, Math.Min(area.Right - Width, x)), Math.Max(area.Top, Math.Min(area.Bottom - Height, y)));
+                int down = (int)(48 * ScaleOf(this));
+                WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
             protected override void OnSizeChanged(EventArgs e)
@@ -9197,6 +9256,7 @@ namespace CapriDesktop
             {
                 int y = 84 + 58 * row;
                 Toggle box = new Toggle();
+                name = Brain.Called(name);
                 box.Text = name;
                 box.Font = Font;
                 box.Switch = 96;
@@ -9270,9 +9330,8 @@ namespace CapriDesktop
             protected override void OnLoad(EventArgs e)
             {
                 base.OnLoad(e);
-                Rectangle area = Fits.Area(owner);
-                int x = owner.Left + (owner.Width - Width) / 2, y = owner.Top + (int)(48 * ScaleOf(this));
-                Location = new Point(Math.Max(area.Left, Math.Min(area.Right - Width, x)), Math.Max(area.Top, Math.Min(area.Bottom - Height, y)));
+                int down = (int)(48 * ScaleOf(this));
+                WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
             protected override void OnSizeChanged(EventArgs e)
@@ -9830,9 +9889,8 @@ namespace CapriDesktop
             protected override void OnLoad(EventArgs e)
             {
                 base.OnLoad(e);
-                Rectangle area = Fits.Area(owner);
-                int x = owner.Left + (owner.Width - Width) / 2, y = owner.Top + (int)(48 * ScaleOf(this));
-                Location = new Point(Math.Max(area.Left, Math.Min(area.Right - Width, x)), Math.Max(area.Top, Math.Min(area.Bottom - Height, y)));
+                int down = (int)(48 * ScaleOf(this));
+                WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
             protected override void OnSizeChanged(EventArgs e)
@@ -10150,9 +10208,8 @@ namespace CapriDesktop
             protected override void OnLoad(EventArgs e)
             {
                 base.OnLoad(e);
-                Rectangle area = Fits.Area(owner);
-                int x = owner.Left + (owner.Width - Width) / 2, y = owner.Top + (int)(48 * ScaleOf(this));
-                Location = new Point(Math.Max(area.Left, Math.Min(area.Right - Width, x)), Math.Max(area.Top, Math.Min(area.Bottom - Height, y)));
+                int down = (int)(48 * ScaleOf(this));
+                WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
             protected override void OnSizeChanged(EventArgs e)

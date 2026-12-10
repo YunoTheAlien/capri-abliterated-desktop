@@ -1,5 +1,5 @@
 # Her menus and labels in Nepali: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe खोल्नुहोस्
+Open DesktopNeon Mainframe	DesktopNeon Mainframe खोल्नुहोस्
 Her folder	उसको फोल्डर
 Play	बजाउनुहोस्
 Music	सङ्गीत
@@ -7,7 +7,7 @@ Chess	चेस
 Connect four	चार लहरमा
 Tic-tac-toe	टिक-ट्याक-टो
 Rock, paper, scissors	ढुङ्गा, कागज, कैँची
-Hide Capri	Capri लुकाउनुहोस्
+Hide DesktopNeon	DesktopNeon लुकाउनुहोस्
 Hologram	होलोग्राम
 Normal	सामान्य
 Small	सानो
@@ -37,7 +37,7 @@ Help page	मद्दत पृष्ठ
 Join the Discord	Discord मा सामेल हुनुहोस्
 Copy error details	त्रुटिको विवरण प्रतिलिपि गर्नुहोस्
 Check for updates	अपडेट जाँच गर्नुहोस्
-Quit Capri	Capri बन्द गर्नुहोस्
+Quit DesktopNeon	DesktopNeon बन्द गर्नुहोस्
 MAINFRAME	MAINFRAME
 Settings	सेटिङ
 Mods	मोडहरू
@@ -220,4 +220,4 @@ Quiet until turned off	बन्द नगरेसम्म शान्त
 Export settings	सेटिङहरू निर्यात गर्नुहोस्
 Import settings	सेटिङहरू आयात गर्नुहोस्
 Save Mainframe position	Mainframe को स्थान सुरक्षित गर्नुहोस्
-Capri options	Capri विकल्पहरू
+DesktopNeon options	DesktopNeon विकल्पहरू

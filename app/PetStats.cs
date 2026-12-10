@@ -286,7 +286,7 @@ namespace CapriDesktop
 
         // Said once each time cleanliness goes low, through her start-up's voice.
         internal static Action<string> Asks;
-        private static readonly string[] WashLines = { "I feel a bit grubby. A wash would be nice.", "Could I get a wash? I'm all dusty.", "Bath time? I'm not at my shiniest." };
+        private static string[] WashLines { get { return Moments.Lines(Moments.WantsWash) ?? new string[0]; } }
         private static bool washAsked;
         private static readonly Random dice = new Random();
 
@@ -298,7 +298,9 @@ namespace CapriDesktop
             washAsked = true;
             Action<string> say = Asks;
             if (say == null) return;
-            try { say(WashLines[dice.Next(WashLines.Length)]); }
+            string[] wash = WashLines;
+            if (wash.Length == 0) return;
+            try { say(wash[dice.Next(wash.Length)]); }
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
         }
 

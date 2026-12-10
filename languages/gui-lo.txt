@@ -1,5 +1,5 @@
 # Her menus and labels in Lao: the English, a tab, then the translation.
-Open Capri Mainframe	ເປີດ Capri Mainframe
+Open DesktopNeon Mainframe	ເປີດ DesktopNeon Mainframe
 Her folder	ໂຟນເດີຂອງນາງ
 Play	ຫຼິ້ນ
 Music	ດົນຕີ
@@ -7,7 +7,7 @@ Chess	ໝາກຮຸກ
 Connect four	ສີ່ຢູ່ແຖວດຽວ
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	ກ້ອນຫີນ, ເຈ້ຍ, ກັນຕັດ
-Hide Capri	ເຊື່ອງ Capri
+Hide DesktopNeon	ເຊື່ອງ DesktopNeon
 Hologram	ໂຮໂລແກຣມ
 Normal	ປົກກະຕິ
 Small	ນ້ອຍ
@@ -37,7 +37,7 @@ Help page	ໜ້າຊ່ວຍເຫຼືອ
 Join the Discord	ເຂົ້າຮ່ວມ Discord
 Copy error details	ສຳເນົາລາຍລະອຽດ error
 Check for updates	ກວດສອບອັບເດດ
-Quit Capri	ອອກຈາກ Capri
+Quit DesktopNeon	ອອກຈາກ DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	ການຕັ້ງຄ່າ
 Mods	Mods
@@ -220,4 +220,4 @@ Quiet until turned off	ງຽບຈົນກວ່າຈະປິດ
 Export settings	ສົ່ງອອກການຕັ້ງຄ່າ
 Import settings	ນຳເຂົ້າການຕັ້ງຄ່າ
 Save Mainframe position	ບັນທຶກຕຳແໜ່ງ Mainframe
-Capri options	ຕົວເລືອກ Capri
+DesktopNeon options	ຕົວເລືອກ DesktopNeon

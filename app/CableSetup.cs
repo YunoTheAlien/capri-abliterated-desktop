@@ -46,7 +46,7 @@ namespace CapriDesktop
         internal const string Declined = "Windows didn't let the setup run.";
         internal const string Failed = "VB-CABLE's setup didn't start.";
         internal const string MissingPack = "No VB-CABLE pack here. Get it from VB-Audio.";
-        internal const string BadPack = "Her VB-CABLE pack is damaged. Reinstall Capri.";
+        internal const string BadPack = "VB-CABLE pack damaged. Reinstall DesktopNeon.";
         internal const string TempFailed = "Couldn't unpack it to your temp folder.";
         internal const string TempDenied = "Windows won't let her use your temp folder.";
         internal const string TempFull = "Your temp drive is full. Free some space.";

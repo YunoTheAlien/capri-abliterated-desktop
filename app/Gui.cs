@@ -276,46 +276,46 @@ namespace CapriDesktop
                 checks.Add("PASS the GUI maker never collects a folder, a device, a model, her version or the PC's names as a label, and no table holds one");
                 Gui.Forget();
                 Brain.Language = "French";
-                if (Gui.T("Hide Capri") == "Hide Capri")
+                if (Gui.T("Hide DesktopNeon") == "Hide DesktopNeon")
                 {
                     checks.Add("LIMIT GUI translation: this build carries no French file, so there was nothing to read");
                     return;
                 }
                 using (ContextMenuStrip test = new ContextMenuStrip())
                 {
-                    ToolStripMenuItem hide = new ToolStripMenuItem("Hide Capri"), none = new ToolStripMenuItem("Zz no file has this zz");
+                    ToolStripMenuItem hide = new ToolStripMenuItem("Hide DesktopNeon"), none = new ToolStripMenuItem("Zz no file has this zz");
                     test.Items.Add(hide);
                     test.Items.Add(none);
                     Gui.Translate(test.Items);
-                    if (hide.Text == "Hide Capri") throw new Exception("A menu item in French stayed in English.");
+                    if (hide.Text == "Hide DesktopNeon") throw new Exception("A menu item in French stayed in English.");
                     if (none.Text != "Zz no file has this zz") throw new Exception("A label no file has changed: " + none.Text);
                     string french = hide.Text;
                     Gui.Translate(test.Items);
                     if (hide.Text != french) throw new Exception("A translated item was translated again: " + hide.Text);
                     Brain.Language = null;
                     Gui.Translate(test.Items);
-                    if (hide.Text != "Hide Capri") throw new Exception("Clearing the language left the item as " + hide.Text);
+                    if (hide.Text != "Hide DesktopNeon") throw new Exception("Clearing the language left the item as " + hide.Text);
                 }
                 // A label in a window, and a label whose code sets new English later.
                 Brain.Language = "French";
                 using (Panel window = new Panel())
                 {
-                    Label label = new Label { Text = "Hide Capri" };
+                    Label label = new Label { Text = "Hide DesktopNeon" };
                     window.Controls.Add(label);
                     Gui.Window(window);
-                    if (label.Text == "Hide Capri") throw new Exception("A label in a window stayed in English.");
+                    if (label.Text == "Hide DesktopNeon") throw new Exception("A label in a window stayed in English.");
                     label.Text = "Zz no file has this zz";
                     if (label.Text != "Zz no file has this zz") throw new Exception("New English a label was given changed: " + label.Text);
-                    label.Text = "Hide Capri";
-                    if (label.Text == "Hide Capri") throw new Exception("New English a label was given was not translated.");
+                    label.Text = "Hide DesktopNeon";
+                    if (label.Text == "Hide DesktopNeon") throw new Exception("New English a label was given was not translated.");
                 }
                 checks.Add("PASS GUI translation: a menu reads her built-in French, a label no file has stays English, nothing is translated twice, clearing the language brings the English back, and a window's labels follow, new text included");
                 // One row for every way a label is shown: decoration put back, capitals made from it, numbers in
                 // their slots.
                 if (Gui.Core("MODS >") != "MODS" || Gui.Core("Play...") != "Play" || Gui.Core("90 min") != "{n} min" || Gui.Core("Double (2x)") != "Double ({n}x)")
                     throw new Exception("A label's plain form is wrong: " + Gui.Core("MODS >") + " / " + Gui.Core("Play...") + " / " + Gui.Core("90 min") + " / " + Gui.Core("Double (2x)"));
-                string plainHide = Gui.T("Hide Capri");
-                string dotted = Gui.T("Hide Capri..."), loud = Gui.T("HIDE CAPRI >");
+                string plainHide = Gui.T("Hide DesktopNeon");
+                string dotted = Gui.T("Hide DesktopNeon..."), loud = Gui.T("HIDE DESKTOPNEON >");
                 if (dotted != plainHide + "..." || loud != plainHide.ToUpper(new System.Globalization.CultureInfo("fr")) + " >")
                     throw new Exception("A decorated label did not read its plain row: " + dotted + " / " + loud);
                 string theirs = string.IsNullOrEmpty(Said.Folder) ? null : Path.Combine(Said.Folder, "languages");
@@ -373,7 +373,7 @@ namespace CapriDesktop
                 // A language from the adapted tables reads its own row too.
                 Brain.Language = "German";
                 Gui.Forget();
-                if (Gui.T("Hide Capri") == "Hide Capri") throw new Exception("German, from the adapted tables, did not read its row.");
+                if (Gui.T("Hide DesktopNeon") == "Hide DesktopNeon") throw new Exception("German, from the adapted tables, did not read its row.");
                 Brain.Language = "French";
                 Gui.Forget();
                 checks.Add("PASS one row serves every way a label is shown: \"...\" and \" >\" put back after, capitals made from the plain row, and numbers back in their {n} slots");

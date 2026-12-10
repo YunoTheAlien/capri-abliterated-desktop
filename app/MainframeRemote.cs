@@ -21,7 +21,7 @@ namespace CapriDesktop
         internal HashSet<string> Online = new HashSet<string>(StringComparer.Ordinal);
     }
 
-    // Capri Remote in the Mainframe: a Remote key on CAPRI's band, cyan while on and solid while a phone is connected,
+    // DesktopNeon Remote in the Mainframe: a Remote key on CAPRI's band, cyan while on and solid while a phone is connected,
     // and the REMOTE sheet: on or off, a QR to pair, the code to check, paired phones with Revoke, and the relay's
     // host.
 #if !CROSS
@@ -34,7 +34,7 @@ namespace CapriDesktop
         private void MakeRemoteKey(int y)
         {
             remoteKey = Lower(Make("Remote", 100, y, 88, 18, delegate { OpenRemote(); }));
-            remoteKey.AccessibleName = "Capri Remote: chat with her from your phone";
+            remoteKey.AccessibleName = "DesktopNeon Remote: chat with her from your phone";
             remoteKey.Phone = true;
         }
 
@@ -237,7 +237,7 @@ namespace CapriDesktop
             private bool syncing, armedAll, streaming;
 
             // live: the real sheet, which talks to her link. The smoke test's copies only draw.
-            internal RemoteSheet(Mainframe owner, float zoom, bool live) : base(owner, zoom, "Capri Remote", "REMOTE >", Wide, Tall)
+            internal RemoteSheet(Mainframe owner, float zoom, bool live) : base(owner, zoom, "DesktopNeon Remote", "REMOTE >", Wide, Tall)
             {
                 this.live = live;
                 Words("Chat with Capri from your phone", 28, 52, 544, 16, Small(), Faint);
@@ -248,7 +248,7 @@ namespace CapriDesktop
                 power.Font = Type(9.5f * zoom);
                 power.Switch = 120;
                 power.Bounds = Box(28, 78, 544, 24);
-                power.AccessibleName = "Capri Remote";
+                power.AccessibleName = "DesktopNeon Remote";
                 power.CheckedChanged += delegate { if (!syncing && this.live) Frame.capri.SetRemote(power.Checked); };
                 Controls.Add(power);
                 status = Words("", 28, 110, 544, 18, Type(9.5f * zoom, true), Faint);

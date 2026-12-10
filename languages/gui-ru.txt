@@ -1,5 +1,5 @@
 # Her menus and labels in Russian: the English, a tab, then the translation.
-Open Capri Mainframe	Открыть Capri Mainframe
+Open DesktopNeon Mainframe	Открыть DesktopNeon Mainframe
 Her folder	Её папка
 Play	Играть
 Music	Музыка
@@ -7,7 +7,7 @@ Chess	Шахматы
 Connect four	Четыре в ряд
 Tic-tac-toe	Крестики-нолики
 Rock, paper, scissors	Камень, ножницы, бумага
-Hide Capri	Скрыть Capri
+Hide DesktopNeon	Скрыть DesktopNeon
 Hologram	Голограмма
 Normal	Обычный
 Small	Маленький
@@ -37,7 +37,7 @@ Help page	Страница справки
 Join the Discord	Присоединиться к Discord
 Copy error details	Скопировать сведения об ошибке
 Check for updates	Проверить обновления
-Quit Capri	Выйти из Capri
+Quit DesktopNeon	Выйти из DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Настройки
 Mods	Моды
@@ -220,4 +220,4 @@ Quiet until turned off	Тишина до выключения
 Export settings	Экспорт настроек
 Import settings	Импорт настроек
 Save Mainframe position	Сохранять положение Mainframe
-Capri options	Параметры Capri
+DesktopNeon options	Параметры DesktopNeon

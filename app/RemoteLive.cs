@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 namespace CapriDesktop
 {
-    // Capri Remote's screen view and call inside Capri: her monitors and captures (FrameGrab), Auto's monitor, her ears
+    // DesktopNeon Remote's screen view and call inside Capri: her monitors and captures (FrameGrab), Auto's monitor, her ears
     // and voice for a call, and a PC badge while a phone watches or calls. RemoteConnect starts it, RemoteDisconnect
     // ends it.
     internal sealed partial class Companion
@@ -148,6 +148,7 @@ namespace CapriDesktop
             int letters = 0;
             foreach (string piece in pieces) letters += Math.Max(1, VoiceServer.Letters(piece));
             PieceRun run = new PieceRun();
+            int heardThen = Volatile.Read(ref theirsCount);
             // As for her HD voice, her bubble stays up for the pieces still to come.
             hdSpeaking = ticket;
             ThreadPool.QueueUserWorkItem(delegate
@@ -155,7 +156,7 @@ namespace CapriDesktop
                 Func<string, byte[]> voicing = speak;
                 for (int i = 0; i < pieces.Count; i++)
                 {
-                    if (run.Stopped || turn != answerTurn || ticket != Volatile.Read(ref asking) || audio != audioTurn) return;
+                    if (run.Stopped || turn != answerTurn || ticket != Volatile.Read(ref asking) || audio != audioTurn || heardThen != Volatile.Read(ref theirsCount)) return;
                     // Out of ElevenLabs credits partway: Voiced said that piece in her free voice, and so are the rest.
                     if (voiceBroke && free != null) voicing = free;
                     string problem;
@@ -166,17 +167,20 @@ namespace CapriDesktop
                     int index = i;
                     bool freeVoice = voicing == free;
                     double share = Math.Max(1, VoiceServer.Letters(pieces[index])) / (double)letters;
-                    Post(delegate { PieceVoiced(run, ticket, turn, audio, said, state, freeVoice, wav, problem, ms, pieces, index, share); });
+                    Post(delegate { PieceVoiced(run, ticket, turn, audio, said, state, freeVoice, wav, problem, ms, pieces, index, share, heardThen); });
                     if (wav == null) return;
                 }
             });
         }
 
         // On her thread: one piece of her answer is voiced. The first goes like an answer's whole WAV; the rest follow it.
-        private void PieceVoiced(PieceRun run, int ticket, int turn, int audio, string said, TalkState state, bool freeVoice, byte[] wav, string problem, long ms, List<string> pieces, int index, double share)
+        private void PieceVoiced(PieceRun run, int ticket, int turn, int audio, string said, TalkState state, bool freeVoice, byte[] wav, string problem, long ms, List<string> pieces, int index, double share, int heardThen)
         {
             bool current = turn == answerTurn && ticket == asking && !IsDisposed;
-            bool audible = current && audio == audioTurn && !run.Stopped;
+            // They spoke again while it was being voiced: heard now it would answer an older message, so it isn't played.
+            bool answered = heardThen != theirsCount;
+            if (answered && !run.Stopped && current) Unvoiced(pieces[index], "they had spoken again before it was voiced");
+            bool audible = current && audio == audioTurn && !run.Stopped && !answered;
             bool last = index == pieces.Count - 1 || wav == null;
             double seconds = wav == null ? 0 : Voice.Seconds(wav);
             VoiceDelivered(turn, audio, current, audible, wav, pieces[index], ms, " piece=" + (index + 1) + "/" + pieces.Count);
@@ -431,9 +435,23 @@ namespace CapriDesktop
                 long[] times;
                 lock (timed) times = timed.ToArray();
                 if (times.Length != 3) throw new Exception("Her log timed " + times.Length + " of her 3 answers on a call.");
+                CloseTalk();
+                SmokeCallWait(delegate { return Volatile.Read(ref voicing) == 0; }, 6000, "Her stand-in voice never finished her third answer.");
+
+                // They speak again after her first sentence: the rest of that answer isn't voiced, as it would answer an older one.
+                // The piece already playing finishes; no later one is voiced.
+                SmokeCallLine(call, sent, Phone, "c4", out at);
+                int answerAt = at;
+                System.Threading.Interlocked.Increment(ref theirsCount);
+                SmokeCallWait(delegate { return Volatile.Read(ref voicing) == 0; }, 6000, "Her stand-in voice kept going after they spoke again.");
+                SmokeCallPump(800);
+                List<string> fourth = RemoteCall.Pieces(answers[2]);
+                int onePiece = 24000 * Math.Max(1, VoiceServer.Letters(fourth[0])) / 12;
+                int samplesAfter = SmokeCallSamples(sent, answerAt, Phone);
+                if (samplesAfter > onePiece * 11 / 10) throw new Exception("More of her answer was voiced after they had spoken again: " + samplesAfter + " samples against one sentence's " + onePiece + ".");
                 checks.Add("PASS on a phone's call her answer goes a sentence at a time: her first words reach the phone " + first + " ms after its line ends, against " + whole + " ms voiced whole (" + third
                     + " ms for the next answer; her log said " + string.Join(", ", Array.ConvertAll<long, string>(times, delegate(long ms) { return ms.ToString(CultureInfo.InvariantCulture); })) + " ms), the sentences follow one another with no hush, and the phone's Interrupt stops her there and on the PC with nothing more sent (" + made + " of " + pieces.Count
-                    + " sentences made); an Interrupt for an answer she's moved on from, or from a phone not on a call, leaves her talking, and one with no re is a bad-message");
+                    + " sentences made); an Interrupt for an answer she's moved on from, or from a phone not on a call, leaves her talking, and one with no re is a bad-message; once they speak again, nothing more of the answer before is voiced");
             }
             finally
             {
@@ -776,7 +794,7 @@ namespace CapriDesktop
                     badges.Save(Path.Combine(output, "remote-badges-" + (int)(zoom * 100) + ".png"), ImageFormat.Png);
                 }
             List<RemoteMonitor> monitors = RemoteDesktop.List();
-            if (monitors.Count == 0) throw new Exception("Capri Remote found no monitors to show.");
+            if (monitors.Count == 0) throw new Exception("DesktopNeon Remote found no monitors to show.");
             HashSet<string> ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (RemoteMonitor monitor in monitors) if (!ids.Add(monitor.Id) || monitor.Name != "Monitor " + monitor.Id) throw new Exception("Monitor " + monitor.Id + " is named twice or wrongly.");
             remoteLooking = null;
@@ -811,7 +829,7 @@ namespace CapriDesktop
                 }
             }
             checks.Add(frame);
-            checks.Add("PASS Capri Remote's watching, call and listening badges fit at 100%, 150% and 200%, " + monitors.Count + (monitors.Count == 1 ? " monitor is" : " monitors are") + " numbered as Windows counts them, and Auto looks at one of them");
+            checks.Add("PASS DesktopNeon Remote's watching, call and listening badges fit at 100%, 150% and 200%, " + monitors.Count + (monitors.Count == 1 ? " monitor is" : " monitors are") + " numbered as Windows counts them, and Auto looks at one of them");
         }
 #endif
     }
@@ -823,7 +841,7 @@ namespace CapriDesktop
         private string shownLead, shownWho;
         private Rectangle shownArea;
 
-        internal RemoteBadge() : base("Capri Remote") { ClickThrough = true; }
+        internal RemoteBadge() : base("DesktopNeon Remote") { ClickThrough = true; }
 
         [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
 

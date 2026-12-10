@@ -1,5 +1,5 @@
 # Her menus and labels in Amharic: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframeን ክፈት
+Open DesktopNeon Mainframe	DesktopNeon Mainframeን ክፈት
 Her folder	የእሷ ማህደር
 Play	አጫውት
 Music	ሙዚቃ
@@ -7,7 +7,7 @@ Chess	ቼስ
 Connect four	አራት በመስመር
 Tic-tac-toe	ቲክ-ታክ-ቶ
 Rock, paper, scissors	ድንጋይ፣ ወረቀት፣ መቀስ
-Hide Capri	Capriን ደብቅ
+Hide DesktopNeon	Capriን ደብቅ
 Hologram	ሆሎግራም
 Normal	ተራ
 Small	ትንሽ
@@ -37,7 +37,7 @@ Help page	የእገዛ ገጽ
 Join the Discord	Discord ተቀላቀል
 Copy error details	የስህተት ዝርዝሮችን ቅዳ
 Check for updates	ዝማኔዎችን ይፈትሹ
-Quit Capri	Capriን ውጣ
+Quit DesktopNeon	Capriን ውጣ
 MAINFRAME	MAINFRAME
 Settings	ቅንብሮች
 Mods	ሞዶች
@@ -220,4 +220,4 @@ Quiet until turned off	እስኪጠፋ ድረስ ጸጥታ
 Export settings	ቅንብሮችን ላክ
 Import settings	ቅንብሮችን አስገባ
 Save Mainframe position	የMainframe ቦታን አስቀምጥ
-Capri options	የCapri አማራጮች
+DesktopNeon options	የCapri አማራጮች

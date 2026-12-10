@@ -1,4 +1,4 @@
-// A QR Code encoder for Capri Remote's pairing code: byte mode, versions 1 to 40, all four error correction levels, and the
+// A QR Code encoder for DesktopNeon Remote's pairing code: byte mode, versions 1 to 40, all four error correction levels, and the
 // mask with the lowest penalty, as the standard (ISO/IEC 18004) picks it.
 //
 // Ported to C# 5 from Project Nayuki's QR Code generator library, https://www.nayuki.io/page/qr-code-generator-library

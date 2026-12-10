@@ -723,7 +723,7 @@ namespace CapriDesktop
         internal static string DefaultId;
         internal static string WaveDefaultId;
         internal static Action<string> Missing;
-        // Her voice for Capri Remote's call (app/RemoteLive.cs): every line she plays, at her own level, and a cut-off.
+        // Her voice for DesktopNeon Remote's call (app/RemoteLive.cs): every line she plays, at her own level, and a cut-off.
         internal static Action<short[], int> Tap;
         internal static Action Hushed;
         internal static Func<List<Output>> Devices = ReadDevices;
@@ -1450,7 +1450,7 @@ namespace CapriDesktop
             float level;
             int muteResult = volume.GetMute(out muted), levelResult = volume.GetMasterVolume(out level);
             if (muteResult != 0 || levelResult != 0) return "WASAPI session volume couldn't be read (0x" + muteResult.ToString("X8") + ", 0x" + levelResult.ToString("X8") + ").";
-            return muted || level == 0 ? "WASAPI session is " + (muted ? "muted" : "at zero volume") + " (" + (level * 100).ToString("0") + "%). Check Capri in Windows' volume mixer." : null;
+            return muted || level == 0 ? "WASAPI session is " + (muted ? "muted" : "at zero volume") + " (" + (level * 100).ToString("0") + "%). Check DesktopNeon in Windows' volume mixer." : null;
         }
 
         public void Dispose()
@@ -3315,7 +3315,11 @@ namespace CapriDesktop
         internal static readonly string[] Needed = { Encoder, Decoder, Joiner, "tokens.txt" };
         // HEY CAPRI in the model's BPE pieces. Boost and threshold tuned on 918 clips of six voices, clean, noisy and
         // far: about 97% of quiet calls fire and none of 594 other lines; a boost of 3 fired on "a caprese salad".
-        internal static string[] Phrases = { "▁HE Y ▁CA P RI" };
+        internal const string Tuned = "▁HE Y ▁CA P RI";
+        // The names she wakes to: her personality's name and how it may be heard. Her smoke test swaps it.
+        internal static Func<string[]> Names = delegate { return Brain.CalledBy; };
+        private string openedFor;
+        private int namesChecked;
         internal static float Boost = 2f;
         internal static float Threshold = 0.1f;
         private readonly string root;
@@ -3363,12 +3367,12 @@ namespace CapriDesktop
 
         internal void Install(Action<string, long, long> progress)
         {
-            if (IntPtr.Size != 8) throw new IOException("Listening for \"Hey Capri\" needs 64-bit Windows.");
+            if (IntPtr.Size != 8) throw new IOException("Listening for \"Hey " + Brain.HerName + "\" needs 64-bit Windows.");
             string folder = Folder;
             Directory.CreateDirectory(root);
             long needed = PackSize * 3 + (16L << 20);
             string drive = Path.GetPathRoot(Path.GetFullPath(root));
-            if (new DriveInfo(drive).AvailableFreeSpace < needed) throw new IOException("Listening for \"Hey Capri\" needs " + Engine.Amount(needed) + " free on " + drive.TrimEnd('\\') + ".");
+            if (new DriveInfo(drive).AvailableFreeSpace < needed) throw new IOException("Listening for \"Hey " + Brain.HerName + "\" needs " + Engine.Amount(needed) + " free on " + drive.TrimEnd('\\') + ".");
             string tarball = folder + ".tar.bz2";
             Engine.Fetch(PackUrl, tarball, PackSize, PackSha, "her wake word", progress, delegate { return Cancel; });
             progress("Unpacking her wake word", PackSize, PackSize);
@@ -3377,7 +3381,7 @@ namespace CapriDesktop
             Directory.CreateDirectory(staging);
             LocalEars.Untar(tarball, staging);
             string unpacked = Path.Combine(staging, Inside);
-            if (!Complete(unpacked)) throw new IOException("The \"Hey Capri\" download is missing files.");
+            if (!Complete(unpacked)) throw new IOException("The \"Hey " + Brain.HerName + "\" download is missing files.");
             lock (gate)
             {
                 Close();
@@ -3430,6 +3434,8 @@ namespace CapriDesktop
             lock (gate)
             {
                 if (spotter == IntPtr.Zero || stream == IntPtr.Zero) return;
+                // Her name looked at again every 5 s while listening, so a new personality's name is heard without a restart.
+                if (++namesChecked % 50 == 0 && string.Join("|", Names()) != openedFor) { Open(); Fresh(); }
                 Action<short[]> overheard = Overheard;
                 if (overheard != null) overheard(chunk);
                 if (held)
@@ -3542,15 +3548,60 @@ namespace CapriDesktop
             stream = SherpaOnnxCreateKeywordStream(spotter);
         }
 
+        // "Hey" and each name in the model's BPE pieces: each word's letters merged pair by pair, the pair whose piece comes
+        // first in tokens.txt each time, as its tokenizer does. Capri's is the tuned one; a name with a letter it lacks is left out.
+        internal string[] Phrases(string[] names)
+        {
+            Dictionary<string, int> rank = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (string line in File.ReadAllLines(Path.Combine(Folder, "tokens.txt"), Encoding.UTF8))
+            {
+                int space = line.LastIndexOf(' '), number;
+                if (space > 0 && int.TryParse(line.Substring(space + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out number)) rank[line.Substring(0, space)] = number;
+            }
+            List<string> made = new List<string>();
+            foreach (string name in names)
+            {
+                string phrase = string.Equals(name, "Capri", StringComparison.OrdinalIgnoreCase) ? Tuned : Pieces("HEY " + name.ToUpperInvariant().Replace('-', ' '), rank);
+                if (phrase != null && !made.Contains(phrase)) made.Add(phrase);
+            }
+            if (made.Count == 0) made.Add(Tuned);
+            return made.ToArray();
+        }
+
+        private static string Pieces(string words, Dictionary<string, int> rank)
+        {
+            List<string> all = new List<string>();
+            foreach (string word in words.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                List<string> parts = new List<string> { "\u2581" };
+                foreach (char letter in word) parts.Add(letter.ToString());
+                while (true)
+                {
+                    int best = -1, bestRank = int.MaxValue, at;
+                    for (int i = 0; i + 1 < parts.Count; i++)
+                        if (rank.TryGetValue(parts[i] + parts[i + 1], out at) && at < bestRank) { best = i; bestRank = at; }
+                    if (best < 0) break;
+                    parts[best] += parts[best + 1];
+                    parts.RemoveAt(best + 1);
+                }
+                foreach (string part in parts) if (!rank.ContainsKey(part)) return null;
+                all.AddRange(parts);
+            }
+            return string.Join(" ", all.ToArray());
+        }
+
         private void Open()
         {
-            if (spotter != IntPtr.Zero) return;
+            string names = string.Join("|", Names());
+            if (spotter != IntPtr.Zero && names == openedFor) return;
+            Close();
             if (!Ready) throw new IOException("Her wake word isn't in yet.");
             LocalVoice.Load(engine);
             List<IntPtr> kept = new List<IntPtr>();
             Func<string, IntPtr> keep = delegate(string value) { IntPtr pointer = LocalVoice.Utf8(LocalVoice.Plain(value)); kept.Add(pointer); return pointer; };
-            string tuning = " :" + Boost.ToString("0.###", CultureInfo.InvariantCulture) + " #" + Threshold.ToString("0.###", CultureInfo.InvariantCulture) + " @HEY_CAPRI";
-            byte[] keywords = Encoding.UTF8.GetBytes(string.Join("\n", Array.ConvertAll(Phrases, delegate(string phrase) { return phrase + tuning; })));
+            string tuning = " :" + Boost.ToString("0.###", CultureInfo.InvariantCulture) + " #" + Threshold.ToString("0.###", CultureInfo.InvariantCulture) + " @HEY";
+            byte[] keywords = Encoding.UTF8.GetBytes(string.Join("\n", Array.ConvertAll(Phrases(names.Split('|')), delegate(string phrase) { return phrase + tuning; })));
+            openedFor = names;
             string folder = Folder;
             // SherpaOnnxKeywordSpotterConfig from sherpa-onnx 1.13.8 on 64-bit Windows, by offset: model_config at 8,
             // keywords_buf at 168, keywords_buf_size at 176. Zero leaves the library's default.

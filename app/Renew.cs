@@ -291,6 +291,9 @@ namespace CapriDesktop
                 File.WriteAllText(theirs, "# Me\r\nname: Sam\r\n");
                 File.WriteAllText(hers, old);
                 Notes.Shipped(hers, old);
+                // Files from before this start: dated back, or one made in the same clock tick as Begin reads as hers.
+                Action<string[]> aged = delegate(string[] paths) { foreach (string one in paths) File.SetCreationTimeUtc(one, DateTime.UtcNow.AddHours(-1)); };
+                aged(new[] { untouched, edited, unknown, theirs, hers });
                 bool ready = false;
                 SenpaiReady = delegate { return ready; };
                 CensoredReady = delegate { return !ready; };
@@ -348,6 +351,7 @@ namespace CapriDesktop
                 File.WriteAllText(mood, Notes.Marked(moodStock));
                 Notes.Shipped(mood, moodStock);
                 File.WriteAllText(mood + ".1700000000.bak", Notes.Marked(moodStock));
+                aged(new[] { mood });
                 Begin(settings, "9.9.3");
                 Replace(mood, moodStock);
                 Notes.Stock(mood, moodStock);
@@ -365,6 +369,7 @@ namespace CapriDesktop
                 File.WriteAllText(twice, "# Moody\r\nmy own edit\r\n");
                 File.WriteAllText(twice + ".1700000000.bak", "# Moody\r\nan older edit\r\n");
                 File.WriteAllText(twice + ".1700000001.bak", "# Moody\r\nan older edit\r\n");
+                aged(new[] { twice });
                 Begin(settings, "9.9.5");
                 Replace(twice, moodStock);
                 Finish();

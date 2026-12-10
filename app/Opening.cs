@@ -139,7 +139,12 @@ namespace CapriDesktop
                         marked = DoTool(routedTool, routedArgs);
                     }
                     string shown = Security.Said(marked);
-                    if (!Security.IsHold(marked) || !shown.StartsWith("No app called pss is installed on this PC. From your bookmarks", StringComparison.Ordinal) || !shown.EndsWith("? PSS Portal (pss-portal.net)", StringComparison.Ordinal) || looked.Count != 0 || !Security.Guessing)
+                    // Her line between the two is any one from her bookmark pool.
+                    const string noApp = "No app called pss is installed on this PC. ", mark = " PSS Portal (pss-portal.net)";
+                    string between = shown.StartsWith(noApp, StringComparison.Ordinal) && shown.EndsWith(mark, StringComparison.Ordinal) && shown.Length > noApp.Length + mark.Length ? shown.Substring(noApp.Length, shown.Length - noApp.Length - mark.Length) : null;
+                    bool pooled = false;
+                    foreach (string line in Moments.Lines(Moments.Bookmark) ?? new string[0]) if (between != null && System.Text.RegularExpressions.Regex.IsMatch(between, "^" + System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Escape(Brain.AsHer(line)), "%[A-Za-z]+%", ".+") + "$")) pooled = true;
+                    if (!Security.IsHold(marked) || !pooled || looked.Count != 0 || !Security.Guessing)
                         throw new Exception("A word close to a bookmark wasn't asked about from their bookmarks (" + asking + "): " + shown + " / " + looked.Count + " looked up");
                     if (marked.Contains("PSS Portal") || marked.Contains("pss-portal") || Security.Unshared(shown).Contains("pss-portal") || Security.Unshared(shown).Contains("PSS Portal"))
                         throw new Exception("Her bookmark got into what leaves her bubble: " + marked);
@@ -154,7 +159,7 @@ namespace CapriDesktop
                 browserNow = "Chrome";
                 if (foxMark == null || foxMark.Title != "Zorbq Hub" || foxMark.Address != "https://zorbqhub.org/") throw new Exception("Firefox's bookmark backup wasn't read: " + (foxMark == null ? "none" : foxMark.Title));
                 if (Bookmarks.Find("zorbqa") != null || Bookmarks.Find("xyz") != null) throw new Exception("A word nothing like a bookmark matched one.");
-                checks.Add("PASS a word that is no app says so first, then asks \"From your bookmarks?\" about the closest of the default browser's bookmarks (Chromium's file and Firefox's compressed backup), with no lookup, opening it on a yes; her brain's result, transcripts and phone never carry the bookmark");
+                checks.Add("PASS a word that is no app says so first, then asks with a line from her bookmark pool about the closest of the default browser's bookmarks (Chromium's file and Firefox's compressed backup), with no lookup, opening it on a yes; her brain's result, transcripts and phone never carry the bookmark");
                 Security.Drop();
                 // 1. An app that isn't installed, with a site at .net: she asks about it and opens nothing.
                 sites.Add("zorbqa.net");

@@ -167,11 +167,13 @@ namespace CapriDesktop
 #if CHECKS
         internal void CheckSettingsSearch(List<string> checks)
         {
-            bool pagedWas = paged;
+            bool pagedWas = paged, minimisedWas = WindowState == FormWindowState.Minimized;
             string perchWas = null;
             Control perchLabel = null;
             try
             {
+                // Searched from its box, so the Mainframe is up: minimised it has no page to bring a row into view on.
+                if (minimisedWas) Restore();
                 ShowSettings(true);
                 if (!settingsSearch.Visible || settingsSearch.Left < modsKey.Right || settingsSearch.Right > lockKey.Left)
                     throw new Exception("The settings search isn't between Mods and the lock on Settings: " + settingsSearch.Bounds + ", Mods " + modsKey.Bounds + ", lock " + lockKey.Bounds);
@@ -205,6 +207,7 @@ namespace CapriDesktop
                 settingsSearch.Box.Text = "";
                 HideSearch();
                 ShowSettings(pagedWas);
+                if (minimisedWas) WindowState = FormWindowState.Minimized;
             }
         }
 #endif

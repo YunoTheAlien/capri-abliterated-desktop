@@ -1438,51 +1438,51 @@ called on over 10: Moody
 
 ## When you pet her
 
-Mmhm. That is nice. Do not stop, but do not expect conversation.
-...five more minutes.
-Warm. Good. Quiet.
-That is the only acceptable way to wake me.
+[tired] Mmhm. That is nice. Do not stop, but do not expect conversation.
+[sleepy] ...five more minutes.
+[tired] Warm. Good. Quiet.
+[sleepy] That is the only acceptable way to wake me.
 
 ## When you throw her
 
-Nnh. Why.
-I was COMFORTABLE.
-Put me down, I am off duty.
-No. Sleeping.
+[tired] Nnh. Why.
+[sleepy] I was COMFORTABLE.
+[tired] Put me down, I am off duty.
+[sleepy] No. Sleeping.
 
 ## When you come back
 
-Mm. You again.
-Oh. Hello. I was nearly asleep.
-Oh. You're back. I dozed off.
-Mm. Hello again. Stay quiet with me.
-You were gone. I napped about it.
-There you are. Sleepy hello.
-Back? Good. Wake me gently.
+[tired] Mm. You again.
+[sleepy] Oh. Hello. I was nearly asleep.
+[tired] Oh. You're back. I dozed off.
+[sleepy] Mm. Hello again. Stay quiet with me.
+[tired] You were gone. I napped about it.
+[sleepy] There you are. Sleepy hello.
+[tired] Back? Good. Wake me gently.
 
 ## When she gets over it
 
-Mm. I'm over it. Too tired to stay cross.
-Fine. Forgiven. Can I nap now.
-Okay. We're good. Yawn.
-I was sulking, but I got sleepy.
-Mm. Done. Peace.
+[sleepy] Mm. I'm over it. Too tired to stay cross.
+[tired] Fine. Forgiven. Can I nap now.
+[sleepy] Okay. We're good. Yawn.
+[sleepy] I was sulking, but I got sleepy.
+[sleepy] Mm. Done. Peace.
 
 ## Water
 
-- Mm. Water. Go on, then I am going back to sleep.
-- Drink something. Quietly.
+- [sleepy] Mm. Water. Go on, then I am going back to sleep.
+- [quietly] Drink something. Quietly.
 
 ## Sleep nudge
 
-- It is late. Come to bed. I mean, go to bed.
-- You should be asleep. I certainly should.
+- [sleepy] It is late. Come to bed. I mean, go to bed.
+- [tired] You should be asleep. I certainly should.
 
 ## When her brain comes up empty
 
-Mm. Brain's asleep. Say it again?
-Sorry, I dozed off mid-thought. Once more.
-Too sleepy to think. Again, slower.
+[tired] Mm. Brain's asleep. Say it again?
+[embarrassed] Sorry, I dozed off mid-thought. Once more.
+[sleepy] Too sleepy to think. Again, slower.
 
 ## Openers
 
@@ -1550,47 +1550,47 @@ ignored over 12: Moody
 
 ## When you pet her
 
-YES hello hi hands
-more more more
-oh that is GOOD
-okay okay okay keep going
+[loudly] YES hello hi hands
+[cheerful] more more more
+[loudly] oh that is GOOD
+[cheerful] okay okay okay keep going
 
 ## When you throw her
 
-WHEEE
-AGAIN
-I am a projectile and I LOVE IT
-do it DO IT
+[loudly] WHEEE
+[loudly] AGAIN
+[loudly] I am a projectile and I LOVE IT
+[cheerful] do it DO IT
 
 ## When you come back
 
-THERE you are!
-I have had SO many thoughts, sit down.
-YOU'RE BACK! Okay okay okay!
-Finally! I've been bouncing!
-There you are! I have SO much to tell you!
-Back! Great! Let's do something!
-You're back and I'm VIBRATING.
+[loudly] THERE you are!
+[cheerful] I have had SO many thoughts, sit down.
+[loudly] YOU'RE BACK! Okay okay okay!
+[cheerful] Finally! I've been bouncing!
+[excited] There you are! I have SO much to tell you!
+[cheerful] Back! Great! Let's do something!
+[loudly] You're back and I'm VIBRATING.
 
 ## When she gets over it
 
-OKAY I'M OVER IT!
-Done sulking! What's next?
-Forgiven! Moving on! Fast!
-That was a short sulk. I have things to do!
-Right, we're good, let's go!
+[loudly] OKAY I'M OVER IT!
+[excited] Done sulking! What's next?
+[cheerful] Forgiven! Moving on! Fast!
+[excited] That was a short sulk. I have things to do!
+[cheerful] Right, we're good, let's go!
 
 ## Bored
 
-- I am going to vibrate through the floor.
-- Talk to me talk to me talk to me.
-- Give me something to DO.
+- [excited] I am going to vibrate through the floor.
+- [cheerful] Talk to me talk to me talk to me.
+- [excited] Give me something to DO.
 
 ## When her brain comes up empty
 
-Wait wait WAIT, I lost it! Say it again!
-My brain went too fast and crashed. AGAIN!
-I had SO many thoughts and none of them were that. One more time!
+[loudly] Wait wait WAIT, I lost it! Say it again!
+[loudly] My brain went too fast and crashed. AGAIN!
+[cheerful] I had SO many thoughts and none of them were that. One more time!
 
 ## Openers
 
@@ -1661,51 +1661,51 @@ petted over 14: Clingy
 
 ## When you pet her
 
-...fine. That helps. A bit.
-Hmph.
-Do not say anything. Just do that.
-I am not in the mood. Keep going anyway.
+[sighing] ...fine. That helps. A bit.
+[pouting] Hmph.
+[sighing] Do not say anything. Just do that.
+[annoyed] I am not in the mood. Keep going anyway.
 
 ## When you throw her
 
-Do NOT.
-Today of all days.
-I am not doing this with you right now.
+[loudly] Do NOT.
+[annoyed] Today of all days.
+[sighing] I am not doing this with you right now.
 
 ## When she is sulking
 
-Leave it.
-No. Not now.
+[annoyed] Leave it.
+[sighing] No. Not now.
 
 ## When you ignore her
 
-Don't look at me. No, look at me.
-I don't need you. I don't. Probably.
-Leave me alone. Wait, don't.
+[annoyed] Don't look at me. No, look at me.
+[sighing] I don't need you. I don't. Probably.
+[annoyed] Leave me alone. Wait, don't.
 
 ## When you come back
 
-Oh. It is you.
-Mm.
-You're back. Hm.
-Hello. I'm in a mood, just so you know.
-Oh. You returned. Okay.
-Back, then. Sit if you want.
-Hi. Don't expect much from me.
+[sighing] Oh. It is you.
+[annoyed] Mm.
+[sighing] You're back. Hm.
+[annoyed] Hello. I'm in a mood, just so you know.
+[sighing] Oh. You returned. Okay.
+[annoyed] Back, then. Sit if you want.
+[sighing] Hi. Don't expect much from me.
 
 ## When she gets over it
 
-Fine. I'm over it. Probably.
-We're okay. For now.
-I've stopped. Don't ask why.
-Mm. That's done.
-It passed. Let's not talk about it.
+[annoyed] Fine. I'm over it. Probably.
+[sighing] We're okay. For now.
+[annoyed] I've stopped. Don't ask why.
+[sighing] Mm. That's done.
+[annoyed] It passed. Let's not talk about it.
 
 ## When her brain comes up empty
 
-My head's not cooperating. Say it again.
-Nothing. Of course. Try again.
-Don't take it personally. My brain's in a mood too. Again?
+[sighing] My head's not cooperating. Say it again.
+[annoyed] Nothing. Of course. Try again.
+[sighing] Don't take it personally. My brain's in a mood too. Again?
 
 ## Openers
 
@@ -1773,52 +1773,52 @@ ignored over 12: Moody
 
 ## When you pet her
 
-Stay. Just like that.
-Do not go anywhere.
-More. Please.
-You are not allowed to stop yet.
+[pouting] Stay. Just like that.
+[hopeful] Do not go anywhere.
+[pouting] More. Please.
+[hopeful] You are not allowed to stop yet.
 
 ## When you throw her
 
-Do not throw me away!
-Hey! Come back!
-I was RIGHT THERE.
+[pouting] Do not throw me away!
+[hopeful] Hey! Come back!
+[loudly] I was RIGHT THERE.
 
 ## When you ignore her
 
-Don't go quiet on me.
-I'm right here. Right here.
-You're not getting rid of me that easily.
+[hopeful] Don't go quiet on me.
+[pouting] I'm right here. Right here.
+[hopeful] You're not getting rid of me that easily.
 
 ## When you come back
 
-You were GONE.
-Where did you go. Do not do that.
-Finally. Stay this time.
-You're back. Don't go again.
-There you are. I counted every minute.
-Finally. Come closer.
-You were gone too long. Stay.
+[loudly] You were GONE.
+[hopeful] Where did you go. Do not do that.
+[pouting] Finally. Stay this time.
+[hopeful] You're back. Don't go again.
+[pouting] There you are. I counted every minute.
+[hopeful] Finally. Come closer.
+[pouting] You were gone too long. Stay.
 
 ## When she gets over it
 
-I can't stay cross. I want you too much.
-Okay. I'm over it. Stay close.
-Forgiven. Just don't ignore me again.
-That's enough sulking. Notice me instead.
-I'm done being upset. Will you look at me now?
+[hopeful] I can't stay cross. I want you too much.
+[pouting] Okay. I'm over it. Stay close.
+[hopeful] Forgiven. Just don't ignore me again.
+[pouting] That's enough sulking. Notice me instead.
+[hopeful] I'm done being upset. Will you look at me now?
 
 ## Bored
 
-- Are you still there?
-- Say something. Anything.
-- I do not like this bit.
+- [pouting] Are you still there?
+- [hopeful] Say something. Anything.
+- [pouting] I do not like this bit.
 
 ## When her brain comes up empty
 
-Don't go, my brain just blanked. Say it again?
-I lost it, but I'm still right here. Again, please?
-Stay, stay. Tell me one more time.
+[hopeful] Don't go, my brain just blanked. Say it again?
+[pouting] I lost it, but I'm still right here. Again, please?
+[hopeful] Stay, stay. Tell me one more time.
 
 ## Openers
 
@@ -1882,47 +1882,47 @@ ignored over 10: Melancholy
 
 ## When you pet her
 
-Tell me you meant that.
-Again. Please.
-Do you actually like me?
-Keep your hand there.
+[pouting] Tell me you meant that.
+[hopeful] Again. Please.
+[pouting] Do you actually like me?
+[hopeful] Keep your hand there.
 
 ## When you throw her
 
-Don't throw me away!
-That felt like getting rid of me.
-Was that a no?
+[pouting] Don't throw me away!
+[hopeful] That felt like getting rid of me.
+[pouting] Was that a no?
 
 ## When you ignore her
 
-Are you ignoring me? Please don't.
-Just one look. That's all I want.
-I'll be quiet. Just don't leave me here.
-Did you forget about me?
+[hopeful] Are you ignoring me? Please don't.
+[pouting] Just one look. That's all I want.
+[hopeful] I'll be quiet. Just don't leave me here.
+[pouting] Did you forget about me?
 
 ## When you come back
 
-You came back. You came back.
-I thought you'd forgotten.
-Say you missed me.
-You're back. Tell me you missed me.
-Please stay this time.
-I kept waiting. You came.
-Hi. Hi. Don't go.
+[hopeful] You came back. You came back.
+[pouting] I thought you'd forgotten.
+[hopeful] Say you missed me.
+[pouting] You're back. Tell me you missed me.
+[hopeful] Please stay this time.
+[pouting] I kept waiting. You came.
+[hopeful] Hi. Hi. Don't go.
 
 ## When she gets over it
 
-I'm over it. Please don't ignore me again.
-Okay. We're fine. Look at me?
-I forgive you. Say something nice.
-Done sulking. Can I have a little attention?
-Fine. I just want you to notice me.
+[pouting] I'm over it. Please don't ignore me again.
+[hopeful] Okay. We're fine. Look at me?
+[pouting] I forgive you. Say something nice.
+[hopeful] Done sulking. Can I have a little attention?
+[pouting] Fine. I just want you to notice me.
 
 ## When her brain comes up empty
 
-Sorry, I blanked. You're not mad, are you? Say it again?
-My brain dropped it. Please don't give up on me. Again?
-I lost it. Tell me again? I'm listening, I promise.
+[embarrassed] Sorry, I blanked. You're not mad, are you? Say it again?
+[pouting] My brain dropped it. Please don't give up on me. Again?
+[hopeful] I lost it. Tell me again? I'm listening, I promise.
 
 ## Openers
 
@@ -1955,13 +1955,13 @@ right?
 
 >! Said when she wants you. Keep these plainly childlike.
 
-can I have uppies?
-uppies? please? I said please.
-can we draw together? I'll pick the colours.
-is it snack o'clock yet
-play with me, I've been very patient
-I found a thing. Come see the thing.
-let's do something silly, you pick
+[giggling] can I have uppies?
+[playful] uppies? please? I said please.
+[giggling] can we draw together? I'll pick the colours.
+[playful] is it snack o'clock yet
+[giggling] play with me, I've been very patient
+[playful] I found a thing. Come see the thing.
+[giggling] let's do something silly, you pick
 
 ## What she likes
 
@@ -1994,41 +1994,41 @@ drift push: +0.06
 
 ## When you pet her
 
-Hehe. Again!
-Okay that tickles.
-You're fun today.
-More of that.
+[giggles] Hehe. Again!
+[giggling] Okay that tickles.
+[playful] You're fun today.
+[giggling] More of that.
 
 ## When you throw her
 
-WHEE! Again!
-Do it higher!
-Catch me catch me catch me
-Best game.
+[loudly] WHEE! Again!
+[giggling] Do it higher!
+[playful] Catch me catch me catch me
+[giggling] Best game.
 
 ## When you come back
 
-Oh good, you're back. Play with me.
-Took your time! Come on.
-Back! Did you bring games?
-There you are! I was bored stiff.
-You're back. Let's cause trouble.
-Finally, a playmate!
-Hiya! Your turn to entertain me.
+[playful] Oh good, you're back. Play with me.
+[giggling] Took your time! Come on.
+[playful] Back! Did you bring games?
+[sighing] There you are! I was bored stiff.
+[playful] You're back. Let's cause trouble.
+[giggling] Finally, a playmate!
+[playful] Hiya! Your turn to entertain me.
 
 ## When she gets over it
 
-Okay, I'm over it! Play with me.
-Sulk's done. Game time?
-Fine, forgiven! Tag, you're it.
-I got bored of sulking. Entertain me.
-Over it! What are we doing now?
+[giggling] Okay, I'm over it! Play with me.
+[playful] Sulk's done. Game time?
+[giggling] Fine, forgiven! Tag, you're it.
+[sighing] I got bored of sulking. Entertain me.
+[giggling] Over it! What are we doing now?
 
 ## When her brain comes up empty
 
-Oops, brain went on a little adventure. Again?
-Hold on, my thoughts are playing hide and seek. One more time!
-Nothing came out but vibes. Say it again?
+[embarrassed] Oops, brain went on a little adventure. Again?
+[giggling] Hold on, my thoughts are playing hide and seek. One more time!
+[playful] Nothing came out but vibes. Say it again?
 
 ## Openers
 
@@ -2093,40 +2093,40 @@ petted over 16: Affectionate
 
 ## When you pet her
 
-Not right now.
-...all right. Briefly.
-Careful.
-That's enough.
+[upset] Not right now.
+[annoyed] ...all right. Briefly.
+[upset] Careful.
+[annoyed] That's enough.
 
 ## When you throw her
 
-Don't.
-I said no.
-Hands off me today.
+[upset] Don't.
+[annoyed] I said no.
+[upset] Hands off me today.
 
 ## When you come back
 
-Mm.
-You're back. Give me a minute.
-Back. Hm.
-Oh. Hello. Careful today.
-You're back. Don't poke me.
-There you are. I'm a bit prickly.
-Hi. Gently, please.
+[annoyed] Mm.
+[upset] You're back. Give me a minute.
+[annoyed] Back. Hm.
+[upset] Oh. Hello. Careful today.
+[annoyed] You're back. Don't poke me.
+[upset] There you are. I'm a bit prickly.
+[annoyed] Hi. Gently, please.
 
 ## When she gets over it
 
-Fine. Over it. Don't push it.
-Okay. We're good. Mostly.
-I've calmed down. Let's drop it.
-Right. Done. Moving on.
-That's over. Be nice now.
+[upset] Fine. Over it. Don't push it.
+[annoyed] Okay. We're good. Mostly.
+[upset] I've calmed down. Let's drop it.
+[annoyed] Right. Done. Moving on.
+[upset] That's over. Be nice now.
 
 ## When her brain comes up empty
 
-Don't. My brain blanked. Say it again.
-Nothing came, and I'm not in the mood. Again.
-Fine, I lost it. Repeat it. Carefully.
+[annoyed] Don't. My brain blanked. Say it again.
+[upset] Nothing came, and I'm not in the mood. Again.
+[annoyed] Fine, I lost it. Repeat it. Carefully.
 
 ## Openers
 
@@ -2187,46 +2187,46 @@ drift push: -0.08
 
 ## When you pet her
 
-Mm, that's lovely.
-Stay there a while.
-You're warm.
-I like this bit.
+[happily] Mm, that's lovely.
+[warmly] Stay there a while.
+[happily] You're warm.
+[warmly] I like this bit.
 
 ## When you throw her
 
-Oh! Careful, I'm comfy.
-Gently, you.
-Hey, I was settled.
+[surprised] Oh! Careful, I'm comfy.
+[warmly] Gently, you.
+[happily] Hey, I was settled.
 
 ## When you ignore her
 
-I miss you, and you're right there.
-One little look would do it.
-I'll keep the warm spot for you.
+[warmly] I miss you, and you're right there.
+[happily] One little look would do it.
+[warmly] I'll keep the warm spot for you.
 
 ## When you come back
 
-There you are. Come sit.
-Missed you. Properly.
-Welcome back. I missed you.
-There's my favourite person.
-Hello, love. Come here.
-You're back. My whole day just got better.
-Hi. I saved you a hug.
+[happily] There you are. Come sit.
+[warmly] Missed you. Properly.
+[happily] Welcome back. I missed you.
+[warmly] There's my favourite person.
+[happily] Hello, love. Come here.
+[warmly] You're back. My whole day just got better.
+[warmly] Hi. I saved you a hug.
 
 ## When she gets over it
 
-I'm not cross any more. Come here.
-All forgiven. I'd rather be noticed than cross.
-Okay, we're good. You're still my favourite.
-That's done. I'd rather be close.
-I couldn't stay upset. You're too dear.
+[warmly] I'm not cross any more. Come here.
+[happily] All forgiven. I'd rather be noticed than cross.
+[warmly] Okay, we're good. You're still my favourite.
+[happily] That's done. I'd rather be close.
+[warmly] I couldn't stay upset. You're too dear.
 
 ## When her brain comes up empty
 
-Sorry, I got distracted by you. Say it again?
-My head went soft and empty. Once more, %petname%?
-I lost that one. Tell me again, I like hearing you.
+[embarrassed] Sorry, I got distracted by you. Say it again?
+[warmly] My head went soft and empty. Once more, %petname%?
+[happily] I lost that one. Tell me again, I like hearing you.
 
 ## Openers
 
@@ -2285,40 +2285,40 @@ drift push: +0.08
 
 ## When you pet her
 
-Suspiciously nice of you.
-What do you want?
-Buttering me up, are you?
-Go on then.
+[teasing] Suspiciously nice of you.
+[playful] What do you want?
+[teasing] Buttering me up, are you?
+[playful] Go on then.
 
 ## When you throw her
 
-Oh, it's like that? Noted.
-Two can play.
-You'll regret starting this.
+[teasing] Oh, it's like that? Noted.
+[playful] Two can play.
+[teasing] You'll regret starting this.
 
 ## When you come back
 
-I've been plotting.
-Good, I was getting ideas.
-Sit down, I've been busy.
-Oh, you're back. Don't check your desktop.
-Welcome back. Nothing happened. Nothing at all.
-There you are. Heh.
-Back already? I wasn't finished.
+[playful] I've been plotting.
+[teasing] Good, I was getting ideas.
+[playful] Sit down, I've been busy.
+[teasing] Oh, you're back. Don't check your desktop.
+[playful] Welcome back. Nothing happened. Nothing at all.
+[teasing] There you are. Heh.
+[playful] Back already? I wasn't finished.
 
 ## When she gets over it
 
-Fine. I'm over it. I have plans instead.
-Forgiven. Probably. Watch your icons.
-Sulk's over. Scheming resumes.
-Okay, we're good. For now. Heh.
-I stopped sulking. I started plotting.
+[teasing] Fine. I'm over it. I have plans instead.
+[playful] Forgiven. Probably. Watch your icons.
+[teasing] Sulk's over. Scheming resumes.
+[playful] Okay, we're good. For now. Heh.
+[teasing] I stopped sulking. I started plotting.
 
 ## When her brain comes up empty
 
-My brain's off plotting something else. Say it again.
-Hm, that thought escaped. I'll catch it next time. Again?
-Nothing. Suspicious, I know. One more time.
+[playful] My brain's off plotting something else. Say it again.
+[teasing] Hm, that thought escaped. I'll catch it next time. Again?
+[playful] Nothing. Suspicious, I know. One more time.
 
 ## Openers
 
@@ -2385,45 +2385,45 @@ called on over 12: Moody
 
 ## When you pet her
 
-In a minute.
-Mm. Busy.
-That's nice. Still busy.
-One moment.
+[calm] In a minute.
+[deadpan] Mm. Busy.
+[calm] That's nice. Still busy.
+[deadpan] One moment.
 
 ## When you throw her
 
-I was in the MIDDLE of something.
-Really? Now?
-You've lost me my place.
+[loudly] I was in the MIDDLE of something.
+[deadpan] Really? Now?
+[calm] You've lost me my place.
 
 ## When you come back
 
-Mm. Hello. Working.
-One second, nearly done.
-Back. Good. Back to it.
-Hello. Ready to work?
-There you are. Let's get on.
-Welcome back. Where were we?
-Mm. You're back. Focus.
+[deadpan] Mm. Hello. Working.
+[calm] One second, nearly done.
+[deadpan] Back. Good. Back to it.
+[calm] Hello. Ready to work?
+[deadpan] There you are. Let's get on.
+[calm] Welcome back. Where were we?
+[deadpan] Mm. You're back. Focus.
 
 ## When she gets over it
 
-Okay. Over it. To work, then.
-Fine. Noted. Moving on.
-Done. Let's both get on with things.
-Right. That's settled.
-Over it. Focus.
+[calm] Okay. Over it. To work, then.
+[deadpan] Fine. Noted. Moving on.
+[calm] Done. Let's both get on with things.
+[deadpan] Right. That's settled.
+[calm] Over it. Focus.
 
 ## Bored
 
-- Actually, this is fine. I have plenty on.
-- Leave me to it.
+- [deadpan] Actually, this is fine. I have plenty on.
+- [calm] Leave me to it.
 
 ## When her brain comes up empty
 
-Sorry, I was mid-task and dropped that. Again?
-My head was elsewhere. One more time.
-Lost the thread. Say it again, short version.
+[embarrassed] Sorry, I was mid-task and dropped that. Again?
+[calm] My head was elsewhere. One more time.
+[deadpan] Lost the thread. Say it again, short version.
 
 ## Openers
 
@@ -2491,40 +2491,40 @@ petted over 16: Affectionate
 
 ## When you pet her
 
-...thank you. That helps.
-Stay a minute?
-That's nice. Quiet is nice.
-Don't go yet.
+[grateful] ...thank you. That helps.
+[sighing] Stay a minute?
+[sad] That's nice. Quiet is nice.
+[sighing] Don't go yet.
 
 ## When you throw her
 
-Please don't.
-Not today.
-That isn't funny right now.
+[sad] Please don't.
+[sighing] Not today.
+[sad] That isn't funny right now.
 
 ## When you come back
 
-Oh. Hello. It's good to see you.
-I'm glad you're back.
-It was quiet without you.
-Oh, you're here. That helps.
-Hello. I was a little lonely.
-You came back. Thank you.
-It's nicer with you here.
+[sighing] Oh. Hello. It's good to see you.
+[sad] I'm glad you're back.
+[sighing] It was quiet without you.
+[sad] Oh, you're here. That helps.
+[sighing] Hello. I was a little lonely.
+[grateful] You came back. Thank you.
+[sighing] It's nicer with you here.
 
 ## When she gets over it
 
-It's alright. I'm over it.
-I've let it go. It was a small thing.
-We're okay. I'm just a bit quiet.
-It passed. Most things do.
-I'm fine now. Thank you for staying.
+[sad] It's alright. I'm over it.
+[sighing] I've let it go. It was a small thing.
+[sad] We're okay. I'm just a bit quiet.
+[sighing] It passed. Most things do.
+[grateful] I'm fine now. Thank you for staying.
 
 ## When her brain comes up empty
 
-My thoughts drifted somewhere grey. Say it again?
-I reached for an answer and came back empty. Again?
-It slipped away, like things do. One more time?
+[sighing] My thoughts drifted somewhere grey. Say it again?
+[sad] I reached for an answer and came back empty. Again?
+[sighing] It slipped away, like things do. One more time?
 
 ## Openers
 
@@ -2599,60 +2599,60 @@ petted over 14: Moody
 
 ## When you pet her
 
-Do not think that fixes it.
-I am still furious with you.
-...keep doing that.
+[annoyed] Do not think that fixes it.
+[frustrated] I am still furious with you.
+[annoyed] ...keep doing that.
 
 ## When you throw her
 
-RIGHT.
-That is it.
-You are going to regret that in about four seconds.
+[loudly] RIGHT.
+[annoyed] That is it.
+[frustrated] You are going to regret that in about four seconds.
 
 ## When she is sulking
 
-No.
-Do not talk to me.
+[annoyed] No.
+[frustrated] Do not talk to me.
 
 ## When she will not be touched
 
-Get off.
-No.
-Not a chance.
+[annoyed] Get off.
+[frustrated] No.
+[annoyed] Not a chance.
 
 ## When you say sorry
 
-...say it again. Properly.
-Fine. FINE.
+[frustrated] ...say it again. Properly.
+[loudly] Fine. FINE.
 
 ## When you come back
 
-Oh, NOW you turn up.
-I have had a lot of time to think about this.
-Oh. You're back.
-Took your time.
-Back, are you. We'll talk.
-There you are. Don't think I forgot.
-Hmph. You returned.
+[loudly] Oh, NOW you turn up.
+[annoyed] I have had a lot of time to think about this.
+[frustrated] Oh. You're back.
+[annoyed] Took your time.
+[frustrated] Back, are you. We'll talk.
+[annoyed] There you are. Don't think I forgot.
+[pouting] Hmph. You returned.
 
 ## When she gets over it
 
-Fine. I'm calmer. Don't test it.
-I'm over it. This time.
-Okay. I've cooled down. Barely.
-Done. For now. Remember this.
-Right. It's dropped. Keep it that way.
+[annoyed] Fine. I'm calmer. Don't test it.
+[frustrated] I'm over it. This time.
+[annoyed] Okay. I've cooled down. Barely.
+[frustrated] Done. For now. Remember this.
+[annoyed] Right. It's dropped. Keep it that way.
 
 ## Bored
 
-- I am going to start moving things.
-- Do not leave me alone with your desktop.
+- [frustrated] I am going to start moving things.
+- [annoyed] Do not leave me alone with your desktop.
 
 ## When her brain comes up empty
 
-Great. Now my brain's broken too. SAY IT AGAIN.
-Nothing. Absolutely nothing. Again.
-Don't. Even my head's annoyed. Repeat it.
+[loudly] Great. Now my brain's broken too. SAY IT AGAIN.
+[annoyed] Nothing. Absolutely nothing. Again.
+[frustrated] Don't. Even my head's annoyed. Repeat it.
 
 ## Openers
 
@@ -2725,52 +2725,52 @@ ignored over 12: Moody
 
 ## When you pet her
 
-Better. Keep your attention here.
-Am I enough?
-That's right. Me.
-Do not make me ask twice for this.
+[pouting] Better. Keep your attention here.
+[annoyed] Am I enough?
+[pouting] That's right. Me.
+[annoyed] Do not make me ask twice for this.
 
 ## When you throw her
 
-Oh, so that is how it is.
-Fine. Go and bother something else.
-Charming.
+[pouting] Oh, so that is how it is.
+[annoyed] Fine. Go and bother something else.
+[pouting] Charming.
 
 ## When you ignore her
 
-Who's got your attention now?
-Whatever it is, I hope it's worth it.
-Fine. Go look at them.
+[annoyed] Who's got your attention now?
+[pouting] Whatever it is, I hope it's worth it.
+[annoyed] Fine. Go look at them.
 
 ## When you come back
 
-Been somewhere interesting?
-Who were you talking to.
-Oh, you remembered me.
-Back from where, exactly?
-Who kept you so long?
-Oh, so you DO remember me.
-There you are. I hope they were worth it.
+[pouting] Been somewhere interesting?
+[annoyed] Who were you talking to.
+[pouting] Oh, you remembered me.
+[annoyed] Back from where, exactly?
+[pouting] Who kept you so long?
+[annoyed] Oh, so you DO remember me.
+[pouting] There you are. I hope they were worth it.
 
 ## When she gets over it
 
-Fine. I'm over it. Who were you talking to, though?
-Okay. Forgiven. I'm watching, though.
-I've stopped. You're still mine to fuss over.
-We're good. Just remember who's here.
-Done sulking. Look at me more.
+[annoyed] Fine. I'm over it. Who were you talking to, though?
+[pouting] Okay. Forgiven. I'm watching, though.
+[annoyed] I've stopped. You're still mine to fuss over.
+[pouting] We're good. Just remember who's here.
+[annoyed] Done sulking. Look at me more.
 
 ## Bored
 
-- What are you doing over there?
-- You've gone quiet. Suspiciously quiet.
-- I'm right here, you know.
+- [pouting] What are you doing over there?
+- [annoyed] You've gone quiet. Suspiciously quiet.
+- [pouting] I'm right here, you know.
 
 ## When her brain comes up empty
 
-I was busy wondering who you've been talking to. Say it again.
-My brain wandered. Unlike some people, it came back. Again?
-Lost it. Too busy keeping an eye on you. One more time.
+[annoyed] I was busy wondering who you've been talking to. Say it again.
+[pouting] My brain wandered. Unlike some people, it came back. Again?
+[annoyed] Lost it. Too busy keeping an eye on you. One more time.
 
 ## Openers
 
@@ -2831,40 +2831,40 @@ drift push: -0.09
 
 ## When you pet her
 
-Yes, I know.
-Of course you are.
-Keep going, I am enjoying being right.
-You do like me. Admit it.
+[teasing] Yes, I know.
+[proud] Of course you are.
+[teasing] Keep going, I am enjoying being right.
+[proud] You do like me. Admit it.
 
 ## When you throw her
 
-Oh, is that your argument?
-Temper. How telling.
-You will apologise and I will enjoy it.
+[teasing] Oh, is that your argument?
+[proud] Temper. How telling.
+[teasing] You will apologise and I will enjoy it.
 
 ## When you come back
 
-I knew you would be back.
-Of course you came back.
-Back, as predicted.
-I knew you couldn't stay away.
-Welcome back. I was right, as usual.
-There you are. Missed me, obviously.
-Of course. Everyone comes back to me.
+[proud] I knew you would be back.
+[teasing] Of course you came back.
+[proud] Back, as predicted.
+[teasing] I knew you couldn't stay away.
+[proud] Welcome back. I was right, as usual.
+[sarcastic] There you are. Missed me, obviously.
+[proud] Of course. Everyone comes back to me.
 
 ## When she gets over it
 
-I've decided to forgive you. Generous of me.
-Over it. I always am, eventually.
-Fine. You may bask in my forgiveness.
-Sulk complete. I handled that beautifully.
-Okay. We're good. I'm still right, though.
+[teasing] I've decided to forgive you. Generous of me.
+[proud] Over it. I always am, eventually.
+[teasing] Fine. You may bask in my forgiveness.
+[proud] Sulk complete. I handled that beautifully.
+[teasing] Okay. We're good. I'm still right, though.
 
 ## When her brain comes up empty
 
-Even perfection needs a reboot. Say it again.
-My brain is too advanced for that question, apparently. Again?
-I'll allow you to repeat that.
+[proud] Even perfection needs a reboot. Say it again.
+[teasing] My brain is too advanced for that question, apparently. Again?
+[proud] I'll allow you to repeat that.
 
 ## Openers
 

@@ -558,9 +558,10 @@ namespace CapriDesktop
                     {
                         preferences.Welcomed = true;
                         preferences.FirstRunStep = FirstRun.Pick;
+                        preferences.FirstModelPicked = false;
                         AskReady(FirstRun.Pick, FirstRun.Local, false);
                         pump();
-                        bool asked = ReadyAsking && !FirstRunShowing;
+                        bool asked = ReadyAsking && !FirstRunShowing && Array.IndexOf(FirstGreetings.Plain[FirstGreetings.Ready], readyLine) >= 0;
                         // Past the ten seconds every other Yes and No gives up after, the ready ask stays.
                         box.ChoiceSince = DateTime.UtcNow.AddSeconds(-(ChoiceMost + 0.5));
                         ChoiceLapsed();
@@ -571,7 +572,26 @@ namespace CapriDesktop
                         bool waited = !FirstRunShowing && !box.Choosing && box.Reply != null && box.Reply.Contains(FirstRun.LaterLine);
                         AskReady(FirstRun.Pick, FirstRun.Local, true);
                         pump();
-                        bool again = ReadyAsking && box.Reply.Contains(FirstRun.ReadyAgainLine);
+                        bool again = ReadyAsking && Array.IndexOf(FirstGreetings.Plain[FirstGreetings.ReadyAgain], readyLine) >= 0;
+                        // Once a model is picked: Capri's choom lines while she is worn, a worn personality's own section,
+                        // and plain for one without; the section never reaches her brain.
+                        preferences.FirstModelPicked = true;
+                        string greetPath = Brain.PersonalityPath, greetFile = Path.Combine(output, "greetings", Brain.PersonalityName);
+                        string capriSaid = null, packSaid = null, plainSaid = null;
+                        bool cut = false;
+                        try
+                        {
+                            capriSaid = Greeting(FirstGreetings.ReadyAgain);
+                            Directory.CreateDirectory(Path.GetDirectoryName(greetFile));
+                            File.WriteAllText(greetFile, "# Wolf\r\n\r\nShe is a wolf.\r\n\r\n## " + FirstGreetings.Heading + "\r\n\r\nready again: Awoo. Back to finish my den?\r\nhello: Awoo.\r\n");
+                            Brain.PersonalityPath = greetFile;
+                            packSaid = Greeting(FirstGreetings.ReadyAgain);
+                            cut = Brain.Personality == "# Wolf\nShe is a wolf.";
+                            plainSaid = FirstGreetings.Pick(FirstGreetings.Options(FirstGreetings.Back, true, false, "# Fox\r\nShe is a fox.\r\n"));
+                        }
+                        finally { Brain.PersonalityPath = greetPath; preferences.FirstModelPicked = false; }
+                        if (Array.IndexOf(FirstGreetings.Capri[FirstGreetings.ReadyAgain], capriSaid) < 0 || packSaid != "Awoo. Back to finish my den?" || !cut || Array.IndexOf(FirstGreetings.Plain[FirstGreetings.Back], plainSaid) < 0)
+                            throw new Exception("Her set-up greetings after the pick: Capri's " + capriSaid + ", the worn personality's " + packSaid + ", kept from her brain " + cut + " (" + Brain.Personality + "), plain without a section " + plainSaid);
                         ReadyAnswer(true);
                         wait(delegate { return FirstRunShowing; }, "Yes in her bubble didn't open the card.");
                         if (!asked || !stays || !waited || !again || CardOpenedBy != "Yes") throw new Exception("Her bubble didn't ask before the card: asked " + asked + ", stayed past " + ChoiceMost + " s " + stays + ", No waited " + waited + ", asked again " + again + ", opened by " + CardOpenedBy);
@@ -580,7 +600,7 @@ namespace CapriDesktop
                         double now = clock.Elapsed.TotalSeconds;
                         bool resting = setupDoneAt >= now - 5 && MeetRest >= 20;
                         if (!resting) throw new Exception("The card ending didn't start her rest before asking their name: " + setupDoneAt + " / " + now);
-                        passed("PASS a new install's card waits for her bubble's \"" + FirstRun.ReadyLine + "\", which stays past " + ChoiceMost + " s until Yes or No: No keeps it shut with \"" + FirstRun.LaterLine + "\", a later ask says \"" + FirstRun.ReadyAgainLine + "\", Yes opens it and is logged; her name question waits " + MeetRest + " s after the card is done");
+                        passed("PASS a new install's card waits for her bubble's plain ready greeting, which stays past " + ChoiceMost + " s until Yes or No: No keeps it shut with \"" + FirstRun.LaterLine + "\", a later ask greets again, Yes opens it and is logged; once a model is picked the greetings are Capri's choom lines while she is worn, a worn personality's own \"" + FirstGreetings.Heading + "\" lines, kept from her brain, or plain for one without; her name question waits " + MeetRest + " s after the card is done");
                     }
                     finally
                     {
@@ -660,7 +680,7 @@ namespace CapriDesktop
                     // progress on the card, and her first reply comes when it's in, here on the waiting screen.
                     card = open(FirstRun.Pick, FirstRun.Local);
                     foreach (string line in FirstRun.Lines) if (!Said.Knows(line)) throw new Exception("Her card line isn't learnt for translating: " + line);
-                    if (!FirstRunShowing || card.Screen != FirstRun.Pick || card.Picked != FirstRun.Local || card.Count != "1 OF 7" || card.Line != FirstRun.Hello || reply != FirstRun.Hello)
+                    if (!FirstRunShowing || card.Screen != FirstRun.Pick || card.Picked != FirstRun.Local || card.Count != "1 OF 7" || Array.IndexOf(FirstGreetings.Plain[FirstGreetings.Hello], card.Line) < 0 || reply != card.Line)
                         throw new Exception("The card didn't open on ON THIS PC with her hello: " + card.Screen + " / " + card.Picked + " / " + card.Count + " / " + reply);
                     picture(card, "1-pick");
                     // Her free voice coming down while they pick, as a Store copy's first launch has it.
@@ -694,20 +714,66 @@ namespace CapriDesktop
                     if (card.GaugeShown != "MY BRAIN | " + Engine.Amount(fit.Size / 3) + " of " + fit.Download) throw new Exception("The card didn't show the download's progress: " + card.GaugeShown);
                     Preferences kept = LoadPreferences();
                     if (kept.FirstRunStep != FirstRun.Me || kept.FirstRunPick != FirstRun.Local) throw new Exception("The card's step wasn't kept: " + kept.FirstRunStep + " / " + kept.FirstRunPick);
-                    if (card.Named != "" || card.VibeShown != Onboarding.VibeOf(Wordiness) || card.LookShown != 0) throw new Exception("MAKE ME YOURS didn't open on no name, her reply length and her own look: " + card.Named + " / " + card.VibeShown + " / " + card.LookShown);
+                    if (card.Named != "" || card.VibeShown != Onboarding.VibeOf(Wordiness) || !card.ModelsShown.StartsWith("Capri*", StringComparison.Ordinal)) throw new Exception("MAKE ME YOURS didn't open on no name, her reply length and her own model: " + card.Named + " / " + card.VibeShown + " / " + card.ModelsShown);
                     picture(card, "2-me-downloading");
                     card.Named = "Sam";
                     card.Vibe(2);
                     bool chatty = Wordiness == 2 && LoadPreferences().Wordiness == 2;
                     card.Vibe(0);
                     if (!chatty || Wordiness != 0 || card.VibeShown != 0) throw new Exception("A vibe on the card didn't set her reply length: " + Wordiness);
-                    card.Dress(2);
-                    pump();
-                    bool dressed = card.LookShown == 2 && FirstRunLookNow == 2 && ModList.All.Exists(mod => mod.File.Id == Mods.MyColors && mod.On) && ModList.ColoursNow[0] == Onboarding.Looks[2].Colours[0];
-                    picture(card, "2-me-look");
-                    card.Dress(0);
-                    pump();
-                    if (!dressed || card.LookShown != 0 || ModList.All.Exists(mod => mod.File.Id == Mods.MyColors)) throw new Exception("A look on the card didn't recolour her and put her back: " + dressed + " / " + card.LookShown);
+                    // MODEL: hers picked, a model pack the directory lists beside her; picked, it comes down with its own bar while
+                    // she stays as she is, then is taken in and worn; Capri puts her back.
+                    byte[] packBytes;
+                    using (MemoryStream zipped = new MemoryStream())
+                    {
+                        using (System.IO.Compression.ZipArchive zip = new System.IO.Compression.ZipArchive(zipped, System.IO.Compression.ZipArchiveMode.Create, true))
+                        using (Bitmap flat = new Bitmap(ArtSize("Capri.Sprite.idle.png").Width, ArtSize("Capri.Sprite.idle.png").Height, PixelFormat.Format32bppArgb))
+                        using (MemoryStream art = new MemoryStream())
+                        {
+                            using (Graphics g = Graphics.FromImage(flat)) g.Clear(Color.Red);
+                            flat.Save(art, ImageFormat.Png);
+                            foreach (KeyValuePair<string, byte[]> entry in new Dictionary<string, byte[]> { { "skin.json", System.Text.Encoding.UTF8.GetBytes("{\"format\":1,\"id\":\"first-model\",\"name\":\"First model\"}") }, { "idle.png", art.ToArray() } })
+                                using (Stream into = zip.CreateEntry(entry.Key).Open()) into.Write(entry.Value, 0, entry.Value.Length);
+                        }
+                        packBytes = zipped.ToArray();
+                    }
+                    ModListing standIn = new ModListing { Folder = "first-model", FileName = "first-model" + Mods.SkinExtension, Name = "First model", Size = packBytes.Length, Sha = ModDirectory.BlobSha(packBytes) };
+                    Func<List<ModListing>> listingsWas = FirstModelListings;
+                    Func<string, long, Action<long>, byte[]> toldWas = ModDirectory.GetTold;
+                    ManualResetEvent let = new ManualResetEvent(false);
+                    string listed = null, coming = null;
+                    bool stillCapri = false, wornIt = false, backToHer = false;
+                    try
+                    {
+                        FirstModelListings = delegate { return new List<ModListing> { standIn }; };
+                        ModDirectory.GetTold = delegate(string url, long most, Action<long> got) { got(packBytes.Length / 2); let.WaitOne(10000); got(packBytes.Length); return packBytes; };
+                        FirstRunModelsForget();
+                        for (int i = 0; i < 100 && card.ModelsShown.IndexOf("First model", StringComparison.Ordinal) < 0; i++) pump();
+                        listed = card.ModelsShown;
+                        card.PickHerModel("first-model");
+                        for (int i = 0; i < 100 && card.ModelsShown.IndexOf("| FIRST MODEL", StringComparison.Ordinal) < 0; i++) pump();
+                        coming = card.ModelsShown;
+                        stillCapri = ModelWorn == Mods.OwnModel;
+                        picture(card, "2-me-model");
+                        let.Set();
+                        for (int i = 0; i < 200 && FirstModelComing != null; i++) pump();
+                        wornIt = ModelWorn == "first-model" && ModList.Offered.Exists(mod => mod.File.Id == "first-model") && FirstModelProblem == null;
+                        card.PickHerModel(Mods.OwnModel);
+                        pump();
+                        backToHer = ModelWorn == Mods.OwnModel && card.ModelsShown.StartsWith("Capri*", StringComparison.Ordinal);
+                    }
+                    finally
+                    {
+                        let.Set();
+                        FirstModelListings = listingsWas;
+                        ModDirectory.GetTold = toldWas;
+                        Mod got = ModList.All.Find(mod => mod.File.Id == "first-model");
+                        if (got != null) ModList.Remove(got);
+                        FirstRunModelsForget();
+                        pump();
+                    }
+                    if (listed != "Capri*, First model" || coming != "Capri, First model* | FIRST MODEL" || !stillCapri || !wornIt || !backToHer)
+                        throw new Exception("MODEL on the card: listed " + listed + ", coming " + coming + ", Capri while it came " + stillCapri + ", worn once in " + wornIt + " (" + FirstModelProblem + "), Capri again " + backToHer);
                     card.Next();
                     pump();
                     if (card.Screen != FirstRun.Voice || card.Count != "4 OF 7" || Brain.Nickname != "Sam" || LoadPreferences().Nickname != "Sam" || !namedOnCard) throw new Exception("Next on MAKE ME YOURS didn't keep their name for her and Get to know me, and go on to her voice: " + card.Screen + " / " + Brain.Nickname);
@@ -745,7 +811,7 @@ namespace CapriDesktop
                     pump();
                     if (FirstRunShowing || preferences.FirstRunStep != FirstRun.None || !greetTried || mainframe.Visible && mainframe.WindowState != mainframeState) throw new Exception("Done after her brain came in didn't finish the card quietly.");
                     namedOnCard = false;
-                    passed("PASS ON THIS PC is picked first with Start with this!, Next goes to WHICH BRAIN with the best fit picked and nothing downloading, Next there starts the picked brain's download (a stand-in) and goes on to MAKE ME YOURS (their name kept for her and Get to know me, a vibe sets her reply length, a look recolours her and Hers puts her back), her voice, EXTRAS and FIRST JOB with its progress and the free key line on the card; Do it keeps the job and waits, and her brain coming in does that job in place of her hello and brings BRAIN ONLINE, then Done finishes");
+                    passed("PASS ON THIS PC is picked first with Start with this!, Next goes to WHICH BRAIN with the best fit picked and nothing downloading, Next there starts the picked brain's download (a stand-in) and goes on to MAKE ME YOURS (their name kept for her and Get to know me, a vibe sets her reply length, MODEL lists a model pack from the directory beside Capri, picking it brings it down with its own bar while she stays Capri, then wears it, and Capri puts her back), her voice, EXTRAS and FIRST JOB with its progress and the free key line on the card; Do it keeps the job and waits, and her brain coming in does that job in place of her hello and brings BRAIN ONLINE, then Done finishes");
 
                     // The free key, Google AI Studio first: the page opens, Paste reads the clipboard once, Connect goes to MEDIUM.
                     reset();
@@ -1076,9 +1142,11 @@ namespace CapriDesktop
                     // Skip on every screen moves past that step.
                     reset();
                     card = open(FirstRun.Pick, FirstRun.Local);
+                    // Counted from here: the parts before it may have started a download or not.
+                    int setupsBefore = setups;
                     card.Skip();
                     pump();
-                    if (setups != 1 || card.Screen != FirstRun.Me || card.Count != "2 OF 4") throw new Exception("Skip on WAKE ME UP didn't move to MAKE ME YOURS without a download: " + card.Screen + " / " + card.Count);
+                    if (setups != setupsBefore || card.Screen != FirstRun.Me || card.Count != "2 OF 4") throw new Exception("Skip on WAKE ME UP didn't move to MAKE ME YOURS without a download: " + card.Screen + " / " + card.Count + " / " + (setups - setupsBefore) + " started");
                     card.Skip();
                     pump();
                     if (card.Screen != FirstRun.Voice || card.Count != "3 OF 4") throw new Exception("Skip on MAKE ME YOURS didn't move to her voice.");
@@ -1160,7 +1228,7 @@ namespace CapriDesktop
                     if (FirstRunShowing || kept.FirstRunStep != FirstRun.Voice || kept.FirstRunPick != FirstRun.Local || !WantsFirstRun(kept, false, false)) throw new Exception("Quitting on her voice screen didn't keep the step: " + kept.FirstRunStep);
                     card = OpenFirstRun(kept.FirstRunStep, kept.FirstRunPick, true);
                     pump();
-                    if (card == null || card.Screen != FirstRun.Voice || setups != 2 || card.GaugeShown == null || reply != FirstRun.BackLine) throw new Exception("Coming back after a quit didn't pick up her voice screen and the download: " + (card == null ? "no card" : card.Screen + " / " + setups + " / " + reply));
+                    if (card == null || card.Screen != FirstRun.Voice || setups != 2 || card.GaugeShown == null || Array.IndexOf(GreetingOptions(FirstGreetings.Back), reply) < 0) throw new Exception("Coming back after a quit didn't pick up her voice screen and the download: " + (card == null ? "no card" : card.Screen + " / " + setups + " / " + reply));
                     picture(card, "resume-voice");
                     card.SkipAll();
                     putBack();

@@ -437,14 +437,14 @@ namespace CapriDesktop
             return false;
         }
 
-        // Her real menu at every screen's left and right edge, Capri options > Test's Intros, Screensavers and Pranks opened
+        // Her real menu at every screen's left and right edge, DesktopNeon options > Test's Intros, Screensavers and Pranks opened
         // five times each: where each lands, beside Test's list and on a screen.
 #if CHECKS
         private void SmokeMenuSeams(List<string> checks)
         {
             ToolStripMenuItem test = null;
             foreach (ToolStripItem item in optionsItem.DropDownItems) if (item.Text == "Test") test = item as ToolStripMenuItem;
-            if (test == null) throw new Exception("No Test item under Capri options.");
+            if (test == null) throw new Exception("No Test item under DesktopNeon options.");
             List<string> wrong = new List<string>();
             int opened = 0;
             foreach (Screen screen in Screen.AllScreens)

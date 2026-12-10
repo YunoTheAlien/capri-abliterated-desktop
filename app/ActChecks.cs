@@ -21,6 +21,8 @@ namespace CapriDesktop
             long fedWas = preferences.FedAt;
             ICapriPet petWas = petStandIn;
             double upsetWas = upset;
+            Func<string, string[]> lovesWas = Topics.Saved;
+            Action<string, string[]> loveSaveWas = Topics.Save;
             string trial = Dynamics.PlainPathOf(ActTrial);
             List<string> packs = new List<string>(Personalities.Softest);
             packs.Insert(0, Personalities.Stock);
@@ -60,6 +62,9 @@ namespace CapriDesktop
                 Personalities.Attitude = ActTrial;
                 Mood.Forget();
                 preferences.FedAt = SimTime.UtcNow.Ticks;
+                // Her love languages are rolled on the shared test dice, so earlier sections decide them: gifts held mild here.
+                Topics.Saved = delegate(string key) { return key.StartsWith(LoveLanguages.Key, StringComparison.Ordinal) ? new[] { "Words of affirmation" } : key.StartsWith(LoveLanguages.NotKey, StringComparison.Ordinal) ? new string[0] : lovesWas(key); };
+                Topics.Save = delegate(string key, string[] picked) { if (!key.StartsWith(LoveLanguages.Key, StringComparison.Ordinal) && !key.StartsWith(LoveLanguages.NotKey, StringComparison.Ordinal)) loveSaveWas(key, picked); };
                 Acts.Sum disliked = Scored("trinket", int.MinValue, int.MinValue);
                 bool lower = Mood.Warmth <= 0 && disliked.Line.Contains("worth -2;") && disliked.Line.Contains("-> upset +");
                 upset = 0;
@@ -69,7 +74,10 @@ namespace CapriDesktop
                 // Did can ease her back to the personality they picked, so the snack is scored as her own again.
                 Personalities.Chosen = Personalities.Stock;
                 Acts.Sum snack = Scored("snack", int.MinValue, int.MinValue);
-                bool fedShift = snack.Line.Contains("Her own 2 + " + ActTrial + " -2 = worth 0;");
+                // The mood's own sum is nought; a love language of hers for acts of service may add to it after.
+                Topics.Saved = lovesWas;
+                Topics.Save = loveSaveWas;
+                bool fedShift = snack.Line.Contains("Her own 2 + " + ActTrial + " -2 = worth 0;") || snack.Line.Contains("Her own 2 + " + ActTrial + " -2 = 0, ");
                 if (!lower || !sulks || !dislikeLine || !fedShift)
                     throw new Exception("A disliked gift went wrong: lowers warmth " + lower + " (" + disliked.Line + "), counts to a sulk " + sulks + ", her dislike line " + dislikeLine + ", a mood's fed on a snack " + fedShift + " (" + snack.Line + ")");
 
@@ -114,6 +122,8 @@ namespace CapriDesktop
                 preferences.FedAt = fedWas;
                 petStandIn = petWas;
                 upset = upsetWas;
+                Topics.Saved = lovesWas;
+                Topics.Save = loveSaveWas;
                 try { if (trial != null) File.Delete(trial); } catch (IOException) { }
                 Mood.Forget();
             }

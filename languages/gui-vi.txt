@@ -1,5 +1,5 @@
 # Her menus and labels in Vietnamese: the English, a tab, then the translation.
-Open Capri Mainframe	Mở Capri Mainframe
+Open DesktopNeon Mainframe	Mở DesktopNeon Mainframe
 Her folder	Thư mục của cô ấy
 Play	Phát
 Music	Nhạc
@@ -7,7 +7,7 @@ Chess	Cờ vua
 Connect four	Connect Four
 Tic-tac-toe	Cờ caro
 Rock, paper, scissors	Kéo, búa, bao
-Hide Capri	Ẩn Capri
+Hide DesktopNeon	Ẩn DesktopNeon
 Hologram	Hình ảnh ba chiều
 Normal	Bình thường
 Small	Nhỏ
@@ -37,7 +37,7 @@ Help page	Trang trợ giúp
 Join the Discord	Tham gia Discord
 Copy error details	Sao chép chi tiết lỗi
 Check for updates	Kiểm tra cập nhật
-Quit Capri	Thoát Capri
+Quit DesktopNeon	Thoát DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Cài đặt
 Mods	Mod
@@ -220,4 +220,4 @@ Quiet until turned off	Im lặng đến khi tắt
 Export settings	Xuất cài đặt
 Import settings	Nhập cài đặt
 Save Mainframe position	Lưu vị trí Mainframe
-Capri options	Tùy chọn Capri
+DesktopNeon options	Tùy chọn DesktopNeon

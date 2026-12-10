@@ -304,17 +304,23 @@ namespace CapriDesktop
                 int x, y, w, h;
                 if (parts.Length >= 4 && int.TryParse(parts[0], out x) && int.TryParse(parts[1], out y) && int.TryParse(parts[2], out w) && int.TryParse(parts[3], out h))
                 {
+                    // Its own size each time; its own place only with Save Mainframe position on and that place on a screen.
                     Rectangle wanted = new Rectangle(x, y, Math.Max(MinimumSize.Width, w), Math.Max(MinimumSize.Height, h));
-                    Rectangle area = Fits.Area(this);
-                    if (area.IntersectsWith(wanted)) Bounds = wanted;
+                    bool onScreen = false;
+                    foreach (Rectangle area in WindowPlace.Areas()) if (area.IntersectsWith(wanted)) onScreen = true;
+                    if (WindowPlace.Remember() && onScreen) Bounds = wanted;
+                    else { Size = wanted.Size; Location = Spot(); }
                     if (parts.Length >= 5 && parts[4] == "max") WindowState = FormWindowState.Maximized;
                 }
-                else
-                {
-                    Rectangle area = Fits.Area(Frame);
-                    Size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height));
-                    Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
-                }
+                else Location = Spot();
+            }
+
+            // Fresh, in the middle of their screen, no bigger than it.
+            protected override Point Spot()
+            {
+                Rectangle area = WindowPlace.Area();
+                Size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height));
+                return WindowPlace.Middle(Size, area);
             }
 
             protected override void OnSizeChanged(EventArgs e)

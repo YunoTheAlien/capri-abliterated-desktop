@@ -79,6 +79,7 @@ namespace CapriDesktop
         private void BuildMods()
         {
             ModAsk = AskToRun;
+            capri.ModList.UnknownAsk = AskUnknown;
             PluginAsk = AskToTakePlugin;
             DataAsk = AskDropData;
             Security.Moved = delegate { try { if (!IsDisposed) BeginInvoke((MethodInvoker)CogTurned); } catch (InvalidOperationException) { } };
@@ -193,6 +194,8 @@ namespace CapriDesktop
         {
             List<Mod> stack = capri.ModList.SkinStack;
             int at = stack.IndexOf(mod);
+            // A model pack on and not worn is offered: picked from Models or the Wearables tab.
+            if (at < 0 && mod.On && !mod.File.Accessory) return mod.File.Name + " is on, in Models.";
             if (at < 0) return mod.File.Name + " is off.";
             if (stack.Count == 1) return mod.File.Name + " is on.";
             if (at == 0) return mod.File.Name + " is on, at the bottom, under " + stack[1].File.Name + (stack.Count > 2 ? " and " + (stack.Count - 2) + " more." : ".");
@@ -249,8 +252,8 @@ namespace CapriDesktop
             capri.SetUntested(untestedSwitch.Checked);
             List<string> off = untestedSwitch.Checked ? new List<string>() : capri.ModList.UncheckedOffNow();
             FillMods();
-            if (untestedSwitch.Checked) ModSays("Load untested mods is on. A mod off Capri's checked list stays off until you turn it on in its row, and it asks first.", false);
-            else if (off.Count > 0) ModSays("Switched off, not on Capri's checked list: " + string.Join(", ", off.ToArray()) + ".", false);
+            if (untestedSwitch.Checked) ModSays("Load untested mods is on. A mod off DesktopNeon's checked list stays off until you turn it on in its row, and it asks first.", false);
+            else if (off.Count > 0) ModSays("Switched off, not on DesktopNeon's checked list: " + string.Join(", ", off.ToArray()) + ".", false);
         }
 
         // For checks: the switch flipped as a click would.
@@ -400,7 +403,7 @@ namespace CapriDesktop
                 modOptions[i].AccessibleName = "Open " + mod.File.Name + "'s options";
                 modNames[i].Text = mod.File.Name + (string.IsNullOrEmpty(mod.File.Version) ? "" : " v" + mod.File.Version);
                 modNames[i].ForeColor = mod.On ? White : Faint;
-                modAbouts[i].Text = ((mod.Changed ? "CHANGED, approve it again. " : mod.Code ? (mod.File.Checked ? "CHECKED BY CAPRI'S MAKERS, NOT A PROMISE IT'S SAFE. " : "") + "RUNS CODE" + (mod.File.Reaches.Length == 0 ? ". " : ": " + string.Join(", ", mod.File.Reaches) + ". ") : mod.Skin ? (mod.On && capri.ModList.SkinStack.Count > 1 ? "SKIN, LAYER " + (capri.ModList.SkinStack.IndexOf(mod) + 1) + " OF " + capri.ModList.SkinStack.Count + ". " : "SKIN. ") : mod.Skill ? "SKILL. " : "") + (string.IsNullOrEmpty(mod.File.Author) ? "" : "by " + mod.File.Author + ". ") + (mod.File.Description ?? "") + (mod.Code || mod.File.WakeNames.Length == 0 ? "" : " Names: " + string.Join(", ", mod.File.WakeNames)) + (mod.Skill && mod.File.Games.Length > 0 ? " For " + mod.File.Games[0] + "." : "") + (mod.File.Colours ? " Has custom colours." : "") + PackHolds(mod)).Trim();
+                modAbouts[i].Text = ((mod.Changed ? "CHANGED, approve it again. " : mod.Code ? (mod.File.Checked ? "CHECKED BY CAPRI'S MAKERS, NOT A PROMISE IT'S SAFE. " : "") + "RUNS CODE" + (mod.File.Reaches.Length == 0 ? ". " : ": " + string.Join(", ", mod.File.Reaches) + ". ") : mod.Skin ? (mod.On && capri.ModList.SkinStack.Count > 1 ? (mod.File.Wearable ? "WEARABLE" : "MODEL PACK") + ", LAYER " + (capri.ModList.SkinStack.IndexOf(mod) + 1) + " OF " + capri.ModList.SkinStack.Count + ". " : mod.File.Wearable ? "WEARABLE. " : "MODEL PACK. ") : mod.Skill ? "SKILL. " : "") + (string.IsNullOrEmpty(mod.File.Author) ? "" : "by " + mod.File.Author + ". ") + (mod.File.Description ?? "") + (mod.Code || mod.File.WakeNames.Length == 0 ? "" : " Names: " + string.Join(", ", mod.File.WakeNames)) + (mod.Skill && mod.File.Games.Length > 0 ? " For " + mod.File.Games[0] + "." : "") + (mod.File.Colours ? " Has custom colours." : "") + PackHolds(mod)).Trim();
                 modAbouts[i].ForeColor = mod.Changed ? Rose : Faint;
                 if (mod.Code && mod.On && Mods.StoppedHere(mod.File.Id))
                 {
@@ -566,7 +569,7 @@ namespace CapriDesktop
             using (OpenFileDialog dialog = new OpenFileDialog())
             {
                 dialog.Title = "Import a Capri mod";
-                dialog.Filter = "Capri mods (*" + Mods.Extension + ";*" + Mods.CodeExtension + ";*" + Mods.SkinExtension + ";*" + Mods.SkillExtension + ";*" + Mods.PluginExtension + ")|*" + Mods.Extension + ";*" + Mods.CodeExtension + ";*" + Mods.SkinExtension + ";*" + Mods.SkillExtension + ";*" + Mods.PluginExtension;
+                dialog.Filter = "Capri mods (*" + Mods.Extension + ";*" + Mods.CodeExtension + ";*" + Mods.SkinExtension + ";*" + Mods.WearExtension + ";*" + Mods.SkillExtension + ";*" + Mods.PluginExtension + ")|*" + Mods.Extension + ";*" + Mods.CodeExtension + ";*" + Mods.SkinExtension + ";*" + Mods.WearExtension + ";*" + Mods.SkillExtension + ";*" + Mods.PluginExtension;
                 if (dialog.ShowDialog(this) == DialogResult.OK) ImportMod(dialog.FileName);
             }
         }
@@ -812,7 +815,7 @@ namespace CapriDesktop
         // A code mod's own page, opened from the mod: one at a time, in a sheet like its options, bigger if it wants.
         private ModOptionsSheet pageSheet;
 
-        internal void OpenModPage(string id, string title, Control made)
+        internal void OpenModPage(string id, string title, Control made, Func<Control> remake = null)
         {
             // A page from the same mod opens where its last one stood, so moving between them doesn't send it back.
             Point? was = null;
@@ -821,24 +824,50 @@ namespace CapriDesktop
                 if (pageSheet.ModId == id && pageSheet.Visible) was = pageSheet.Location;
                 pageSheet.Close();
             }
+            if (!resizing) joinedRemakes.Clear();
             Size wanted = made.Width > 0 && made.Height > 0 ? made.Size : made.PreferredSize;
             int wide = Math.Max(360, Math.Min(1200, wanted.Width + 48)), tall = Math.Max(160, Math.Min(900, wanted.Height + 84));
-            pageSheet = new ModOptionsSheet(this, SheetZoom(wide, tall), id, title, made, wide, tall);
+            float more = remake == null ? 1f : capri.PageSize(id, title);
+            pageSheet = new ModOptionsSheet(this, SheetZoom(wide, tall, more), id, title, made, wide, tall, remake, more);
             pageSheet.At = was;
             pageSheet.Show(this);
             pageSheet.Activate();
+        }
+
+        // A page sized by its corner grip: kept at that size, made again by its mod, and the windows joined to it with it.
+        private bool resizing;
+        private readonly Dictionary<string, KeyValuePair<Func<Control>, int>> joinedRemakes = new Dictionary<string, KeyValuePair<Func<Control>, int>>();
+
+        private void ResizedModPage(string id, string title, Func<Control> remake, float more)
+        {
+            capri.SetPageSize(id, title, more);
+            Control made = remake();
+            if (made == null) return;
+            resizing = true;
+            try
+            {
+                OpenModPage(id, title, made, remake);
+                foreach (KeyValuePair<string, KeyValuePair<Func<Control>, int>> joined in new List<KeyValuePair<string, KeyValuePair<Func<Control>, int>>>(joinedRemakes))
+                {
+                    Control again = joined.Value.Key();
+                    if (again != null) ShowJoined(id, joined.Key, again, joined.Value.Value, joined.Value.Key);
+                }
+            }
+            finally { resizing = false; }
         }
 
         // A window joined to a mod's page (API 16), right of it or under it, one each side: no title or close of its own,
         // the mod's items in her red box with her slim bar; it moves, hides and closes with the page. make null shuts it.
         private readonly Dictionary<string, JoinedSheet> joinedSheets = new Dictionary<string, JoinedSheet>();
 
-        internal void ShowJoined(string id, string side, Control made, int most)
+        internal void ShowJoined(string id, string side, Control made, int most, Func<Control> remake = null)
         {
             side = side == "below" ? "below" : "right";
             JoinedSheet had;
             if (joinedSheets.TryGetValue(side, out had) && !had.IsDisposed) had.Close();
             joinedSheets.Remove(side);
+            if (made == null || remake == null) joinedRemakes.Remove(side);
+            else joinedRemakes[side] = new KeyValuePair<Func<Control>, int>(remake, most);
             if (made == null) return;
             if (pageSheet == null || pageSheet.IsDisposed || pageSheet.ModId != id) { made.Dispose(); return; }
             float zoom = pageSheet.Zoom;
@@ -865,7 +894,8 @@ namespace CapriDesktop
             {
                 Side = side;
                 this.page = page;
-                ScaleMod(made, zoom, false);
+                // What it is given grows too, not only what it holds: a row of picture keys has nothing in it to grow.
+                ScaleMod(made, zoom, true);
                 box = Box(18, 16, wide - 40, tall - 36);
                 ScrollPanel scroll = new ScrollPanel { BackColor = Ground };
                 scroll.Bounds = new Rectangle(box.X + Z(8), box.Y + Z(8), box.Width - Z(26), box.Height - Z(16));
@@ -915,6 +945,17 @@ namespace CapriDesktop
 
         internal Form ModPageShown { get { return pageSheet == null || pageSheet.IsDisposed ? null : pageSheet; } }
 
+#if CHECKS
+        // The mod page's corner grip for the checks: whether it has one, a drag of it to a width, its picture.
+        internal bool ModPageGrips { get { return pageSheet != null && !pageSheet.IsDisposed && pageSheet.Grips; } }
+
+        internal void DragModPage(int width) { if (pageSheet != null && !pageSheet.IsDisposed) pageSheet.DragTo(width); }
+
+        internal void PictureModPage(string path) { if (pageSheet != null && !pageSheet.IsDisposed) pageSheet.Picture(path); }
+
+        internal void PictureJoined(string side, string path) { JoinedSheet one; if (joinedSheets.TryGetValue(side, out one) && !one.IsDisposed) one.Picture(path); }
+#endif
+
         internal string ModPageTitle { get { return pageSheet == null || pageSheet.IsDisposed ? null : pageSheet.Text; } }
 
         internal string OpenModOptionsForTest(int row)
@@ -951,7 +992,12 @@ namespace CapriDesktop
                 Control control = one.Key;
                 Font font = one.Value;
                 Font parents;
-                if (control.Parent != null && had.TryGetValue(control.Parent, out parents) && ReferenceEquals(parents, font)) continue;
+                // The same font as its parent's, taken from it or given it by hand: either way it follows the parent's grown one.
+                if (control.Parent != null && had.TryGetValue(control.Parent, out parents) && ReferenceEquals(parents, font))
+                {
+                    if (!ReferenceEquals(control.Font, control.Parent.Font)) control.Font = control.Parent.Font;
+                    continue;
+                }
                 if (control == made && (control.Parent == null || !had.ContainsKey(control.Parent)) && ReferenceEquals(font, Control.DefaultFont)) continue;
                 Font bigger;
                 if (!grown.TryGetValue(font, out bigger)) grown[font] = bigger = new Font(font.FontFamily, font.Size * zoom, font.Style, font.Unit);
@@ -982,17 +1028,99 @@ namespace CapriDesktop
         private sealed class ModOptionsSheet : ModSheet
         {
             internal readonly string ModId;
+            // Made again at a new size by its mod, or null for a page with no corner grip; how much bigger than its own.
+            private readonly Func<Control> remake;
+            internal readonly float More;
+            private readonly string title;
 
-            internal ModOptionsSheet(Mainframe owner, float zoom, string id, string title, Control made, int wide, int tall)
+            internal ModOptionsSheet(Mainframe owner, float zoom, string id, string title, Control made, int wide, int tall, Func<Control> remake = null, float more = 1f)
                 : base(owner, zoom, title, title.ToUpperInvariant() + " >", wide, tall)
             {
                 ModId = id;
+                this.title = title;
+                this.remake = remake;
+                More = more;
                 ScaleMod(made, zoom, false);
                 made.Bounds = Box(24, 60, wide - 48, tall - 84);
                 made.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
                 Controls.Add(made);
                 Frame.Fit(this);
             }
+
+            internal bool Grips { get { return remake != null; } }
+
+            // The grip: the frame's own bottom right corner line twice more inside it, each shorter, in its hot red.
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                if (remake == null) return;
+                float s = ScaleOf(this), big = 16 * s;
+                RectangleF hot = RectangleF.Inflate(new RectangleF(0.5f * s, 0.5f * s, Width - s - 1, Height - s - 1), -0.6f * s, -0.6f * s);
+                System.Drawing.Drawing2D.SmoothingMode was = e.Graphics.SmoothingMode;
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using (Pen stroke = new Pen(Hot, 2 * s))
+                    foreach (float[] line in new[] { new[] { 7f, 0.62f }, new[] { 13f, 0.32f } })
+                    {
+                        float x = hot.Right - big / 2 - line[0] * s, y = hot.Bottom - big / 2 - line[0] * s, half = big / 2 * line[1];
+                        e.Graphics.DrawLine(stroke, x + half, y - half, x - half, y + half);
+                    }
+                e.Graphics.SmoothingMode = was;
+            }
+
+            // Where the grip takes the mouse: the corner's last 22 pixels each way at her scale, clear of the page.
+            internal Rectangle GripBox { get { int reach = (int)Math.Round(22 * ScaleOf(this)); return new Rectangle(ClientSize.Width - reach, ClientSize.Height - reach, reach, reach); } }
+
+            private bool sizing;
+            private Size sizedFrom;
+
+            protected override void WndProc(ref Message message)
+            {
+                if (message.Msg == 0x0231) { sizing = false; sizedFrom = Size; }
+                if (message.Msg == 0x0214 && remake != null) { sizing = true; Keep(message.LParam); }
+                bool ended = message.Msg == 0x0232 && sizing;
+                base.WndProc(ref message);
+                if (message.Msg == 0x0084 && remake != null)
+                {
+                    Point at = PointToClient(new Point(unchecked((short)(long)message.LParam), unchecked((short)((long)message.LParam >> 16))));
+                    if (GripBox.Contains(at)) message.Result = new IntPtr(17);
+                }
+                if (ended) { sizing = false; Resized(); }
+            }
+
+            // Dragged, it keeps its shape, from its own size to three times it, and within the screen it is on.
+            private void Keep(IntPtr box)
+            {
+                int[] edge = new int[4];
+                System.Runtime.InteropServices.Marshal.Copy(box, edge, 0, 4);
+                float least = sizedFrom.Width / More, most = least * MostMore;
+                Rectangle area = Screen.FromControl(this).WorkingArea;
+                most = Math.Min(most, Math.Min(area.Right - edge[0], (area.Bottom - edge[1]) * (float)sizedFrom.Width / sizedFrom.Height));
+                float wide = Math.Max(least, Math.Min(Math.Max(least, most), edge[2] - edge[0]));
+                edge[2] = edge[0] + (int)Math.Round(wide);
+                edge[3] = edge[1] + (int)Math.Round(wide * sizedFrom.Height / sizedFrom.Width);
+                System.Runtime.InteropServices.Marshal.Copy(edge, 0, box, 4);
+            }
+
+            internal const float MostMore = 3f;
+
+            // Let go: the page is made again at the size it was dragged to, against the size it opened at.
+            internal void Resized()
+            {
+                if (remake == null || sizedFrom.Width <= 0) return;
+                float more = Math.Max(1f, Math.Min(MostMore, More * Width / sizedFrom.Width));
+                if (Math.Abs(more - More) < 0.01f) { Size = sizedFrom; return; }
+                Frame.ResizedModPage(ModId, title, remake, more);
+            }
+
+#if CHECKS
+            // As a drag of the grip from its size to this width would end, for the check.
+            internal void DragTo(int width)
+            {
+                sizedFrom = Size;
+                Width = width;
+                Resized();
+            }
+#endif
         }
         internal string ModStatusText { get { return modStatus.Text; } }
 
@@ -1034,7 +1162,7 @@ namespace CapriDesktop
         {
             string kind = Path.GetExtension(file ?? "");
             return string.Equals(kind, Mods.Extension, StringComparison.OrdinalIgnoreCase) || string.Equals(kind, Mods.CodeExtension, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(kind, Mods.SkinExtension, StringComparison.OrdinalIgnoreCase) || string.Equals(kind, Mods.SkillExtension, StringComparison.OrdinalIgnoreCase);
+                || Mods.PackKind(kind) || string.Equals(kind, Mods.SkillExtension, StringComparison.OrdinalIgnoreCase);
         }
 
         private static string DropHash(string file)
@@ -1163,6 +1291,13 @@ namespace CapriDesktop
         {
             Func<string, string, bool> stand = modBoxForCheck;
             return stand != null ? stand(text, caption) : Question.Ask(this, text, caption);
+        }
+
+        // A model pack with files her version doesn't use: added on their yes, those files kept with it, unused.
+        private bool AskUnknown(ModFile mod, string[] files)
+        {
+            string named = files.Length <= 6 ? string.Join(", ", files) : string.Join(", ", files, 0, 6) + " and " + (files.Length - 6) + " more";
+            return AskModBox((mod.Name ?? mod.Id) + " has files this version doesn't use: " + named + ". They're kept with it, unused, until a version that knows them. Add it?", "Add this model pack?");
         }
 
         private bool AskToRun(ModFile mod, string hash)

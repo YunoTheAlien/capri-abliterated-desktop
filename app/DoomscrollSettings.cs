@@ -63,7 +63,7 @@ namespace CapriDesktop
         {
             if (!doomSulk) return;
             doomSulk = false;
-            if (Sulking) Forgive("They put the doomscroll down, so Capri isn't sulking about it any more.");
+            if (Sulking) Forgive("They put the doomscroll down, so " + Brain.HerName + " isn't sulking about it any more.");
         }
 
         private bool DoomFree(bool full)
@@ -110,12 +110,12 @@ namespace CapriDesktop
                     break;
             }
             frames.Start();
-            SayOwn("doomscroll", line);
+            if (line != null) SayOwn("doomscroll", line);
         }
 
         private void DoomSulk(double now)
         {
-            if (!Sulking) Sulk(now, "They've been doomscrolling for ages and ignored Capri's nudges, so she's sulking dramatically: she won't let them pick her up until they say sorry, give her a head pat, say five more minutes or put the scrolling down. Keep it playful, never preachy. She still answers and helps them as usual.");
+            if (!Sulking) Sulk(now, "They've been doomscrolling for ages and ignored " + Brain.HerName + "'s nudges, so she's sulking dramatically: she won't let them pick her up until they say sorry, give her a head pat, say five more minutes or put the scrolling down. Keep it playful, never preachy. She still answers and helps them as usual.");
             doomSulk = true;
             LieHere();
         }

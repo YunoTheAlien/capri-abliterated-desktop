@@ -22,14 +22,41 @@ namespace CapriDesktop
         private readonly ScrollPanel scroller;
         private readonly SlimBar bar;
 
+#if CHECKS
+        // Set while a check runs her installer's own code: a notice there is handed to the check, not waited on.
+        internal static Action<string> Heard;
+
+        // Under a check nobody answers: in a section the words go to it, which fails it; elsewhere in a test run, to her
+        // log. No window, no sound; an ask is No.
+        internal static bool Hushed(string said)
+        {
+            Action<string> heard = Heard;
+            if (heard != null) { heard(said); return true; }
+            if (!SmokeRun.Worker && !Recorders.On) return false;
+            Brain.Log("notice", -1, "not shown under checks: " + said);
+            return true;
+        }
+#endif
+
         // Shows a notice and waits for OK. If her own window can't show, Windows' box says it instead.
         internal static void Tell(IWin32Window owner, string message, string caption, bool error)
         {
+#if CHECKS
+            if (Hushed(caption + ": " + message)) return;
+#endif
             try
             {
                 using (Notice notice = new Notice(message, caption, error))
                 {
-                    if (owner == null) { notice.ShowInTaskbar = true; notice.StartPosition = FormStartPosition.CenterScreen; }
+                    if (owner == null) notice.ShowInTaskbar = true;
+                    // Over its owner when that is up; otherwise in the middle of their screen (WindowPlace), not centred on a
+                    // window minimised or put away on another.
+                    Form from = owner as Form;
+                    if (from == null || !from.Visible || from.WindowState == FormWindowState.Minimized)
+                    {
+                        notice.StartPosition = FormStartPosition.Manual;
+                        notice.Location = CapriDesktop.WindowPlace.Middle(notice.Size, CapriDesktop.WindowPlace.Area());
+                    }
                     if (error) SystemSounds.Hand.Play(); else SystemSounds.Asterisk.Play();
                     notice.ShowDialog(owner);
                 }
@@ -78,7 +105,7 @@ namespace CapriDesktop
             body.Location = new Point(inset, title.Bottom + Px(12, s));
             Controls.Add(body);
             // Kept on the screen it opens on with OK always showing: a body taller than the room left scrolls.
-            Rectangle area = CapriDesktop.Fits.Area(Control.MousePosition);
+            Rectangle area = CapriDesktop.WindowPlace.Area();
             // In its own pixels: a check's stand-in screen may be drawn at another scale than this one.
             float ratio = CapriDesktop.Fits.Device(this) / s;
             int room = (int)((area.Height - CapriDesktop.Fits.Margin) / ratio) - body.Top - Px(30 + 44, s);
@@ -190,6 +217,9 @@ namespace CapriDesktop
         // Yes and No can carry words of their own, such as Clear memory and Cancel.
         internal static bool Ask(IWin32Window owner, string message, string caption, string yesText = "Yes", string noText = "No")
         {
+#if CHECKS
+            if (Notice.Hushed(caption + ": " + Marked.Plain(message) + " (" + yesText + " or " + noText + ", " + noText + " taken)")) return false;
+#endif
             DialogResult answer = DialogResult.None;
             try
             {
@@ -314,17 +344,17 @@ namespace CapriDesktop
             Invalidate(true);
         }
 
-        // On the screen her owner is on, centred on it, and top-most when it is. With no owner, on the screen under the mouse.
+        // Centred on her owner when it is up, and top-most when it is; otherwise in the middle of their screen (WindowPlace).
         internal void Place(IWin32Window owner)
         {
             IntPtr handle = owner == null ? IntPtr.Zero : owner.Handle;
             Rectangle over = Rectangle.Empty;
             Form form = owner as Form;
             if (form != null && form.Visible && form.WindowState != FormWindowState.Minimized) over = form.Bounds;
-            Screen screen = handle != IntPtr.Zero ? Screen.FromHandle(handle) : Screen.FromPoint(Cursor.Position);
+            Rectangle area = over.IsEmpty ? CapriDesktop.WindowPlace.Area() : CapriDesktop.WindowPlace.AreaOf(over);
             if (handle == IntPtr.Zero) ShowInTaskbar = true;
             else TopMost = (Native.GetWindowLong(handle, -20) & 8) != 0;
-            Lay(screen.WorkingArea, over);
+            Lay(area, over);
         }
 
         internal Button YesKey { get { return yes; } }

@@ -33,9 +33,21 @@ namespace CapriDesktop
             return end < 0 ? text : text.Substring(0, end + 1);
         }
 
+        // Her Hide or Show key's tip: its whole words as the title (HintFacts puts her name in its facts).
+        private void NameHint()
+        {
+            SettingHint hint;
+            if (!hints.TryGetValue(showHide, out hint) || hint.Topic == null) return;
+            hint.Title = showHide.Text;
+            using (Font ink = HintCard.Ink(Unit()))
+                hint.Text = HintCard.Brief(HintFacts(hint), ink, Math.Max(1, Scaled(332)), 6);
+            DescribeHint(hint);
+        }
+
         private string HintFacts(SettingHint hint)
         {
             if (hint.Exact != null) return hint.Exact;
+            if (hint.Control == showHide) return Brain.AsHer(hint.Topic.Facts);
             return hint.Control == screens && screenNote != null ? screenNote + " " + HintCard.Unpathed(hint.Topic.Facts) : hint.Topic.Facts;
         }
 
@@ -159,22 +171,23 @@ namespace CapriDesktop
             Explain(answers, "She answers in", "Mainframe.cs", null, "She answers in");
             Explain(micLoudness, "Her voice in your mic: loudness", "Mainframe.cs", micLoudnessName, "Her voice in your mic: loudness");
             Explain(micMeter, "Mic sensitivity", "Mainframe.cs", micMeterName, "Mic sensitivity");
-            Explain(showHide, "Hide Capri", "Mainframe.cs", null, "Hide / Show Capri");
+            Explain(showHide, "Hide DesktopNeon", "Mainframe.cs", null, "Hide / Show DesktopNeon");
+            NameHint();
             Explain(perch, "Ride cursor", "Mainframe.cs", null, "Ride cursor / Hop off");
             Explain(notesKey, "MD editor");
             Explain(filesKey, "MD editor", "Mainframe.cs", null, "Her folder");
             Explain(memoriesKey, "Remember our chats", "Mainframe.cs", null, "Her memories");
             Explain(gifsKey, "Her GIFs", "Mainframe.cs", null, "Her GIFs");
             Explain(popTimes, "Pop-ins", "Mainframe.cs", null, "Pop-in times");
-            Explain(dangerAsk, "Uninstall Capri", "Mainframe.cs", null, "Uninstall Capri");
-            Explain(dangerConfirm, "Uninstall Capri", "Mainframe.cs", null, "Confirm");
+            Explain(dangerAsk, "Uninstall DesktopNeon", "Mainframe.cs", null, "Uninstall DesktopNeon");
+            Explain(dangerConfirm, "Uninstall DesktopNeon", "Mainframe.cs", null, "Confirm");
             Explain(gameNotes, "game_notes", "Hands.cs", null, "Game controls");
             Explain(miniGames, "mini_game", "Hands.cs", null, "Mini-games");
             Explain(languages, "I speak", "Mainframe.cs", FindHintLabel("I speak"), "I speak");
             Explain(nickname, "What should she call you?", "Mainframe.cs", FindHintLabel("What should she call you?"), "What should she call you?");
             Explain(layersKey, "Voice layers", "Mainframe.cs", null, "Layers");
             layersKey.StateValue = true;
-            Explain(remoteKey, "Remote", "MainframeRemote.cs", null, "Capri Remote");
+            Explain(remoteKey, "Remote", "MainframeRemote.cs", null, "DesktopNeon Remote");
             Explain(personalityKey, "Personality editor", "Mainframe.cs", null, "Her personality");
             Explain(huskMode, "Code/Husk Mode", "Mainframe.cs", FindHintLabel("Code/Husk Mode"), "Code/Husk Mode");
             Explain(thinkingLevel, "Thinking", "Mainframe.cs", FindHintLabel("Thinking"), "Thinking");

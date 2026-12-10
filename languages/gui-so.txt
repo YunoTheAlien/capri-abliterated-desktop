@@ -1,5 +1,5 @@
 # Her menus and labels in Somali: the English, a tab, then the translation.
-Open Capri Mainframe	Fur Capri Mainframe
+Open DesktopNeon Mainframe	Fur DesktopNeon Mainframe
 Her folder	Fooldarkeeda
 Play	Ciyaar
 Music	Muusik
@@ -7,7 +7,7 @@ Chess	Shaxda
 Connect four	Afar isku xiga
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Dhagax, warqad, qalin
-Hide Capri	Qari Capri
+Hide DesktopNeon	Qari DesktopNeon
 Hologram	Hologram
 Normal	Caadi
 Small	Yar
@@ -37,7 +37,7 @@ Help page	Bogga caawimaadda
 Join the Discord	Ku biir Discord
 Copy error details	Koobiyee faahfaahinta khaladka
 Check for updates	Hubi cusboonaysiinta
-Quit Capri	Ka bax Capri
+Quit DesktopNeon	Ka bax DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Dejinta
 Mods	Modyada
@@ -220,4 +220,4 @@ Quiet until turned off	Aamusnaan ilaa la damiyo
 Export settings	Dhoofi dejinta
 Import settings	Soo deji dejinta
 Save Mainframe position	Kaydi meesha Mainframe
-Capri options	Doorashooyinka Capri
+DesktopNeon options	Doorashooyinka DesktopNeon

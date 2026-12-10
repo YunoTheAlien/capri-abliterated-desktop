@@ -1253,7 +1253,7 @@ namespace CapriDesktop
                     // and with call mode on.
                     Cloud remoteWas = brain.Remote;
                     string modelWas = brain.Model, addressWas = Brain.OpenAi, savedSecurity = Security.Saved;
-                    bool ownStepsWas = brain.OwnSteps, keepingWas = Brain.Keeping, wakeWas = Security.On(Security.Wake), followWas = preferences.FollowUps, callWas = CallModeOn;
+                    bool ownStepsWas = brain.OwnSteps, keepingWas = Brain.Keeping, wakeWas = Security.On(Security.Wake), followWas = preferences.FollowUps, callWas = CallModeOn, convoWas = preferences.ConversationBrainOn;
                     // Her call-mode turn makes its ask the call user's. Left that way after call mode goes off, every tool on that
                     // same ask says the call request has ended, so whoever comes next (SmokeInk's draw) finds her hands refused.
                     int callUserWas = callUser, callUserVersionWas = callUserVersion, callAnswerWas = callAnswer;
@@ -1263,6 +1263,8 @@ namespace CapriDesktop
                         Security.Load("1111111111");
                         Brain.Keeping = false;
                         preferences.FollowUps = false;
+                        // Her conversation brain off: on a PC whose Ollama has it, it would answer chat before the stand-in.
+                        preferences.ConversationBrainOn = false;
                         Think = null;
                         brain.Remote = new Cloud("sk-proj-test", "gpt-5-mini");
                         brain.Model = "gpt-5-mini";
@@ -1304,7 +1306,7 @@ namespace CapriDesktop
                         callSession.Change(callWas);
                         callUser = callUserWas; callUserVersion = callUserVersionWas; callAnswer = callAnswerWas;
                         brain.Remote = remoteWas; brain.Model = modelWas; brain.OwnSteps = ownStepsWas; Brain.OpenAi = addressWas;
-                        Brain.Keeping = keepingWas; preferences.FollowUps = followWas;
+                        Brain.Keeping = keepingWas; preferences.FollowUps = followWas; preferences.ConversationBrainOn = convoWas;
                         Security.Drop(); Security.Load(savedSecurity, wakeWas);
                         brain.Forget();
                         Think = null;
@@ -1553,7 +1555,9 @@ namespace CapriDesktop
                         + ", " + (emote == null ? 0 : emote.FramesShown) + " of 105 frames shown" + (emote == null || emote.Ended == null ? "" : ", stopped by " + emote.Ended)
                         + (emote == null ? "" : ", " + string.Join("/", Array.ConvertAll(new[] { emote.DrawTotal, emote.PickTotal, emote.MakeTotal, emote.PaintTotal, emote.ShowTotal }, v => (v / Math.Max(1, emote.FramesShown)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))) + " ms a frame (all/picking/surface/painting/showing), " + emote.FramesCopied + " copied");
                     if (keeper.Count < 50 || probed > 3) list.Add("FAIL the stand-in didn't starve her window timers, so it proves nothing: " + said);
-                    else if (emote == null || ended < 0 || ended - started > 4.2 || emote.FramesShown < 90 || emote.Ended != null) list.Add("FAIL her heart didn't play through while her window timers were starved: " + said);
+                    else if (emote == null || ended < 0 || ended - started > 4.2 || emote.Ended != null || emote.FramesShown < 90 && card != null) list.Add("FAIL her heart didn't play through while her window timers were starved: " + said);
+                    // Drawn on the processor with no graphics card, late frames are skipped to keep time.
+                    else if (emote.FramesShown < 90) list.Add("LIMIT her heart played through in time while her window timers were starved, frames skipped with no graphics card here: " + said);
                     else list.Add("PASS her heart plays through while her window timers are starved: " + said);
                     // Scaled as it decodes, the quick way: within a step of GDI+'s high quality on average (0.02 when built).
                     EmoteClip heart = EmoteClip.Load("heart");

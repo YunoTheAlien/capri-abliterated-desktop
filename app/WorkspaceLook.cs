@@ -1315,11 +1315,19 @@ namespace CapriDesktop
                     kept.Close();
                     if (kept.Visible) throw new Exception("Workspace close didn't hide the window.");
                 }
-                using (WorkspaceWindow kept = new WorkspaceWindow(work, delegate { return false; }, 1f, true))
+                // Its size always; its place with Save Mainframe position on, otherwise their screen (WindowPlace).
+                Func<bool> rememberWas = WindowPlace.Remember;
+                try
                 {
-                    if (kept.Bounds != place) throw new Exception("Workspace forgot its size or place.");
+                    WindowPlace.Remember = delegate { return false; };
+                    using (WorkspaceWindow kept = new WorkspaceWindow(work, delegate { return false; }, 1f, true))
+                        if (kept.Size != place.Size || WindowPlace.AreaOf(kept.Bounds) != WindowPlace.Area()) throw new Exception("Workspace forgot its size, or with Save Mainframe position off didn't open on their screen: " + kept.Bounds + " for " + place);
+                    WindowPlace.Remember = delegate { return true; };
+                    using (WorkspaceWindow kept = new WorkspaceWindow(work, delegate { return false; }, 1f, true))
+                        if (kept.Bounds != place) throw new Exception("With Save Mainframe position on, Workspace forgot its size or place: " + kept.Bounds + " for " + place);
                 }
-                checks.Add("PASS Workspace remembers its window's size and place when closed or kept before app shutdown");
+                finally { WindowPlace.Remember = rememberWas; }
+                checks.Add("PASS Workspace remembers its window's size when closed or kept before app shutdown, and its place with Save Mainframe position on; off, it opens on their screen");
             }
             SmokeWorkspaceFirstMinute(checks, folder);
             SmokeWorkspaceCost(checks, folder);

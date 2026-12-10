@@ -1329,7 +1329,7 @@ namespace CapriDesktop
                 menuItems.Clear();
                 optionsMake = null;
                 capri.OnWindow(delegate { contexts.Clear(); });
-                capri.OnWindow(delegate { if (capri.mainframe.IsDisposed) return; capri.mainframe.RemoveModPanels(id); capri.mainframe.DropModTiles(id); });
+                capri.OnWindow(delegate { if (capri.mainframe.IsDisposed) return; capri.mainframe.RemoveModPanels(id); capri.mainframe.DropModTiles(id); capri.mainframe.CloseModWeb(id); });
                 capri.OnWindow(delegate { capri.DropModHost(this); });
                 if (treeChanged != null) { AddonColours.Changed -= treeChanged; Neon.Repainted -= repainted; }
                 coloursChanged = null;
@@ -1349,6 +1349,7 @@ namespace CapriDesktop
 
             public int Api { get { return Mods.Api; } }
             public string CapriVersion { get { return Companion.Built; } }
+            string ICapriHost.Name { get { return CapriDesktop.Brain.HerName; } }
             public bool Has(string permission) { return allowed.Contains(permission); }
 
             public void Say(string line)
@@ -1939,7 +1940,7 @@ namespace CapriDesktop
                     catch (Exception error) { Failed(error); return; }
                     if (made == null) return;
                     capri.mainframe.Restore();
-                    capri.mainframe.OpenModPage(id, heading, made);
+                    capri.mainframe.OpenModPage(id, heading, made, Again(make));
                 });
             }
 
@@ -1955,8 +1956,19 @@ namespace CapriDesktop
                         try { made = make(); }
                         catch (Exception error) { Failed(error); return; }
                     }
-                    capri.mainframe.ShowJoined(id, where, made, most);
+                    capri.mainframe.ShowJoined(id, where, made, most, make == null ? null : Again(make));
                 });
+            }
+
+            // A page or joined window made again, at a new size: nothing once the mod is off, a fault taken as its own.
+            private Func<Control> Again(Func<Control> make)
+            {
+                return delegate
+                {
+                    if (over) return null;
+                    try { return make(); }
+                    catch (Exception error) { Failed(error); return null; }
+                };
             }
 
             void ICapriMainframe.AddPanel(string title, string column, int slot, Func<Control> make, bool simple)
@@ -2059,6 +2071,8 @@ namespace CapriDesktop
             }
 
             string[] ICapriPersonality.Notes { get { Need("personality"); return notes.ToArray(); } }
+
+            string ICapriPersonality.Who { get { Need("personality"); return CapriDesktop.Brain.WhoSheIs; } }
 
             string[] ICapriPersonality.Topics { get { Need("personality"); return capri.FromWindow(() => (string[])(CapriDesktop.Topics.Saved(CapriDesktop.Topics.Shared) ?? new string[0]).Clone()); } }
 
@@ -2229,7 +2243,7 @@ namespace CapriDesktop
                 get
                 {
                     Need("skins");
-                    return capri.FromWindow(() => { Mod on = capri.ModList.All.Find(mod => mod.Skin && mod.On && !mod.File.Accessory); return on == null ? null : on.File.Id; });
+                    return capri.FromWindow(() => { string worn = capri.ModList.ModelNow(); return worn == Mods.OwnModel ? null : worn; });
                 }
             }
 
@@ -2256,16 +2270,17 @@ namespace CapriDesktop
                 {
                     if (skin == null)
                     {
-                        foreach (Mod mod in capri.ModList.All.ToArray()) if (mod.Skin && mod.On && !mod.File.Accessory) capri.ModList.Set(mod, false, null);
+                        capri.ModList.Wear(null);
                         capri.mainframe.ModsChanged();
                         return true;
                     }
                     Mod found = SkinMod(skin);
                     if (found == null || found.File.Accessory) return false;
-                    foreach (Mod mod in capri.ModList.All.ToArray()) if (mod != found && mod.Skin && mod.On && !mod.File.Accessory) capri.ModList.Set(mod, false, null);
+                    // Offered first if it wasn't, then worn.
                     if (!found.On) capri.ModList.Set(found, true, null);
+                    bool worn = capri.ModList.Wear(found.File.Id);
                     capri.mainframe.ModsChanged();
-                    return found.On;
+                    return worn;
                 });
             }
 
@@ -2314,6 +2329,11 @@ namespace CapriDesktop
                 string named = Clean(window, 80);
                 if (named.Length == 0) return "Which window?";
                 return over ? "" : capri.FromWindow(() => capri.MoveSelf("sit_on", named));
+            }
+
+            Dictionary<string, string> ICapriBody.Colours
+            {
+                get { return capri.FromWindow(() => { using (Bitmap look = capri.LookNow()) return Companion.PartColours(look); }); }
             }
 
             bool ICapriBrain.Ready { get { Need("brain"); return capri.brain.Model != null; } }
@@ -2432,7 +2452,8 @@ namespace CapriDesktop
                 new[] { "NPR", "https://feeds.npr.org/1001/rss.xml" },
                 new[] { "The Guardian", "https://www.theguardian.com/au/rss" },
                 new[] { "The Conversation", "https://theconversation.com/au/articles.atom" },
-                new[] { "Google News", "https://news.google.com/rss?hl=en-AU&gl=AU&ceid=AU:en" }
+                // Named by what it is, never by whose it is: no window of hers names that company.
+                new[] { "Top stories", "https://news.google.com/rss?hl=en-AU&gl=AU&ceid=AU:en" }
             };
             private static readonly object newsGate = new object();
             private static string[] newsKept;
@@ -2443,7 +2464,7 @@ namespace CapriDesktop
             {
                 System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;
                 System.Net.HttpWebRequest request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
-                request.UserAgent = "Capri-Desktop";
+                request.UserAgent = CapriDesktop.Anon.Agent;
                 request.Timeout = request.ReadWriteTimeout = 20000;
                 using (System.Net.WebResponse response = request.GetResponse())
                 using (Stream body = response.GetResponseStream())
@@ -2469,7 +2490,7 @@ namespace CapriDesktop
                     List<string[]> each = new List<string[]>();
                     foreach (string[] feed in NewsFeeds)
                     {
-                        try { each.Add(Array.ConvertAll(ReadFeed(FeedText(feed[0], feed[1]), feed[0] == "Google News"), one => one + " (" + feed[0] + ")")); }
+                        try { each.Add(Array.ConvertAll(ReadFeed(FeedText(feed[0], feed[1]), feed[0] == "Top stories"), one => one + " (" + feed[0] + ")")); }
                         catch (Exception error) { Brain.Log("news", -1, feed[0] + " didn't come in: " + error.Message); }
                     }
                     List<string> mixed = new List<string>();
@@ -2508,7 +2529,7 @@ namespace CapriDesktop
             }
 
             // Check runs count them on, so a mod that pauses without them is still checked, unless a check turns them off.
-            bool ICapriBrain.FreeOn { get { Need("brain"); return capri.BetterConversationsOn || capri.Testing && !capri.CheckFreeOff; } }
+            bool ICapriBrain.FreeOn { get { Need("brain"); return !capri.CheckFreeOff && (capri.BetterConversationsOn || capri.Testing); } }
 
             void ICapriBrain.AskFreeOn(string why)
             {

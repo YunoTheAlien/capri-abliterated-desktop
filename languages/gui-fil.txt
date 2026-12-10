@@ -1,5 +1,5 @@
 # Her menus and labels in Filipino: the English, a tab, then the translation.
-Open Capri Mainframe	Buksan ang Capri Mainframe
+Open DesktopNeon Mainframe	Buksan ang DesktopNeon Mainframe
 Her folder	Folder niya
 Play	Play
 Music	Music
@@ -7,7 +7,7 @@ Chess	Chess
 Connect four	Connect four
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Rock, paper, scissors
-Hide Capri	Itago si Capri
+Hide DesktopNeon	Itago si DesktopNeon
 Hologram	Hologram
 Normal	Normal
 Small	Small
@@ -37,7 +37,7 @@ Help page	Help page
 Join the Discord	Sumali sa Discord
 Copy error details	Kopyahin ang error details
 Check for updates	Tingnan ang mga update
-Quit Capri	Isara si Capri
+Quit DesktopNeon	Isara si DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Settings
 Mods	Mods
@@ -220,4 +220,4 @@ Quiet until turned off	Tahimik hanggang patayin
 Export settings	I-export ang settings
 Import settings	I-import ang settings
 Save Mainframe position	I-save ang posisyon ng Mainframe
-Capri options	Mga opsyon ng Capri
+DesktopNeon options	Mga opsyon ng DesktopNeon

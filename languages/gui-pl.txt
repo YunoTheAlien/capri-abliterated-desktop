@@ -1,5 +1,5 @@
 # Her menus and labels in Polish: the English, a tab, then the translation.
-Open Capri Mainframe	Otwórz Capri Mainframe
+Open DesktopNeon Mainframe	Otwórz DesktopNeon Mainframe
 Her folder	Jej folder
 MD editor	Edytor MD
 Play	Odtwórz
@@ -8,7 +8,9 @@ Chess	Szachy
 Connect four	Cztery w rzędzie
 Tic-tac-toe	Kółko i Krzyżyk
 Rock, paper, scissors	Kamyk, papier, nożyce
-Hide Capri	Ukryj Capri
+Hide DesktopNeon	Ukryj DesktopNeon
+Models	Modele
+Touch her	Dotknij jej
 Display	Wyświetl
 Hologram	Hologram
 Clicks go through her until you turn it off from her tray icon	Kliknięcia przechodzą przez nią, dopóki nie wyłączysz tego z ikony w jej trybie
@@ -71,6 +73,12 @@ Lets a furious or ignored mood set off her icon rampage and window mischief	Pozw
 Personality editor	Edytor osobowości
 Personality settings	Ustawienia osobowości
 Feed her	Pokarm dla niej
+Feed	Nakarm
+Interactions	Interakcje
+Touch	Dotknij
+Wash	Umyj
+Tickle	Łaskotać
+High five	Przybić piątkę
 A snack	Przekąska
 A proper meal	Dobrze przygotowany posiłek
 Something to drink	Coś do picia
@@ -150,7 +158,7 @@ Join the Discord	Dołącz do Discordu
 Copy error details	Kopiuj szczegóły błędu
 Check for updates	Sprawdź aktualizacje
 Clear her drawing	Wyczyść jej rysunek
-Quit Capri	Zakończ Capri
+Quit DesktopNeon	Zakończ DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Ustawienia
 Mods	Moduły
@@ -393,7 +401,7 @@ GENERAL SETTINGS	USTAWIENIA OGÓLNE
 I speak	Mówię
 She answers in	Odpowiada w języku
 Save Mainframe position	Zapisz położenie Mainframe
-Capri options	Opcje Capri
+DesktopNeon options	Opcje DesktopNeon
 Default all	Wszystko domyślne
 Defaults	Domyślne
 Hear her	Posłuchaj jej
@@ -407,7 +415,7 @@ Back to stock	Przywróć oryginał
 BRAIN PROVIDER	DOSTAWCA MÓZGU
 Browse	Przeglądaj
 Capri only	Tylko Capri
-Capri Remote	Capri Remote
+DesktopNeon Remote	DesktopNeon Remote
 Capri resources	Zasoby Capri
 Clear	Wyczyść
 Deny	Odmów
@@ -518,6 +526,11 @@ Merge	Scal
 Mod maker	Kreator modów
 Save collection	Zapisz kolekcję
 Colours	Kolory
+Wearables	Ubrania
+Wearing	Na sobie
+Other wearables	Inne ubrania
+Take it off	Zdejmij
+Put it on	Załóż
 Security	Bezpieczeństwo
 Modding	Modowanie
 Workspace	Obszar roboczy
@@ -563,3 +576,22 @@ Check new cards with a second brain	Sprawdzaj nowe karty drugim mózgiem
 Switch on	Włącz
 Switch off	Wyłącz
 Check new cards with JMdict	Sprawdzaj nowe karty w JMdict
+Anchors	Kotwice
+Front	Z przodu
+Behind	Z tyłu
+Turn	Obrót
+Prev	Poprz.
+Key	Klucz
+Unkey	Usuń klucz
+Reset dot	Resetuj punkt
+Reset to pack	Przywróć z paczki
+Save into pack	Zapisz w paczce
+Wearable dots	Punkty ubrań
+Touch zones	Strefy dotyku
+Sit and lie	Siedzenie i leżenie
+Bubble and heart	Dymek i serce
+More	Więcej
+Standing	Stojąc
+Perched	Siedząc
+Lying	Leżąc
+Moves	Ruchy

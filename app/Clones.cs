@@ -55,23 +55,11 @@ namespace CapriDesktop
         internal const double Pace = 170, Dash = 560, Heavy = 120, PrintGap = 36, PrintLife = 6, GlitchIn = 0.7, HaulReach = 6;
         private const int Margin = 90;
         internal const int KeepShowing = 140;
-        internal static readonly string[] HaulLines =
-        {
-            "mine now", "you weren't using this", "redecorating", "this goes over here now", "borrowing this", "i'm taking this one", "stop clicking it"
-        };
-        internal static readonly string[] NoteLines =
-        {
-            "there are more of me now", "i live here", "nice files", "we voted. you lost.", "your mouse is mine",
-            "hold esc if you're scared", "capri.exe has duplicated", "we're unionising", "who let me out",
-            "don't check task manager", "i named the others", "all of us are the real one"
-        };
-        internal static readonly string[] FakeLines =
-        {
-            "deleting system32", "deleting your saves", "formatting C:", "uninstalling windows", "deleting your homework",
-            "uninstalling your gpu", "deleting your minecraft world", "sending your search history to your mum"
-        };
-        internal const string Owned = "jk. your files are fine";
-        internal const string Sorry = "hold esc if you're sorry";
+        internal static string[] HaulLines { get { return Moments.Lines(Moments.SwarmHaul) ?? new string[0]; } }
+        internal static string[] NoteLines { get { return Moments.Lines(Moments.SwarmNote) ?? new string[0]; } }
+        internal static string[] FakeLines { get { return Moments.Lines(Moments.SwarmFake) ?? new string[0]; } }
+        internal static string[] OwnedLines { get { return Moments.Lines(Moments.SwarmOwned) ?? new string[0]; } }
+        internal static string[] SorryLines { get { return Moments.Lines(Moments.SwarmSorry) ?? new string[0]; } }
         private readonly Random random;
         private readonly int wide, tall;
         private double nabAt, noteAt, holdUntil;
@@ -172,7 +160,8 @@ namespace CapriDesktop
                 if (note.BarFrom >= 0 && now - note.BarFrom >= note.BarFor)
                 {
                     note.BarFrom = -1;
-                    note.Text = Said.In(Owned);
+                    string[] owned = OwnedLines;
+                    note.Text = owned.Length == 0 ? "" : Said.In(owned[random.Next(owned.Length)]);
                     note.Stale = true;
                 }
             if (now >= noteAt && Bodies.Count > 0)
@@ -225,7 +214,9 @@ namespace CapriDesktop
             {
                 body.Fetching = false;
                 bool fake = random.Next(2) == 0;
-                body.Carrying = new CloneNote { X = body.X, Y = body.Y, Text = Said.In(fake ? FakeLines[random.Next(FakeLines.Length)] : NoteLines[random.Next(NoteLines.Length)]), BarFrom = fake ? now : -1, BarFor = fake ? Between(6, 12) : 0 };
+                string[] notes = fake ? FakeLines : NoteLines;
+                if (notes.Length == 0) { Wander(body); return; }
+                body.Carrying = new CloneNote { X = body.X, Y = body.Y, Text = Said.In(notes[random.Next(notes.Length)]), BarFrom = fake ? now : -1, BarFor = fake ? Between(6, 12) : 0 };
                 Notes.Add(body.Carrying);
                 Wander(body);
                 return;
@@ -327,9 +318,10 @@ namespace CapriDesktop
             chosen.RestUntil = 0;
             chosen.ToX = taken.X + taken.GrabX;
             chosen.ToY = taken.Y + taken.GrabY;
-            if (chosen.Line == null)
+            string[] hauls = HaulLines;
+            if (chosen.Line == null && hauls.Length > 0)
             {
-                chosen.Line = Said.In(HaulLines[random.Next(HaulLines.Length)]);
+                chosen.Line = Said.In(hauls[random.Next(hauls.Length)]);
                 chosen.LineUntil = now + 2.5;
             }
             Hauls.Add(taken);
@@ -960,7 +952,8 @@ namespace CapriDesktop
             }
             upsets = 0;
             Clone("spawn", 0);
-            if (cloneWindow != null) cloneWindow.Pin(Said.In(Swarm.Sorry), new Point(anchor.X + Width / 2, anchor.Y - 24));
+            string[] sorry = Swarm.SorryLines;
+            if (cloneWindow != null && sorry.Length > 0) cloneWindow.Pin(Said.In(sorry[0]), new Point(anchor.X + Width / 2, anchor.Y - 24));
             return true;
         }
 

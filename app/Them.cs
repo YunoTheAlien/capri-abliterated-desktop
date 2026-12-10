@@ -24,10 +24,12 @@ namespace CapriDesktop
 
         internal static string Watched { get { lock (gate) return path; } }
 
-        // Replaces the tokens in a line she is about to say.
+        // Replaces the tokens in a line she is about to say, and Capri in it with her personality's name.
         internal static string Fill(string line)
         {
-            if (string.IsNullOrEmpty(line) || line.IndexOf('%') < 0) return line;
+            if (string.IsNullOrEmpty(line)) return line;
+            line = Brain.AsHer(line);
+            if (line.IndexOf('%') < 0) return line;
             Fresh();
             lock (gate)
             {

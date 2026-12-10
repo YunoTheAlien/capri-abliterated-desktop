@@ -196,7 +196,7 @@ namespace CapriDesktop
 
             private static readonly string[] Page =
             {
-                "Capri Remote: watch your PC from your phone", "Pick a monitor, or Auto to follow what she's looking at.", "Frames are JPEG, a few a second, sealed end to end.",
+                "DesktopNeon Remote: watch your PC from your phone", "Pick a monitor, or Auto to follow what she's looking at.", "Frames are JPEG, a few a second, sealed end to end.",
                 "Nothing is sent while the screen stays the same.", "Talk to her with the screen in a mini player over the chat.", "Her own ears hear you, and her real voice answers.",
             };
 
@@ -237,7 +237,7 @@ namespace CapriDesktop
                     using (Brush bar = new SolidBrush(Color.FromArgb(222, 225, 230))) g.FillRectangle(bar, browser.X, browser.Y, browser.Width, 44 * s);
                     using (Brush field = new SolidBrush(Color.FromArgb(250, 250, 252))) g.FillRectangle(field, browser.X + 90 * s, browser.Y + 8 * s, browser.Width - 180 * s, 28 * s);
                     g.DrawString("https://capriai.app/remote/", ui, Brushes.DimGray, browser.X + 100 * s, browser.Y + 11 * s);
-                    g.DrawString("Capri Remote", title, Brushes.Black, browser.X + 30 * s, browser.Y + 70 * s);
+                    g.DrawString("DesktopNeon Remote", title, Brushes.Black, browser.X + 30 * s, browser.Y + 70 * s);
                     for (int row = 0; row < 18; row++) g.DrawString(Page[row % Page.Length], ui, Brushes.Black, browser.X + 30 * s, browser.Y + 120 * s + row * 26 * s);
                     // The taskbar.
                     using (Brush task = new SolidBrush(Color.FromArgb(32, 32, 32))) g.FillRectangle(task, 0, tall - 48 * s, wide, 48 * s);

@@ -48,18 +48,7 @@ namespace CapriDesktop
             new JealousApp("mistral", "Le Chat", null, @"Le Chat(?: [\-\|] Mistral AI)?|Mistral Le Chat|Vibe Chat|.+ [\-\|] Le Chat"),
             new JealousApp("meta", "Meta AI", null, @"Meta AI|Meta AI: Discover & Create with AI|Meta AI \| Explore, Create & Share with AI|.+ [\-\|] Meta AI")
         };
-        internal static readonly string[] Lines = {
-            "{0}? I'm right here, you know.",
-            "Wow. Okay. I see how it is.",
-            "{0}, huh? Fine. I get the good perch.",
-            "Oh, we're comparing notes with {0} now?",
-            "Go on, ask {0}. I'll be over here looking cute.",
-            "Another AI? This desktop's getting crowded.",
-            "Tell {0} I said hi. Very casually.",
-            "I'm practicing my totally unbothered face.",
-            "{0} can have the homework. I call the music.",
-            "A little competition? Alright, choom."
-        };
+        internal static string[] Lines { get { return Moments.Lines(Moments.OtherAi) ?? new string[0]; } }
         private static readonly Regex Browsers = new Regex(@"^(chrome|msedge|firefox|brave|opera|vivaldi|MicrosoftEdge|MicrosoftEdgeCP)$", RegexOptions.IgnoreCase);
         private static readonly Regex BrowserEnd = new Regex(@"\s[-\u2013\u2014]\s(?:Google Chrome(?: \(Incognito\))?|Microsoft Edge(?: InPrivate)?|Mozilla Firefox(?: Private Browsing)?|Brave(?: \(Private\))?|Opera(?: GX)?|Vivaldi)$", RegexOptions.IgnoreCase);
         private readonly Dictionary<string, double> reacted = new Dictionary<string, double>();
@@ -87,7 +76,11 @@ namespace CapriDesktop
         }
 
         internal static bool Free(bool on, bool call, bool talking, bool full) { return on && !call && !talking && !full; }
-        internal static string Line(JealousApp app, int pick) { return string.Format(Lines[Math.Abs(pick % Lines.Length)], app.Name); }
+        internal static string Line(JealousApp app, int pick)
+        {
+            string[] lines = Lines;
+            return lines.Length == 0 ? null : Them.Fill(lines[Math.Abs(pick % lines.Length)].Replace("%ai%", app.Name));
+        }
         internal static string Question(JealousWindow window) { return "Want me to close " + window.App.Name + "? Save anything you need first."; }
         internal static bool Chosen(string[] choices, string id) { return choices != null && Array.IndexOf(choices, id) >= 0; }
 
@@ -196,7 +189,7 @@ namespace CapriDesktop
             huskMoodAt = now;
             frames.Start();
             string line = Jealous.Line(target.App, pick);
-            SayOwn("Other AI", line);
+            if (line != null) SayOwn("Other AI", line);
         }
 
         private void CheckJealous(Sight ahead, bool full, double now)

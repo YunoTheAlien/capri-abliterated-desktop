@@ -325,6 +325,13 @@ namespace CapriDesktop
         // Made fresh when the Mainframe's size changed, like her GIFs window.
         internal void OpenColours()
         {
+            // Wearables showing is the window open: it comes to the front as it is.
+            if (wearSheet != null && !wearSheet.IsDisposed && wearSheet.Visible) { wearSheet.Activate(); return; }
+            OpenColourSheet();
+        }
+
+        private void OpenColourSheet()
+        {
             WireArt();
             if (colourSheet != null && !colourSheet.IsDisposed && colourSheet.Zoom != zoom) colourSheet.Close();
             if (colourSheet == null || colourSheet.IsDisposed) colourSheet = new ColourSheet(this, SheetZoom(ColourSheet.Wide, ColourSheet.Tall));
@@ -332,7 +339,7 @@ namespace CapriDesktop
             colourSheet.Activate();
         }
 
-        internal void CloseColours() { if (colourSheet != null && !colourSheet.IsDisposed) colourSheet.Close(); }
+        internal void CloseColours() { if (colourSheet != null && !colourSheet.IsDisposed) colourSheet.Close(); CloseWearables(); }
 
         // Her art's colours for the CAPRI fold, read from and set on My Colors.
         private void WireArt()
@@ -758,12 +765,14 @@ namespace CapriDesktop
             {
                 // Tucked away until Custom colours is pressed again, as it was; a pick in hand ends first.
                 tuckKey = Tucks(DropperCancel);
+                Parts(new[] { "Colours", "Wearables", "Anchors" }, 0, delegate(int part) { DropperCancel(); Frame.ShowColourPart(part, this); }, null, null);
 Words("", 28, 52, Wide - 56, 18, Small(), Faint);
-                presetKey = Make("Preset 1", 28, 78, 220, 26, delegate { ShowPresets(); });
+                // The preset row spans the list's frame below it: the dropdown from its left edge, + to its right edge.
+                presetKey = Make("Preset 1", LeftColumn.FrameLeft, 78, LeftColumn.FrameRight - 36 - 6 - LeftColumn.FrameLeft, 26, delegate { ShowPresets(); });
                 presetKey.Chevron = true;
                 presetKey.AccessibleName = "Preset: pick a saved set of colours";
                 // Wide enough for its "+" at any text size Windows is set to.
-                plusKey = Make("+", 254, 78, 36, 26, delegate { NewPreset(); });
+                plusKey = Make("+", LeftColumn.FrameRight - 36, 78, 36, 26, delegate { NewPreset(); });
                 plusKey.AccessibleName = "New preset from the colours you have now";
                 Font small = plusKey.Font;
                 plusKey.Font = Type(13f * Zoom, true);
@@ -869,7 +878,7 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 // Her own art first: the colours of the skin she shows, each back to that skin's stock when reset.
                 bool capriShown = open.Contains(CapriZone);
                 FoldHead capriHead = new FoldHead { Text = CapriZone.ToUpperInvariant(), Font = Type(10f * Zoom, true), Bounds = new Rectangle(0, Z(y), Z(ListWide), Z(27)), Open = capriShown };
-                capriHead.AccessibleName = "Capri, her own colours, " + (capriShown ? "open" : "folded");
+                capriHead.AccessibleName = Brain.HerName + ", her own colours, " + (capriShown ? "open" : "folded");
                 capriHead.Click += delegate { if (!open.Remove(CapriZone)) open.Add(CapriZone); FillZones(); };
                 zones.Controls.Add(capriHead);
                 y += 31;

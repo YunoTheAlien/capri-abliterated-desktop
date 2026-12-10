@@ -7,11 +7,11 @@ using System.Text.RegularExpressions;
 
 namespace CapriDesktop
 {
-    // JMdict (EDRDG, CC BY-SA 4.0) for the learner's check: fetched once when turned on, from our release's pinned copy,
+    // JMdict (EDRDG, CC BY-SA 4.0) for the learner's check: fetched once when turned on, from our files release's pinned copy,
     // kept as a short index; a new card stays only when its word is there with a meaning that fits.
     internal static class LearnDictionary
     {
-        internal const string Url = "https://github.com/YunoTheAlien/capri-abliterated-desktop/releases/latest/download/JMdict_e.gz";
+        internal static string Url { get { return ReleaseFile.Address("JMdict_e.gz"); } }
         internal const long Size = 10632218;
         internal const string Sha256 = "9a0fbebe91ca64bb8bc8ddc20be059de62c4cc30df5964b41318f9cbd14d2ec5";
         internal const string Credit = "JMdict (c) the Electronic Dictionary Research and Development Group, CC BY-SA 4.0.";

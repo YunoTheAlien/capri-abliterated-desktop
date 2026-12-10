@@ -1,5 +1,5 @@
 # Her menus and labels in Croatian: the English, a tab, then the translation.
-Open Capri Mainframe	Otvori Capri Mainframe
+Open DesktopNeon Mainframe	Otvori DesktopNeon Mainframe
 Her folder	Njezina mapa
 Play	Reproduciraj
 Music	Glazba
@@ -7,7 +7,7 @@ Chess	Šah
 Connect four	Četiri u nizu
 Tic-tac-toe	Križić kružić
 Rock, paper, scissors	Kamen, papir, škare
-Hide Capri	Sakrij Capri
+Hide DesktopNeon	Sakrij DesktopNeon
 Hologram	Hologram
 Normal	Normalno
 Small	Mali
@@ -37,7 +37,7 @@ Help page	Stranica pomoći
 Join the Discord	Pridruži se Discordu
 Copy error details	Kopiraj detalje greške
 Check for updates	Provjeri ažuriranja
-Quit Capri	Zatvori Capri
+Quit DesktopNeon	Zatvori DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Postavke
 Mods	Modovi
@@ -220,4 +220,4 @@ Quiet until turned off	Tiho dok se ne isključi
 Export settings	Izvezi postavke
 Import settings	Uvezi postavke
 Save Mainframe position	Spremi položaj Mainframea
-Capri options	Capri opcije
+DesktopNeon options	DesktopNeon opcije

@@ -1,5 +1,5 @@
 # Her menus and labels in Kannada: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe ತೆರೆ
+Open DesktopNeon Mainframe	DesktopNeon Mainframe ತೆರೆ
 Her folder	ಅವಳ ಫೋಲ್ಡರ್
 Play	ಪ್ಲೇ
 Music	ಸಂಗೀತ
@@ -7,7 +7,7 @@ Chess	ಚೆಸ್
 Connect four	ಕನೆಕ್ಟ್ ಫೋರ್
 Tic-tac-toe	ಟಿಕ್-ಟ್ಯಾಕ್-ಟೋ
 Rock, paper, scissors	ಕಲ್ಲು, ಕಾಗದ, ಕತ್ತರಿ
-Hide Capri	Capri ಮರೆಮಾಡಿ
+Hide DesktopNeon	DesktopNeon ಮರೆಮಾಡಿ
 Hologram	ಹೋಲೋಗ್ರಾಂ
 Normal	ಸಾಮಾನ್ಯ
 Small	ಚಿಕ್ಕ
@@ -37,7 +37,7 @@ Help page	ಸಹಾಯ ಪುಟ
 Join the Discord	Discord ಸೇರಿ
 Copy error details	ದೋಷ ವಿವರಗಳನ್ನು ನಕಲಿಸಿ
 Check for updates	ನವೀಕರಣಗಳನ್ನು ಪರಿಶೀಲಿಸಿ
-Quit Capri	Capri ನಿಂದ ನಿರ್ಗಮಿಸು
+Quit DesktopNeon	DesktopNeon ನಿಂದ ನಿರ್ಗಮಿಸು
 MAINFRAME	MAINFRAME
 Settings	ಸೆಟ್ಟಿಂಗ್‌ಗಳು
 Mods	Mods
@@ -220,4 +220,4 @@ Quiet until turned off	ಆಫ್ ಮಾಡುವವರೆಗೆ ಶಾಂತ
 Export settings	ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ರಫ್ತು ಮಾಡಿ
 Import settings	ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಆಮದು ಮಾಡಿ
 Save Mainframe position	Mainframe ಸ್ಥಾನ ಉಳಿಸಿ
-Capri options	Capri ಆಯ್ಕೆಗಳು
+DesktopNeon options	DesktopNeon ಆಯ್ಕೆಗಳು

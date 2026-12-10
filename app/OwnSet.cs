@@ -860,7 +860,7 @@ namespace CapriDesktop
             string[] lines = Grown(personality, mood, "When she begs for " + pick, stock);
             if (lines == null || lines.Length == 0) return null;
             lock (gate) begDue = NextBeg(now);
-            return lines[Dice.Next(lines.Length)];
+            return Sayings.Freshest(lines, Dice) ?? lines[Dice.Next(lines.Length)];
         }
 
         private static double TierOf(double level)

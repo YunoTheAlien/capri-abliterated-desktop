@@ -69,6 +69,30 @@ namespace CapriDesktop
             if (panel.Guarding) panel.GuardDiscard();
         }
 
+        // Another model worn, Cortani: her name and who she is read from its file, her voice prompt names her with no Capri
+        // and no Night City slang spelt for the voice, and the hands' glow line names her.
+        private void SmokeWornName(List<string> checks, string output)
+        {
+            string pathWas = Brain.PersonalityPath, folder = Path.Combine(output, "worn-name"), file = Path.Combine(folder, Brain.PersonalityName);
+            List<string> wrong = new List<string>();
+            try
+            {
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(file, "<!--\nname=Cortani\n-->\n\n## Who she is\nYou are Cortani, a small glowing blue hologram.\n\n## How she talks\nCalm and dry.\n");
+                Brain.PersonalityPath = file;
+                string prompt = Agent.Prompt;
+                if (Brain.HerName != "Cortani") wrong.Add("her name read " + Brain.HerName);
+                if (Brain.WhoSheIs != "You are Cortani, a small glowing blue hologram.") wrong.Add("who she is read " + Brain.WhoSheIs);
+                if (Brain.Slangy) wrong.Add("Cortani was taken to talk Night City slang");
+                if (System.Text.RegularExpressions.Regex.IsMatch(prompt, @"\bCapri\b") || prompt.IndexOf("chewm", StringComparison.Ordinal) >= 0 || prompt.IndexOf("You are Cortani", StringComparison.Ordinal) < 0)
+                    wrong.Add("her voice prompt still names Capri, spells slang or leaves Cortani out");
+                if (InControl.Line.IndexOf("Cortani's using", StringComparison.Ordinal) < 0) wrong.Add("the hands' glow line: " + InControl.Line);
+            }
+            finally { Brain.PersonalityPath = pathWas; }
+            if (wrong.Count > 0) throw new Exception("With another model worn, her name went wrong: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS another model worn: her name and who she is come from its file, her voice prompt names her with no Capri and no slang spelt for the voice, and the hands' glow line names her");
+        }
+
         // Growth, Extras and Mix opened and closed quickly ten times each with her bubble up: nothing after a close may reach
         // a window already let go (a survey caught her bubble's handle being made again after it was disposed).
         private void SmokeBubbleWindows(List<string> checks)
@@ -189,7 +213,7 @@ namespace CapriDesktop
                     if (string.Join("|", trees) != "Main files|Personality files") throw new Exception("MD editor doesn't hold Main files then Personality files: " + string.Join("|", trees));
                     item = md.DropDownItems[0] as ToolStripMenuItem;
                 }
-                if (item == null) throw new Exception("Her right-click menu has no MD editor under Capri options.");
+                if (item == null) throw new Exception("Her right-click menu has no MD editor under DesktopNeon options.");
                 if (fileEditor != null && !fileEditor.Over) throw new Exception("A file editor was already open.");
                 Stopwatch timed = Stopwatch.StartNew();
                 item.PerformClick();

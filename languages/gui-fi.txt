@@ -1,5 +1,5 @@
 # Her menus and labels in Finnish: the English, a tab, then the translation.
-Open Capri Mainframe	Avaa Capri Mainframe
+Open DesktopNeon Mainframe	Avaa DesktopNeon Mainframe
 Her folder	Hänen kansionsa
 Play	Toista
 Music	Musiikki
@@ -7,7 +7,7 @@ Chess	Shakki
 Connect four	Neljä riviin
 Tic-tac-toe	Ristinolla
 Rock, paper, scissors	Kivi, paperi, sakset
-Hide Capri	Piilota Capri
+Hide DesktopNeon	Piilota DesktopNeon
 Hologram	Hologrammi
 Normal	Normaali
 Small	Pieni
@@ -37,7 +37,7 @@ Help page	Ohjesivu
 Join the Discord	Liity Discordiin
 Copy error details	Kopioi virhetiedot
 Check for updates	Tarkista päivitykset
-Quit Capri	Lopeta Capri
+Quit DesktopNeon	Lopeta DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Asetukset
 Mods	Modit
@@ -220,4 +220,4 @@ Quiet until turned off	Hiljainen kunnes kytketään pois
 Export settings	Vie asetukset
 Import settings	Tuo asetukset
 Save Mainframe position	Tallenna Mainframen sijainti
-Capri options	Capri-asetukset
+DesktopNeon options	DesktopNeon-asetukset

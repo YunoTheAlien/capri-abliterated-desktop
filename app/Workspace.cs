@@ -827,7 +827,7 @@ namespace CapriDesktop
         // the security overrides, the plug-in sign-ins and her settings.json.
         internal static readonly string[] GuardedGlobs = { "**/mods/approved.txt", "**/mods/approved-what.txt", "**/mods/guard.txt", "**/mods/plugins-on.txt", "**/keys/overrides/**", "**/keys/plugins/**" };
         private static readonly Regex GuardedNames = new Regex(@"(?:^|[\\/\s""'=>])(?:approved|approved-what|guard|plugins-on)\.txt\b|[\\/]keys[\\/]+(?:overrides|plugins)\b|personalSettings[\\/]+keys\b", RegexOptions.IgnoreCase);
-        internal const string GuardedSaid = "That is one of Capri's security files. Only her own windows change it: Mainframe > Mods and SECURITY. Leave it alone and tell them so.";
+        internal const string GuardedSaid = "That is one of DesktopNeon's security files. Only her own windows change it: Mainframe > Mods and SECURITY. Leave it alone and tell them so.";
 
         // Null when a tool call leaves her security files alone; otherwise why it is refused. Reading them is left as it is:
         // writing, editing, deleting or running a command that names them is not.

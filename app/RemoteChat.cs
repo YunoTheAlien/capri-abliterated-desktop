@@ -9,7 +9,7 @@ using System.Threading;
 
 namespace CapriDesktop
 {
-    // Capri Remote in her chat: a phone's chat.send goes in like a line in her TYPE box, and her answer, tools and
+    // DesktopNeon Remote in her chat: a phone's chat.send goes in like a line in her TYPE box, and her answer, tools and
     // typing go back to it; her other lines stay on the PC. Off until turned on, and never in her smoke test.
 #if !CROSS
     internal sealed partial class Companion
@@ -225,7 +225,7 @@ namespace CapriDesktop
             balloonPage = null;
             balloonUpdate = false;
             balloonMainframe = true;
-            Balloon(8000, "Capri Remote", words + ". Not you? Revoke it under REMOTE in her Mainframe.", System.Windows.Forms.ToolTipIcon.Info);
+            Balloon(8000, "DesktopNeon Remote", words + ". Not you? Revoke it under REMOTE in her Mainframe.", System.Windows.Forms.ToolTipIcon.Info);
         }
 
         // ---------- What the REMOTE sheet asks for ----------
@@ -952,7 +952,7 @@ namespace CapriDesktop
             bool unavailable = !RemoteLink.Available && RemoteLink.DefaultHost == "" && remoteLink == null && remoteNote == RemoteLink.NoRemote;
             remoteNote = noteWas;
             if (!unavailable) throw new Exception("Remote had somewhere to go with no server of ours: " + RemoteLink.DefaultHost + " " + RemoteCrypto.QrBase);
-            checks.Add("PASS with no relay or phone page of ours, Capri Remote says it isn't available and connects nowhere");
+            checks.Add("PASS with no relay or phone page of ours, DesktopNeon Remote says it isn't available and connects nowhere");
             // The rest stands in for a relay and page of ours, the page's address as long as the last one so its QR is the same size.
             string pageWas = RemoteCrypto.QrBase, hostWas = RemoteLink.DefaultHost;
             RemoteCrypto.QrBase = "https://remote.example/qr1/";

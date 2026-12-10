@@ -62,6 +62,77 @@ namespace CapriDesktop
         // A head pat from Tamagotchi mode's Pat, as a pat on her head counts.
         internal void PatFromPet() { Petted(); }
 
+        // Touches done from the menu, for the checks.
+        internal int MenuTouches;
+
+        // Touch her from a menu: a folder a place, each with what is done there and how, picking one doing it. The senpai
+        // side's come only from what attaches.
+        internal ToolStripMenuItem TouchList()
+        {
+            ToolStripMenuItem list = new ToolStripMenuItem("Touch her");
+            Func<string, string, Action, ToolStripMenuItem> one = delegate(string text, string how, Action run)
+            {
+                ToolStripMenuItem made = new ToolStripMenuItem(text, null, delegate { MenuTouches++; WakeRest(true); run(); });
+                made.ShortcutKeyDisplayString = how;
+                made.ShowShortcutKeys = true;
+                return made;
+            };
+            bool senpai = Brain.SenpaiLive;
+            foreach (string zone in new[] { Touch.Head, Touch.Shoulders, Touch.Middle, Touch.Legs, Touch.Feet })
+            {
+                string place = Touch.Part(zone), at = zone;
+                ToolStripMenuItem folder = new ToolStripMenuItem(char.ToUpperInvariant(place[0]) + place.Substring(1));
+                if (zone == Touch.Head)
+                {
+                    folder.DropDownItems.Add(one("Pat", "stroke", delegate { Petted(); }));
+                    if (!senpai || !Extended.Has("hold.order")) folder.DropDownItems.Add(one("Kiss", "hold", delegate { Kiss(); }));
+                }
+                else folder.DropDownItems.Add(one("Touch", "stroke", delegate { Touched(at); }));
+                if (senpai)
+                {
+                    if (zone == Touch.Middle) folder.DropDownItems.Add(one("Tickle", "stroke", delegate { Touched(Touch.Tickled); }));
+                    AddSenpaiTouches(folder, zone, one);
+                }
+                // The plain side's ctrl click: a high five on her head, a tickle from her shoulders down.
+                else if (zone == Touch.Head) folder.DropDownItems.Add(one("High five", "Ctrl+click", delegate { HighFive(clock.Elapsed.TotalSeconds); }));
+                else folder.DropDownItems.Add(one("Tickle", zone == Touch.Middle ? "stroke, Ctrl+click" : "Ctrl+click", delegate { Tickle(clock.Elapsed.TotalSeconds); }));
+                list.DropDownItems.Add(folder);
+            }
+            if (senpai)
+                foreach (string zone in new[] { Touch.Upper, Touch.Lower })
+                {
+                    string place = Touch.Part(zone), at = zone;
+                    if (string.IsNullOrEmpty(place)) continue;
+                    ToolStripMenuItem folder = new ToolStripMenuItem(char.ToUpperInvariant(place[0]) + place.Substring(1));
+                    folder.DropDownItems.Add(one("Touch", "stroke", delegate { Touched(at); }));
+                    AddSenpaiTouches(folder, zone, one);
+                    list.DropDownItems.Add(folder);
+                }
+            return list;
+        }
+
+        // On the senpai side, a place's Ctrl+click and hold acts as attached, named as attached; none named in code.
+        private void AddSenpaiTouches(ToolStripMenuItem folder, string zone, Func<string, string, Action, ToolStripMenuItem> one)
+        {
+            string part = Touch.Part(zone), at = zone;
+            string click = Extended.Get("click.at." + part) ?? Extended.Get("click"), also = Extended.Get("click.also." + part);
+            if (click != null) folder.DropDownItems.Add(one(ActName("click", click, part), "Ctrl+click", delegate { ClickAt(at, clock.Elapsed.TotalSeconds, click); }));
+            else folder.DropDownItems.Add(one("High five", "Ctrl+click", delegate { HighFive(clock.Elapsed.TotalSeconds); }));
+            // The place's other act, now and then by a ctrl click, picked here outright.
+            if (click != null && also != null && also != click) folder.DropDownItems.Add(one(ActName("click", also, part), "Ctrl+click", delegate { ClickAt(at, clock.Elapsed.TotalSeconds, also); }));
+            foreach (string held in new[] { part, part == "shoulders" ? "neck" : null })
+            {
+                string act = held == null ? null : Extended.Get("hold.at." + held), of = held;
+                if (act != null) folder.DropDownItems.Add(one(ActName("hold", act, of) + (of != part ? " (" + of + ")" : ""), "hold", delegate { HoldPart(of, clock.Elapsed.TotalSeconds); }));
+            }
+        }
+
+        private static string Named(string act) { return string.IsNullOrEmpty(act) ? act : char.ToUpperInvariant(act[0]) + act.Substring(1); }
+
+        // An act's name on her menu as attached: for that place ("click.name.<act>.<place>"), for the act ("click.name.<act>",
+        // "hold.name.<act>"), its own key otherwise.
+        private static string ActName(string kind, string act, string place) { return Extended.Get(kind + ".name." + act + "." + place) ?? Extended.Get(kind + ".name." + act) ?? Named(act); }
+
         // A need ring's list on the Mainframe's strip: her own items that fill it, named and priced as her menu has them as
         // it opens. Food, gifts, a pet game's wash, her rest.
         internal System.Collections.Generic.List<ToolStripItem> NeedItems(string need)
@@ -147,8 +218,8 @@ namespace CapriDesktop
                 // Feed, Gifts and Play each open their list at their tile.
                 for (int tile = 0; tile < 5; tile++)
                 {
-                    // Wash and Pat have no list, and with the stand-in pet there is no pet game to give gifts.
-                    if (tile == 2 || tile == 3 || tile == 1 && PetList("gift") == null) continue;
+                    // Wash has no list, and with the stand-in pet there is no pet game to give gifts.
+                    if (tile == 2 || tile == 1 && PetList("gift") == null) continue;
                     mainframe.PetPress(tile);
                     settle();
                     ToolStripDropDown shown = tile == 4 ? null : mainframe.PetListShown;
@@ -165,6 +236,74 @@ namespace CapriDesktop
                             int after = PetStats.Level("fullness");
                             if (after <= before || mainframe.PetRingsShown.IndexOf("fullness " + after, StringComparison.Ordinal) < 0)
                                 wrong.Add("feeding from the tile didn't fill her or move the ring: " + before + " to " + after + ", rings " + mainframe.PetRingsShown);
+                            mainframe.PetPress(tile);
+                            settle();
+                            shown = mainframe.PetListShown;
+                        }
+                        // Touch: a folder for each place on her, the head's holding Pat, Kiss and High five with how each is done on
+                        // her, Tickle below it; Pat from it pats her.
+                        if (tile == 3 && shown != null)
+                        {
+                            System.Collections.Generic.List<string> places = new System.Collections.Generic.List<string>(), head = new System.Collections.Generic.List<string>();
+                            foreach (ToolStripItem one in shown.Items) places.Add(one.Text);
+                            ToolStripMenuItem headFolder = shown.Items.Count > 0 ? shown.Items[0] as ToolStripMenuItem : null;
+                            if (headFolder != null) foreach (ToolStripItem one in headFolder.DropDownItems) head.Add(one.Text + "|" + ((ToolStripMenuItem)one).ShortcutKeyDisplayString);
+                            if (string.Join(",", places.ToArray()) != "Head,Shoulders,Middle,Legs,Feet" || string.Join(",", head.ToArray()) != "Pat|stroke,Kiss|hold,High five|Ctrl+click")
+                                wrong.Add("Touch's list: " + string.Join(",", places.ToArray()) + "; its head: " + string.Join(",", head.ToArray()));
+                            // Its head folder open beside it, pictured as her menus are.
+                            if (headFolder != null)
+                            {
+                                headFolder.Select();
+                                headFolder.ShowDropDown();
+                                settle();
+                                try
+                                {
+                                    Rectangle area = Rectangle.Union(shown.Bounds, headFolder.DropDown.Bounds);
+                                    using (Bitmap sheet = new Bitmap(area.Width + 16, area.Height + 16, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                                    {
+                                        using (Graphics paper = Graphics.FromImage(sheet))
+                                        {
+                                            paper.Clear(Color.Transparent);
+                                            foreach (ToolStripDropDown drop in new ToolStripDropDown[] { shown, headFolder.DropDown }) Snapped(paper, drop, drop.Left - area.Left + 8, drop.Top - area.Top + 8);
+                                        }
+                                        System.IO.Directory.CreateDirectory(output);
+                                        sheet.Save(System.IO.Path.Combine(output, "pet-touch.png"), System.Drawing.Imaging.ImageFormat.Png);
+                                    }
+                                }
+                                catch (Exception caughtOne) { Brain.Caught(caughtOne); }
+                            }
+                            int touchesWas = MenuTouches;
+                            if (headFolder != null && headFolder.DropDownItems.Count > 0) headFolder.DropDownItems[0].PerformClick();
+                            settle();
+                            if (MenuTouches != touchesWas + 1) wrong.Add("Pat from Touch's list didn't pat her");
+                            // The plain side's ctrl click: High five under her head only, Tickle in each place from her shoulders down;
+                            // done on her, a high five on her head, a tickle below it, nothing off her.
+                            if (!Brain.SenpaiLive)
+                            {
+                                System.Collections.Generic.List<string> lower = new System.Collections.Generic.List<string>();
+                                for (int i = 1; i < shown.Items.Count; i++)
+                                {
+                                    ToolStripMenuItem place = shown.Items[i] as ToolStripMenuItem;
+                                    if (place == null) continue;
+                                    System.Collections.Generic.List<string> acts = new System.Collections.Generic.List<string>();
+                                    foreach (ToolStripItem one in place.DropDownItems) acts.Add(one.Text + "|" + ((ToolStripMenuItem)one).ShortcutKeyDisplayString);
+                                    lower.Add(place.Text + ": " + string.Join(",", acts.ToArray()));
+                                }
+                                string lowerSaid = string.Join("; ", lower.ToArray());
+                                if (lowerSaid != "Shoulders: Touch|stroke,Tickle|Ctrl+click; Middle: Touch|stroke,Tickle|stroke, Ctrl+click; Legs: Touch|stroke,Tickle|Ctrl+click; Feet: Touch|stroke,Tickle|Ctrl+click")
+                                    wrong.Add("Touch's places below her head: " + lowerSaid);
+                                double clickAt = clock.Elapsed.TotalSeconds + 10;
+                                double fivedWas = highFivedAt;
+                                int ticklesWas = touchTicket;
+                                PlainClick(Touch.Head, clickAt);
+                                bool fived = highFivedAt != fivedWas, fivedTickled = touchTicket != ticklesWas;
+                                PlainClick(Touch.Feet, clickAt + 1);
+                                bool tickled = touchTicket == ticklesWas + 1, feetFived = highFivedAt != clickAt;
+                                PlainClick(null, clickAt + 2);
+                                bool offHer = touchTicket == ticklesWas + 1 && highFivedAt == clickAt;
+                                if (!fived || fivedTickled || !tickled || feetFived || !offHer)
+                                    wrong.Add("the ctrl click by place: head high five " + fived + " (tickled " + fivedTickled + "), feet tickle " + tickled + " (high five " + feetFived + "), off her nothing " + offHer);
+                            }
                             mainframe.PetPress(tile);
                             settle();
                             shown = mainframe.PetListShown;

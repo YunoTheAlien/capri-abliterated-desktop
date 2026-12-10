@@ -34,8 +34,8 @@ namespace CapriDesktop
             if (packaged) return "I came from the Microsoft Store, so I'm uninstalled from Windows' Installed apps.";
             string here = Path.GetFullPath(folder).TrimEnd('\\'), home = Path.GetFullPath(install).TrimEnd('\\');
             string program = Path.Combine(here, "Uninstall.exe");
-            // Her install by either path: a link to it (LOCALAPPDATA's to her folder) is the same Capri.exe.
-            bool same = string.Equals(here, home, StringComparison.OrdinalIgnoreCase) || Startup.SameFile(Path.Combine(here, "Capri.exe"), Path.Combine(home, "Capri.exe"));
+            // Her install by either path: a link to it (LOCALAPPDATA's to her folder) is the same program.
+            bool same = string.Equals(here, home, StringComparison.OrdinalIgnoreCase) || Startup.SameFile(Path.Combine(here, CapriSetup.Program.AppFile), Path.Combine(home, CapriSetup.Program.AppFile));
             if (!same || !CapriSetup.Program.Marked(here) || !File.Exists(program))
                 return "I'm not running from my install, so there's no uninstaller of mine here to open.";
             uninstaller = program;
@@ -60,7 +60,7 @@ namespace CapriDesktop
         {
             if (quitting) return;
             if (box.Choosing) { Remark("", "Answer my other question first, then ask me again.", true); return; }
-            Remark("", "Uninstall Capri?", true);
+            Remark("", "Uninstall DesktopNeon?", true);
             box.Choose(delegate(bool yes)
             {
                 if (!yes) { Brain.Log("uninstall", -1, "Asked to uninstall, and No was picked."); return; }
@@ -78,7 +78,7 @@ namespace CapriDesktop
 #if CHECKS
         private void SmokeUninstallYourself(List<string> checks)
         {
-            foreach (string said in new[] { "uninstall yourself", "Uninstall yourself.", "capri, uninstall yourself please", "uninstall capri", "Uninstall Capri!" })
+            foreach (string said in new[] { "uninstall yourself", "Uninstall yourself.", "capri, uninstall yourself please", "uninstall capri", "Uninstall DesktopNeon!" })
             {
                 string tool;
                 ToolArguments args;
@@ -109,13 +109,13 @@ namespace CapriDesktop
                 {
                     box.Choose(null);
                     AskUninstall(uninstaller);
-                    if (!box.Choosing) throw new Exception("Her bubble didn't put up Yes and No for \"Uninstall Capri?\".");
+                    if (!box.Choosing) throw new Exception("Her bubble didn't put up Yes and No for \"Uninstall DesktopNeon?\".");
                     if (answer == "lapse") { box.ChoiceSince = DateTime.UtcNow.AddSeconds(-(ChoiceMost + 0.5)); ChoiceLapsed(); }
                     else box.Pick(answer == "yes");
-                    if (box.Choosing) throw new Exception("Her Uninstall Capri? ask stayed up after " + answer + ".");
+                    if (box.Choosing) throw new Exception("Her Uninstall DesktopNeon? ask stayed up after " + answer + ".");
                 }
                 if (launched.Count != 1 || launched[0] != Path.Combine(folder, "Uninstall.exe") + " --uninstall") throw new Exception("Yes, No and a lapse opened her uninstaller " + launched.Count + " times: " + string.Join(" | ", launched.ToArray()));
-                checks.Add("PASS uninstall yourself: her words (never her brain's own pick) ask \"Uninstall Capri?\" with Yes and No; Yes opens her uninstaller's own window once, No and a lapse open nothing; a Store copy and one away from her install say so instead");
+                checks.Add("PASS uninstall yourself: her words (never her brain's own pick) ask \"Uninstall DesktopNeon?\" with Yes and No; Yes opens her uninstaller's own window once, No and a lapse open nothing; a Store copy and one away from her install say so instead");
             }
             finally
             {

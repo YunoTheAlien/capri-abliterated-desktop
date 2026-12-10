@@ -531,7 +531,8 @@ namespace CapriDesktop
             try
             {
                 client.ReceiveTimeout = client.SendTimeout = 800;
-                using (NetworkStream stream = client.GetStream())
+                // Not disposed here: it owns the socket, and Finish needs it open to read off what was sent.
+                NetworkStream stream = client.GetStream();
                 {
                     StringBuilder head = new StringBuilder();
                     while (head.Length < 16384)
@@ -579,7 +580,27 @@ namespace CapriDesktop
                 }
             }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            finally { deadline.Dispose(); lock (gate) clients.Remove(client); client.Close(); }
+            finally { deadline.Dispose(); lock (gate) clients.Remove(client); Finish(client); }
+        }
+
+        // A refusal sent before its body was read: closing on unread bytes resets the line, which can lose the reply on
+        // the way. Its sending side ends first and what is left is read off for a moment, then it closes.
+        private static void Finish(TcpClient client)
+        {
+            try
+            {
+                Socket socket = client.Client;
+                socket.Shutdown(SocketShutdown.Send);
+                byte[] sink = new byte[4096];
+                for (int total = 0; total < 65536 && socket.Poll(150000, SelectMode.SelectRead);)
+                {
+                    int read = socket.Receive(sink);
+                    if (read <= 0) break;
+                    total += read;
+                }
+            }
+            catch (Exception) { }
+            client.Close();
         }
 
         private static bool SameToken(string one, string two)
@@ -836,7 +857,7 @@ export default {
 #if CROSS
             return Executable(exe, null);
 #else
-            if (exe == null || exe.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0 || !string.Equals(Path.GetFileName(exe), "Capri.exe", StringComparison.OrdinalIgnoreCase)) throw new BrainException("I need the installed Capri.exe path to set up hooks.");
+            if (exe == null || exe.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0 || !(string.Equals(Path.GetFileName(exe), CapriSetup.Program.AppFile, StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFileName(exe), CapriSetup.Program.OldAppFile, StringComparison.OrdinalIgnoreCase))) throw new BrainException("I need the installed DesktopNeon.exe path to set up hooks.");
             return Path.GetFullPath(exe);
 #endif
         }

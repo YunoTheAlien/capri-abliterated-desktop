@@ -1,5 +1,5 @@
 # Her menus and labels in Uzbek: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe'ni oching
+Open DesktopNeon Mainframe	DesktopNeon Mainframe'ni oching
 Her folder	Uning papkasi
 Play	Ijro
 Music	Musiqa
@@ -7,7 +7,7 @@ Chess	Shaxmat
 Connect four	To'rtta ketma-ket
 Tic-tac-toe	Tik-tak-to
 Rock, paper, scissors	Tosh, qog'oz, qaychi
-Hide Capri	Capri'ni yashirish
+Hide DesktopNeon	DesktopNeon'ni yashirish
 Hologram	Gologramma
 Normal	Oddiy
 Small	Kichik
@@ -37,7 +37,7 @@ Help page	Yordam sahifasi
 Join the Discord	Discord'ga qo'shiling
 Copy error details	Xato tafsilotlarini nusxalash
 Check for updates	Yangilanishlarni tekshirish
-Quit Capri	Capri'dan chiqish
+Quit DesktopNeon	DesktopNeon'dan chiqish
 MAINFRAME	MAINFRAME
 Settings	Sozlamalar
 Mods	Modlar
@@ -220,4 +220,4 @@ Quiet until turned off	O'chirilguncha jim
 Export settings	Sozlamalarni eksport qilish
 Import settings	Sozlamalarni import qilish
 Save Mainframe position	Mainframe joylashuvini saqlash
-Capri options	Capri sozlamalari
+DesktopNeon options	DesktopNeon sozlamalari

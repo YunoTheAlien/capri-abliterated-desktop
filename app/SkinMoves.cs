@@ -232,7 +232,7 @@ namespace CapriDesktop
             {
                 string good = pack("skin-moves", "{\"format\":1,\"id\":\"skin-moves\",\"name\":\"Moves\",\"moves\":[{\"name\":\"test_wave\",\"strip\":\"test_wave.png\",\"fps\":24},{\"name\":\"test_spin\",\"loop\":true},{\"name\":\"test_fight\",\"in\":\"test_fight_in.png\",\"works\":[\"test_swing.png\",\"test_chop.png\"],\"out\":\"test_fight_out.png\"}]}",
                     new Dictionary<string, byte[]> { { "test_wave.png", strip("wave", 8) }, { "test_spin.png", strip("spin", 6) }, { "test_fight_in.png", strip("in", 3) }, { "test_swing.png", strip("swing", 4) }, { "test_chop.png", strip("chop", 5) }, { "test_fight_out.png", strip("out", 2) } });
-                skin = mods.Import(good, null);
+                skin = mods.ImportWorn(good);
                 RebuildMoves();
                 Mods.SkinMove[] now = Mods.MovesNow;
                 Mods.SkinMove wave = Array.Find(now, one => one.Name == "test_wave"), spin = Array.Find(now, one => one.Name == "test_spin");
@@ -268,7 +268,7 @@ namespace CapriDesktop
                 Play(idle);
             }
             if (wrong.Count > 0) throw new Exception("His skin moves: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS his skin moves (chapter 49): a skin's moves install, are named to her brain, play by her words, a looping one stops on its words, a chained one runs step in, a work at random and step out and plays its step out when stopped, one named after hers is refused, and taking the skin off takes them");
+            checks.Add("PASS his skin moves: a skin's moves install, are named to her brain, play by her words, a looping one stops on its words, a chained one runs step in, a work at random and step out and plays its step out when stopped, one named after hers is refused, and taking the skin off takes them");
         }
 
         // When it plays: an override in her idle's place with her clip still idle, its step in first; rotation taking turns;
@@ -310,7 +310,7 @@ namespace CapriDesktop
                 Play(idle);
                 string good = pack("skin-slots", "{\"format\":1,\"id\":\"skin-slots\",\"name\":\"Slots\",\"moves\":[{\"name\":\"test_sway\",\"in\":\"test_sway_in.png\",\"loop\":true,\"when\":[\"idle\",\"bored\"],\"mode\":\"override\"},{\"name\":\"test_nap\",\"when\":[\"sleeping\"]}]}",
                     new Dictionary<string, byte[]> { { "test_sway.png", strip(6) }, { "test_sway_in.png", strip(3) }, { "test_nap.png", strip(4) } });
-                skin = mods.Import(good, null);
+                skin = mods.ImportWorn(good);
                 RebuildMoves();
                 Mods.SkinMove sway = Array.Find(Mods.MovesNow, one => one.Name == "test_sway");
                 if (sway == null || sway.Rotation || Array.IndexOf(sway.When, "idle") < 0) wrong.Add("a move's when and mode didn't load");
@@ -329,7 +329,7 @@ namespace CapriDesktop
                 string rotation = pack("skin-turns", "{\"format\":1,\"id\":\"skin-turns\",\"name\":\"Turns\",\"moves\":[{\"name\":\"test_turn\",\"when\":[\"idle\"],\"mode\":\"rotation\"}]}",
                     new Dictionary<string, byte[]> { { "test_turn.png", strip(4) } });
                 mods.Set(skin, false, null);
-                turns = mods.Import(rotation, null);
+                turns = mods.ImportWorn(rotation);
                 RebuildMoves();
                 int moved = 0, own = 0;
                 for (int i = 0; i < 40; i++) { slotKey = null; if (SlotPart(start, out at) != null) moved++; else own++; }
@@ -350,7 +350,7 @@ namespace CapriDesktop
                 Play(idle);
             }
             if (wrong.Count > 0) throw new Exception("When it plays: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS when it plays (chapter 49): a move set to her idle is drawn in its place while her clip stays idle, its step in first and its looping work going round; rotation takes turns with her own clip; a state she can't be in is refused; taking the skin off brings her own clip back");
+            checks.Add("PASS when it plays: a move set to her idle is drawn in its place while her clip stays idle, its step in first and its looping work going round; rotation takes turns with her own clip; a state she can't be in is refused; taking the skin off brings her own clip back");
         }
 #endif
     }

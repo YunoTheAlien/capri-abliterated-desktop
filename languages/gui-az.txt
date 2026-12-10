@@ -1,5 +1,5 @@
 # Her menus and labels in Azerbaijani: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe-i aç
+Open DesktopNeon Mainframe	DesktopNeon Mainframe-i aç
 Her folder	Onun qovluğu
 Play	Oynat
 Music	Musiqi
@@ -7,7 +7,7 @@ Chess	Şahmat
 Connect four	Dörd-dörd
 Tic-tac-toe	Tik-tak-to
 Rock, paper, scissors	Daş, kağız, qayçı
-Hide Capri	Capri-ni gizlət
+Hide DesktopNeon	DesktopNeon-ni gizlət
 Hologram	Hologram
 Normal	Normal
 Small	Kiçik
@@ -37,7 +37,7 @@ Help page	Kömək səhifəsi
 Join the Discord	Discord-a qoşul
 Copy error details	Xəta təfərrüatlarını kopyala
 Check for updates	Yeniləmələri yoxla
-Quit Capri	Capri-dən çıx
+Quit DesktopNeon	DesktopNeon-dən çıx
 MAINFRAME	MAINFRAME
 Settings	Parametrlər
 Mods	Modlar
@@ -220,4 +220,4 @@ Quiet until turned off	Söndürülənədək səssiz
 Export settings	Ayarları ixrac et
 Import settings	Ayarları idxal et
 Save Mainframe position	Mainframe mövqeyini yadda saxla
-Capri options	Capri seçimləri
+DesktopNeon options	DesktopNeon seçimləri

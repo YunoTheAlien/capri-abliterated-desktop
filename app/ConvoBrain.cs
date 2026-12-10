@@ -68,7 +68,9 @@ namespace CapriDesktop
         internal const double SwapIdle = 600;
         internal const int DragTurns = 6, HeavyChars = 300;
         private volatile bool toothpickIn;
-        private int toothpickTurns;
+        private int toothpickTurns, toothpickMisses;
+        // Its last replies, to tell when it says one again: twice, and the main brain takes the conversation.
+        private readonly List<string> toothpickSaid = new List<string>();
         private double lastTalkAt;
 
         internal bool ToothpickIn { get { return toothpickIn; } }
@@ -105,7 +107,8 @@ namespace CapriDesktop
             Pick pick;
             if (toothpickIn || !MainLocal || !Idle || !ConversationReady(out to, out pick)) return;
             toothpickIn = true;
-            toothpickTurns = 0;
+            toothpickTurns = toothpickMisses = 0;
+            lock (toothpickSaid) toothpickSaid.Clear();
             string main = brain.Model;
             lock (localGate) localHeld = null;
             if (main == Brain.BuiltIn) { if (to != Brain.BuiltIn && engine.Running) engine.Stop(); }
@@ -120,7 +123,7 @@ namespace CapriDesktop
         {
             if (!toothpickIn) return;
             toothpickIn = false;
-            toothpickTurns = 0;
+            toothpickTurns = toothpickMisses = 0;
             string going;
             lock (localGate) { going = localHeld; localHeld = null; }
             if (going != null && going.StartsWith("ollama:", StringComparison.Ordinal)) brain.Unload(going.Substring(7));
@@ -146,9 +149,23 @@ namespace CapriDesktop
             if (!toothpickIn) return null;
             string why = toolAsk ? "a tool ask" : InGame() ? "a game in front" : (text ?? "").Length > HeavyChars ? "a long line" : toothpickTurns >= DragTurns ? "a long conversation" : null;
             string said = why == null ? ConversationAnswer(text, false, answer) : null;
+            if (said != null && Repeated(said) && ++toothpickMisses >= 2) { SwapBack("it said a reply again, twice"); return null; }
             if (said != null) { toothpickTurns++; return said; }
             SwapBack(why ?? "more than light chat");
             return null;
+        }
+
+        // A reply it gave lately, the same words whatever the case or marks; kept for the next.
+        private bool Repeated(string said)
+        {
+            string plain = System.Text.RegularExpressions.Regex.Replace((said ?? "").ToLowerInvariant(), "[^a-z0-9]+", " ").Trim();
+            lock (toothpickSaid)
+            {
+                bool again = plain.Length > 0 && toothpickSaid.Contains(plain);
+                toothpickSaid.Add(plain);
+                while (toothpickSaid.Count > 6) toothpickSaid.RemoveAt(0);
+                return again;
+            }
         }
 
         // Chat answered by the conversation brain, or null when her main brain should take it: a tool ask by her rules or
@@ -396,6 +413,10 @@ namespace CapriDesktop
                 idle();
                 SwapIn();
                 if (!kept || !toothpickIn || !letGo(sent(afterAsk), main)) wrong.Add("a main-brain ask didn't count as her using it, or a real idle after it didn't swap: kept " + kept + " (" + busy + "), swapped " + toothpickIn);
+                // A reply said again, whatever its case or marks, is told apart from a new one; the swap's start forgets them.
+                lock (toothpickSaid) toothpickSaid.Clear();
+                bool first = Repeated("Mm, cosy."), again = Repeated("mm... COSY!"), other = Repeated("Night then.");
+                if (first || !again || other) wrong.Add("a reply said again wasn't told apart: first " + first + ", again " + again + ", another " + other);
             }
             finally
             {

@@ -10,6 +10,7 @@ namespace CapriDesktop
     internal sealed partial class Companion
     {
         private string usingApp, usingProgram;
+        private const string UsingJob = "the app in use";
         private double usingLooked;
         private static readonly Regex UseWords = new Regex(@"^\W*use\s+(?<app>[^.!?,;]{2,40}?)\W*$", RegexOptions.IgnoreCase);
         private static readonly Regex ReleaseWords = new Regex(@"^\W*(?:release|stop using)(?:\s+(?<app>[^.!?,;]{1,40}?))?\W*$", RegexOptions.IgnoreCase);
@@ -73,6 +74,9 @@ namespace CapriDesktop
 
         private void Relabel()
         {
+            // Looked at only while there is one: polled all the time it woke her ten times a second for nothing.
+            if (usingApp != null) Clock.Every(UsingJob, TimeSpan.FromMilliseconds(100), delegate { if (usingApp != null) LookAtUsing(clock.Elapsed.TotalSeconds); });
+            else Clock.Stop(UsingJob);
             TalkPill.Using = usingApp == null ? null : usingApp.ToUpperInvariant();
             try { pill.SetChat(pill.Chatting, pill.Muted); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
         }

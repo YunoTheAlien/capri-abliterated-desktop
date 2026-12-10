@@ -4,23 +4,92 @@ using System.IO;
 
 namespace CapriDesktop
 {
-    // D-007: mods that stay off on this Capri, with why: ones built into her now, and ones that break this build. Installed, one
-    // is switched off and can't be turned on; in the directory it isn't listed. The mods repo's index can pull more.
+    // What an update sets aside: mods built into her now, ones that break this build, and ones the fix book refuses or
+    // holds. Each goes to mods/_old with its folders, so she never reads it; she herself keeps no such list.
+    internal static class RetiredMods
+    {
+        private static readonly string[] Named =
+        {
+            "hearing-log", "focus-mode",
+            // Her tone comes from her personalities and her vibe, not a mod.
+            "yuno-tone-presets",
+            "hair-down",
+            // It reaches into her windows: on a tester's PC it shrank the Mainframe and her mini player to 2 by 2.
+            "better-toolbar-capri"
+        };
+
+        internal static HashSet<string> Ids()
+        {
+            HashSet<string> ids = new HashSet<string>(Named, StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                Dictionary<string, ModFixes.Fix> book = ModFixes.Loaded();
+                if (book != null)
+                    foreach (KeyValuePair<string, ModFixes.Fix> one in book)
+                        if (one.Value != null && (one.Value.Verdict == "rejected" || one.Value.Verdict == "held"))
+                        {
+                            ids.Add(one.Key);
+                            if (!string.IsNullOrEmpty(one.Value.File)) ids.Add(Path.GetFileNameWithoutExtension(one.Value.File));
+                        }
+            }
+            catch (Exception caughtOne) { Brain.Caught(caughtOne); }
+            return ids;
+        }
+
+        // The ones in a mods folder moved into its _old, with the folder a mod lives in or its unpacked and data folders
+        // beside it; how many were moved.
+        internal static int SetAside(string mods)
+        {
+            if (string.IsNullOrEmpty(mods) || !Directory.Exists(mods)) return 0;
+            HashSet<string> ids = Ids();
+            string aside = Path.Combine(mods, "_old");
+            string asideIn = Path.GetFullPath(aside).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            int moved = 0;
+            foreach (string file in Directory.GetFiles(mods, "*", SearchOption.AllDirectories))
+            {
+                string ext = Path.GetExtension(file), id = Path.GetFileNameWithoutExtension(file);
+                if (!ext.StartsWith(".neon-", StringComparison.OrdinalIgnoreCase) && !ext.StartsWith(".capri-", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!ids.Contains(id) || !File.Exists(file) || Path.GetFullPath(file).StartsWith(asideIn, StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    Directory.CreateDirectory(aside);
+                    string home = Path.GetDirectoryName(file);
+                    if (string.Equals(Path.GetFileName(home), id, StringComparison.OrdinalIgnoreCase) && !string.Equals(Path.GetFullPath(home), Path.GetFullPath(mods), StringComparison.OrdinalIgnoreCase))
+                        Directory.Move(home, Free(Path.Combine(aside, Path.GetFileName(home))));
+                    else
+                    {
+                        File.Move(file, Free(Path.Combine(aside, Path.GetFileName(file))));
+                        foreach (string beside in new[] { id, id + "-data", id + "-skin" })
+                        {
+                            string folder = Path.Combine(home, beside);
+                            if (Directory.Exists(folder)) Directory.Move(folder, Free(Path.Combine(aside, beside)));
+                        }
+                    }
+                    moved++;
+                }
+                catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+                catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+            }
+            return moved;
+        }
+
+        // A name in _old not yet taken: an earlier one set aside keeps its place.
+        private static string Free(string path)
+        {
+            if (!File.Exists(path) && !Directory.Exists(path)) return path;
+            for (int i = 2; ; i++)
+            {
+                string next = path + " (" + i + ")";
+                if (!File.Exists(next) && !Directory.Exists(next)) return next;
+            }
+        }
+    }
+
+    // D-007: mods the mods repo's index pulls, with why. Installed, one is switched off and can't be turned on; in the
+    // directory it isn't listed.
     internal static class ModsOff
     {
-        internal const string BuiltIn = "it overlaps what Capri does herself";
         internal const string Breaks = "it doesn't work with this Capri";
-
-        private static readonly Dictionary<string, string> carried = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            { "hearing-log", BuiltIn },
-            { "focus-mode", BuiltIn },
-            // Her tone comes from her personalities and her vibe, not a mod.
-            { "yuno-tone-presets", BuiltIn },
-            { "hair-down", Breaks },
-            // It reaches into her windows: on a tester's PC it shrank the Mainframe and her mini player to 2 by 2.
-            { "better-toolbar-capri", Breaks },
-        };
 
         private static readonly Dictionary<string, string> pulled = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static readonly object gate = new object();
@@ -32,18 +101,7 @@ namespace CapriDesktop
         {
             if (string.IsNullOrEmpty(id)) return null;
             string why;
-            if (carried.TryGetValue(id, out why)) return why;
-            lock (gate) if (pulled.TryGetValue(id, out why)) return why;
-            // The fix book's refusals by id, so one installed before the book turned it away goes off at her start too.
-            try
-            {
-                ModFixes.Fix fix;
-                Dictionary<string, ModFixes.Fix> book = ModFixes.Loaded();
-                if (book != null && book.TryGetValue(id, out fix) && fix != null && (fix.Verdict == "rejected" || fix.Verdict == "held"))
-                    return string.IsNullOrEmpty(fix.Why) ? Breaks : fix.Why.TrimEnd('.');
-            }
-            catch (Exception caughtOne) { Brain.Caught(caughtOne); }
-            return null;
+            lock (gate) return pulled.TryGetValue(id, out why) ? why : null;
         }
 
         // The repo's pulls from the last directory read, kept in her mods folder so they hold before the next one.

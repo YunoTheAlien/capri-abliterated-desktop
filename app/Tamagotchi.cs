@@ -7,7 +7,7 @@ using System.Windows.Forms;
 namespace CapriDesktop
 {
     // Her side of a pet game, which is a mod (tamagotchi, laid in off). With one running she gets hungry and it
-    // prices her food; without one, Feed her is a free kindness like a headpat and nothing is kept.
+    // prices her food; without one, Feed is a free kindness like a headpat and nothing is kept.
     internal sealed partial class Companion
     {
         internal const string TamagotchiMod = "tamagotchi";
@@ -36,7 +36,7 @@ namespace CapriDesktop
         // Her hunger counts only while a pet game runs with its feeding on.
         internal bool HungerOn { get { return AskPet(pet => pet.Feeding, false); } }
 
-        // Feed her is on her menu unless a pet game has turned its feeding off.
+        // Feed is in Interactions unless a pet game has turned its feeding off.
         internal bool FeedingOn { get { return RunningPet == null || HungerOn; } }
 
         // Food in the act list's order of cost, so her menu reads cheapest first.
@@ -91,30 +91,13 @@ namespace CapriDesktop
             foreach (ToolStripItem one in sorted) feedItem.DropDownItems.Add(one);
         }
 
-        // Where Feed her sits and what each food costs, as her menu opens.
+        // What each food costs, as her menu opens.
         private void ShowTamagotchi()
         {
             if (tamagotchiItem == null || feedItem == null) return;
             bool on = RunningPet != null;
-            // Feed her's list as her menu layout put it, her top list in stock.
-            ToolStripItemCollection top = feedItem.Owner != null && feedItem.Owner != tamagotchiItem.DropDown ? feedItem.Owner.Items : tamagotchiItem.Owner != null ? tamagotchiItem.Owner.Items : menu.Items;
-            // Feed her lives under Tamagotchi while a pet game runs, and back on her menu as it was without one.
-            if (on && feedItem.Owner != tamagotchiItem.DropDown)
-            {
-                int at = top.IndexOf(feedItem);
-                top.Remove(feedItem);
-                if (top.IndexOf(tamagotchiItem) < 0) top.Insert(Math.Max(0, at), tamagotchiItem);
-                tamagotchiItem.DropDownItems.Insert(tamagotchiItem.DropDownItems.IndexOf(pointsRule) + 1, feedItem);
-            }
-            else if (!on && feedItem.Owner == tamagotchiItem.DropDown)
-            {
-                int at = top.IndexOf(tamagotchiItem);
-                tamagotchiItem.DropDownItems.Remove(feedItem);
-                top.Remove(tamagotchiItem);
-                top.Insert(Math.Max(0, at), feedItem);
-            }
-            // Never on her right-click menu: its points, Feed her and the pet game's items come up from the Mainframe strip's
-            // rings and the Tamagotchi page's buttons. Without a pet game Feed her is on her menu as before.
+            // Feed is in Interactions either way; a pet game prices it and may name its dishes. Its points and items
+            // come up from the Mainframe strip's rings and the Tamagotchi page's buttons, never her right-click menu.
             tamagotchiItem.Visible = false;
             string heading = on ? AskPet(pet => pet.Heading, "") ?? "" : "";
             pointsLine.Visible = pointsRule.Visible = heading.Length > 0;
@@ -130,6 +113,87 @@ namespace CapriDesktop
                 food.Enabled = !on || AskPet(pet => pet.CanPay(named), true);
             }
             nuggiesItem.Visible = NuggiesFor(Personalities.Under);
+            Dishes(on);
+        }
+
+        // A pet game's dishes (its Meals, API 21) in Feed in place of a snack, a proper meal and something sweet: nuggies first
+        // for the personalities that have them, the dishes by price, then a drink and a treat. With none named, as before.
+        private readonly List<ToolStripMenuItem> dishItems = new List<ToolStripMenuItem>();
+        private static readonly string[] DishesReplace = { "A snack", "A proper meal", "Something sweet" };
+
+        private void Dishes(bool on)
+        {
+            foreach (ToolStripMenuItem gone in dishItems) feedItem.DropDownItems.Remove(gone);
+            dishItems.Clear();
+            string[] meals = on ? AskPet(pet => { ICapriPetDishes dishes = pet as ICapriPetDishes; return dishes == null ? null : dishes.Meals; }, null) : null;
+            List<string[]> named = new List<string[]>();
+            foreach (string meal in meals ?? new string[0])
+            {
+                string[] parts = (meal ?? "").Split('|');
+                int price;
+                if (parts.Length == 3 && parts[0].Trim().Length > 0 && int.TryParse(parts[2], out price) && price >= 0) named.Add(new[] { parts[0].Trim(), parts[1].Trim(), price.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+            }
+            foreach (ToolStripItem one in feedItem.DropDownItems)
+                if (Array.IndexOf(DishesReplace, one.Tag as string) >= 0) one.Visible = named.Count == 0;
+            if (named.Count == 0) return;
+            named.Sort((a, b) => int.Parse(a[2]).CompareTo(int.Parse(b[2])));
+            feedItem.DropDownItems.Remove(nuggiesItem);
+            feedItem.DropDownItems.Insert(0, nuggiesItem);
+            int at = 1;
+            foreach (string[] dish in named)
+            {
+                string title = dish[0], act = dish[1] == "snack" ? "snack" : "meal";
+                ToolStripMenuItem item = new ToolStripMenuItem(title, null, delegate { FeedPaid(act, title); }) { Tag = title };
+                Costed(item, title, int.Parse(dish[2]));
+                item.Enabled = AskPet(pet => pet.CanPay(title), true);
+                feedItem.DropDownItems.Insert(at++, item);
+                dishItems.Add(item);
+            }
+        }
+
+        // Interactions on her menu: Touch (a folder for each place on her), Feed, Rest (Sleep or Wake as
+        // she is, switching her) and Wash while a pet game has it.
+        private ToolStripMenuItem interactionsItem, touchItem, restItem, washItem;
+
+        private void MakeInteractions()
+        {
+            interactionsItem = new ToolStripMenuItem("Interactions");
+            touchItem = new ToolStripMenuItem("Touch");
+            FillTouch();
+            touchItem.DropDownOpening += delegate { TimedFill("touch menu", FillTouch); };
+            restItem = new ToolStripMenuItem("Sleep", null, delegate { Nap(!napAsked && !Asleep); });
+            washItem = new ToolStripMenuItem("Wash", null, delegate { ToolStripMenuItem pets = PetWash(); if (pets != null) pets.PerformClick(); });
+            foreach (ToolStripItem one in new ToolStripItem[] { touchItem, feedItem, restItem, washItem }) interactionsItem.DropDownItems.Add(one);
+        }
+
+        // Touch's places, made again as it opens so a side switched shows its own; each folder dressed as it is made.
+        private void FillTouch()
+        {
+            touchItem.DropDownItems.Clear();
+            ToolStripMenuItem list = TouchList();
+            ToolStripItem[] made = new ToolStripItem[list.DropDownItems.Count];
+            list.DropDownItems.CopyTo(made, 0);
+            foreach (ToolStripItem one in made)
+            {
+                touchItem.DropDownItems.Add(one);
+                ToolStripMenuItem folder = one as ToolStripMenuItem;
+                if (folder != null) LikeMenu(folder);
+            }
+        }
+
+        // The pet game's Wash her, when it has one.
+        private ToolStripMenuItem PetWash()
+        {
+            if (tamagotchiItem == null || RunningPet == null) return null;
+            foreach (ToolStripItem one in tamagotchiItem.DropDownItems) if (one.Text == "Wash her" && one.Available) return one as ToolStripMenuItem;
+            return null;
+        }
+
+        private void ShowInteractions()
+        {
+            if (interactionsItem == null) return;
+            restItem.Text = napAsked || Asleep ? "Wake" : "Sleep";
+            washItem.Visible = PetWash() != null;
         }
 
         // Her rest items as her state names them: lie down or sit up, sleep or wake.
@@ -173,7 +237,7 @@ namespace CapriDesktop
         // The pet game's heading, its points, while one runs; empty without.
         internal string PetHeading { get { return RunningPet != null ? AskPet(pet => pet.Heading, "") ?? "" : ""; } }
 
-        // Where a pet game's own items go in her Tamagotchi menu: last, so they follow Feed her.
+        // Where a pet game's own items go in her Tamagotchi menu: last, under its points.
         internal int PetItemsAt { get { return tamagotchiItem.DropDownItems.Count; } }
 
         // A food from her menu: paid to the pet game first when one runs, and free without one.
@@ -250,20 +314,27 @@ namespace CapriDesktop
 
 #if CHECKS
         // A pet game for the checks: food at its act list's price from 50 points, feeding on or off.
-        private sealed class StandInPet : ICapriPet
+        private sealed class StandInPet : ICapriPet, ICapriPetDishes
         {
+            // Its dishes for Feed, "name|size|price"; none by default, as a pet game with no cookbook.
+            internal string[] Named;
+            public string[] Meals { get { return Named; } }
             internal int Left = 50;
             internal bool Fed = true;
             public string Heading { get { return "Points: " + Left; } }
             public Color HeadingColour { get { return Color.Gold; } }
-            public int Cost(string food) { return FoodCost(food); }
+            public int Cost(string food)
+            {
+                foreach (string one in Named ?? new string[0]) { string[] parts = one.Split('|'); if (parts[0] == food) return int.Parse(parts[2]); }
+                return FoodCost(food);
+            }
             public bool Pay(string food) { if (!CanPay(food)) return false; Left -= Cost(food); return true; }
             public bool CanPay(string food) { return Left >= Cost(food); }
             public bool Feeding { get { return Fed; } }
         }
 
-        // With no pet game a day passes and nothing of hunger shows: no nag, no plain worth added, a plain label, Feed her
-        // free on her menu and no fed time kept. With one, all of it comes back and food is paid to it.
+        // With no pet game a day passes and nothing of hunger shows: no nag, no plain worth added, a plain label, Feed
+        // free and no fed time kept. With one, all of it comes back and food is paid to it.
         private void SmokePetOff(List<string> checks)
         {
             long fedWas = preferences.FedAt, treatedWas = preferences.TreatedAt;
@@ -280,7 +351,8 @@ namespace CapriDesktop
                 ShowFeedMenu();
                 int add;
                 string nag = HungerLine(clock.Elapsed.TotalSeconds, false), worth = Hunger("snack", out add);
-                bool label = feedItem.Text == "Feed her", onMenu = feedItem.Owner == menu && feedItem.Available && menu.Items.IndexOf(tamagotchiItem) < 0;
+                ShowInteractions();
+                bool label = feedItem.Text == "Feed", onMenu = feedItem.Owner == interactionsItem.DropDown && feedItem.Available && menu.Items.IndexOf(interactionsItem) >= 0 && !washItem.Available;
                 ToolStripMenuItem snack = null;
                 foreach (ToolStripItem one in feedItem.DropDownItems) if ((one.Tag as string) == "A snack") snack = one as ToolStripMenuItem;
                 bool free = snack != null && snack.ShortcutKeyDisplayString == null && snack.Enabled;
@@ -297,9 +369,9 @@ namespace CapriDesktop
                 };
                 bool rowGone = !petRow();
                 if (nag != null || worth != null || add != 0 || !label || !onMenu || !free || kept || !rowGone)
-                    throw new Exception("With no pet game, hunger still showed: a nag " + (nag ?? "none") + ", worth " + (worth ?? "none") + " +" + add + ", label " + feedItem.Text + ", Feed her on her menu " + onMenu + ", free " + free
+                    throw new Exception("With no pet game, hunger still showed: a nag " + (nag ?? "none") + ", worth " + (worth ?? "none") + " +" + add + ", label " + feedItem.Text + ", Feed under Interactions " + onMenu + ", free " + free
                         + ", fed time kept " + kept + ", While working's Tamagotchi row gone " + rowGone);
-                checks.Add("PASS with no pet game, a day without food brings no hunger: no nag, nothing added to a food's worth, a plain Feed her on her menu, free, no fed time kept and no Tamagotchi row in While working");
+                checks.Add("PASS with no pet game, a day without food brings no hunger: no nag, nothing added to a food's worth, a plain Feed under Interactions, free, no fed time kept and no Tamagotchi row in While working");
 
                 StandInPet pet = new StandInPet();
                 petStandIn = pet;
@@ -311,7 +383,7 @@ namespace CapriDesktop
                 ShowFeedMenu();
                 nag = HungerLine(clock.Elapsed.TotalSeconds, false);
                 worth = Hunger("snack", out add);
-                bool hungryLabel = feedItem.Text == "Feed her (hungry)", underIt = feedItem.Owner == tamagotchiItem.DropDown && pointsLine.Text == "Points: 50" && pointsLine.Available;
+                bool hungryLabel = feedItem.Text == "Feed (hungry)", underIt = feedItem.Owner == interactionsItem.DropDown && pointsLine.Text == "Points: 50" && pointsLine.Available;
                 bool priced = snack != null && snack.ShortcutKeyDisplayString == FoodCost("A snack").ToString(System.Globalization.CultureInfo.InvariantCulture);
                 FeedPaid("snack", "A snack");
                 bool paid = pet.Left == 50 - FoodCost("A snack") && preferences.FedAt > 0;
@@ -327,8 +399,28 @@ namespace CapriDesktop
                 bool feedingOff = !feedItem.Available && !HungerOn;
                 if (nag == null || worth != "hungry" || add != 2 || !hungryLabel || !underIt || !priced || !paid || !refused || !feedingOff || !rowBack)
                     throw new Exception("With a pet game, hunger didn't come back: a nag " + (nag ?? "none") + ", worth " + (worth ?? "none") + " +" + add + ", label " + feedItem.Text + ", under Tamagotchi with its heading " + underIt
-                        + ", priced " + priced + ", paid " + paid + ", greyed and refused when short " + refused + ", its feeding off hides Feed her " + feedingOff + ", While working's row back " + rowBack);
-                checks.Add("PASS with a pet game, hunger comes back: her nag, a hungry food worth 2 more and Feed her (hungry), under Tamagotchi with its heading; food is priced and paid to it, greyed and refused when it can't be, While working's Tamagotchi row is back, and its Feeding off hides Feed her");
+                        + ", priced " + priced + ", paid " + paid + ", greyed and refused when short " + refused + ", its feeding off hides Feed " + feedingOff + ", While working's row back " + rowBack);
+                checks.Add("PASS with a pet game, hunger comes back: her nag, a hungry food worth 2 more and Feed (hungry), under Interactions; food is priced and paid to it, greyed and refused when it can't be, While working's Tamagotchi row is back, and its Feeding off hides Feed");
+                // Its dishes: nuggies first where she has them, the dishes by price in place of a snack, a meal and something
+                // sweet, then a drink and a treat; one fed paid at its price; none named, today's foods back.
+                pet.Fed = true;
+                pet.Left = 50;
+                pet.Named = new[] { "Beef tacos|big meal|19", "Cheese toastie|snack|10" };
+                ShowTamagotchi();
+                List<string> shownFoods = new List<string>();
+                foreach (ToolStripItem one in feedItem.DropDownItems) if (one.Available && one != nuggiesItem) shownFoods.Add(one.Text + " " + ((ToolStripMenuItem)one).ShortcutKeyDisplayString);
+                bool nuggiesFirst = feedItem.DropDownItems.IndexOf(nuggiesItem) == 0;
+                ToolStripMenuItem toastie = System.Linq.Enumerable.FirstOrDefault(System.Linq.Enumerable.Cast<ToolStripItem>(feedItem.DropDownItems), one => one.Text == "Cheese toastie") as ToolStripMenuItem;
+                if (toastie != null) toastie.PerformClick();
+                bool dishPaid = pet.Left == 40;
+                pet.Named = null;
+                ShowTamagotchi();
+                bool snackBack = false, toastieGone = true;
+                foreach (ToolStripItem one in feedItem.DropDownItems) { if ((one.Tag as string) == "A snack" && one.Available) snackBack = true; if (one.Text == "Cheese toastie") toastieGone = false; }
+                bool stockBack = snackBack && toastieGone;
+                if (string.Join(", ", shownFoods.ToArray()) != "Cheese toastie 10, Beef tacos 19, Something to drink 10, A treat 20" || !nuggiesFirst || !dishPaid || !stockBack)
+                    throw new Exception("A pet game's dishes in Feed: " + string.Join(", ", shownFoods.ToArray()) + ", nuggies first " + nuggiesFirst + ", paid " + dishPaid + ", today's back after " + stockBack);
+                checks.Add("PASS a pet game's dishes in Feed: nuggies first, its dishes by price in place of a snack, a meal and something sweet, then a drink and a treat; one fed is paid at its price; with none named today's foods come back");
             }
             finally
             {
@@ -348,8 +440,16 @@ namespace CapriDesktop
 #endif
 
         // Hungry as Emo and as Bratty, her nag comes from her own lines and some ask for nuggies; as Caregiver it is the
-        // shared lines, none about nuggies. Null when right.
+        // shared lines, none about nuggies. Null when right. Asked with no mood on, as a mood's own hunger lines speak first.
         private string HungerAsks()
+        {
+            string moodWas = Personalities.Attitude;
+            Personalities.Attitude = "";
+            try { return HungerAsksPlain(); }
+            finally { Personalities.Attitude = moodWas; }
+        }
+
+        private string HungerAsksPlain()
         {
             foreach (string named in new[] { "Emo", "Bratty", "Caregiver" })
             {
@@ -426,7 +526,7 @@ namespace CapriDesktop
                 if (shared.IndexOf(Personalities.OtherSpelling, StringComparison.OrdinalIgnoreCase) >= 0) throw new Exception("lines.md spells it " + Personalities.OtherSpelling);
                 foreach (string pool in new[] { "## trinket likes it", "## flowers likes it", "## plushie likes it", "## gift likes it", "## gift remembered" })
                     if (shared.IndexOf(pool, StringComparison.Ordinal) < 0) throw new Exception("lines.md has no " + pool);
-                checks.Add("PASS chimpken nuggies are on Feed her only while she is Emo or Bratty, and feed her paid to the pet game; every pack ships its gift sections and likes, Emo and Bratty their nuggies, and lines.md the shared gift pools");
+                checks.Add("PASS chimpken nuggies are on Feed only while she is Emo or Bratty, and feed her paid to the pet game; every pack ships its gift sections and likes, Emo and Bratty their nuggies, and lines.md the shared gift pools");
                 checks.Add("PASS Emo and Bratty ask for nuggies when hungry, in their own peckish and hungry lines, and joke about stolen nuggies; the villain origin line is under their nuggies; chimpken is the only spelling in any pack or lines.md; Caregiver keeps the shared hunger lines");
                 checks.Add(attached ? "PASS Emo and Bratty on the second side keep every nuggies line, in their own copies there, all spelled chimpken"
                     : "LIMIT Emo and Bratty on the second side: nothing attached in this build to check against");

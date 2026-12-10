@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Brain hub</title><link rel="stylesheet" href="hub.css"></head><body>
+<div class="top">
+  <div class="pill" id="state"><i></i><span>Stopped</span></div>
+  <div class="field"><b>ADDRESS</b><span id="address"></span><button data-copy="address">Copy</button></div>
+  <div class="field"><b>TOKEN</b><span id="token"></span><button data-copy="token">Copy</button><button id="newToken">New</button></div>
+  <span class="chip">OPENAI</span><span class="chip">ANTHROPIC</span>
+  <div class="sp"></div>
+  <button data-copy="continue" title="Continue from Open VSX in VSCodium; paste into its config.yaml under models; pick Brain hub">Copy for Continue</button>
+  <button id="saveContinue" title="A whole config.yaml for Continue's folder">Save Continue config</button>
+  <button id="run">Stop</button>
+</div>
+<div class="problem" id="problem" hidden></div>
+<div class="main">
+  <div class="left">
+    <div class="h">CHAIN<span class="sp"></span><button id="rules">rules.txt</button></div>
+    <div class="chain">
+      <div class="cols"><span></span><span>#</span><span>LINK</span><span>LIMITS</span><span>TODAY</span><span>STATE</span><span>ON</span></div>
+      <div id="links"></div>
+    </div>
+    <div class="add"><button data-add="key">+ Key</button><button data-add="local">+ Local server</button></div>
+    <div class="detail" id="detail" hidden>
+      <div class="t"><span id="dTitle"></span><span class="sp"></span><span class="tested" id="tested"></span><button id="test">Test</button><button id="remove">Remove</button></div>
+      <div class="f"><label>PROVIDER</label><select id="dProvider"></select></div>
+      <div class="f"><label>MODEL</label><input id="dModel" spellcheck="false"></div>
+      <div class="f" id="keyBox"><label>KEY</label><input id="dKey" type="password" spellcheck="false" autocomplete="off"></div>
+      <div class="f"><label>ADDRESS</label><input id="dBase" spellcheck="false"></div>
+      <div class="f"><label>A MINUTE</label><input id="dMinute" inputmode="numeric"></div>
+      <div class="f"><label>A DAY</label><input id="dDay" inputmode="numeric"></div>
+      <div class="f"><label>FORMAT</label><select id="dFormat"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select></div>
+      <div class="f wide"><label>PASSES ON</label><div class="tags" id="passes"></div></div>
+      <div class="f wide"><label>REFUSAL OPENINGS</label><div class="tags" id="openings"></div></div>
+    </div>
+  </div>
+  <div class="right">
+    <div class="h">ASKS<span class="sp"></span><button id="clear">Clear</button></div>
+    <div class="asks" id="asks"></div>
+  </div>
+</div>
+<script src="hub.js"></script>
+</body></html>

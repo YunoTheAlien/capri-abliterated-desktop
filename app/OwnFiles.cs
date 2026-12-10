@@ -4,7 +4,7 @@ using System.Reflection;
 
 namespace CapriDesktop
 {
-    // Her built-in files: her code's own first, then Capri.exe's, where her art, fonts, sounds and camera live so that file
+    // Her built-in files: her code's own first, then her program's, where her art, fonts, sounds and camera live so that file
     // changes only when one of them does. Built as one file, both are the same.
     internal sealed class OwnFiles
     {

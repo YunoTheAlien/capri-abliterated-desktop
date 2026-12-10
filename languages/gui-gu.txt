@@ -1,5 +1,5 @@
 # Her menus and labels in Gujarati: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe ખોલો
+Open DesktopNeon Mainframe	DesktopNeon Mainframe ખોલો
 Her folder	તેનું ફોલ્ડર
 Play	ચલાવો
 Music	સંગીત
@@ -7,7 +7,7 @@ Chess	ચેસ
 Connect four	ચાર-ઇન-એ-રો
 Tic-tac-toe	ટિક-ટેક-ટો
 Rock, paper, scissors	પથ્થર, કાગળ, કાતર
-Hide Capri	Capri છુપાવો
+Hide DesktopNeon	DesktopNeon છુપાવો
 Hologram	હોલોગ્રામ
 Normal	સામાન્ય
 Small	નાનું
@@ -37,7 +37,7 @@ Help page	મદદ પેજ
 Join the Discord	Discord માં જોડાઓ
 Copy error details	ભૂલની વિગતો કૉપી કરો
 Check for updates	અપડેટ તપાસો
-Quit Capri	Capri બંધ કરો
+Quit DesktopNeon	DesktopNeon બંધ કરો
 MAINFRAME	MAINFRAME
 Settings	સેટિંગ્સ
 Mods	મોડ્સ
@@ -220,4 +220,4 @@ Quiet until turned off	બંધ થાય ત્યાં સુધી શા�
 Export settings	સેટિંગ્સ નિકાસ કરો
 Import settings	સેટિંગ્સ આયાત કરો
 Save Mainframe position	Mainframe નું સ્થાન સાચવો
-Capri options	Capri વિકલ્પો
+DesktopNeon options	DesktopNeon વિકલ્પો

@@ -239,8 +239,8 @@ namespace CapriDesktop
             {
                 Details = doing,
                 Times = new DiscordTimes { Start = started },
-                Assets = new DiscordAssets { Image = Picture, Text = "Capri " + version },
-                Buttons = new[] { new DiscordButton { Label = "Get Capri", Url = Site } }
+                Assets = new DiscordAssets { Image = Picture, Text = "DesktopNeon " + version },
+                Buttons = new[] { new DiscordButton { Label = "Get DesktopNeon", Url = Site } }
             };
             // If Discord turns any of the extras down, she goes back to the plain line for the rest of this run.
             if (!plain)

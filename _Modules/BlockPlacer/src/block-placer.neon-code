@@ -1,0 +1,252 @@
+// capri-mod: 1
+// id: block-placer
+// name: Block placer
+// version: 0.3.1
+// author: Yuno
+// description: A building game at eye level: a world made from a seed, whole blocks and 1/16 bits, a block painter, and her building beside you. Its own page, made only of its own files.
+// permissions: web
+// requires: api 26
+// kind: app
+// section: fun
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using CapriDesktop;
+
+// The world lives on the page and is kept here between visits (world.json, blocks.json). A mod sends "blockplacer do"
+// with {"call":..., "args":[...]} and hears "blockplacer did"; a build for her house goes to Neoni as "blockplacer house".
+public class BlockPlacer : ICapriMod
+{
+    private ICapriHost capri;
+    private string WorldFile { get { return Path.Combine(capri.Folder, "world.json"); } }
+    private string BlocksFile { get { return Path.Combine(capri.Folder, "blocks.json"); } }
+    private readonly List<string> asked = new List<string>();
+    private readonly Dictionary<string, string> waiting = new Dictionary<string, string>();
+    private int ticket;
+    // Mods that opened the page, told when it is up and when it closes; whether she was asked in.
+    private readonly List<string> openers = new List<string>();
+    private bool herAsked, herIn;
+
+    public void Start(ICapriHost host)
+    {
+        capri = host;
+        capri.Mainframe.AddTile("Block placer", "cube", delegate { Open(); });
+        capri.Mods.Received += delegate(string from, string topic, string data) { Asked(from, topic, data); };
+        capri.Web.Closed += delegate
+        {
+            foreach (string one in openers) capri.Mods.SendTo(one, "blockplacer closed", "{\"her\":" + (herIn ? "true" : "false") + "}");
+            openers.Clear(); herAsked = false; herIn = false;
+        };
+    }
+
+    public bool Heard(string words) { return false; }
+
+    public void Stop() { }
+
+    private void Open() { capri.Web.Open("Block placer", "index.html", FromPage); }
+
+    // ---------- the page ----------
+
+    private void FromPage(string json)
+    {
+        string did = Field(json, "did"), id = Field(json, "id");
+        if (id != null && waiting.ContainsKey(id)) { capri.Mods.SendTo(waiting[id], "blockplacer did", json); waiting.Remove(id); return; }
+        switch (did)
+        {
+            case "open":
+                // The saved world and blocks first, then any calls that came while the page was shut.
+                string world = Read(WorldFile), blocks = Read(BlocksFile);
+                if (world != null || blocks != null) capri.Web.Send("{\"call\":\"load\",\"args\":[" + (world ?? "null") + "," + (blocks ?? "[]") + "]}");
+                foreach (string call in asked) capri.Web.Send(call);
+                asked.Clear();
+                if (herAsked) { capri.Web.Send("{\"call\":\"herEnter\",\"args\":[" + herAt + "],\"id\":\"her-in\"}"); herAsked = false; }
+                else Opened(false);
+                break;
+            case null:
+                if (id == "her-in") { herIn = true; Tint(); Opened(true); }
+                break;
+            case "save world": Write(WorldFile, Inner(json, "world")); break;
+            case "save block": SaveBlock(Inner(json, "block")); break;
+            case "export block": Export(Field(json, "file"), Inner(json, "block")); break;
+            case "export to neoni": capri.Mods.Send("blockplacer house", Inner(json, "house")); break;
+            case "list files": SendFiles(); break;
+            case "read file": SendFile(Field(json, "kind"), Field(json, "name")); break;
+            case "write file": { string path = PathOf(Field(json, "kind"), Field(json, "name")); if (path != null) { Directory.CreateDirectory(Path.GetDirectoryName(path)); Write(path, Inner(json, "data")); } SendFiles(); break; }
+            case "write view": WriteView(Field(json, "file"), json); break;
+        }
+    }
+
+    // ---------- Neoni and other mods ----------
+
+    private void Asked(string from, string topic, string data)
+    {
+        // Opened by a mod; with "her" true she walks in once the page is up, at "x" and "z" when given. With "ifOpen" true
+        // a shut page stays shut and nothing is queued.
+        if (topic == "blockplacer open")
+        {
+            if (!capri.Web.IsOpen && (data ?? "").Replace(" ", "").Contains("\"ifOpen\":true")) return;
+            if (!openers.Contains(from)) openers.Add(from);
+            bool her = (data ?? "").Replace(" ", "").Contains("\"her\":true");
+            herAt = Number(data, "x") != null && Number(data, "z") != null ? Number(data, "x") + "," + Number(data, "z") : "";
+            if (capri.Web.IsOpen)
+            {
+                if (her && !herIn) { capri.Web.Send("{\"call\":\"herEnter\",\"args\":[" + herAt + "],\"id\":\"her-in\"}"); }
+                else Opened(herIn);
+            }
+            else { herAsked = her; Open(); }
+            return;
+        }
+        if (topic != "blockplacer do" || string.IsNullOrEmpty(data)) return;
+        if (data.Contains("\"herLeave\"")) herIn = false;
+        string id = "m" + (++ticket);
+        waiting[id] = from;
+        string call = data.TrimEnd().TrimEnd('}') + ",\"id\":\"" + id + "\"}";
+        if (capri.Web.IsOpen) capri.Web.Send(call);
+        else { asked.Add(call); if (asked.Count > 50) asked.RemoveAt(0); capri.Mods.SendTo(from, "blockplacer did", "{\"waiting\":true,\"id\":\"" + id + "\"}"); }
+    }
+
+    private string herAt = "";
+
+    // Her body in the colours of the look she has on, a worn model's included.
+    private void Tint()
+    {
+        List<string> parts = new List<string>();
+        foreach (KeyValuePair<string, string> part in capri.Her.Colours) parts.Add("\"" + Escape(part.Key) + "\":\"" + Escape(part.Value) + "\"");
+        if (parts.Count > 0) capri.Web.Send("{\"call\":\"herColours\",\"args\":[{" + string.Join(",", parts.ToArray()) + "}]}");
+    }
+
+    private void Opened(bool her) { foreach (string one in openers) capri.Mods.SendTo(one, "blockplacer opened", "{\"her\":" + (her ? "true" : "false") + "}"); }
+
+    // A number field in a mod's JSON, as written, or null.
+    private static string Number(string json, string name)
+    {
+        Match m = Regex.Match(json ?? "", "\"" + Regex.Escape(name) + "\"\\s*:\\s*(-?[0-9]+(\\.[0-9]+)?)");
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    // ---------- files ----------
+
+    private void SaveBlock(string block)
+    {
+        if (block == null) return;
+        string name = Field(block, "name");
+        List<string> all = new List<string>();
+        string had = Read(BlocksFile);
+        if (had != null) foreach (Match one in Regex.Matches(had, "\\{\"name\":\"[^\"]*\"[^\\]]*?\\]\\}(?=,\\{|\\])")) if (Field(one.Value, "name") != name) all.Add(one.Value);
+        all.Add(block);
+        Write(BlocksFile, "[" + string.Join(",", all.ToArray()) + "]");
+    }
+
+    private void Export(string file, string block)
+    {
+        if (block == null) return;
+        string safe = Regex.Replace(file ?? "block.block.json", "[^A-Za-z0-9_.-]", "_");
+        string folder = Path.Combine(capri.Folder, "exports");
+        Directory.CreateDirectory(folder);
+        Write(Path.Combine(folder, safe), block);
+        capri.Log("Exported " + safe + " to " + folder);
+    }
+
+    // Saves: maps in saves, blueprints in blueprints, exported blocks in exports, clips in animations, Blueprinting
+    // graphs in graphs; a file copied in shows in its list.
+    private static readonly string[][] Kinds = { new[] { "worlds", "saves", ".world.json" }, new[] { "blueprints", "blueprints", ".blueprint.json" }, new[] { "exports", "exports", ".block.json" }, new[] { "animations", "animations", ".anim.json" }, new[] { "graphs", "graphs", ".graph.json" } };
+
+    private string PathOf(string kind, string name)
+    {
+        foreach (string[] k in Kinds)
+            if (k[0] == kind && !string.IsNullOrEmpty(name)) return Path.Combine(capri.Folder, k[1], Regex.Replace(name, "[^A-Za-z0-9 _.-]", "_") + k[2]);
+        return null;
+    }
+
+    // A blueprint's views beside it: its pictures from the page's PNG text, and the file saying how they lie.
+    private void WriteView(string file, string json)
+    {
+        string data = Field(json, "data");
+        if (string.IsNullOrEmpty(file)) return;
+        string safe = Regex.Replace(file, "[^A-Za-z0-9 _.-]", "_"), folder = Path.Combine(capri.Folder, "blueprints");
+        const string png = "data:image/png;base64,";
+        Directory.CreateDirectory(folder);
+        if (safe.EndsWith(".png") && data != null && data.StartsWith(png))
+        {
+            try { File.WriteAllBytes(Path.Combine(folder, safe), Convert.FromBase64String(data.Substring(png.Length))); }
+            catch (FormatException) { }
+            catch (IOException) { }
+        }
+        else if (safe.EndsWith("_views.json")) Write(Path.Combine(folder, safe), Inner(json, "data"));
+    }
+
+    private void SendFiles()
+    {
+        StringBuilder all = new StringBuilder("{\"files\":{");
+        for (int n = 0; n < Kinds.Length; n++)
+        {
+            string folder = Path.Combine(capri.Folder, Kinds[n][1]);
+            all.Append(n == 0 ? "" : ",").Append("\"" + Kinds[n][0] + "\":[");
+            bool first = true;
+            if (Directory.Exists(folder))
+                foreach (string file in Directory.GetFiles(folder, "*" + Kinds[n][2]))
+                {
+                    FileInfo info = new FileInfo(file);
+                    string name = info.Name.Substring(0, info.Name.Length - Kinds[n][2].Length);
+                    long saved = (long)(info.LastWriteTimeUtc - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+                    all.Append(first ? "" : ",").Append("{\"name\":\"" + Escape(name) + "\",\"saved\":" + saved + ",\"bytes\":" + info.Length);
+                    if (Kinds[n][0] == "blueprints")
+                    {
+                        string text = Read(file) ?? "", size = Inner(text, "size"), kind = Field(text, "kind"), icon = Field(text, "icon");
+                        if (size != null && Regex.IsMatch(size, @"^\[[0-9, ]+\]$")) all.Append(",\"size\":" + size);
+                        if (kind != null) all.Append(",\"kind\":\"" + Escape(kind) + "\"");
+                        if (icon != null) all.Append(",\"icon\":\"" + Escape(icon) + "\"");
+                    }
+                    all.Append("}");
+                    first = false;
+                }
+            all.Append("]");
+        }
+        capri.Web.Send(all.Append("}}").ToString());
+    }
+
+    private void SendFile(string kind, string name)
+    {
+        string path = PathOf(kind, name), text = path == null ? null : Read(path);
+        capri.Web.Send("{\"file\":{\"kind\":\"" + Escape(kind) + "\",\"name\":\"" + Escape(name) + "\",\"data\":" + (string.IsNullOrWhiteSpace(text) ? "null" : text) + "}}");
+    }
+
+    private static string Escape(string s) { return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\""); }
+
+    private static string Read(string path) { try { return File.Exists(path) ? File.ReadAllText(path) : null; } catch (IOException) { return null; } }
+
+    private static void Write(string path, string text)
+    {
+        if (text == null) return;
+        string temp = path + ".new";
+        try { File.WriteAllText(temp, text, new UTF8Encoding(false)); if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path); }
+        catch (IOException) { }
+    }
+
+    // A string field at the top of a message, and a whole object or array field as its text.
+    private static string Field(string json, string name)
+    {
+        Match m = Regex.Match(json ?? "", "\"" + Regex.Escape(name) + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    private static string Inner(string json, string name)
+    {
+        Match m = Regex.Match(json ?? "", "\"" + Regex.Escape(name) + "\"\\s*:\\s*");
+        if (!m.Success) return null;
+        int at = m.Index + m.Length, depth = 0;
+        bool text = false;
+        for (int i = at; i < json.Length; i++)
+        {
+            char c = json[i];
+            if (text) { if (c == '\\') i++; else if (c == '"') text = false; continue; }
+            if (c == '"') text = true;
+            else if (c == '{' || c == '[') depth++;
+            else if (c == '}' || c == ']') { depth--; if (depth == 0) return json.Substring(at, i - at + 1); }
+        }
+        return null;
+    }
+}

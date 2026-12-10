@@ -349,6 +349,8 @@ namespace CapriDesktop
             // The Planner likewise: the plug-in is its switch, and its tile shows in TOOLS while it's on.
             BuiltIns[Mods.PlannerStarter] = delegate { return new McpBuiltIn(Mods.PlannerStarter, delegate { return new List<Dictionary<string, object>>(); }, delegate { return null; }); };
             BuiltIns[Mods.BudgetStarter] = delegate { return new McpBuiltIn(Mods.BudgetStarter, delegate { return new List<Dictionary<string, object>>(); }, delegate { return null; }); };
+            // The brain hub too: its switch, its tile and its window; it gives her brain no tools.
+            BuiltIns[Mods.HubStarter] = delegate { return new McpBuiltIn(Mods.HubStarter, delegate { return new List<Dictionary<string, object>>(); }, delegate { return null; }); };
         }
 
         // A tool that asks every time, whatever its cog or SECURITY says: sending mail from her Email plug-in.

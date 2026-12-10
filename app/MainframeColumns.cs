@@ -13,6 +13,8 @@ namespace CapriDesktop
         internal static class LeftColumn
         {
             internal const int Left = 28, Wide = 280, Rim = Left + Wide + 12, Side = Rim + 16;
+            // The frame's own outer edges (Frame draws 4 out from the list and round its bar): a row over it lines up on these.
+            internal const int FrameLeft = Left - 4, FrameRight = Left + Wide + 13;
 
             // The list and its slim bar inside the frame: the bar 3 after the list, in her global colours.
             internal static void Place(ScrollPanel list, SlimBar bar, int top, int tall, float zoom)

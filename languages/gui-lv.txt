@@ -1,5 +1,5 @@
 # Her menus and labels in Latvian: the English, a tab, then the translation.
-Open Capri Mainframe	Atvērt Capri Mainframe
+Open DesktopNeon Mainframe	Atvērt DesktopNeon Mainframe
 Her folder	Viņas mape
 Play	Atskaņot
 Music	Mūzika
@@ -7,7 +7,7 @@ Chess	Šahs
 Connect four	Četri savienojumā
 Tic-tac-toe	Krustiņi un nullītes
 Rock, paper, scissors	Akmens, papīrs, šķēres
-Hide Capri	Paslēpt Capri
+Hide DesktopNeon	Paslēpt DesktopNeon
 Hologram	Hologramma
 Normal	Parasts
 Small	Mazs
@@ -37,7 +37,7 @@ Help page	Palīdzības lapa
 Join the Discord	Pievienoties Discord
 Copy error details	Kopēt kļūdas detaļas
 Check for updates	Pārbaudīt atjauninājumus
-Quit Capri	Iziet no Capri
+Quit DesktopNeon	Iziet no DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Iestatījumi
 Mods	Modifikācijas
@@ -220,4 +220,4 @@ Quiet until turned off	Kluss līdz izslēgšanai
 Export settings	Eksportēt iestatījumus
 Import settings	Importēt iestatījumus
 Save Mainframe position	Saglabāt Mainframe atrašanās vietu
-Capri options	Capri opcijas
+DesktopNeon options	DesktopNeon opcijas

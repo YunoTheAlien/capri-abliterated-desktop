@@ -15,7 +15,7 @@ foreach ($installed in (Join-Path $capriDir '.capri-install'), (Join-Path $capri
 $err = Join-Path $env:TEMP ('capri-package-' + [guid]::NewGuid().ToString('N') + '.txt')
 function Run([string]$flags) {
     $p = Start-Process $setup -ArgumentList $flags -Wait -PassThru -RedirectStandardError $err
-    if ($p.ExitCode -ne 0) { throw "Capri-Setup.exe $flags exited $($p.ExitCode): $(Get-Content $err -Raw)" }
+    if ($p.ExitCode -ne 0) { throw "DesktopNeon-Setup.exe $flags exited $($p.ExitCode): $(Get-Content $err -Raw)" }
 }
 try {
     Run '--silent --package winget'
@@ -27,8 +27,8 @@ try {
     foreach ($flags in '--silent --package apt', '--silent --package 0', '--silent --package -', '--package winget', '--uninstall --silent --package winget') {
         $before = (Get-FileHash $marker -Algorithm SHA256).Hash
         $p = Start-Process $setup -ArgumentList $flags -Wait -PassThru -RedirectStandardError $err
-        if ($p.ExitCode -ne 2) { throw "Capri-Setup.exe $flags exited $($p.ExitCode)." }
-        if ((Get-FileHash $marker -Algorithm SHA256).Hash -ne $before) { throw "Capri-Setup.exe $flags changed the marker." }
+        if ($p.ExitCode -ne 2) { throw "DesktopNeon-Setup.exe $flags exited $($p.ExitCode)." }
+        if ((Get-FileHash $marker -Algorithm SHA256).Hash -ne $before) { throw "DesktopNeon-Setup.exe $flags changed the marker." }
     }
     if (!(Test-Path (Join-Path $capriDir '.capri-install'))) { throw 'A refused command removed her.' }
     Run '--silent --package scoop'

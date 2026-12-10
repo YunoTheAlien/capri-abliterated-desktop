@@ -1,5 +1,5 @@
 # Her menus and labels in Swahili: the English, a tab, then the translation.
-Open Capri Mainframe	Fungua Capri Mainframe
+Open DesktopNeon Mainframe	Fungua DesktopNeon Mainframe
 Her folder	Folda yake
 Play	Cheza
 Music	Muziki
@@ -7,7 +7,7 @@ Chess	Chesi
 Connect four	Nne mfululizo
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Jiwe, karatasi, mkasi
-Hide Capri	Ficha Capri
+Hide DesktopNeon	Ficha DesktopNeon
 Hologram	Hologramu
 Normal	Kawaida
 Small	Ndogo
@@ -37,7 +37,7 @@ Help page	Ukurasa wa msaada
 Join the Discord	Jiunge na Discord
 Copy error details	Nakili maelezo ya hitilafu
 Check for updates	Angalia masasisho
-Quit Capri	Funga Capri
+Quit DesktopNeon	Funga DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Mipangilio
 Mods	Moduli
@@ -220,4 +220,4 @@ Quiet until turned off	Kimya hadi kizimwe
 Export settings	Hamisha mipangilio
 Import settings	Leta mipangilio
 Save Mainframe position	Hifadhi nafasi ya Mainframe
-Capri options	Chaguo za Capri
+DesktopNeon options	Chaguo za DesktopNeon

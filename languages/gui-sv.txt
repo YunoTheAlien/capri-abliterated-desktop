@@ -1,5 +1,5 @@
 # Her menus and labels in Swedish: the English, a tab, then the translation.
-Open Capri Mainframe	Öppna Capri Mainframe
+Open DesktopNeon Mainframe	Öppna DesktopNeon Mainframe
 Her folder	Hennes mapp
 Play	Spela
 Music	Musik
@@ -7,7 +7,7 @@ Chess	Schack
 Connect four	Fyra i rad
 Tic-tac-toe	Tre i rad
 Rock, paper, scissors	Sten, sax, påse
-Hide Capri	Dölj Capri
+Hide DesktopNeon	Dölj DesktopNeon
 Hologram	Hologram
 Normal	Normal
 Small	Liten
@@ -37,7 +37,7 @@ Help page	Hjälpsida
 Join the Discord	Gå med i Discord
 Copy error details	Kopiera felinformation
 Check for updates	Sök efter uppdateringar
-Quit Capri	Avsluta Capri
+Quit DesktopNeon	Avsluta DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Inställningar
 Mods	Mods
@@ -220,4 +220,4 @@ Quiet until turned off	Tyst tills avstängt
 Export settings	Exportera inställningar
 Import settings	Importera inställningar
 Save Mainframe position	Spara Mainframe-position
-Capri options	Capri-alternativ
+DesktopNeon options	DesktopNeon-alternativ

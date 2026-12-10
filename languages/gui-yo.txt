@@ -1,5 +1,5 @@
 # Her menus and labels in Yoruba: the English, a tab, then the translation.
-Open Capri Mainframe	Ṣí Capri Mainframe
+Open DesktopNeon Mainframe	Ṣí DesktopNeon Mainframe
 Her folder	Àpò rẹ̀
 Play	Ṣe
 Music	Orin
@@ -7,7 +7,7 @@ Chess	Chess
 Connect four	Mẹ́rin lórí ọ̀wọ́n
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Òkúta, ìwé, àkàbà
-Hide Capri	Fi Capri pamọ́
+Hide DesktopNeon	Fi DesktopNeon pamọ́
 Hologram	Hologram
 Normal	Déédéé
 Small	Kékeré
@@ -37,7 +37,7 @@ Help page	Ojú ìwé ìrànlọ́wọ́
 Join the Discord	Darapọ̀ mọ́ Discord
 Copy error details	Daakọ àlàyé àṣìṣe
 Check for updates	Ṣayẹ̀wò fún àtúnṣe
-Quit Capri	Jáde kúrò ní Capri
+Quit DesktopNeon	Jáde kúrò ní DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Ètò
 Mods	Mods
@@ -220,4 +220,4 @@ Quiet until turned off	Ìdákẹ́jẹ́ẹ́ títí a ó fi pa á
 Export settings	Gbé ètò jáde
 Import settings	Gbé ètò wọlé
 Save Mainframe position	Fi ipo Mainframe pamọ
-Capri options	Àwọn àṣàyàn Capri
+DesktopNeon options	Àwọn àṣàyàn DesktopNeon

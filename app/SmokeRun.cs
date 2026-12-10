@@ -14,6 +14,8 @@ namespace CapriDesktop
     {
         internal string[] Only = new string[0];
         internal bool Steps, NoSteps;
+        // --step N: the steps up to N and no further, so one step is reached with the ones it builds on.
+        internal int UpToStep = -1;
         internal bool RunSteps { get { return Steps || (!NoSteps && Only.Length == 0); } }
 
         internal static SmokeOptions Parse(string[] args)
@@ -22,6 +24,13 @@ namespace CapriDesktop
             for (int i = 2; i < args.Length; i++)
             {
                 if (args[i] == "--steps") options.Steps = true;
+                else if (args[i] == "--step" && i + 1 < args.Length)
+                {
+                    int upTo;
+                    if (!int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out upTo) || upTo < 0) throw new ArgumentException("--step needs a step number.");
+                    options.Steps = true;
+                    options.UpToStep = upTo;
+                }
                 else if (args[i] == "--no-steps") options.NoSteps = true;
                 else if (args[i] == "--only" && i + 1 < args.Length)
                 {
@@ -68,7 +77,9 @@ namespace CapriDesktop
             internal string Name, Parent;
         }
         private static readonly Stack<SectionTime> timings = new Stack<SectionTime>();
-        internal static bool Worker { get { return Environment.GetEnvironmentVariable(WorkerVariable) == "1"; } }
+        // Read once: it is set before the worker starts, and her window asks on every message.
+        private static readonly bool worker = Environment.GetEnvironmentVariable(WorkerVariable) == "1";
+        internal static bool Worker { get { return worker; } }
 
         // What the seed folder holds, copied into a worker's folder before it starts. Nothing when the
         // variable is unset, which is every ordinary run.
@@ -138,11 +149,12 @@ namespace CapriDesktop
             }
         }
 
-        // A step or section 10 s from running out of time notes where the UI thread is stuck in hangs.txt, so its timeout
-        // can say what hung. A step only flushes its checks when it ends, so without this a timeout says nothing more.
+        // 40 s and 10 s before a step or section runs out of time, where the UI thread is stuck: in hangs.txt and as her
+        // log's last line, which the timeout quotes even where hangs.txt never reaches the report. Two reads show a loop.
         private static void Watch()
         {
             long noted = 0;
+            int reads = 0;
             while (true)
             {
                 Thread.Sleep(1000);
@@ -150,15 +162,24 @@ namespace CapriDesktop
                 long start;
                 int seconds;
                 lock (progressLock) { phase = kind; name = current; start = began.Ticks; seconds = limit; }
-                if (phase != "step" && phase != "section" || start == noted || seconds < 30 || DateTime.UtcNow.Ticks - start < TimeSpan.FromSeconds(seconds - 10).Ticks) continue;
-                noted = start;
+                if (start != noted) { noted = start; reads = 0; }
+                if (phase != "step" && phase != "section" || seconds < 60 || reads >= 2) continue;
+                if (DateTime.UtcNow.Ticks - start < TimeSpan.FromSeconds(seconds - (reads == 0 ? 40 : 10)).Ticks) continue;
+                reads++;
                 // Written first: a worker stuck under a lock can stop the stack read from ever starting, and the timeout
                 // still names the last thing her log said.
                 try { File.AppendAllText(Path.Combine(folder, "hangs.txt"), phase + " " + name + ": Stuck at: stack not read; last in her log: " + LastLogged() + Environment.NewLine); }
                 catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
                 string where = Heartbeat.Where(watched);
-                try { File.AppendAllText(Path.Combine(folder, "hangs.txt"), phase + " " + name + ":" + (where.Length == 0 ? " Stuck at: (couldn't read it)" : where) + Environment.NewLine); }
+                string line = phase + " " + name + ":" + (where.Length == 0 ? " Stuck at: (couldn't read it)" : where);
+                try { File.AppendAllText(Path.Combine(folder, "hangs.txt"), line + Environment.NewLine); }
                 catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                try { File.AppendAllText(Brain.LogPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " | stuck | - | " + line + Environment.NewLine); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                catch (ArgumentException) { }
             }
         }
 
@@ -200,7 +221,7 @@ namespace CapriDesktop
                 using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 using (StreamReader reader = new StreamReader(stream))
                     for (string line = reader.ReadLine(); line != null; line = reader.ReadLine()) if (line.Trim().Length > 0) last = line;
-                return last == null ? "(empty)" : last.Length > 200 ? last.Substring(0, 200) + "..." : last;
+                return last == null ? "(empty)" : last.Length > 400 ? last.Substring(0, 400) + "..." : last;
             }
             catch (Exception) { return "(unread)"; }
         }
@@ -274,12 +295,14 @@ namespace CapriDesktop
             Flush(checks);
             sectionsDone.Add(name);
             File.AppendAllText(Path.Combine(folder, "sections-done.txt"), name + Environment.NewLine);
-            // What she holds as each section ends (threads, handles), so a section that starts threads and never ends them
-            // is named by the step where the count climbs.
+            // What she holds as each section ends (threads, handles, then Windows' GDI and USER objects), so a section that
+            // starts threads or leaves drawing objects is named by the step where the count climbs.
             try
             {
+                WindowUse use = WindowUse.Read();
                 using (Process own = Process.GetCurrentProcess())
-                    File.AppendAllText(Path.Combine(folder, "sections-threads.txt"), name + "\t" + own.Threads.Count.ToString(CultureInfo.InvariantCulture) + "\t" + own.HandleCount.ToString(CultureInfo.InvariantCulture) + Environment.NewLine);
+                    File.AppendAllText(Path.Combine(folder, "sections-threads.txt"), name + "\t" + own.Threads.Count.ToString(CultureInfo.InvariantCulture) + "\t" + own.HandleCount.ToString(CultureInfo.InvariantCulture)
+                        + "\t" + use.Gdi.ToString(CultureInfo.InvariantCulture) + "\t" + use.User.ToString(CultureInfo.InvariantCulture) + Environment.NewLine);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -492,7 +515,17 @@ namespace CapriDesktop
                     {
                         errors.Write(new string('e', 131072)); errors.Flush();
                         output.Write(new string('o', 131072)); output.Flush();
-                        using (Process tar = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "tar.exe"), "-xf " + Quote(args[2]) + " -C " + Quote(args[3])) { UseShellExecute = false, CreateNoWindow = true }))
+                        // A Windows without tar unpacks with her own reader, as her ears do; one whose tar won't start says which.
+                        string windowsTar = Path.Combine(Environment.SystemDirectory, "tar.exe"), tarArguments = "-xf " + Quote(args[2]) + " -C " + Quote(args[3]);
+                        if (!File.Exists(windowsTar))
+                        {
+                            using (FileStream archive = new FileStream(args[2], FileMode.Open, FileAccess.Read, FileShare.Read)) TarReader.Unpack(archive, args[3]);
+                            return 0;
+                        }
+                        Process started;
+                        try { started = Process.Start(new ProcessStartInfo(windowsTar, tarArguments) { UseShellExecute = false, CreateNoWindow = true }); }
+                        catch (System.ComponentModel.Win32Exception failed) { Console.Error.WriteLine("couldn't start " + windowsTar + " " + tarArguments + ": " + failed.Message); return 2; }
+                        using (Process tar = started)
                         {
                             tar.WaitForExit();
                             return tar.ExitCode;

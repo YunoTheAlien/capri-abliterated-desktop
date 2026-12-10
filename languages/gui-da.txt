@@ -1,5 +1,5 @@
 # Her menus and labels in Danish: the English, a tab, then the translation.
-Open Capri Mainframe	Åbn Capri Mainframe
+Open DesktopNeon Mainframe	Åbn DesktopNeon Mainframe
 Her folder	Hendes mappe
 Play	Afspil
 Music	Musik
@@ -7,7 +7,7 @@ Chess	Skak
 Connect four	Fire på stribe
 Tic-tac-toe	Bingo-kryds
 Rock, paper, scissors	Sten, saks, papir
-Hide Capri	Skjul Capri
+Hide DesktopNeon	Skjul DesktopNeon
 Hologram	Hologram
 Normal	Normal
 Small	Lille
@@ -37,7 +37,7 @@ Help page	Hjælpeside
 Join the Discord	Deltag i Discord
 Copy error details	Kopiér fejldetaljer
 Check for updates	Søg efter opdateringer
-Quit Capri	Luk Capri
+Quit DesktopNeon	Luk DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Indstillinger
 Mods	Mods
@@ -220,4 +220,4 @@ Quiet until turned off	Stille til slået fra
 Export settings	Eksportér indstillinger
 Import settings	Importér indstillinger
 Save Mainframe position	Gem Mainframe-placering
-Capri options	Capri-indstillinger
+DesktopNeon options	DesktopNeon-indstillinger

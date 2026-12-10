@@ -387,7 +387,8 @@ namespace CapriDesktop
                 // The Sec: folds, then PAN: MAINFRAME SETTINGS, then her own groups.
                 int panAt = folds.IndexOf(PanPrefix + "Mainframe settings");
                 bool secFirst = panAt > 0 && panAt == intros - 1 && folds.GetRange(0, panAt).TrueForAll(one => one.StartsWith(SecPrefix, StringComparison.Ordinal));
-                if (!order.StartsWith("Sec: CAPRI | Sec: Fun | Sec: Learning | Sec: Productivity | Sec: Utility", StringComparison.Ordinal) || !secFirst || folds.IndexOf("Screensaver") != intros + 1 || folds.IndexOf("Pranks") != intros + 2)
+                // Homelab shows as a fold once the brain hub is in it.
+                if (!order.Replace(" | Sec: Homelab", "").StartsWith("Sec: CAPRI | Sec: Fun | Sec: Learning | Sec: Productivity | Sec: Utility", StringComparison.Ordinal) || !secFirst || folds.IndexOf("Screensaver") != intros + 1 || folds.IndexOf("Pranks") != intros + 2)
                     wrong.Add("the left side's order: " + order);
                 if (sectionsRow == null || togglesMenu.DropDownItems.IndexOf(sectionsRow) < 0 || sectionsRow.HasDropDownItems) wrong.Add("no Sections row in General");
                 // A mod names its section by id; other words by the alias table; an unknown one is Uncategorised.
@@ -397,7 +398,7 @@ namespace CapriDesktop
                 Application.DoEvents();
                 string side = mainframe.SectionsText ?? "";
                 // A running mod's own tile (Neoni, on by default) may follow her four boards in Fun.
-                string sideBare = side.Replace(" Rock, paper, scissors Neoni [Homelab]", " Rock, paper, scissors [Homelab]");
+                string sideBare = side.Replace(" Rock, paper, scissors Neoni [Homelab]", " Rock, paper, scissors [Homelab]").Replace(" [Homelab] Brain hub [Learning]", " [Homelab] [Learning]");
                 if (!sideBare.StartsWith("[CAPRI] Toggles Colours Personality Security MD editor Memory Growth [Fun] ", StringComparison.Ordinal) || sideBare.IndexOf("Music Chess Connect four Tic-tac-toe Rock, paper, scissors [Homelab] [Learning] Languages Circuit designer Coding teacher [Productivity] Game planner Project planner Budget Workspace [Utility] Modding Streaming", StringComparison.Ordinal) < 0 || sideBare.IndexOf("[Uncategorised]", StringComparison.Ordinal) < 0)
                     wrong.Add("the Sections side: " + side);
                 using (System.Drawing.Bitmap shot = mainframe.PictureToggles()) shot.Save(System.IO.Path.Combine(output, "toggles-sections.png"), System.Drawing.Imaging.ImageFormat.Png);

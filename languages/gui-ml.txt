@@ -1,5 +1,5 @@
 # Her menus and labels in Malayalam: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe തുറക്കുക
+Open DesktopNeon Mainframe	DesktopNeon Mainframe തുറക്കുക
 Her folder	അവളുടെ ഫോൾഡർ
 Play	പ്ലേ
 Music	സംഗീതം
@@ -7,7 +7,7 @@ Chess	ചെസ്സ്
 Connect four	Connect Four
 Tic-tac-toe	ടിക്-ടാക്-ടോ
 Rock, paper, scissors	കല്ല്, കടലാസ്, കത്രിക
-Hide Capri	Capri മറയ്ക്കുക
+Hide DesktopNeon	DesktopNeon മറയ്ക്കുക
 Hologram	ഹോളോഗ്രാം
 Normal	സാധാരണം
 Small	ചെറുത്
@@ -37,7 +37,7 @@ Help page	സഹായ പേജ്
 Join the Discord	Discord-ൽ ചേരുക
 Copy error details	പിശക് വിശദാംശങ്ങൾ പകർത്തുക
 Check for updates	അപ്ഡേറ്റുകൾ പരിശോധിക്കുക
-Quit Capri	Capri-യിൽ നിന്ന് പുറത്തുകടക്കുക
+Quit DesktopNeon	DesktopNeon-യിൽ നിന്ന് പുറത്തുകടക്കുക
 MAINFRAME	MAINFRAME
 Settings	ക്രമീകരണങ്ങൾ
 Mods	മോഡുകൾ
@@ -220,4 +220,4 @@ Quiet until turned off	ഓഫാക്കുന്നതുവരെ ശാന�
 Export settings	ക്രമീകരണങ്ങൾ എക്സ്പോർട്ട് ചെയ്യുക
 Import settings	ക്രമീകരണങ്ങൾ ഇമ്പോർട്ട് ചെയ്യുക
 Save Mainframe position	Mainframe സ്ഥാനം സംരക്ഷിക്കുക
-Capri options	Capri ഓപ്ഷനുകൾ
+DesktopNeon options	DesktopNeon ഓപ്ഷനുകൾ

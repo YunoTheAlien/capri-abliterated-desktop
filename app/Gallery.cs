@@ -32,7 +32,7 @@ namespace CapriDesktop
                     mainframe.SizeMainframe(100);
                     mainframe.GalleryPages(to, at, said);
                     Pictured(said, "menu" + at, delegate { MenuShot(Path.Combine(to, "menu" + at + ".png"), null); });
-                    foreach (string named in new[] { "Play", "Tamagotchi", "Feed her", "Music" })
+                    foreach (string named in new[] { "Play", "Tamagotchi", "Interactions", "Music" })
                     {
                         ToolStripMenuItem item = MenuItemNamed(menu.Items, named);
                         if (item == null && named == "Tamagotchi")
@@ -302,7 +302,7 @@ namespace CapriDesktop
             }
             capri.ToolSection = capri.Sections[0].Key;
             FillTools();
-            UpdateNote("Restart to update to Capri 9.9.999. Use her tray menu.", false);
+            UpdateNote("Restart to update to DesktopNeon 9.9.999. Use her tray menu.", false);
             page("front-update");
             UpdateNote("", false);
             ShowPetMode(true);
@@ -375,7 +375,7 @@ namespace CapriDesktop
             });
             Companion.Pictured(said, "notice" + at, delegate
             {
-                using (Notice told = new Notice("Capri has been removed.\n\nYour position and size settings were kept.", "Capri", false))
+                using (Notice told = new Notice("DesktopNeon has been removed.\n\nYour position and size settings were kept.", "DesktopNeon", false))
                 {
                     told.Show();
                     Companion.Snap(told, Path.Combine(to, "notice" + at + ".png"));

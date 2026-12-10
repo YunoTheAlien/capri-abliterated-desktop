@@ -1,5 +1,5 @@
 # Her menus and labels in Catalan: the English, a tab, then the translation.
-Open Capri Mainframe	Obre Capri Mainframe
+Open DesktopNeon Mainframe	Obre DesktopNeon Mainframe
 Her folder	La seva carpeta
 Play	Reprodueix
 Music	Música
@@ -7,7 +7,7 @@ Chess	Escacs
 Connect four	Connecta quatre
 Tic-tac-toe	Tres en ratlla
 Rock, paper, scissors	Pedra, paper, tisores
-Hide Capri	Amaga Capri
+Hide DesktopNeon	Amaga DesktopNeon
 Hologram	Holograma
 Normal	Normal
 Small	Petit
@@ -37,7 +37,7 @@ Help page	Pàgina d'ajuda
 Join the Discord	Uneix-te al Discord
 Copy error details	Copia els detalls de l'error
 Check for updates	Comprova si hi ha actualitzacions
-Quit Capri	Surt de Capri
+Quit DesktopNeon	Surt de DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Configuració
 Mods	Mods
@@ -220,4 +220,4 @@ Quiet until turned off	Silenci fins que es desactivi
 Export settings	Exporta la configuració
 Import settings	Importa la configuració
 Save Mainframe position	Desa la posició del Mainframe
-Capri options	Opcions de Capri
+DesktopNeon options	Opcions de DesktopNeon

@@ -1,5 +1,5 @@
 # Her menus and labels in Slovak: the English, a tab, then the translation.
-Open Capri Mainframe	Otvoriť Capri Mainframe
+Open DesktopNeon Mainframe	Otvoriť DesktopNeon Mainframe
 Her folder	Jej priečinok
 Play	Prehrať
 Music	Hudba
@@ -7,7 +7,7 @@ Chess	Šach
 Connect four	Štyri v rade
 Tic-tac-toe	Križovatka
 Rock, paper, scissors	Kameň, papier, nožnice
-Hide Capri	Skryť Capri
+Hide DesktopNeon	Skryť DesktopNeon
 Hologram	Hologram
 Normal	Normálne
 Small	Malá
@@ -37,7 +37,7 @@ Help page	Stránka pomoci
 Join the Discord	Pridaj sa k Discordu
 Copy error details	Kopírovať podrobnosti chyby
 Check for updates	Skontrolovať aktualizácie
-Quit Capri	Ukončiť Capri
+Quit DesktopNeon	Ukončiť DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Nastavenia
 Mods	Mody
@@ -220,4 +220,4 @@ Quiet until turned off	Ticho do vypnutia
 Export settings	Exportovať nastavenia
 Import settings	Importovať nastavenia
 Save Mainframe position	Uložiť polohu Mainframe
-Capri options	Možnosti Capri
+DesktopNeon options	Možnosti DesktopNeon

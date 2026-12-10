@@ -53,6 +53,58 @@ namespace CapriDesktop
 
     internal sealed class SystemUse
     {
+        // The graphics card's memory in use across its adapters, or -1 when Windows can't say.
+        internal static long CardMemoryUsed()
+        {
+            try
+            {
+                InstanceDataCollection cardUse = new PerformanceCounterCategory("GPU Adapter Memory").ReadCategory()["dedicated usage"];
+                if (cardUse == null) return -1;
+                long used = 0;
+                foreach (InstanceData data in cardUse.Values) used += data.RawValue;
+                return used;
+            }
+            catch (InvalidOperationException) { return -1; }
+            catch (UnauthorizedAccessException) { return -1; }
+            catch (System.ComponentModel.Win32Exception) { return -1; }
+        }
+
+        // How busy the card's busiest engine is over a quarter second, 0 to 100, or -1 when Windows can't say.
+        internal static double CardBusy()
+        {
+            try
+            {
+                PerformanceCounterCategory category = new PerformanceCounterCategory("GPU Engine");
+                InstanceDataCollection first = category.ReadCategory()["utilization percentage"];
+                if (first == null) return -1;
+                Dictionary<string, CounterSample> was = new Dictionary<string, CounterSample>(StringComparer.Ordinal);
+                foreach (InstanceData data in first.Values) was[data.InstanceName] = data.Sample;
+                System.Threading.Thread.Sleep(250);
+                InstanceDataCollection second = category.ReadCategory()["utilization percentage"];
+                if (second == null) return -1;
+                Dictionary<string, double> perEngine = new Dictionary<string, double>(StringComparer.Ordinal);
+                foreach (InstanceData data in second.Values)
+                {
+                    int id;
+                    string engine;
+                    CounterSample before;
+                    if (!EngineName(data.InstanceName, out id, out engine) || !was.TryGetValue(data.InstanceName, out before)) continue;
+                    float value = CounterSample.Calculate(before, data.Sample);
+                    if (float.IsNaN(value) || value < 0) continue;
+                    double sum;
+                    perEngine.TryGetValue(engine, out sum);
+                    perEngine[engine] = sum + value;
+                }
+                double top = 0;
+                foreach (double value in perEngine.Values) top = Math.Max(top, value);
+                return Math.Min(100, top);
+            }
+            catch (InvalidOperationException) { return -1; }
+            catch (UnauthorizedAccessException) { return -1; }
+            catch (System.ComponentModel.Win32Exception) { return -1; }
+            catch (FormatException) { return -1; }
+        }
+
         private sealed class Seen
         {
             internal long Created, Time;

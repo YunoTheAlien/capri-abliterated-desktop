@@ -157,8 +157,8 @@ namespace CapriDesktop
                 remoteJobPhone = new RemoteAsker();
                 try { jobSaid = Hands.Do("send_gif", new ToolArguments()); }
                 finally { remoteJobPhone = null; }
-                if (jobSaid != GifShelf.OnPhone || gifCard.Showing) throw new Exception("A turn from Capri Remote could send her GIFs: " + jobSaid);
-                checks.Add("PASS send_gif is a tool in every brain's list, her hands' pick and voice chat's agent (version " + Agent.Version + ") with her GIFs' names in front of them, says she can send one on her own now and then but only when asked while she keeps quiet, and stays out of their tools with no GIFs saved and out of Capri Remote's turns");
+                if (jobSaid != GifShelf.OnPhone || gifCard.Showing) throw new Exception("A turn from DesktopNeon Remote could send her GIFs: " + jobSaid);
+                checks.Add("PASS send_gif is a tool in every brain's list, her hands' pick and voice chat's agent (version " + Agent.Version + ") with her GIFs' names in front of them, says she can send one on her own now and then but only when asked while she keeps quiet, and stays out of their tools with no GIFs saved and out of DesktopNeon Remote's turns");
 
                 if (docked) { checks.Add("LIMIT GIF card: she's in Gaming Mode's HUD here, so the card checks were skipped"); return; }
                 if (hidden)

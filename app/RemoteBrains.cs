@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace CapriDesktop
 {
-    // Capri Remote and her brains, her side (remote/PROTOCOL.md 8.1): a phone sees and picks her brain and sends a key,
+    // DesktopNeon Remote and her brains, her side (remote/PROTOCOL.md 8.1): a phone sees and picks her brain and sends a key,
     // saved exactly as her key box saves one. The phone only hears whether a brain has a key.
     internal sealed partial class Companion
     {
@@ -164,7 +164,7 @@ namespace CapriDesktop
             balloonPage = null;
             balloonUpdate = false;
             balloonMainframe = true;
-            Balloon(8000, "Capri Remote", words + ". Click to see BRAIN in her Mainframe.", ToolTipIcon.Info);
+            Balloon(8000, "DesktopNeon Remote", words + ". Click to see BRAIN in her Mainframe.", ToolTipIcon.Info);
         }
 
         // Her brains as a phone sees them: the rung in use, what BRAIN shows for it, and which rungs have a key.

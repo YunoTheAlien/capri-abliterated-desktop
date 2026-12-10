@@ -1,5 +1,5 @@
 # Her menus and labels in Bengali: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe খোলো
+Open DesktopNeon Mainframe	DesktopNeon Mainframe খোলো
 Her folder	তার ফোল্ডার
 Play	চালাও
 Music	গান
@@ -7,7 +7,7 @@ Chess	দাবা
 Connect four	কানেক্ট ফোর
 Tic-tac-toe	টিক-ট্যাক-টো
 Rock, paper, scissors	পাথর, কাগজ, কাঁচি
-Hide Capri	Capri লুকাও
+Hide DesktopNeon	DesktopNeon লুকাও
 Hologram	হোলোগ্রাম
 Normal	স্বাভাবিক
 Small	ছোট
@@ -37,7 +37,7 @@ Help page	সাহায্যের পেজ
 Join the Discord	Discord-এ যোগ দাও
 Copy error details	ত্রুটির বিবরণ কপি করো
 Check for updates	আপডেট দেখো
-Quit Capri	Capri বন্ধ করো
+Quit DesktopNeon	DesktopNeon বন্ধ করো
 MAINFRAME	MAINFRAME
 Settings	সেটিংস
 Mods	মড
@@ -220,4 +220,4 @@ Quiet until turned off	বন্ধ না করা পর্যন্ত চ�
 Export settings	সেটিংস রপ্তানি
 Import settings	সেটিংস আমদানি
 Save Mainframe position	Mainframe-এর অবস্থান সংরক্ষণ
-Capri options	Capri বিকল্প
+DesktopNeon options	DesktopNeon বিকল্প

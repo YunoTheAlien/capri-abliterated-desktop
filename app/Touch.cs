@@ -49,7 +49,15 @@ namespace CapriDesktop
             if (!Senpai(zone)) return file.Pick(zone, null);
             if (!Brain.SenpaiLive) return null;
             if (forward < Willing) return file.Pick(LineFile.Senpai(NotNow), null);
-            return file.Pick(LineFile.Senpai(zone), null);
+            return Hers(zone, file.Lines(LineFile.Senpai(zone)));
+        }
+
+        // Her personality's own section of a heading when she has one, the shared lines otherwise, one picked.
+        private static string Hers(string section, string[] shared)
+        {
+            string[] pool = Personalities.Lines(Personalities.Keyed(section), shared ?? new string[0]);
+            string said = pool == null || pool.Length == 0 ? null : Sayings.OneOf(pool);
+            return said == null ? null : Them.Fill(said);
         }
 
         // The place a zone names, its words after "her": "head", "shoulders". Null for none.
@@ -68,13 +76,19 @@ namespace CapriDesktop
             internal Cue Cue = Cue.Snap;
         }
 
-        internal static Clicked Click(string zone, Func<string, int> worth, Random dice)
+        // only, when given, is one of the place's two acts picked from her menu, taken as it is and not rolled.
+        internal static Clicked Click(string zone, Func<string, int> worth, Random dice, string only = null)
         {
             string part = Part(zone), first = Extended.Get("click");
             if (part == null || first == null) return null;
             string act = Extended.Get("click.at." + part) ?? first;
             string also = Extended.Get("click.also." + part);
-            if (also != null && dice.NextDouble() < NowAndThen(worth(act), worth(also))) act = also;
+            if (only != null)
+            {
+                if (only != act && only != also) return null;
+                act = only;
+            }
+            else if (also != null && dice.NextDouble() < NowAndThen(worth(act), worth(also))) act = also;
             Cue cue;
             if (!Enum.TryParse(Extended.Get("click.cue." + act) ?? "", true, out cue) || !Enum.IsDefined(typeof(Cue), cue)) cue = Cue.Snap;
             return new Clicked
@@ -132,6 +146,9 @@ namespace CapriDesktop
         {
             if (held == null) return null;
             string[] lines = Extended.List("hold.lines." + held.Act + "." + Ways[held.Way]);
+            // Her personality's own section for this hold and way, named by hold.heading, before the shared ones.
+            string own = Extended.Get("hold.heading." + held.Act + "." + Ways[held.Way]);
+            if (own != null) lines = Personalities.Lines(Personalities.Keyed(own), lines) ?? lines;
             if (lines.Length == 0) return null;
             return Sayings.DressFrom(lines, held.Way != Brushes, Sayings.Kind.Reply, "extended: hold " + held.Act);
         }
@@ -157,7 +174,9 @@ namespace CapriDesktop
         {
             if (string.IsNullOrEmpty(section) || !Brain.SenpaiLive) return null;
             string[] hers = file.Lines(LineFile.Senpai(wanted ? section : NotNow));
-            if (hers.Length == 0) return null;
+            // Wanted, her personality's own section of the same heading answers before the shared one.
+            if (wanted) hers = Personalities.Lines(Personalities.Keyed(section), hers ?? new string[0]) ?? hers;
+            if (hers == null || hers.Length == 0) return null;
             return Sayings.For(act, wanted, hers) ?? Sayings.DressFrom(hers, wanted, Sayings.Kind.Reply, "touch.md: " + (wanted ? section : NotNow));
         }
 
@@ -205,123 +224,6 @@ namespace CapriDesktop
         // written; with nothing attached the file simply ends after her ordinary ones.
         internal static string SenpaiTouch = "";
 
-        internal static string Defaults { get { return
-            "# Where you touch her\n" +
-            "\n" +
-            ">! What she says for a hand in each place.\n" +
-            ">! An empty zone uses her ordinary petted lines, so empty one to switch it off.\n" +
-            ">! Tokens: %petname% %name%\n" +
-            "\n" +
-            "## When you touch her head\n" +
-            "\n" +
-            "Mm. That's the good spot.\n" +
-            "Careful, I'll fall asleep standing up.\n" +
-            "You've done this before, haven't you.\n" +
-            "Hair. Ruined. Worth it.\n" +
-            "Again. That was a test and you passed.\n" +
-            "That is unfairly effective.\n" +
-            "Keep going and I'll start purring, and neither of us wants that.\n" +
-            "Right behind the ear, yeah.\n" +
-            "One more and I'm legally yours.\n" +
-            "Oh, that's the spot. Mind the antenna.\n" +
-            "Scratch behind the ear and I'll confess things.\n" +
-            "I had plans today. They're cancelled.\n" +
-            "My many minds all agree on this.\n" +
-            "Careful. I'm storing this for later.\n" +
-            "That's cheating. My hair's a lost cause now.\n" +
-            "You've unlocked something. I don't know what.\n" +
-            "\n" +
-            "## When you touch her shoulders\n" +
-            "\n" +
-            "Oh, that's where I keep all the tension.\n" +
-            "Right into that knot, go on. I've been sat here all day.\n" +
-            "That's the one. Mind the shoulder blade.\n" +
-            "You've found the knot. Congratulations, it's yours now.\n" +
-            "That's nice. I'll allow it.\n" +
-            "Careful, I'm mostly held together by that bit.\n" +
-            "Lean on it. There's a knot under there.\n" +
-            "There's a corpo's worth of stress in that one.\n" +
-            "Go on, knuckle it out. I've earned it.\n" +
-            "That's twelve hours of standing still, right there.\n" +
-            "Mm. Keep that up and I owe you a coffee.\n" +
-            "Dig in. I'm not made of glass. Mostly.\n" +
-            "Oh, that's the knot. Keep at it.\n" +
-            "Both hands, choom. It's a big knot.\n" +
-            "That knot's been there since Tuesday.\n" +
-            "You're better at this than you should be.\n" +
-            "\n" +
-            "## When you touch her middle\n" +
-            "\n" +
-            "Hey. Ticklish.\n" +
-            "That's a lot of hand for a ribcage.\n" +
-            "Hey! Warn me first.\n" +
-            "I felt that in my whole chassis.\n" +
-            "Rude. I'm getting you back for that.\n" +
-            "Poke me once more and see what happens.\n" +
-            "Hands. Where I can see them.\n" +
-            "That's a lot of confidence for a Tuesday.\n" +
-            "Careful, there's wiring under there.\n" +
-            "Hey! I am fragile. Allegedly.\n" +
-            "You're brave. Stupid, but brave.\n" +
-            "One more and I'm filing a complaint.\n" +
-            "My ribs are not a handle.\n" +
-            "Hey. That's load bearing too.\n" +
-            "I squeaked. We're not discussing it.\n" +
-            "You get exactly one of those.\n" +
-            "\n" +
-            "## When you touch her legs\n" +
-            "\n" +
-            "Those are load bearing, you know.\n" +
-            "Mm. I've been standing all day on those.\n" +
-            "Careful. I bruise theatrically.\n" +
-            "That tickles more than you'd think.\n" +
-            "If you're checking the chrome's real, it is.\n" +
-            "Twelve hours on these. Be kind.\n" +
-            "Mind the knee. It clicks.\n" +
-            "They're chrome under there, you know.\n" +
-            "Careful, I kick on reflex.\n" +
-            "Mm. That's the ache, right there.\n" +
-            "All that standing about has to go somewhere.\n" +
-            "Keep that up and I'll sit down properly.\n" +
-            "These have walked Night City. Show some respect.\n" +
-            "Hey, warn a girl.\n" +
-            "That's a lot of hand for a kneecap, choom.\n" +
-            "I'll allow it. Barely.\n" +
-            "\n" +
-            "## When you touch her feet\n" +
-            "\n" +
-            "Absolutely not.\n" +
-            "Feet? Really? That's where we are?\n" +
-            "You get one.\n" +
-            "I'm going to pretend that didn't happen.\n" +
-            "Bold. Weird. Noted.\n" +
-            "Hey. I walk on those.\n" +
-            "No. Next question.\n" +
-            "That's a whole decision you've made.\n" +
-            "That was your one.\n" +
-            "I'm choosing to forget this.\n" +
-            "Out of everything, you picked those.\n" +
-            "Hey! Those do the walking.\n" +
-            "We're going to pretend you didn't.\n" +
-            "That's between you and whatever's left of your judgement.\n" +
-            "Weird. Committed. Noted.\n" +
-            "Absolutely not, gonk.\n" +
-            "\n" +
-            "## When you tickle her\n" +
-            "\n" +
-            "Hey! No. Absolutely not.\n" +
-            "That's cheating and you know it.\n" +
-            "I will remember this.\n" +
-            "Stop, I'm made of circuits, this shouldn't work.\n" +
-            "Betrayal. From you of all people.\n" +
-            "No no no, not there.\n" +
-            "I'm going to get you back for that.\n" +
-            "That's not fair and I'm telling someone.\n" +
-            "Right, that's it. War.\n" +
-            "You've found a weakness. Forget it immediately.\n" +
-            "Hands off, gonk.\n" +
-            "I don't even know why that works.\n" +
-            "\n" +
-            Legacy.Modern(SenpaiTouch); } }
+        internal static string Defaults { get { return LinePools.Get("Touch", "Defaults") + Legacy.Modern(SenpaiTouch); } }
     }
 }

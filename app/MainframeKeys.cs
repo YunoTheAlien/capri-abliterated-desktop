@@ -254,7 +254,7 @@ namespace CapriDesktop
                 mainframe.ShowSetupPage(false);
                 List<string> names = mainframe.KeyNames();
                 System.IO.File.WriteAllLines(System.IO.Path.Combine(output, "mainframe-keys-after.txt"), names.ToArray());
-                foreach (string kept in new[] { "Brain: her brain, its fallback, the conversation brain and her voice", "Fallback brain", "Local priority: Primary. This PC first, the cloud if it fails", "Brain model", "Conversation brain", "Microphone", "Quit Capri" })
+                foreach (string kept in new[] { "Brain: her brain, its fallback, the conversation brain and her voice", "Fallback brain", "Local priority: Primary. This PC first, the cloud if it fails", "Brain model", "Conversation brain", "Microphone", "Quit DesktopNeon" })
                     if (!names.Contains(kept)) wrong.Add("no key " + kept);
                 if (!names.Exists(one => one.StartsWith("Refresh providers", StringComparison.Ordinal))) wrong.Add("no Refresh providers");
                 // The pulse: on while unpressed, off once pressed, on again a week later.

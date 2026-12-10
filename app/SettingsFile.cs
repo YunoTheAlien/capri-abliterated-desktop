@@ -17,6 +17,9 @@ namespace CapriDesktop
         internal const string FileName = "settings.json";
         internal const string BeforeUpdate = "settings.before-update.json";
         internal const long Quiet = 120000;
+        // Written at the latest this long after its first change: her line files change so often that two quiet minutes
+        // may never come.
+        internal const long Longest = 300000;
 
         // Her settings folder, personalSettings.
         internal static string Folder;
@@ -31,7 +34,7 @@ namespace CapriDesktop
         internal static Func<long> Now = delegate { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; };
 
         private static readonly object gate = new object();
-        private static long dirtyAt = -1;
+        private static long dirtyAt = -1, firstDirtyAt = -1;
         private static Clock.OffTimer timer;
         private static int saving;
 
@@ -225,16 +228,16 @@ namespace CapriDesktop
         // Something of hers changed: only the time is noted.
         internal static void Changed()
         {
-            lock (gate) dirtyAt = Now();
+            lock (gate) { long now = Now(); if (dirtyAt < 0) firstDirtyAt = now; dirtyAt = now; }
             if (timer == null && !string.IsNullOrEmpty(Folder)) lock (gate) if (timer == null) timer = new Clock.OffTimer("settings save", delegate { Tick(Now()); }, null, 15000, 15000);
         }
 
         // Written once two minutes have passed since the last change. True when it wrote.
         internal static bool Tick(long now)
         {
-            long at;
-            lock (gate) at = dirtyAt;
-            if (at < 0 || now - at < Quiet) return false;
+            long at, first;
+            lock (gate) { at = dirtyAt; first = firstDirtyAt; }
+            if (at < 0 || (now - at < Quiet && (first < 0 || now - first < Longest))) return false;
             return Save();
         }
 
@@ -245,7 +248,7 @@ namespace CapriDesktop
             try
             {
                 long at;
-                lock (gate) { at = dirtyAt; dirtyAt = -1; }
+                lock (gate) { at = dirtyAt; dirtyAt = -1; firstDirtyAt = -1; }
                 if (at < 0) return false;
                 string json = Json(Collect(Folder, Companion.Built));
                 string path = Path.Combine(Folder, FileName), writing = path + ".new";
@@ -326,7 +329,7 @@ namespace CapriDesktop
             {
                 if (!chosen && !PluginSettings.Marked(Canonical(dump.Mods), dump.Mods.Signed))
                 {
-                    missing.Add("your mods' switches and security overrides (changed outside Capri, so an update didn't put them back)");
+                    missing.Add("your mods' switches and security overrides (changed outside DesktopNeon, so an update didn't put them back)");
                     Brain.Log("PROBLEM", -1, "settings.json: its mods block isn't signed here as she wrote it, so the update didn't put it back.");
                 }
                 else
@@ -416,6 +419,13 @@ namespace CapriDesktop
                 string json = File.ReadAllText(path);
                 if (!quietWhileMoving || !notYet || !wrote || !once)
                     throw new Exception("settings.json was not saved by itself as it should be: quiet while moving " + quietWhileMoving + ", not before two minutes " + notYet + ", written at two " + wrote + ", once " + once);
+                // Her files changing every half minute, never two quiet minutes: written all the same, five minutes after the first.
+                File.Delete(path);
+                long started = clock;
+                bool busyWrote = false;
+                for (int step = 0; step < 14 && !busyWrote; step++) { clock += 30000; Changed(); busyWrote = Tick(clock); }
+                if (!busyWrote || !File.Exists(path) || clock - started > Longest + 30000)
+                    throw new Exception("settings.json waited for two quiet minutes that never came: written " + busyWrote + " after " + (clock - started) / 1000 + " s");
 
                 // Nothing secret: a setting named for a key is never read, and the Mainframe's keys come out null.
                 if (json.IndexOf("hidden", StringComparison.Ordinal) >= 0 || json.IndexOf("api key", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -487,7 +497,7 @@ namespace CapriDesktop
                     throw new Exception("Importing into stock files went wrong: an empty setting filled " + twitchBack.Contains("channel: sam_streams") + ", an old quiet time handed to her settings " + carried + ", missing " + string.Join(", ", missingOld.ToArray()));
                 File.WriteAllText(path, "{}");
                 if (Gather(settings, "0.9.429") != null) throw new Exception("Settings were gathered over a settings.json that was already there.");
-                checks.Add("PASS settings.json holds every setting of hers and her Mainframe's, never a line she says or a key; it is written by itself two minutes after the last change and never while a slider moves; importing it after an update writes each value and the answer to the terms back into the new files, keeps their text, and lists a setting the new file no longer has instead of adding it; an update from a version that had no settings.json gathers one from the files before writing them new, and Yes brings every value back, into a setting the new file ships empty too, with an old quiet time handed to her settings, and a setting whose section lost its switch-on mark or was renamed found where it is now");
+                checks.Add("PASS settings.json holds every setting of hers and her Mainframe's, never a line she says or a key; it is written by itself two minutes after the last change, never while a slider moves, and within five minutes while her files keep changing; importing it after an update writes each value and the answer to the terms back into the new files, keeps their text, and lists a setting the new file no longer has instead of adding it; an update from a version that had no settings.json gathers one from the files before writing them new, and Yes brings every value back, into a setting the new file ships empty too, with an old quiet time handed to her settings, and a setting whose section lost its switch-on mark or was renamed found where it is now");
             }
             finally
             {
@@ -495,7 +505,7 @@ namespace CapriDesktop
                 Now = nowWas;
                 Mainframe = mainframeWas;
                 PutMainframe = putWas;
-                lock (gate) dirtyAt = -1;
+                lock (gate) { dirtyAt = -1; firstDirtyAt = -1; }
                 try { Directory.Delete(root, true); } catch (Exception caughtOne) { Brain.Caught(caughtOne); }
             }
             Companion.CheckModsKept(checks, folder);

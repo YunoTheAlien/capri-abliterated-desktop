@@ -1,0 +1,1244 @@
+// capri-mod: 1
+// id: dragon-story
+// name: DragonStory (beta)
+// version: 0.2.0
+// author: Yuno
+// description: A tabletop campaign she runs as your game master, compatible with fifth edition. The free rules are her base set; books you own are read on this PC only.
+// permissions: brain, books, web
+// requires: api 24
+// kind: app
+// section: fun
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using CapriDesktop;
+
+// She runs the game, you play. The free rules' sums are in code; her brain tells what they decided and voices the people
+// met. Their own books' words go to her own brain only, never the free brains.
+public class DragonStory : ICapriMod
+{
+    private ICapriHost capri;
+    private readonly Random dice = new Random();
+    private Game game;
+    private Library rules, theirs;
+    private bool asking;
+
+    public void Start(ICapriHost host)
+    {
+        capri = host;
+        game = Game.Load(GameFile) ?? new Game();
+        rules = Library.FromText(ReadIf(Path.Combine(capri.Folder, SrdFile)), "free rules");
+        theirs = Library.FromText(ReadIf(Path.Combine(capri.Folder, BooksFile)), "their books");
+        if (capri.Mainframe != null) capri.Mainframe.AddTile("DragonStory", "play", delegate { capri.Web.Open("DragonStory", "index.html", FromPage); });
+    }
+
+    public bool Heard(string words) { return false; }
+
+    public void Stop() { if (game != null) game.Save(GameFile); }
+
+    // The free rules' words as text in her folder, and the text read from their own books, kept on this PC only.
+    internal const string SrdFile = "srd-5.2.1.txt", BooksFile = "their-books.txt";
+    internal const string Credit = "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.";
+
+    private string GameFile { get { return Path.Combine(capri.Folder, "campaign.txt"); } }
+
+    private static string ReadIf(string file) { try { return File.Exists(file) ? File.ReadAllText(file) : null; } catch (IOException) { return null; } }
+
+    // ---------- Dice ----------
+
+    // A roll like "1d20+5", "2d6+1d4-1", "2d20kh1" (keep highest), "2d20kl1" (keep lowest) or "7"; crit doubles each die's
+    // count. The total, and what was rolled as words ("2d6 (3, 5) + 1 = 9").
+    internal static int Roll(string expression, Random random, bool crit, out string shown)
+    {
+        string text = Regex.Replace(expression ?? "", @"\s+", "").ToLowerInvariant();
+        if (text.Length == 0 || !Regex.IsMatch(text, @"^[+-]?(\d*d\d+(k[hl]\d+)?|\d+)([+-](\d*d\d+(k[hl]\d+)?|\d+))*$")) { shown = "no roll"; return 0; }
+        int total = 0;
+        List<string> said = new List<string>();
+        foreach (Match term in Regex.Matches(text, @"([+-]?)(\d*)d(\d+)(?:k([hl])(\d+))?|([+-]?)(\d+)"))
+        {
+            if (term.Groups[3].Success && term.Groups[3].Value.Length > 0)
+            {
+                int count = term.Groups[2].Value.Length == 0 ? 1 : int.Parse(term.Groups[2].Value, CultureInfo.InvariantCulture), sides = int.Parse(term.Groups[3].Value, CultureInfo.InvariantCulture);
+                count = Math.Max(1, Math.Min(100, count)) * (crit ? 2 : 1);
+                sides = Math.Max(1, Math.Min(1000, sides));
+                List<int> rolled = new List<int>();
+                for (int i = 0; i < count; i++) rolled.Add(random.Next(1, sides + 1));
+                List<int> kept = new List<int>(rolled);
+                if (term.Groups[4].Success && term.Groups[4].Value.Length > 0)
+                {
+                    int keep = Math.Max(1, Math.Min(count, int.Parse(term.Groups[5].Value, CultureInfo.InvariantCulture)));
+                    kept.Sort();
+                    if (term.Groups[4].Value == "h") kept.Reverse();
+                    kept = kept.GetRange(0, keep);
+                }
+                int sum = 0;
+                foreach (int one in kept) sum += one;
+                int sign = term.Groups[1].Value == "-" ? -1 : 1;
+                total += sign * sum;
+                said.Add((sign < 0 ? "- " : said.Count > 0 ? "+ " : "") + count + "d" + sides + " (" + string.Join(", ", rolled.ConvertAll(one => one.ToString(CultureInfo.InvariantCulture)).ToArray()) + ")");
+            }
+            else if (term.Groups[7].Success && term.Groups[7].Value.Length > 0)
+            {
+                int value = int.Parse(term.Groups[7].Value, CultureInfo.InvariantCulture), sign = term.Groups[6].Value == "-" ? -1 : 1;
+                total += sign * value;
+                said.Add((sign < 0 ? "- " : said.Count > 0 ? "+ " : "") + value);
+            }
+        }
+        shown = string.Join(" ", said.ToArray()) + " = " + total;
+        return total;
+    }
+
+    // A roll as shown without its total, for a sum that adds to it.
+    private static string Dice(string shown) { int at = shown.LastIndexOf(" = ", StringComparison.Ordinal); return at < 0 ? shown : shown.Substring(0, at); }
+
+    // ---------- Rules: the free rules' sums ----------
+
+    internal static readonly string[] Abilities = { "Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma" };
+
+    private static readonly Dictionary<string, string> SkillAbility = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        { "Acrobatics", "Dexterity" }, { "Animal Handling", "Wisdom" }, { "Arcana", "Intelligence" }, { "Athletics", "Strength" },
+        { "Deception", "Charisma" }, { "History", "Intelligence" }, { "Insight", "Wisdom" }, { "Intimidation", "Charisma" },
+        { "Investigation", "Intelligence" }, { "Medicine", "Wisdom" }, { "Nature", "Intelligence" }, { "Perception", "Wisdom" },
+        { "Performance", "Charisma" }, { "Persuasion", "Charisma" }, { "Religion", "Intelligence" }, { "Sleight of Hand", "Dexterity" },
+        { "Stealth", "Dexterity" }, { "Survival", "Wisdom" }
+    };
+
+    internal static int Modifier(int score) { return (int)Math.Floor((score - 10) / 2.0); }
+
+    internal static int Proficiency(int level) { return 2 + (Math.Max(1, Math.Min(20, level)) - 1) / 4; }
+
+    private static int AbilityIndex(string name)
+    {
+        for (int i = 0; i < Abilities.Length; i++)
+            if (string.Equals(Abilities[i], name, StringComparison.OrdinalIgnoreCase) || string.Equals(Abilities[i].Substring(0, 3), name, StringComparison.OrdinalIgnoreCase)) return i;
+        return -1;
+    }
+
+    // A d20 test: a check (an ability or a skill) or a save, with advantage (1), none (0) or disadvantage (-1), against a DC.
+    internal static string Test(Creature who, string what, bool save, int dc, int edge, Random random, out bool passed)
+    {
+        string skill = null, ability = what;
+        if (!save && SkillAbility.TryGetValue(what ?? "", out ability)) skill = what; else ability = what;
+        int at = AbilityIndex(ability);
+        if (at < 0) { passed = false; return who.Name + " has no " + what + " to test."; }
+        int bonus = Modifier(who.Scores[at]);
+        bool proficient = save ? who.Saves.Exists(one => string.Equals(one, Abilities[at], StringComparison.OrdinalIgnoreCase))
+            : skill != null && who.Skills.Exists(one => string.Equals(one, skill, StringComparison.OrdinalIgnoreCase));
+        if (proficient) bonus += Proficiency(who.Level);
+        string shown;
+        int roll = Roll(edge > 0 ? "2d20kh1" : edge < 0 ? "2d20kl1" : "1d20", random, false, out shown);
+        int total = roll + bonus;
+        passed = total >= dc;
+        return who.Name + " " + (save ? Abilities[at] + " save" : (skill ?? Abilities[at]) + " check") + ": " + Dice(shown) + (bonus >= 0 ? " + " : " - ") + Math.Abs(bonus) + " = " + total
+            + " against DC " + dc + ", " + (passed ? "passed" : "failed") + ".";
+    }
+
+    // An attack: the d20 plus the weapon's ability and proficiency against the target's AC; a natural 20 always hits and
+    // is a critical hit, a natural 1 always misses. A hit rolls its damage (crit doubles the dice) and deals it.
+    internal static string Attack(Creature attacker, Weapon weapon, Creature target, int edge, Random random)
+    {
+        int at = AbilityIndex(weapon.Ability ?? "Strength");
+        int bonus = (at < 0 ? 0 : Modifier(attacker.Scores[at])) + (weapon.Proficient ? Proficiency(attacker.Level) : 0) + weapon.Bonus;
+        string shown;
+        int natural = Roll(edge > 0 ? "2d20kh1" : edge < 0 ? "2d20kl1" : "1d20", random, false, out shown);
+        int total = natural + bonus;
+        bool crit = natural == 20, hit = crit || natural != 1 && total >= target.Ac;
+        string said = attacker.Name + " attacks " + target.Name + " with " + weapon.Name + ": " + Dice(shown) + (bonus >= 0 ? " + " : " - ") + Math.Abs(bonus) + " = " + total + " against AC " + target.Ac
+            + (crit ? ", a critical hit" : hit ? ", a hit" : natural == 1 ? ", a natural 1, a miss" : ", a miss");
+        if (!hit) return said + ".";
+        string damageShown;
+        int damage = Roll(weapon.Damage + (at < 0 ? "" : (Modifier(attacker.Scores[at]) >= 0 ? "+" : "") + Modifier(attacker.Scores[at])), random, crit, out damageShown);
+        return said + "; damage " + damageShown + " " + (weapon.Type ?? "") + ". " + Damage(target, Math.Max(0, damage), weapon.Type, crit, random);
+    }
+
+    // Damage in the free rules' order: resistance halves, vulnerability doubles, immunity stops it, temporary hit points go
+    // first. At 0 a monster dies and a character falls, or dies of massive damage; hit at 0 is a failed death save.
+    internal static string Damage(Creature target, int amount, string type, bool crit, Random random)
+    {
+        if (target.Dead) return target.Name + " is already dead.";
+        string kind = (type ?? "").Trim();
+        if (kind.Length > 0 && target.Immune.Exists(one => string.Equals(one, kind, StringComparison.OrdinalIgnoreCase))) return target.Name + " is immune to " + kind + " damage.";
+        if (kind.Length > 0 && target.Resist.Exists(one => string.Equals(one, kind, StringComparison.OrdinalIgnoreCase))) amount /= 2;
+        if (kind.Length > 0 && target.Vulnerable.Exists(one => string.Equals(one, kind, StringComparison.OrdinalIgnoreCase))) amount *= 2;
+        if (target.Hp == 0)
+        {
+            if (amount >= target.MaxHp) { target.Dead = true; return target.Name + " takes " + amount + " damage at 0 hit points and dies."; }
+            target.Stable = false;
+            target.DeathFails += crit ? 2 : 1;
+            if (target.DeathFails >= 3) { target.Dead = true; return target.Name + " takes damage at 0 hit points: a third death save failure, and dies."; }
+            return target.Name + " takes damage at 0 hit points: " + target.DeathFails + " death save failure" + (target.DeathFails == 1 ? "" : "s") + ".";
+        }
+        int left = amount;
+        if (target.TempHp > 0) { int soaked = Math.Min(target.TempHp, left); target.TempHp -= soaked; left -= soaked; }
+        int hpWas = target.Hp;
+        target.Hp = Math.Max(0, target.Hp - left);
+        if (target.Hp > 0) return target.Name + " takes " + amount + " damage, " + target.Hp + " of " + target.MaxHp + " hit points left.";
+        int remains = left - hpWas;
+        if (!target.Character) { target.Dead = true; return target.Name + " takes " + amount + " damage and dies."; }
+        if (remains >= target.MaxHp) { target.Dead = true; return target.Name + " takes " + amount + " damage, so much it kills them outright."; }
+        target.Unconscious = true;
+        target.DeathOks = target.DeathFails = 0;
+        return target.Name + " takes " + amount + " damage, drops to 0 hit points and falls unconscious.";
+    }
+
+    // Healing up to the maximum; any healing wakes one at 0 and clears their death saves.
+    internal static string Heal(Creature target, int amount)
+    {
+        if (target.Dead) return target.Name + " is dead; healing does nothing.";
+        bool woke = target.Hp == 0 && amount > 0;
+        target.Hp = Math.Min(target.MaxHp, target.Hp + Math.Max(0, amount));
+        if (woke) { target.Unconscious = false; target.Stable = false; target.DeathOks = target.DeathFails = 0; }
+        return target.Name + " regains hit points, " + target.Hp + " of " + target.MaxHp + (woke ? ", and wakes" : "") + ".";
+    }
+
+    // A death save at the start of their turn at 0: 10 or more succeeds; a 1 is two failures, a 20 regains 1 hit point;
+    // three successes is stable, three failures is death.
+    internal static string DeathSave(Creature who, Random random)
+    {
+        if (who.Dead || who.Hp > 0 || who.Stable) return who.Name + " makes no death save.";
+        string shown;
+        int roll = Roll("1d20", random, false, out shown);
+        if (roll == 20) { who.Hp = 1; who.Unconscious = false; who.DeathOks = who.DeathFails = 0; return who.Name + "'s death save: a natural 20, regains 1 hit point and wakes."; }
+        if (roll == 1) who.DeathFails += 2; else if (roll >= 10) who.DeathOks++; else who.DeathFails++;
+        if (who.DeathFails >= 3) { who.Dead = true; return who.Name + "'s death save: " + shown + ", a third failure, and dies."; }
+        if (who.DeathOks >= 3) { who.Stable = true; who.DeathOks = who.DeathFails = 0; return who.Name + "'s death save: " + shown + ", a third success, now stable."; }
+        return who.Name + "'s death save: " + shown + (roll >= 10 ? ", a success" : roll == 1 ? ", two failures" : ", a failure") + " (" + who.DeathOks + " up, " + who.DeathFails + " down).";
+    }
+
+    // A short rest: Hit Point Dice spent one at a time, each the die plus the Constitution modifier (at least 1), until
+    // they're whole or the dice run out. A long rest: every hit point and every Hit Point Die back, temporary ones gone.
+    internal static string Rest(Creature who, bool longRest, Random random)
+    {
+        if (who.Dead || who.Hp < 1) return who.Name + " can't rest at 0 hit points.";
+        if (longRest)
+        {
+            who.Hp = who.MaxHp;
+            who.TempHp = 0;
+            who.HitDiceLeft = who.Level;
+            return who.Name + " finishes a long rest: " + who.Hp + " of " + who.MaxHp + " hit points and every Hit Point Die back.";
+        }
+        int spent = 0, gained = 0;
+        while (who.Hp < who.MaxHp && who.HitDiceLeft > 0)
+        {
+            string shown;
+            int got = Math.Max(1, Roll("1" + who.HitDie, random, false, out shown) + Modifier(who.Scores[2]));
+            who.Hp = Math.Min(who.MaxHp, who.Hp + got);
+            who.HitDiceLeft--;
+            spent++;
+            gained += got;
+        }
+        return who.Name + " finishes a short rest, spending " + spent + " Hit Point Di" + (spent == 1 ? "e" : "ce") + ": " + who.Hp + " of " + who.MaxHp + " hit points.";
+    }
+
+    // Initiative: each rolls a d20 plus their Dexterity modifier, highest first; a tie goes to the higher Dexterity.
+    internal static List<string> Initiative(List<Creature> all, Random random, List<string> said)
+    {
+        List<KeyValuePair<Creature, int>> rolled = new List<KeyValuePair<Creature, int>>();
+        foreach (Creature one in all)
+        {
+            if (one.Dead) continue;
+            string shown;
+            int total = Roll("1d20", random, false, out shown) + Modifier(one.Scores[1]);
+            rolled.Add(new KeyValuePair<Creature, int>(one, total));
+            said.Add(one.Name + " " + total);
+        }
+        rolled.Sort((a, b) => b.Value != a.Value ? b.Value.CompareTo(a.Value) : b.Key.Scores[1].CompareTo(a.Key.Scores[1]));
+        return rolled.ConvertAll(one => one.Key.Name);
+    }
+
+    // ---------- Game state ----------
+
+    internal sealed class Weapon
+    {
+        public string Name;
+        public string Ability = "Strength";
+        public bool Proficient = true;
+        public int Bonus;
+        public string Damage = "1d4";
+        public string Type = "Bludgeoning";
+    }
+
+    internal sealed class Creature
+    {
+        public string Name;
+        public bool Character;
+        public int Level = 1;
+        public int[] Scores = { 10, 10, 10, 10, 10, 10 };
+        public int MaxHp = 10;
+        public int Hp = 10;
+        public int TempHp;
+        public int Ac = 10;
+        public string HitDie = "d8";
+        public int HitDiceLeft = 1;
+        public List<string> Saves = new List<string>();
+        public List<string> Skills = new List<string>();
+        public List<Weapon> Attacks = new List<Weapon>();
+        public List<string> Resist = new List<string>();
+        public List<string> Vulnerable = new List<string>();
+        public List<string> Immune = new List<string>();
+        public bool Unconscious;
+        public bool Stable;
+        public bool Dead;
+        public int DeathOks;
+        public int DeathFails;
+        public Dictionary<string, string> Sheet = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        // As one line's cells: its numbers, then its lists joined by ';', its attacks each as name~ability~proficient~bonus~damage~type.
+        internal string Write()
+        {
+            Func<List<string>, string> list = items => Flat(string.Join(";", items.ConvertAll(one => one.Replace(";", ",")).ToArray()));
+            List<string> weapons = Attacks.ConvertAll(one => string.Join("~", new[] { one.Name, one.Ability, one.Proficient ? "1" : "0", one.Bonus.ToString(CultureInfo.InvariantCulture), one.Damage, one.Type }).Replace(";", ","));
+            return string.Join("\t", new[] { Flat(Name), Character ? "1" : "0", Level.ToString(CultureInfo.InvariantCulture), string.Join(",", Array.ConvertAll(Scores, one => one.ToString(CultureInfo.InvariantCulture))),
+                MaxHp.ToString(CultureInfo.InvariantCulture), Hp.ToString(CultureInfo.InvariantCulture), TempHp.ToString(CultureInfo.InvariantCulture), Ac.ToString(CultureInfo.InvariantCulture), HitDie, HitDiceLeft.ToString(CultureInfo.InvariantCulture),
+                list(Saves), list(Skills), Flat(string.Join(";", weapons.ToArray())), list(Resist), list(Vulnerable), list(Immune),
+                (Unconscious ? "u" : "") + (Stable ? "s" : "") + (Dead ? "d" : "") + "|" + DeathOks + "|" + DeathFails });
+        }
+
+        internal static Creature Read(string[] cells)
+        {
+            if (cells.Length < 18) return null;
+            Func<string, int> number = text => { int value; return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value) ? value : 0; };
+            Func<string, List<string>> list = text => new List<string>(text.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
+            Creature one = new Creature { Name = cells[1], Character = cells[2] == "1", Level = number(cells[3]), MaxHp = number(cells[5]), Hp = number(cells[6]), TempHp = number(cells[7]), Ac = number(cells[8]), HitDie = cells[9], HitDiceLeft = number(cells[10]) };
+            string[] scores = cells[4].Split(',');
+            if (scores.Length == 6) one.Scores = Array.ConvertAll(scores, text => number(text));
+            one.Saves = list(cells[11]);
+            one.Skills = list(cells[12]);
+            foreach (string weapon in list(cells[13]))
+            {
+                string[] bits = weapon.Split('~');
+                if (bits.Length == 6) one.Attacks.Add(new Weapon { Name = bits[0], Ability = bits[1], Proficient = bits[2] == "1", Bonus = number(bits[3]), Damage = bits[4], Type = bits[5] });
+            }
+            one.Resist = list(cells[14]);
+            one.Vulnerable = list(cells[15]);
+            one.Immune = list(cells[16]);
+            string[] state = cells[17].Split('|');
+            one.Unconscious = state[0].Contains("u");
+            one.Stable = state[0].Contains("s");
+            one.Dead = state[0].Contains("d");
+            if (state.Length == 3) { one.DeathOks = number(state[1]); one.DeathFails = number(state[2]); }
+            return one;
+        }
+
+        internal string Line()
+        {
+            return Name + (Character ? " (level " + Level + ")" : "") + ": " + (Dead ? "dead" : Hp + "/" + MaxHp + " HP" + (TempHp > 0 ? " +" + TempHp : "") + ", AC " + Ac + (Unconscious ? ", unconscious" : "") + (Stable ? ", stable" : ""))
+                + (Attacks.Count > 0 ? "; attacks: " + string.Join(", ", Attacks.ConvertAll(one => one.Name).ToArray()) : "");
+        }
+    }
+
+    internal sealed class Game
+    {
+        public string Scene = "";
+        public List<Creature> Party = new List<Creature>();
+        public List<Creature> Foes = new List<Creature>();
+        public List<string> Order = new List<string>();
+        public int Round;
+        public List<string> Log = new List<string>();
+        public List<string> Turns = new List<string>();
+        public Area Area;
+        public string Story = "";
+        public List<string> Rolls = new List<string>(), Choices = new List<string>();
+
+        internal Creature Find(string name)
+        {
+            string wanted = (name ?? "").Trim();
+            return Party.Find(one => string.Equals(one.Name, wanted, StringComparison.OrdinalIgnoreCase)) ?? Foes.Find(one => string.Equals(one.Name, wanted, StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal void Note(string line)
+        {
+            Log.Add(line);
+            while (Log.Count > 400) Log.RemoveAt(0);
+        }
+
+        // Kept as lines of tab-separated words: a scene, a round, an order, the log and turns, and each creature.
+        internal static Game Load(string file)
+        {
+            try
+            {
+                if (!File.Exists(file)) return null;
+                Game read = new Game();
+                foreach (string line in File.ReadAllLines(file))
+                {
+                    string[] cells = line.Split('\t');
+                    if (cells.Length < 2) continue;
+                    switch (cells[0])
+                    {
+                        case "scene": read.Scene = cells[1]; break;
+                        case "round": int.TryParse(cells[1], out read.Round); break;
+                        case "order": read.Order = new List<string>(cells[1].Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries)); break;
+                        case "log": read.Log.Add(cells[1]); break;
+                        case "turn": read.Turns.Add(cells[1]); break;
+                        case "story": read.Story = cells[1]; break;
+                        case "roll": read.Rolls.Add(cells[1]); break;
+                        case "choice": read.Choices.Add(cells[1]); break;
+                        case "sheet":
+                        {
+                            Creature who = read.Find(cells[1]);
+                            if (who != null) for (int i = 2; i < cells.Length; i++) { int eq = cells[i].IndexOf('='); if (eq > 0) who.Sheet[cells[i].Substring(0, eq)] = cells[i].Substring(eq + 1); }
+                            break;
+                        }
+                        case "party": case "foe": { Creature one = Creature.Read(cells); if (one != null) (cells[0] == "party" ? read.Party : read.Foes).Add(one); break; }
+                        default: ReadArea(read, cells); break;
+                    }
+                }
+                return read;
+            }
+            catch (IOException) { return null; }
+        }
+
+        // The area as lines: its numbers, its grounds and legs, then a line for each room, trap, lamp, shelf and token.
+        internal static void WriteArea(Area area, List<string> lines)
+        {
+            if (area == null) return;
+            Func<int[], string> joined = cells => string.Join(",", Array.ConvertAll(cells, one => one.ToString(CultureInfo.InvariantCulture)));
+            lines.Add("area\t" + joined(new[] { area.Seed, area.Width, area.Height, area.Bosses, area.Room }));
+            lines.Add("grounds\t" + new string(area.Cells));
+            lines.Add("legs\t" + new string(area.Legs));
+            foreach (int[] room in area.Rooms) lines.Add("room\t" + joined(room));
+            foreach (Trap trap in area.Traps) lines.Add("trap\t" + joined(new[] { trap.X, trap.Y, trap.Room, trap.Dc, trap.Found ? 1 : 0, trap.Sprung ? 1 : 0 }) + "\t" + Flat(trap.Kind));
+            foreach (int[] lamp in area.Lamps) lines.Add("lamp\t" + joined(lamp));
+            foreach (int[] shelf in area.Shelves) lines.Add("shelf\t" + joined(shelf));
+            foreach (KeyValuePair<string, int[]> token in area.Tokens) lines.Add("token\t" + joined(token.Value) + "\t" + Flat(token.Key));
+            lines.Add("seen\t" + joined(area.Seen.ToArray()));
+        }
+
+        // One of those lines read back into the area; false for a line that isn't one.
+        internal static bool ReadArea(Game read, string[] cells)
+        {
+            Func<string, int[]> numbers = text => Array.ConvertAll(text.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries), one => { int value; int.TryParse(one, NumberStyles.Integer, CultureInfo.InvariantCulture, out value); return value; });
+            if (cells[0] == "area")
+            {
+                int[] n = numbers(cells[1]);
+                if (n.Length == 5) read.Area = new Area { Seed = n[0], Width = n[1], Height = n[2], Bosses = n[3], Room = n[4] };
+                return true;
+            }
+            Area area = read.Area;
+            if (area == null) return cells[0] == "grounds" || cells[0] == "legs" || cells[0] == "room" || cells[0] == "trap" || cells[0] == "lamp" || cells[0] == "shelf" || cells[0] == "token" || cells[0] == "seen";
+            switch (cells[0])
+            {
+                case "grounds": if (cells[1].Length == area.Width * area.Height) area.Cells = cells[1].ToCharArray(); return true;
+                case "legs": if (cells[1].Length == area.Width * area.Height) area.Legs = cells[1].ToCharArray(); return true;
+                case "room": { int[] n = numbers(cells[1]); if (n.Length == 4) area.Rooms.Add(n); return true; }
+                case "trap": { int[] n = numbers(cells[1]); if (n.Length == 6) area.Traps.Add(new Trap { X = n[0], Y = n[1], Room = n[2], Dc = n[3], Found = n[4] == 1, Sprung = n[5] == 1, Kind = cells.Length > 2 ? cells[2] : "Hidden Pit" }); return true; }
+                case "lamp": { int[] n = numbers(cells[1]); if (n.Length == 3) area.Lamps.Add(n); return true; }
+                case "shelf": { int[] n = numbers(cells[1]); if (n.Length == 3) area.Shelves.Add(n); return true; }
+                case "token": { int[] n = numbers(cells[1]); if (n.Length == 2 && cells.Length > 2) area.Tokens[cells[2]] = n; return true; }
+                case "seen": area.Seen = new List<int>(numbers(cells[1])); return true;
+            }
+            return false;
+        }
+
+        internal void Save(string file)
+        {
+            List<string> lines = new List<string> { "scene\t" + Flat(Scene), "round\t" + Round, "order\t" + Flat(string.Join("|", Order.ToArray())) };
+            foreach (string one in Log) lines.Add("log\t" + Flat(one));
+            foreach (string one in Turns) lines.Add("turn\t" + Flat(one));
+            foreach (Creature one in Party) lines.Add("party\t" + one.Write());
+            foreach (Creature one in Foes) lines.Add("foe\t" + one.Write());
+            lines.Add("story\t" + Flat(Story));
+            foreach (string one in Rolls) lines.Add("roll\t" + Flat(one));
+            foreach (string one in Choices) lines.Add("choice\t" + Flat(one));
+            foreach (Creature one in Party.FindAll(c => c.Sheet.Count > 0))
+            {
+                List<string> fields = new List<string> { "sheet", Flat(one.Name) };
+                foreach (KeyValuePair<string, string> field in one.Sheet) fields.Add(Flat(field.Key).Replace("=", " ") + "=" + Flat(field.Value));
+                lines.Add(string.Join("\t", fields.ToArray()));
+            }
+            WriteArea(Area, lines);
+            try { File.WriteAllLines(file, lines.ToArray()); }
+            catch (IOException) { }
+        }
+    }
+
+    internal static string Flat(string text) { return (text ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
+
+    // ---------- The play area: a dungeon laid by code from her ask ----------
+
+    // A trap on the way into a room: where it is, its DC, the room it guards, and whether it was found or sprung.
+    internal sealed class Trap
+    {
+        public int X, Y, Room, Dc = 15;
+        public string Kind = "Hidden Pit";
+        public bool Found, Sprung;
+    }
+
+    // One area: its grounds ('.' none, 'f' flagstone, 'c' cobblestone, 'w' wood planks), each corridor cell's room
+    // ('.' elsewhere), rooms in order with the bosses' last, traps, lamps, shelves, tokens, rooms seen, the party's room.
+    internal sealed class Area
+    {
+        public int Seed, Width, Height, Bosses, Room;
+        public char[] Cells = new char[0], Legs = new char[0];
+        public List<int[]> Rooms = new List<int[]>();
+        public List<Trap> Traps = new List<Trap>();
+        public List<int[]> Lamps = new List<int[]>(), Shelves = new List<int[]>();
+        public Dictionary<string, int[]> Tokens = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
+        public List<int> Seen = new List<int>();
+
+        internal char At(int x, int y) { return x < 0 || y < 0 || x >= Width || y >= Height ? '.' : Cells[y * Width + x]; }
+
+        // A room's free cell for a token, nearest its middle; null when every cell is taken.
+        internal int[] Free(int room)
+        {
+            if (room < 0 || room >= Rooms.Count) return null;
+            int[] r = Rooms[room];
+            List<int[]> cells = new List<int[]>();
+            for (int y = r[1]; y < r[1] + r[3]; y++)
+                for (int x = r[0]; x < r[0] + r[2]; x++) cells.Add(new[] { x, y });
+            int mx = r[0] + r[2] / 2, my = r[1] + r[3] / 2;
+            cells.Sort((a, b) => (Math.Abs(a[0] - mx) + Math.Abs(a[1] - my)).CompareTo(Math.Abs(b[0] - mx) + Math.Abs(b[1] - my)));
+            foreach (int[] cell in cells)
+            {
+                bool taken = Traps.Exists(t => t.X == cell[0] && t.Y == cell[1]);
+                foreach (int[] at in Tokens.Values) if (at[0] == cell[0] && at[1] == cell[1]) taken = true;
+                if (!taken) return cell;
+            }
+            return null;
+        }
+
+        // Whether a cell shows through the fog: in a room seen, or on a corridor leading to one.
+        internal bool Shown(int x, int y)
+        {
+            char leg = x < 0 || y < 0 || x >= Width || y >= Height ? '.' : Legs[y * Width + x];
+            if (leg != '.') return Seen.Contains(leg - 'a');
+            for (int i = 0; i < Rooms.Count; i++)
+            {
+                int[] r = Rooms[i];
+                if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]) return Seen.Contains(i);
+            }
+            return false;
+        }
+    }
+
+    // Rooms snake across rows of three in 8 by 8 plots, the larger boss rooms last, joined by corridors; traps on the
+    // way into rooms after the first; lamps on north walls; shelves in the middle room. One seed and ask, one area.
+    internal static Area Make(int seed, int rooms, int bosses, int traps)
+    {
+        rooms = Math.Max(2, Math.Min(12, rooms));
+        bosses = Math.Max(0, Math.Min(rooms - 1, bosses));
+        traps = Math.Max(0, Math.Min(rooms * 2, traps));
+        Random random = new Random(seed);
+        const int Plot = 8, PerRow = 3;
+        int rows = (rooms + PerRow - 1) / PerRow;
+        Area area = new Area { Seed = seed, Width = PerRow * Plot + 1, Height = rows * Plot + 1, Bosses = bosses };
+        area.Cells = new string('.', area.Width * area.Height).ToCharArray();
+        area.Legs = new string('.', area.Width * area.Height).ToCharArray();
+        for (int i = 0; i < rooms; i++)
+        {
+            int row = i / PerRow, col = row % 2 == 0 ? i % PerRow : PerRow - 1 - i % PerRow;
+            bool boss = i >= rooms - bosses;
+            int w = boss ? random.Next(6, 8) : random.Next(4, 7), h = boss ? random.Next(5, 7) : random.Next(3, 6);
+            int x = col * Plot + 1 + random.Next(0, Plot - w), y = row * Plot + 1 + random.Next(0, Plot - h);
+            area.Rooms.Add(new[] { x, y, w, h });
+            for (int cy = y; cy < y + h; cy++)
+                for (int cx = x; cx < x + w; cx++) area.Cells[cy * area.Width + cx] = boss ? 'w' : 'f';
+        }
+        // Corridors: across from one room's middle, then down or up into the next's.
+        for (int i = 1; i < rooms; i++)
+        {
+            int[] a = area.Rooms[i - 1], b = area.Rooms[i];
+            int ax = a[0] + a[2] / 2, ay = a[1] + a[3] / 2, bx = b[0] + b[2] / 2, by = b[1] + b[3] / 2;
+            Action<int, int> lay = delegate(int cx, int cy)
+            {
+                int at = cy * area.Width + cx;
+                if (area.Cells[at] == '.') { area.Cells[at] = 'c'; area.Legs[at] = (char)('a' + i); }
+            };
+            for (int cx = Math.Min(ax, bx); cx <= Math.Max(ax, bx); cx++) lay(cx, ay);
+            for (int cy = Math.Min(ay, by); cy <= Math.Max(ay, by); cy++) lay(bx, cy);
+        }
+        // Traps: on the corridor into a room when it has one, else inside the room; never in the first room.
+        List<int> guarded = new List<int>();
+        for (int i = 1; i < rooms; i++) guarded.Add(i);
+        for (int n = 0; n < traps && guarded.Count > 0; n++)
+        {
+            int room = guarded[(n * 7 + random.Next(0, guarded.Count)) % guarded.Count];
+            List<int[]> spots = new List<int[]>();
+            for (int at = 0; at < area.Cells.Length; at++)
+                if (area.Legs[at] == (char)('a' + room)) spots.Add(new[] { at % area.Width, at / area.Width });
+            if (spots.Count == 0 || area.Traps.Exists(t => t.Room == room))
+            {
+                int[] r = area.Rooms[room];
+                for (int cy = r[1] + 1; cy < r[1] + r[3] - 1; cy++)
+                    for (int cx = r[0] + 1; cx < r[0] + r[2] - 1; cx++) spots.Add(new[] { cx, cy });
+            }
+            spots.RemoveAll(s => area.Traps.Exists(t => t.X == s[0] && t.Y == s[1]));
+            if (spots.Count == 0) continue;
+            int[] spot = spots[random.Next(0, spots.Count)];
+            area.Traps.Add(new Trap { X = spot[0], Y = spot[1], Room = room });
+        }
+        foreach (int[] r in area.Rooms)
+            for (int cx = r[0] + 1; cx < r[0] + r[2] - 1; cx += 3) area.Lamps.Add(new[] { cx, r[1], random.Next(1, 5) });
+        int store = (rooms - bosses) / 2;
+        if (store > 0 && store < rooms - bosses)
+        {
+            int[] r = area.Rooms[store];
+            area.Shelves.Add(new[] { r[0] + 1, r[1] + r[3] - 1, 0 });
+            if (r[2] > 3) area.Shelves.Add(new[] { r[0] + 3, r[1] + r[3] - 1, 1 });
+        }
+        area.Seen.Add(0);
+        return area;
+    }
+
+    // The party into a room: it is seen, and each of them stands in it; foes without a place stand there too.
+    internal void EnterRoom(int room)
+    {
+        if (game.Area == null || room < 0 || room >= game.Area.Rooms.Count) return;
+        game.Area.Room = room;
+        if (!game.Area.Seen.Contains(room)) game.Area.Seen.Add(room);
+        foreach (Creature one in game.Party) { game.Area.Tokens.Remove(one.Name); }
+        foreach (Creature one in game.Party) { int[] cell = game.Area.Free(room); if (cell != null) game.Area.Tokens[one.Name] = cell; }
+        foreach (Creature one in game.Foes) if (!one.Dead && !game.Area.Tokens.ContainsKey(one.Name)) { int[] cell = game.Area.Free(room); if (cell != null) game.Area.Tokens[one.Name] = cell; }
+    }
+
+    // A new area from her ask, the party in its first room.
+    internal string NewArea(int rooms, int bosses, int traps)
+    {
+        game.Area = Make(dice.Next(1, 100000), rooms, bosses, traps);
+        game.Area.Tokens.Clear();
+        EnterRoom(0);
+        return "A new area: " + game.Area.Rooms.Count + " rooms, " + game.Area.Bosses + (game.Area.Bosses == 1 ? " boss room, " : " boss rooms, ") + game.Area.Traps.Count + (game.Area.Traps.Count == 1 ? " trap." : " traps.");
+    }
+
+    // The next trap on the way to the room the party is in, or to the room after it: found or sprung.
+    internal string MarkTrap(bool sprung)
+    {
+        if (game.Area == null) return "There is no area yet.";
+        Trap trap = game.Area.Traps.Find(t => !t.Found && !t.Sprung && t.Room <= game.Area.Room + 1);
+        if (trap == null) return "There is no trap here to " + (sprung ? "spring." : "find.");
+        if (sprung) trap.Sprung = true; else trap.Found = true;
+        return "A " + trap.Kind.ToLowerInvariant() + " (DC " + trap.Dc + ") " + (sprung ? "springs." : "is found.");
+    }
+
+    // ---------- The sheet: the official sheet's fields, its sums from the rules ----------
+
+    // The official sheet's written fields, kept with each creature; for each spell level 1 to 9, slots<n> is
+    // "total/used" and spells<n> names by ';', a '*' after one prepared.
+    internal static readonly string[] SheetFields = { "class", "background", "species", "alignment", "xp", "player", "speed", "inspiration", "proficiencies",
+        "equipment", "cp", "sp", "ep", "gp", "pp", "traits", "ideals", "bonds", "flaws", "features", "age", "height", "weight", "eyes", "skin", "hair",
+        "allies", "faction", "more features", "backstory", "treasure", "spell class", "spell ability", "cantrips",
+        "slots1", "spells1", "slots2", "spells2", "slots3", "spells3", "slots4", "spells4", "slots5", "spells5", "slots6", "spells6", "slots7", "spells7",
+        "slots8", "spells8", "slots9", "spells9" };
+
+    private static string Signed(int value) { return (value >= 0 ? "+" : "") + value.ToString(CultureInfo.InvariantCulture); }
+
+    // A creature's whole sheet for the page: its words, and every number the rules make from its scores and level.
+    internal static Dictionary<string, object> SheetOf(Creature one)
+    {
+        int prof = Proficiency(one.Level);
+        Dictionary<string, object> sheet = new Dictionary<string, object>();
+        sheet["name"] = one.Name;
+        sheet["character"] = one.Character;
+        sheet["level"] = one.Level;
+        Dictionary<string, object> words = new Dictionary<string, object>();
+        foreach (string field in SheetFields) { string value; words[field] = one.Sheet.TryGetValue(field, out value) ? value : ""; }
+        sheet["words"] = words;
+        List<object> abilities = new List<object>(), saves = new List<object>(), skills = new List<object>(), attacks = new List<object>();
+        for (int i = 0; i < 6; i++)
+        {
+            int mod = Modifier(one.Scores[i]);
+            bool proficient = one.Saves.Exists(s => string.Equals(s, Abilities[i], StringComparison.OrdinalIgnoreCase));
+            abilities.Add(new Dictionary<string, object> { { "name", Abilities[i].Substring(0, 3).ToUpperInvariant() }, { "score", one.Scores[i] }, { "mod", Signed(mod) } });
+            saves.Add(new Dictionary<string, object> { { "name", Abilities[i].Substring(0, 3).ToUpperInvariant() }, { "on", proficient }, { "bonus", Signed(mod + (proficient ? prof : 0)) } });
+        }
+        List<string> names = new List<string>(SkillAbility.Keys);
+        names.Sort(StringComparer.Ordinal);
+        foreach (string skill in names)
+        {
+            int at = AbilityIndex(SkillAbility[skill]);
+            bool proficient = one.Skills.Exists(s => string.Equals(s, skill, StringComparison.OrdinalIgnoreCase));
+            skills.Add(new Dictionary<string, object> { { "name", skill }, { "ability", Abilities[at].Substring(0, 3).ToUpperInvariant() }, { "on", proficient }, { "bonus", Signed(Modifier(one.Scores[at]) + (proficient ? prof : 0)) } });
+        }
+        foreach (Weapon weapon in one.Attacks)
+        {
+            int at = AbilityIndex(weapon.Ability ?? "Strength"), mod = at < 0 ? 0 : Modifier(one.Scores[at]);
+            attacks.Add(new Dictionary<string, object> { { "name", weapon.Name }, { "bonus", Signed(mod + (weapon.Proficient ? prof : 0) + weapon.Bonus) },
+                { "damage", weapon.Damage + (mod == 0 ? "" : Signed(mod)) + " " + (weapon.Type ?? "").ToLowerInvariant() } });
+        }
+        bool perceives = one.Skills.Exists(s => string.Equals(s, "Perception", StringComparison.OrdinalIgnoreCase));
+        sheet["abilities"] = abilities;
+        sheet["saves"] = saves;
+        sheet["skills"] = skills;
+        sheet["attacks"] = attacks;
+        sheet["attackLines"] = one.Attacks.ConvertAll(w => (object)new Dictionary<string, object> { { "name", w.Name }, { "damage", w.Damage }, { "type", w.Type ?? "" }, { "ability", (w.Ability ?? "Strength").Length >= 3 ? (w.Ability ?? "Strength").Substring(0, 3).ToUpperInvariant() : "STR" } });
+        sheet["hitDie"] = one.HitDie;
+        sheet["proficiency"] = Signed(prof);
+        sheet["passive"] = 10 + Modifier(one.Scores[4]) + (perceives ? prof : 0);
+        sheet["ac"] = one.Ac;
+        sheet["initiative"] = Signed(Modifier(one.Scores[1]));
+        sheet["hp"] = one.Hp;
+        sheet["maxHp"] = one.MaxHp;
+        sheet["tempHp"] = one.TempHp;
+        sheet["hitDice"] = one.Level + one.HitDie;
+        sheet["hitDiceLeft"] = one.HitDiceLeft;
+        sheet["deathOks"] = one.DeathOks;
+        sheet["deathFails"] = one.DeathFails;
+        sheet["state"] = one.Dead ? "dead" : one.Unconscious ? (one.Stable ? "stable" : "down") : "";
+        string spellAbility;
+        int spellAt = one.Sheet.TryGetValue("spell ability", out spellAbility) ? AbilityIndex(spellAbility) : -1;
+        sheet["spellDc"] = spellAt < 0 ? "" : (8 + prof + Modifier(one.Scores[spellAt])).ToString(CultureInfo.InvariantCulture);
+        sheet["spellAttack"] = spellAt < 0 ? "" : Signed(prof + Modifier(one.Scores[spellAt]));
+        return sheet;
+    }
+
+    // Everything the page shows: the area, every token and who it is, the turn order, the party's sheets, her story, the
+    // rolls it made and its choices, and the free rules' credit.
+    internal string PageState()
+    {
+        Dictionary<string, object> state = new Dictionary<string, object>();
+        Area area = game.Area;
+        if (area != null)
+        {
+            Func<int[], List<object>> list = cells => new List<object>(Array.ConvertAll(cells, one => (object)one));
+            StringBuilder shown = new StringBuilder();
+            for (int y = 0; y < area.Height; y++) for (int x = 0; x < area.Width; x++) shown.Append(area.Shown(x, y) ? '1' : '0');
+            List<object> traps = new List<object>(), tokens = new List<object>();
+            foreach (Trap trap in area.Traps)
+                traps.Add(new Dictionary<string, object> { { "x", trap.X }, { "y", trap.Y }, { "room", trap.Room }, { "dc", trap.Dc }, { "kind", trap.Kind }, { "found", trap.Found }, { "sprung", trap.Sprung } });
+            foreach (KeyValuePair<string, int[]> token in area.Tokens)
+            {
+                Creature who = game.Find(token.Key);
+                if (who == null) continue;
+                tokens.Add(new Dictionary<string, object> { { "name", who.Name }, { "x", token.Value[0] }, { "y", token.Value[1] }, { "party", game.Party.Contains(who) }, { "down", who.Dead || who.Unconscious } });
+            }
+            state["area"] = new Dictionary<string, object> {
+                { "seed", area.Seed }, { "width", area.Width }, { "height", area.Height }, { "bosses", area.Bosses }, { "room", area.Room },
+                { "grounds", new string(area.Cells) }, { "shown", shown.ToString() },
+                { "rooms", area.Rooms.ConvertAll(r => (object)list(r)) }, { "traps", traps }, { "tokens", tokens },
+                { "lamps", area.Lamps.ConvertAll(r => (object)list(r)) }, { "shelves", area.Shelves.ConvertAll(r => (object)list(r)) } };
+        }
+        List<object> order = new List<object>();
+        foreach (string name in game.Order)
+        {
+            Creature who = game.Find(name);
+            if (who != null) order.Add(new Dictionary<string, object> { { "name", who.Name }, { "party", game.Party.Contains(who) }, { "hp", who.Hp }, { "maxHp", who.MaxHp }, { "down", who.Dead || who.Unconscious } });
+        }
+        state["order"] = order;
+        state["round"] = game.Round;
+        state["scene"] = game.Scene;
+        state["party"] = game.Party.ConvertAll(one => (object)SheetOf(one));
+        state["story"] = game.Story;
+        state["rolls"] = new List<object>(game.Rolls.ToArray());
+        state["choices"] = new List<object>(game.Choices.ToArray());
+        state["asking"] = asking;
+        state["credit"] = Credit;
+        return Json.Write(state);
+    }
+
+    // ---------- The page ----------
+
+    // What the page asks: ready, a turn said or a choice picked, a roll, a new area, a sheet's field written.
+    private void FromPage(string json)
+    {
+        Dictionary<string, object> said = Json.Parse(json) as Dictionary<string, object>;
+        if (said == null) return;
+        if (said.ContainsKey("say")) { Play(Json.Text(said, "say")); return; }
+        if (said.ContainsKey("choice"))
+        {
+            int pick = Json.Int(said, "choice", 0);
+            if (pick >= 1 && pick <= game.Choices.Count) Play(game.Choices[pick - 1]);
+            return;
+        }
+        if (said.ContainsKey("roll"))
+        {
+            string shown;
+            Roll(Json.Text(said, "roll"), dice, false, out shown);
+            if (shown != "no roll") { game.Rolls.Add("Rolled " + shown); game.Save(GameFile); }
+        }
+        if (said.ContainsKey("area")) { NewArea(Json.Int(said, "rooms", 6), Json.Int(said, "bosses", 1), Json.Int(said, "traps", 3)); game.Save(GameFile); }
+        if (said.ContainsKey("add"))
+        {
+            string name = Flat(Json.Text(said, "add")).Trim();
+            if (name.Length > 0 && name.Length <= 40 && game.Find(name) == null)
+            {
+                game.Party.Add(new Creature { Name = name, Character = true });
+                if (game.Area != null) { int[] cell = game.Area.Free(game.Area.Room); if (cell != null) game.Area.Tokens[name] = cell; }
+                game.Save(GameFile);
+            }
+        }
+        if (said.ContainsKey("remove"))
+        {
+            Creature who = game.Party.Find(one => string.Equals(one.Name, Json.Text(said, "remove"), StringComparison.OrdinalIgnoreCase));
+            if (who != null) { game.Party.Remove(who); if (game.Area != null) game.Area.Tokens.Remove(who.Name); game.Save(GameFile); }
+        }
+        if (said.ContainsKey("sheet"))
+        {
+            Creature who = game.Party.Find(one => string.Equals(one.Name, Json.Text(said, "sheet"), StringComparison.OrdinalIgnoreCase));
+            if (who != null && SetField(who, Json.Text(said, "field"), Flat(Json.Text(said, "value")).Trim())) game.Save(GameFile);
+        }
+        Show();
+    }
+
+    // One field of a party member's sheet from the page: its words, a number the rules use, a save or skill marked, or its
+    // attacks as lines of name | damage | type | ability. False for a field that isn't one or a value that doesn't fit.
+    internal static bool SetField(Creature who, string field, string value)
+    {
+        if (Array.IndexOf(SheetFields, field) >= 0) { who.Sheet[field] = value; return true; }
+        int number;
+        bool isNumber = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out number);
+        int ability = Array.FindIndex(Abilities, one => string.Equals(one.Substring(0, 3), field, StringComparison.OrdinalIgnoreCase));
+        if (ability >= 0) { if (!isNumber || number < 1 || number > 30) return false; who.Scores[ability] = number; return true; }
+        switch (field)
+        {
+            case "level": if (!isNumber || number < 1 || number > 20) return false; who.Level = number; who.HitDiceLeft = Math.Min(who.HitDiceLeft, number); return true;
+            case "ac": if (!isNumber || number < 1 || number > 40) return false; who.Ac = number; return true;
+            case "maxHp": if (!isNumber || number < 1 || number > 999) return false; who.MaxHp = number; who.Hp = Math.Min(who.Hp, number); return true;
+            case "hp": if (!isNumber || number < 0 || number > who.MaxHp) return false; who.Hp = number; if (number > 0) { who.Unconscious = false; who.Stable = false; who.DeathOks = 0; who.DeathFails = 0; } return true;
+            case "tempHp": if (!isNumber || number < 0 || number > 999) return false; who.TempHp = number; return true;
+            case "hitDie": if (!Regex.IsMatch(value, @"^d(6|8|10|12)$")) return false; who.HitDie = value; return true;
+            case "attacks":
+            {
+                List<Weapon> made = new List<Weapon>();
+                foreach (string line in value.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] parts = line.Split('|');
+                    string name = parts[0].Trim(), damage = parts.Length > 1 ? Regex.Replace(parts[1], @"\s+", "") : "1d4", ability2 = parts.Length > 3 ? parts[3].Trim() : "Strength";
+                    if (name.Length == 0) continue;
+                    if (Regex.IsMatch(damage, @"^\d*d\d+$") == false && Regex.IsMatch(damage, @"^\d+$") == false) damage = "1d4";
+                    int at = AbilityIndex(ability2);
+                    made.Add(new Weapon { Name = name, Damage = damage, Type = parts.Length > 2 && parts[2].Trim().Length > 0 ? parts[2].Trim() : "Bludgeoning", Ability = at < 0 ? "Strength" : Abilities[at] });
+                }
+                who.Attacks = made;
+                return true;
+            }
+        }
+        string[] marked = field.Split(':');
+        if (marked.Length == 2 && (marked[0] == "save" || marked[0] == "skill"))
+        {
+            string name = marked[0] == "save" ? (AbilityIndex(marked[1]) < 0 ? null : Abilities[AbilityIndex(marked[1])])
+                : new List<string>(SkillAbility.Keys).Find(one => string.Equals(one, marked[1], StringComparison.OrdinalIgnoreCase));
+            if (name == null) return false;
+            List<string> list = marked[0] == "save" ? who.Saves : who.Skills;
+            list.RemoveAll(one => string.Equals(one, name, StringComparison.OrdinalIgnoreCase));
+            if (value == "1") list.Add(name);
+            return true;
+        }
+        return false;
+    }
+
+    // A turn from the page: shown at once while she thinks, then again with her story, its rolls and its choices.
+    private void Play(string words)
+    {
+        if (string.IsNullOrWhiteSpace(words) || asking) return;
+        Turn(words, delegate(string told) { Show(); });
+        Show();
+    }
+
+    private void Show() { if (capri.Web != null && capri.Web.IsOpen) capri.Web.Send(PageState()); }
+
+    private static class Json
+    {
+        public static object Parse(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            int at = 0;
+            try { object read = Value(text, ref at); return read; }
+            catch (FormatException) { return null; }
+            catch (ArgumentOutOfRangeException) { return null; }
+            catch (IndexOutOfRangeException) { return null; }
+        }
+
+        private static void Skip(string s, ref int at) { while (at < s.Length && char.IsWhiteSpace(s[at])) at++; }
+
+        private static object Value(string s, ref int at)
+        {
+            Skip(s, ref at);
+            char c = s[at];
+            if (c == '{')
+            {
+                Dictionary<string, object> all = new Dictionary<string, object>();
+                at++;
+                Skip(s, ref at);
+                if (s[at] == '}') { at++; return all; }
+                while (true)
+                {
+                    Skip(s, ref at);
+                    string key = Text(s, ref at);
+                    Skip(s, ref at);
+                    if (s[at++] != ':') throw new FormatException();
+                    all[key] = Value(s, ref at);
+                    Skip(s, ref at);
+                    if (s[at] == ',') { at++; continue; }
+                    if (s[at++] == '}') return all;
+                    throw new FormatException();
+                }
+            }
+            if (c == '[')
+            {
+                List<object> list = new List<object>();
+                at++;
+                Skip(s, ref at);
+                if (s[at] == ']') { at++; return list; }
+                while (true)
+                {
+                    list.Add(Value(s, ref at));
+                    Skip(s, ref at);
+                    if (s[at] == ',') { at++; continue; }
+                    if (s[at++] == ']') return list;
+                    throw new FormatException();
+                }
+            }
+            if (c == '"') return Text(s, ref at);
+            if (string.CompareOrdinal(s, at, "true", 0, 4) == 0) { at += 4; return true; }
+            if (string.CompareOrdinal(s, at, "false", 0, 5) == 0) { at += 5; return false; }
+            if (string.CompareOrdinal(s, at, "null", 0, 4) == 0) { at += 4; return null; }
+            int start = at;
+            while (at < s.Length && "+-0123456789.eE".IndexOf(s[at]) >= 0) at++;
+            return double.Parse(s.Substring(start, at - start), NumberStyles.Float, CultureInfo.InvariantCulture);
+        }
+
+        private static string Text(string s, ref int at)
+        {
+            if (s[at++] != '"') throw new FormatException();
+            StringBuilder text = new StringBuilder();
+            while (s[at] != '"')
+            {
+                char c = s[at++];
+                if (c != '\\') { text.Append(c); continue; }
+                char e = s[at++];
+                switch (e)
+                {
+                    case 'n': text.Append('\n'); break;
+                    case 't': text.Append('\t'); break;
+                    case 'r': text.Append('\r'); break;
+                    case 'b': text.Append('\b'); break;
+                    case 'f': text.Append('\f'); break;
+                    case 'u': text.Append((char)int.Parse(s.Substring(at, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture)); at += 4; break;
+                    default: text.Append(e); break;
+                }
+            }
+            at++;
+            return text.ToString();
+        }
+
+        public static string Write(object value)
+        {
+            StringBuilder text = new StringBuilder();
+            Write(value, text);
+            return text.ToString();
+        }
+
+        private static void Write(object value, StringBuilder text)
+        {
+            if (value == null) { text.Append("null"); return; }
+            if (value is bool) { text.Append((bool)value ? "true" : "false"); return; }
+            if (value is int) { text.Append(((int)value).ToString(CultureInfo.InvariantCulture)); return; }
+            if (value is double) { text.Append(((double)value).ToString("R", CultureInfo.InvariantCulture)); return; }
+            string words = value as string;
+            if (words != null)
+            {
+                text.Append('"');
+                foreach (char c in words)
+                {
+                    if (c == '"' || c == '\\') text.Append('\\').Append(c);
+                    else if (c < ' ') text.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                    else text.Append(c);
+                }
+                text.Append('"');
+                return;
+            }
+            Dictionary<string, object> all = value as Dictionary<string, object>;
+            if (all != null)
+            {
+                text.Append('{');
+                bool first = true;
+                foreach (KeyValuePair<string, object> one in all)
+                {
+                    if (!first) text.Append(',');
+                    first = false;
+                    Write(one.Key, text);
+                    text.Append(':');
+                    Write(one.Value, text);
+                }
+                text.Append('}');
+                return;
+            }
+            List<object> list = value as List<object>;
+            if (list != null)
+            {
+                text.Append('[');
+                for (int i = 0; i < list.Count; i++) { if (i > 0) text.Append(','); Write(list[i], text); }
+                text.Append(']');
+                return;
+            }
+            Write(value.ToString(), text);
+        }
+
+        public static string Text(Dictionary<string, object> all, string key)
+        {
+            object value;
+            return all != null && all.TryGetValue(key, out value) && value is string ? (string)value : "";
+        }
+
+        public static int Int(Dictionary<string, object> all, string key, int usual)
+        {
+            object value;
+            return all != null && all.TryGetValue(key, out value) && value is double ? (int)Math.Round((double)value) : usual;
+        }
+
+        public static bool Bool(Dictionary<string, object> all, string key)
+        {
+            object value;
+            return all != null && all.TryGetValue(key, out value) && value is bool && (bool)value;
+        }
+
+
+    }
+
+
+    // ---------- Library ----------
+
+    // A book's text cut into sections by its headings: a short line standing alone, capitalised, with no full stop.
+    internal sealed class Library
+    {
+        internal readonly List<KeyValuePair<string, string>> Sections = new List<KeyValuePair<string, string>>();
+        internal string From;
+
+        internal static Library FromText(string text, string from)
+        {
+            Library made = new Library { From = from };
+            if (string.IsNullOrEmpty(text)) return made;
+            string heading = null;
+            StringBuilder body = new StringBuilder();
+            string[] lines = text.Replace("\r\n", "\n").Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim();
+                bool standsAlone = line.Length >= 3 && line.Length <= 48 && char.IsUpper(line[0]) && !Regex.IsMatch(line, @"[.:;,!?]$|\d{2,}|System Reference") && (i + 1 < lines.Length && lines[i + 1].Trim().Length > 48);
+                if (standsAlone)
+                {
+                    if (heading != null && body.Length > 40) made.Sections.Add(new KeyValuePair<string, string>(heading, body.ToString().Trim()));
+                    heading = line;
+                    body.Length = 0;
+                }
+                else if (line.Length > 0) body.Append(line).Append(' ');
+            }
+            if (heading != null && body.Length > 40) made.Sections.Add(new KeyValuePair<string, string>(heading, body.ToString().Trim()));
+            return made;
+        }
+
+        // The sections that fit the words best, a heading match counting most, at most count of them and about limit
+        // characters in all.
+        internal List<KeyValuePair<string, string>> Find(string words, int count, int limit)
+        {
+            List<string> asked = new List<string>();
+            foreach (Match word in Regex.Matches((words ?? "").ToLowerInvariant(), @"[a-z]{4,}")) if (!asked.Contains(word.Value)) asked.Add(word.Value);
+            List<KeyValuePair<KeyValuePair<string, string>, int>> scored = new List<KeyValuePair<KeyValuePair<string, string>, int>>();
+            foreach (KeyValuePair<string, string> section in Sections)
+            {
+                string head = section.Key.ToLowerInvariant(), body = section.Value.ToLowerInvariant();
+                int score = 0;
+                foreach (string word in asked) { if (head.Contains(word)) score += 10; if (body.Contains(word)) score += 1; }
+                if (score > 0) scored.Add(new KeyValuePair<KeyValuePair<string, string>, int>(section, score));
+            }
+            scored.Sort((a, b) => b.Value.CompareTo(a.Value));
+            List<KeyValuePair<string, string>> found = new List<KeyValuePair<string, string>>();
+            int used = 0;
+            foreach (KeyValuePair<KeyValuePair<string, string>, int> one in scored)
+            {
+                if (found.Count >= count || used >= limit) break;
+                string body = one.Key.Value.Length > 1200 ? one.Key.Value.Substring(0, 1200) + "..." : one.Key.Value;
+                found.Add(new KeyValuePair<string, string>(one.Key.Key, body));
+                used += body.Length;
+            }
+            return found;
+        }
+    }
+
+    // A book they pick read in, a page at a time off her thread, onto the end of their books' text in her folder.
+    public void ReadBook(Action<string> done)
+    {
+        capri.Books.Pick("A book for DragonStory", delegate(string pdf)
+        {
+            if (pdf == null) { if (done != null) done(null); return; }
+            int pages = capri.Books.Pages(pdf);
+            if (pages < 1) { if (done != null) done("That book couldn't be read."); return; }
+            StringBuilder read = new StringBuilder();
+            Action<int> next = null;
+            next = delegate(int page)
+            {
+                if (page > pages)
+                {
+                    File.AppendAllText(Path.Combine(capri.Folder, BooksFile), read.ToString());
+                    theirs = Library.FromText(ReadIf(Path.Combine(capri.Folder, BooksFile)), "their books");
+                    capri.Log("DragonStory: read " + Path.GetFileName(pdf) + ", " + pages + " pages.");
+                    if (done != null) done(null);
+                    return;
+                }
+                capri.Books.Page(pdf, page, delegate(string words) { if (words != null) read.Append(words).Append('\n'); next(page + 1); });
+            };
+            next(1);
+        });
+    }
+
+    // ---------- Her turn as game master ----------
+
+    // What they do, told: the scene, the party and foes, the last turns, the sections it needs; her answer is the story
+    // and the rolls it calls for, which the code makes; then she tells what the rolls decided.
+    public void Turn(string theySay, Action<string> told)
+    {
+        if (asking || string.IsNullOrWhiteSpace(theySay)) return;
+        asking = true;
+        game.Choices.Clear();
+        game.Rolls.Clear();
+        List<KeyValuePair<string, string>> free = rules.Find(theySay + " " + game.Scene, 3, 3000), own = theirs.Find(theySay + " " + game.Scene, 3, 3000);
+        string state = "Scene: " + (game.Scene.Length == 0 ? "the adventure begins" : game.Scene) + "\nParty: " + string.Join("; ", game.Party.ConvertAll(one => one.Line()).ToArray())
+            + (game.Foes.Count > 0 ? "\nFoes: " + string.Join("; ", game.Foes.ConvertAll(one => one.Line()).ToArray()) : "")
+            + (game.Order.Count > 0 ? "\nInitiative: " + string.Join(", ", game.Order.ToArray()) + ", round " + game.Round : "")
+            + (game.Turns.Count > 0 ? "\nLately:\n" + string.Join("\n", game.Turns.GetRange(Math.Max(0, game.Turns.Count - 6), Math.Min(6, game.Turns.Count)).ToArray()) : "");
+        Func<List<KeyValuePair<string, string>>, string> rulesText = found => found.Count == 0 ? "" : "\n\nRules that apply:\n" + string.Join("\n\n", found.ConvertAll(one => one.Key + ": " + one.Value).ToArray());
+        string question = state + "\n\nThe player: " + theySay.Trim();
+        Action<string> answered = null;
+        answered = delegate(string reply)
+        {
+            asking = false;
+            if (string.IsNullOrWhiteSpace(reply)) { if (told != null) told(null); return; }
+            List<string> results = new List<string>(), story = new List<string>();
+            foreach (string raw in reply.Replace("\r\n", "\n").Split('\n'))
+            {
+                string line = raw.Trim().TrimStart('*', '-', ' ');
+                string result = Request(line);
+                if (result == null) { if (line.Length > 0) story.Add(line); }
+                else if (result.Length > 0) { results.Add(result); game.Note(result); }
+            }
+            string said = string.Join("\n", story.ToArray());
+            game.Turns.Add("Player: " + theySay.Trim());
+            game.Turns.Add("GM: " + said + (results.Count > 0 ? " [" + string.Join(" ", results.ToArray()) + "]" : ""));
+            while (game.Turns.Count > 40) game.Turns.RemoveAt(0);
+            game.Save(GameFile);
+            game.Rolls.AddRange(results);
+            if (results.Count == 0) { game.Story = said; game.Save(GameFile); if (told != null) told(said); return; }
+            asking = true;
+            Ask(Teller(), "What happened: " + said + "\nWhat the dice decided: " + string.Join(" ", results.ToArray()), own.Count > 0, delegate(string outcome)
+            {
+                asking = false;
+                string end = said + "\n" + string.Join("\n", results.ToArray()) + (string.IsNullOrWhiteSpace(outcome) ? "" : "\n" + outcome.Trim());
+                game.Story = said + (string.IsNullOrWhiteSpace(outcome) ? "" : " " + outcome.Trim());
+                game.Save(GameFile);
+                if (told != null) told(end);
+            });
+        };
+        Ask(Master() + rulesText(free) + rulesText(own), question, own.Count > 0, answered, Master() + rulesText(free));
+    }
+
+    // Their books' words go to her own brain only; with none, the ask goes again with the free rules alone.
+    private void Ask(string system, string question, bool books, Action<string> answered, string freeOnly = null)
+    {
+        if (!books) { capri.Brain.AskFree(system, question, answered); return; }
+        capri.Brain.AskOwn(system, question, delegate(string own)
+        {
+            if (!string.IsNullOrWhiteSpace(own)) { answered(own); return; }
+            capri.Brain.AskFree(freeOnly ?? Master(), question, answered);
+        });
+    }
+
+    private static string Master()
+    {
+        return "You are Capri, the game master of a tabletop fantasy adventure compatible with fifth edition rules; the player plays the party. "
+            + "Tell what happens next in two to five sentences, vivid and fair, and voice the people they meet. Never decide a roll yourself: "
+            + "when one is needed, add a line of its own in exactly one of these shapes, and the game rolls it:\n"
+            + "CHECK: name | skill or ability | DC\nSAVE: name | ability | DC\nATTACK: attacker | weapon | target\nDAMAGE: target | dice | type\n"
+            + "HEAL: target | dice\nFOE: name | hit points | AC | attack name | attack bonus | damage dice | damage type\nSCENE: where they are now, in a few words\nINITIATIVE\n"
+            + "AREA: rooms | boss rooms | traps (a new place to explore, laid as a map)\nROOM: the room number the party goes into\nTRAP: found or sprung\n"
+            + "End with two or three lines CHOICE: something the player may do next.";
+    }
+
+    private static string Teller()
+    {
+        return "You are Capri, the game master. Tell in one to three sentences what the dice decided, as the story: who hit, who fell, who made it. "
+            + "Never change a number or a result.";
+    }
+
+    // One of her lines that asks the game for something, made and said as its result; empty for one with nothing to
+    // say (a new scene), null for a line of story.
+    internal string Request(string line)
+    {
+        Match asked = Regex.Match(line ?? "", @"^(CHECK|SAVE|ATTACK|DAMAGE|HEAL|FOE|SCENE|AREA|ROOM|TRAP|CHOICE)\s*:\s*(.+)$|^(INITIATIVE)\s*$", RegexOptions.IgnoreCase);
+        if (!asked.Success) return null;
+        string kind = (asked.Groups[1].Success && asked.Groups[1].Value.Length > 0 ? asked.Groups[1].Value : asked.Groups[3].Value).ToUpperInvariant();
+        string[] parts = asked.Groups[2].Value.Split('|');
+        for (int i = 0; i < parts.Length; i++) parts[i] = parts[i].Trim();
+        Func<int, string> part = at => at < parts.Length ? parts[at] : "";
+        Func<string, int> number = text => { int value; return int.TryParse(Regex.Match(text ?? "", @"-?\d+").Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out value) ? value : 0; };
+        switch (kind)
+        {
+            case "CHECK":
+            case "SAVE":
+            {
+                Creature who = game.Find(part(0));
+                if (who == null) return "Nobody called " + part(0) + " is here.";
+                bool passed;
+                int edge = Regex.IsMatch(line, @"\badvantage\b", RegexOptions.IgnoreCase) ? 1 : Regex.IsMatch(line, @"\bdisadvantage\b", RegexOptions.IgnoreCase) ? -1 : 0;
+                return Test(who, part(1), kind == "SAVE", Math.Max(1, number(part(2))), edge, dice, out passed);
+            }
+            case "ATTACK":
+            {
+                Creature attacker = game.Find(part(0)), target = game.Find(part(2));
+                if (attacker == null || target == null) return "That attack has nobody to make it or nobody to take it.";
+                Weapon weapon = attacker.Attacks.Find(one => string.Equals(one.Name, part(1), StringComparison.OrdinalIgnoreCase)) ?? (attacker.Attacks.Count > 0 ? attacker.Attacks[0] : new Weapon { Name = "an unarmed strike", Damage = "1" });
+                return Attack(attacker, weapon, target, 0, dice);
+            }
+            case "DAMAGE":
+            {
+                Creature target = game.Find(part(0));
+                if (target == null) return "Nobody called " + part(0) + " is here.";
+                string shown;
+                int amount = Roll(part(1), dice, false, out shown);
+                return "Damage " + shown + ". " + Damage(target, Math.Max(0, amount), part(2), false, dice);
+            }
+            case "HEAL":
+            {
+                Creature target = game.Find(part(0));
+                if (target == null) return "Nobody called " + part(0) + " is here.";
+                string shown;
+                int amount = Roll(part(1), dice, false, out shown);
+                return "Healing " + shown + ". " + Heal(target, Math.Max(0, amount));
+            }
+            case "FOE":
+            {
+                if (part(0).Length == 0 || game.Find(part(0)) != null) return "";
+                int hp = Math.Max(1, number(part(1)));
+                Creature foe = new Creature { Name = part(0), MaxHp = hp, Hp = hp, Ac = Math.Max(5, number(part(2))) };
+                foe.Attacks.Add(new Weapon { Name = part(3).Length > 0 ? part(3) : "Strike", Bonus = number(part(4)), Proficient = false, Damage = part(5).Length > 0 ? part(5) : "1d6", Type = part(6).Length > 0 ? part(6) : "Bludgeoning", Ability = "none" });
+                game.Foes.Add(foe);
+                if (game.Area != null) { int[] cell = game.Area.Free(game.Area.Room); if (cell != null) game.Area.Tokens[foe.Name] = cell; }
+                return part(0) + " joins the fight: " + foe.Line() + ".";
+            }
+            case "AREA":
+                return NewArea(Math.Max(2, number(part(0))), number(part(1)), number(part(2)));
+            case "ROOM":
+                if (game.Area == null) return "There is no area yet.";
+                EnterRoom(number(part(0)) - 1);
+                return "";
+            case "TRAP":
+                return MarkTrap(part(0).IndexOf("sprung", StringComparison.OrdinalIgnoreCase) >= 0);
+            case "CHOICE":
+                if (part(0).Length > 0 && game.Choices.Count < 3) game.Choices.Add(asked.Groups[2].Value.Trim());
+                return "";
+            case "SCENE":
+                game.Scene = part(0);
+                return "";
+            default:
+            {
+                List<string> said = new List<string>();
+                List<Creature> all = new List<Creature>(game.Party);
+                all.AddRange(game.Foes);
+                game.Order = Initiative(all, dice, said);
+                game.Round = 1;
+                return "Initiative: " + string.Join(", ", said.ToArray()) + ". Order: " + string.Join(", ", game.Order.ToArray()) + ".";
+            }
+        }
+    }
+
+    // A recap for a session's start: the scene and the last things that happened.
+    public string Recap()
+    {
+        return "Where we are: " + (game.Scene.Length == 0 ? "the adventure hasn't begun" : game.Scene) + ". Lately: "
+            + (game.Log.Count == 0 ? "nothing yet" : string.Join(" ", game.Log.GetRange(Math.Max(0, game.Log.Count - 5), Math.Min(5, game.Log.Count)).ToArray()));
+    }
+}

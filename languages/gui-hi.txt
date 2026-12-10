@@ -1,5 +1,5 @@
 # Her menus and labels in Hindi: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe खोलें
+Open DesktopNeon Mainframe	DesktopNeon Mainframe खोलें
 Her folder	उसकी फ़ोल्डर
 MD editor	MD संपादक
 Play	चलाएँ
@@ -8,7 +8,9 @@ Chess	शतरंज
 Connect four	कनेक्ट फोर
 Tic-tac-toe	टिक-टैक-टो
 Rock, paper, scissors	रॉक, पेपर, सिज़र्स
-Hide Capri	Capri छिपाएँ
+Hide DesktopNeon	DesktopNeon छिपाएँ
+Models	मॉडल
+Touch her	उसे छुएँ
 Display	प्रदर्शित करें
 Hologram	होलोग्राम
 Clicks go through her until you turn it off from her tray icon	क्लिक उसके माध्यम से जाते हैं जब तक आप उसे उसकी ट्रे आइकन से बंद नहीं कर देते
@@ -71,6 +73,12 @@ Lets a furious or ignored mood set off her icon rampage and window mischief	ए�
 Personality editor	व्यक्तित्व संपादक
 Personality settings	व्यक्तित्व सेटिंग्स
 Feed her	उसे खिलाएं
+Feed	खिलाएं
+Interactions	इंटरैक्शन
+Touch	छुएं
+Wash	नहलाएं
+Tickle	गुदगुदी करें
+High five	हाई फ़ाइव दें
 A snack	एक नाश्ता
 A proper meal	एक उचित भोजन
 Something to drink	पीने के लिए कुछ
@@ -150,7 +158,7 @@ Join the Discord	Discord से जुड़ें
 Copy error details	त्रुटि विवरण कॉपी करें
 Check for updates	अपडेट के लिए जांच करें
 Clear her drawing	उसका चित्र साफ़ करें
-Quit Capri	Capri छोड़ें
+Quit DesktopNeon	DesktopNeon छोड़ें
 MAINFRAME	MAINFRAME
 Settings	सेटिंग्स
 Mods	मॉड
@@ -396,7 +404,7 @@ Export settings	सेटिंग्स निर्यात करें
 Import settings	सेटिंग्स आयात करें
 GENERAL SETTINGS	सामान्य सेटिंग्स
 Save Mainframe position	Mainframe की स्थिति सहेजें
-Capri options	Capri विकल्प
+DesktopNeon options	DesktopNeon विकल्प
 Default all	सब डिफ़ॉल्ट
 Defaults	डिफ़ॉल्ट
 Hear her	उसे सुनें
@@ -410,7 +418,7 @@ Back to stock	मूल पर लौटें
 BRAIN PROVIDER	मस्तिष्क प्रदाता
 Browse	ब्राउज़ करें
 Capri only	केवल Capri
-Capri Remote	Capri Remote
+DesktopNeon Remote	DesktopNeon Remote
 Capri resources	Capri संसाधन
 Clear	साफ़ करें
 Deny	अस्वीकार करें
@@ -520,6 +528,11 @@ Merge	मिलाएँ
 Mod maker	मॉड मेकर
 Save collection	संग्रह सहेजें
 Colours	रंग
+Wearables	पहनावे
+Wearing	पहना हुआ
+Other wearables	अन्य पहनावे
+Take it off	उतारें
+Put it on	पहनाएं
 Security	सुरक्षा
 Modding	मॉडिंग
 Workspace	वर्कस्पेस
@@ -565,3 +578,22 @@ Check new cards with a second brain	नए कार्ड दूसरे द�
 Switch on	चालू करें
 Switch off	बंद करें
 Check new cards with JMdict	नए कार्ड JMdict से जाँचें
+Anchors	एंकर
+Front	आगे
+Behind	पीछे
+Turn	घुमाव
+Prev	पिछला
+Key	की
+Unkey	की हटाएँ
+Reset dot	बिंदु रीसेट करें
+Reset to pack	पैक पर लौटाएँ
+Save into pack	पैक में सहेजें
+Wearable dots	पहनावे के बिंदु
+Touch zones	छूने के क्षेत्र
+Sit and lie	बैठना और लेटना
+Bubble and heart	बुलबुला और दिल
+More	और
+Standing	खड़ी
+Perched	बैठी
+Lying	लेटी
+Moves	हरकतें

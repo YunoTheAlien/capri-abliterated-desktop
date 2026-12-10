@@ -1,5 +1,5 @@
 # Her menus and labels in Estonian: the English, a tab, then the translation.
-Open Capri Mainframe	Ava Capri Mainframe
+Open DesktopNeon Mainframe	Ava DesktopNeon Mainframe
 Her folder	Tema kaust
 Play	Esita
 Music	Muusika
@@ -7,7 +7,7 @@ Chess	Malev
 Connect four	Neli rida
 Tic-tac-toe	Ristmänguke
 Rock, paper, scissors	Kivi, paber, käärid
-Hide Capri	Peida Capri
+Hide DesktopNeon	Peida DesktopNeon
 Hologram	Hologramm
 Normal	Tavaline
 Small	Väike
@@ -37,7 +37,7 @@ Help page	Abilehekülg
 Join the Discord	Liitu Discordiga
 Copy error details	Kopeeri veateave
 Check for updates	Kontrolli uuendusi
-Quit Capri	Sulge Capri
+Quit DesktopNeon	Sulge DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Seaded
 Mods	Modifikatsioonid
@@ -220,4 +220,4 @@ Quiet until turned off	Vaikne kuni väljalülitamiseni
 Export settings	Ekspordi seaded
 Import settings	Impordi seaded
 Save Mainframe position	Salvesta Mainframe'i asukoht
-Capri options	Capri valikud
+DesktopNeon options	DesktopNeon valikud

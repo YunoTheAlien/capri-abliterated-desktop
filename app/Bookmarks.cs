@@ -20,7 +20,7 @@ namespace CapriDesktop
         internal static Func<string, List<string>> FilesFor = Files;
         private static readonly Random dice = new Random();
 
-        private static readonly string[] Lines = { "From your bookmarks?", "From your bookmarks, %petname%?" };
+        private static string[] Lines { get { return Moments.Lines(Moments.Bookmark) ?? new string[0]; } }
 
         // What Security.Bookmark wants: what to show, the address, and her line. Null when nothing is close.
         internal static string[] Ask(string word)
@@ -30,7 +30,9 @@ namespace CapriDesktop
             string host = Host(found.Address);
             string shown = string.IsNullOrWhiteSpace(found.Title) || string.Equals(found.Title.Trim(), host, StringComparison.OrdinalIgnoreCase) ? host : found.Title.Trim() + " (" + host + ")";
             string line;
-            lock (dice) line = Lines[dice.Next(Lines.Length)];
+            string[] lines = Lines;
+            if (lines.Length == 0) return null;
+            lock (dice) line = lines[dice.Next(lines.Length)];
             return new[] { shown, found.Address, Them.Fill(line) };
         }
 
@@ -116,12 +118,17 @@ namespace CapriDesktop
             List<string> files = new List<string>();
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            // The one-program bridge only moves an old install over, so it leaves the browser folders out.
+#if ONEPROGRAM
+            string data = null;
+#else
             string data = browser == "Chrome" ? Path.Combine(local, @"Google\Chrome\User Data")
                 : browser == "Edge" ? Path.Combine(local, @"Microsoft\Edge\User Data")
                 : browser == "Brave" ? Path.Combine(local, @"BraveSoftware\Brave-Browser\User Data")
                 : browser == "Vivaldi" ? Path.Combine(local, @"Vivaldi\User Data")
                 : browser == "Opera" ? Path.Combine(roaming, @"Opera Software\Opera Stable")
                 : browser == "Opera GX" ? Path.Combine(roaming, @"Opera Software\Opera GX Stable") : null;
+#endif
             try
             {
                 if (data != null && Directory.Exists(data))

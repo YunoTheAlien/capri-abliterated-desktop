@@ -191,13 +191,14 @@ namespace CapriDesktop
         internal string UpdateKeyShown { get { return modUpdate.Text; } }
         internal void PressUpdateMods() { UpdateMods(); }
 
-        // A window's zoom on the screen the Mainframe is on: the Mainframe's own, or less where its design at that size
-        // would not fit the work area. A tall one (the Mods directory) on 1280 x 720 at 150% needs about half.
-        private float SheetZoom(int wide, int tall)
+        // A window's zoom on the screen it opens on: the Mainframe's own, or less where its design at that size
+        // would not fit the work area (the Mods directory on 1280 x 720 at 150% needs about half). more: a page grown by
+        // its corner grip.
+        private float SheetZoom(int wide, int tall, float more = 1f)
         {
-            Rectangle area = Fits.Area(this);
+            Rectangle area = WindowPlace.Area();
             float dpi = (Fits.StandInScale > 0 ? Fits.StandInScale : DeviceScale()) * TextScale();
-            return Fits.Scale(new Size(wide, tall), zoom * dpi, area, SheetFloor * dpi) / dpi;
+            return Fits.Scale(new Size(wide, tall), zoom * dpi * more, area, SheetFloor * dpi) / dpi;
         }
 
         // The least a window's zoom goes to, still readable.
@@ -413,17 +414,19 @@ namespace CapriDesktop
                 }
             }
 
-            // Where the window it takes over from stood, kept there; otherwise over the Mainframe.
+            // Where the window it takes over from stood, kept there; otherwise where a new one of hers opens (WindowPlace).
             internal Point? At;
 
             protected override void OnLoad(EventArgs e)
             {
                 base.OnLoad(e);
-                Rectangle area = Fits.Area(Frame);
-                int x = Frame.Left + (Frame.Width - Width) / 2, y = Frame.Top + (int)(48 * ScaleOf(this));
-                if (At != null) { x = At.Value.X; y = At.Value.Y; }
-                Location = new Point(Math.Max(area.Left, Math.Min(area.Right - Width, x)), Math.Max(area.Top, Math.Min(area.Bottom - Height, y)));
+                if (At != null) Location = WindowPlace.Inside(At.Value, Size, WindowPlace.AreaOf(new Rectangle(At.Value, Size)));
+                else Location = Spot();
+                WindowPlace.Again(this, Spot);
             }
+
+            // Where it opens fresh: over the Mainframe on their screen, or in its middle.
+            protected virtual Point Spot() { return WindowPlace.Over(this, Frame, (int)(48 * ScaleOf(this))); }
 
             protected override void OnSizeChanged(EventArgs e)
             {
@@ -555,7 +558,7 @@ namespace CapriDesktop
 
             internal ModsSheet(Mainframe owner, float zoom) : base(owner, zoom, "Mods directory", "MODS DIRECTORY >", Wide, Tall)
             {
-                Words("From the capri-mods directory. We check some, but can't promise each is safe or works after updates.", 28, 52, 688, 16, Small(), Faint);
+                Words("From the DesktopNeon mods directory. We check some, but can't promise each is safe or works after updates.", 28, 52, 688, 16, Small(), Faint);
                 search = new Entry();
                 search.Bounds = Box(28, 74, 270, 26);
                 search.Cue = "Search name, author or description";

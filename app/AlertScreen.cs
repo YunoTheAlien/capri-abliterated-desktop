@@ -255,7 +255,7 @@ namespace CapriDesktop
         internal AlertWindow(Rectangle area, AlertLook how, int seed)
         {
             // A borderless layered window over the screen, off the taskbar and never taking the focus, as her overlays are.
-            Text = "Capri red alert";
+            Text = "DesktopNeon red alert";
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;

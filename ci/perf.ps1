@@ -52,10 +52,10 @@ function Read-Threads($Process) {
 }
 if ($PSBoundParameters.ContainsKey('Id')) {
     $target = Get-Process -Id $Id
-    if ($target.ProcessName -ne 'Capri') { $target.Dispose(); throw 'That process is not Capri.exe.' }
+    if ($target.ProcessName -ne 'DesktopNeon' -and $target.ProcessName -ne 'Capri') { $target.Dispose(); throw 'That process is not DesktopNeon.exe.' }
 } else {
     $choices = @(Get-Process -Name Capri -ErrorAction SilentlyContinue | Sort-Object Id)
-    if ($choices.Count -eq 0) { throw 'Capri.exe is not running.' }
+    if ($choices.Count -eq 0) { throw 'DesktopNeon.exe is not running.' }
     if ($choices.Count -eq 1) { $target = $choices[0] }
     else {
         $windows = @($choices | Where-Object { [CapriPerf.Native]::UiThread($_.Id) -ne 0 })

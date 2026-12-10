@@ -16,7 +16,7 @@ namespace CapriDesktop
         internal static readonly string[] TypeFolders = { SkinsCapri, MainframeSkin, MainframeLayout, Intros, Screensavers, Pranks, PluginsApps, Skills, Personas, Moods, Lines, Other };
 
         private const string MovedFile = "moved.txt";
-        private static readonly string[] ModExtensions = { Extension, CodeExtension, SkinExtension, SkillExtension, TreeExtension, ".capri-mod", ".capri-code", ".capri-skin", ".capri-skill", ".capri-tree" };
+        private static readonly string[] ModExtensions = { Extension, CodeExtension, SkinExtension, WearExtension, SkillExtension, TreeExtension, ".capri-mod", ".capri-code", ".capri-skin", ".capri-skill", ".capri-tree" };
 
         // Her own pieces whose data has a folder before any mod of theirs is installed, and where each goes.
         private static readonly Dictionary<string, string> Known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -48,7 +48,7 @@ namespace CapriDesktop
                     : kind.Equals(".capri-skill", StringComparison.OrdinalIgnoreCase) ? SkillExtension : kind.Equals(".capri-tree", StringComparison.OrdinalIgnoreCase) ? TreeExtension : kind;
             try
             {
-                if (string.Equals(kind, SkinExtension, StringComparison.OrdinalIgnoreCase)) return SkinsCapri;
+                if (PackKind(kind)) return SkinsCapri;
                 if (string.Equals(kind, SkillExtension, StringComparison.OrdinalIgnoreCase)) return Skills;
                 if (string.Equals(kind, TreeExtension, StringComparison.OrdinalIgnoreCase)) return Other;
                 if (string.Equals(kind, CodeExtension, StringComparison.OrdinalIgnoreCase))
@@ -221,7 +221,7 @@ namespace CapriDesktop
                     foreach (string file in Directory.GetFiles(folder, "*" + extension))
                     {
                         string id = Path.GetFileNameWithoutExtension(file), type;
-                        bool skin = string.Equals(extension, SkinExtension, StringComparison.OrdinalIgnoreCase) || string.Equals(extension, ".capri-skin", StringComparison.OrdinalIgnoreCase);
+                        bool skin = PackKind(extension) || string.Equals(extension, ".capri-skin", StringComparison.OrdinalIgnoreCase);
                         try { type = TypeOf(file, skin ? "" : Words(File.ReadAllBytes(file))); }
                         catch (IOException) { continue; }
                         string home = Path.Combine(folder, type), to = Path.Combine(home, Path.GetFileName(file));

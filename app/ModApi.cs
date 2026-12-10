@@ -24,6 +24,8 @@ namespace CapriDesktop
         void Sound(string name);
         int Api { get; }
         string CapriVersion { get; }
+        // Her name, from her personality's name= line; Capri when it gives none. API 23.
+        string Name { get; }
         bool Has(string permission);
         ICapriChat Chat { get; }
         ICapriMemory Memory { get; }
@@ -52,7 +54,38 @@ namespace CapriDesktop
         ICapriModels Models { get; }
 #if !CROSS
         ICapriPetHost Pet { get; }
+        // Books they pick, read a page at a time on this PC; needs the books permission. API 22.
+        ICapriBooks Books { get; }
+        // A page of the mod's own in a window, from the web folder in its data folder, talking to it by JSON; needs the
+        // web permission. API 24.
+        ICapriWeb Web { get; }
 #endif
+    }
+
+    // The mod's page from Folder\web in a window of its own; only that folder is served (https://mod.local/), every
+    // other address refused and logged. The page talks by chrome.webview's postMessage and "message" events. API 24.
+    public interface ICapriWeb
+    {
+        // Opens the window on page (a file in Folder\web, "index.html" when null), or brings it forward; heard gets each
+        // message the page posts, as JSON.
+        void Open(string title, string page, Action<string> heard);
+        // A JSON message to the page; held until the page is up.
+        void Send(string json);
+        bool IsOpen { get; }
+        void Close();
+        event Action Closed;
+    }
+
+    // A PDF book they pick for the mod, read a page at a time by Windows' own text recognition; only that book, or one in
+    // the mod's own folder, is read, and nothing is sent anywhere. API 22.
+    public interface ICapriBooks
+    {
+        // Their pick in a file window: chosen(its path) on her thread, or null when they didn't pick one.
+        void Pick(string title, Action<string> chosen);
+        // How many pages, or -1 when it isn't one they picked or can't be read.
+        int Pages(string pdf);
+        // Page number's words (from 1), read off her thread: read(them) on her thread, or null.
+        void Page(string pdf, int number, Action<string> read);
     }
 
     // Her acts: a new one the mod defines, one done, and each as it lands with what it was worth. API 6, "mood".
@@ -85,6 +118,9 @@ namespace CapriDesktop
         string Today { get; }
         // The personality she is now ("Bratty", "Her own"), her mood of the day being Today. API 12.
         string Personality { get; }
+        // Today's moments with them, kinds only and never their words: "14:05 they petted me, and I liked it (I felt
+        // warm)", "15:30 we played a game together (I felt settled)". API 20.
+        string[] Moments { get; }
     }
 
     // Her slots, as slots.md names them: take one over, let it go, and who holds it. A pack's conflict box asks the
@@ -151,13 +187,20 @@ namespace CapriDesktop
         // Shown first in her Tamagotchi menu, like "Points: 412", in its colour; empty for none.
         string Heading { get; }
         Color HeadingColour { get; }
-        // A food's price by its label in Feed her, 0 for free; paid just before she is fed, false when it can't be.
+        // A food's price by its label in Feed, 0 for free; paid just before she is fed, false when it can't be.
         int Cost(string food);
         bool Pay(string food);
         // Whether Pay would go through now; a food it can't pay for is greyed in her menu.
         bool CanPay(string food);
-        // Its Feeding part: off, Feed her is gone and she never says she's hungry.
+        // Its Feeding part: off, Feed is gone and she never says she's hungry.
         bool Feeding { get; }
+    }
+
+    // Meals a pet game offers in Feed, each "name|size|price" with size snack, small meal or big meal; her own
+    // offers stand when it names none. API 21.
+    public interface ICapriPetDishes
+    {
+        string[] Meals { get; }
     }
 
     // Her side of a pet game: how fed she is, each feed as it lands, and her Tamagotchi menu. API 9, "pet".
@@ -469,6 +512,9 @@ namespace CapriDesktop
         void Remove(string note);
         void Clear();
         string Nickname { get; set; }
+        // Who she is, from the personality she wears now (a model pack's own when one is worn), as plain words: for a mod's
+        // asks to write her as that character, with Name for her name. API 25.
+        string Who { get; }
         // Her topics by name, as the Topics page lists them. API 13.
         string[] Topics { get; }
         // Her drive, passion and interest on one of her topics, each 0 to 100, or null when it isn't one of hers. API 13.
@@ -521,6 +567,9 @@ namespace CapriDesktop
         void MoveTo(Point hip);
         string Move(string action);
         string SitOn(string window);
+        // Her look's colours by part (skin, hair, top, bottom, shoes) as #rrggbb, read off how she stands now, a worn
+        // model and outfit included; a part not found is left out. API 26.
+        Dictionary<string, string> Colours { get; }
     }
 
     public interface ICapriBrain
@@ -751,12 +800,12 @@ namespace CapriDesktop
 
     internal sealed partial class Mods
     {
-        internal const int Api = 19;
+        internal const int Api = 26;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =
         {
-            { "chat", "read and change what you and Capri say to each other, and talk to her for you" },
+            { "chat", "read and change what you and she say to each other, and talk to her for you" },
             { "transcripts", "read her saved chat transcripts" },
             { "memory", "read, add, change and delete her notes about you and her memories" },
             { "screen", "take screenshots and see what she sees on your screen" },
@@ -772,7 +821,9 @@ namespace CapriDesktop
             { "mood", "add acts and change how much she likes them, and read how she feels" },
             { "slots", "take over parts of her files, the same as a drop-in pack" },
             { "pet", "charge for her food, add to her Tamagotchi menu, and see when she was fed" },
-            { "models", "fetch OpenSCAD (22 MB, from its own site) and make 3D models with it on this PC" }
+            { "models", "fetch OpenSCAD (22 MB, from its own site) and make 3D models with it on this PC" },
+            { "books", "read the words of PDF books you pick for it, on this PC" },
+            { "web", "show a page of its own in a window, made only of its own files, with no way to the internet" }
         };
 
         internal static bool KnownPermission(string name)
@@ -842,9 +893,9 @@ namespace CapriDesktop
         internal static char GroupOf(string row)
         {
             string one = (row ?? "").Trim();
-            foreach (string high in new[] { "chat", "transcripts", "screen", "voice", "tools", "hotkeys", Loads, Packs, "unlocks saved secrets", "reads plug-in sign-ins", ChangesSecurity, "calls Windows directly", "starts programs", "reads the keyboard", "makes itself start with Windows", PrivateCode, ChatHistory, NotesMemories, BrainDirect, OtherMods, FindsAddress, UntrustedSite, SendsPrivate })
+            foreach (string high in new[] { "chat", "transcripts", "screen", "voice", "tools", "hotkeys", Loads, Packs, "unlocks saved secrets", "reads plug-in sign-ins", ChangesSecurity, "calls Windows directly", "starts programs", "reads the keyboard", "makes itself start with Windows", PrivateCode, ChatHistory, NotesMemories, BrainDirect, OtherMods, FindsAddress, UntrustedSite, SendsPrivate, PageReaches })
                 if (one == high) return 'H';
-            foreach (string low in new[] { "skins", "music", "pet", "changes what her brain is told", "adds a Settings panel" })
+            foreach (string low in new[] { "skins", "music", "pet", "books", "changes what her brain is told", "adds a Settings panel" })
                 if (one == low) return 'L';
             return 'M';
         }
@@ -880,7 +931,7 @@ namespace CapriDesktop
                 rows.Add(new KeyValuePair<char, string>(GroupOf("uses the network"), said.ToString()));
             }
             // A count of 0 only when her scan saw nothing, worded so it never reads as "needs nothing".
-            string none = asked == 0 ? "It asks for none of Capri's permissions.\n\n" : "";
+            string none = asked == 0 ? "It asks for none of DesktopNeon's permissions.\n\n" : "";
             string zero = rows.Count > asked ? "" : "What her scan could see in " + (mod.Name ?? mod.Id ?? "this mod") + "'s code (0): none of the things on her list. Her scan reads the code's text only, so this isn't proof it's safe.\n\n";
             if (rows.Count == 0) return none + zero;
             string[] names = { "high", "medium", "low" }, heads = { "High: sees or does private things", "Medium: changes her or reaches past her", "Low: looks and sound" };

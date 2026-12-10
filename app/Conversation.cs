@@ -11,8 +11,12 @@ namespace CapriDesktop
         internal const double ConversationGap = 60, ConversationEnds = 180;
 
         private bool conversing;
-        // When their last message came, when her last reply ended, and the last time either of them spoke.
-        private double theirsAt = -1, herReplyEndedAt = -1, conversationLastAt = -1;
+        // When their last message came, when her last reply ended, when anything of hers last ended, and the last time either
+        // of them spoke.
+        private double theirsAt = -1, herReplyEndedAt = -1, herTalkEndedAt = -1, conversationLastAt = -1;
+        private bool wasTalking;
+        // Their messages so far: a piece of her voice made after they spoke again is not played.
+        private int theirsCount;
         // Their message is waiting on her reply, and whether her reply has started showing yet.
         private bool replyAwaited, replyShowing;
 
@@ -21,13 +25,15 @@ namespace CapriDesktop
         // A message from them, typed or said.
         private void ConversationHeard(double now)
         {
-            if (!conversing && herReplyEndedAt >= 0 && now - herReplyEndedAt <= ConversationGap)
+            // Answering a check-in or any line of hers counts as answering her reply.
+            if (!conversing && herTalkEndedAt >= 0 && now - herTalkEndedAt <= ConversationGap)
             {
                 conversing = true;
                 Brain.Log("conversation", -1, "A back and forth: her own lines wait until it ends.");
             }
             theirsAt = now;
             conversationLastAt = now;
+            System.Threading.Interlocked.Increment(ref theirsCount);
             replyAwaited = true;
             replyShowing = false;
         }
@@ -35,6 +41,8 @@ namespace CapriDesktop
         // On her tick: her reply showing and then ending, and the conversation ending after its quiet stretch.
         private void ConversationTick(double now, bool talking)
         {
+            if (wasTalking && !talking) herTalkEndedAt = now;
+            wasTalking = talking;
             if (replyAwaited)
             {
                 if (talking) replyShowing = true;
@@ -68,6 +76,21 @@ namespace CapriDesktop
             Brain.Log("conversation", -1, "The back and forth ended: her own lines start their waits again.");
         }
 
+        // Her own asks wait while they talk, and for a minute after her reply to them.
+        private bool OwnLinesWait()
+        {
+            double now = clock.Elapsed.TotalSeconds;
+            return conversing || (herReplyEndedAt >= 0 && now - herReplyEndedAt < ConversationGap);
+        }
+
+        // One rest shared by every scene ask (a casual one, her set's ask, a burst's), so two can't land minutes apart.
+        internal const double SceneAskRest = 600;
+        private double sceneAskedAt = -1;
+
+        private bool SceneAskRested() { return sceneAskedAt < 0 || clock.Elapsed.TotalSeconds - sceneAskedAt >= SceneAskRest; }
+
+        private void SceneAsked() { sceneAskedAt = clock.Elapsed.TotalSeconds; }
+
         // While it is on, the timed ones keep their next chance a whole wait away.
         private void ConversationHolds(double now)
         {
@@ -82,11 +105,13 @@ namespace CapriDesktop
         private void SmokeConversation(List<string> checks)
         {
             bool wasOn = conversing, wasAwaited = replyAwaited, wasShowing = replyShowing;
-            double wasTheirs = theirsAt, wasEnded = herReplyEndedAt, wasLast = conversationLastAt, wasPop = nextPopIn, wasGlance = nextGlance;
+            double wasTheirs = theirsAt, wasEnded = herReplyEndedAt, wasTalkEnded = herTalkEndedAt, wasLast = conversationLastAt, wasPop = nextPopIn, wasGlance = nextGlance;
+            bool wasTalkingThen = wasTalking;
             try
             {
                 conversing = false;
-                herReplyEndedAt = -1;
+                herReplyEndedAt = herTalkEndedAt = -1;
+                wasTalking = false;
                 double t = 100000;
                 ConversationHeard(t);
                 if (conversing) throw new Exception("A first message started a conversation on its own.");
@@ -115,12 +140,25 @@ namespace CapriDesktop
                 ConversationTick(t + 130 + 181, false);
                 if (conversing) throw new Exception("The conversation didn't end after three quiet minutes.");
                 if (nextPopIn < t + 130 + 181 + PopMin * 60 - 1 || nextGlance < t + 130 + 181 + GlanceGap - 1) throw new Exception("A held line's wait didn't start again from the end.");
-                checks.Add("PASS a back and forth comes first: a message within a minute of her reply starts it and one after 70 s doesn't; while it is on she isn't free to pop in and her timed lines stay a whole wait away; it ends after three quiet minutes, and each held kind starts its wait again from the end");
+                // A check-in of hers they answer starts it at once, though it was no reply to them.
+                replyAwaited = false;
+                ConversationTick(t + 400, true);
+                ConversationTick(t + 404, false);
+                if (herReplyEndedAt >= t + 400) throw new Exception("Her own line was taken for her reply to them.");
+                ConversationHeard(t + 424);
+                if (!conversing) throw new Exception("A check-in they answered didn't start a back and forth.");
+                // Two lines of hers in a row before they answer are one turn in her brain's history, the later one.
+                Brain own = new Brain();
+                own.Own("First line of hers.");
+                own.Own("Second line of hers.");
+                List<ChatMessage> kept = own.History;
+                if (kept.Count != 1 || kept[0].Content != "Second line of hers.") throw new Exception("Two of her own lines in a row took " + kept.Count + " turns.");
+                checks.Add("PASS a back and forth comes first: a message within a minute of her reply, or of a check-in of hers, starts it and one after 70 s doesn't; two of her own lines in a row are one turn in her brain's history; while it is on she isn't free to pop in and her timed lines stay a whole wait away; it ends after three quiet minutes, and each held kind starts its wait again from the end");
             }
             finally
             {
                 conversing = wasOn; replyAwaited = wasAwaited; replyShowing = wasShowing;
-                theirsAt = wasTheirs; herReplyEndedAt = wasEnded; conversationLastAt = wasLast; nextPopIn = wasPop; nextGlance = wasGlance;
+                theirsAt = wasTheirs; herReplyEndedAt = wasEnded; herTalkEndedAt = wasTalkEnded; wasTalking = wasTalkingThen; conversationLastAt = wasLast; nextPopIn = wasPop; nextGlance = wasGlance;
             }
         }
 #endif

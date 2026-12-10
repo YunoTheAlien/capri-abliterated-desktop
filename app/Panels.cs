@@ -950,7 +950,10 @@ namespace CapriDesktop
         // a wheel turn: rows stay in their panels, nothing overlaps, the title band stays in front, and at 125% Auto
         // picture and restart match.
 #if CHECKS
-        internal void CheckPanelMoves(List<string> checks, string output, int text, int size)
+        internal void CheckPanelMoves(List<string> checks, string output, int text, int size) { CheckPanelMoves(checks, output, text, size, -1); }
+
+        // into: only the drops into that column (0 or 1), so a slow box gets a size's sweep done in two sections; -1 both.
+        internal void CheckPanelMoves(List<string> checks, string output, int text, int size, int into)
         {
             string folder = System.IO.Path.Combine(output, "panelsweep");
             System.IO.Directory.CreateDirectory(folder);
@@ -962,7 +965,7 @@ namespace CapriDesktop
             List<System.Drawing.Bitmap> sheet = new List<System.Drawing.Bitmap>();
             int moves = 0, compared = 0, restarted = 0;
             bool owners = text == 125;
-            string sizeName = "text " + text + "%, size " + (size == 0 ? "Auto" : size + "%");
+            string sizeName = "text " + text + "%, size " + (size == 0 ? "Auto" : size + "%") + (into < 0 ? "" : ", into column " + (into + 1));
             try
             {
                 if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
@@ -980,6 +983,7 @@ namespace CapriDesktop
                     foreach (string id in ids)
                         for (int column = 0; column < 2; column++)
                         {
+                            if (into >= 0 && column != into) continue;
                             int places = (column == 0 ? StockLeft.Length : StockRight.Length) + 1;
                             for (int at = 0; at < places; at++)
                             {
@@ -1013,7 +1017,7 @@ namespace CapriDesktop
                                 if (problem != null)
                                 {
                                     failed.Add(named + ": " + problem.Replace("\r", " ").Replace("\n", " "));
-                                    Shot(System.IO.Path.Combine(folder, "fail-" + text + "-" + size + "-" + failed.Count.ToString("00") + ".png"));
+                                    Shot(System.IO.Path.Combine(folder, "fail-" + text + "-" + size + (into < 0 ? "" : "-" + (into + 1)) + "-" + failed.Count.ToString("00") + ".png"));
                                 }
                                 else if (moves % 40 == 1 && sheet.Count < 24) sheet.Add(Thumb(named));
                             }
@@ -1055,28 +1059,23 @@ namespace CapriDesktop
                 ShowSettings(pagedWas);
                 TopMost = topWas;
                 if (WindowState != stateWas) WindowState = stateWas;
-                Sheet(sheet, System.IO.Path.Combine(folder, "contact-sheet-" + text + "-" + size + ".png"));
+                Sheet(sheet, System.IO.Path.Combine(folder, "contact-sheet-" + text + "-" + size + (into < 0 ? "" : "-" + (into + 1)) + ".png"));
             }
             if (failed.Count > 0) throw new Exception(failed.Count + " of " + moves + " panel moves broke the page (pictures in " + folder + "): " + string.Join(" | ", failed.ToArray()));
-            checks.Add("PASS the panel sweep at " + sizeName + ": " + moves + " drops of every panel into every place in both columns, made at the top, mid-page, the bottom and while the page moved, each leave every row in its panel and in place, nothing overlapping, the title band in front; " + compared + " compared the page's picture with the page and " + restarted + " came back the same after a restart from the saved order" + (owners ? "; with the lock shut a drag does nothing; a mod's panel comes and goes while scrolled" : ""));
+            checks.Add("PASS the panel sweep at " + sizeName + ": " + moves + " drops of every panel into every place in " + (into < 0 ? "both columns" : "that column") + ", made at the top, mid-page, the bottom and while the page moved, each leave every row in its panel and in place, nothing overlapping, the title band in front; " + compared + " compared the page's picture with the page and " + restarted + " came back the same after a restart from the saved order" + (owners ? "; with the lock shut a drag does nothing; a mod's panel comes and goes while scrolled" : ""));
         }
 #endif
 
         // Overlap, naming both controls and where they stand.
+        // One pass over the shown controls: the first overlapping pair named with their panels and how much they cover.
         private string OverlapNamed()
         {
-            if (Overlap() == null) return null;
-            for (int i = 0; i < Controls.Count; i++)
-                for (int j = i + 1; j < Controls.Count; j++)
-                {
-                    Control a = Controls[i], b = Controls[j];
-                    if (Hidden(a) || Hidden(b) || !a.Visible || !b.Visible || (a is Label && a.Text.Length == 0) || (b is Label && b.Text.Length == 0)) continue;
-                    if (titleRow.Contains(a) != titleRow.Contains(b) && (scrolled.Contains(a) || scrolled.Contains(b)) && Math.Min(a.Top, b.Top) < titleBand.Bottom && titleBand.Visible) continue;
-                    if (!a.Bounds.IntersectsWith(b.Bounds)) continue;
-                    System.Drawing.Rectangle both = System.Drawing.Rectangle.Intersect(a.Bounds, b.Bounds);
-                    return "overlap: " + Name(a) + " (" + a.GetType().Name + " " + a.Bounds + ", in " + (panelOf.ContainsKey(a) ? panelOf[a].Id : "no panel") + ") / " + Name(b) + " (" + b.GetType().Name + " " + b.Bounds + ", in " + (panelOf.ContainsKey(b) ? panelOf[b].Id : "no panel") + "), " + both.Width + "x" + both.Height + " px";
-                }
-            return Overlap();
+            List<Control> shown = ShownForOverlap();
+            int[] pair = FirstOverlap(shown);
+            if (pair == null) return null;
+            Control a = shown[pair[0]], b = shown[pair[1]];
+            System.Drawing.Rectangle both = System.Drawing.Rectangle.Intersect(a.Bounds, b.Bounds);
+            return "overlap: " + Name(a) + " (" + a.GetType().Name + " " + a.Bounds + ", in " + (panelOf.ContainsKey(a) ? panelOf[a].Id : "no panel") + ") / " + Name(b) + " (" + b.GetType().Name + " " + b.Bounds + ", in " + (panelOf.ContainsKey(b) ? panelOf[b].Id : "no panel") + "), " + both.Width + "x" + both.Height + " px";
         }
 
         // The title band, once the page has scrolled, in front of every row that runs under it.

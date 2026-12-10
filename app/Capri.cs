@@ -197,6 +197,8 @@ namespace CapriDesktop
                     {
                         string standIn = Path.Combine(data, "old-capri"), dataIn = Path.Combine(data, "neon-data");
                         CapriSetup.Program.OldInstallFolder = delegate { return standIn; };
+                        // Her HD voice's side isn't read from this PC's card: the checks that want one stand it in.
+                        QwenVoice.CardUsed = delegate { return -1L; };
                         CapriSetup.Program.DataFolder = delegate { return dataIn; };
                         // And every other way the install code reaches past its folder: no real program folder, no administrator.
                         string programIn = Path.Combine(data, "program-files");
@@ -248,7 +250,7 @@ namespace CapriDesktop
                     HerCursor.Off();
                     if (smoke) { Directory.CreateDirectory(args[1]); File.WriteAllText(Path.Combine(args[1], "failure.txt"), error.ToString()); return 1; }
                     Crashed(error);
-                    Notice.Tell(null, "Capri could not start.\n\n" + error.Message, "Capri", true);
+                    Notice.Tell(null, "DesktopNeon could not start.\n\n" + error.Message, "DesktopNeon", true);
                     return 1;
                 }
             }
@@ -299,7 +301,7 @@ namespace CapriDesktop
                 if (lines.Length < 2 || !int.TryParse(lines[1], out earlier) || earlier < 1) return false;
                 if (!Question.Ask(null, "Capri didn't finish starting twice since her update. Put back the version from before?", "Capri", "Put it back", "Keep this one")) return false;
                 string failed = CapriSetup.Program.PutBack(data);
-                if (failed != null) { Notice.Tell(null, failed, "Capri", true); return false; }
+                if (failed != null) { Notice.Tell(null, failed, "DesktopNeon", true); return false; }
                 File.Delete(marker);
                 using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(data, CapriSetup.Program.AppFile)) { UseShellExecute = true, WorkingDirectory = data })) { }
                 return true;
@@ -1057,28 +1059,35 @@ namespace CapriDesktop
             Ended(false);
         }
 
-        // Where her UI thread is stuck, read by pausing it for a moment on a thread of its own. Empty if it can't be read.
+        // Where her UI thread is stuck, read by pausing it on a thread of its own; empty if it can't be read. A read that
+        // stalls is given up and the thread let go here: left paused, no garbage collection could finish and she froze.
         internal static string Where(Thread ui)
         {
             StackTrace trace = null;
+            Paused pause = new Paused();
             Thread reader = new Thread(delegate()
             {
-                bool paused = false;
 #pragma warning disable 618
                 try
                 {
-                    ui.Suspend();
-                    paused = true;
-                    trace = new StackTrace(ui, false);
+                    lock (pause)
+                    {
+                        if (pause.State != 0) return;
+                        ui.Suspend();
+                        pause.State = 1;
+                    }
+                    trace = ReadStack(ui);
                 }
                 catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-                finally { if (paused) { try { ui.Resume(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } } }
+                finally { pause.Release(ui); }
 #pragma warning restore 618
             });
             reader.IsBackground = true;
             reader.Priority = ThreadPriority.Highest;
             reader.Start();
-            if (!reader.Join(3000) || trace == null) return "";
+            bool read = reader.Join(3000);
+            if (!read) pause.Release(ui);
+            if (!read || trace == null) return "";
             ModGuard.Saw(trace);
             // The two frames on top say what it waits on, and her own code under them says what asked.
             System.Collections.Generic.List<string> frames = new System.Collections.Generic.List<string>();
@@ -1094,6 +1103,31 @@ namespace CapriDesktop
                 frames.Add((type == null ? "" : type.Name + ".") + method.Name);
             }
             return frames.Count == 0 ? "" : " Stuck at: " + string.Join(" < ", frames.ToArray());
+        }
+
+        // The paused thread's stack; a check swaps in a read that never ends.
+#pragma warning disable 618
+        internal static Func<Thread, StackTrace> ReadStack = delegate(Thread paused) { return new StackTrace(paused, false); };
+#pragma warning restore 618
+
+        // Whether the UI thread is paused for a read: 0 not yet, 1 paused, 2 let go (or the read given up before it began).
+        private sealed class Paused
+        {
+            internal int State;
+
+            internal void Release(Thread ui)
+            {
+                // Never left waiting itself: a pause call still under way is given a second, then left.
+                if (!Monitor.TryEnter(this, 1000)) return;
+                try
+                {
+#pragma warning disable 618
+                    if (State == 1) { try { ui.Resume(); } catch (ThreadStateException) { } }
+#pragma warning restore 618
+                    State = 2;
+                }
+                finally { Monitor.Exit(this); }
+            }
         }
 
         private static bool MayRestart()
@@ -1160,6 +1194,8 @@ namespace CapriDesktop
         // The pranks switched on in Toggles > Pranks, by name: what her mood and Twitch chat may set off. Null before they had
         // switches, when twitch.md's "Streamer bully" list said what chat could.
         [DataMember] public string PranksOn;
+        // Mod pages sized by their corner grip, "mod|page title=how many times their own size" a line each.
+        [DataMember] public string PageSizes;
         // How often her list turns up, 0 to 10, overriding whatever her personality says. -1 follows the
         // personality, which an older settings.json keeps. A new install starts drifting between dynamic.md's forward min
         // and max. A mood still shifts it either way.
@@ -1201,6 +1237,10 @@ namespace CapriDesktop
         // Her first launch card's screen while it's open, so quitting halfway picks up there next time, and the brain they picked.
         [DataMember] public int FirstRunStep;
         [DataMember] public int FirstRunPick;
+        // A model picked on the card: her set-up greetings are its own from then on.
+        [DataMember(EmitDefaultValue = false)] public bool FirstModelPicked;
+        // The one-time model pick after an update answered with Done, or set-up finished with its own MODEL.
+        [DataMember(EmitDefaultValue = false)] public bool ModelPickDone;
         // No AI (Lachy): she lives on their desktop with no brain at all. Left out of the file while it's off, so
         // settings from before it read and save the same.
         [DataMember(EmitDefaultValue = false)] public bool NoAi;
@@ -1221,7 +1261,7 @@ namespace CapriDesktop
         [DataMember] public string CallAppNameBefore;
         [DataMember] public int HuskMode;
         [DataMember] public bool NoHuskVerbosity;
-        // Capri Remote (app/RemoteChat.cs): off until turned on, with its room and paired phones sealed by DPAPI.
+        // DesktopNeon Remote (app/RemoteChat.cs): off until turned on, with its room and paired phones sealed by DPAPI.
         [DataMember] public RemoteSettings Remote;
         // Switched off on the call panel: in call mode she hears only your mic, not Discord.
         [DataMember] public bool CallDiscordOff;
@@ -1273,7 +1313,8 @@ namespace CapriDesktop
         [DataMember] public List<string> PetStats;
         [DataMember] public bool ExploreAway;
         [DataMember] public string ConversationBrain;
-        [DataMember] public bool ConversationBrainOn;
+        // On from a new install, so basic chat works from the start where the PC can carry it.
+        [DataMember] public bool ConversationBrainOn = true;
         [DataMember] public long ProvidersRefreshedAt;
         [DataMember] public string ToolSection;
         [DataMember] public string[] ToolOrder;
@@ -1511,7 +1552,7 @@ namespace CapriDesktop
         [DataMember] public bool HdCpu;
         // Off: a Latin-script language with no voice of hers stays in her English voice rather than a Windows voice for it.
         [DataMember] public bool NoWindowsTongue;
-        // Code mods off Capri's checked list may ask to run: the switch in Mainframe > Mods. Off out of the box.
+        // Code mods off DesktopNeon's checked list may ask to run: the switch in Mainframe > Mods. Off out of the box.
         [DataMember] public bool LoadUntested;
         // Mods > INSTALLED lists plug-ins rather than mods: the [ Mods ][ Plug-ins ] pick, kept.
         [DataMember] public bool ModsShowPlugins;
@@ -1731,6 +1772,7 @@ namespace CapriDesktop
             TextSize = 100;
             PlayerVolume = 70;
             StartupSet = true;
+            ConversationBrainOn = true;
             // Personality is deliberately not here. A settings.json written before the pack list changed carries
             // no personality at all, which reads as "her own", and that stays their pick rather than being
             // quietly changed to the one new installs start on.
@@ -1970,6 +2012,18 @@ namespace CapriDesktop
             return new[] { Take(release, starter, named, "Starter-", ".exe").Path, Take(release, core, named, "DesktopNeonCore-", ".dll").Path };
         }
 
+        // Today's starter alone, checked as an update is: what an old install's core lays beside itself to start as
+        // DesktopNeon (Switchover.Bridge). Null when the release carries none.
+        internal string Starter(Release release)
+        {
+            Version version;
+            if (release == null || release.Draft || release.Prerelease || release.Assets == null || !Companion.ReleaseVersion(release.Tag, out version)) return null;
+            foreach (ReleaseAsset asset in release.Assets)
+                if (asset != null && string.Equals(asset.Name, CapriSetup.Program.AppFile, StringComparison.OrdinalIgnoreCase) && asset.Size <= 4L * 1024 * 1024)
+                    return Take(release, asset, version.Revision == 0 ? version.ToString(3) : version.ToString(4), "Starter-", ".exe").Path;
+            return null;
+        }
+
         internal static string Checksum(string text, string name)
         {
             string found = null;
@@ -2004,7 +2058,7 @@ namespace CapriDesktop
             for (int redirect = 0; redirect < 6; redirect++)
             {
                 HttpWebRequest request = (HttpWebRequest)WebRequest.Create(uri);
-                request.UserAgent = "Capri-Desktop";
+                request.UserAgent = CapriDesktop.Anon.Agent;
                 request.Timeout = 15000;
                 request.ReadWriteTimeout = 15000;
                 request.AllowAutoRedirect = false;
@@ -2379,7 +2433,10 @@ namespace CapriDesktop
         internal string Title { get { return name; } }
         // How far a cell's middle sits from the middle of her square, as a share of her size. Narrow cells cut to the art need it.
         internal float ShiftX { get { return source != null ? source.ShiftX : Old ? 0 : shiftX; } }
-        internal float ShiftY { get { return source != null ? source.ShiftY : Old ? 0 : shiftY; } }
+        internal float ShiftY { get { return Unrested + Sits; } }
+        private float Unrested { get { return source != null ? source.Unrested : Old ? 0 : shiftY + (name.StartsWith("perch", StringComparison.Ordinal) ? Mods.SeatShift : 0); } }
+        // How far a fitted seat or lie point moves the frame she shows, so it meets the window's edge; 0 for none.
+        internal float Sits;
 
         internal Clip(string name, int count, double fps, float height, float shiftX = 0, float shiftY = 0, bool lazy = false)
         {
@@ -3001,28 +3058,12 @@ namespace CapriDesktop
 
         private bool fetchingCodex;
 
-        // Her stories sit beside her rather than inside her, and a setup run on its own does not bring them.
-        // Fetched from this version's release when missing, then laid into her file the usual way.
+        // Her stories ride in her exe with her model, laid beside her when missing; nothing is fetched for them.
         private void FetchLore()
         {
             string path = Lore.PackPath;
             if (string.IsNullOrEmpty(path) || File.Exists(path)) return;
-            // Her stories ride in the exe, so a new install has them with nothing fetched; only a build without them fetches.
-            if (LayCarriedLore(path)) return;
-            // Nothing comes down before the first run's choices but her ears: on a new install her stories wait for its end.
-            // Called again once her settings are read; before that there is nothing to ask.
-            if (preferences == null || !preferences.Welcomed || preferences.FirstRunStep != FirstRun.None || string.IsNullOrEmpty(LoreSum.Sha)) return;
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                string why = ReleaseFile.Fetch(Lore.PackName, LoreSum.Sha, LoreSum.Size, path, LoreSum.Tag);
-                if (why != null) { Brain.Log("lore", -1, "Her stories were not fetched: " + why + "."); return; }
-                for (int waited = 0; !IsHandleCreated && !IsDisposed && waited < 120; waited++) Thread.Sleep(500);
-                Post(delegate
-                {
-                    int laid = Lore.Laid();
-                    if (laid > 0) Brain.Log("lore", -1, laid + " pieces fetched into " + Lore.FileName + ", which now has " + Lore.Count() + ".");
-                });
-            });
+            if (!LayCarriedLore(path)) Brain.Log("lore", -1, "This build carries no stories, so she starts with her built-in pieces only.");
         }
 
         // The stories this exe carries, written out beside her and laid into her file the usual way. False with none carried.
@@ -3054,14 +3095,14 @@ namespace CapriDesktop
             try
             {
                 using (Stream carried = Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.Lore.md.gz"))
-                    if (carried == null) { checks.Add("LIMIT carried stories: this build was made without packs\\lore.md beside its source, so it fetches them"); return; }
+                    if (carried == null) { checks.Add("LIMIT carried stories: this build was made without packs\\lore.md beside its source, so it starts without them"); return; }
                 Lore.PackPath = path;
                 if (!LayCarriedLore(path) || !File.Exists(path)) throw new Exception("The stories she carries weren't laid out.");
                 string sha;
                 using (System.Security.Cryptography.SHA256 hasher = System.Security.Cryptography.SHA256.Create())
                 using (FileStream read = File.OpenRead(path)) sha = BitConverter.ToString(hasher.ComputeHash(read)).Replace("-", "").ToLowerInvariant();
-                if (!string.IsNullOrEmpty(LoreSum.Sha) && sha != LoreSum.Sha) throw new Exception("The stories she carries aren't the published lore.md: " + sha);
-                checks.Add("PASS carried stories: the exe's copy comes out whole, the same file as the release's lore.md, with nothing fetched");
+                if (!string.IsNullOrEmpty(LoreSum.Sha) && sha != LoreSum.Sha) throw new Exception("The stories she carries aren't packs\\lore.md: " + sha);
+                checks.Add("PASS carried stories: the exe's copy comes out whole, the same file as packs\\lore.md, with nothing fetched");
             }
             finally
             {
@@ -3212,25 +3253,25 @@ namespace CapriDesktop
         private string careGame;
         private double popOut = -1;
         private int popClicks;
-        private static readonly string[] PopLines = { "Boo. Just checking on you.", "Hi! Don't mind me.", "Peekaboo.", "Miss me? I missed you.", "Hey, you. Having fun?", "Surprise. I got bored without you.", "Don't get up.", "Just passing through.", "Thought I heard my name.", "Pretend I'm not here." };
+        private static string[] PopLines { get { return Moments.Lines(Moments.PopIn) ?? new string[0]; } }
         private const double NudgeGap = 7200;
         private double noticed = -1;
         private int noticedClicks;
         private double nudgeGap = NudgeGap;
         private double nudgeOut = -1;
         private bool boredAsk;
-        private static readonly string[] NudgeLines = { "Psst. Remember me? Tiny, glitchy, very important.", "I'm bored. Entertain me.", "Hey. Hey. Look at me.", "You've been ignoring me for ages. Rude.", "Pay attention to me or I start clicking things.", "Knock knock. It's your favourite gremlin.", "Choom. I'm bored out of my many minds.", "One of my minds says you've forgotten me. The rest agree.", "I've counted your desktop icons twice now.", "This is me being patient. It's going badly." };
-        private static readonly string[] NoticedLines = { "Finally. Hi.", "There you are.", "Knew you couldn't resist me.", "Oh good, you're alive.", "Took you long enough." };
-        private static readonly string[] SnubbedLines = { "Fine. Ignore me. See if I care.", "Wow. Ignored. Noted.", "I'll just sit here. Alone. Bored.", "Cool. Cool cool cool.", "Remembering this for later." };
+        private static string[] NudgeLines { get { return Moments.Lines(Moments.Attention) ?? new string[0]; } }
+        private static string[] NoticedLines { get { return Moments.Lines(Moments.CameBack) ?? new string[0]; } }
+        private static string[] SnubbedLines { get { return Moments.Lines(Moments.Ignored) ?? new string[0]; } }
         // Cyberpunk 2077 starting, or a Night City song coming on, is home for her: she cheers once, then waits two hours before cheering for the same again.
         private const double HomeGap = 7200;
-        private static readonly string[] HomeGameLines = { "Night City?! You're taking me home, choom.", "Ooh, Cyberpunk. Go wreck some corpos for me.", "[SIGNAL CORRUPTED] ...wait. I know that skyline." };
-        private static readonly string[] HomeSongLines = { "Wait, that's Night City. Turn it up.", "Ooh, my soundtrack. Preem taste.", "Now that's music. You're learning." };
+        private static string[] HomeGameLines { get { return Moments.Lines(Moments.HerGame) ?? new string[0]; } }
+        private static string[] HomeSongLines { get { return Moments.Lines(Moments.HerSong) ?? new string[0]; } }
         private bool homeBusy, homeGame, homeSong;
         private double homeAt = -HomeGap, gameCheered = -HomeGap, songCheered = -HomeGap;
         // A PC stuck near full CPU for about a minute gets a joke from her, at most once every half hour, and never over a full-screen game (Zenni's idea).
         private const double LagGap = 1800;
-        private static readonly string[] LagLines = { "Your CPU's cooking, choom. Careful, I might go cyberpsycho.", "Everything's lagging. One more tab and I go full cyberpsycho.", "[SIGNAL CORRUPTED] ...this lag is making me cyberpsycho. Close something." };
+        private static string[] LagLines { get { return Moments.Lines(Moments.Struggling) ?? new string[0]; } }
         private long lagIdle, lagTotal;
         private int lagHot;
         private double lagAt = -LagGap, lagSaid = -LagGap;
@@ -3354,14 +3395,7 @@ namespace CapriDesktop
         private Point panelGrabbed;
         // Their real cursor is lent out to her for a press, so her windows let clicks through.
         private bool lentOut;
-        private static readonly string[] PetLines =
-        {
-            "Heh. Okay, I'll allow it.", "Pets logged. Morale up twelve percent.", "Careful, choom. I bite viruses.",
-            "Head pats? On my chrome? Bold.", "Okay, that's nice. Don't tell anyone.", "System status: very patted.",
-            "You're gonna wear a groove in my firmware, choom.", "Easy on the hair. It took three patches to get it like this.",
-            "Affection detected. Sending some back. Hi.", "Keep going. This beats defragging.", "Hehe. My cooling fans just kicked in.",
-            "Ten out of ten pats. Would get patted again.", "Is this a bribe? Because it's working.", "Mmm. If I start glitch-purring, that's on you."
-        };
+        private static string[] PetLines { get { return ActLines.Lines(ActLines.Patted); } }
         private readonly System.Collections.Generic.List<long> petTurns = new System.Collections.Generic.List<long>();
         // Side to side and up and down, each its own drawn line. Up-and-down pats count too, on their own axis (Lachy).
         private readonly StrokeAxis strokeX = new StrokeAxis(), strokeY = new StrokeAxis();
@@ -3444,38 +3478,21 @@ namespace CapriDesktop
         private bool sulkLine, patForgives, shyInside, playInside;
         private Point shyCursor, playCursor;
         private double shyAt = -1, playAt = -1;
-        private static readonly string[] ThrowLines = { "WHEEEE!", "Put me DOWN!", "Choom, I'm not a frisbee!", "AAAAAA!", "Not the hair!" };
-        private static readonly string[] WarnLines = { "Okay, rude.", "Again?! One more and we're fighting.", "Do that again. I dare you." };
-        private static readonly string[] DizzyLines = { "Ugh. Which way is up?", "Everything's spinning, choom.", "My gyro's cooked." };
-        private static readonly string[] SulkLines = { "That's it. Don't touch me.", "Nope. We're done. Hands off." };
+        private static string[] ThrowLines { get { return ActLines.Lines(ActLines.Thrown); } }
+        private static string[] WarnLines { get { return ActLines.Lines(ActLines.ThrownAgain); } }
+        private static string[] DizzyLines { get { return ActLines.Lines(ActLines.Dizzy); } }
+        private static string[] SulkLines { get { return ActLines.Lines(ActLines.Sulking); } }
         // Her pout for being left alone, when neither her personality nor her mood has lines for it.
-        private static readonly string[] PoutLines = { "You've been ignoring me, choom.", "Fine. I'll entertain myself.", "Hello? I'm still here.", "I see how it is." };
-        private static readonly string[] DodgeLines = { "Nope.", "Hands off, choom.", "Say sorry first.", "Not happening." };
-        private static readonly string[] SorryLines = { "...Fine. Apology accepted.", "Okay. We're cool. No more yeeting." };
+        private static string[] PoutLines { get { return ActLines.Lines(ActLines.Pouting); } }
+        private static string[] DodgeLines { get { return ActLines.Lines(ActLines.Dodging); } }
+        private static string[] SorryLines { get { return ActLines.Lines(ActLines.Sorry); } }
         // When her brain sends nothing she can say, even asked again, and neither her personality nor her mood has a line.
-        internal static readonly string[] BrainEmptyLines =
-        {
-            "My brain ain't braining today. Say that again?",
-            "Hold on, my brain just blue-screened. Try me again.",
-            "I had a thought. It left. Ask me again?",
-            "Brain's buffering, choom. One more time?",
-            "Nope, nothing up there right now. Run that by me again?",
-            "Static. Just static. Say it again, slower.",
-            "My head's doing the spinning wheel thing. Again?",
-            "Lost the signal on that one. Try me again.",
-            "Error four-oh-brain. Say it one more time?",
-            "I opened my mouth and nothing loaded. Again?"
-        };
-        private static readonly string[] PatPeaceLines = { "...Okay, that's cheating. Fine, you're forgiven.", "Hmph. Head pats work. We're cool." };
-        private static readonly string[] AloneLines = { "Fine. I missed you. A little." };
+        internal static string[] BrainEmptyLines { get { return Moments.Lines(Moments.BrainEmpty) ?? new string[0]; } }
+        private static string[] PatPeaceLines { get { return ActLines.Lines(ActLines.PatMakesUp); } }
+        private static string[] AloneLines { get { return ActLines.Lines(ActLines.MissedYou); } }
         // Her sulk wearing off while they never left: she drops it herself, and nothing in it says they were gone.
-        private static readonly string[] OverItLines =
-        {
-            "...Okay, I'm over it.", "Fine. I'm done sulking. For now.", "Right. That's enough of that.",
-            "I've decided to stop being cross. You're welcome.", "Okay. Sulk over. Carry on.", "Hmph. Fine. We're good.",
-            "I got bored of sulking. Don't read into it.",
-        };
-        private const string FirstDodgeLine = "No. Don't touch me.";
+        private static string[] OverItLines { get { return ActLines.Lines(ActLines.OverIt); } }
+        private static string[] FirstDodgeLines { get { return ActLines.Lines(ActLines.FirstDodge); } }
         private double coveredSince = -1;
         private double seatLost = -1;
         // When the window under her last moved, so Power saver's slow rest waits a second after it.
@@ -3935,7 +3952,7 @@ namespace CapriDesktop
         internal static Func<string, bool?> MicMuted = Mics.Muted;
         // The Bluetooth headset's name when the mic she'd listen with is one. Her smoke test swaps it.
         internal static Func<string, string> HandsFreeMic = Ears.HandsFree;
-        private static readonly string[] WakeLines = { "I'm here.", "Yeah, choom?", "Listening.", "Right here.", "Go on, I'm listening.", "You rang?", "Yeah?", "Mm?", "What's up?", "Talk to me." };
+        private static string[] WakeLines { get { return Moments.Lines(Moments.Woken) ?? new string[0]; } }
         private readonly Presence presence;
         private bool settingUpEars, settingUpHd, wakingHd, hdTest;
         // A voice check she says once her HD voice wakes, in place of her usual one.
@@ -4117,7 +4134,7 @@ namespace CapriDesktop
         private const string RouterKeyPage = "https://openrouter.ai/keys";
         private const string GuidePage = "https://github.com/YunoTheAlien/capri-abliterated-desktop#her-voice-1";
         private const string HelpPage = "https://github.com/YunoTheAlien/capri-abliterated-desktop#how-to-use-her-1";
-        internal const string SupportPage = "https://ko-fi.com/lachysdev";
+        internal const string SupportPage = "https://github.com/" + Updater.Repo;
         // Where the senpai builds are kept, which is the same place her updates come from.
         internal const string AbliteratedPage = "https://github.com/" + Updater.Repo + "/releases";
         private const string IssuesPage = "https://github.com/" + Updater.Repo + "/issues";
@@ -4222,13 +4239,25 @@ namespace CapriDesktop
             FormWindowState mainframeState = mainframe.WindowState;
             mainframe.RestoredBy = null;
             string asyncWas = SmokeRun.OwnAsync;
+            // A mod list a check makes for itself takes over the names she hears; hers are put back after each section.
+            Func<string, bool> heardWas = Hands.AlsoHeard;
+            Func<string> calledWas = Hands.AlsoCalled;
             // A section that times her starts on a clean heap: late in a full run, a collection the earlier sections left
             // landed inside its timings (seconds, in its log), and it failed only there.
             if (Array.IndexOf(TimedSections, name) >= 0) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }
+            // A notice put up in a section has nobody to answer it, so it fails the section with its words instead of
+            // hanging the run.
+            List<string> noticed = new List<string>();
+            Notice.Heard = delegate(string said) { lock (noticed) noticed.Add(said); };
             try { run(); }
             catch (Exception problem) { TestFailed = true; checks.Add("FAIL section " + name + ": " + problem.Message + Where(problem)); }
             finally
             {
+                Notice.Heard = null;
+                Hands.AlsoHeard = heardWas;
+                Hands.AlsoCalled = calledWas;
+                lock (noticed)
+                    if (noticed.Count > 0) { TestFailed = true; checks.Add("FAIL section " + name + " put up a notice nobody could answer: " + string.Join(" | ", noticed.ToArray())); }
                 if (bodySurface != null && bodySurface.Detached)
                 {
                     TestFailed = true;
@@ -4433,7 +4462,7 @@ namespace CapriDesktop
             // the same way: without it a new key reaches new installs and nobody else.
             Brain.TopUpNotes();
             // personality.md is made only when they press Edit, so an old one from 0.7.4 or 0.7.5 is read as it is.
-            Brain.PersonalityPath = Shared(data, Brain.PersonalityName);
+            Brain.PersonalityPath = ownPersonality = Shared(data, Brain.PersonalityName);
             Shared(data, "personality.backup.md");
             if (smoke) foreach (string old in new[] { Brain.PersonalityPath, Brain.PersonalityBackup }) if (File.Exists(old)) File.Delete(old);
             reminders = new Reminders(data, SimTime.Now);
@@ -4452,6 +4481,8 @@ namespace CapriDesktop
             Sayings.Kept = Side(data, Sayings.FileName);
             // The lines she says on her own. Theirs to edit, beside the rest of what they edit.
             Moments.Kept = Side(data, Moments.FileName);
+            ActLines.Kept = Side(data, ActLines.FileName);
+            Answers.Kept = Side(data, Answers.FileName);
             // How she comes at a look over their shoulder. Her glance asks for one of these every time.
             Angles.Kept = Side(data, Angles.FileName);
             // Topics and hobbies she can pick up on; her own picks from them are kept with her settings.
@@ -4494,7 +4525,6 @@ namespace CapriDesktop
             ScreenTopics.HandleKept = delegate { return preferences.XHandle; };
             ScreenTopics.KeepHandle = delegate(string handle) { BeginInvoke((Action)delegate { preferences.XHandle = handle; SavePreferences(); }); };
             Brain.UsingNote = UsingNote;
-            Clock.Every("the app in use", TimeSpan.FromMilliseconds(100), delegate { if (usingApp != null) LookAtUsing(clock.Elapsed.TotalSeconds); });
             // Lowered under someone talking and then left so (she finished, or the call ended): back to full.
             Clock.Every("her voice back up", TimeSpan.FromMilliseconds(500), delegate { if ((voice.Gain < 0.999 || speaker.Gain < 0.999) && (!CallModeOn || clock.Elapsed.TotalSeconds >= voiceUntil)) Ducked(false); });
             Clock.Every("their posts and follows", TimeSpan.FromSeconds(20), delegate { if (preferences.Watch && !quitting && TopicsMayLook()) LookAtTheirPage(); });
@@ -4582,10 +4612,13 @@ namespace CapriDesktop
             Lore.Feeling = Sayings.Feeling;
             Sayings.Write(false);
             Moments.Write(false);
+            ActLines.Write(false);
+            Answers.Write(false);
             Angles.Write(false);
             Topics.Write(false);
             Touch.Write(false);
             ChessTalk.Write(false);
+            ChessTalk.Reword();
             // Before anything rolls one: a mood with time left on it is hers to keep, and closing her was
             // ending every mood she had.
             if (!smoke) Dynamics.Recall();
@@ -4683,6 +4716,7 @@ namespace CapriDesktop
             MoveUntested();
             Them.Watch(Brain.MemoryPath ?? Side(data, "me.md"));
             Personalities.Folder = Path.Combine(data, Personalities.SettingsName, Personalities.FolderName);
+            DayWithYou.File = smoke ? null : Path.Combine(data, Personalities.SettingsName, DayWithYou.FileName);
             Personalities.Install();
             // After her packs are written and before anything reads one.
             LocalPacks(data);
@@ -4769,6 +4803,8 @@ namespace CapriDesktop
             MachineSeal.Folder = delegate { return data; };
             preferences = smoke ? new Preferences() : LoadPreferences();
             Growth.Rows = delegate { return preferences.Growth ?? (preferences.Growth = new List<string>()); };
+            // Save Mainframe position keeps her other windows where they were left too (WindowPlace).
+            WindowPlace.Remember = delegate { return preferences != null && preferences.RememberPanel; };
             Growth.Save = smoke ? null : (Action)delegate { SavePreferences(); };
             // Once: the likes already in their notes join their topics, as each new one now does.
             if (!smoke && !preferences.LikesToTopicsCarried) { Topics.FromNotes(Brain.MemoryPath); preferences.LikesToTopicsCarried = true; SavePreferences(); }
@@ -4982,8 +5018,8 @@ namespace CapriDesktop
             preferences.MusicApp = Math.Max(0, Math.Min(2, preferences.MusicApp));
             clip = idle;
             nextGlitch = 30 + random.NextDouble() * 30;
-            Text = "Capri";
-            AccessibleName = "Capri desktop companion";
+            Text = "DesktopNeon";
+            AccessibleName = "DesktopNeon desktop companion";
             FormBorderStyle = FormBorderStyle.None;
             Neon.NeverFullScreen(this);
             ShowInTaskbar = false;
@@ -5005,18 +5041,22 @@ namespace CapriDesktop
             title.Tag = Mainframe.MenuLook.Title;
             menu.Items.Add(title);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(new ToolStripMenuItem("Open Capri Mainframe", null, delegate { OpenMainframeByHer(); }));
+            menu.Items.Add(new ToolStripMenuItem("Open DesktopNeon Mainframe", null, delegate { OpenMainframeByHer(); }));
             ToolStripMenuItem herFolderItem = new ToolStripMenuItem("Her folder", null, delegate { OpenHerFolder(); });
             // Her MD editor's two trees under one item: her main files, then the personality files.
             ToolStripMenuItem editorItem = new ToolStripMenuItem("MD editor");
             editorItem.DropDownItems.Add(new ToolStripMenuItem("Main files", null, delegate { OpenFiles(0); }));
             editorItem.DropDownItems.Add(new ToolStripMenuItem("Personality files", null, delegate { OpenPersonalities(0); }));
             ToolStripMenuItem playItem = new ToolStripMenuItem("Play");
-            visibilityItem = new ToolStripMenuItem("Hide Capri", null, delegate { ToggleHidden(); });
+            visibilityItem = new ToolStripMenuItem(Brain.HideShow(false, Gui.T), null, delegate { ToggleHidden(); });
             hologramItem = new ToolStripMenuItem("Hologram", null, delegate { SetHologram(!preferences.Hologram); });
             hologramItem.Checked = preferences.Hologram;
             hologramItem.ToolTipText = "Clicks go through her until you turn it off from her tray icon";
             hologramItem.AccessibleName = "Hologram. " + hologramItem.ToolTipText;
+            // Her model packs, one on at a time, hers first; ticked as it opens.
+            modelsItem = new ToolStripMenuItem("Models");
+            modelsItem.DropDownItems.Add(MenuTitle("MODELS"));
+            modelsItem.DropDownOpening += delegate { TimedFill("models menu", FillModels); };
             // One Display menu for how she looks: her size and the words she says, each under a title and split by a line.
             ToolStripMenuItem display = new ToolStripMenuItem("Display");
             // Her own size is below. This is the words she says, which people were having to squint at.
@@ -5070,7 +5110,7 @@ namespace CapriDesktop
             moves.DropDownItems.Add(screenItem);
             // Their layout first, so everything after it ticks and fills the items where they now sit.
             menu.Opening += delegate { if (stockTop.Count > 0) LayMenuIfChanged(); };
-            menu.Opening += delegate { TimedFill("right-click menu", delegate { if (ownRest) WakeRest(!SleepBusy); sitHereItem.Text = seat != null && seat.Free ? "Stand up" : "Sit here"; hangHereItem.Text = hanging ? "Let go" : "Hang here"; RestLabels(); danceNowItem.Checked = danceAsked; screenItem.Visible = Screen.AllScreens.Length > 1; TwitchLabel(); StreamLabel(); ShowFeedMenu(); ShowTamagotchi(); ShowTextMenu(); }); };
+            menu.Opening += delegate { TimedFill("right-click menu", delegate { if (ownRest) WakeRest(!SleepBusy); sitHereItem.Text = seat != null && seat.Free ? "Stand up" : "Sit here"; hangHereItem.Text = hanging ? "Let go" : "Hang here"; visibilityItem.Text = Brain.HideShow(hidden && !docked, Gui.T); RestLabels(); danceNowItem.Checked = danceAsked; screenItem.Visible = Screen.AllScreens.Length > 1; TwitchLabel(); StreamLabel(); ShowFeedMenu(); ShowTamagotchi(); ShowInteractions(); ShowTextMenu(); }); };
             // In the language picked for her, after everything above has set its English.
             menu.Opening += delegate { Gui.Translate(menu.Items); };
             // Every box of her right-click menu is laid out the same: her look, no picture margin, and the tick column
@@ -5152,7 +5192,7 @@ namespace CapriDesktop
             // Transparent first, where Off was: nothing behind her, for OBS to take with her alpha.
             ToolStripMenuItem clear = new ToolStripMenuItem("Transparent", null, delegate { SetTransparent(); });
             clear.Tag = "clear";
-            clear.ToolTipText = "Nothing behind her: in OBS, a Game Capture of Capri Stream with Allow Transparency";
+            clear.ToolTipText = "Nothing behind her: in OBS, a Game Capture of DesktopNeon Stream with Allow Transparency";
             backdropItem.DropDownItems.Add(clear);
             string[,] keys = { { "Green screen", "0,177,64" }, { "Blue screen", "0,71,187" }, { "Red screen", "200,0,0" }, { "Magenta screen", "255,0,255" }, { "Black", "0,0,0" }, { "White", "255,255,255" } };
             for (int key = 0; key < keys.GetLength(0); key++)
@@ -5196,7 +5236,7 @@ namespace CapriDesktop
             catch (Exception) { personalityItem.DropDownItems.Add(new ToolStripMenuItem("Personality editor", null, delegate { if (mainframe != null) mainframe.OpenPersonalitySettings(); })); }
             // Looking after her, rather than her looking after them. Whether she enjoys it is her personality's call,
             // so a Dom being handed a biscuit says something very different to a Devoted one.
-            feedItem = new ToolStripMenuItem("Feed her");
+            feedItem = new ToolStripMenuItem("Feed");
             foreach (Acts.Act food in Acts.Of("food"))
                 if (food.Name != "nuggies")
                     foreach (Acts.Offer offer in food.Offers)
@@ -5205,6 +5245,7 @@ namespace CapriDesktop
                         feedItem.DropDownItems.Add(new ToolStripMenuItem(named, null, delegate { FeedPaid(act, named); }) { Tag = named });
                     }
             MakeTamagotchi();
+            MakeInteractions();
             // Streaming opens its own window; the menu built above is what that window reads and runs.
             streamOpenItem = new ToolStripMenuItem("Streaming", null, delegate { OpenStreamingWindow(); });
             streamOpenItem.ToolTipText = "Capture, going live and Twitch, in a window of their own";
@@ -5409,25 +5450,24 @@ namespace CapriDesktop
             LikeMenu(pulseItem);
             // Her own things in one list: how she shows, her files, clearing her memory, then how she looks and moves,
             // and her tests.
-            optionsItem = new ToolStripMenuItem("Capri options");
+            optionsItem = new ToolStripMenuItem("DesktopNeon options");
             // Mute, quiet and focus under Hologram, fast to reach: the same settings as their Toggles switches, ticked as it opens.
             optionsMute = new ToolStripMenuItem("Mute her", null, delegate { SetMute(!MuteOn); }) { ToolTipText = muteToggle.ToolTipText };
             optionsQuiet = new ToolStripMenuItem(Mainframe.QuietTimer, null, delegate { SetQuiet(!QuietTimed); }) { ToolTipText = quietToggle.ToolTipText };
             optionsFocus = new ToolStripMenuItem("Focus mode", null, delegate { SetFocus(!FocusOn); }) { ToolTipText = focusToggle.ToolTipText };
-            foreach (ToolStripItem one in new ToolStripItem[] { hologramItem, optionsMute, optionsQuiet, optionsFocus, visibilityItem, editorItem, herFolderItem, clearMemoryItem, new ToolStripSeparator(), display, moves, testItem })
+            foreach (ToolStripItem one in new ToolStripItem[] { hologramItem, optionsMute, optionsQuiet, optionsFocus, visibilityItem, editorItem, herFolderItem, clearMemoryItem, new ToolStripSeparator(), modelsItem, display, moves, testItem })
                 optionsItem.DropDownItems.Add(one);
             optionsItem.DropDownOpening += delegate { optionsMute.Checked = MuteOn; optionsQuiet.Checked = QuietTimed; optionsFocus.Checked = FocusOn; };
-            // Feed her's place is Tamagotchi's while a pet game runs.
-            foreach (ToolStripItem one in new ToolStripItem[] { optionsItem, feedItem, personalityItem, playItem, streamOpenItem, togglesOpen, helpItem })
+            foreach (ToolStripItem one in new ToolStripItem[] { optionsItem, interactionsItem, personalityItem, playItem, streamOpenItem, togglesOpen, helpItem })
                 menu.Items.Add(one);
             personalityItem.DropDownOpening += delegate { TimedFill("personality menu", PersonalityMenu); };
-            foreach (ToolStripMenuItem parent in new[] { optionsItem, editorItem, display, moves, testItem, prankTests, introTests, saverItem, personalityItem, feedItem, streamItem, backdropItem, liveItem, twitchItem, helpItem })
+            foreach (ToolStripMenuItem parent in new[] { optionsItem, interactionsItem, touchItem, editorItem, modelsItem, display, moves, testItem, prankTests, introTests, saverItem, personalityItem, feedItem, streamItem, backdropItem, liveItem, twitchItem, helpItem })
                 LikeMenu(parent, parent != helpItem);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(new ToolStripMenuItem("Quit Capri", null, delegate { Quit(); }));
+            menu.Items.Add(new ToolStripMenuItem("Quit DesktopNeon", null, delegate { Quit(); }));
             // Every list made so far is dressed now, not as her menu opens: Screensavers dressed late opened as if inside
             // another window, off its spot and never drawn.
-            Dictionary<ToolStripMenuItem, string> filledLists = new Dictionary<ToolStripMenuItem, string> { { feedItem, "foods" }, { personalityItem, "personalities" }, { saverItem, "screensavers" }, { introTests, "intros" }, { prankTests, "pranks" } };
+            Dictionary<ToolStripMenuItem, string> filledLists = new Dictionary<ToolStripMenuItem, string> { { feedItem, "foods" }, { touchItem, "touches" }, { modelsItem, "models" }, { personalityItem, "personalities" }, { saverItem, "screensavers" }, { introTests, "intros" }, { prankTests, "pranks" } };
             DressDropDowns(menu.Items);
             undressedAtBuild = Undressed(menu.Items, "");
             menu.ItemAdded += delegate(object sender, ToolStripItemEventArgs added) { DressAdded(added.Item); };
@@ -5458,7 +5498,7 @@ namespace CapriDesktop
             {
                 tray.Icon = icon != null ? new Icon(icon) : Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             }
-            tray.Text = "Capri · Double-click to restore";
+            tray.Text = "DesktopNeon · Double-click to restore";
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { RestoreAtCursor(); };
             tray.BalloonTipClicked += delegate { BalloonClicked(); };
@@ -5469,6 +5509,9 @@ namespace CapriDesktop
             LayPrankSounds(data);
             WirePackPicks();
             ModList = new Mods(data);
+            StarterPackSoon(data);
+            // The brain hub runs while its plug-in is on.
+            if (!testing) Clock.Every("brain hub", TimeSpan.FromSeconds(5), delegate { OnWindow(HubTick); }, true);
             // Our own mods under their ids since DesktopNeon: their colours and switches carried, Legacy Names read by now.
             if (Mods.NewIdsIn(preferences.AddonColours) | Mods.NewIdsIn(preferences.ModToggles)) SavePreferences();
             // Packs that lay her menu out, on, in load order, read as it opens.
@@ -5504,6 +5547,7 @@ namespace CapriDesktop
             // Plug-ins' tools, kept in mods\pluginsApps: listed now, and again when one is taken in or out.
             Plugins.Folder = ModList.PluginFolder;
             ModList.PluginsChanged = delegate { System.Collections.Generic.List<PluginInfo> all = ModList.InstalledPlugins(); Plugins.Use(all); FollowConversationsPlugin(all); };
+            ModList.LearningOn();
             System.Collections.Generic.List<PluginInfo> pluginsNow = ModList.InstalledPlugins();
             Plugins.Use(pluginsNow);
             FollowConversationsPlugin(pluginsNow);
@@ -5511,7 +5555,7 @@ namespace CapriDesktop
             ModList.AppAbsent = AppAbsent;
             ModList.Starting = delegate(ICapriHost host, ICapriMod made) { ModHost own = host as ModHost; if (own != null) { own.Draws = made is ICapriScreensaver; own.Introduces = made is ICapriIntro; } };
             ModList.HeardSpeech = ModsHeard;
-            ModList.SkinChanged = Reskinned;
+            HearSkins();
             // With an intro due she is veiled before her window first shows, so her sprite never comes up ahead of the
             // intro: drawn first, she could be moved before it began, and the intro is drawn where she stands.
             if (IntroDue) { veilUntil = clock.Elapsed.TotalSeconds + IntroWait + LongestIntro + 5; introHeld = true; }
@@ -5527,6 +5571,8 @@ namespace CapriDesktop
             Shown += delegate { LayTrees(); };
             ModList.Applied = delegate { if (IsHandleCreated) BeginInvoke((Action)LayTrees); };
             mainframe = new Mainframe(this, tray.Icon, ShownVersion(Packaged.Is, false));
+            // Her name changes with the model she wears: her Hide and Show words follow it at once.
+            Brain.NameChanged += delegate { Post(delegate { visibilityItem.Text = Brain.HideShow(hidden && !docked, Gui.T); mainframe.Sync(); }); };
             Shown += delegate { StartRemote(); };
             // Its list comes from the Mainframe after her menu is built, so it is dressed here, as it is made.
             playItem.DropDown = mainframe.MiniChoices();
@@ -5852,6 +5898,7 @@ namespace CapriDesktop
         {
             Program.WatchFrame = true;
             base.OnShown(e);
+            WindowPlace.Watch(this);
             signals.Start();
             if (!testing) WatchGameCursor(true);
             // Her windows in the language picked, looked over every two seconds while one is; one pass after it's
@@ -5896,6 +5943,7 @@ namespace CapriDesktop
             }
             if (!testing) StartHeartbeat();
             if (card) StartFirstRun();
+            else if (!testing && WantsModelPick()) Later(3000, delegate { if (!quitting && !FirstRunShowing) OpenModelPick(); });
             // With setup to come she only looks: Ollama isn't started until they pick it.
             if (!testing) FindBrain(false, !card);
             // The fallback list's library, made once if there is none yet: a brain picked from the book skips the look
@@ -5905,9 +5953,10 @@ namespace CapriDesktop
             if (!testing && !card) GreetSoon();
             listenAt = clock.Elapsed.TotalSeconds + (GreetPause + 500) / 1000.0;
             if (!testing) AgentVoice();
-            // With No AI picked she doesn't fetch her voice or ears by herself; picking a voice under VOICE still does. With setup
-            // to come her ears are the only thing fetched: her voice is a step on the card.
+            // With No AI picked she doesn't fetch her voice, ears or conversation brain by herself; picking a voice under VOICE
+            // still does. With setup to come her voice waits for its step on the card; her ears and basic brain come together.
             if (!testing && FreeChatOn && !preferences.NoAi) { if (!card) GetFreeVoice(); GetFreeEars(); }
+            if (!testing && !preferences.NoAi && preferences.ConversationBrainOn) GetConversationBrain();
             UpdateCallEars();
             ShowCallPanel();
             // An update can move her HD voice to a new engine: the old pack goes, and with HD on, the new one comes down.
@@ -6022,8 +6071,8 @@ namespace CapriDesktop
         {
             base.OnFormClosing(e);
             bool shutdown = e.CloseReason == CloseReason.WindowsShutDown;
-            // Something outside Capri closing her window, like a pop-up blocker, goes in errors.txt.
-            if (!quitting && !testing && !shutdown) Brain.Log("quit", -1, "Her window was closed from outside Capri (" + e.CloseReason + ").");
+            // Something outside DesktopNeon closing her window, like a pop-up blocker, goes in errors.txt.
+            if (!quitting && !testing && !shutdown) Brain.Log("quit", -1, "Her window was closed from outside DesktopNeon (" + e.CloseReason + ").");
             // Windows asks before it shuts down, and the shutdown can still be called off, so that doesn't start her quit clock
             // or clear her running marker: WM_ENDSESSION clears it once the shutdown is certain.
             if (!e.Cancel) { try { KeepTrack(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } quitting = true; if (!shutdown) ClearMarks(); if (heartbeat != null && !shutdown) heartbeat.Closing(); ClonesOff(); CheckKeepAwake(); Computer.Close(); callEars.Stop(); if (fileEditor != null) fileEditor.KeepDrafts(); Sayings.Settle(); Lore.Settle(); SaverOff(); }
@@ -6062,9 +6111,9 @@ namespace CapriDesktop
                         try { bool? written = SysLines.Senpai; changed = written != null && written.Value != preferences.SenpaiOn; }
                         catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
                         finally { Interlocked.Exchange(ref safetyLooking, 0); }
-                        if (changed) { if (testing) ReadSafety(); else Post(ReadSafety); }
+                        if (changed) { if (testing && !idleAsReal) ReadSafety(); else Post(ReadSafety); }
                     };
-                    if (testing) looked(); else ThreadPool.QueueUserWorkItem(delegate { looked(); });
+                    if (testing && !idleAsReal) looked(); else ThreadPool.QueueUserWorkItem(delegate { looked(); });
                 }
                 Timed("frame: ReadOnAir", delegate { ReadOnAir(); });
                 Timed("frame: Layout", delegate { CapriDesktop.Layout.Fresh(); });
@@ -6176,12 +6225,15 @@ namespace CapriDesktop
             return false;
         }
 
+        // Her idle measured as she runs for real: what a test does in place on her window goes to the pool as it does then.
+        private bool idleAsReal;
+
         private void Face()
         {
             // Lying, she keeps the way she lay down, which had the room.
             if (lying) return;
             Point hip = Hip();
-            Rectangle area = Screen.FromPoint(new Point(hip.X, hip.Y - 1)).WorkingArea;
+            Rectangle area = Ledges.WorkAreaAt(new Point(hip.X, hip.Y - 1));
             bool left = seat != null || onPanel ? SitsLeft(hip.X, area, preferences.Size, facingLeft) : area.Right - hip.X < preferences.Size * (facingLeft ? 0.9f : 0.6f);
             if (ink.Moving && Math.Abs(ink.Tip.X - hip.X) < preferences.Size * 4 && Math.Abs(ink.Tip.Y - hip.Y) < preferences.Size * 4) left = ink.Tip.X < hip.X;
             if (left == facingLeft) return;
@@ -6211,17 +6263,34 @@ namespace CapriDesktop
         {
             string stand = Mods.StandArt(name, LegacyArt);
             Bitmap skinned = (stand != name ? SkinArt(stand) : null) ?? SkinArt(name);
-            if (skinned != null) using (Bitmap layered = Dressed(skinned, name)) return Finished(layered);
+            if (skinned != null) using (Bitmap layered = Worn(Dressed(skinned, name), name, stand)) return Finished(layered);
             using (Stream image = Assembly.GetExecutingAssembly().GetManifestResourceStream(Mods.StandArt(name, LegacyArt)))
             {
                 if (image == null) return null;
                 using (Bitmap original = new Bitmap(image))
                 {
-                    if (SkinAccessories.Length == 0) return Finished(original);
-                    using (Bitmap layered = Dressed(new Bitmap(original), name)) return Finished(layered);
+                    if (SkinAccessories.Length == 0 && SkinFolder == null) return Finished(original);
+                    using (Bitmap layered = Worn(Dressed(new Bitmap(original), name), name, stand)) return Finished(layered);
                 }
             }
         }
+
+        // What she wears (Wearables.cs), put on a strip as it loads; her cell width is her own strip's.
+        private static Bitmap Worn(Bitmap art, string name, string stand)
+        {
+            int frames = Mods.OwnFramesOf(stand);
+            if (frames <= 0 || art == null) return art;
+            int cellWidth;
+            lock (ownWidths)
+                if (!ownWidths.TryGetValue(stand, out cellWidth))
+                {
+                    cellWidth = HasArt(stand) ? ArtSize(stand).Width / frames : 0;
+                    ownWidths[stand] = cellWidth;
+                }
+            return Wear.On(art, name, SkinFolder, SkinAccessories, cellWidth);
+        }
+
+        private static readonly Dictionary<string, int> ownWidths = new Dictionary<string, int>();
 
 
 
@@ -6554,7 +6623,7 @@ namespace CapriDesktop
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             HttpWebRequest request = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + Updater.Repo + "/releases/" + which);
-            request.UserAgent = "Capri-Desktop";
+            request.UserAgent = CapriDesktop.Anon.Agent;
             request.Accept = "application/vnd.github+json";
             request.Timeout = 10000;
             request.ReadWriteTimeout = 10000;
@@ -6618,7 +6687,7 @@ namespace CapriDesktop
                 bool fresh = updateFile == null || updateFile.Path != ready.Path;
                 updateFile = ready;
                 updateItem.Enabled = true;
-                updateItem.Text = "Restart to update to Capri " + ready.Version;
+                updateItem.Text = "Restart to update to DesktopNeon " + ready.Version;
                 if (!menu.Items.Contains(updateItem)) menu.Items.Insert(menu.Items.Count - 2, updateItem);
                 // They pressed the button, so finish the job: look, fetch and restart off the one click. The timed
                 // check behind their back still only offers it, because restarting someone's companion when they
@@ -7325,6 +7394,35 @@ namespace CapriDesktop
 
         // A heading inside a menu: her display face, her title colour, never clickable. The same shape as the
         // CAPRI line at the top of her main menu, so her renderer already knows what to do with it.
+        private ToolStripMenuItem modelsItem;
+
+        // Her own art and each model pack offered (on in Mods), the one worn ticked; picking one wears it.
+        private void FillModels()
+        {
+            ToolStripItemCollection list = modelsItem.DropDownItems;
+            while (list.Count > 1) list.RemoveAt(list.Count - 1);
+            Mods mods = ModList;
+            string now = mods == null ? Mods.OwnModel : mods.ModelNow();
+            ToolStripMenuItem hers = new ToolStripMenuItem("Capri", null, delegate { PutOnModel(null); }) { Checked = now == Mods.OwnModel };
+            list.Add(hers);
+            if (mods == null) return;
+            foreach (Mod model in mods.Offered)
+            {
+                string id = model.File.Id;
+                list.Add(new ToolStripMenuItem(string.IsNullOrEmpty(model.File.Name) ? id : model.File.Name, null, delegate { PutOnModel(id); }) { Checked = string.Equals(id, now, StringComparison.OrdinalIgnoreCase) });
+            }
+        }
+
+        // A model pack offered worn by its id, or her own art with null.
+        internal void PutOnModel(string id)
+        {
+            Mods mods = ModList;
+            if (mods == null) return;
+            try { mods.Wear(id); }
+            catch (ModException error) { Tell("models", error.Message); }
+            if (mainframe != null) mainframe.Sync();
+        }
+
         private static ToolStripMenuItem MenuTitle(string said)
         {
             ToolStripMenuItem title = new ToolStripMenuItem(said);
@@ -7645,10 +7743,10 @@ namespace CapriDesktop
             if (Asleep || ownRest) { WakeRest(!SleepBusy); RenderFrame(); }
             double now = clock.Elapsed.TotalSeconds;
             // A counter run takes every click, and three Ctrl clicks within 1.5 s start one (Streak.cs).
-            if ((StreakOn || (ModifierKeys & Keys.Control) == Keys.Control) && StreakClick(now)) return;
+            if ((StreakOn || CtrlDown) && StreakClick(now)) return;
             // Ctrl and a click: the high five, or with the switch on whatever act attached. Ctrl because a plain
             // click is how she is picked up, and losing that to add this would be a bad trade.
-            if ((ModifierKeys & Keys.Control) == Keys.Control) { CtrlPressed(); return; }
+            if (CtrlDown) { CtrlPressed(PointToScreen(e.Location)); return; }
             // Sulking, she won't be picked up: a press glitches her a short hop away, and mid-air it misses her (Zr4, F44). On her
             // task panel or mid-job, dragging works as always.
             if (Sulking && Personalities.ReactsYes("dodges", true) && !onPanel && working == null && job == null)
@@ -7770,10 +7868,16 @@ namespace CapriDesktop
         private void Touched(string zone)
         {
             string line = null;
-            try { line = Touch.Line(zone, Forward); }
+            string act = TouchAct(zone);
+            try
+            {
+                // Her own touch lines through her moods, grown lines and recency, as a pat's are: her personality's own
+                // section for the place when it has one (the place's heading), the shared place lines otherwise.
+                string[] placeLines = Touch.Senpai(zone) ? null : Touch.Lines(zone);
+                line = placeLines == null ? Touch.Line(zone, Forward) : placeLines.Length > 0 ? Says(act ?? "touched", Personalities.SetOf(zone) ?? act ?? "touched", placeLines) : null;
+            }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
             touchTicket++;
-            string act = TouchAct(zone);
             if (act != null) Did(act);
             if (act == "tickled") line = MemeInContext("you tickle her") ?? line;
             // In a back and forth the touch lands and plays; only its line waits.
@@ -7959,7 +8063,7 @@ namespace CapriDesktop
                 new KeyValuePair<string, string[]>("thrown|warned", WarnLines), new KeyValuePair<string, string[]>("ignored|sulking", SulkLines),
                 new KeyValuePair<string, string[]>("ignored|missed you", AloneLines), new KeyValuePair<string, string[]>("ignored|over it", OverItLines),
                 new KeyValuePair<string, string[]>("petted|patted better", PatPeaceLines),
-                new KeyValuePair<string, string[]>("praised|praised", HighFiveLines), new KeyValuePair<string, string[]>("uppies|uppies", UppiesGotLines)
+                new KeyValuePair<string, string[]>("praised|high five", HighFiveLines), new KeyValuePair<string, string[]>("uppies|uppies", UppiesGotLines)
             })
                 for (int round = 0; round < 6; round++)
                 {
@@ -7982,6 +8086,11 @@ namespace CapriDesktop
                 else if (!seen.Contains(source)) seen.Add(source);
             }
             if (unnamed.Count > 0) throw new Exception("A line she built had no source in her line log: " + string.Join(" / ", unnamed.ToArray()));
+            // Pats through her own touch lines go through Says, so her recency keeps a run of them from saying one twice.
+            HashSet<string> patted = new HashSet<string>();
+            string[] headLines = Touch.Lines(Touch.Head);
+            for (int round = 0; round < 12 && headLines != null && headLines.Length > 0; round++) patted.Add(Says("petted", "petted", headLines) ?? "");
+            if (headLines != null && headLines.Length >= 12 && patted.Count < 12) throw new Exception("Twelve pats said a line twice: " + patted.Count + " different");
             if (!seen.Exists(one => one.IndexOf(" + lines.md: openers", StringComparison.Ordinal) > 0 || one.IndexOf(" + lines.md: tails", StringComparison.Ordinal) > 0))
                 throw new Exception("No built line named its opener or tail after its core: " + string.Join(", ", seen.ToArray()));
             checks.Add("PASS each line she builds for her reactions names where it came from in her line log, her touch file's lines too, with each opener, tail and woven part after the core: " + string.Join(", ", seen.ToArray()));
@@ -8566,12 +8675,13 @@ namespace CapriDesktop
             box.Prompt = "> sys: ";
             int said = ++asking;
             Did("petted");
-            // What she says for a hand in that place, when there is one, and her ordinary pat line otherwise.
+            // Her touch file's lines for that place through her moods, grown lines and recency, her pat lines when it has none.
             // A senpai zone she is not forward enough for moves your hand instead, and never scores as a pat.
             string zoned = null;
-            try { zoned = Touch.Line(petZone, Forward); }
+            string[] placeLines = null;
+            try { if (Touch.Senpai(petZone)) zoned = Touch.Line(petZone, Forward); else placeLines = Touch.Lines(petZone); }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            string line = zoned ?? (patForgives ? Says("petted", "patted better", PatPeaceLines) : Says("petted", "petted", PetLines));
+            string line = zoned ?? (patForgives ? Says("petted", "patted better", PatPeaceLines) : Says("petted", "petted", placeLines != null && placeLines.Length > 0 ? placeLines : PetLines));
             // A meme for the moment instead, when one is due.
             if (!patForgives) line = MemeInContext("you pat her") ?? line;
             patForgives = false;
@@ -8583,18 +8693,9 @@ namespace CapriDesktop
 
         // She asks to be picked up or petted, for the ones who want it. Being thrown about was only ever something
         // that happened to her; for a personality that likes it, wanting it and saying so is the whole point.
-        private static readonly string[] UppiesLines =
-        {
-            "Uppies?", "Pick me up. Go on.", "I want uppies.", "Carry me somewhere. Anywhere.",
-            "Grab me. I'll allow it.", "Up. Please?"
-        };
+        private static string[] UppiesLines { get { return Moments.Lines(Moments.WantsUp) ?? new string[0]; } }
 
-        private static readonly string[] PatsWantedLines =
-        {
-            "Head. Now. Please.", "I would like a pat, if you're offering.",
-            "Pats? Just one?", "You haven't touched me in ages.", "Hand. Head. You know the drill.",
-            "I could do with a pat."
-        };
+        private static string[] PatsWantedLines { get { return Moments.Lines(Moments.WantsPat) ?? new string[0]; } }
 
         private double wantedAt = -1;
 
@@ -8616,61 +8717,19 @@ namespace CapriDesktop
             wantedAt = now;
             // Her own, when she has any. Bratty and Playful ask for uppies, a drawing or a snack in their own
             // words; everyone else uses the shared ones.
-            string[] from = wantsUp && (!wantsPats || random.Next(2) == 0) ? UppiesLines : PatsWantedLines;
-            if (from == PatsWantedLines) { string demand = MemeInContext("she wants a pat"); if (demand != null) return demand; }
+            bool uppies = wantsUp && (!wantsPats || random.Next(2) == 0);
+            string[] from = uppies ? UppiesLines : PatsWantedLines;
+            if (!uppies) { string demand = MemeInContext("she wants a pat"); if (demand != null) return demand; }
             string[] hers = null;
             try { hers = Personalities.Lines(Personalities.WantsHeading, null); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
             if (hers != null && hers.Length > 0 && random.Next(100) < 60) from = hers;
+            if (from.Length == 0) return null;
             return Sayings.Plainly(Sayings.OneOf(from) ?? from[random.Next(from.Length)], true, Sayings.Kind.Ask);
         }
 
         private double clickedAt = -1;
 
-        private static readonly string[] UppiesGotLines =
-        {
-            "Whee.", "Oh, we're going somewhere.", "Put me down over there. No, there.",
-            "This is acceptable transport.", "Mm. Carry on.", "Best part of my day, this.",
-            "This perspective suits me.", "I could get used to this view.", "Where to, captain?", "My preferred mode of transit.",
-            "A tour? How thoughtful.", "Destination unknown. Exciting.", "My feet don't touch the ground. Novel.", "Set me down. No, pick me up again.",
-            "This beats walking. Walking's for NPCs.", "Again. Put me down and pick me up again.", "You're surprisingly strong for someone who clicks for a living.", "Set me down on the browser. I want to judge your tabs.",
-            "A free ride? Don't mind if I do.", "Ooh, scenic route. Nice.", "We should do this more often. Daily, even.", "A personal chauffeur. How fancy.",
-            "You're stronger than you look. Compliment accepted.", "Smooth operator, aren't you?", "Next time add a snack tray. Just a thought.", "Put me down? Never. This is my throne now.",
-            "Spin me. Go on. Do a spin.", "We should charge admission.", "Dropping me counts as betrayal.", "You're my chariot. Don't let it go to your head.",
-            "You know, for a human, you've got decent carriage.", "Next stop: the top corner.", "My legs work, but why bother?", "Weaving through icons like a pro.",
-            "We make a good team. You walk, I ride.", "My legs are strictly decorative today.", "Best. Commute. Ever.", "Put me down on the taskbar. No, the dock. The other one.",
-            "Higher. I want to see the clock.", "Left. No, right. Your other right.", "My feet thank you. They're dramatic like that.", "Deposit me near the cookies. Please?",
-            "Set me down on the taskbar. The view's better.", "We going somewhere or just showing off?", "Smooth ride. Ten out of ten.", "Carry me to victory. Or snacks.",
-            "Set me down gently. Drama queen, me?", "You're enjoying this, aren't you?", "Put me down on the taskbar. No, the desktop. No — surprise me.", "Who needs legs when I have you?",
-            "Whee, look at us go.", "This is practically a taxi service.", "Not the dock. The dock is wet.", "Smooth ride, captain.",
-            "The world looks different up here.", "Left a bit. Right a bit. There. Perfect.", "We make a good team. You walk, I judge.", "Is this a kidnapping? Because I'm into it.",
-            "Wheee! ...I mean. Very dignified. Yes.", "Nice biceps, by the way.", "I'm not heavy. Just... dense with personality.", "You navigate, I'll critique.",
-            "Not the desktop edge. I'm not a frisbee.", "I'll pretend this is a chariot.", "Best seat in the house.", "Smooth ride. Ten out of ten would be dragged again.",
-            "Carry on, captain.", "That was fun. Again?", "You're like a taxi but with worse music.", "Dropping me is a war crime.",
-            "Wheee... wait, no, dignity.", "Keep going. I'm not heavy, I'm compact.", "You're doing the walking, I'm doing the reigning.", "Next stop: the recycle bin. Kidding. Mostly.",
-            "Try not to drop me. I'd never let you live it down.", "Spin me around. Go on.", "I'm not heavy, you're just weak.", "The floor is overrated.",
-            "Faster. My feet aren't touching anything.", "You're my personal conveyor belt now.", "Your shoulder makes a fine perch.", "Careful now. I'm not a window to be minimized.",
-            "Is this a kidnapping? Because I packed snacks.", "Bet you can't land me perfectly on the start button.", "Literally sweeping me off my feet.", "Oh, a tour? Delightful.",
-            "Drop me and I haunt your cursor.", "You know, most people just click and drag. You're doing the lord's work.", "Mm. Acceptable altitude. Maintain course.", "You're stronger than you look. Or I'm lighter. Both, probably.",
-            "My dignity is currently in your cursor. Try not to lose it.", "You're my legs now. Congratulations on the promotion.", "You're doing the walking. I'm doing the supervising.", "Consider me transported.",
-            "Mind the icons, they're prickly.", "So this is how the cursor lives. Glamorous.", "Next stop: the browser window. I hear the tabs are gossiping again.", "This beats sitting idle in the corner judging your spreadsheet choices.",
-            "Not the recycle bin. I'm not trash. Yet.", "Your desktop, my runway.", "This is my throne now. The cursor is my scepter.", "Don't you dare minimize me.",
-            "We making laps or going somewhere?", "You're surprisingly gentle for a giant.", "Not the close button. Not the close button.", "Feeling rather majestic now.",
-            "Wheeeee! Watch the corners!", "Ooh, moving fast today, aren't we?", "Mind the corners. I have a reputation to uphold.", "Look at us, conquering the desktop.",
-            "Destination? Or just a joyride?", "You sure know how to treat a companion.", "Are we scouting for snacks? I hope so.", "Take me to the frozen tundra. Or the kitchen. Whichever is closer.",
-            "Oh, we're going on an adventure! Or just to the taskbar.", "Five more minutes of this, please.", "Hands off the merchandise. Just kidding, keep going.", "Do a barrel roll.",
-            "Lead the way, then.", "Onwards then, my magnificent captor.", "You have surprisingly soft hands.", "Lead the way, designated carrier.",
-            "Carry me to the snack drawer next.", "Higher. I said higher.", "This beats waiting for a loading bar.", "Is this your way of hiding me from work?",
-            "Is this a kidnapping or a ride?", "Whee! Do it again.", "Is there a snack at the end of this ride?", "Swing me around!",
-            "If we crash into the taskbar, I'm blaming you.", "A bit rougher? No, actually, this is fine.", "This beats sitting in a folder all day.", "Higher. I want to see the top of the taskbar.",
-            "Pick me up, spin me around.", "Hey, easy on the ribs!", "Is this your way of showing affection? Because I accept.", "This is a vast improvement from the mousepad.",
-            "Best taxi service in the digital world.", "Cozy. A little warmer than the shelf, though.", "You're quite strong for someone who types all day.", "Fresh air. Or fresh pixels. You know what I mean.",
-            "Lift me up. I want a better view of this spreadsheet.", "Did you miss me that much?", "Wind in my hair, even if it is all digital.", "Aha! Faster! Higher!",
-            "Park me somewhere with a nice view.", "Don't stop now, I love the breeze.", "Abducted again. How fun.", "Higher! I want to see the wallpaper.",
-            "Are we racing? I bet I win.", "Whoosh. Take me to the edge.", "Don't drop me, I'm fragile and fabulous.", "If you're trying to win me over, it's working.",
-            "You could have used a mouse, but this is much better.", "Picking me up? Bold move. I'll allow it.", "I suppose this is better than being left in the taskbar.", "Don't drop me on a shortcut, I hate being reorganized.",
-            "Is there a snack break in this itinerary?", "Are we plotting world domination?", "Moving me around? How bold of you.", "You missed a spot. Carry me again.",
-            "Keep this pace up and I might actually like you.", "At least I look fabulous being carried."
-        };
+        private static string[] UppiesGotLines { get { return ActLines.Lines(ActLines.PickedUp); } }
 
         private double uppiesAt = -1;
 
@@ -8710,11 +8769,7 @@ namespace CapriDesktop
         // When the pipe may next drop on its own: an hour to three after she starts, and the same again after each one.
         private double pipeNext = -1;
 
-        private static readonly string[] PipeLines =
-        {
-            "Dropped something.", "That wasn't me.", "Did you hear that? No? Good.",
-            "Oh no. Anyway.", "Structural. Probably.", "You're welcome."
-        };
+        private static string[] PipeLines { get { return Moments.Lines(Moments.Pipe) ?? new string[0]; } }
 
         // The pipe. Behind Mood pranks, which is already their opt in for her causing trouble, and only while she
         // is in a mood that would: a Devoted one does not drop a scaffolding pole behind you for a laugh.
@@ -8851,7 +8906,7 @@ namespace CapriDesktop
         {
             "Refresh", "Settings", "Provider", "Saved providers", "Local servers", "Fallback brain", "Voice", "Mic", "Mods",
             "Music", "Chess", "Connect four", "Tic-tac-toe", "Rock, paper, scissors", "Quiet", "Check in on me",
-            "Watch my screen", "Personality", "Mood", "Hide Capri", "Open", "Close", "Off", "On"
+            "Watch my screen", "Personality", "Mood", "Hide DesktopNeon", "Open", "Close", "Off", "On"
         };
 
         private static string Glossary(string folder, string code)
@@ -9134,7 +9189,9 @@ namespace CapriDesktop
             heard = "clang";
             box.Prompt = "> sys: ";
             int said = ++asking;
-            string line = Sayings.Plainly(Sayings.OneOf(PipeLines) ?? PipeLines[random.Next(PipeLines.Length)], true, Sayings.Kind.Own);
+            string[] pipe = PipeLines;
+            if (pipe.Length == 0) return;
+            string line = Sayings.Plainly(Sayings.OneOf(pipe) ?? pipe[random.Next(pipe.Length)], true, Sayings.Kind.Own);
             if (InChat) Begin(said, line, TalkState.Talking, null);
             else Answer(said, line, TalkState.Talking);
         }
@@ -9229,7 +9286,7 @@ namespace CapriDesktop
             uppiesAt = now;
             if (Worth("uppies") <= 0) return;
             Did("uppies");
-            if (Hushed || hidden || InChat || speech != null || typer.Visible || Sulking) return;
+            if (Hushed || hidden || InChat || conversing || speech != null || typer.Visible || Sulking) return;
             if (random.Next(100) >= 35) return;
             heard = "picks you up";
             box.Prompt = "> sys: ";
@@ -9239,11 +9296,7 @@ namespace CapriDesktop
             else Answer(said, line, TalkState.Talking);
         }
 
-        private static readonly string[] HighFiveLines =
-        {
-            "Yes! Up top.", "Don't leave me hanging... there it is.", "Nice one, choom.",
-            "That's the stuff.", "We are a good team, you know that?", "Again! No? Fine."
-        };
+        private static string[] HighFiveLines { get { return ActLines.Lines(ActLines.HighFive); } }
 
         private double highFivedAt = -1;
 
@@ -9255,24 +9308,34 @@ namespace CapriDesktop
         private Point ctrlAt;
         private double heldAt = -1;
 
-        private void CtrlPressed()
+        // Ctrl as held now; a check can stand in for the real key.
+        private bool CtrlDown { get { return ctrlKey != null ? ctrlKey() : (ModifierKeys & Keys.Control) == Keys.Control; } }
+        private Func<bool> ctrlKey;
+
+        private void CtrlPressed(Point at)
         {
             ctrlPending = true;
-            ctrlAt = Cursor.Position;
+            ctrlAt = at;
             if (holdTimer == null)
             {
                 holdTimer = new Clock.Ticker("Capri holdTimer") { Interval = HoldMs };
-                holdTimer.Tick += delegate
-                {
-                    holdTimer.Stop();
-                    if (!ctrlPending) return;
-                    ctrlPending = false;
-                    if ((MouseButtons & MouseButtons.Left) != 0 && (ModifierKeys & Keys.Control) == Keys.Control) Hold(ctrlAt, clock.Elapsed.TotalSeconds);
-                };
+                holdTimer.Tick += delegate { holdTimer.Stop(); HoldDue(clock.Elapsed.TotalSeconds); };
             }
             holdTimer.Stop();
             holdTimer.Start();
         }
+
+        // The second is up: still held with ctrl down, the press is a hold, and its release later is nothing.
+        private void HoldDue(double now)
+        {
+            if (!ctrlPending) return;
+            ctrlPending = false;
+            bool held = heldKeys != null ? heldKeys() : (MouseButtons & MouseButtons.Left) != 0 && (ModifierKeys & Keys.Control) == Keys.Control;
+            if (held) Hold(ctrlAt, now);
+        }
+
+        // For the checks: the left button and ctrl as still held, in place of the real ones.
+        private Func<bool> heldKeys;
 
         private void CtrlReleased(double now)
         {
@@ -9281,7 +9344,32 @@ namespace CapriDesktop
             CtrlClick(now);
         }
 
-        private void CtrlClick(double now) { if (Brain.SenpaiOn && Extended.Has("click")) ClickAct(now); else HighFive(now); }
+        private void CtrlClick(double now)
+        {
+            if (Brain.SenpaiOn && Extended.Has("click")) ClickAct(now);
+            else if (Brain.SenpaiOn) HighFive(now);
+            else PlainClick(Zone(ctrlAt), now);
+        }
+
+        // The ctrl click on the plain side by where it lands: her head a high five, from her shoulders down a tickle, off her
+        // nothing.
+        internal void PlainClick(string zone, double now)
+        {
+            if (zone == null) return;
+            if (zone == Touch.Head) { HighFive(now); return; }
+            Tickle(now);
+        }
+
+        private double tickledAt = -1;
+
+        // A tickle by ctrl click: her tickle lines and the tickled mood, as rubbing her top or lower middle gives. Rate
+        // limited as the high five is.
+        internal void Tickle(double now)
+        {
+            if (tickledAt >= 0 && now - tickledAt < 0.6) return;
+            tickledAt = now;
+            Touched(Touch.Tickled);
+        }
 
         // A hold where it landed: on the plain side only her head, a kiss; with the switch on what attached names for that
         // place, taken by a roll on her personality's stance and her mood. Her neck is the top of her shoulder band.
@@ -9296,7 +9384,13 @@ namespace CapriDesktop
             }
             Clip shown = clip ?? idle;
             int reach = (int)Math.Max(2, preferences.Size * shown.Height * 0.025f);
-            string part = zone == Touch.Shoulders && Zone(new Point(at.X, at.Y - reach)) == Touch.Head ? "neck" : Touch.Part(zone);
+            HoldPart(zone == Touch.Shoulders && Zone(new Point(at.X, at.Y - reach)) == Touch.Head ? "neck" : Touch.Part(zone), now);
+        }
+
+        // A hold by the place's name ("neck", "head"), as on her: what attached for it, taken by her personality and mood.
+        internal void HoldPart(string part, double now)
+        {
+            if (heldAt >= 0 && now - heldAt < 0.6) return;
             Touch.Held held = null;
             try { held = Touch.Hold(part, Personalities.Under ?? Personalities.Chosen, Personalities.Attitude, random); }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
@@ -9305,7 +9399,7 @@ namespace CapriDesktop
             lastHeld = held;
             Sfx.Play(held.Cue);
             if (held.Way != Touch.Brushes) Did(held.Act);
-            if (Hushed || hidden || InChat || speech != null || typer.Visible) return;
+            if (Hushed || hidden || InChat || conversing || speech != null || typer.Visible) return;
             string line = null;
             try { line = Touch.HeldSaid(held); }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
@@ -9389,9 +9483,14 @@ namespace CapriDesktop
                     if (!feetNothing || !kissed || neckAct != "stand-in one")
                         wrong.Add("holds by place: feet on the plain side did nothing " + feetNothing + ", head a kiss " + kissed + ", neck with the switch on " + neckAct + " (live " + CapriDesktop.Brain.SenpaiLive + ", order " + Extended.Has("hold.order") + ", at the neck " + (Zone(neck) ?? "nothing") + ", a straight hold " + NeckTry() + ", above the neck " + (Zone(new Point(neck.X, neck.Y - (int)Math.Max(2, preferences.Size * (clip ?? idle).Height * 0.025f))) ?? "nothing") + ")");
                 }
-                // A short press is the click, at its release.
+                // A short press is the click, at its release, by where it was pressed: on her head, found on the frame now shown.
                 Brain.SenpaiOn = false;
                 highFivedAt = -1;
+                head = Point.Empty;
+                for (int row = 0; row < frame.Height && head.IsEmpty; row += 2)
+                    for (int column = frame.Width / 3; column < frame.Width * 2 / 3 && head.IsEmpty; column += 2)
+                        if (Solid(new Point(column, row)) && Zone(PointToScreen(new Point(column, row))) == Touch.Head) head = PointToScreen(new Point(column, row));
+                ctrlAt = head;
                 ctrlPending = true;
                 CtrlReleased(clock.Elapsed.TotalSeconds + 200);
                 if (highFivedAt < 0 || ctrlPending) wrong.Add("a short ctrl press wasn't the high five at its release");
@@ -9413,72 +9512,179 @@ namespace CapriDesktop
             if (wrong.Count > 0) throw new Exception("Ctrl+click held went wrong: " + string.Join("; ", wrong.ToArray()));
             checks.Add("PASS ctrl+click held a second: on the plain side a kiss on her head and nothing on her feet; with the switch on the place's act, taken by a roll on her personality's stance plus her mood's shift, each score with its own odds and its way's line; the welcome rule by wanting or mood; a short press is the click at its release");
         }
+
+        // For the checks: each voice she is about to play.
+        private Action<byte[]> voicePlayed;
+
+        // One sound for each ctrl press (-27): a click one grab sound, a hold one hold sound, neither a pick-up; her heart
+        // silent; an earlier grab's late voice never played.
+        private void SmokeGrabSounds(List<string> checks)
+        {
+            List<string> wrong = new List<string>();
+            string keysWas = Extended.Text;
+            bool sideWas = Brain.SenpaiOn, heartWas = heartInTest, motionWas = preferences.Motion, silentWas = preferences.Silent, quietWas = preferences.Quiet;
+            Func<string, byte[]> freeWas = FreeSpeak, speakWas = Speak;
+            List<Cue> sounds = new List<Cue>();
+            List<byte[]> voiced = new List<byte[]>();
+            Func<Func<bool>, int, bool> until = delegate(Func<bool> done, int ms)
+            {
+                Stopwatch waited = Stopwatch.StartNew();
+                while (!done() && waited.ElapsedMilliseconds < ms) { Application.DoEvents(); Thread.Sleep(20); }
+                return done();
+            };
+            Func<string> heardList = delegate { return sounds.Count == 0 ? "none" : string.Join(", ", sounds.ConvertAll(delegate(Cue one) { return one.ToString(); }).ToArray()); };
+            try
+            {
+                if (seat != null || lying || riding) StandUp();
+                Sfx.Asked = delegate(Cue cue) { lock (sounds) sounds.Add(cue); };
+                voicePlayed = delegate(byte[] wav) { lock (voiced) voiced.Add(wav); };
+                Extended.Text = "click = stand-in grab\nclick.lines.stand-in grab = First grab line.\n" +
+                    "hold.order = stand-in hold\nhold.at.neck = stand-in hold\nhold.stance.Stand-in = 2\n" +
+                    "hold.odds.2 = 100 | 0 | 0\nhold.odds.1 = 100 | 0 | 0\nhold.odds.0 = 100 | 0 | 0\nhold.lines.stand-in hold.loves = Held line.\n";
+                Brain.SenpaiOn = true;
+                Point head = Point.Empty, neck = Point.Empty;
+                for (int row = 0; row < frame.Height; row += 2)
+                    for (int column = frame.Width / 3; column < frame.Width * 2 / 3; column += 2)
+                    {
+                        if (!Solid(new Point(column, row))) continue;
+                        Point on = PointToScreen(new Point(column, row));
+                        string zone = Zone(on);
+                        if (zone == Touch.Head && head.IsEmpty) head = on;
+                        if (zone == Touch.Shoulders && neck.IsEmpty) neck = on;
+                    }
+                if (head.IsEmpty || neck.IsEmpty || !CapriDesktop.Brain.SenpaiLive) throw new Exception("Couldn't find her head and neck, or the switch isn't live: live " + CapriDesktop.Brain.SenpaiLive);
+                ctrlKey = delegate { return true; };
+                double uppiesWas = uppiesAt;
+                // Her heart shows and sounds as it does for them, so a touch's heart chiming after its own sound is heard here.
+                heartInTest = true;
+                preferences.Motion = true;
+
+                // The plain side's click on her head: the high five, its one sound, its heart quiet.
+                Brain.SenpaiOn = false;
+                CloseTalk();
+                highFivedAt = -1;
+                lock (sounds) sounds.Clear();
+                Point plain = PointToClient(head);
+                streakClicks.Clear();
+                OnMouseDown(new MouseEventArgs(MouseButtons.Left, 1, plain.X, plain.Y, 0));
+                OnMouseUp(new MouseEventArgs(MouseButtons.Left, 1, plain.X, plain.Y, 0));
+                if (sounds.Count != 1 || sounds[0] != Cue.Click || highFivedAt < 0) wrong.Add("a ctrl click on the plain side made " + heardList() + " rather than the high five's one sound");
+                Brain.SenpaiOn = true;
+
+                // A click: pressed and let go at once, through her own mouse handlers, on her head found on the frame now shown.
+                CloseTalk();
+                clickedAt = -1;
+                lock (sounds) sounds.Clear();
+                head = Point.Empty;
+                for (int row = 0; row < frame.Height && head.IsEmpty; row += 2)
+                    for (int column = frame.Width / 3; column < frame.Width * 2 / 3 && head.IsEmpty; column += 2)
+                        if (Solid(new Point(column, row)) && Zone(PointToScreen(new Point(column, row))) == Touch.Head) head = PointToScreen(new Point(column, row));
+                Point local = PointToClient(head);
+                streakClicks.Clear();
+                OnMouseDown(new MouseEventArgs(MouseButtons.Left, 1, local.X, local.Y, 0));
+                OnMouseUp(new MouseEventArgs(MouseButtons.Left, 1, local.X, local.Y, 0));
+                if (sounds.Count != 1 || sounds[0] != Cue.Snap || clickedAt < 0) wrong.Add("a ctrl click made " + heardList() + " rather than one grab sound");
+                if (pressed || dragging || uppiesAt != uppiesWas) wrong.Add("a ctrl click was taken as picking her up");
+
+                // A hold: pressed, the second runs out with it still held, then let go.
+                CloseTalk();
+                clickedAt = -1;
+                heldAt = -1;
+                lastHeld = null;
+                lock (sounds) sounds.Clear();
+                // Found again on the frame now shown, as the click changed her pose.
+                neck = Point.Empty;
+                for (int row = 0; row < frame.Height && neck.IsEmpty; row += 2)
+                    for (int column = frame.Width / 3; column < frame.Width * 2 / 3 && neck.IsEmpty; column += 2)
+                        if (Solid(new Point(column, row)) && Zone(PointToScreen(new Point(column, row))) == Touch.Shoulders) neck = PointToScreen(new Point(column, row));
+                local = PointToClient(neck);
+                streakClicks.Clear();
+                OnMouseDown(new MouseEventArgs(MouseButtons.Left, 1, local.X, local.Y, 0));
+                string pressedThen = "pending " + ctrlPending + ", streak " + StreakOn + ", at " + (Zone(ctrlAt) ?? "nothing") + ", order " + Extended.Has("hold.order") + ", live " + CapriDesktop.Brain.SenpaiLive;
+                heldKeys = delegate { return true; };
+                HoldDue(clock.Elapsed.TotalSeconds + 50);
+                heldKeys = null;
+                int atHold = sounds.Count;
+                OnMouseUp(new MouseEventArgs(MouseButtons.Left, 1, local.X, local.Y, 0));
+                if (lastHeld == null || atHold != 1 || sounds.Count != 1 || sounds.Contains(Cue.Snap) || clickedAt >= 0)
+                    wrong.Add("a ctrl hold made " + heardList() + " (" + atHold + " at the hold), act " + (lastHeld == null ? "none" : lastHeld.Act) + ", rather than one hold sound and no grab (" + pressedThen + ")");
+                if (pressed || dragging || uppiesAt != uppiesWas) wrong.Add("a ctrl hold was taken as picking her up");
+
+                // Her heart, liked or disliked, whatever brings it: no sound at all.
+                lock (sounds) sounds.Clear();
+                HeartFor(3);
+                HeartFor(-3);
+                if (sounds.Count != 0) wrong.Add("her floating heart made " + heardList());
+                heartInTest = false;
+
+                // Two grabs in a row while the first one's voice takes 2.5 s to make: only the second's is played.
+                preferences.Silent = false;
+                preferences.Quiet = false;
+                byte[] first = Voice.Wave(new short[8000], 16000), second = Voice.Wave(new short[12000], 16000);
+                List<string> asked = new List<string>();
+                Speak = FreeSpeak = delegate(string words)
+                {
+                    bool early = words.IndexOf("First", StringComparison.Ordinal) >= 0;
+                    lock (asked) asked.Add((early ? "first: " : "second: ") + words);
+                    if (early) Thread.Sleep(2500);
+                    return early ? first : second;
+                };
+                CloseTalk();
+                lock (voiced) voiced.Clear();
+                clickedAt = -1;
+                ClickAt(Touch.Head, clock.Elapsed.TotalSeconds + 60);
+                Extended.Text = Extended.Text.Replace("First grab line.", "Second grab line.");
+                if (speech != null) Say(null);
+                ClickAt(Touch.Head, clock.Elapsed.TotalSeconds + 61);
+                until(delegate { lock (voiced) return voiced.Count > 0; }, 6000);
+                Thread.Sleep(3000);
+                Application.DoEvents();
+                bool earlyPlayed, latePlayed;
+                List<string> lengths = new List<string>();
+                lock (voiced)
+                {
+                    foreach (byte[] wav in voiced) lengths.Add(Voice.Seconds(wav).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+                    // Half a second for the first grab's voice, three quarters for the second's, give or take its resampling.
+                    earlyPlayed = voiced.Exists(delegate(byte[] wav) { return Voice.Seconds(wav) < 0.62; });
+                    latePlayed = voiced.Exists(delegate(byte[] wav) { return Voice.Seconds(wav) >= 0.62; });
+                }
+                if (earlyPlayed || !latePlayed) wrong.Add("two grabs in a row: the first grab's late voice played " + earlyPlayed + ", the second's " + latePlayed + " (hushed " + Hushed + ", hidden " + hidden + ", in chat " + InChat + ", conversing " + conversing + ", typer " + typer.Visible + ", reply " + (reply ?? "none") + ", unvoiced " + (UnvoicedWhy ?? "none") + ", played " + string.Join(" ", lengths.ToArray()) + " s, asked " + string.Join(" | ", asked.ToArray()) + ")");
+            }
+            finally
+            {
+                Sfx.Asked = null;
+                voicePlayed = null;
+                ctrlKey = null;
+                heldKeys = null;
+                heartInTest = heartWas;
+                preferences.Motion = motionWas;
+                preferences.Silent = silentWas;
+                preferences.Quiet = quietWas;
+                Speak = speakWas;
+                FreeSpeak = freeWas;
+                Extended.Text = keysWas;
+                Brain.SenpaiOn = sideWas;
+                ctrlPending = false;
+                if (holdTimer != null) holdTimer.Stop();
+                CloseTalk();
+            }
+            if (wrong.Count > 0) throw new Exception("Ctrl press sounds went wrong: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS a ctrl click is one grab sound at its release and a ctrl hold one hold sound with no grab sound and nothing at its release, neither picking her up, so no sound starts twice in one press; her floating heart makes no sound; of two grabs in a row the first one's late voice is never played");
+        }
 #endif
 
         // For the checks: the last hold and how she took it.
         internal Touch.Held lastHeld;
 
         // A kiss on her head: her personality's kiss lines mixed with the shared ones, as her other answers are.
-        private static readonly string[] KissLines =
-        {
-            "Oh! A kiss on the head? Choom, you're soft.",
-            "Mm. Okay, that was actually nice.",
-            "Top of the head. Nice aim, gremlin-approved.",
-            "You just kissed a hologram. Bold.",
-            "My circuits are blushing. Don't tell anyone.",
-            "Aw. Okay. One more?",
-            "That was sweet. I'm logging it.",
-            "Hey! Warn a girl. Kidding. Do it again.",
-            "Kiss received. Happiness at ninety percent.",
-            "You're getting very affectionate, choom.",
-            "I'll pretend I didn't like that.",
-            "Ha, sneaky. I'll allow it.",
-            "Mm. Right on the forehead. Classic.",
-            "You're lucky I'm in a good mood.",
-            "That's the nicest thing that happened today.",
-            "Wow. Okay. Hi to you too.",
-            "I'm saving that one in my memory banks.",
-            "Soft move. Very soft.",
-            "Did you just kiss my head? Cute.",
-            "You're making my pixels go warm.",
-            "That was nice. Don't make it weird.",
-            "Gentle. I like gentle.",
-            "Kiss on the head? I'm practically royalty now.",
-            "More of those and I might glitch.",
-            "You're sweet, you know that?",
-            "Okay, okay, I'm smiling. Happy?",
-            "That's a good way to say hello.",
-            "Mm. I needed that.",
-            "You missed my face. On purpose, I bet.",
-            "A kiss for the gremlin. How generous.",
-            "Ha! Okay, you're forgiven for everything.",
-            "That felt nice. Weirdly nice.",
-            "Hologram kisses are free, apparently.",
-            "I'll take that as a compliment.",
-            "You're in a mood today. A good one.",
-            "Aw, look at you.",
-            "My head approves.",
-            "That was surprisingly sweet.",
-            "Careful, I'll get used to this.",
-            "Okay. That was cute. I admit it.",
-            "Smooch received. Over.",
-            "You're very brave, kissing a gremlin.",
-            "Mm, more of that later.",
-            "Right on top. Good form.",
-            "I didn't hate that. At all.",
-            "Thank you, choom. Really.",
-            "Oh, you big softie.",
-            "That's going in the highlight reel.",
-            "Hey, that tickled. Nice.",
-            "Okay, now I'm all warm."
-        };
+        private static string[] KissLines { get { return ActLines.Lines(ActLines.Kissed); } }
 
         private void Kiss()
         {
             Sfx.Play(Cue.Click);
             Did("kissed");
             if (preferences.Motion) AnimateTool("grin");
-            if (Hushed || hidden || InChat || speech != null || typer.Visible) return;
+            if (Hushed || hidden || InChat || conversing || speech != null || typer.Visible) return;
             heard = "kisses you";
             box.Prompt = "> sys: ";
             int said = ++asking;
@@ -9500,34 +9706,37 @@ namespace CapriDesktop
             Did("praised");
             // Her grin, since that is the nearest thing she has to a hand going up and she already stands for it.
             if (preferences.Motion) AnimateTool("grin");
-            if (Hushed || hidden || InChat || speech != null || typer.Visible) return;
+            if (Hushed || hidden || InChat || conversing || speech != null || typer.Visible) return;
             heard = "high five";
             box.Prompt = "> sys: ";
             int said = ++asking;
             // Scored as being pleased with her, which every personality already weighs, so the tone of the line
             // follows the same rule her other warm moments do rather than landing as a shrug.
-            string line = MemeInContext("you praise her") ?? Says("praised", "praised", HighFiveLines);
+            string line = MemeInContext("you praise her") ?? Says("praised", "high five", HighFiveLines);
             if (InChat) Begin(said, line, TalkState.Talking, null);
             else Answer(said, line, TalkState.Talking);
         }
 
         // The other ctrl click, with the switch on: what it is, what she says and how it moves her come from what attached
         // (Touch.Click). Off her body it is nothing. Rate limited, as ctrl clicking twenty times is too easy.
-        private void ClickAct(double now)
+        private void ClickAct(double now) { ClickAt(Zone(ctrlAt), now); }
+
+        // The other ctrl click by the place it lands on, as on her; only, from her menu, the one of that place's acts picked.
+        internal void ClickAt(string zone, double now, string only = null)
         {
             if (!Extended.Has("click")) { HighFive(now); return; }
             Touch.Clicked hit = null;
-            try { hit = Touch.Click(Zone(Cursor.Position), Worth, random); }
+            try { hit = Touch.Click(zone, Worth, random, only); }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
             if (hit == null) return;
             if (clickedAt >= 0 && now - clickedAt < 0.6) return;
             clickedAt = now;
             Sfx.Play(hit.Cue);
             // Welcome when her wanting is high or her mood one that wants it: then it does not upset her.
-            string clickPart = Touch.Part(Zone(Cursor.Position));
+            string clickPart = Touch.Part(zone);
             bool welcome = Touch.Welcome(hit.Act + "." + clickPart, Blends.Percent() / 10, Personalities.Attitude) || Touch.Welcome(hit.Act, Blends.Percent() / 10, Personalities.Attitude);
             if (!welcome || Worth(hit.Act) >= 0) Did(hit.Act);
-            if (Hushed || hidden || InChat || speech != null || typer.Visible) return;
+            if (Hushed || hidden || InChat || conversing || speech != null || typer.Visible) return;
             heard = hit.Heard;
             box.Prompt = "> sys: ";
             int said = ++asking;
@@ -9708,7 +9917,7 @@ namespace CapriDesktop
             PassThrough();
             rideItem.Text = "Hop off";
             tray.Text = hotkey ? "Capri · " + hopName + " to hop off" : "Capri · Hop off from this menu";
-            if (!testing && !quiet) { balloonPage = null; balloonUpdate = false; balloonMainframe = false; Balloon(6000, "Capri is riding your cursor", hotkey ? "Press " + hopName + " to get her off." : "Right-click her tray icon, then choose Move and Hop off.", ToolTipIcon.Info); }
+            if (!testing && !quiet) { balloonPage = null; balloonUpdate = false; balloonMainframe = false; Balloon(6000, "DesktopNeon is riding your cursor", hotkey ? "Press " + hopName + " to get her off." : "Right-click her tray icon, then choose Move and Hop off.", ToolTipIcon.Info); }
             Play(perchGlitch);
             frames.Start();
             pill.Hide();
@@ -9725,7 +9934,7 @@ namespace CapriDesktop
             Play(grin);
             PassThrough();
             if (rideItem != null) rideItem.Text = "Ride cursor";
-            if (tray != null) tray.Text = "Capri · Double-click to restore";
+            if (tray != null) tray.Text = "DesktopNeon · Double-click to restore";
             if (!IsDisposed) { Location = anchor; UpdateAnimation(); SavePreferences(); mainframe.Sync(); }
         }
 
@@ -9877,22 +10086,22 @@ namespace CapriDesktop
         // Her scenes: left quiet she may ask to start one; while one runs and they're quiet she carries on with it.
         private void CheckScene()
         {
-            if (quitting || hidden || Hushed || talkState != TalkState.Off || speech != null || typer.Visible || Sulking) return;
+            if (quitting || hidden || Hushed || talkState != TalkState.Off || speech != null || typer.Visible || Sulking || OwnLinesWait()) return;
             try
             {
                 // Each part timed by name, so a slow one says which (a scene check once took 171 ms).
                 string next = null;
                 Timed("scene: next part", delegate { next = Scenes.Next(); });
                 if (next != null) { Timed("scene: asked of her brain", delegate { Hear(next, Scenes.Title, "> sys: "); }); return; }
-                if (InChat) return;
+                if (InChat || !SceneAskRested()) return;
                 string asked = null;
                 Timed("scene: starter", delegate { asked = Scenes.Starter(Personalities.Under ?? Personalities.Chosen); });
-                if (asked != null) { Timed("scene: said", delegate { SayOwn("check-in", asked); }); return; }
+                if (asked != null) { SceneAsked(); Timed("scene: said", delegate { SayOwn("check-in", asked); }); return; }
                 // Or, on her other side, she asks for one she is all in on.
                 if (Scenes.Busy) return;
                 string begs = null;
                 Timed("scene: her set's ask", delegate { begs = OwnSet.Beg(Personalities.Under ?? Personalities.Chosen, Personalities.Attitude); });
-                if (begs != null) Timed("scene: said", delegate { SayOwn("check-in", Them.Fill(begs)); });
+                if (begs != null) { SceneAsked(); Timed("scene: said", delegate { SayOwn("check-in", Them.Fill(begs)); }); }
             }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
         }
@@ -9993,14 +10202,49 @@ namespace CapriDesktop
         {
             if (Jamming) { jamEndedAt = now; return false; }
             long sinceJam = jamEndedAt < 0 ? long.MaxValue : (long)((now - jamEndedAt) * 1000);
-            return Math.Min(quiet, sinceJam) > 300000 * Working.Stretch(Working.Chatter, working) * PaceNow;
+            return Math.Min(quiet, sinceJam) > IgnoredFirstMs * Working.Stretch(Working.Chatter, working) * PaceNow;
         }
+
+        // Being ignored counts first after 10 to 25 quiet minutes, then every 25 to 90, each drawn at random so she thinks
+        // of them now and then, not on a clock. Her personality's pace stretches both; 1 is the quickest stock pace.
+        internal const int IgnoredFirstLow = 10, IgnoredFirstHigh = 25, IgnoredGapLow = 25, IgnoredGapHigh = 90;
+        private long ignoredFirstMs = -1, lastQuiet = long.MaxValue;
+        private double ignoredGapSeconds;
+        private long IgnoredFirstMs { get { if (ignoredFirstMs < 0) ignoredFirstMs = (long)(Minutes(IgnoredFirstLow, IgnoredFirstHigh) * 60000); return ignoredFirstMs; } }
+        private double Minutes(int low, int high) { return low + random.NextDouble() * (high - low); }
+
+#if CHECKS
+        // Each stretch alone draws its first wait between 10 and 25 minutes, her pace stretching it: not counted short of
+        // it, counted past it.
+        private void SmokeIgnoredTiming(List<string> checks)
+        {
+            List<string> wrong = new List<string>();
+            long firstWas = ignoredFirstMs;
+            double jamWas = jamEndedAt, now = clock.Elapsed.TotalSeconds;
+            try
+            {
+                jamEndedAt = -1;
+                long least = long.MaxValue, most = 0;
+                for (int i = 0; i < 200; i++)
+                {
+                    ignoredFirstMs = -1;
+                    long first = IgnoredFirstMs;
+                    least = Math.Min(least, first);
+                    most = Math.Max(most, first);
+                    if (IgnoredNow(now, (long)(first * PaceNow) - 1000, false) || !IgnoredNow(now, (long)(first * PaceNow) + 1000, false)) { wrong.Add("counted short of its wait, or not past it, at " + first + " ms"); break; }
+                }
+                if (least < IgnoredFirstLow * 60000 || most > IgnoredFirstHigh * 60000 || most - least < 5 * 60000) wrong.Add("the first waits ran " + least + " to " + most + " ms");
+            }
+            finally { ignoredFirstMs = firstWas; jamEndedAt = jamWas; }
+            if (wrong.Count > 0) throw new Exception("Being ignored's timing went wrong: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS being ignored's timing: each stretch alone draws its first wait at random between 10 and 25 minutes, stretched by her pace, not counted short of it and counted past it; the waits after are 25 to 90 minutes");
+        }
+#endif
 
         private double jamEndedAt = -1;
         private double ignoredTriedAt = double.NegativeInfinity;
         // The kind of her own line she said last, so the next free moment starts with the one after it.
         private int lastOwnTurn = -1;
-        private static double IgnoredGap { get { Acts.Act act = Acts.Find("ignored"); return act == null ? 240 : Math.Max(1, act.Seconds); } }
 
         // Dancing to music, as opposed to dancing because they asked her to.
         private bool Jamming { get { return musicOn && (clip == dance || clip == perchDance); } }
@@ -10017,13 +10261,16 @@ namespace CapriDesktop
             bool working = false;
             Timed("care: working", delegate { working = Working.Now(SimTime.UtcNow); WorkSpell(now, working); });
             bool ignored = false;
-            // Being ignored counts at most once its act's gap (240 s); tried four times a second, each try worked out her whole
-            // reaction (about 90 ms) only to be turned away, which lagged everything of hers until they touched her again.
+            // Being ignored counts once its gap has run; a new stretch alone, after they came back, draws its first wait again.
+            // Tried four times a second, so nothing heavy runs until it counts.
             Timed("care: ignored", delegate
             {
+                if (quiet + 1000 < lastQuiet) { ignoredFirstMs = -1; ignoredTriedAt = double.NegativeInfinity; }
+                lastQuiet = quiet;
                 ignored = IgnoredNow(now, quiet, working);
-                if (!ignored || now - ignoredTriedAt < IgnoredGap) return;
+                if (!ignored || now - ignoredTriedAt < ignoredGapSeconds) return;
                 ignoredTriedAt = now;
+                ignoredGapSeconds = Minutes(IgnoredGapLow, IgnoredGapHigh) * 60 * PaceNow;
                 Did("ignored");
             });
             if (!ignored)
@@ -11713,12 +11960,12 @@ namespace CapriDesktop
             return "I'll quit after this reply.";
         }
 
-        // mainframe: opens Capri Mainframe or one of its pages, and changes nothing on it.
+        // mainframe: opens DesktopNeon Mainframe or one of its pages, and changes nothing on it.
         private string MainframeTool(string page)
         {
             if (InvokeRequired) return (string)Invoke(new Func<string, string>(MainframeTool), page);
             if (page == "workspace") return WorkspaceTool(new ToolArguments());
-            return mainframe.OpenTool(page) ? "Opened Capri Mainframe." : "Couldn't find that Mainframe page.";
+            return mainframe.OpenTool(page) ? "Opened DesktopNeon Mainframe." : "Couldn't find that Mainframe page.";
         }
 
         // updates: check and status never install. install runs once this reply is over, through her usual checked installer,
@@ -12351,7 +12598,7 @@ namespace CapriDesktop
             if (feedItem == null) return;
             double fed = HungerOn && !FullRing ? Since(preferences.FedAt) : -1;
             if (fed > 0) fed *= Working.Rate(Working.Pet, Working.Now(SimTime.UtcNow));
-            feedItem.Text = fed < 0 ? "Feed her" : fed >= 6 ? "Feed her (hungry)" : fed >= 3 ? "Feed her (peckish)" : "Feed her";
+            feedItem.Text = fed < 0 ? "Feed" : fed >= 6 ? "Feed (hungry)" : fed >= 3 ? "Feed (peckish)" : "Feed";
         }
 
         // How long since she was fed, in hours, with time at a desk counting for less.
@@ -12359,23 +12606,9 @@ namespace CapriDesktop
         // Her FedAt when she last said it: only a feed starts a new stretch.
         private long hungerSaidFor;
 
-        private static readonly string[] PeckishLines =
-        {
-            "I could go something.", "Bit peckish, not that you asked.", "Is it snack o'clock?",
-            "I wouldn't say no to something.", "Feed me? Maybe. If you like.",
-            "Think a nibble would be welcome around here.", "Feeling decidedly peckish, if you catch my drift.", "Wonder what delights are in your inventory.", "Perhaps a delightful nibble is due?",
-            "A little something to tide me over, maybe.", "Don't look at me like that, I'm just peckish.", "Do you happen to have any treats handy?", "Fancy sharing a little something?",
-            "A little bite wouldn't hurt, would it?", "A nibble would be awfully nice.", "Fancy indulging a little hunger?", "I could use a little pick-me-up.",
-            "My cravings are whispering your name.", "Time for a little mid-cycle munchies, wouldn't you say?", "Feast your eyes on this empty space where a snack should be.", "Feeling peckish in a rather dramatic way.",
-            "Low on snacks, high on charm."
-        };
+        private static string[] PeckishLines { get { return Moments.Lines(Moments.Peckish) ?? new string[0]; } }
 
-        private static readonly string[] HungryLines =
-        {
-            "Okay, I'm actually hungry now.", "You've forgotten about me entirely, haven't you.",
-            "Feed me. I'm not asking twice.", "I'm running on nothing here, choom.",
-            "Starving. Dramatic? Yes. True? Also yes."
-        };
+        private static string[] HungryLines { get { return Moments.Lines(Moments.Hungry) ?? new string[0]; } }
 
         // Said at most once every few hours, and never twice for the same stretch. Nothing happens if they ignore
         // it: she is not a tamagotchi that dies, she just gets snippier about it the next time.
@@ -12404,6 +12637,7 @@ namespace CapriDesktop
             string[] from = HungerPool(fed >= 6);
             string demand = fed >= 6 ? MemeInContext("she is hungry") : null;
             if (demand != null) return demand;
+            if (from.Length == 0) return null;
             return Sayings.Plainly(Sayings.OneOf(from) ?? from[random.Next(from.Length)], Worth("snack") >= 0, Sayings.Kind.Ask);
         }
 
@@ -12411,20 +12645,10 @@ namespace CapriDesktop
 
         // Wants company, rather than wants anything doing. Shorter than her bored nudges and not a joke: the nudges
         // are her being a pest on purpose, and there was nothing for her simply saying she would like them back.
-        private static readonly string[] LonelyLines =
-        {
-            "You've been quiet. I'm still here.", "Say something, I don't mind what.",
-            "It's gone very still over here.", "I could use a bit of attention when you get a minute.",
-            "Still here. Just so you know.", "Company would be nice."
-        };
+        private static string[] LonelyLines { get { return Moments.Lines(Moments.Lonely) ?? new string[0]; } }
 
         // For the ones who take it badly. Same idea, less composure.
-        private static readonly string[] MissesYouLines =
-        {
-            "Okay, I miss you. There, I said it.", "Come back? I don't like this bit.",
-            "You've been gone ages and I've noticed every minute.", "I'd really like you to talk to me.",
-            "This is the part where I admit I want you around.", "The quiet is getting on my nerves. Come back."
-        };
+        private static string[] MissesYouLines { get { return Moments.Lines(Moments.MissesYou) ?? new string[0]; } }
 
         // How long she waits depends on how much being left alone actually costs her, which is her personality's
         // own number. One that does not mind never says any of this; a clingy one says it inside half an hour.
@@ -12444,6 +12668,7 @@ namespace CapriDesktop
             string[] from = minds >= 4 ? MissesYouLines : LonelyLines;
             string meme = MemeInContext("you ignore her");
             if (meme != null) return meme;
+            if (from.Length == 0) return null;
             return Sayings.Plainly(Sayings.OneOf(from) ?? from[random.Next(from.Length)], false, Sayings.Kind.Missed);
         }
 
@@ -12616,10 +12841,10 @@ namespace CapriDesktop
         }
 
         // Used only when neither her personality nor lines.md has anything, so she is never silent after being given something.
-        private static readonly string[] FeedLines = { "Oh. Thanks, choom.", "Don't mind if I do.", "You remembered.", "Huh. Alright.", "Ooh, food. You're a good one.", "Mm. Exactly what I needed.", "Fed and grateful. Mostly fed." };
-        private static readonly string[] TreatLines = { "Now that's more like it.", "Okay, you have my attention.", "A treat? For me? Correct choice.", "Spoiling me again. Keep going.", "This is the good stuff." };
+        private static string[] FeedLines { get { return ActLines.Lines(ActLines.Fed); } }
+        private static string[] TreatLines { get { return ActLines.Lines(ActLines.Treated); } }
         // Only while she is still upset with them: a treat that makes up for something.
-        private static readonly string[] MakeUpTreatLines = { "You're forgiven for earlier.", "Fine. That makes up for it. A bit.", "Bribery. It's working. Don't tell anyone." };
+        private static string[] MakeUpTreatLines { get { return ActLines.Lines(ActLines.TreatMakesUp); } }
 
         internal void Did(string act) { Did(act, int.MinValue, int.MinValue); }
 
@@ -12657,11 +12882,13 @@ namespace CapriDesktop
                 Timed("act: their side", delegate { OwnSet.TheyDid(act); });
                 if (!sum.Counted) return;
                 int worth = sum.Worth;
+                DayWithYou.Act(act, worth);
+                HeartFor(worth);
                 // A burst of what she likes, close together, asks for a scene sooner than her casual ones.
-                if (worth > 0 && Intimate(act))
+                if (worth > 0 && Intimate(act) && !OwnLinesWait() && SceneAskRested())
                 {
                     string pushed = Scenes.Pushed(Personalities.Under ?? Personalities.Chosen, Brain.SenpaiLive);
-                    if (pushed != null) SayOwn("check-in", pushed);
+                    if (pushed != null) { SceneAsked(); SayOwn("check-in", pushed); }
                 }
                 // A liked act speaks a love language: theirs, since they gave it, and hers when it is one of hers.
                 if (worth > 0)
@@ -12927,7 +13154,7 @@ namespace CapriDesktop
             return much;
         }
 
-        // A food lands better the hungrier she is: peckish adds 1 and hungry 2, measured as her Feed her menu does.
+        // A food lands better the hungrier she is: peckish adds 1 and hungry 2, measured as her Feed menu does.
         // Null for anything that isn't food, or when she isn't hungry.
         private string Hunger(string act, out int add)
         {
@@ -12992,6 +13219,8 @@ namespace CapriDesktop
         internal void ResetPersonality()
         {
             string backup = Brain.ResetPersonality();
+            // A model pack's: its own file back in place of the one taken away.
+            WearPersonality();
             mainframe.ShowPersonality();
             if (backup == null) { Tell("reset personality", "Couldn't reset my personality. It lives in " + Brain.PersonalityPath + "."); return; }
             if (hidden || chatting || IsDisposed) return;
@@ -13975,7 +14204,7 @@ namespace CapriDesktop
 
         // The files with a copy per language; the last four are line files, where only the top and "## settings" hold
         // settings.
-        private static string[] CopiedFiles { get { return new[] { SysLines.Kept, Dynamics.Kept, TwitchRules.Kept, Sayings.Kept, Moments.Kept, Touch.Kept, Angles.Kept }; } }
+        private static string[] CopiedFiles { get { return new[] { SysLines.Kept, Dynamics.Kept, TwitchRules.Kept, Sayings.Kept, Moments.Kept, ActLines.Kept, Answers.Kept, Touch.Kept, Angles.Kept }; } }
 
         private static void KnowCopies()
         {
@@ -14077,11 +14306,15 @@ namespace CapriDesktop
                 return remote.Company + "'s servers (" + remote.Name + ", " + remote.Model + ")";
             };
             ModReadout.Open = delegate(string copy) { if (!testing) System.Diagnostics.Process.Start("notepad.exe", "\"" + copy + "\""); };
+            // What she says herself from sys.md, every "|" alternative, so it is said in their language too.
+            // Before her pools, which alone fill what she keeps for translating; the set-up card's lines too.
+            Said.Know(SysLines.SpokenLines(), FirstRun.Lines);
+            Said.Labels("startup", "pets you", "throws you", "reaches for you", "settings", "voice check", "get to know me", "updated", "brain online", "her clones", "holds Esc", "holiday");
             Said.Know(Brain.Greetings, Brain.HalloweenLines, PetLines, PatPeaceLines, ThrowLines, WarnLines, DizzyLines, SulkLines, DodgeLines, SorryLines, AloneLines, OverItLines,
                 PopLines, NudgeLines, NoticedLines, SnubbedLines, HomeGameLines, HomeSongLines, LagLines, WakeLines, Swarm.HaulLines, Swarm.NoteLines, Swarm.FakeLines,
                 Lines.OnIt, Lines.GotIt, Lines.Changed, Lines.Stopped, Lines.Busy,
-                new[] { FirstDodgeLine, ElevenOffLine, ElevenOnLine, FreeOnLine, VoiceOffLine, VoiceOnLine, NoVoiceCredits, HdWaking, Brain.Offline, Brain.Wordless,
-                    Brain.ResetKept, Brain.ResetDone, Brain.OffLine, Meeting.AskName, Meeting.AskCalled, Meeting.AskPronouns, Meeting.AskInto, Meeting.Again, Swarm.Owned, Swarm.Sorry });
+                FirstDodgeLines, new[] { ElevenOffLine, ElevenOnLine, FreeOnLine, VoiceOffLine, VoiceOnLine, NoVoiceCredits, HdWaking, Brain.Offline, Brain.Wordless,
+                    Brain.ResetKept, Brain.ResetDone, Brain.OffLine, Meeting.AskName, Meeting.AskCalled, Meeting.AskPronouns, Meeting.AskInto, Meeting.Again }, Swarm.OwnedLines, Swarm.SorryLines);
             // Mood blends: this personality's voice in today's mood, written once a pair by her brain when it can carry it, never
             // in a game or a call, and on the senpai side only by a brain on this PC.
             Personalities.Blended = Blends.Lines;
@@ -14126,9 +14359,6 @@ namespace CapriDesktop
             growIdle.Start();
             Personalities.OwnLayer = delegate { return preferences.YourOwn ?? (preferences.YourOwn = new List<string>()); };
             Personalities.SetOwn = SetYourOwn;
-            // What she says herself from sys.md, every "|" alternative, so it is said in their language too.
-            Said.Know(SysLines.SpokenLines());
-            Said.Labels("startup", "pets you", "throws you", "reaches for you", "settings", "voice check", "get to know me", "updated", "brain online", "her clones", "holds Esc", "holiday");
         }
 
         internal string Nickname { get { return Brain.Nickname ?? ""; } }
@@ -16115,9 +16345,12 @@ namespace CapriDesktop
                 if (!string.IsNullOrEmpty(playing)) Yelp("reaches for you", playing, true);
                 return;
             }
+            // Her pout still showing, she hops without a word: her own line up counts as free to speak over, and a dodge
+            // line said over it landed in the same second.
+            if (speech != null && asking == yelpTicket && remarkTicket == yelpTicket) return;
             // The first hop used one fixed string and the rest drew from four, so a sulk was the same handful of
             // lines over and over. Both go through the composer on their own group.
-            Yelp("reaches for you", Says("dodging", "dodging", sulkDodges == 1 ? new[] { FirstDodgeLine } : DodgeLines), true);
+            Yelp("reaches for you", Says("dodging", "dodging", sulkDodges == 1 && FirstDodgeLines.Length > 0 ? FirstDodgeLines : DodgeLines), true);
         }
 
         // Moods where a hand coming at her is a game rather than a bother. Bright and wound up, by their own
@@ -16534,7 +16767,7 @@ namespace CapriDesktop
             if (value) WakeRest(true);
             outro = null;
             hidden = value;
-            visibilityItem.Text = value ? "Show Capri" : "Hide Capri";
+            visibilityItem.Text = Brain.HideShow(value, Gui.T);
             if (value) { SitUp(false); StopRide(); LeavePanel(true); seat = null; falling = false; hanging = false; walking = false; dropAfter = false; pendingClick = false; clickDelay.Stop(); frames.Stop(); ribbons.Stop(); Hide(); pill.Hide(); muteMark.Hide(); testTag.Hide(); typer.Hide(); CloseTalk(); StopChat(); }
             else { anchor = KeepOnScreen(anchor); Location = anchor; Play(instant || !preferences.Motion ? grin : arrive); Show(); RenderFrame(); UpdateAnimation(); Static(true, Cue.Arrive); }
             mainframe.Sync();
@@ -16656,7 +16889,7 @@ namespace CapriDesktop
         }
 
         internal static bool FreeChatOn = true;
-        internal const string NeedsVoiceKey = "Voice chat needs an ElevenLabs key, choom. Make one with Restrict key turned off, then paste it under VOICE in Capri Mainframe. Type to me for now.";
+        internal const string NeedsVoiceKey = "Voice chat needs an ElevenLabs key, choom. Make one with Restrict key turned off, then paste it under VOICE in DesktopNeon Mainframe. Type to me for now.";
         internal const string NoVoiceCredits = "Out of ElevenLabs credits, so voice chat is off. Type to me for now, choom.";
 
         private void CheckSlow(double now)
@@ -16679,7 +16912,7 @@ namespace CapriDesktop
             balloonPage = FreeKeyPage;
             balloonUpdate = false;
             balloonMainframe = false;
-            Balloon(15000, "Capri is replying slowly", "Her brain runs on your PC, and open games share that power. For fast replies, click here, make a free NVIDIA key, then paste it in Capri Mainframe under BRAIN and press Connect.", ToolTipIcon.Info);
+            Balloon(15000, "DesktopNeon is replying slowly", "Her brain runs on your PC, and open games share that power. For fast replies, click here, make a free NVIDIA key, then paste it in DesktopNeon Mainframe under BRAIN and press Connect.", ToolTipIcon.Info);
         }
 
         internal int GlanceGap { get { return preferences.GlanceGap > 0 ? preferences.GlanceGap : 120; } }
@@ -16907,14 +17140,14 @@ namespace CapriDesktop
         {
             Cloud remote = brain.Remote;
             if (remote != null) return !brain.Sighted(remote) ? Brain.Sightless(remote) : null;
-            if (brain.Model == null) return "I can't see your screen while my brain is offline. Pick a brain under BRAIN in Capri Mainframe.";
+            if (brain.Model == null) return "I can't see your screen while my brain is offline. Pick a brain under BRAIN in DesktopNeon Mainframe.";
             // A provider sees through its own model, so there's no Ollama to ask, the way FileSight and Looker skip it.
             if (brain.Server != null) return brain.ServerBlind ? Brain.ServerSightless : null;
             Engine local = brain.Local;
             Pick pick = brain.LocalPick;
             if (local == null && !Brain.LocalSees(brain.Model) && Brain.LocalEyes() == null) return Brain.NoEyes;
             if (local == null || pick == null) return null;
-            if (pick.EyesFile == null) return "This brain can't see your screen. Pick a brain with eyes under BRAIN in Capri Mainframe, or press Free key and connect an NVIDIA vision model.";
+            if (pick.EyesFile == null) return "This brain can't see your screen. Pick a brain with eyes under BRAIN in DesktopNeon Mainframe, or press Free key and connect an NVIDIA vision model.";
             if (local.HasEyes(pick)) return null;
             FetchEyes(local, pick);
             return "My eyes are still downloading. I'll be able to see your screen when they're ready.";
@@ -18209,7 +18442,12 @@ namespace CapriDesktop
             {
                 ThreadPool.QueueUserWorkItem(delegate
                 {
-                    try { StockOne(path); }
+                    try
+                    {
+                        StockOne(path);
+                        // Her personality file written: her name read from it again.
+                        if (Path.GetFileName(path).StartsWith("personality", StringComparison.OrdinalIgnoreCase) && path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) Brain.Rename();
+                    }
                     catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
                     finally { if (wait > 1000) lock (stockLock) stockDue.Remove(path); }
                 });
@@ -18233,6 +18471,8 @@ namespace CapriDesktop
             add(SysLines.Kept, delegate { return SysLines.OnUpdate(Brain.SenpaiOn); });
             add(Sayings.Kept, delegate { return Sayings.Text; });
             add(Moments.Kept, delegate { return Moments.Text; });
+            add(ActLines.Kept, delegate { return ActLines.Text; });
+            add(Answers.Kept, delegate { return Answers.Text; });
             add(Angles.Kept, delegate { return Angles.Text; });
             add(Touch.Kept, delegate { return Touch.Text; });
             add(Dynamics.Kept, delegate { return Dynamics.Settings; });
@@ -18280,6 +18520,8 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+                if (StockPackPersonality(path)) return;
+                if (StockPackLore(path)) return;
                 string named = Path.GetFileNameWithoutExtension(path), folder = Path.GetDirectoryName(path) ?? "";
                 // Which half it is comes from which of the two folders it is in, so a reset to stock on a censored
                 // file cannot put senpai lines into it.
@@ -18290,6 +18532,8 @@ namespace CapriDesktop
                 if (Same(path, SysLines.Kept)) { string sys = path; CapriDesktop.Notes.Stock(path, delegate { return SysLines.StockKeeping(sys); }); return; }
                 if (Same(path, Sayings.Kept)) { CapriDesktop.Notes.Stock(path, delegate { return Sayings.Text; }); return; }
                 if (Same(path, Moments.Kept)) { CapriDesktop.Notes.Stock(path, delegate { return Moments.Text; }); return; }
+                if (Same(path, ActLines.Kept)) { CapriDesktop.Notes.Stock(path, delegate { return ActLines.Text; }); return; }
+                if (Same(path, Answers.Kept)) { CapriDesktop.Notes.Stock(path, delegate { return Answers.Text; }); return; }
                 if (Same(path, Angles.Kept)) { CapriDesktop.Notes.Stock(path, delegate { return Angles.Text; }); return; }
                 if (Same(path, Lore.Kept)) { CapriDesktop.Notes.Stock(path, delegate { return Lore.Text; }); return; }
                 if (Same(path, Touch.Kept)) { CapriDesktop.Notes.Stock(path, delegate { return Touch.Text; }); return; }
@@ -18396,11 +18640,14 @@ namespace CapriDesktop
             string notes = Side(data, "me.md");
             if (ownMemory) Brain.MemoryPath = notes;
             ownNotes = notes;
-            Brain.PersonalityPath = Shared(data, Brain.PersonalityName);
+            Brain.PersonalityPath = ownPersonality = Shared(data, Brain.PersonalityName);
+            WearPersonality();
             Shared(data, "personality.backup.md");
             Brain.MemoriesPath = Side(data, "memories.md");
             Sayings.Kept = Side(data, Sayings.FileName);
             Moments.Kept = Side(data, Moments.FileName);
+            ActLines.Kept = Side(data, ActLines.FileName);
+            Answers.Kept = Side(data, Answers.FileName);
             Angles.Kept = Side(data, Angles.FileName);
             // Topics and hobbies she can pick up on; her own picks from them are kept with her settings.
             Topics.Kept = Side(data, Topics.FileName);
@@ -18427,6 +18674,8 @@ namespace CapriDesktop
                 SysLines.SetSenpai(full);
                 Sayings.Write(false);
                 Moments.Write(false);
+                ActLines.Write(false);
+                Answers.Write(false);
                 Angles.Write(false);
                 Topics.Write(false);
                 Touch.Write(false);
@@ -18621,6 +18870,8 @@ namespace CapriDesktop
                 CapriDesktop.Notes.Stock(sysKept, delegate { return SysLines.StockKeeping(sysKept); });
                 CapriDesktop.Notes.Stock(Sayings.Kept, delegate { return Sayings.Text; });
                 CapriDesktop.Notes.Stock(Moments.Kept, delegate { return Moments.Text; });
+                CapriDesktop.Notes.Stock(ActLines.Kept, delegate { return ActLines.Text; });
+                CapriDesktop.Notes.Stock(Answers.Kept, delegate { return Answers.Text; });
                 CapriDesktop.Notes.Stock(Angles.Kept, delegate { return Angles.Text; });
                 CapriDesktop.Notes.Stock(Lore.Kept, delegate { return Lore.Text; });
                 CapriDesktop.Notes.Stock(Touch.Kept, delegate { return Touch.Text; });
@@ -18671,14 +18922,14 @@ namespace CapriDesktop
 
         private int memoryClears;
 
-        // Capri options > Clear memory asks in its own window first: Cancel clears nothing, its Clear memory button clears. The
+        // DesktopNeon options > Clear memory asks in its own window first: Cancel clears nothing, its Clear memory button clears. The
         // window's keys carry those words and fit them.
 #if CHECKS
         private void SmokeClearMemoryAsk(System.Collections.Generic.List<string> checks)
         {
             ToolStripMenuItem item = null;
             foreach (ToolStripItem one in optionsItem.DropDownItems) if (one.Text == "Clear memory") item = one as ToolStripMenuItem;
-            if (item == null) throw new Exception("Capri options has no Clear memory.");
+            if (item == null) throw new Exception("DesktopNeon options has no Clear memory.");
             Func<IWin32Window, string, bool> askWas = ConfirmClearMemory;
             System.Collections.Generic.List<string> asked = new System.Collections.Generic.List<string>();
             int before = memoryClears;
@@ -18703,7 +18954,7 @@ namespace CapriDesktop
                     }
                 if (keys.Count != 2) throw new Exception("The Clear memory window's keys aren't Clear memory and Cancel: " + string.Join(", ", keys.ToArray()));
             }
-            checks.Add("PASS Capri options > Clear memory asks in her own window first, its keys reading Clear memory and Cancel and fitting their words; Cancel clears nothing and its Clear memory button clears");
+            checks.Add("PASS DesktopNeon options > Clear memory asks in her own window first, its keys reading Clear memory and Cancel and fitting their words; Cancel clears nothing and its Clear memory button clears");
         }
 #endif
 
@@ -18806,7 +19057,7 @@ namespace CapriDesktop
             ScrubHalves();
             Interests.Gone();
             // Every line file, not the one that was noticed: lines.md was fixed alone twice over.
-            foreach (string one in new[] { Sayings.Kept, Touch.Kept, Angles.Kept, Moments.Kept, ChessTalk.Kept, Commands.Kept })
+            foreach (string one in new[] { Sayings.Kept, Touch.Kept, Angles.Kept, Moments.Kept, ActLines.Kept, Answers.Kept, ChessTalk.Kept, Commands.Kept })
                 LineFile.Sided(one);
             try { Sayings.TopUp(); }
             catch (Exception bad) { Brain.Log("lines", -1, "Her lines did not finish: " + bad.Message); }
@@ -18853,10 +19104,10 @@ namespace CapriDesktop
             {
                 int ex = Native.GetWindowLong(window.Handle, -20);
                 bool tool = (ex & 0x80) != 0, noActivate = (ex & 0x08000000) != 0;
-                if (tool || noActivate || !window.ShowInTaskbar || window.Text != "Capri Stream" || window.MaximizeBox)
+                if (tool || noActivate || !window.ShowInTaskbar || window.Text != "DesktopNeon Stream" || window.MaximizeBox)
                     throw new Exception("The capture window can't be picked in Discord or OBS: tool window " + tool + ", no-activate " + noActivate + ", taskbar " + window.ShowInTaskbar + ", title " + window.Text + ", maximize " + window.MaximizeBox);
             }
-            checks.Add("PASS the capture window is an app window Discord and OBS list: no tool-window style, its own taskbar button, titled Capri Stream, and no full screen on a double-click");
+            checks.Add("PASS the capture window is an app window Discord and OBS list: no tool-window style, its own taskbar button, titled DesktopNeon Stream, and no full screen on a double-click");
         }
 #endif
 
@@ -18963,7 +19214,7 @@ namespace CapriDesktop
 
             internal StreamWindow(Color fill)
             {
-                Text = "Capri Stream";
+                Text = "DesktopNeon Stream";
                 // A plain window, not a tool window: Discord's and OBS's window lists leave tool windows out, so a tool
                 // window could not be picked to capture. Borderless: the Streaming frame round it is its edge.
                 FormBorderStyle = FormBorderStyle.None;
@@ -19007,6 +19258,8 @@ namespace CapriDesktop
                         foreach (Overlay one in overlays)
                         {
                             if (one == null || one.Image == null || !one.Visible) continue;
+                            // One on no screen (Windows parks a minimised window at -32000) would stretch her picture past any use.
+                            if (!SystemInformation.VirtualScreen.IntersectsWith(one.Bounds)) continue;
                             Rectangle at = new Rectangle(one.Bounds.X - body.X, one.Bounds.Y - body.Y, one.Bounds.Width, one.Bounds.Height);
                             bool over = her == IntPtr.Zero || !one.IsHandleCreated || above.Contains(one.Handle);
                             (over ? parts : under).Add(new KeyValuePair<Bitmap, Rectangle>(one.Image, at));
@@ -19246,7 +19499,7 @@ namespace CapriDesktop
             StreamLabel();
             // Her box and its side open as one window, the options glued beside the part OBS takes.
             mainframe.OpenStreaming(streamWindow);
-            Remark("", streamClear ? ClearLine : "Capture window open. In OBS add a Window Capture and pick Capri Stream.", true);
+            Remark("", streamClear ? ClearLine : "Capture window open. In OBS add a Window Capture and pick DesktopNeon Stream.", true);
         }
 
         // The side closed: the box goes with it.
@@ -19255,7 +19508,7 @@ namespace CapriDesktop
         // Transparent: nothing behind her. The capture window opens if it isn't, held as its toggle holds her, and draws
         // her through Direct3D so OBS's Game Capture with Allow Transparency takes her alpha. A colour picked ends it.
         private bool streamClear;
-        internal const string ClearSaid = "Transparent. In OBS add a Game Capture of Capri Stream and turn on Allow Transparency.";
+        internal const string ClearSaid = "Transparent. In OBS add a Game Capture of DesktopNeon Stream and turn on Allow Transparency.";
         internal const string SpoutSaid = "Transparent, through Spout. In OBS add a Spout2 Capture source and pick Capri.";
         private string spoutWhy;
 
@@ -19870,7 +20123,7 @@ namespace CapriDesktop
             moodPranks.ToolTipText = "Lets a furious or ignored mood set off her icon rampage and window mischief";
             into.Add(moodPranks);
             // Her right-click menu only: the Mainframe's menu has its own. Her Personality settings window, named as the
-            // Mainframe's is; her personality files are under Capri options > MD editor.
+            // Mainframe's is; her personality files are under DesktopNeon options > MD editor.
             if (withEditor) into.Add(new ToolStripMenuItem("Personality editor", null, delegate { if (mainframe != null) mainframe.OpenPersonalitySettings(); }));
         }
 
@@ -22849,22 +23102,24 @@ namespace CapriDesktop
 
         // Something she says on her own shows only her words in her bubble, with no "> sys: watching" above them
         // (Lachy). prompt is "" for her own remarks, or "> sys: " for grey system lines, looked up in sys.md.
-        private void Remark(string shown, string line, bool bubbleOnly = false, byte[] prepared = null, bool ready = false, string prompt = "")
+        private void Remark(string shown, string line, bool bubbleOnly = false, byte[] prepared = null, bool ready = false, string prompt = "", bool turn = true)
         {
             // Every line of hers passes here, so a %petname% or %gender% left in one is filled before it shows or is spoken:
             // her scene asks went out with "%petname%" in the bubble and in her voice.
             line = Them.Fill(line);
             // A line with a pause goes in parts, as SayOwn's do: a treat's meme showed its "#wait0.5s#".
             if (prepared == null && Sayings.Parts(line).Count > 1) { RemarkParts(shown, Sayings.Parts(line), 0, bubbleOnly, ready, prompt); return; }
+            // A line built of parts not smoothed yet waits a moment for its smoothing, asked for now; once only.
+            if (prepared == null && Smooth.Wait(line, Sayings.Finish, Later, delegate(string said) { Remark(shown, said, bubbleOnly, null, ready, prompt, turn); })) return;
             // An intro owns the screen and the speakers, so a remark made during one waits until it ends: the news of
             // a new release was said over Door 2 on a first start.
-            if (IntroShowing(clock.Elapsed.TotalSeconds)) { AfterIntro(delegate { Remark(shown, line, bubbleOnly, prepared, ready, prompt); }); return; }
+            if (IntroShowing(clock.Elapsed.TotalSeconds)) { AfterIntro(delegate { Remark(shown, line, bubbleOnly, prepared, ready, prompt, turn); }); return; }
             // Out loud it waits for her to finish and for them; in her bubble only it waits just for her own voice, so a reminder
             // still shows in a call.
             bool aloud = prepared != null || !(bubbleOnly || ready);
             if (aloud ? LineBusy : voice.Busy || clock.Elapsed.TotalSeconds < voiceUntil || answerVoice == asking || hdSpeaking == asking)
             {
-                ownLines.Enqueue(delegate { Remark(shown, line, bubbleOnly, prepared, ready, prompt); });
+                ownLines.Enqueue(delegate { Remark(shown, line, bubbleOnly, prepared, ready, prompt, turn); });
                 return;
             }
             if (hidden) SetHidden(false);
@@ -22872,11 +23127,14 @@ namespace CapriDesktop
             box.Prompt = prompt ?? "";
             remarkTicket = ++asking;
             ownShownAt = clock.Elapsed.TotalSeconds;
-            // Said on her own, it is her turn in the chat: if they answer it, her brain knows what she said.
-            brain.Own(line);
+            // Said on her own, it is her turn in the chat: if they answer it, her brain knows what she said. A touch's line, mod
+            // news, a settings notice or a system line is not something they answer, and would push the real talk out.
+            if (turn && prompt != "> sys: " && Array.IndexOf(NotTurns, shown) < 0) brain.Own(line);
             if (bubbleOnly || ready) Begin(remarkTicket, line, TalkState.Talking, prepared);
             else Answer(remarkTicket, line, TalkState.Talking);
         }
+
+        private static readonly string[] NotTurns = { "touched", "mods", "updated", "settings", "lookout", "smoke" };
 
         // Each part a remark of its own after its pause; the rest is dropped once they talk or type to her.
         private void RemarkParts(string shown, List<KeyValuePair<double, string>> parts, int next, bool bubbleOnly, bool ready, string prompt)
@@ -22921,7 +23179,7 @@ namespace CapriDesktop
                     if (problem != null)
                     {
                         mainframe.VoiceNote(problem, true);
-                        if (told && !cancelled) { balloonPage = null; balloonUpdate = false; balloonMainframe = true; Balloon(15000, "Capri's free voice didn't download", problem + " Click to try again from Capri Mainframe.", ToolTipIcon.Warning); }
+                        if (told && !cancelled) { balloonPage = null; balloonUpdate = false; balloonMainframe = true; Balloon(15000, "Capri's free voice didn't download", problem + " Click to try again from DesktopNeon Mainframe.", ToolTipIcon.Warning); }
                     }
                     else
                     {
@@ -23164,7 +23422,7 @@ namespace CapriDesktop
                 if (wakeOpen) CloseWake();
                 if (wakeHandsFreeSaid) return;
                 wakeHandsFreeSaid = true;
-                string why = "I'm not listening for \"Hey Capri\" on your Bluetooth headset: while its mic is open, everything you hear drops to phone-call quality. Pick another mic under VOICE, or use my talk key.";
+                string why = "I'm not listening for \"Hey " + Brain.HerName + "\" on your Bluetooth headset: while its mic is open, everything you hear drops to phone-call quality. Pick another mic under VOICE, or use my talk key.";
                 if (wakeTell) WakeNote(why, false);
                 else mainframe.VoiceNote(why, false);
                 return;
@@ -23230,7 +23488,7 @@ namespace CapriDesktop
                         if (!preferences.HeyCapri) { heyCapri.Dispose(); return; }
                         if (problem == null) return;
                         wakeRetryAt = clock.Elapsed.TotalSeconds + 30;
-                        if (!wakeMicSaid) { wakeMicSaid = true; WakeNote("I can't listen for \"Hey Capri\": " + problem, true); }
+                        if (!wakeMicSaid) { wakeMicSaid = true; WakeNote("I can't listen for \"Hey " + Brain.HerName + "\": " + problem, true); }
                     });
                 });
                 return;
@@ -23242,13 +23500,13 @@ namespace CapriDesktop
                 // A mic that won't open, or a sherpa-onnx that won't run it: said once, tried again every 30 s.
                 if (!(error is VoiceException) && !(error is IOException) && !wakeMicSaid) Brain.Log("hey capri", -1, Voice.Short(error.Message));
                 wakeRetryAt = now + 30;
-                if (!wakeMicSaid) { wakeMicSaid = true; WakeNote("I can't listen for \"Hey Capri\": " + error.Message, true); }
+                if (!wakeMicSaid) { wakeMicSaid = true; WakeNote("I can't listen for \"Hey " + Brain.HerName + "\": " + error.Message, true); }
                 return;
             }
             wakeOpen = true;
             if (wakeSaid) return;
             wakeSaid = true;
-            string on = "Listening for \"Hey Capri\". Nothing leaves your PC until you say it.";
+            string on = "Listening for \"Hey " + Brain.HerName + "\". Nothing leaves your PC until you say it.";
             if (wakeTell) WakeNote(on, false);
             else mainframe.VoiceNote(on, false);
         }
@@ -23273,7 +23531,7 @@ namespace CapriDesktop
             wakeAskedVoice = false;
             wakeOpen = false;
             if (!testing) heyCapri.Dispose();
-            mainframe.VoiceNote("Not listening for \"Hey Capri\".", false);
+            mainframe.VoiceNote("Not listening for \"Hey " + Brain.HerName + "\".", false);
         }
 
         private void GetWake(double now)
@@ -23281,7 +23539,7 @@ namespace CapriDesktop
             if (settingUpWake || SettingUpVoice || now < wakeRetryAt) return;
             if (IntPtr.Size != 8)
             {
-                if (!wakeMicSaid) { wakeMicSaid = true; WakeNote("Listening for \"Hey Capri\" needs 64-bit Windows.", true); }
+                if (!wakeMicSaid) { wakeMicSaid = true; WakeNote("Listening for \"Hey " + Brain.HerName + "\" needs 64-bit Windows.", true); }
                 return;
             }
             if (!(wakeVoiceTest ?? heyCapri.VoiceIn))
@@ -23291,13 +23549,13 @@ namespace CapriDesktop
                 wakeAskedVoice = true;
                 // After a download she says in her bubble when she's listening, for those it was turned on for at startup too.
                 wakeTell = true;
-                WakeNote("To hear \"Hey Capri\" I need my free voice, so I'm getting it: " + Engine.Amount(LocalVoice.PackSize) + ", then " + Engine.Amount(WakeWord.PackSize) + " more, one time.", false);
+                WakeNote("To hear \"Hey " + Brain.HerName + "\" I need my free voice, so I'm getting it: " + Engine.Amount(LocalVoice.PackSize) + ", then " + Engine.Amount(WakeWord.PackSize) + " more, one time.", false);
                 getWakeVoice();
                 return;
             }
             wakeAskedVoice = false;
             wakeTell = true;
-            WakeNote("Getting what I need to hear \"Hey Capri\": " + Engine.Amount(WakeWord.PackSize) + ", one time. It all stays on your PC.", false);
+            WakeNote("Getting what I need to hear \"Hey " + Brain.HerName + "\": " + Engine.Amount(WakeWord.PackSize) + ", one time. It all stays on your PC.", false);
             getWakePack();
         }
 
@@ -23315,7 +23573,7 @@ namespace CapriDesktop
                     int percent = total > 0 ? (int)(done * 10 / total) * 10 : 0;
                     if (percent == shown) return;
                     shown = percent;
-                    Post(delegate { if (settingUpWake && preferences.HeyCapri) mainframe.VoiceNote("Getting \"Hey Capri\" (" + Engine.Amount(WakeWord.PackSize) + "): " + percent + "%", false); });
+                    Post(delegate { if (settingUpWake && preferences.HeyCapri) mainframe.VoiceNote("Getting \"Hey " + Brain.HerName + "\" (" + Engine.Amount(WakeWord.PackSize) + "): " + percent + "%", false); });
                 };
                 try { heyCapri.Install(progress); heyCapri.Warm(); }
                 catch (OperationCanceledException) { problem = "Cancelled."; }
@@ -23336,7 +23594,7 @@ namespace CapriDesktop
         // The download's own "try again" is left to her retry, which says when.
         internal static string WakeLine(string problem, int wait)
         {
-            return "\"Hey Capri\" didn't download: " + Retrying(problem) + " I'll try again in " + (wait < 60 ? wait + " seconds" : wait == 60 ? "a minute" : wait / 60 + " minutes") + ".";
+            return "\"Hey " + Brain.HerName + "\" didn't download: " + Retrying(problem) + " I'll try again in " + (wait < 60 ? wait + " seconds" : wait == 60 ? "a minute" : wait / 60 + " minutes") + ".";
         }
 
         // Her bubble when she's free to show it, and the Mainframe always.
@@ -24696,6 +24954,9 @@ namespace CapriDesktop
         private string Zone(Point screen)
         {
             if (dragging) return null;
+            // A zone placed in the Anchors tab, by the user or the pack, answers before her bands.
+            string fitted = FittedZone(screen);
+            if (fitted != null) return fitted;
             // Sitting, lying, riding, docked or close up, her bands come from the pose as it is drawn now.
             if (lying || seat != null || riding || docked || closeZoom > 1f) return PoseZone(screen);
             // Standing too, her top and feet are read from the frame as it is drawn, so the bands stay on her at any size,
@@ -24724,9 +24985,12 @@ namespace CapriDesktop
             // Measured once per frame she paints, so a run of asks costs one look at it.
             if (poseFor != bodyPaints || poseLying != lying || poseSize != frame.Size) MeasurePose();
             if (poseTop < 0) return null;
+            PackBands own = PackBandsFor((clip ?? idle).Title) ?? PackBandsFor(lying ? "lie" : "sit");
+            // A pack that says which end her head is at when lying is taken at its word (mirrored as she is drawn facing left).
+            bool headLeft = own != null && own.Head != null ? (own.Head == "left") != facingLeft : poseHeadLeft;
             float share = !lying ? (at.Y - poseTop) / (float)Math.Max(1, poseBottom - poseTop)
-                : (poseHeadLeft ? at.X - poseLeft : poseRight - at.X) / (float)Math.Max(1, poseRight - poseLeft);
-            return Band(share, poseChin, poseChin + ShoulderDrop);
+                : (headLeft ? at.X - poseLeft : poseRight - at.X) / (float)Math.Max(1, poseRight - poseLeft);
+            return own != null ? Band(share, own) : Band(share, poseChin, poseChin + ShoulderDrop);
         }
 
         private int poseFor = -1, poseTop = -1, poseBottom, poseLeft, poseRight;
@@ -24820,6 +25084,20 @@ namespace CapriDesktop
             return Touch.Feet;
         }
 
+        // The bands a model pack measured on its own art (skin.json "bands"): each one where it ends, as a share of her
+        // drawn height from its top (along her length from her head when she lies).
+        private static string Band(float share, PackBands b)
+        {
+            if (share < 0 || share > 1) return null;
+            if (share < b.Chin) return Touch.Head;
+            if (share < b.Shoulders) return Touch.Shoulders;
+            if (share < b.Chest) return Brain.SenpaiLive ? Touch.Upper ?? Touch.Tickled : Touch.Tickled;
+            if (share < b.Middle) return Touch.Middle;
+            if (share < b.Lower) return Brain.SenpaiLive ? Touch.Lower ?? Touch.Tickled : Touch.Tickled;
+            if (share < b.Legs) return Touch.Legs;
+            return Touch.Feet;
+        }
+
         // Her hair, her face and her chin are her head, and her shoulders are her shoulders, on her shipped standing art.
 #if CHECKS
         private void SmokeZones(System.Collections.Generic.List<string> checks)
@@ -24879,6 +25157,10 @@ namespace CapriDesktop
         // and the Type box are placed off this point.
         private Point Head()
         {
+            // Where her model's anchors place her bubble on this frame, when the fit or the pack places it (the Anchors tab).
+            PointF placed;
+            float placedSize;
+            if (FittedSpot(Wear.BubblePoint, out placed, out placedSize)) return Point.Round(placed);
             Clip shown = clip ?? idle;
             float tall = preferences.Size * shown.Height;
             float top = Height / 2f - tall / 2f + shown.ShiftY * preferences.Size + tall * ArtTop;
@@ -25096,7 +25378,7 @@ namespace CapriDesktop
             {
                 heard = "(voice)";
                 box.Prompt = "> you: ";
-                Answer(++asking, voice.Key == null ? NeedsVoiceKey : "Voice chat needs my Voice ID, choom. Right-click me, open Capri Mainframe and pick a voice in the Voice ID box under VOICE. Type to me for now.", TalkState.Talking);
+                Answer(++asking, voice.Key == null ? NeedsVoiceKey : "Voice chat needs my Voice ID, choom. Right-click me, open DesktopNeon Mainframe and pick a voice in the Voice ID box under VOICE. Type to me for now.", TalkState.Talking);
                 mainframe.Restore();
                 return;
             }
@@ -25657,7 +25939,7 @@ namespace CapriDesktop
         // Said once when a chat's window runs out, in her bubble only, so they know she has stopped listening without
         // her name. Set again when the next chat opens.
         private bool chatDistracted = true;
-        internal const string DistractedLine = "Capri is distracted.";
+        internal const string DistractedLine = "DesktopNeon is distracted.";
         private const string NameChatNote = "Chatting. No need to say Capri.";
         private double nameChatUntil = -1;
         // When the line in her ears began, since its words only come back after it ends.
@@ -26485,7 +26767,7 @@ namespace CapriDesktop
             }
             heard = "(voice)";
             box.Prompt = "> you: ";
-            Begin(++asking, "Can't open my voice link. Right-click me and open Capri Mainframe. The reason and the fix are under VOICE." + Brain.Stuck, TalkState.Dormant, null);
+            Begin(++asking, "Can't open my voice link. Right-click me and open DesktopNeon Mainframe. The reason and the fix are under VOICE." + Brain.Stuck, TalkState.Dormant, null);
         }
 
         private readonly object shortcutGate = new object();
@@ -26507,7 +26789,7 @@ namespace CapriDesktop
         private Action<string> finishedTest;
         // Not "tell them she's on it": she's usually just said so, and the agent said it again word for word (Lachy).
         internal const string StartedLater = "Capri started that job with her cursor. It can take a minute, and you'll hear how it went when it's done. If you already told them she's on it, don't say it again; if you didn't, say so in a few words. Don't say it's done yet, and don't call the tool again for it.";
-        internal const string AlreadyLater = "Capri is already doing that job with her cursor. Don't call the tool again, and don't repeat what you already told them.";
+        internal const string AlreadyLater = "DesktopNeon is already doing that job with her cursor. Don't call the tool again, and don't repeat what you already told them.";
 
         // The job a tool call puts on the mouse, if any: a use_computer job, or a quick tool she does with her cursor.
         private string MouseKey(string tool, ToolArguments args)
@@ -26568,7 +26850,7 @@ namespace CapriDesktop
                 finally { Free(key); }
                 Finished(told, tool, result, ticket);
             });
-            return tool == "find_file" ? "Capri is searching file and folder names on a worker. She will show the paths when it finishes. Don't call it again for the same search." : StartedLater;
+            return tool == "find_file" ? "DesktopNeon is searching file and folder names on a worker. She will show the paths when it finishes. Don't call it again for the same search." : StartedLater;
         }
 
         // How a job that outlasted its tool call went: she says it in the call while it's open, or in her bubble once it's closed.
@@ -26747,7 +27029,7 @@ namespace CapriDesktop
                 heardLast = null;
             }
             if (owed != null) KeepPromise(owed, said, asking, agent);
-            Brain.Transcribe("Capri (voice)", said);
+            Brain.Transcribe(Brain.HerName + " (voice)", said);
             reply = said;
             OfferSiteChoice();
             lock (shortcutGate) if (toolDone != null && toolDone.StartsWith("The closest match is ", StringComparison.Ordinal)) reply = toolDone;
@@ -26922,7 +27204,77 @@ namespace CapriDesktop
             else open.Send(chunk);
         }
 
-        private static readonly Regex HerName = new Regex(@"\bcapri\b", RegexOptions.IgnoreCase);
+        // Her name from a personality's notes: read with its spellings, ignored when it isn't a name, Capri when none is
+        // given, and what being called by name listens for.
+#if CHECKS
+        private static void SmokeHerName(System.Collections.Generic.List<string> checks, string output)
+        {
+            string name;
+            string[] heard;
+            Brain.Named("<!--\r\nname=Cortani\r\nheard as=cortana, kortani\r\npersonality.md: who Cortani is.\r\n-->\r\n\r\n## Who she is\r\n\r\nname=Nope", out name, out heard);
+            if (name != "Cortani" || heard.Length != 2 || heard[0] != "cortana" || heard[1] != "kortani") throw new Exception("name= and heard as= weren't read from the notes: " + name + " / " + string.Join(",", heard));
+            Brain.Named("<!--\nname=<b>x</b>\n-->", out name, out heard);
+            if (name != null) throw new Exception("A name that isn't one was taken: " + name);
+            Brain.Named("## Who she is\n\nname=Delta", out name, out heard);
+            if (name != null) throw new Exception("name= outside the notes was taken: " + name);
+            // Only the very top: <!-- on line 1, name= on line 2, heard as= on line 3.
+            foreach (string misplaced in new[] { "\n<!--\nname=Delta\n-->", "<!--\npersonality.md: who she is.\nname=Delta\n-->", "<!-- name=Delta -->" })
+            {
+                Brain.Named(misplaced, out name, out heard);
+                if (name != null) throw new Exception("name= away from line 2 was taken: " + misplaced.Replace("\n", "|"));
+            }
+            Brain.Named("﻿<!--\r\nname=Delta\r\npersonality.md: who she is.\r\nheard as=delta wolf\r\n-->", out name, out heard);
+            if (name != "Delta" || heard.Length != 0) throw new Exception("heard as= away from line 3 was taken, or the name under a BOM wasn't: " + name + " / " + string.Join(",", heard));
+            Brain.Named(Brain.PersonalityFile, out name, out heard);
+            if (name != Brain.DefaultName) throw new Exception("Her own personality.md doesn't say name=Capri: " + name);
+            if (Brain.Readable(Brain.PersonalityFile).IndexOf("name=", StringComparison.OrdinalIgnoreCase) >= 0) throw new Exception("name= reached her brain's words.");
+            string folder = Path.Combine(output, "her-name"), pathWas = Brain.PersonalityPath;
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, Brain.PersonalityName);
+            int changed = 0;
+            Action count = delegate { changed++; };
+            Brain.NameChanged += count;
+            try
+            {
+                File.WriteAllText(file, Brain.PersonalityFile.Replace("name=Capri", "name=Delta\r\nheard as=delta wolf"));
+                Brain.PersonalityPath = file;
+                string[] called = Brain.CalledBy;
+                if (Brain.HerName != "Delta" || called.Length != 2 || called[1] != "delta wolf") throw new Exception("Her name didn't follow personality.md: " + Brain.HerName + " / " + string.Join(",", called));
+                if (Brain.HideShow(false, null) != "Hide Delta" || Brain.HideShow(true, null) != "Show Delta" || changed != 1)
+                    throw new Exception("Her Hide and Show words didn't take her name, or its change wasn't told once: " + Brain.HideShow(false, null) + ", told " + changed);
+                if (!HerName.IsMatch("hey delta, you there?") || HerName.IsMatch("hey capri, you there?")) throw new Exception("Being called by name didn't follow her name.");
+                if (Brain.Called("Listen for Capri") != "Listen for Delta" || Brain.Called("Listening for \"Hey Capri\".") != "Listening for \"Hey Delta\"." || Brain.Called("Capri.md") != "Capri.md")
+                    throw new Exception("Her settings' words didn't take her name: " + Brain.Called("Listen for Capri"));
+                ChatMessage told = new ChatMessage("system", "You are Capri. Capri's file is Capri.md, her camera Capri Camera.") { Steady = 14 }, asked = new ChatMessage("user", "Capri?");
+                if (told.Content != "You are Delta. Delta's file is Capri.md, her camera Capri Camera." || told.Steady != 14 || asked.Content != "Capri?")
+                    throw new Exception("Her brain wasn't told her name: " + told.Content + " / " + asked.Content);
+                if (Them.Fill("Normal Capri, reporting for duty.") != "Normal Delta, reporting for duty.") throw new Exception("A line she says didn't take her name: " + Them.Fill("Normal Capri, reporting for duty."));
+                string wakeKnown = SelfKnow.Matching("how does your wake word work?") ?? "";
+                if (wakeKnown.Contains("Hey Capri") || !wakeKnown.Contains("Hey Delta")) throw new Exception("What she knows of her wake word didn't take her name: " + wakeKnown);
+                File.Delete(file);
+                // Her watcher reads it again as her own file goes; this one is outside her folder.
+                Brain.Rename();
+                if (Brain.HerName != Brain.DefaultName || !HerName.IsMatch("hey capri") || Brain.HideShow(false, null) != "Hide Capri") throw new Exception("With no personality.md she isn't Capri again: " + Brain.HerName);
+            }
+            finally { Brain.PersonalityPath = pathWas; Brain.NameChanged -= count; }
+            checks.Add("PASS her name: name= on line 2 and heard as= on line 3, under the notes' <!-- on line 1, are read (nowhere else, never a non-name, never to her brain), her own file says name=Capri, and being called by name, Hey and Listen for in her settings, what she knows of them, her brain's prompts and the lines she says follow it");
+        }
+#endif
+
+        private static string herNameFor;
+        private static Regex herName;
+
+        // Her name and how it may be heard, from her personality; made again only when they change.
+        private static Regex HerName
+        {
+            get
+            {
+                string[] names = Brain.CalledBy;
+                string key = string.Join("|", names);
+                if (key != herNameFor) { herName = new Regex(@"\b(?:" + string.Join("|", Array.ConvertAll(names, Regex.Escape)) + @")\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); herNameFor = key; }
+                return herName;
+            }
+        }
         internal const int NameWilling = 8;
         private double nameCalledAt = -1;
 
@@ -27271,7 +27623,7 @@ namespace CapriDesktop
                     replyStage = "her brain";
                     Brain.Pieces = StreamTo(ticket, quiet);
                     try { said = JoinSpeech(ticket, text, Computer.Mask(think(text))); }
-                    catch (BrainException error) { said = error.Message == Brain.Offline ? Brain.Offline : error.Told ? error.Message : "My brain couldn't answer. The error is under BRAIN in Capri Mainframe."; problem = error.Message; state = TalkState.Dormant; stuck = Brain.Stalled(error); }
+                    catch (BrainException error) { said = error.Message == Brain.Offline ? Brain.Offline : error.Told ? error.Message : "My brain couldn't answer. The error is under BRAIN in DesktopNeon Mainframe."; problem = error.Message; state = TalkState.Dormant; stuck = Brain.Stalled(error); }
                     catch (Exception error) { said = Brain.Explain(error, remote) ?? "That reply was cancelled. Try again."; problem = said; state = TalkState.Dormant; stuck = Brain.Stalled(error); }
                     finally { Brain.Pieces = null; }
                 }
@@ -27505,8 +27857,9 @@ namespace CapriDesktop
             if (meme) { memeCued = TwitchSafe(Sayings.Unmeme(said)); said = Voice.Uncued(memeCued); thoughtTicket = ticket; }
             else if (thought) thoughtTicket = ticket;
             else said = Own(said);
-            // A line of hers with a voice cue goes as a meme's does: the cue acts in her voice and shows nowhere.
-            if (!meme && !thought && ticket == remarkTicket && heard != AloudShown && Voice.Cue.IsMatch(said ?? "")) { memeCued = said; said = Voice.Uncued(said); }
+            // A line of hers with a voice cue goes as a meme's does, on any ticket (a remark, a click's, a high five's): the
+            // cue acts in her voice and shows nowhere.
+            if (!meme && !thought && heard != AloudShown && Voice.Cue.IsMatch(said ?? "")) { memeCued = said; said = Voice.Uncued(said); }
             said = CallLine(ticket, said);
             if (state != TalkState.Dormant && !meme) said = NameLine(ticket, said);
             if (state != TalkState.Dormant && !meme) said = StreakCallback(ticket, said);
@@ -27559,6 +27912,7 @@ namespace CapriDesktop
             // An answer goes a sentence at a time, so her voice starts on the first while the rest is still being voiced
             // (RemoteLive.cs). A pop-in, a yelp, a retry of her paid voice and a voice check (one sound to judge it by) go whole.
             List<string> pieces = RemotePieces(ticket, words);
+            int heardThen = theirsCount;
             bool retrying = voiceRetry && speak != free;
             if (pieces == null && remotePieces && !retrying && ticket != remarkTicket && ticket != yelpTicket && heard != "voice check") pieces = ReplyPieces(words);
             TurnTimes.Mark("voice started, " + (pieces == null ? "whole" : pieces.Count + " pieces") + ", " + words.Length + " chars");
@@ -27581,7 +27935,8 @@ namespace CapriDesktop
                         else if (!current) Unvoiced(said, "another line took its place before her voice was ready");
                         else if (reply != null && talkState == TalkState.Off) Unvoiced(said, "it had gone by the time her voice was ready");
                     }
-                    bool audible = current && audio == audioTurn;
+                    // They spoke again while it was being voiced: it shows without its voice.
+                    bool audible = current && audio == audioTurn && heardThen == theirsCount;
                     // How long her sound is against how much there was to say tells a clip cut short from playback that was stopped (ticket 35).
                     VoiceDelivered(turn, audio, current, audible, wav, words, took.ElapsedMilliseconds, "");
                     if (!current) return;
@@ -27770,7 +28125,7 @@ namespace CapriDesktop
                 voiceRetry = false;
                 voiceBroke = true;
                 if (free == null && FreeChatOn && !testing) { Post(delegate { GetFreeVoice(); }); problem = "Out of ElevenLabs credits, so she's getting her free voice."; return null; }
-                if (free == null) { problem = "Out of ElevenLabs credits. Pick PREBUILT LOCAL in Capri Mainframe and get her free voice."; return null; }
+                if (free == null) { problem = "Out of ElevenLabs credits. Pick PREBUILT LOCAL in DesktopNeon Mainframe and get her free voice."; return null; }
                 try
                 {
                     byte[] wav = free(words);
@@ -27815,7 +28170,7 @@ namespace CapriDesktop
             aloudShowing = aloudLine ? said : null;
             if (wav == null && ticket != thoughtTicket && !aloudLine) said = Own(said);
             // What shows keeps a silent part without its marks; her voice took it out before it got here. SpeechBox.NeverShown lists them.
-            said = SpeechBox.Unshown(said);
+            said = SpeechBox.Unshown(said, aloudLine);
             RemoteSaid(ticket, said);
             if (slowWarned && brain.Remote != null && state != TalkState.Dormant) mainframe.ShowCloud(brain.Remote, cloudModels);
             reply = said;
@@ -27861,6 +28216,10 @@ namespace CapriDesktop
 
         private bool PlayVoice(byte[] wav)
         {
+#if CHECKS
+            Action<byte[]> playing = voicePlayed;
+            if (playing != null) playing(wav);
+#endif
             if (testing && !voiceInTest) return Voice.Loudness > 0;
             try { voice.Play(wav); return voice.Busy && Voice.Loudness > 0; }
             catch (Exception error)
@@ -27993,6 +28352,7 @@ namespace CapriDesktop
             if (pill.Visible) UpdatePill(now);
             UpdateMuteMark();
             UpdateTestTag(now);
+            RestOn(shown, cell, loopCell);
             if (!BodyChanged(now, shown, cell, talk) && under == drawnUnder && stoodIn == drawnUnderOf && closeZoom == drawnCloseZoom && Math.Abs(Pulse() - drawnPulse) < 0.001f && !CameraStale()) return;
             Bitmap tween = perchMix > 0 && slotted == null && following != loopCell ? Tween(shown, cell, following) : null;
             if (bodySurface == null || bodySurface.Image.Size != Size)
@@ -28277,7 +28637,7 @@ namespace CapriDesktop
         // The card made on the pool (its device and shader took 172 ms on her window once); her frames draw on her CPU
         // until it's ready. Her art goes up on her window, as it reads the same pictures.
         private volatile BodyGpu cardMade;
-        private int cardMaking, cardBlank;
+        private int cardMaking, cardBlank, cardLate;
 
         // Next to nothing solid in her frame: fewer than 8 of every other pixel even a quarter opaque. Faint leftovers
         // don't count, as they show nothing and let clicks through.
@@ -28327,7 +28687,13 @@ namespace CapriDesktop
                 card.Canvas(Width, Height);
                 card.Clear();
                 draw();
-                card.ReadInto(surface.Pixels, Width * 4);
+                // A frame the card is late with is drawn by her CPU; late three times running, the card is let go.
+                if (!card.ReadInto(surface.Pixels, Width * 4))
+                {
+                    if (++cardLate >= 3) throw new TimeoutException("the card was over " + BodyGpu.ReadWait + " ms with a frame three times running");
+                    return false;
+                }
+                cardLate = 0;
                 // A lost card draws nothing and says so only when asked, and an empty frame on her layered window is her gone
                 // and clicks going through her: either way her CPU takes over.
                 int removed = card.Removed();
@@ -28856,10 +29222,10 @@ namespace CapriDesktop
             if (copying != null)
             {
                 Brain.Log("startup", -1, "Her settings.json couldn't be read (" + why + ") or copied (" + copying.GetType().Name + "), so she started with fresh settings.");
-                return "Her settings couldn't be read, so they were reset. Add your keys and choices again in Capri Mainframe.";
+                return "Her settings couldn't be read, so they were reset. Add your keys and choices again in DesktopNeon Mainframe.";
             }
             Brain.Log("startup", -1, "Her settings.json couldn't be read (" + why + "), so she started with fresh settings. The old file is kept as " + UnreadableName + ".");
-            return "Her settings couldn't be read, so they were reset. Add your keys again in Capri Mainframe. The old file is kept as " + UnreadableName + " in %LocalAppData%\\Capri.";
+            return "Her settings couldn't be read, so they were reset. Add your keys again in DesktopNeon Mainframe. The old file is kept as " + UnreadableName + " in %LocalAppData%\\Capri.";
         }
 
         // Copies a file she couldn't read to name beside it, before anything saves over it. Null when it worked.
@@ -30447,7 +30813,7 @@ namespace CapriDesktop
                 cloneSet.Tick(50.5, 0.1, false, false, Point.Empty);
                 string cloneFilling = cloneFake.Text;
                 cloneSet.Tick(52, 0.1, false, false, Point.Empty);
-                if (cloneFilling != "deleting system32" || cloneFake.Text != Swarm.Owned || cloneFake.BarFrom >= 0 || !cloneFake.Stale) throw new Exception("A fake delete didn't fill up and own up: " + cloneFake.Text);
+                if (cloneFilling != "deleting system32" || Array.IndexOf(Swarm.OwnedLines, cloneFake.Text) < 0 || cloneFake.BarFrom >= 0 || !cloneFake.Stale) throw new Exception("A fake delete didn't fill up and own up: " + cloneFake.Text);
                 if (CloneScript("1: who are you\ncapri 2: the real one\nnot a line").Count != 2 || CloneScript(null).Count != 0) throw new Exception("Her clones' lines were read wrong.");
                 string clonesSaid = Clone("spawn", 3);
                 CloneWindow clonesShown = cloneWindow;
@@ -30530,7 +30896,7 @@ namespace CapriDesktop
                     upsetNoteAt = 0;
                     bool upsetFirst = Upset(1), upsetSecond = Upset(2), upsetThird = Upset(2);
                     CloneWindow upsetShown = cloneWindow;
-                    if (upsetFirst || upsetSecond || !upsetThird || upsets != 0 || upsetShown == null || !upsetShown.Swarm.Multiplying || !upsetShown.Swarm.Notes.Exists(delegate(CloneNote pinned) { return pinned.Text == Swarm.Sorry; })) throw new Exception("The third insult didn't set her clones off with a way to stop them: " + upsetFirst + upsetSecond + upsetThird);
+                    if (upsetFirst || upsetSecond || !upsetThird || upsets != 0 || upsetShown == null || !upsetShown.Swarm.Multiplying || !upsetShown.Swarm.Notes.Exists(delegate(CloneNote pinned) { return Array.IndexOf(Swarm.SorryLines, pinned.Text) >= 0; })) throw new Exception("The third insult didn't set her clones off with a way to stop them: " + upsetFirst + upsetSecond + upsetThird);
                     upsetNoteAt = 0;
                     if (Upset(0) || Upset(0) || cloneWindow != upsetShown || upsets != 0 || !File.ReadAllText(upsetLog).Contains("Clones held: clones already out. Tally 0/3.")) throw new Exception("An insult replaced her clones, counted or went unnoted while they were out.");
                     ClonesOff();
@@ -31145,7 +31511,7 @@ namespace CapriDesktop
             if (!landed) wrong.Add("she didn't land on a ledge: falling " + falling + ", seat " + (seat != null) + ", hip " + Hip());
             if (seen.Turned < 90) wrong.Add("she only tumbled " + (int)seen.Turned + " degrees");
             if (landed && seat.Floor && OffUpright(seen.LastTurn) > 45) wrong.Add("she was " + (int)OffUpright(seen.LastTurn) + " degrees off upright just before she landed on the taskbar");
-            if (!Dizzy(fallStep) || Sway(dizzyFrom + 0.25) == 0 || Sway(dizzyUntil + 0.1) != 0 || FrameInterval(dizzyFrom + 0.25) != 33 || Array.IndexOf(Personalities.Lines("dizzy", DizzyLines), reply) < 0) wrong.Add("she wasn't dizzy for a beat after: dizzy " + Dizzy(fallStep) + ", sway " + Sway(dizzyFrom + 0.25) + ", said " + reply);
+            if (!Dizzy(fallStep) || Sway(dizzyFrom + 0.25) == 0 || Sway(dizzyUntil + 0.1) != 0 || FrameInterval(dizzyFrom + 0.25) != 33 || !SaidOneOf(reply, Personalities.Lines("dizzy", DizzyLines))) wrong.Add("she wasn't dizzy for a beat after: dizzy " + Dizzy(fallStep) + ", sway " + Sway(dizzyFrom + 0.25) + ", said " + reply);
             int bounces = flyBounces, floors = flyFloors;
             CloseTalk();
             throwsAt.Clear();
@@ -31340,7 +31706,7 @@ namespace CapriDesktop
             if (pressed || dragging || dodges != dodgesBefore + 1) wrong.Add("a press picked her up or didn't hop her away: pressed " + pressed + ", dodges " + (dodges - dodgesBefore));
             if (seat == null || Hip().Y != hipBefore.Y || Math.Abs(Hip().X - hipBefore.X) < size / 4) wrong.Add("her hop from a press didn't go along her ledge: " + hipBefore + " to " + Hip());
             if (body.Left < screen.Left || body.Right > screen.Right || body.Top < screen.Top) wrong.Add("her hop took her off her screen: " + body);
-            if (!SaidOneOf(reply, new[] { FirstDodgeLine })) wrong.Add("her first hop said " + reply);
+            if (!SaidOneOf(reply, FirstDodgeLines)) wrong.Add("her first hop said " + reply);
             double approachAt = clock.Elapsed.TotalSeconds + DodgeGap + 0.5;
             Rectangle near = BodyOnScreen(anchor, PerchedBody);
             cursorAt = new Point(near.Left - 400, near.Top + near.Height / 2);
@@ -31356,7 +31722,7 @@ namespace CapriDesktop
             for (int i = 1; i <= 30; i++) { cursorAt = new Point(cursorAt.X + 4, cursorAt.Y); Shy(slowAt + i * 0.033); }
             if (dodges != dodgesBefore + 2 || !Rectangle.Inflate(near, margin, margin).Contains(cursorAt) || !Sulking) wrong.Add("a slow cursor didn't reach her: dodges " + (dodges - dodgesBefore) + ", sulking " + Sulking);
             if (wrong.Count > 0) throw new Exception("Her dodges went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS sulking, a press on her doesn't pick her up but glitches her a short hop along her ledge with \"" + FirstDodgeLine + "\", their cursor coming at her fast gets a hop too, and a slow one reaches her so a head pat still can");
+            checks.Add("PASS sulking, a press on her doesn't pick her up but glitches her a short hop along her ledge with \"" + FirstDodgeLines[0] + "\", their cursor coming at her fast gets a hop too, and a slow one reaches her so a head pat still can");
         }
 #endif
 
@@ -31367,7 +31733,7 @@ namespace CapriDesktop
             Sulk(clock.Elapsed.TotalSeconds);
             CloseTalk();
             Hear("I'm sorry Capri");
-            if (Sulking || Array.IndexOf(Personalities.Lines("forgiven", SorryLines), reply) < 0 || heard != "I'm sorry Capri" || box.Prompt != "> you: ")
+            if (Sulking || !SaidOneOf(reply, Personalities.Lines("forgiven", SorryLines)) || heard != "I'm sorry Capri" || box.Prompt != "> you: ")
                 throw new Exception("Saying sorry didn't make up with her: sulking " + Sulking + ", said " + reply + ", heard " + heard);
             checks.Add("PASS \"I'm sorry Capri\", typed or said, ends her sulk, and she answers with a forgiving line of her own");
         }
@@ -31522,11 +31888,11 @@ namespace CapriDesktop
             string outDir = Environment.GetEnvironmentVariable("CAPRI_LIVE_OUT");
             if (string.IsNullOrEmpty(outDir)) { checks.Add("SKIP live language pass: it starts only from its own command, which names its output"); return; }
             string language = Environment.GetEnvironmentVariable("CAPRI_LIVE_LANGUAGE") ?? "French";
-            string[] files = { SysLines.Kept, Dynamics.Kept, TwitchRules.Kept, Sayings.Kept, Moments.Kept, Touch.Kept, Angles.Kept };
+            string[] files = { SysLines.Kept, Dynamics.Kept, TwitchRules.Kept, Sayings.Kept, Moments.Kept, ActLines.Kept, Answers.Kept, Touch.Kept, Angles.Kept };
             Action refresh = delegate
             {
                 SysLines.Write(false); Dynamics.TopUpNow(); Sayings.TopUp();
-                Moments.Write(false); Touch.Write(false); Angles.Write(false); TwitchRules.NotesInLanguage(TwitchRules.Kept, true);
+                Moments.Write(false); ActLines.Write(false); Answers.Write(false); Touch.Write(false); Angles.Write(false); TwitchRules.NotesInLanguage(TwitchRules.Kept, true);
                 string twitch = LangCopies.CopyOf(TwitchRules.Kept, LangCopies.Code());
                 if (twitch != null && File.Exists(twitch)) { TwitchRules.NotesInLanguage(twitch, false); CapriDesktop.Notes.Shipped(twitch, CapriDesktop.Notes.ReadAll(twitch)); }
             };
@@ -31866,12 +32232,12 @@ namespace CapriDesktop
         // dots and spaces, so only the letters are compared.
         private static bool SaidAlone(string said) { return SaidOneOf(said, AloneLines); }
 
-        // One of these lines inside what she said, however it was dressed: letters only are compared.
+        // One of these lines inside what she said, however it was dressed: letters only are compared, a line's voice cue left out.
         private static bool SaidOneOf(string said, string[] lines)
         {
             string heardLetters = Regex.Replace(said ?? "", "[^A-Za-z]", "").ToLowerInvariant();
             foreach (string line in lines)
-                if (heardLetters.Contains(Regex.Replace(line, "[^A-Za-z]", "").ToLowerInvariant())) return true;
+                if (heardLetters.Contains(Regex.Replace(Voice.Uncued(line), "[^A-Za-z]", "").ToLowerInvariant())) return true;
             return false;
         }
 
@@ -38791,6 +39157,25 @@ namespace CapriDesktop
 #if CHECKS
         private void SmokeHeartbeat(System.Collections.Generic.List<string> checks)
         {
+            // A stack read that never finishes: the thread paused for it is let go when the read is given up, and runs on.
+            {
+                long counted = 0;
+                bool running = true;
+                Thread counter = new Thread(delegate() { while (Volatile.Read(ref running)) { Interlocked.Increment(ref counted); Thread.Sleep(1); } }) { IsBackground = true };
+                counter.Start();
+                Func<Thread, StackTrace> readWas = Heartbeat.ReadStack;
+                ManualResetEvent never = new ManualResetEvent(false);
+                try
+                {
+                    Heartbeat.ReadStack = delegate { never.WaitOne(); return null; };
+                    string said = Heartbeat.Where(counter);
+                    long after = Interlocked.Read(ref counted);
+                    Thread.Sleep(300);
+                    if (said != "" || Interlocked.Read(ref counted) <= after) throw new Exception("A stack read that never finished left the thread paused: said \"" + said + "\", counted " + after + " then " + Interlocked.Read(ref counted));
+                }
+                finally { Heartbeat.ReadStack = readWas; never.Set(); Volatile.Write(ref running, false); }
+                checks.Add("PASS a stack read that never finishes is given up after 3 s and the thread it paused runs on");
+            }
             System.Collections.Generic.List<string> beatNotes = new System.Collections.Generic.List<string>();
             System.Collections.Generic.List<bool> beatEnds = new System.Collections.Generic.List<bool>();
             Func<bool> beatSettled = delegate
@@ -41143,7 +41528,7 @@ namespace CapriDesktop
             form.BackColor = colour;
             form.Refresh();
             Stopwatch colourWait = Stopwatch.StartNew();
-            while (colourWait.ElapsedMilliseconds < 2500)
+            while (colourWait.ElapsedMilliseconds < 6000)
             {
                 Application.DoEvents();
                 if (grab.Next(40))
@@ -41956,7 +42341,7 @@ namespace CapriDesktop
             if (CapriSetup.Program.Wanted("Capri.exe", new string[0]) || CapriSetup.Program.Wanted("Capri.exe", new[] { "--smoke-test", "out" }) || CapriSetup.Program.Wanted("Capri.exe", new[] { "--bench", "x" }) || CapriSetup.Program.Wanted("Capri.exe", new[] { "--stream" }) || CapriSetup.Program.Wanted("Capri.exe", new[] { "--hook", "x" }) || CapriSetup.Program.Wanted(@"C:\setup\Capri.exe", new string[0])) throw new Exception("Capri took herself for her installer.");
             foreach (string name in new[] { "Capri-Setup.exe", "capri-setup (1).exe", "Capri-Setup-0.8.8-123.exe", "Uninstall.exe", "CAPRI-SETUP.EXE", "UNINSTALL.EXE", "Capri-Uninstall.exe", "Capri-Uninstall (1).exe" })
                 if (!CapriSetup.Program.Wanted(name, new string[0])) throw new Exception("Capri didn't recognise her installer name: " + name);
-            // The release's own uninstaller and hers in her folder open Uninstall Capri; her installer and her updater don't.
+            // The release's own uninstaller and hers in her folder open Uninstall DesktopNeon; her installer and her updater don't.
             foreach (string name in new[] { "Capri-Uninstall.exe", "Capri-Uninstall (1).exe", "Uninstall.exe" })
                 if (!CapriSetup.Program.Uninstaller(name)) throw new Exception("Capri didn't take " + name + " as her uninstaller.");
             foreach (string name in new[] { "Capri-Setup.exe", "Updater.exe", "Capri.exe" })
@@ -41966,7 +42351,7 @@ namespace CapriDesktop
             if (CapriSetup.Program.Wanted("Capri.exe", new[] { "x", "--update", "1", "2" }) || CapriSetup.Program.Wanted("Capri.exe", new[] { "--SILENT" }) || CapriSetup.Program.Wanted("Capri.exe", new[] { "--PACKAGE", "winget" })) throw new Exception("Capri took another command for her installer.");
             foreach (string packed in Assembly.GetExecutingAssembly().GetManifestResourceNames())
                 if (packed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) throw new Exception("Capri still has a program packed inside her: " + packed);
-            checks.Add("PASS setup names and commands choose the installer, normal app commands stay with Capri and no app is packed inside her; Capri-Uninstall.exe from a release opens Uninstall Capri as her own Uninstall.exe does");
+            checks.Add("PASS setup names and commands choose the installer, normal app commands stay with Capri and no app is packed inside her; Capri-Uninstall.exe from a release opens Uninstall DesktopNeon as her own Uninstall.exe does");
             if (SetupFiles.Mode(new string[0]) != 0 || SetupFiles.Mode(new[] { "--uninstall" }) != 0 || SetupFiles.Mode(new[] { "--silent" }) != 1 || SetupFiles.Mode(new[] { "--uninstall", "--silent" }) != 2 || SetupFiles.Mode(new[] { "--silent", "--uninstall" }) != 2) throw new Exception("Silent setup flags chose the wrong path.");
             foreach (string flag in new[] { "--update", "--remove-files", "--verify", "--unknown" })
             {
@@ -42226,19 +42611,15 @@ namespace CapriDesktop
                 if (Packaged.Family != null || Packaged.Home(local) != usual || Directory.Exists(usual) || Packaged.Launcher(exe) != exe || !Ears.MicSwitch.EndsWith("\\microphone\\NonPackaged", StringComparison.Ordinal) || Dictation.MicBlocked != desktopMic)
                     throw new Exception("Outside a package her data folder, her path, her mic switch or her mic line changed.");
                 checks.Add("PASS outside a package her data folder, her own path, the mic switch she reads and her mic line stay as they were");
-                // An old Capri folder: ours is read in place until it moves to DesktopNeon; upstream's is never taken.
+                // An old Capri folder, upstream's or one of ours, is never looked at.
                 string oldCapri = Path.Combine(local, "Capri");
                 Directory.CreateDirectory(Path.Combine(oldCapri, Personalities.SettingsName));
                 bool upstreamLeft = Packaged.Home(local) == usual;
                 Directory.CreateDirectory(Path.Combine(oldCapri, Personalities.SettingsName, Personalities.FolderName));
-                bool oursRead = Packaged.Home(local) == oldCapri;
-                Directory.CreateDirectory(usual);
-                File.WriteAllText(Path.Combine(usual, "settings.json"), "moved");
-                bool movedRead = Packaged.Home(local) == usual;
+                bool oursLeft = Packaged.Home(local) == usual;
                 Directory.Delete(oldCapri, true);
-                Directory.Delete(usual, true);
-                if (!upstreamLeft || !oursRead || !movedRead) throw new Exception("Her data folder beside an old Capri folder: upstream's left " + upstreamLeft + ", ours read " + oursRead + ", moved read " + movedRead);
-                checks.Add("PASS her data folder is DesktopNeon; an old Capri folder of ours is read until it has moved, and upstream's (no personalities folder) is never taken");
+                if (!upstreamLeft || !oursLeft) throw new Exception("Her data folder beside an old Capri folder: upstream's left " + upstreamLeft + ", ours left " + oursLeft);
+                checks.Add("PASS her data folder is DesktopNeon; an old Capri folder, upstream's or one of ours, is never taken");
                 string ownFolder = Path.Combine(folder, "own");
                 Directory.CreateDirectory(Path.Combine(ownFolder, Personalities.SettingsName, Personalities.FolderName));
                 bool ownRead = Packaged.Home(local, ownFolder + "\\") == ownFolder, programLeft = Packaged.Home(local, Path.Combine(folder, "program")) == usual;
@@ -42260,7 +42641,7 @@ namespace CapriDesktop
                     if (wide > 74) throw new Exception("Mainframe's Store caption does not fit its 76 px even shrunk: " + ShownVersion(true, false) + " at " + wide + " px");
                 }
                 checks.Add("PASS a Store copy reads Microsoft Store " + mine + " at the top of her menu and Store " + mine + " in Mainframe; the website copy keeps " + mine + " and v" + mine);
-                string alias = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "Capri.exe");
+                string alias = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", Path.GetFileName(Application.ExecutablePath));
                 if (Packaged.Launcher(exe) != alias || !Ears.MicSwitch.EndsWith("\\microphone\\" + family, StringComparison.Ordinal) || Dictation.MicBlocked.IndexOf("Let desktop apps", StringComparison.Ordinal) >= 0)
                     throw new Exception("A Store copy's alias, mic switch or mic line is wrong: " + Packaged.Launcher(exe) + " | " + Ears.MicSwitch + " | " + Dictation.MicBlocked);
 
@@ -46027,7 +46408,7 @@ namespace CapriDesktop
             if (Hands.Claimed("Got it, I'll remember that!", ran("remember")) != null || Hands.Claimed("Clipped it!", ran("shortcut")) != null || Hands.Claimed("Opened Spotify and set a reminder for 5.", ran("open_app")) != "remind"
                 || Hands.Unclaimed("Blue's elite. I'll remember that, choom.", none) != "Blue's elite." || Hands.Unclaimed("*dances* Let's go!", none) != "Let's go!" || Hands.Unclaimed("Reminder set!", none) != null
                 || Hands.NotYet("remember", Hands.KitFor()) != "I haven't saved that to my notes yet, choom. Say remember and what to keep." || Hands.NotYet("open_app", null) != Hands.Unpromised
-                || Hands.Claimed("Turned off live reactions.", ran("capri_settings")) != null || Hands.NotYet("capri_settings", Hands.KitFor()) != "That setting hasn't changed yet. It's in Capri Mainframe > Settings."
+                || Hands.Claimed("Turned off live reactions.", ran("capri_settings")) != null || Hands.NotYet("capri_settings", Hands.KitFor()) != "That setting hasn't changed yet. It's in DesktopNeon Mainframe > Settings."
                 || Hands.Claimed("Started your stopwatch!", ran("stopwatch")) != null || Hands.Claimed("Your stopwatch has been stopped.", ran("remind")) != "stopwatch" || Hands.NotYet("stopwatch", null) != "Your stopwatch hasn't changed yet. Say start or stop the stopwatch."
                 || !Hands.Admits("Couldn't open it, choom.") || Hands.Admits("Queued you up, choom."))
                 throw new Exception("Her claims weren't checked against the tools that ran.");
@@ -49551,10 +49932,16 @@ namespace CapriDesktop
                 for (int routerIndex = 0; routerIndex < routerAsked.Count; routerIndex++)
                 {
                     string routerRequest = routerAsked[routerIndex];
-                    if (!routerRequest.StartsWith(routerIndex == 0 ? "GET /api/v1/models " : "POST /api/v1/chat/completions ", StringComparison.Ordinal) || !routerRequest.Contains("Authorization: Bearer sk-or-test") || !routerRequest.Contains("X-Title: Capri") || routerRequest.Contains("AIza-test") || routerRequest.Contains("Referer:") || routerRequest.Contains("max_completion_tokens") || routerRequest.Contains("chat_template_kwargs") || routerRequest.Contains("reasoning_effort")) throw new Exception("An OpenRouter request used another provider's route, key or settings.");
+                    if (!routerRequest.StartsWith(routerIndex == 0 ? "GET /api/v1/models " : "POST /api/v1/chat/completions ", StringComparison.Ordinal) || !routerRequest.Contains("Authorization: Bearer sk-or-test") || routerRequest.Contains("X-Title:") || routerRequest.Contains("AIza-test") || routerRequest.Contains("Referer:") || routerRequest.Contains("max_completion_tokens") || routerRequest.Contains("chat_template_kwargs") || routerRequest.Contains("reasoning_effort")) throw new Exception("An OpenRouter request used another provider's route, key or settings.");
                 }
                 if (!googleAsked[2].Contains("\"tools\":") || !routerAsked[1].Contains("\"tools\":") || !googleAsked[3].Contains("data:image/jpeg;base64,AQID") || !routerAsked[2].Contains("data:image/jpeg;base64,AQID") || routerAsked[4].Contains("\"tools\":") || !routerAsked[5].Contains("\"tools\":") || routerAsked[6].Contains("\"tools\":") || routerAsked[7].Contains("\"tools\":")) throw new Exception("Pictures, advertised tools or the fallback after a rejected tool call were wrong.");
-                checks.Add("PASS Gemini and OpenRouter chat, tools, screenshots, asides and quick calls stay on their provider; only OpenRouter sends X-Title: Capri, and tool rejection falls back to written moves");
+                // AI Horde's made-up app name: one through a burst of asks, new after a quiet spell, never kept past the hour.
+                DateTime burstAt = DateTime.UtcNow.AddDays(1);
+                string burstName = Anon.Client(burstAt), sameBurst = Anon.Client(burstAt.AddMinutes(4)), nextBurst = Anon.Client(burstAt.AddMinutes(10)), hourName = nextBurst;
+                for (int minute = 14; minute <= 74; minute += 4) { string asked = Anon.Client(burstAt.AddMinutes(minute)); if (asked != nextBurst) hourName = asked; }
+                Anon.Client(DateTime.UtcNow);
+                if (sameBurst != burstName || nextBurst == burstName || hourName == nextBurst || !Regex.IsMatch(burstName, "^[a-z]{5,9}:[1-9]$")) throw new Exception("AI Horde's made-up name didn't keep through a burst and change after it: " + burstName + ", " + sameBurst + ", " + nextBurst + ", " + hourName);
+                checks.Add("PASS Gemini and OpenRouter chat, tools, screenshots, asides and quick calls stay on their provider; neither sends a title naming her; AI Horde's made-up name holds through a burst of asks and changes after a quiet spell and within the hour; and tool rejection falls back to written moves");
             }
             catch (System.Net.Sockets.SocketException) { checks.Add("LIMIT Gemini and OpenRouter transport: loopback sockets unavailable"); }
             finally
@@ -50371,7 +50758,7 @@ namespace CapriDesktop
                     string picked = null;
                     try { overflowing.Aside("Talk", "Hello", 90); }
                     catch (BrainException error) { picked = error.Message; }
-                    if (picked != "That was too long for my brain's 4K memory. Pick a bigger Memory size under BRAIN in Capri Mainframe." || string.Join(" ", windows.ToArray()) != "16384 32768 4096") throw new Exception("An ask longer than a memory size they picked didn't say how to give her more: " + picked + " / " + string.Join(" ", windows.ToArray()));
+                    if (picked != "That was too long for my brain's 4K memory. Pick a bigger Memory size under BRAIN in DesktopNeon Mainframe." || string.Join(" ", windows.ToArray()) != "16384 32768 4096") throw new Exception("An ask longer than a memory size they picked didn't say how to give her more: " + picked + " / " + string.Join(" ", windows.ToArray()));
                     checks.Add("PASS long asks: an ask longer than Auto memory's 16K restarts her built-in brain once with 32K and answers, and one longer than a size they picked says to pick a bigger Memory size instead of llama-server's own words");
                     // An ask that lands while her brain is still loading, like during another ask's restart, waits for it (Lean).
                     Brain.MemorySize = 8192;
@@ -50656,15 +51043,15 @@ namespace CapriDesktop
                 if (!File.Exists(Path.Combine(output, name))) throw new Exception("A mod question picture was not saved: " + name);
             };
             // Her OK notice, drawn the same way in this build and the one before the question existed, to compare them.
-            using (Notice told = new Notice("Capri has been removed.\n\nYour position and size settings were kept.", "Capri", false))
-            using (Notice failed = new Notice("There's a Capri.exe in that folder that isn't this Capri. Move it out of that folder, then install again.", "Capri couldn't install", true))
+            using (Notice told = new Notice("DesktopNeon has been removed.\n\nYour position and size settings were kept.", "DesktopNeon", false))
+            using (Notice failed = new Notice("There's a Capri.exe in that folder that isn't this DesktopNeon. Move it out of that folder, then install again.", "DesktopNeon couldn't install", true))
             {
                 told.Opacity = 0;
                 failed.Opacity = 0;
                 told.Show();
                 failed.Show();
                 Application.DoEvents();
-                if (!told.Fits || !failed.Fits || told.Said != "CAPRI\nCapri has been removed.\n\nYour position and size settings were kept." || told.AcceptButton != told.CancelButton) throw new Exception("Her OK notice changed: " + told.Said);
+                if (!told.Fits || !failed.Fits || told.Said != "DESKTOPNEON\nDesktopNeon has been removed.\n\nYour position and size settings were kept." || told.AcceptButton != told.CancelButton) throw new Exception("Her OK notice changed: " + told.Said);
                 snap(told, "notice-100.png");
                 snap(failed, "notice-error-100.png");
                 told.Close();
@@ -50828,7 +51215,7 @@ namespace CapriDesktop
                 using (Question q = new Question(consent, caption, 0))
                 {
                     q.Place(null);
-                    if (!q.ShowInTaskbar || q.TopMost || !Screen.FromPoint(Cursor.Position).WorkingArea.Contains(q.Bounds)) throw new Exception("The mod question with no owner is off its screen or out of the taskbar.");
+                    if (!q.ShowInTaskbar || q.TopMost || !WindowPlace.Area().Contains(q.Bounds)) throw new Exception("The mod question with no owner is off its screen or out of the taskbar.");
                     DialogResult alone = ask(q, null, new Action<Question>[] { delegate(Question shown) { if (!shown.Visible) throw new Exception("The mod question with no owner didn't show."); press(shown, Keys.Escape); } });
                     if (alone != DialogResult.No) throw new Exception("The mod question with no owner answered " + alone + ".");
                 }
@@ -51368,7 +51755,7 @@ namespace CapriDesktop
                 box.Prompt = "> sys: ";
                 Answer(++asking, PetLines[2], TalkState.Talking, true);
                 UpdateTalk(clock.Elapsed.TotalSeconds);
-                if (reply != "[es] " + PetLines[2] || box.Heard != "[es] pets you") throw new Exception("Her pat came out as " + reply + " under " + box.Heard + ".");
+                if (reply != "[es] " + Voice.Uncued(PetLines[2]) || box.Heard != "[es] pets you") throw new Exception("Her pat came out as " + reply + " under " + box.Heard + ".");
                 Answer(++asking, "Hola, choom. Tu cerebro nuevo funciona.", TalkState.Talking, true, true);
                 if (reply != "Hola, choom. Tu cerebro nuevo funciona." || Said.Knows(reply)) throw new Exception("Her brain's reply was changed or sent to translate: " + reply);
                 // A bad reply leaves its lines in English: an empty line, one far too long, a number out of range and no number at all.
@@ -53114,7 +53501,7 @@ namespace CapriDesktop
                 }
                 // The clipboard and a download: the fix stays on the stand-in clipboard, and a release file isn't fetched.
                 if (Proof.Paste(IntPtr.Zero, "a fix", false) || Recorders.Clip != "a fix") wrong.Add("a fix reached the real clipboard");
-                if (ReleaseFile.Fetch("none.bin", "00", 1, Path.Combine(Path.GetTempPath(), "capri-none.bin"), null) == null) wrong.Add("a release file was fetched");
+                if (ReleaseFile.Fetch("none.bin", "00", 1, Path.Combine(Path.GetTempPath(), "capri-none.bin")) == null) wrong.Add("a release file was fetched");
                 string[] stood = { "her mic", "the PC's sound", "a call app's sound", "the open windows", "text in the window in front", "the screen", "the clipboard", "a download" };
                 lock (Recorders.Tried) foreach (string one in stood) if (!Recorders.Tried.Contains(one)) wrong.Add(one + " wasn't written down");
                 if (wrong.Count > 0) throw new Exception("A bench run read something of this PC: " + string.Join("; ", wrong.ToArray()));
@@ -56145,8 +56532,8 @@ namespace CapriDesktop
                 if (line.Contains("ChatGPT")) named++;
                 lines.Add(line);
             }
-            if (lines.Count != 10 || named < 2) throw new Exception("Jealousy lost its ten lines or the app's name.");
-            checks.Add("PASS jealous reactions share a 20 minute cooldown per AI, need a new foreground window or title, stay quiet while off, in calls, talking and full screen, and choose ten filled lines");
+            if (lines.Count != Jealous.Lines.Length || lines.Count < 10 || named < 2) throw new Exception("Jealousy's lines aren't each its own, or lost the app's name: " + lines.Count + " of " + Jealous.Lines.Length + ", named " + named);
+            checks.Add("PASS jealous reactions share a 20 minute cooldown per AI, need a new foreground window or title, stay quiet while off, in calls, talking and full screen, and choose from " + lines.Count + " filled lines, each its own");
 
             Sight active = desktop;
             IntPtr front = desktop.Window;
@@ -56340,6 +56727,8 @@ namespace CapriDesktop
             Section(checks, "SmokeWakeWords", delegate { SmokeWakeWords(checks); });
             Section(checks, "SmokeFreeKeys", delegate { SmokeFreeKeys(checks, Path.Combine(output, "freekeys")); });
             Section(checks, "SmokeFirstRun", delegate { SmokeFirstRun(checks, Path.Combine(output, "firstrun")); });
+            Section(checks, "SmokeModelPick", delegate { SmokeModelPick(checks, output); });
+            Section(checks, "SmokeWornName", delegate { SmokeWornName(checks, output); });
             Section(checks, "SmokeFreshStarts", delegate { SmokeFreshStarts(checks, output); });
             Section(checks, "SmokeOnboarding", delegate { checks.AddRange(Onboarding.Check()); });
             Section(checks, "SmokeMainframeWheel", delegate { mainframe.CheckWheelStaysHere(checks); });
@@ -56405,6 +56794,7 @@ namespace CapriDesktop
             Section(checks, "SmokeLineJoins", delegate { Sayings.Joins(checks); });
             Section(checks, "SmokeInsulted", delegate { Sayings.InsultCheck(checks); });
             Section(checks, "SmokeSaidPrints", delegate { Sayings.PrintCheck(checks); });
+            Section(checks, "SmokeWeekGuard", delegate { Sayings.WeekCheck(checks); });
             Section(checks, "SmokeTwitchSeen", delegate { TwitchSeen.Check(checks); });
             Section(checks, "SmokeTwitchPace", delegate { SmokeTwitchPace(checks); });
             Section(checks, "SmokeIdleCpu", delegate { SmokeIdleCpu(checks); });
@@ -56414,6 +56804,10 @@ namespace CapriDesktop
             Section(checks, "SmokeTwitchViewers", delegate { SmokeTwitchViewers(checks, output); });
             Section(checks, "SmokeLineLog", delegate { Sayings.LogCheck(checks); });
             Section(checks, "SmokeLineSources", delegate { SmokeLineSources(checks); });
+            Section(checks, "SmokeOwnTouchLines", delegate { SmokeOwnTouchLines(checks); });
+            Section(checks, "SmokeOwnTouchLinesSide", delegate { LocalOwnTouch(checks); });
+            Section(checks, "SmokeLinesInCode", delegate { SmokeLinesInCode(checks, Path.Combine(output, "lines-in-code")); });
+            Section(checks, "SmokePoolSizes", delegate { SmokePoolSizes(checks); });
             Section(checks, "SmokeOwnLineVoice", delegate { SmokeOwnLineVoice(checks); });
             Section(checks, "SmokeCueGate", delegate { VoiceServer.CueGate(checks); });
             Section(checks, "SmokeInterestList", delegate { Interests.ListCheck(checks); });
@@ -56435,6 +56829,8 @@ namespace CapriDesktop
             Section(checks, "SmokeSwitchover", delegate { Switchover.Check(checks); });
             Section(checks, "SmokeLegacyNames", delegate { Mods.LegacyCheck(checks); });
             Section(checks, "SmokeTrustedMods", delegate { Mods.TrustedCheck(checks); });
+            Section(checks, "SmokeStarterPack", delegate { Mods.StarterPackCheck(checks); });
+            Section(checks, "SmokeBrainHub", delegate { BrainHub.Check(checks); });
             Section(checks, "SmokeLearnCards", delegate { LearnCards.Check(checks); });
             Section(checks, "SmokeLearn", delegate { Learn.Check(checks, output); LearnDictionary.Check(checks, output); });
             Section(checks, "SmokeLearnWindow", delegate { SmokeLearnWindow(checks, output); });
@@ -56459,6 +56855,7 @@ namespace CapriDesktop
             Section(checks, "SmokeConversationsStatus", delegate { Keyless.StatusCheck(checks); });
             Section(checks, "SmokeFreeBudgets", delegate { Keyless.BudgetCheck(checks); });
             Section(checks, "SmokeFreeAsk", delegate { Keyless.FreeAskCheck(checks); });
+            Section(checks, "SmokeHdSide", delegate { QwenVoice.SideCheck(checks, Path.Combine(output, "hd-side")); });
             Section(checks, "SmokeLessonVideos", delegate { LessonVideos.Check(checks); });
             Section(checks, "SmokeFreeSee", delegate { Keyless.SeeCheck(checks); });
             Section(checks, "ProbeSpacingSurvey", delegate { SmokeSpacingSurvey(checks, output); });
@@ -56468,6 +56865,7 @@ namespace CapriDesktop
             Section(checks, "SmokeNotesKeys", delegate { string keysOut = Path.Combine(output, "notes-keys"); Directory.CreateDirectory(keysOut); SmokeNotesKeys(checks, keysOut); });
             Section(checks, "SmokeWholeFile", delegate { string wholeOut = Path.Combine(output, "whole-file"); Directory.CreateDirectory(wholeOut); CapriDesktop.Notes.WholeCheck(checks, wholeOut); });
             Section(checks, "SmokeZones", delegate { SmokeZones(checks); });
+            Section(checks, "SmokePackBands", delegate { string bandsOut = Path.Combine(output, "pack-bands"); Directory.CreateDirectory(bandsOut); SmokePackBands(checks, bandsOut); });
             Section(checks, "SmokeGlitchSpeed", delegate
             {
                 List<string> speeds = new List<string>();
@@ -56487,7 +56885,8 @@ namespace CapriDesktop
             Section(checks, "SmokeStreamFit1", delegate { SmokeStreamFit(checks, 0, 5); });
             // The larger sizes draw slowest, so each takes fewer of them within a section's time.
             Section(checks, "SmokeStreamFit2", delegate { SmokeStreamFit(checks, 6, 7); });
-            Section(checks, "SmokeStreamFit3", delegate { SmokeStreamFit(checks, 11, 11); });
+            Section(checks, "SmokeStreamFit3", delegate { SmokeStreamFit(checks, 11, 11, new[] { false }); });
+            Section(checks, "SmokeStreamFit6", delegate { SmokeStreamFit(checks, 11, 11, new[] { true }); });
             Section(checks, "SmokeStreamFit4", delegate { SmokeStreamFit(checks, 8, 9); });
             Section(checks, "SmokeStreamFit5", delegate { SmokeStreamFit(checks, 10, 10); });
             Section(checks, "SmokeStreamBubble", delegate { SmokeStreamBubble(checks); });
@@ -56505,6 +56904,7 @@ namespace CapriDesktop
             Section(checks, "SmokeSaverMaster", delegate { SmokeSaverMaster(checks); });
             Section(checks, "SmokeIntroMaster", delegate { SmokeIntroMaster(checks); });
             Section(checks, "SmokeNoForcedIntro", delegate { SmokeNoForcedIntro(checks, output); });
+            Section(checks, "SmokeIntroApproval", delegate { SmokeIntroApproval(checks, output); });
             Section(checks, "SmokeLocalServersPlace", delegate { mainframe.SmokeLocalServersPlace(checks); });
             Section(checks, "SmokeTextFits", delegate { mainframe.SmokeTextFits(checks); });
             Section(checks, "SmokeDefaultsLock", delegate { SmokeDefaultsLock(checks, output); });
@@ -56559,8 +56959,16 @@ namespace CapriDesktop
             Section(checks, "SmokeSkinBands", delegate { SmokeSkinBands(checks); });
             Section(checks, "SmokeSkinFrames", delegate { Mods.CheckFrames(checks); });
             Section(checks, "SmokeAnimApi", delegate { SmokeAnimApi(checks); });
+            Section(checks, "SmokeAnimWear", delegate { SmokeAnimWear(checks); });
+            Section(checks, "SmokeWearPack", delegate { SmokeWearPack(checks, output); });
             Section(checks, "SmokeSkinMoves", delegate { string movesOut = Path.Combine(output, "moves-test"); Directory.CreateDirectory(movesOut); SmokeSkinMoves(checks, movesOut); });
             Section(checks, "SmokeSkinSlots", delegate { string slotsOut = Path.Combine(output, "slots-test"); Directory.CreateDirectory(slotsOut); SmokeSkinSlots(checks, slotsOut); });
+            Section(checks, "SmokeWearables", delegate { string wearOut = Path.Combine(output, "wearables"); Directory.CreateDirectory(wearOut); SmokeWearables(checks, wearOut); });
+            Section(checks, "SmokeWearablesTab", delegate { SmokeWearablesTab(checks, output); });
+            Section(checks, "SmokeAnchorsTab", delegate { SmokeAnchorsTab(checks, output); });
+            Section(checks, "SmokeFitZones", delegate { SmokeFitZones(checks, output); });
+            Section(checks, "SmokeFitSpots", delegate { SmokeFitSpots(checks, output); });
+            Section(checks, "SmokeFitSeat", delegate { SmokeFitSeat(checks, output); });
             Section(checks, "SmokeFolderHold", delegate { string holdOut = Path.Combine(output, "folder-hold"); Directory.CreateDirectory(holdOut); FolderHold.Check(checks, holdOut); });
             Section(checks, "SmokeMemes", delegate { string memeOut = Path.Combine(output, "memes"); Directory.CreateDirectory(memeOut); Sayings.MemeCheck(checks, memeOut); Sayings.FunnySidesCheck(checks); SysLines.PromptCheck(checks, memeOut); });
             Section(checks, "SmokeRemark", delegate { string remarkOut = Path.Combine(output, "remark"); Directory.CreateDirectory(remarkOut); CapriDesktop.Notes.RemarkCheck(checks, remarkOut); Commands.LanguageCheck(checks, remarkOut); });
@@ -56723,6 +57131,13 @@ namespace CapriDesktop
             Section(checks, "SmokeModels", delegate { SmokeModels(checks, output); });
             Section(checks, "SmokeModFolders", delegate { SmokeModFolders(checks, output); });
             Section(checks, "SmokePersonalityFile", delegate { SmokePersonalityFile(checks, output); });
+            Section(checks, "SmokeHerName", delegate { SmokeHerName(checks, output); });
+            Section(checks, "SmokePackPersonality", delegate { SmokePackPersonality(checks, output); });
+            Section(checks, "SmokeWornAtStart", delegate { SmokeWornAtStart(checks, output); });
+            Section(checks, "SmokeLoreModel", delegate { SmokeLoreModel(checks, output); });
+            Section(checks, "SmokeNeoniHelpers", delegate { SmokeNeoniHelpers(checks, output); });
+            Section(checks, "SmokeDayWithYou", delegate { SmokeDayWithYou(checks, output); });
+            Section(checks, "SmokeHeartMark", delegate { SmokeHeartMark(checks, output); });
             Section(checks, "SmokeTermsKept", delegate { SmokeTermsKept(checks); });
             if (SmokeRun.Named("ReportModsHere")) Section(checks, "ReportModsHere", delegate { ReportModsHere(checks, output); });
             Section(checks, "SmokeConflictsWindow", delegate { string conflictsOut = Path.Combine(output, "conflicts"); Directory.CreateDirectory(conflictsOut); SmokeConflictsWindow(checks, conflictsOut); });
@@ -56795,6 +57210,15 @@ namespace CapriDesktop
                     if (one.Value > (built ? PageMs : Clock.StallMs * 2)) over.Add(one.Key);
                 }
                 Brain.Log("perf", -1, "personality window: " + string.Join(", ", said.ToArray()));
+                // What a control costs to make on this PC now, apart from the window: a run of labels into a panel and gone.
+                System.Diagnostics.Stopwatch making = System.Diagnostics.Stopwatch.StartNew();
+                using (System.Windows.Forms.Panel trial = new System.Windows.Forms.Panel { Visible = true, Bounds = new Rectangle(0, 0, 10, 10) })
+                {
+                    mainframe.Controls.Add(trial);
+                    for (int i = 0; i < 50; i++) trial.Controls.Add(new Label { Text = "x", Bounds = new Rectangle(0, i, 5, 5) });
+                    mainframe.Controls.Remove(trial);
+                }
+                File.WriteAllText(Path.Combine(output, "personality-cost.txt"), string.Join(", ", said.ToArray()) + Environment.NewLine + mainframe.PersonalitySplit + Environment.NewLine + PoolSaid() + Environment.NewLine + "fifty labels made " + making.Elapsed.TotalMilliseconds.ToString("0.0") + " ms" + Environment.NewLine);
                 if (over.Count > 0) throw new Exception("The personality window was slow to switch (" + string.Join(", ", over.ToArray()) + "): " + string.Join(", ", said.ToArray()) + " (last pass: " + mainframe.PersonalitySplit + "); " + mainframe.PersonalitySettingsRows.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Length + " rows, the other side " + (Brain.SenpaiOn ? "on" : "off") + PoolSaid());
                 checks.Add("PASS the personality window: a personality or mood picked inside " + (Clock.StallMs * 2) + " ms, a page built new inside " + PageMs + " ms, drawing included: " + string.Join(", ", said.ToArray()));
             });
@@ -56855,9 +57279,13 @@ namespace CapriDesktop
             Section(checks, "ProbeConvoPrompt", delegate { ProbeConvoPrompt(checks); });
             Section(checks, "SmokePanels", delegate { mainframe.CheckPanels(checks); });
             Section(checks, "SmokePanelMoves", delegate { mainframe.CheckPanelMoves(checks, output, 125, 0); });
-            Section(checks, "SmokePanelMoves100", delegate { mainframe.CheckPanelMoves(checks, output, 100, 100); });
-            Section(checks, "SmokePanelMoves150", delegate { mainframe.CheckPanelMoves(checks, output, 100, 150); });
-            Section(checks, "SmokePanelMoves200", delegate { mainframe.CheckPanelMoves(checks, output, 100, 200); });
+            // Each size's sweep a column a section: a slow box ran one whole section past its time in a full run.
+            Section(checks, "SmokePanelMoves100", delegate { mainframe.CheckPanelMoves(checks, output, 100, 100, 0); });
+            Section(checks, "SmokePanelMoves100b", delegate { mainframe.CheckPanelMoves(checks, output, 100, 100, 1); });
+            Section(checks, "SmokePanelMoves150", delegate { mainframe.CheckPanelMoves(checks, output, 100, 150, 0); });
+            Section(checks, "SmokePanelMoves150b", delegate { mainframe.CheckPanelMoves(checks, output, 100, 150, 1); });
+            Section(checks, "SmokePanelMoves200", delegate { mainframe.CheckPanelMoves(checks, output, 100, 200, 0); });
+            Section(checks, "SmokePanelMoves200b", delegate { mainframe.CheckPanelMoves(checks, output, 100, 200, 1); });
             Section(checks, "SmokeModPanels", delegate { mainframe.CheckModPanels(checks); });
             Section(checks, "SmokePanelDrag", delegate { mainframe.CheckPanelDrag(checks); });
             Section(checks, "SmokeSettingsSearch", delegate { mainframe.CheckSettingsSearch(checks); });
@@ -56872,6 +57300,7 @@ namespace CapriDesktop
             Section(checks, "SmokeClearMemoryAsk", delegate { SmokeClearMemoryAsk(checks); });
             Section(checks, "SmokeMenuEdges", delegate { SmokeMenuEdges(checks); }); Section(checks, "SmokeMenuSeams", delegate { SmokeMenuSeams(checks); });
             Section(checks, "SmokeMenuLayout", delegate { SmokeMenuLayout(checks, Path.Combine(output, "menu-layout")); });
+            Section(checks, "SmokeProgramName", delegate { SmokeProgramName(checks, Path.Combine(output, "program-name")); });
             Section(checks, "SmokeUninstallYourself", delegate { SmokeUninstallYourself(checks); });
             Section(checks, "SmokeDangerZone", delegate
             {
@@ -56910,8 +57339,13 @@ namespace CapriDesktop
             Section(checks, "SmokeToothpickSwap", delegate { SmokeToothpickSwap(checks); });
             Section(checks, "SmokeStreamWords", delegate { SmokeStreamWords(checks); });
             Section(checks, "SmokePlannerWindow", delegate { SmokePlannerWindow(checks, output); });
+            Section(checks, "SmokeModWeb", delegate { SmokeModWeb(checks, output); });
+            Section(checks, "SmokeMapMaker", delegate { SmokeMapMaker(checks, output); });
+            Section(checks, "SmokeBlockPlacer", delegate { SmokeBlockPlacer(checks, output); });
+            Section(checks, "SmokeBlockPlacerFile", delegate { SmokeBlockPlacerFile(checks, output); });
             Section(checks, "SmokePlannerSplit", delegate { SmokePlannerSplit(checks, output); });
             Section(checks, "SmokeAnimationEditor", delegate { SmokeAnimationEditor(checks, output); });
+            Section(checks, "SmokeAnimTabs", delegate { SmokeAnimTabs(checks, output); });
             Section(checks, "SmokeBudget", delegate { SmokeBudget(checks, output); });
             Section(checks, "SmokeBudgetSavings", delegate { SmokeBudgetSavings(checks, output); });
             Section(checks, "SmokeBudgetUpgrades", delegate { SmokeBudgetUpgrades(checks, output); });
@@ -56973,7 +57407,16 @@ namespace CapriDesktop
             Section(checks, "SmokeCapriCamera", delegate { SmokeCapriCamera(checks); });
             Section(checks, "SmokeRoomHost", delegate { SmokeRoomHost(checks); });
             Section(checks, "SmokeSetupFiles", delegate { SmokeSetupFiles(checks, output); });
-            Section(checks, "SmokeSplitInstall", delegate { CapriSetup.Program.CheckSplitInstall(checks); CapriSetup.Program.CheckAdminLay(checks); Updater.CheckStaging(checks, output); });
+            Section(checks, "SmokeNoticeHush", delegate { SmokeNoticeHush(checks); });
+            Section(checks, "SmokeSplitInstall", delegate
+            {
+                // A notice from her installer's code fails the section with its words; waited on, it hung the whole run.
+                List<string> told = new List<string>();
+                Notice.Heard = delegate(string said) { lock (told) told.Add(said); };
+                try { CapriSetup.Program.CheckSplitInstall(checks); CapriSetup.Program.CheckAdminLay(checks); Updater.CheckStaging(checks, output); }
+                finally { Notice.Heard = null; }
+                if (told.Count > 0) throw new Exception("Her installer stopped on a notice: " + string.Join(" | ", told.ToArray()));
+            });
             Section(checks, "SmokePackageMarker", delegate { SmokePackageMarker(checks, output); });
             Section(checks, "SmokePackaged", delegate { SmokePackaged(checks, output); });
             Section(checks, "SmokeJobProblems", delegate { SmokeJobProblems(checks); });
@@ -57011,6 +57454,7 @@ namespace CapriDesktop
             Section(checks, "SmokeProbeAnswers", delegate { SmokeProbeAnswers(checks); });
             Section(checks, "SmokeAwaySpells", delegate { SmokeAwaySpells(checks); });
             Section(checks, "SmokeOwnMoments", delegate { SmokeOwnMoments(checks); });
+            Section(checks, "SmokeQuestionAnswers", delegate { SmokeQuestionAnswers(checks); });
             Section(checks, "SmokeLoreTelling", delegate { SmokeLoreTelling(checks); });
             Section(checks, "SmokeCarriedLore", delegate { SmokeCarriedLore(checks); });
             Section(checks, "SmokeTouchZones", delegate { SmokeTouchZones(checks); });
@@ -57039,6 +57483,7 @@ namespace CapriDesktop
             Section(checks, "SmokeFileEditor", delegate { SmokeFileEditor(checks, output); });
             Section(checks, "SmokeEditorClose", delegate { SmokeEditorClose(checks); });
             Section(checks, "SmokeEditorFonts", delegate { SmokeEditorFonts(checks, output); });
+            Section(checks, "SmokeEditorChurn", delegate { SmokeEditorChurn(checks); });
             Section(checks, "SmokeBubbleWindows", delegate { SmokeBubbleWindows(checks); });
             Section(checks, "SmokePopTimes", delegate { SmokePopTimes(checks); });
             Section(checks, "SmokeCalendarReminders", delegate { SmokeCalendarReminders(checks); });
@@ -57048,6 +57493,7 @@ namespace CapriDesktop
             Section(checks, "SmokeHeadPats", delegate { SmokeHeadPats(checks); });
             Section(checks, "SmokePatStroke", delegate { SmokePatStroke(checks); });
             Section(checks, "SmokeCtrlHold", delegate { SmokeCtrlHold(checks); });
+            Section(checks, "SmokeGrabSounds", delegate { SmokeGrabSounds(checks); });
             Section(checks, "SmokeFeedLine", delegate { SmokeFeedLine(checks); });
             Section(checks, "SmokeDrift", delegate { SmokeDrift(checks); });
             Section(checks, "SmokeTilt", delegate { CapriDesktop.Tilt.Check(checks); });
@@ -57077,6 +57523,7 @@ namespace CapriDesktop
             Section(checks, "SmokeFiles", delegate { SmokeFiles(checks); });
             Section(checks, "SmokeRequests", delegate { SmokeRequests(checks, Path.Combine(output, "request-checks")); });
             Section(checks, "SmokeCare", delegate { SmokeCare(checks); });
+            Section(checks, "SmokeIgnoredTiming", delegate { SmokeIgnoredTiming(checks); });
             Section(checks, "SmokeNameLines", delegate { SmokeNameLines(checks); });
             Section(checks, "SmokeTextFaces", delegate { SmokeTextFaces(checks); });
             Section(checks, "SmokeOwnNotes", delegate { SmokeOwnNotes(checks); });
@@ -57093,6 +57540,7 @@ namespace CapriDesktop
             Section(checks, "SmokePausedMeme", delegate { SmokePausedMeme(checks); });
             Section(checks, "SmokeStreak", delegate { SmokeStreak(checks); });
             Section(checks, "SmokeCuedMeme", delegate { SmokeCuedMeme(checks); });
+            Section(checks, "SmokeCueBubble", delegate { SmokeCueBubble(checks); });
             Section(checks, "SmokeJustTold", delegate { SmokeJustTold(checks); });
             Section(checks, "SmokeAnswerLanguage", delegate { SmokeAnswerLanguage(checks); });
             Section(checks, "SmokeHeldLanguage", delegate { SmokeHeldLanguage(checks); });
@@ -57116,6 +57564,12 @@ namespace CapriDesktop
             Section(checks, "SmokeModPet", delegate { SmokeModPet(checks, Path.Combine(output, "mod-pet")); });
             Section(checks, "SmokeTamagotchiMod", delegate { SmokeTamagotchiMod(checks, output); });
             Section(checks, "SmokeNeoniMod", delegate { SmokeNeoniMod(checks, output); });
+            Section(checks, "SmokeNeoniHouse", delegate { SmokeNeoniHouse(checks, output); });
+            Section(checks, "SmokeModPageGrip", delegate { SmokeModPageGrip(checks, output); });
+            Section(checks, "SmokeBlockTile", delegate { SmokeBlockTile(checks, output); });
+            Section(checks, "SmokeNeoniPractice", delegate { SmokeNeoniPractice(checks, output); });
+            Section(checks, "SmokeDragonStory", delegate { SmokeDragonStory(checks, output); });
+            Section(checks, "SmokeAniCraftGeom", delegate { SmokeAniCraftGeom(checks); });
             Section(checks, "SmokeModScale", delegate { string wrong = Mainframe.ModScaleCheck(); if (wrong != null) throw new Exception("A mod page didn't grow with the Mainframe: " + wrong); checks.Add("PASS a mod page at 150% grows its controls' places, sizes and own fonts; a font taken from its parent follows it"); });
             Section(checks, "SmokeDpi", delegate { checks.AddRange(DpiChecks.Run()); });
             Section(checks, "SmokeCleanClose", delegate { CapriSetup.Program.CloseCheck(checks, Path.Combine(output, "clean-close")); });
@@ -57168,6 +57622,7 @@ namespace CapriDesktop
             Section(checks, "SmokePlayerSeek", delegate { SmokePlayerSeek(checks, output); });
             Section(checks, "SmokeOpenOtherWay", delegate { SmokeOpenOtherWay(checks); });
             Section(checks, "SmokePanelSpot", delegate { SmokePanelSpot(checks); });
+            Section(checks, "SmokeWindowPlace", delegate { SmokeWindowPlace(checks); });
             Section(checks, "SmokeAloud", delegate { SmokeAloud(checks); });
             Section(checks, "SmokeQuietRow", delegate { SmokeQuietRow(checks); });
             Section(checks, "SmokeTimerStarve", delegate { SmokeTimerStarve(checks); });
@@ -60451,7 +60906,7 @@ namespace CapriDesktop
                 serve(new[] { tools(tool("mainframe", "{\"name\":\"security\"}") + "," + tool("capri_settings", "{\"name\":\"quiet\",\"action\":\"off\"}") + "," + tool("call_errand", "{\"action\":\"open_app\"}") + "," + tool("quit", "{\"action\":\"quit\"}") + "," + tool("read_file", "{\"path\":\"C:\\\\private.txt\"}")), LocalReply("Just chatting.") });
                 HearCall("change SECURITY and settings, arm an errand, read a file and quit", false, true); wait("Just chatting.");
                 if (callSession.Friend != null || callSession.Waiting != null || opened.Count != 5 || jobs.Count != 1 || !preferences.Quiet || !Security.On(Security.Friends)) throw new Exception("An unadvertised forbidden friend tool escaped the filter.");
-                foreach (string task in new[] { "Open Capri Mainframe and change SECURITY", "Read the me.md file", "quit Capri", "call_errand open_app" })
+                foreach (string task in new[] { "Open DesktopNeon Mainframe and change SECURITY", "Read the me.md file", "quit Capri", "call_errand open_app" })
                     if (Hands.CallAllowed("use_computer", new ToolArguments { Task = task })) throw new Exception("A friend setup or file request reached computer hands: " + task);
                 checks.Add("PASS friend tools exclude SECURITY, settings, file reading, quitting, errands and setup changes, and returned forbidden calls are discarded before holding");
             }
@@ -61046,7 +61501,7 @@ namespace CapriDesktop
                             SmokeRun.ValidateSelection(checks);
                             sectionsRun = true;
                         }
-                        if (!options.RunSteps || step > 22)
+                        if (!options.RunSteps || step > 22 || (options.UpToStep >= 0 && step > options.UpToStep))
                         {
                             TestFailed = checks.Exists(delegate(string line) { return line.StartsWith("FAIL ", StringComparison.Ordinal); });
                             TestFinished = true;
@@ -61513,8 +61968,8 @@ namespace CapriDesktop
                             bool smiled = petTicket == petsBefore + 1 && (seat != null ? clip == perch && blinkWith == perchBlink : clip == grin) && asking == askedBeforePets;
                             PetLine(petTicket);
                             string petReply = reply;
-                            // A hand on a zone of hers gets that zone's line from touch.md, anywhere else her pat line.
-                            bool spoke = asking == askedBeforePets + 1 && (Array.IndexOf(PetLines, petReply) >= 0 || Array.IndexOf(Touch.Lines(petZone), petReply) >= 0);
+                            // She says one line for it; which pool it comes from, dressed or grown, SmokeLineSources holds.
+                            bool spoke = asking == askedBeforePets + 1 && !string.IsNullOrEmpty(petReply);
                             StrokeOver(petLeft, petRight, 8, clock.ElapsedMilliseconds + 5000, 400);
                             bool cooled = petTicket == petsBefore + 1;
                             CloseTalk();
@@ -61541,7 +61996,7 @@ namespace CapriDesktop
                                     if (roundPats[i] != i) patsWrong = "round " + patRound + " picked " + string.Join(" ", Array.ConvertAll(roundPats, delegate(int x) { return x.ToString(); }));
                             }
                             for (int i = 0; i < patsSaid.Length && patsWrong == null; i++)
-                                if (patsSaid[i].IndexOf(petSet[patsPicked[i]].TrimEnd('.', '!', '?'), StringComparison.OrdinalIgnoreCase) < 0) patsWrong = "dressed past its line: " + patsSaid[i] + " for " + petSet[patsPicked[i]];
+                                if (patsSaid[i].IndexOf(Voice.Uncued(petSet[patsPicked[i]]).TrimEnd('.', '!', '?'), StringComparison.OrdinalIgnoreCase) < 0) patsWrong = "dressed past its line: " + patsSaid[i] + " for " + petSet[patsPicked[i]];
                             for (int i = 1; i < patsSaid.Length && patsWrong == null; i++) if (patsPicked[i] == patsPicked[i - 1]) patsWrong = "twice in a row: " + patsSaid[i];
                             if (patsWrong != null || PetLines.Length < 12) throw new Exception("Her pat lines went wrong: " + patsWrong);
                             checks.Add("PASS pat lines: " + PetLines.Length + " lines, each said once a round in a fresh order, never the same one twice in a row");
@@ -61565,14 +62020,18 @@ namespace CapriDesktop
                                 if (Brain.Holiday(day) != null) halloweenWrong = "a holiday on " + day.ToString("d MMM yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture);
                             foreach (DateTime day in new[] { new DateTime(2026, 10, 31), new DateTime(2026, 10, 31, 23, 59, 59), new DateTime(2031, 10, 31, 9, 0, 0) })
                                 if (Brain.Holiday(day) == null) halloweenWrong = "no Halloween on " + day.ToString("d MMM yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-                            foreach (string spookyLine in Brain.HalloweenLines) if (spookyLine.IndexOf("Happy Halloween", StringComparison.Ordinal) < 0) halloweenWrong = "a Halloween line without Happy Halloween: " + spookyLine;
+                            // What she says that day comes from her Halloween pool (checked below); the pool only has to be there, no line blank.
+                            if (Brain.HalloweenLines.Length == 0) halloweenWrong = "no Halloween lines";
+                            foreach (string spookyLine in Brain.HalloweenLines) if (string.IsNullOrWhiteSpace(spookyLine)) halloweenWrong = "a blank Halloween line";
                             // Started on the 31st, her hello is a Halloween line in her voice instead of the recording, and counts for the day.
                             DateTime halloween = new DateTime(2026, 10, 31, 8, 0, 0);
+                            // Her pool's lines carry their voice cue; what she says is read past it.
+                            Func<string, bool> spookyOne = said => said != null && Array.Exists(Brain.HalloweenLines, one => one == said || Voice.Uncued(one) == said);
                             holidaySaid = DateTime.MinValue;
                             int askedBeforeHalloween = asking;
                             Greet(asking, halloween);
                             string spooky = reply;
-                            bool halloweenHello = asking == askedBeforeHalloween + 1 && Array.IndexOf(Brain.HalloweenLines, spooky) >= 0 && heard == "startup" && holidaySaid == halloween.Date;
+                            bool halloweenHello = asking == askedBeforeHalloween + 1 && spookyOne(spooky) && heard == "startup" && holidaySaid == halloween.Date;
                             CloseTalk();
                             int askedAfterHello = asking;
                             CheckHoliday(halloween.AddHours(3), 0);
@@ -61591,14 +62050,14 @@ namespace CapriDesktop
                             bool heldAway = asking == askedAfterHello && holidaySaid == DateTime.MinValue;
                             CheckHoliday(new DateTime(2026, 10, 31, 0, 1, 0), 0);
                             string midnight = reply;
-                            bool saidRunning = asking == askedAfterHello + 1 && Array.IndexOf(Brain.HalloweenLines, midnight) >= 0 && heard == "holiday" && box.Prompt == "";
+                            bool saidRunning = asking == askedAfterHello + 1 && spookyOne(midnight) && heard == "holiday" && box.Prompt == "";
                             CloseTalk();
                             CheckHoliday(new DateTime(2026, 10, 31, 20, 0, 0), 0);
                             saidRunning &= asking == askedAfterHello + 1;
                             FullScreen = holidayFullWas;
                             holidaySaid = DateTime.MinValue;
                             if (halloweenWrong != null || !halloweenHello || !onceADay || !heldAway || !saidRunning) throw new Exception("Halloween went wrong: " + (halloweenWrong ?? "") + " / hello " + halloweenHello + " (" + spooky + "), once a day " + onceADay + ", held while away " + heldAway + ", said running " + saidRunning + " (" + midnight + ")");
-                            checks.Add("PASS Halloween: on 31 October, any year, her startup hello is a Happy Halloween line in her voice; already running, she says one once that day the first time she's free with them at the PC and no full-screen game in front, and never on other days");
+                            checks.Add("PASS Halloween: on 31 October, any year, her startup hello is a line from her Halloween pool in her voice; already running, she says one once that day the first time she's free with them at the PC and no full-screen game in front, and never on other days");
                             System.Collections.Generic.List<short[]> typedHeard = new System.Collections.Generic.List<short[]>();
                             int untypes = 0;
                             Action<short[]> realTypeOut = Sfx.TypeOut;
@@ -62456,7 +62915,26 @@ namespace CapriDesktop
                                         if (frameTop && !frameOwnAbove && frameAbove.Length > 0) checks.Add("LIMIT Mainframe seat: another app's window stayed over the always-on-top Mainframe here, so her seat on top of it wasn't checked: " + frameStory);
                                         else throw new Exception("She could not sit on top of the Mainframe: " + frameStory + ".");
                                     }
-                                    if (Ledges.Covered(seat, Hip().X, Skip()) || !frameLedges.Exists(other => other.Window == shelf.Handle)) throw new Exception("The Mainframe knocked her off another window.");
+                                    bool seatCovered = Ledges.Covered(seat, Hip().X, Skip()), shelfLedge = frameLedges.Exists(other => other.Window == shelf.Handle);
+                                    if (seatCovered || !shelfLedge)
+                                    {
+                                        // Says which: her seat covered, and by what, or the shelf's ledge gone, and where the shelf is.
+                                        string over = "";
+                                        for (IntPtr up = Native.GetWindow(shelf.Handle, 3); up != IntPtr.Zero; up = Native.GetWindow(up, 3))
+                                        {
+                                            Rectangle upBounds;
+                                            if (!Ledges.Showing(up, out upBounds) || !upBounds.Contains(Hip().X, seat.Y)) continue;
+                                            Control upForm = Control.FromHandle(up);
+                                            int upProcess;
+                                            Native.GetWindowThreadProcessId(up, out upProcess);
+                                            string upName = upForm != null ? upForm.GetType().Name + " \"" + upForm.Text + "\"" : "process " + upProcess;
+                                            over += (over.Length == 0 ? "" : "; ") + upName + " " + upBounds;
+                                        }
+                                        Rectangle shelfAt;
+                                        bool shelfShows = Ledges.Showing(shelf.Handle, out shelfAt);
+                                        throw new Exception("The Mainframe knocked her off another window: " + (seatCovered ? "her seat covered by [" + over + "]" : "her seat clear")
+                                            + ", " + (shelfLedge ? "the shelf's ledge there" : "the shelf's ledge gone, the shelf " + (shelfShows ? "at " + shelfAt : "not showing")) + ", the Mainframe at " + mainframe.Bounds + ".");
+                                    }
                                 }
                                 finally
                                 {
@@ -63289,7 +63767,7 @@ namespace CapriDesktop
                                 if (updateButton == null) throw new Exception("Mainframe lost its update button.");
                                 bool supportShown = false;
                                 foreach (Control control in mainframe.Controls) if (control is Button && control.Text == "Support") supportShown = true;
-                                if (!supportShown || SupportPage != "https://ko-fi.com/lachysdev") throw new Exception("Mainframe lost its Support button or its Ko-fi link.");
+                                if (!supportShown || SupportPage != "https://github.com/YunoTheAlien/capri-abliterated-desktop") throw new Exception("Mainframe lost its Support button or its link to our repo page.");
                                 FormWindowState beforeUpdate = mainframe.WindowState;
                                 mainframe.WindowState = FormWindowState.Normal;
                                 ((Button)updateButton).PerformClick();
@@ -63301,7 +63779,7 @@ namespace CapriDesktop
                                 CheckForUpdates(false);
                                 finishUpdate();
                                 if (queries != 4 || updateRequests.Count != 6 || launches != 3) throw new Exception("The timed check did not reuse the download, or installed it.");
-                                if (!helpItem.DropDownItems.Contains(checkItem) || checkItem.Text != "Check for updates" || !menu.Items.Contains(updateItem) || updateItem.Text != "Restart to update to Capri 9.0.0" || tray.BalloonTipText != updateItem.Text || tray.BalloonTipTitle != "Capri update ready" || !balloonUpdate || balloonPage != null || mainframe.UpdateStatus.IndexOf(updateItem.Text, StringComparison.Ordinal) < 0) throw new Exception("The update menu, balloon or Mainframe text is wrong.");
+                                if (!helpItem.DropDownItems.Contains(checkItem) || checkItem.Text != "Check for updates" || !menu.Items.Contains(updateItem) || updateItem.Text != "Restart to update to DesktopNeon 9.0.0" || tray.BalloonTipText != updateItem.Text || tray.BalloonTipTitle != "Capri update ready" || !balloonUpdate || balloonPage != null || mainframe.UpdateStatus.IndexOf(updateItem.Text, StringComparison.Ordinal) < 0) throw new Exception("The update menu, balloon or Mainframe text is wrong.");
                                 if (mainframe.Overlap() != null) throw new Exception("The update note overlaps Mainframe controls: " + mainframe.Overlap());
                                 checks.Add("PASS cached update reused across checks and sessions, manual menu and Mainframe checks, restart menu and balloon text");
                                 updateItem.PerformClick();
@@ -63452,13 +63930,13 @@ namespace CapriDesktop
                             mediumSize.PerformClick();
                             checks.Add("PASS size menu: Small and Medium under HER SIZE in Display");
                             System.Collections.Generic.List<string> tops = new System.Collections.Generic.List<string>();
-                            foreach (ToolStripItem top in menu.Items) if (top.Available) tops.Add(top == feedItem ? "Feed her" : top.Text);
+                            foreach (ToolStripItem top in menu.Items) if (top.Available) tops.Add(top.Text);
                             System.Collections.Generic.List<string> optionRows = new System.Collections.Generic.List<string>();
                             foreach (ToolStripItem inside in optionsItem.DropDownItems) if (inside.Available) optionRows.Add(inside.Text);
-                            if (string.Join(",", tops.ToArray()) != MenuTitle(TestCopy) + ",,Open Capri Mainframe,Capri options," + (RunningPet != null ? "Tamagotchi" : "Feed her") + ",Personality,Play,Streaming,Toggles,Help,,Quit Capri"
-                                || string.Join(",", optionRows.ToArray()) != "Hologram,Mute her," + Mainframe.QuietTimer + ",Focus mode," + (hidden ? "Show Capri" : "Hide Capri") + ",MD editor,Her folder,Clear memory,,Display,Move,Test"
+                            if (string.Join(",", tops.ToArray()) != MenuTitle(TestCopy) + ",,Open DesktopNeon Mainframe,DesktopNeon options,Interactions,Personality,Play,Streaming,Toggles,Help,,Quit DesktopNeon"
+                                || string.Join(",", optionRows.ToArray()) != "Hologram,Mute her," + Mainframe.QuietTimer + ",Focus mode," + Brain.HideShow(hidden, null) + ",MD editor,Her folder,Clear memory,,Models,Display,Move,Test"
                                 || displayMenu.DropDownItems.Contains(hologramItem)
-                                || !streamItem.DropDownItems.Contains(backdropItem) || !streamItem.DropDownItems.Contains(twitchItem)) throw new Exception("Her right-click menu is not the one she ships: " + string.Join(",", tops.ToArray()) + "; Capri options: " + string.Join(",", optionRows.ToArray()) + ", Hologram in Display " + displayMenu.DropDownItems.Contains(hologramItem));
+                                || !streamItem.DropDownItems.Contains(backdropItem) || !streamItem.DropDownItems.Contains(twitchItem)) throw new Exception("Her right-click menu is not the one she ships: " + string.Join(",", tops.ToArray()) + "; DesktopNeon options: " + string.Join(",", optionRows.ToArray()) + ", Hologram in Display " + displayMenu.DropDownItems.Contains(hologramItem));
                             bool hiddenWas = hidden, popsWere = preferences.CheckIns;
                             Point popFrom = anchor;
                             Ledge popSeat = seat;
@@ -63846,7 +64324,7 @@ namespace CapriDesktop
                                 }
                                 int discordPid = Process.GetCurrentProcess().Id;
                                 if (discordHelloOp != 0 || discordHello == null || discordHello.IndexOf("\"client_id\":\"1431234567890123456\"", StringComparison.Ordinal) < 0 || discordHello.IndexOf("\"v\":1", StringComparison.Ordinal) < 0) throw new Exception("Her Discord hello was wrong: " + discordHelloOp + " " + discordHello);
-                                if (discordLineOp != 1 || discordLine == null || discordLine.IndexOf("\"cmd\":\"SET_ACTIVITY\"", StringComparison.Ordinal) < 0 || discordLine.IndexOf("\"details\":\"Dancing to music\"", StringComparison.Ordinal) < 0 || discordLine.IndexOf("\"large_image\":\"capri\"", StringComparison.Ordinal) < 0 || discordLine.IndexOf("\"pid\":" + discordPid, StringComparison.Ordinal) < 0 || discordLine.IndexOf("\"start\":", StringComparison.Ordinal) < 0 || discordLine.IndexOf("\"label\":\"Get Capri\"", StringComparison.Ordinal) < 0) throw new Exception("Her Discord status line was wrong: " + discordLineOp + " " + discordLine);
+                                if (discordLineOp != 1 || discordLine == null || discordLine.IndexOf("\"cmd\":\"SET_ACTIVITY\"", StringComparison.Ordinal) < 0 || discordLine.IndexOf("\"details\":\"Dancing to music\"", StringComparison.Ordinal) < 0 || discordLine.IndexOf("\"large_image\":\"capri\"", StringComparison.Ordinal) < 0 || discordLine.IndexOf("\"pid\":" + discordPid, StringComparison.Ordinal) < 0 || discordLine.IndexOf("\"start\":", StringComparison.Ordinal) < 0 || discordLine.IndexOf("\"label\":\"Get DesktopNeon\"", StringComparison.Ordinal) < 0) throw new Exception("Her Discord status line was wrong: " + discordLineOp + " " + discordLine);
                                 if (discordSeen != "Showing: Dancing to music" || !discordHungUp) throw new Exception("Her Discord status didn't settle or hang up: " + discordSeen + ", hung up " + discordHungUp);
                                 if (Presence.Look("Plugged in") != "plugged" || Presence.Look("Playing a game") != "game" || Presence.Look("Streaming") != "live" || Presence.Look("Using the computer") != "computer" || Presence.Look("Multiplying") != "clones"
                                     || Presence.Badge("Using the computer") != "cursor" || Presence.Badge("Playing a game") != "controller" || Presence.Badge("Plugged in") != null || Presence.Header("Voice chatting") != 2 || Presence.Header("Plugged in") != 0) throw new Exception("Her Discord looks were picked wrong.");
@@ -63921,7 +64399,7 @@ namespace CapriDesktop
                                 preferences.NoDiscord = discordOffWas;
                                 mainframe.Sync();
                                 if (new Preferences().NoDiscord || !discordShownOn || !discordTurnedOff || !discordBackOn) throw new Exception("The Show on Discord switch went wrong: shown " + discordShownOn + ", off " + discordTurnedOff + ", back on " + discordBackOn);
-                                checks.Add("PASS Discord status: on by default, a pretend Discord hears her hello with the app's id and 'Dancing to music' with her picture, start time and Get Capri button, she hangs up when it's turned off, her moving art and glitch controller (with her version on the end so Discord fetches them fresh), plain words and clone count go out and fall back to the plain line if Discord says no, her states read Plugged in, Dancing to music, Dancing (asked, with no music), Asleep and Voice chatting, and the Mainframe switch turns it off and back on");
+                                checks.Add("PASS Discord status: on by default, a pretend Discord hears her hello with the app's id and 'Dancing to music' with her picture, start time and Get DesktopNeon button, she hangs up when it's turned off, her moving art and glitch controller (with her version on the end so Discord fetches them fresh), plain words and clone count go out and fall back to the plain line if Discord says no, her states read Plugged in, Dancing to music, Dancing (asked, with no music), Asleep and Voice chatting, and the Mainframe switch turns it off and back on");
                             }
                             Clip[] strips = { idle, idleBlink, idleBlinkGlitch, grin, glitch, dangle, sleep, wake, perch, perchBlink, perchBlinkGlitch, perchGlitch, idle };
                             int[] cells = { 0, 1, 1, 0, 1, 3, 0, 4, 8, 1, 1, 1, 0 };
@@ -67381,7 +67859,7 @@ namespace CapriDesktop
                                     BrainException ramOld = new BrainException("model requires more system memory (8.8 GiB) than is available (4.8 GiB)");
                                     BrainException diskFull = new BrainException("write C:" + (char)92 + "Users" + (char)92 + "x" + (char)92 + ".ollama" + (char)92 + "models" + (char)92 + "blobs" + (char)92 + "sha256-1-partial-0: There is not enough space on the disk.");
                                     BrainException otherError = new BrainException("model 'gemma' not found");
-                                    if (!ramShort.Told || ramShort.Message != "Your PC doesn't have enough free RAM for this brain: it needs 8.8 GB and only 4.8 GB is free right now. Close some apps, browser tabs or games and try again, or pick a smaller brain under BRAIN in Capri Mainframe." || !ramOld.Told || ramOld.Message.IndexOf("needs 8.8 GB and only 4.8 GB is free", StringComparison.Ordinal) < 0 || !diskFull.Told || diskFull.Message != "Your storage is full, so my brain doesn't fit on your PC. Delete big files you don't need or empty the Recycle Bin, then try again." || otherError.Told || otherError.Message != "model 'gemma' not found" || !new BrainException("CUDA error: out of memory").Told || !new BrainException("no space left on device").Message.StartsWith("Your storage is full", StringComparison.Ordinal)) throw new Exception("Memory and storage errors weren't spelled out: " + ramShort.Message + " / " + diskFull.Message);
+                                    if (!ramShort.Told || ramShort.Message != "Your PC doesn't have enough free RAM for this brain: it needs 8.8 GB and only 4.8 GB is free right now. Close some apps, browser tabs or games and try again, or pick a smaller brain under BRAIN in DesktopNeon Mainframe." || !ramOld.Told || ramOld.Message.IndexOf("needs 8.8 GB and only 4.8 GB is free", StringComparison.Ordinal) < 0 || !diskFull.Told || diskFull.Message != "Your storage is full, so my brain doesn't fit on your PC. Delete big files you don't need or empty the Recycle Bin, then try again." || otherError.Told || otherError.Message != "model 'gemma' not found" || !new BrainException("CUDA error: out of memory").Told || !new BrainException("no space left on device").Message.StartsWith("Your storage is full", StringComparison.Ordinal)) throw new Exception("Memory and storage errors weren't spelled out: " + ramShort.Message + " / " + diskFull.Message);
                                     string ramLine = Brain.Brief(ramShort.Message), diskLine = Brain.Brief(diskFull.Message);
                                     if (ramLine != "Not enough free RAM: it needs 8.8 GB, only 4.8 GB is free." || diskLine != "Your storage is full. Free up space, then try again." || Brain.Brief("There is not enough space on the disk.") != diskLine || Brain.Brief("model 'gemma' not found") != null || ramLine.Length > 60 || diskLine.Length > 60) throw new Exception("The short Mainframe lines for memory and storage went wrong: " + ramLine + " / " + diskLine);
                                     checks.Add("PASS plain errors: not enough RAM says how much the brain needs and how much is free and to close apps or pick a smaller brain, a full drive says your storage is full and to free up space, both have short Mainframe lines, and other errors pass through");
@@ -67390,8 +67868,8 @@ namespace CapriDesktop
                                     if (Brain.Meaning(429, "{\"error\":{\"message\":\"You have no credits remaining. Add credits to continue using the API.\",\"type\":\"insufficient_quota\"}}") != broke || Brain.Meaning(402, "{\"error\":{\"message\":\"Insufficient Balance\"}}") != broke
                                         || Brain.Meaning(400, "{\"type\":\"error\",\"error\":{\"message\":\"Your credit balance is too low to access the Anthropic API.\"}}") != broke || Brain.Meaning(429, "{\"status\":429,\"title\":\"Too Many Requests\"}") != "Too many requests. Wait a minute, then try again."
                                         || Brain.Meaning(401, "{\"error\":\"bad key\"}") != Brain.Rejected(null) || Brain.Meaning(400, "{\"error\":\"bad request\"}") != null
-                                        || Brain.Meaning(401, "{\"error\":\"bad key\"}", false, false, "NVIDIA") != "NVIDIA rejected the key for my brain. Press Forget under BRAIN in Capri Mainframe, then paste it again."
-                                        || Brain.Meaning(403, "{\"error\":\"bad key\"}", false, false, Cloud.CompanyOf("custom")) != "The key for my brain was rejected. Press Forget under BRAIN in Capri Mainframe, then paste it again."
+                                        || Brain.Meaning(401, "{\"error\":\"bad key\"}", false, false, "NVIDIA") != "NVIDIA rejected the key for my brain. Press Forget under BRAIN in DesktopNeon Mainframe, then paste it again."
+                                        || Brain.Meaning(403, "{\"error\":\"bad key\"}", false, false, Cloud.CompanyOf("custom")) != "The key for my brain was rejected. Press Forget under BRAIN in DesktopNeon Mainframe, then paste it again."
                                         || Brain.Meaning(403, "{\"error\":{\"message\":\"Method doesn't allow unregistered callers\",\"status\":\"PERMISSION_DENIED\"}}", true) != Brain.NewKey || Brain.Meaning(400, "{\"error\":{\"message\":\"API key not valid.\"}}") != null
                                         || Brain.Meaning(400, "{\"error\":{\"message\":\"Gemini API free tier is not available in your country. Please enable billing on your project in Google AI Studio.\",\"status\":\"FAILED_PRECONDITION\"}}", true) != Brain.Unserved
                                         || Brain.Meaning(400, "{\"error\":{\"message\":\"Billing is disabled for this project.\",\"status\":\"FAILED_PRECONDITION\"}}", true) != broke || Brain.Meaning(400, "{\"error\":{\"message\":\"contents is not specified\",\"status\":\"INVALID_ARGUMENT\"}}", true) != null
@@ -67885,7 +68363,7 @@ namespace CapriDesktop
                                     try { eyes.See(picture, "Plain.", "What is this?", 160); }
                                     catch (BrainException error) { boltSaw = error.Message; }
                                     finally { textOnly.Stop(); Brain.Nvidia = seeUrl; }
-                                    if (boltSaw != "nvidia/nemotron-3.5-bolt-e4b can't see screens. In Capri Mainframe, pick a model that can, like nvidia/nemotron-3.5-super-vl-120b-a12b." || eyes.Unsighted != bolt.Model) throw new Exception("A text-only model's image error was not explained: " + boltSaw);
+                                    if (boltSaw != "nvidia/nemotron-3.5-bolt-e4b can't see screens. In DesktopNeon Mainframe, pick a model that can, like nvidia/nemotron-3.5-super-vl-120b-a12b." || eyes.Unsighted != bolt.Model) throw new Exception("A text-only model's image error was not explained: " + boltSaw);
                                     brain.Remote = bolt;
                                     brain.Model = bolt.Model;
                                     brain.Unsighted = bolt.Model;
@@ -68370,8 +68848,8 @@ namespace CapriDesktop
                             bool balloonOpened = mainframe.Visible;
                             balloonMainframe = false;
                             if (!mainframeShown) mainframe.Hide();
-                            if (!balloonOpened) throw new Exception("Clicking the download popup didn't open Capri Mainframe.");
-                            checks.Add("PASS voice installs: her free voice and ears get one dotted bar under VOICE that pushes the rest down without overlaps and closes when done, and the download popup opens Capri Mainframe");
+                            if (!balloonOpened) throw new Exception("Clicking the download popup didn't open DesktopNeon Mainframe.");
+                            checks.Add("PASS voice installs: her free voice and ears get one dotted bar under VOICE that pushes the rest down without overlaps and closes when done, and the download popup opens DesktopNeon Mainframe");
                             SmokeLocalPicker(checks);
                             SmokeBrainSettings(checks);
                             int mainTall = mainframe.ClientSize.Height, mainWide = mainframe.ClientSize.Width;
@@ -68403,7 +68881,7 @@ namespace CapriDesktop
                             // Her default personality and safety lines are in code, her reply rules come last, and her
                             // chat and voice-chat prompts start with all three. The hash is of this build's personality
                             // and safety lines.
-                            const string todaysPersona = "5ec6b8eeb25c50ff4ca2be2521b755094e0b973775f7ba13513f39c4c1ba6e77";
+                            const string todaysPersona = "71b354ee398bcafd5c4879097c9e5bae1fcebe11ece1b74a222ec9dc8b43539c";
                             Func<string, string> personaHash = delegate(string text) { using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(new System.Text.UTF8Encoding(false).GetBytes(text))).Replace("-", "").ToLowerInvariant(); };
                             bool personaEditable = mainframe.PersonalityShown != "Her personality";
                             // Read with the other side off, as a new install starts: a run of the steps alone has it on.
@@ -68412,7 +68890,7 @@ namespace CapriDesktop
                             // Her three fixed parts. Her mood and how hard she leans into a bit follow them as lines of
                             // their own, so the whole persona only has to start with these.
                             string personaParts = Brain.DefaultPersonality + "\n" + Brain.Safety + "\n" + Brain.Machinery;
-                            bool personaFixed = Brain.Persona.StartsWith(personaParts, StringComparison.Ordinal) && personaParts.Length == 7523 && personaHash(personaParts) == todaysPersona && Brain.PersonalityStamp == ""
+                            bool personaFixed = Brain.Persona.StartsWith(personaParts, StringComparison.Ordinal) && personaParts.Length == 7529 && personaHash(personaParts) == todaysPersona && Brain.PersonalityStamp == ""
                                 && Brain.Character.StartsWith(Brain.Persona, StringComparison.Ordinal) && Agent.Prompt.StartsWith(Brain.Persona + Hands.Note, StringComparison.Ordinal)
                                 && Brain.Machinery.IndexOf("call people only by names you've actually seen or heard", StringComparison.Ordinal) > 0 && Brain.Machinery.IndexOf("never apologise for the same thing twice", StringComparison.Ordinal) > 0
                                 && Computer.Playing.IndexOf("never invent a name, a message or something nobody said", StringComparison.Ordinal) > 0
@@ -68899,7 +69377,7 @@ namespace CapriDesktop
                                     || vbOn != vbLine + "Discord isn't hearing it yet: do 1 and 2, then join a call." || !vbAdvice || vbObs != vbLine + "OBS hears it now. Discord doesn't yet." || vbAll != vbLine + "OBS, Discord and Roblox hear it now."
                                     || rowsOwn != "Input: Headset Microphone (stand-in) | Output: " + MicMix.CableEnd || !inputSaved || !earsLeft || rowsBack != "Input: Microphone (stand-in) | Output: " + MicMix.CableEnd || !outputSaved || !outputBack
                                     || steamDiscord != "on | Microphone (stand-in) | " + steamName + " | On: your mic and her voice are going in. | " + steamName + " | Discord hears it now."
-                                    || at100 != null || at150 != null || at200 != null || !toolValid || toolSaid != "Opened Capri Mainframe." || toolShown != steamDiscord)
+                                    || at100 != null || at150 != null || at200 != null || !toolValid || toolSaid != "Opened DesktopNeon Mainframe." || toolShown != steamDiscord)
                                     throw new Exception("Her voice in your mic's setup went wrong: " + string.Join(" / ", new[] { noCable, steamOff, steamAdvice.ToString(), steamFarOff, vbOn, vbAdvice.ToString(), vbObs, vbAll, rowsOwn, inputSaved.ToString(), earsLeft.ToString(), rowsBack, outputSaved.ToString(), outputBack.ToString(), steamDiscord, at100, at150, at200, toolValid.ToString(), toolSaid, toolShown }));
                                 checks.Add("PASS her voice in your mic's setup window: with only Steam's mic it says VB-CABLE usually sounds better and to pick Output to get it, and leaves that advice behind with VB-CABLE installed; it says to get VB-CABLE first, to turn the switch on, or to turn the far end on in Windows, names the exact mic to pick in Discord (Steam's or VB-CABLE's far end) and who hears it now, Discord's test builds as Discord, and its own switch starts the mix; Discord's steps turn Echo Cancellation off and Noise Suppression to None and say why; Settings' Input moves the running mix to a mic of its own and back to her ears' one, her ears' pick leaves its own one alone, Output's pick is saved and reaches the mix, her mainframe tool opens the window as mixer, and it fits at 100, 150 and 200%");
                             });
@@ -69920,7 +70398,7 @@ namespace CapriDesktop
                             if (voice.VoiceId != null || preferences.VoiceId != null || voice.Model != null || mainframe.VoiceStatus != "Needs your Voice ID. |  | Default model | Forget") throw new Exception("Blank voice was not cleared: " + mainframe.VoiceStatus);
                             CloseTalk();
                             pill.Press(2);
-                            if (pill.Chatting || chatting || reply != "Voice chat needs my Voice ID, choom. Right-click me, open Capri Mainframe and pick a voice in the Voice ID box under VOICE. Type to me for now.") throw new Exception("Wave without a Voice ID did not point to the Mainframe.");
+                            if (pill.Chatting || chatting || reply != "Voice chat needs my Voice ID, choom. Right-click me, open DesktopNeon Mainframe and pick a voice in the Voice ID box under VOICE. Type to me for now.") throw new Exception("Wave without a Voice ID did not point to the Mainframe.");
                             CloseTalk();
                             preferences.VoiceKey = sealedKey;
                             ForgetVoice();
@@ -71528,13 +72006,16 @@ namespace CapriDesktop
                                     errors.Start(); outputPipe.Start();
                                     if (!pipe.WaitForExit(15000) || !errors.Join(2000) || !outputPipe.Join(2000)) throw new Exception("The smoke child's pipes did not finish.");
                                     if (pipe.ExitCode != 0 || pipeError != new string('e', 131072) || pipeOutput != new string('o', 131072)
-                                        || shaOf(File.ReadAllBytes(Path.Combine(Path.Combine(pipeInto, "pack"), "tricky.bin"))) != shaOf(trickyBytes)) throw new Exception("The smoke child's pipes or paths changed.");
+                                        || shaOf(File.ReadAllBytes(Path.Combine(Path.Combine(pipeInto, "pack"), "tricky.bin"))) != shaOf(trickyBytes))
+                                        throw new Exception("The smoke child's pipes or paths changed: exit " + pipe.ExitCode + ", error " + (pipeError == null ? "none" : pipeError.Length + " chars" + (pipeError.TrimStart('e').Trim().Length > 0 ? " (" + RemoteMessages.Clip(pipeError.TrimStart('e').Trim(), 300) + ")" : "")) + ", output " + (pipeOutput == null ? "none" : pipeOutput.Length + " chars") + ", file " + (File.Exists(Path.Combine(Path.Combine(pipeInto, "pack"), "tricky.bin")) ? "unpacked" : "missing") + ".");
                                 }
                                 finally { pipeJob.Stop(); }
                                 File.Delete(pipeTar);
                                 Directory.Delete(pipeInto, true);
                                 checks.Add("PASS smoke child pipes: both streams carry 131072 characters; spaced paths and a trailing folder slash reach tar");
-                                foreach (string tarTest in new[] { "pipes", "failure", "start", "hang", "plain-hang", "plain-failure", "plain-empty", "plain-start" })
+                                // Tar's own failures need a tar: without one her ears never start it, and her readers are checked above.
+                                if (bunzipOwn) checks.Add("LIMIT ears tar: no tar.exe here, so tar failing, hanging or flooding its pipes was not run; her own readers were");
+                                else foreach (string tarTest in new[] { "pipes", "failure", "start", "hang", "plain-hang", "plain-failure", "plain-empty", "plain-start" })
                                 {
                                     string tarInstallRoot = Path.Combine(bunzipRoot, "install");
                                     string tarFolder = Path.Combine(Path.Combine(tarInstallRoot, "ears"), LocalEars.Pack);
@@ -71622,7 +72103,7 @@ namespace CapriDesktop
                                         if (tarChild != null) tarChild.Dispose();
                                     }
                                 }
-                                checks.Add("PASS ears tar: both output pipes drain; failed compressed tar falls back to Bunzip then plain tar; failed, missing, empty-error or timed-out plain tar falls back to her reader; a hung tar and its child are killed, partial files are cleared and no plain archive stays behind");
+                                if (!bunzipOwn) checks.Add("PASS ears tar: both output pipes drain; failed compressed tar falls back to Bunzip then plain tar; failed, missing, empty-error or timed-out plain tar falls back to her reader; a hung tar and its child are killed, partial files are cleared and no plain archive stays behind");
                                 LocalEars.SystemBzip = false;
                                 Directory.CreateDirectory(bunzipInto);
                                 File.WriteAllText(Path.Combine(bunzipInto, "partial.txt"), "partial");
@@ -71929,7 +72410,7 @@ namespace CapriDesktop
                         }
                         else if (step == 4)
                         {
-                            if ((talkState != TalkState.Talking && talkState != TalkState.Online) || reply != "Still here." || mouths != null || pace != LettersPerSecond || mainframe.VoiceStatus.IndexOf("Out of ElevenLabs credits. Pick PREBUILT LOCAL in Capri Mainframe and get her free voice.", StringComparison.Ordinal) != 0 || !voiceBroke) throw new Exception("Voice failure did not fall back to text: " + mainframe.VoiceStatus);
+                            if ((talkState != TalkState.Talking && talkState != TalkState.Online) || reply != "Still here." || mouths != null || pace != LettersPerSecond || mainframe.VoiceStatus.IndexOf("Out of ElevenLabs credits. Pick PREBUILT LOCAL in DesktopNeon Mainframe and get her free voice.", StringComparison.Ordinal) != 0 || !voiceBroke) throw new Exception("Voice failure did not fall back to text: " + mainframe.VoiceStatus);
                             Func<string, byte[]> broke = delegate(string words) { throw new VoiceException("Out of ElevenLabs credits. Pick PREBUILT LOCAL in the Mainframe."); };
                             string freeHeard = null;
                             Func<string, byte[]> freeVoice = delegate(string words) { freeHeard = words; return tone; };
@@ -72555,7 +73036,7 @@ namespace CapriDesktop
                             checks.Add("PASS her wake word pack: pinned to Capri's own copy of k2-fsa's sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2 (17,626,723 bytes, its SHA-256), it downloads with its checksum into wake, unpacks with Windows tar and only counts as ready once her free voice brings sherpa-onnx");
                             // The real spotter, where her free voice is on this PC: she says "Hey Capri" in her four voices and it fires each time,
                             // and it stays quiet through everyday talk and her own lines, and through "Hey Capri" while she's talking.
-                            string herData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Capri");
+                            string herData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopNeon");
                             string wakeVoiceData = kokoro.Installed ? Path.GetDirectoryName(settingsPath) : herData;
                             LocalVoice wakeSpeaker = new LocalVoice(wakeVoiceData);
                             if (IntPtr.Size != 8 || !wakeSpeaker.Installed) checks.Add("LIMIT Hey Capri on real speech not run; her free voice, which brings sherpa-onnx and says the test lines, is not installed on this PC");
@@ -72573,7 +73054,7 @@ namespace CapriDesktop
                                     FreeStyle styleWas = wakeSpeaker.Style;
                                     string[] wakeSays = { "Hey Capri.", "Hey Capri, what's the weather like?" };
                                     string[] talkSays = { "Hey, can you pass me the remote?", "Hey Siri, set a timer for five minutes.", "We sailed to the island of Capri last summer.", "Hey Kerry, are you coming tonight?", "That cappuccino was really good.", "Hey, carry this box for me, would you?", "A caprese salad, please.", "Capricorn is my star sign." };
-                                    string[] herSays = { "I'm back, choom.", "Hey choom! Net's been quiet, too quiet. Time to stir up some trouble.", "Right-click me, open Capri Mainframe and pick a voice in the Voice ID box under VOICE.", "Hey, it's me, Capri.", WakeLines[0], WakeLines[1] };
+                                    string[] herSays = { "I'm back, choom.", "Hey choom! Net's been quiet, too quiet. Time to stir up some trouble.", "Right-click me, open DesktopNeon Mainframe and pick a voice in the Voice ID box under VOICE.", "Hey, it's me, Capri.", WakeLines[0], WakeLines[1] };
                                     System.Collections.Generic.List<string> wakeMissed = new System.Collections.Generic.List<string>(), wakeWrong = new System.Collections.Generic.List<string>();
                                     int wakeTold = 0, wakeCaught = 0, wakeFired = 0;
                                     short[] heldLine = null;
@@ -72617,6 +73098,17 @@ namespace CapriDesktop
                                         for (int pass = 0; pass < 2; pass++)
                                             for (int at = 0; at + Ears.Chunk <= heldLine.Length; at += Ears.Chunk) { short[] chunk = new short[Ears.Chunk]; Array.Copy(heldLine, at, chunk, 0, chunk.Length); if (pass == 0) realWake.Feed(chunk); else realWake.Feed(new short[Ears.Chunk]); }
                                         if (heardHeld != 0 || wakeFired != 1) wakeWrong.Add("live: " + heardHeld + " while she talked, " + wakeFired + " after");
+                                        // Another personality's name: "Hey Cortani" wakes her and "Hey Capri" no longer does.
+                                        Func<string[]> namesWas = WakeWord.Names;
+                                        int renamedHeard, renamedOld;
+                                        try
+                                        {
+                                            WakeWord.Names = delegate { return new[] { "Cortani", "kortani" }; };
+                                            renamedHeard = realWake.Spot(say("Hey Cortani.")) + realWake.Spot(say("Hey Cortani, what's the weather like?"));
+                                            renamedOld = realWake.Spot(say("Hey Capri."));
+                                        }
+                                        finally { WakeWord.Names = namesWas; }
+                                        if (renamedHeard < 2 || renamedOld > 0) wakeWrong.Add("named Cortani: " + renamedHeard + " of 2 for Hey Cortani, " + renamedOld + " for Hey Capri");
                                     }
                                     finally
                                     {
@@ -72629,7 +73121,7 @@ namespace CapriDesktop
                                         realWake.Dispose();
                                     }
                                     if (wakeMissed.Count > 0 || wakeWrong.Count > 0) throw new Exception("Hey Capri on her free voice: missed " + string.Join(" | ", wakeMissed.ToArray()) + "; fired on " + string.Join(" | ", wakeWrong.ToArray()));
-                                    checks.Add("PASS Hey Capri on real speech: her free voice said \"Hey Capri\" " + wakeTold + " ways (her four voices, alone and before a question) and the spotter fired on all " + wakeCaught + "; it stayed quiet through " + talkSays.Length + " everyday lines (Hey Siri, Hey Kerry, the island of Capri, cappuccino and more) and " + herSays.Length + " of her own lines, and live it heard nothing of \"Hey Capri\" while she talked and fired once on it after");
+                                    checks.Add("PASS Hey Capri on real speech: her free voice said \"Hey Capri\" " + wakeTold + " ways (her four voices, alone and before a question) and the spotter fired on all " + wakeCaught + ", and named Cortani it fired on Hey Cortani and not on Hey Capri; it stayed quiet through " + talkSays.Length + " everyday lines (Hey Siri, Hey Kerry, the island of Capri, cappuccino and more) and " + herSays.Length + " of her own lines, and live it heard nothing of \"Hey Capri\" while she talked and fired once on it after");
                                 }
                             }
                             bool quietBeforeCredits = preferences.Quiet;
@@ -73224,6 +73716,8 @@ namespace CapriDesktop
                             else checks.Add("LIMIT Windows online dictation did not load on this PC: " + realEars[0]);
                             if (realEars[1].StartsWith("heard ", StringComparison.Ordinal) && realEars[1].IndexOf("game", StringComparison.OrdinalIgnoreCase) >= 0) checks.Add("PASS offline Windows hearing turned a spoken test line into \"" + realEars[1].Substring(6) + "\"");
                             else if (realEars[1].IndexOf(Hearing.NoRecognizer, StringComparison.Ordinal) >= 0) checks.Add("LIMIT this PC has no offline Windows recognizer");
+                            // The test line is spoken by a Windows voice; a Windows with none has nothing to hear.
+                            else if (realEars[1].IndexOf("No voice installed", StringComparison.OrdinalIgnoreCase) >= 0) checks.Add("LIMIT this PC has no Windows speech voice to speak the test line, so offline hearing was not tried");
                             else throw new Exception("Offline Windows hearing missed a spoken test line: " + realEars[1]);
                             checks.Add("LIMIT free voice chat used a stand-in for Windows online dictation; hearing a real voice through the mic needs a manual check");
                             heard = "Hello Capri.";
@@ -73670,7 +74164,7 @@ namespace CapriDesktop
                             errorRemote = brain.Remote;
                             brain.Remote = new Cloud("nvapi-test", "google/gemma-4-31b-it");
                             Speak = delegate { Interlocked.Increment(ref errorVoice); return tone; };
-                            Think = delegate { throw new BrainException("That model sent thoughts without an answer. Pick another model in Capri Mainframe.", true); };
+                            Think = delegate { throw new BrainException("That model sent thoughts without an answer. Pick another model in DesktopNeon Mainframe.", true); };
                             Hear("hey");
                         }
                         else if (step == 18)
@@ -73681,7 +74175,7 @@ namespace CapriDesktop
                                 if (errorDeadline == 0) errorDeadline = clock.Elapsed.TotalSeconds + 5;
                                 if (clock.Elapsed.TotalSeconds < errorDeadline) return;
                             }
-                            if (talkState != TalkState.Dormant || reply != "That model sent thoughts without an answer. Pick another model in Capri Mainframe." || errorVoice != 0 || !double.IsNaN(thinkingSince)) throw new Exception("An explained cloud error stayed blank or waited for voice: " + talkState + " | " + reply + " | " + errorVoice + " | " + thinkingSince + " (her reply got to: " + replyStage + ", now " + clock.Elapsed.TotalSeconds.ToString("0.0") + ")");
+                            if (talkState != TalkState.Dormant || reply != "That model sent thoughts without an answer. Pick another model in DesktopNeon Mainframe." || errorVoice != 0 || !double.IsNaN(thinkingSince)) throw new Exception("An explained cloud error stayed blank or waited for voice: " + talkState + " | " + reply + " | " + errorVoice + " | " + thinkingSince + " (her reply got to: " + replyStage + ", now " + clock.Elapsed.TotalSeconds.ToString("0.0") + ")");
                             Think = delegate { throw new WebException("late", WebExceptionStatus.Timeout); };
                             cloudModels = null;
                             stalled.Clear();
@@ -73697,7 +74191,7 @@ namespace CapriDesktop
                             if (Brain.Next("minimaxai/minimax-m3.1-flash", byPace, new System.Collections.Generic.HashSet<string>()) != "nvidia/nemotron-3.5-super-vl-120b-a12b" || Brain.Next("nvidia/nemotron-3.5-super-vl-120b-a12b", byPace, new System.Collections.Generic.HashSet<string> { "minimaxai/minimax-m3.1-flash" }) != "nvidia/nemotron-3-ultra-550b-a55b" || Brain.DefaultCloudModel("nvidia", byPace) != "minimaxai/minimax-m3.1-flash") throw new Exception("Her NVIDIA order is not MiniMax, Super, Ultra.");
                             if (Brain.Next("nvidia/nemotron-3.5-super-vl-120b-a12b", new System.Collections.Generic.List<string> { "nvidia/nemotron-3.5-super-vl-120b-a12b", "openai/gpt-oss-20b", "moonshotai/kimi-k2.6" }, new System.Collections.Generic.HashSet<string>()) != "openai/gpt-oss-20b" || !Brain.Stalled(new BrainException(Brain.Gone)) || !Brain.Stalled(new BrainException(Brain.Down)) || Brain.Stalled(new BrainException(Brain.Rejected("NVIDIA")))) throw new Exception("NVIDIA fallbacks were picked wrong.");
                             checks.Add("PASS stuck NVIDIA model: a timeout, a rate limit, a gone model or a server failure switches to the next working NVIDIA model and asks again, at most twice per message");
-                            if (talkState != TalkState.Dormant || reply != "NVIDIA didn't answer in time. Try again or pick another model under BRAIN in Capri Mainframe." || errorVoice != 0) throw new Exception("A cloud timeout did not reach the bubble without voice.");
+                            if (talkState != TalkState.Dormant || reply != "NVIDIA didn't answer in time. Try again or pick another model under BRAIN in DesktopNeon Mainframe." || errorVoice != 0) throw new Exception("A cloud timeout did not reach the bubble without voice.");
                             // Cloud model lock: on, a stuck model keeps its error and she stays; off, a stand-in carries on the same chat.
                             string[] stalledBefore = new string[stalled.Count];
                             stalled.CopyTo(stalledBefore);
@@ -76594,20 +77088,25 @@ namespace CapriDesktop
                     return file;
                 };
                 if (!ImportMod(skin("update-worn", "1")) || !ImportMod(skin("update-spare", "1")) || !ImportMod(skin("update-worn", "1"))) throw new Exception("The test skins didn't import: " + modStatus.Text);
+                mods.Wear("update-worn");
                 mods.Set(mods.All.Find(mod => mod.File.Id == "update-spare"), false, ModAsk);
                 Mod spare = mods.Update(skin("update-spare", "2"), ModAsk);
                 Mod worn = mods.All.Find(mod => mod.File.Id == "update-worn");
                 if (spare == null || spare.On || spare.File.Version != "2" || worn == null || !worn.On || Companion.SkinFolder == null || !Companion.SkinFolder.TrimEnd(Path.DirectorySeparatorChar).EndsWith("update-worn-skin", StringComparison.OrdinalIgnoreCase)) throw new Exception("Updating a skin that was off changed which skin she wears: " + Companion.SkinFolder);
                 Mod again = mods.Update(skin("update-worn", "2"), ModAsk);
-                if (again == null || !again.On || again.File.Version != "2" || mods.All.Find(mod => mod.File.Id == "update-spare").On) throw new Exception("Updating the skin she wears took it off or put another on.");
+                if (again == null || !again.On || again.File.Version != "2" || mods.ModelNow() != "update-worn" || mods.All.Find(mod => mod.File.Id == "update-spare").On) throw new Exception("Updating the skin she wears took it off or put another on.");
                 checks.Add("PASS mod updates: updating a skin that's off leaves the one she's wearing on, and updating the one she wears keeps it on");
 
+                // The spare turned on is offered; worn, it takes the first's place, and updating the one not worn leaves her so.
                 mods.Set(mods.All.Find(mod => mod.File.Id == "update-spare"), true, ModAsk);
-                string outfit = Companion.SkinFolder, layers = string.Join("|", Companion.SkinAccessories);
+                bool offeredOnly = mods.ModelNow() == "update-worn";
+                mods.Wear("update-spare");
+                string outfit = Companion.SkinFolder;
+                bool swapped = offeredOnly && mods.All.Find(mod => mod.File.Id == "update-worn").On && outfit != null && outfit.TrimEnd(Path.DirectorySeparatorChar).EndsWith("update-spare-skin", StringComparison.OrdinalIgnoreCase);
                 Mod stacked = mods.Update(skin("update-worn", "3"), ModAsk);
                 List<Mod> stack = mods.SkinStack;
-                if (stacked == null || !stacked.On || stacked.File.Version != "3" || stack.Count != 2 || stack[0].File.Id != "update-worn" || stack[1].File.Id != "update-spare" || Companion.SkinFolder != outfit || string.Join("|", Companion.SkinAccessories) != layers) throw new Exception("Updating a stacked skin changed the outfit or layer order.");
-                checks.Add("PASS mod updates: updating the bottom of a skin stack preserves both skins, their order, and the outfit");
+                if (!swapped || stacked == null || !stacked.On || stacked.File.Version != "3" || stack.Count != 1 || stack[0].File.Id != "update-spare" || Companion.SkinFolder != outfit) throw new Exception("Wearing another model pack didn't take the first's place, or updating the one not worn changed what she wears: " + Companion.SkinFolder);
+                checks.Add("PASS mod updates: a second model pack turned on is offered, worn it takes the first's place, and updating the one not worn leaves her in the second");
             }
             finally
             {

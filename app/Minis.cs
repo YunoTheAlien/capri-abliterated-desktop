@@ -63,7 +63,7 @@ namespace CapriDesktop
                 int won = HandResult(YourHand, HerHand);
                 if (won == 1) You++;
                 if (won == 2) Her++;
-                Last = "You: " + Hands[YourHand] + ". Capri: " + Hands[HerHand] + ". " + (won == 0 ? "Tie." : won == 1 ? "Your point." : "My point.");
+                Last = "You: " + Hands[YourHand] + ". " + Brain.HerName + ": " + Hands[HerHand] + ". " + (won == 0 ? "Tie." : won == 1 ? "Your point." : "My point.");
                 if (You == 3 || Her == 3) End(You == 3 ? 1 : 2);
                 return true;
             }
@@ -79,7 +79,7 @@ namespace CapriDesktop
             if (state != 0) { End(state); return true; }
             int reply = Kind == "tic_tac_toe" ? TicReply() : Landing(Cells, FourReply());
             Cells[reply] = 2;
-            Last += " Capri played " + Place(reply) + ".";
+            Last += " " + Brain.HerName + " played " + Place(reply) + ".";
             state = Outcome(Cells, Kind == "connect_four");
             if (state != 0) End(state);
             return true;
@@ -159,21 +159,21 @@ namespace CapriDesktop
             else Score.Draws++;
         }
 
-        internal string Status { get { return Result == 1 ? "You win. Another round?" : Result == 2 ? "Capri wins. Another round?" : Result == 3 ? "Draw. Rematch?" : Last.StartsWith("That ", StringComparison.Ordinal) ? Last : Kind == "rock_paper_scissors" ? "First to 3: you " + You + " / Capri " + Her : "Your turn. You're X, Capri is O."; } }
+        internal string Status { get { return Result == 1 ? "You win. Another round?" : Result == 2 ? Brain.HerName + " wins. Another round?" : Result == 3 ? "Draw. Rematch?" : Last.StartsWith("That ", StringComparison.Ordinal) ? Last : Kind == "rock_paper_scissors" ? "First to 3: you " + You + " / Capri " + Her : "Your turn. You're X, Capri is O."; } }
 
         internal string BoardText()
         {
-            StringBuilder board = new StringBuilder("\nCapri's desktop board: " + Title + ". You are Capri, playing against the user. Level: " + Level + ".\n");
+            StringBuilder board = new StringBuilder("\n" + Brain.HerName + "'s desktop board: " + Title + ". You are " + Brain.HerName + ", playing against the user. Level: " + Level + ".\n");
             if (Kind == "rock_paper_scissors")
-                board.Append("First to 3. User points: ").Append(You).Append(". Capri points: ").Append(Her).Append(".\nLast hands: user ").Append(YourHand < 0 ? "none" : Hands[YourHand]).Append(", Capri ").Append(HerHand < 0 ? "none" : Hands[HerHand]).Append(".\n");
+                board.Append("First to 3. User points: ").Append(You).Append(". " + Brain.HerName + " points: ").Append(Her).Append(".\nLast hands: user ").Append(YourHand < 0 ? "none" : Hands[YourHand]).Append(", Capri ").Append(HerHand < 0 ? "none" : Hands[HerHand]).Append(".\n");
             else
             {
                 int width = Kind == "connect_four" ? 7 : 3;
-                board.Append("X = user, O = Capri, . = empty. Rows top to bottom.\n");
+                board.Append("X = user, O = " + Brain.HerName + ", . = empty. Rows top to bottom.\n");
                 if (width == 7) board.Append("1 2 3 4 5 6 7\n");
                 for (int cell = 0; cell < Cells.Length; cell++) board.Append(Cells[cell] == 1 ? 'X' : Cells[cell] == 2 ? 'O' : '.').Append(cell % width == width - 1 ? '\n' : ' ');
             }
-            board.Append(Result == 1 ? "User wins." : Result == 2 ? "Capri wins." : Result == 3 ? "Draw." : "User to move.").Append('\n').Append(Last).Append("\nSession: ").Append(Score.Text).Append(".\nAnswer their chat from this position. Moves go to mini_game; ordinary chat needs no tool.\n");
+            board.Append(Result == 1 ? "User wins." : Result == 2 ? Brain.HerName + " wins." : Result == 3 ? "Draw." : "User to move.").Append('\n').Append(Last).Append("\nSession: ").Append(Score.Text).Append(".\nAnswer their chat from this position. Moves go to mini_game; ordinary chat needs no tool.\n");
             return board.ToString();
         }
 
@@ -831,7 +831,7 @@ namespace CapriDesktop
         {
             miniContext = chess != null ? chess.Game.BoardText() : minis == null ? "" : minis.Game.BoardText();
             Agent told = agent;
-            if (!localOnly && chess == null && told != null && told.Ready) told.Tell(miniContext.Length == 0 ? "Capri's desktop board is closed." : miniContext);
+            if (!localOnly && chess == null && told != null && told.Ready) told.Tell(miniContext.Length == 0 ? Brain.HerName + "'s desktop board is closed." : miniContext);
         }
 
         private void MiniPlayed()

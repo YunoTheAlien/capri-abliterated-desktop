@@ -9,7 +9,7 @@ using System.Threading;
 
 namespace CapriDesktop
 {
-    // Capri Remote's tests, built apart from Capri.exe by run.ps1 from the Remote files. Modes: vectors <file>, units,
+    // DesktopNeon Remote's tests, built apart from Capri.exe by run.ps1 from the Remote files. Modes: vectors <file>, units,
     // qr <folder>, pc <relay> <state> [beat ms], forget <state> <device>, live <relay> <state> [beat ms].
     internal static partial class RemoteTests
     {

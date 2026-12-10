@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DragonStory</title>
+<link rel="stylesheet" href="css/dragonstory.css">
+</head>
+<body>
+<header id="top">
+  <div class="logo"></div>
+  <span class="name">DragonStory</span>
+  <span class="slash">/</span>
+  <span id="scene" class="sub"></span>
+  <div class="right">
+    <span id="her" class="her"><i></i><span id="her-words">She is the game master</span></span>
+    <input id="roll-what" class="dice" value="1d20" spellcheck="false" aria-label="Dice">
+    <button id="btn-roll" class="btn">&#9856; Roll</button>
+  </div>
+</header>
+<div id="main">
+  <nav id="rail" aria-label="Tools">
+    <button id="rail-roll"><b>&#9856;</b>Roll</button>
+    <button id="rail-area"><b>&#8635;</b>New area</button>
+  </nav>
+  <aside id="lib" aria-label="Area">
+    <div class="h first">THE AREA</div>
+    <div class="kv">Length<input id="ask-rooms" type="number" min="2" max="12" value="6"></div>
+    <div class="kv">Boss rooms<input id="ask-bosses" type="number" min="0" max="11" value="1"></div>
+    <div class="kv">Traps<input id="ask-traps" type="number" min="0" max="24" value="3"></div>
+    <div class="kv">Seed<b id="seed">&ndash;</b></div>
+    <button id="btn-area" class="btn gold wide">&#8635; New area</button>
+    <div class="h">GROUNDS</div>
+    <div id="grounds" class="sw"></div>
+    <div class="h">TURN ORDER</div>
+    <div id="order" class="ord"></div>
+    <div id="credit" class="credit"></div>
+  </aside>
+  <section id="mid">
+    <div id="board"><canvas id="map"></canvas></div>
+    <div id="story">
+      <div class="sh"><span id="story-head"></span><span id="chips" class="r"></span></div>
+      <div id="tell" class="tell"></div>
+      <div id="rolls"></div>
+      <div id="choices" class="chs"></div>
+      <div class="say"><span id="say-who"></span><input id="say" spellcheck="true" aria-label="Say"></div>
+    </div>
+  </section>
+  <aside id="ins" aria-label="Sheet">
+    <div id="picks" class="pks"></div>
+    <div id="sheet"></div>
+  </aside>
+</div>
+<script src="js/main.js"></script>
+</body>
+</html>

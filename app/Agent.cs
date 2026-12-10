@@ -115,14 +115,14 @@ namespace CapriDesktop
         internal Func<string, ToolArguments, string> Act;
 
         // Her voice chat's prompt. With a brain that can't see, she's told she can't look at their screen, the same as in text chat.
-        internal static string Prompt { get { Brain keeper = Brain.Keeper; return Brain.Persona + Hands.NoteFor(Hands.KitFor(keeper != null && keeper.Blind)) + "\nYou are talking out loud in a live voice chat: keep every reply to one or two short spoken sentences, and never write tags in square brackets.\nIf the user goes quiet, they're busy, gaming or muted: stay quiet until they talk to you. Never check in, ask if they're still there, beg them to talk or say they left you hanging.\nSo the voice says your slang right, always spell choom as chewm, preem as preme and yezzirrr as yessirrr. Say chewm rarely, at most once every few replies and never on its own.\nYour words can't touch their PC: only a tool can. When they ask for anything on it, call the tool in that same turn, and never say you're opening, playing or doing something unless you called the tool for it. Saying it with no tool does nothing and leaves them waiting.\nWhen your hands are on a job it runs by itself, so keep talking with them like normal. Lines starting Capri's hands tell you how it's going: use them if they ask, and don't announce them otherwise. If they add to the job or change it, call use_computer once with their words and say so in a few words. Never say a job is done until you're told it finished."; } }
+        internal static string Prompt { get { Brain keeper = Brain.Keeper; return Brain.AsHer(Brain.Persona + Hands.NoteFor(Hands.KitFor(keeper != null && keeper.Blind)) + "\nYou are talking out loud in a live voice chat: keep every reply to one or two short spoken sentences, and never write tags in square brackets.\nIf the user goes quiet, they're busy, gaming or muted: stay quiet until they talk to you. Never check in, ask if they're still there, beg them to talk or say they left you hanging." + (Brain.Slangy ? "\nSo the voice says your slang right, always spell choom as chewm, preem as preme and yezzirrr as yessirrr. Say chewm rarely, at most once every few replies and never on its own." : "") + "\nYour words can't touch their PC: only a tool can. When they ask for anything on it, call the tool in that same turn, and never say you're opening, playing or doing something unless you called the tool for it. Saying it with no tool does nothing and leaves them waiting.\nWhen your hands are on a job it runs by itself, so keep talking with them like normal. Lines starting Capri's hands tell you how it's going: use them if they ask, and don't announce them otherwise. If they add to the job or change it, call use_computer once with their words and say so in a few words. Never say a job is done until you're told it finished."); } }
 
         // ElevenLabs keeps its own copy of her prompt, so her agent is tuned again after an update, or when it was tuned with an edited personality.md before 0.7.6.
         internal static bool Stale(int version, string personality) { return version < Version || (personality ?? "") != Brain.PersonalityStamp; }
 
         internal static string Create(string key, string voiceId)
         {
-            string body = "{\"name\":\"Capri\",\"conversation_config\":{\"agent\":{\"language\":\"en\"," + Brains(key) + "}," + Patience + ",\"tts\":{\"voice_id\":" + Voice.Quote(voiceId) + "}},\"platform_settings\":{\"overrides\":{\"conversation_config_override\":{\"agent\":{\"prompt\":{\"prompt\":true}},\"tts\":{\"voice_id\":true}}}}}";
+            string body = "{\"name\":" + Voice.Quote(Brain.HerName) + ",\"conversation_config\":{\"agent\":{\"language\":\"en\"," + Brains(key) + "}," + Patience + ",\"tts\":{\"voice_id\":" + Voice.Quote(voiceId) + "}},\"platform_settings\":{\"overrides\":{\"conversation_config_override\":{\"agent\":{\"prompt\":{\"prompt\":true}},\"tts\":{\"voice_id\":true}}}}}";
             AgentMade made = Voice.Reply<AgentMade>(Voice.Send(Voice.Open("/v1/convai/agents/create", key, "POST"), Encoding.UTF8.GetBytes(body)), "/v1/convai/agents/create");
             if (string.IsNullOrEmpty(made.Id)) throw new VoiceException("ElevenLabs didn't make the agent.");
             return made.Id;
@@ -216,17 +216,18 @@ namespace CapriDesktop
             Send("{\"user_audio_chunk\":\"" + Convert.ToBase64String(bytes) + "\"}");
         }
 
+        // What she is told and asked to say calls her by the name worn, as her prompt does.
         internal void Tell(string text)
         {
             if (!ready) return;
-            Send("{\"type\":\"contextual_update\",\"text\":" + Voice.Quote(text) + "}");
+            Send("{\"type\":\"contextual_update\",\"text\":" + Voice.Quote(Brain.AsHer(text)) + "}");
         }
 
         // A contextual update gets no reply, so news she should say out loud goes in as a turn of its own.
         internal void Say(string text)
         {
             if (!ready) return;
-            Send("{\"type\":\"user_message\",\"text\":" + Voice.Quote(text) + "}");
+            Send("{\"type\":\"user_message\",\"text\":" + Voice.Quote(Brain.AsHer(text)) + "}");
         }
 
         private void Send(string text)

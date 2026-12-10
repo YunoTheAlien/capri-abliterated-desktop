@@ -5,7 +5,7 @@ using System.Text;
 
 namespace CapriDesktop
 {
-    // Capri Remote, protocol 1 (remote/PROTOCOL.md 6): .NET 4.8 has no AES-GCM, so envelopes are AES-256-CBC with an
+    // DesktopNeon Remote, protocol 1 (remote/PROTOCOL.md 6): .NET 4.8 has no AES-GCM, so envelopes are AES-256-CBC with an
     // HMAC-SHA256 tag (encrypt-then-MAC), keys from a hand-rolled HKDF-SHA256. Checked against
     // remote/test/vectors.json.
     internal static class RemoteCrypto

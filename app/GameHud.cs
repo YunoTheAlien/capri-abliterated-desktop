@@ -1099,7 +1099,7 @@ namespace CapriDesktop
             if (box.Visible) box.Hide();
             // A job that's already running moves to the HUD, as one started in Gaming Mode does.
             taskPanel.Stop();
-            visibilityItem.Text = "Hide Capri";
+            visibilityItem.Text = Brain.HideShow(false, Gui.T);
             GameHud.Status(!preferences.Silent, shushed);
             GameHud.Show(game.Bounds);
             UpdateAnimation();
@@ -1117,7 +1117,7 @@ namespace CapriDesktop
             manualHidden = dockHid;
             fullScreenHidden = preferences.HideFullScreen && !GamingOn && FullScreen();
             hidden = manualHidden || fullScreenHidden;
-            visibilityItem.Text = hidden ? "Show Capri" : "Hide Capri";
+            visibilityItem.Text = Brain.HideShow(hidden, Gui.T);
             if (!hidden)
             {
                 if (seat == null && !hanging) anchor = KeepOnScreen(anchor);

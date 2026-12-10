@@ -6,7 +6,7 @@ using System.Threading;
 
 namespace CapriDesktop
 {
-    // Capri Remote's call (remote/PROTOCOL.md 8.2): a phone's 16 kHz audio goes through her ears to her like speech at
+    // DesktopNeon Remote's call (remote/PROTOCOL.md 8.2): a phone's 16 kHz audio goes through her ears to her like speech at
     // the PC, and her voice goes back in quarter-second parts. call.hush stops her answer. Joined to the devices in
     // RemoteLive.cs.
     internal sealed class RemoteCall : IDisposable

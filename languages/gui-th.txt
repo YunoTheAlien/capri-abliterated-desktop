@@ -1,5 +1,5 @@
 # Her menus and labels in Thai: the English, a tab, then the translation.
-Open Capri Mainframe	เปิด Capri Mainframe
+Open DesktopNeon Mainframe	เปิด DesktopNeon Mainframe
 Her folder	โฟลเดอร์ของเธอ
 Play	เล่น
 Music	เพลง
@@ -7,7 +7,7 @@ Chess	หมากรุก
 Connect four	สี่เรียงกัน
 Tic-tac-toe	ไม้กางเขน
 Rock, paper, scissors	ค้อน กระดาษ กรรไกร
-Hide Capri	ซ่อน Capri
+Hide DesktopNeon	ซ่อน DesktopNeon
 Hologram	โฮโลแกรม
 Normal	ปกติ
 Small	เล็ก
@@ -37,7 +37,7 @@ Help page	หน้าช่วยเหลือ
 Join the Discord	เข้าร่วม Discord
 Copy error details	คัดลอกรายละเอียดข้อผิดพลาด
 Check for updates	ตรวจหาการอัปเดต
-Quit Capri	ออกจาก Capri
+Quit DesktopNeon	ออกจาก DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	การตั้งค่า
 Mods	ม็อด
@@ -220,4 +220,4 @@ Quiet until turned off	เงียบจนกว่าจะปิด
 Export settings	ส่งออกการตั้งค่า
 Import settings	นำเข้าการตั้งค่า
 Save Mainframe position	บันทึกตำแหน่ง Mainframe
-Capri options	ตัวเลือก Capri
+DesktopNeon options	ตัวเลือก DesktopNeon

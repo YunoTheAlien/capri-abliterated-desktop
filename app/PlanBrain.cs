@@ -85,7 +85,7 @@ namespace CapriDesktop
                 string rules = Path.Combine(run, "system.txt");
                 File.WriteAllText(rules, system, new UTF8Encoding(false));
                 args.AddRange(new[] { "-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json", "--tools", "", "--strict-mcp-config",
-                    "--no-session-persistence", "--setting-sources", "project", "--system-prompt", "You are Capri.", "--append-system-prompt-file", rules });
+                    "--no-session-persistence", "--setting-sources", "project", "--system-prompt", "You are " + Brain.HerName + ".", "--append-system-prompt-file", rules });
                 if (!string.IsNullOrEmpty(model)) { args.Add("--model"); args.Add(model); }
                 Ran claude;
                 while (true)
@@ -147,7 +147,7 @@ namespace CapriDesktop
             else
             {
                 StringBuilder transcript = new StringBuilder("The chat so far, oldest first. Write only Capri's next message.\n");
-                foreach (ChatMessage message in chat) transcript.Append('\n').Append(message.Role == "assistant" ? "Capri: " : "Them: ").Append(message.Content ?? "");
+                foreach (ChatMessage message in chat) transcript.Append('\n').Append(message.Role == "assistant" ? Brain.HerName + ": " : "Them: ").Append(message.Content ?? "");
                 asked = transcript.ToString();
             }
             if (!codex) return asked;

@@ -29,7 +29,7 @@ namespace CapriDesktop
 
     internal sealed class CallSession
     {
-        internal const string Reminder = "Call mode is on; say Capri to ask. With friend asks on, your mic or typing must confirm.";
+        internal static string Reminder { get { return "Call mode is on; say " + Brain.HerName + " to ask. With friend asks on, your mic or typing must confirm."; } }
         // Discord's echo and noise filters cut her voice after its first line (Lachy).
         internal const string EchoLine = "Turn Echo Cancellation and Noise Suppression Off, or else she'll be cut off.";
         internal const string Conversation = "That line stays conversation only.";
@@ -225,7 +225,7 @@ namespace CapriDesktop
                 for (int i = Math.Max(0, history.Count - 6); i < history.Count; i++)
                 {
                     ChatMessage line = history[i];
-                    lines.Append('\n').Append(line.Role == "assistant" ? "Capri: " + Voice.Quote(line.Content) : Labels(line.Content));
+                    lines.Append('\n').Append(line.Role == "assistant" ? Brain.HerName + ": " + Voice.Quote(line.Content) : Labels(line.Content));
                 }
                 CallErrand waiting = Waiting;
                 if (waiting != null) lines.Append("\nWaiting for the call to name one ").Append(waiting.Action == "open_app" ? "app or game." : "song.");
@@ -444,7 +444,7 @@ namespace CapriDesktop
             callPanel.MinimizePressed += MinimizeCallPanel;
             callPill.ExpandPressed += ExpandCallPanel;
             ConnectPicker(callPanel);
-            Rectangle work = Screen.FromControl(this).WorkingArea;
+            Rectangle work = WindowPlace.Area();
             callPanel.Location = new Point(work.Right - callPanel.Width - 40, work.Top + 80);
         }
 

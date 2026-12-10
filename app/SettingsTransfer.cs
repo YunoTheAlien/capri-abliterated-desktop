@@ -614,7 +614,7 @@ namespace CapriDesktop
                 SettingsFile.Import(signedDump, data, out set, false);
                 bool updateTook = called == 1;
                 List<string> refused = SettingsFile.Import(forgedDump, data, out set, false);
-                bool updateRefused = called == 1 && refused.Exists(one => one.Contains("changed outside Capri"));
+                bool updateRefused = called == 1 && refused.Exists(one => one.Contains("changed outside DesktopNeon"));
                 SettingsFile.Import(forgedDump, data, out set, true);
                 bool importTook = called == 2;
                 if (!written || !sealedOut || !back || !stayedOff || !updateTook || !updateRefused || !importTook)
@@ -871,7 +871,7 @@ namespace CapriDesktop
             catch (Exception caught) { said = "I couldn't read that settings file: " + caught.Message; failed = caught.Message; }
             // After an update, what didn't come back is listed in its window, so her bubble doesn't say it again.
             if (updating && (failed != null || missing.Count > 0)) SettingsProblem(path, failed, missing);
-            else Remark("", said, true);
+            else Remark("", said, true, null, false, "", false);
             return said;
         }
 

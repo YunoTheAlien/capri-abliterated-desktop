@@ -19,6 +19,12 @@ namespace CapriDesktop
     internal sealed class ModListing
     {
         internal string Folder, FileName, Sha, PreviewSha;
+        // A page mod's web.zip beside it (API 24): its git hash and size, or null when the directory lists none.
+        internal string WebSha;
+        internal long WebSize;
+        // Pictures of a mod's own in an art.zip beside it (Neoni's dishes): its git hash and size, or null when none is listed.
+        internal string ArtSha;
+        internal long ArtSize;
         // The directory it came from, and the release its list named: its files come from that release only.
         internal ModSource Source;
         internal string Tag;
@@ -45,7 +51,7 @@ namespace CapriDesktop
             get
             {
                 string extension = Mods.Kind(FileName);
-                return string.Equals(extension, Mods.CodeExtension, StringComparison.OrdinalIgnoreCase) ? "RUNS CODE." : string.Equals(extension, Mods.SkinExtension, StringComparison.OrdinalIgnoreCase) ? "SKIN." : string.Equals(extension, Mods.SkillExtension, StringComparison.OrdinalIgnoreCase) ? "SKILL." : Colours ? "COLOURS." : "SETTINGS.";
+                return string.Equals(extension, Mods.CodeExtension, StringComparison.OrdinalIgnoreCase) ? "RUNS CODE." : string.Equals(extension, Mods.WearExtension, StringComparison.OrdinalIgnoreCase) ? "WEARABLE." : string.Equals(extension, Mods.SkinExtension, StringComparison.OrdinalIgnoreCase) ? "MODEL PACK." : string.Equals(extension, Mods.SkillExtension, StringComparison.OrdinalIgnoreCase) ? "SKILL." : Colours ? "COLOURS." : "SETTINGS.";
             }
         }
         internal string Id { get { return Path.GetFileNameWithoutExtension(FileName); } }
@@ -54,7 +60,7 @@ namespace CapriDesktop
             get
             {
                 string extension = Mods.Kind(FileName);
-                return string.Equals(extension, Mods.CodeExtension, StringComparison.OrdinalIgnoreCase) ? 2 : string.Equals(extension, Mods.SkinExtension, StringComparison.OrdinalIgnoreCase) ? 3 : string.Equals(extension, Mods.SkillExtension, StringComparison.OrdinalIgnoreCase) ? 4 : Colours ? 3 : 1;
+                return string.Equals(extension, Mods.CodeExtension, StringComparison.OrdinalIgnoreCase) ? 2 : Mods.PackKind(extension) ? 3 : string.Equals(extension, Mods.SkillExtension, StringComparison.OrdinalIgnoreCase) ? 4 : Colours ? 3 : 1;
             }
         }
     }
@@ -80,7 +86,7 @@ namespace CapriDesktop
 
     internal static class ModDirectory
     {
-        internal static readonly string[] Kinds = { "All", "Settings", "Code", "Skins", "Skills" };
+        internal static readonly string[] Kinds = { "All", "Settings", "Code", "Model packs", "Skills" };
         private const long Largest = 96L * 1024 * 1024;
         private const long LargestList = 16L * 1024 * 1024;
         private const long LargestPreview = 2L * 1024 * 1024;
@@ -91,11 +97,14 @@ namespace CapriDesktop
         internal static string KeptFolder = Path.Combine(Path.GetTempPath(), "capri-mod-directory");
         private static readonly byte[] PngStart = { 137, 80, 78, 71, 13, 10, 26, 10 };
         private static readonly Regex PreviewFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/preview\.png$");
+        private static readonly Regex WebFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/web\.zip$");
+        private static readonly Regex ArtFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/art\.zip$");
+        internal const long LargestWeb = 50L * 1024 * 1024;
         private static readonly Regex ReadmeFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/((?i:README\.md))$");
         // The README lines View has read this session, by folder. Reads finish on worker threads, so it's locked.
         private static readonly Dictionary<string, List<string>> Readmes = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         internal static string PreviewFolder = Path.Combine(Path.GetTempPath(), "capri-mod-previews");
-        private static readonly Regex Listed = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/([A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(?:capri|neon)-(?:mod|code|skin|skill))$");
+        private static readonly Regex Listed = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/([A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(?:capri|neon)-(?:mod|code|skin|skill)|neon-wear)$");
         private static readonly Regex Blob = new Regex(@"^[0-9a-f]{40}$");
         private static readonly Regex ReleaseTag = new Regex(@"^v\d{1,6}(\.\d{1,6}){1,3}$");
         internal static Func<string, long, byte[]> Get = delegate(string url, long most) { return Fetch(url, most, 15000, 30000); };
@@ -103,8 +112,8 @@ namespace CapriDesktop
         // Ours only, from our mods repository's latest release: ours and the mods of his we cleared, our fix written into
         // each file. No other host is asked. A mod of his from anywhere else comes in by Import or a drop, translated
         // there by our fix (ModFixes.cs).
-        internal const string ModsRepo = "YunoTheAlien/capri-mods";
-        internal static readonly ModSource Ours = new ModSource("YunoTheAlien", "capri-mods", "Ours", "release") { Live = true };
+        internal const string ModsRepo = "YunoTheAlien/desktopNeon-Mods";
+        internal static readonly ModSource Ours = new ModSource("YunoTheAlien", "desktopNeon-Mods", "Ours", "release") { Live = true };
         internal static Func<ModSource[]> Sources = delegate { return new[] { Ours }; };
         internal static string Page { get { return Ours.Page; } }
         // Publish mod: a new issue on our own repository with the mod-submission form and the mod attached; never a fork or
@@ -368,6 +377,15 @@ namespace CapriDesktop
             string tag = tree.Tag != null && ReleaseTag.IsMatch(tree.Tag) ? tree.Tag : null;
             Dictionary<string, string> previews = new Dictionary<string, string>();
             Dictionary<string, string> readmes = new Dictionary<string, string>();
+            Dictionary<string, TreeEntry> webs = new Dictionary<string, TreeEntry>(), arts = new Dictionary<string, TreeEntry>();
+            foreach (TreeEntry entry in tree.Entries ?? new TreeEntry[0])
+            {
+                if (entry == null || entry.Type != "blob" || entry.Path == null || entry.Sha == null || entry.Size <= 0 || entry.Size > LargestWeb || !Blob.IsMatch(entry.Sha)) continue;
+                Match web = WebFile.Match(entry.Path);
+                if (web.Success && !web.Groups[1].Value.Contains("..")) webs[web.Groups[1].Value] = entry;
+                Match art = ArtFile.Match(entry.Path);
+                if (art.Success && !art.Groups[1].Value.Contains("..")) arts[art.Groups[1].Value] = entry;
+            }
             foreach (TreeEntry entry in tree.Entries ?? new TreeEntry[0])
             {
                 if (entry == null || entry.Type != "blob" || entry.Path == null || entry.Sha == null || entry.Size <= 0 || entry.Size > LargestPreview || !Blob.IsMatch(entry.Sha)) continue;
@@ -390,7 +408,12 @@ namespace CapriDesktop
                 string previewSha, readmeName;
                 previews.TryGetValue(match.Groups[1].Value, out previewSha);
                 readmes.TryGetValue(match.Groups[1].Value, out readmeName);
-                found.Add(new ModListing { Folder = match.Groups[1].Value, FileName = match.Groups[2].Value, Sha = entry.Sha, Size = entry.Size, PreviewSha = previewSha, ReadmeName = readmeName, Tag = tag });
+                TreeEntry page, pictures;
+                webs.TryGetValue(match.Groups[1].Value, out page);
+                arts.TryGetValue(match.Groups[1].Value, out pictures);
+                found.Add(new ModListing { Folder = match.Groups[1].Value, FileName = match.Groups[2].Value, Sha = entry.Sha, Size = entry.Size, PreviewSha = previewSha, ReadmeName = readmeName, Tag = tag,
+                    WebSha = page == null ? null : page.Sha, WebSize = page == null ? 0 : page.Size,
+                    ArtSha = pictures == null ? null : pictures.Sha, ArtSize = pictures == null ? 0 : pictures.Size });
             }
             // A folder holding a mod in both kinds (a store carrying ours under their old names for older builds): the new
             // kind is listed, the old one left for the builds that read only it.
@@ -631,7 +654,7 @@ namespace CapriDesktop
                 catch (IOException) { continue; }
                 catch (UnauthorizedAccessException) { continue; }
                 if (BlobSha(bytes) == listing.Sha) continue;
-                bool text = !string.Equals(Mods.Kind(mod.Path), Mods.CodeExtension, StringComparison.OrdinalIgnoreCase) && !string.Equals(Mods.Kind(mod.Path), Mods.SkinExtension, StringComparison.OrdinalIgnoreCase);
+                bool text = !string.Equals(Mods.Kind(mod.Path), Mods.CodeExtension, StringComparison.OrdinalIgnoreCase) && !Mods.PackKind(Mods.Kind(mod.Path));
                 if (text && listing.Size == bytes.Length + mark.Length)
                 {
                     byte[] marked = new byte[bytes.Length + mark.Length];
@@ -725,15 +748,42 @@ namespace CapriDesktop
             return bytes != null && bytes.Length == listing.Size && BlobSha(bytes) == listing.Sha;
         }
 
-        internal static string Download(ModListing listing, string under)
+        // A download that says how much is in as it comes, for a bar; the checks swap it for a stand-in.
+        internal static Func<string, long, Action<long>, byte[]> GetTold = delegate(string url, long most, Action<long> got) { return Fetch(url, most, 15000, 30000, got); };
+
+        internal static string Download(ModListing listing, string under) { return Download(listing, under, null); }
+
+        internal static string Download(ModListing listing, string under, Action<long> got)
         {
             byte[] bytes = null;
-            bytes = Get(FileAt(listing, listing.FileName), Largest);
+            bytes = got == null ? Get(FileAt(listing, listing.FileName), Largest) : GetTold(FileAt(listing, listing.FileName), Largest, got);
             if (!Matches(bytes, listing)) throw new ModException(listing.FileName + " didn't match what the directory listed, so it wasn't installed.");
             string folder = Path.Combine(under, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             string file = Path.Combine(folder, Path.GetFileName(listing.FileName));
             File.WriteAllBytes(file, bytes);
+            // A page mod's web.zip, from the same release and checked the same way; the import unpacks it.
+            if (listing.WebSha != null)
+            {
+                byte[] web = Get(FileAt(listing, Mods.WebZip), LargestWeb);
+                if (web == null || web.Length != listing.WebSize || BlobSha(web) != listing.WebSha)
+                {
+                    Clean(file);
+                    throw new ModException(listing.Title + "'s page didn't match what the directory listed, so it wasn't installed.");
+                }
+                File.WriteAllBytes(Path.Combine(folder, Mods.WebZip), web);
+            }
+            // Its art.zip the same way; the import lays its pictures beside the mod.
+            if (listing.ArtSha != null)
+            {
+                byte[] art = Get(FileAt(listing, Mods.ArtZip), LargestWeb);
+                if (art == null || art.Length != listing.ArtSize || BlobSha(art) != listing.ArtSha)
+                {
+                    Clean(file);
+                    throw new ModException(listing.Title + "'s pictures didn't match what the directory listed, so it wasn't installed.");
+                }
+                File.WriteAllBytes(Path.Combine(folder, Mods.ArtZip), art);
+            }
             return file;
         }
 
@@ -926,11 +976,13 @@ namespace CapriDesktop
             }
         }
 
-        private static byte[] Fetch(string url, long most, int wait, int readWait)
+        private static byte[] Fetch(string url, long most, int wait, int readWait) { return Fetch(url, most, wait, readWait, null); }
+
+        private static byte[] Fetch(string url, long most, int wait, int readWait, Action<long> got)
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
-            request.UserAgent = "Capri-Desktop";
+            request.UserAgent = CapriDesktop.Anon.Agent;
             request.Accept = "application/octet-stream";
             request.Timeout = wait;
             request.ReadWriteTimeout = readWait;
@@ -944,6 +996,7 @@ namespace CapriDesktop
                 {
                     if (kept.Length + read > most) throw new ModException("That's too big to come from the mods directory.");
                     kept.Write(chunk, 0, read);
+                    if (got != null) got(kept.Length);
                 }
                 return kept.ToArray();
             }

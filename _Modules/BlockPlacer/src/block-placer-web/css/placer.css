@@ -1,0 +1,174 @@
+:root{--panel:#1a1817;--panel-2:#211e1c;--panel-3:#2a2623;--rule:#2f2925;--rule-2:#403833;--ink:#ede6de;--ink-2:#a79c91;--ink-3:#74695f;--gold:#e5a93a;--gold-dim:#8a6526;--head:"Bahnschrift","DIN Alternate","Arial Narrow",sans-serif;--sans:"Segoe UI",system-ui,sans-serif;color-scheme:dark}
+[hidden]{display:none!important}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);font:13px/1.45 var(--sans);user-select:none}
+#world{position:fixed;inset:0;width:100%;height:100%;display:block}
+#cross{position:fixed;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;pointer-events:none}
+#cross:before,#cross:after{content:"";position:absolute;background:#fff;opacity:.85}
+#cross:before{left:8px;top:0;width:2px;height:18px}#cross:after{left:0;top:8px;width:18px;height:2px}
+#her{position:fixed;left:14px;top:14px;display:flex;align-items:center;gap:8px;background:#0f1a17cc;border:1px solid #2f5a4f;border-radius:14px;padding:4px 12px 4px 6px;font-size:12px;color:#bfe7dc}
+#her i{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ff8a96,#b8323f)}
+#map{position:fixed;right:14px;top:14px;width:132px;background:#141210cc;border:1px solid var(--rule-2);border-radius:6px;padding:5px}
+#map canvas{display:block;border-radius:3px;image-rendering:pixelated}
+#maptext{font-size:10px;color:var(--ink-2);margin-top:3px;text-align:center}
+#bars{position:fixed;left:50%;transform:translateX(-50%);bottom:10px;display:flex;flex-direction:column;align-items:center;gap:5px}
+.mini{display:flex;gap:3px;background:#0e0d0ccc;border:1px solid var(--rule-2);border-radius:5px;padding:3px}
+.mini i{width:24px;height:24px;border:1px solid var(--rule-2);border-radius:2px;background-size:cover;display:block;background-color:#151413;image-rendering:pixelated}
+/* The main bar centred, the Shift + wheel hint on its left, Q's hint on its right, the small bars centred on it. */
+.row2{position:relative;display:flex;align-items:center}
+#barKeys{position:absolute;right:100%;margin-right:8px}
+#mode{position:absolute;left:100%;margin-left:8px;white-space:nowrap}
+#bar{display:flex;gap:4px;background:#0e0d0ccc;border:1px solid var(--rule-2);border-radius:6px;padding:4px}
+#bar div{width:44px;height:44px;border:1px solid var(--rule-2);border-radius:3px;background-size:cover;position:relative;background-color:#151413;image-rendering:pixelated}
+#bar div.on{outline:2px solid var(--gold)}
+#bar div span{position:absolute;left:3px;top:0;font-size:10px;color:#fff;text-shadow:0 0 3px #000}
+#barKeys{background:#0e0d0ccc;border:1px solid var(--rule-2);border-radius:6px;padding:5px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--ink)}
+#barKeys .keys{display:flex;align-items:center;gap:5px}#barKeys .keys b{border:1.5px solid var(--ink);border-radius:4px;padding:0 5px;font-size:13px}
+.dots{display:flex;gap:3px}.dots i{width:5px;height:5px;border-radius:50%;background:#5a514a;display:block}.dots i.on{background:var(--gold)}
+#mode{display:flex;align-items:center;gap:4px;background:#0e0d0ccc;border:1px solid var(--rule-2);border-radius:6px;padding:5px 7px;font-size:12px}
+#mode b{border:1.5px solid var(--ink);border-radius:4px;padding:0 6px;font-size:12px;margin-right:3px}
+#mode span{padding:2px 7px;border-radius:4px;color:var(--ink-2)}#mode span.on{background:#2b2214;color:var(--gold)}
+#mode b.rk{margin-left:6px}
+#heldc{width:48px;height:48px;margin:-4px -2px -4px 6px}
+#dim{position:fixed;inset:0;background:#0008}
+.win{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#1a1817f5;border:1px solid var(--rule-2);border-radius:8px;box-shadow:0 18px 60px #000a}
+/* Tab's window from the top down to just above the three bars, never over them, so things drag onto them (684). */
+#blocks{width:740px;top:14px;transform:translateX(-50%);height:min(520px,calc(100vh - var(--bars-h,150px) - 32px));display:flex;flex-direction:column}
+#blocks .body{flex:1;height:auto;min-height:0}
+#bars{z-index:2}
+.wt{height:38px;user-select:none;border-bottom:1px solid var(--rule);display:flex;align-items:center;padding:0 14px;font:600 13px var(--head);letter-spacing:.6px}
+.wt .x{margin-left:auto;color:var(--ink-3);cursor:pointer}
+.tabs{display:flex;gap:18px;padding:0 14px;border-bottom:1px solid var(--rule)}
+.tabs span{padding:8px 2px 7px;color:var(--ink-3);font-weight:600;cursor:pointer}.tabs span.on{color:var(--ink);border-bottom:2px solid var(--gold)}
+.win .body{display:flex;height:430px}
+.win .side{width:200px;border-right:1px solid var(--rule);padding:10px;overflow-x:hidden;overflow-y:auto}
+.win .side div{padding:4px 6px;display:flex;align-items:center;gap:8px;color:var(--ink-2);cursor:pointer;border-radius:4px}
+.win .side div.sel{background:var(--panel-3);color:var(--ink)}
+.win .main{flex:1;min-width:0;padding:12px 14px;overflow-x:hidden;overflow-y:auto}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+input{flex:1;background:var(--panel-2);border:1px solid var(--rule-2);border-radius:5px;padding:6px 10px;color:var(--ink);font:inherit;outline:none}
+button{background:var(--panel-3);border:1px solid var(--rule-2);border-radius:5px;padding:6px 12px;color:var(--ink);font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
+button.gold{background:var(--gold);color:#1a1206;border-color:var(--gold);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,60px);gap:26px 8px;justify-content:start}
+.grid div{width:60px;height:60px;border:1px solid var(--rule-2);border-radius:4px;background-size:cover;position:relative;cursor:pointer;image-rendering:pixelated}
+.grid div.on{outline:2px solid var(--gold);outline-offset:-1px}
+.grid div span{position:absolute;left:-4px;right:-4px;bottom:-18px;font-size:10.5px;color:var(--ink-2);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* The block editor fills the screen above the three bars; its bottom right corner resizes it. */
+#painter{left:20px;top:14px;transform:none;width:calc(100vw - 40px);height:calc(100vh - var(--bars-h,150px) - 32px);min-width:680px;min-height:460px;max-width:calc(100vw - 20px);max-height:calc(100vh - 20px);resize:both;overflow:hidden;display:flex;flex-direction:column}
+.pbody{flex:1;min-height:0;display:flex;gap:16px;padding:14px}
+.pbody .cube{position:relative;flex:1;min-width:0;border:1px solid var(--rule-2);border-radius:4px;background:#121110;overflow:hidden}.cube canvas{display:block;width:100%;height:100%;cursor:crosshair}
+.cube .etools{position:absolute;left:10px;top:30px;display:flex;flex-direction:column;gap:5px}.cube .etools button{padding:5px;line-height:0}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--gold);min-width:0}.sizev{width:20px;text-align:right}
+.cube .size{position:absolute;left:10px;top:8px;font:600 11px var(--head);color:var(--ink-3);letter-spacing:.8px}
+.cube .sides{position:absolute;left:10px;bottom:10px;display:flex;gap:5px}
+.pbody .pside{width:300px;flex:none;display:flex;flex-direction:column;gap:9px;overflow-y:auto}
+.pbody .row{margin:0}.pbody .end{margin-top:auto}
+.pick{display:flex;gap:8px}.pick canvas{border:1px solid var(--rule-2);cursor:crosshair}
+.last{flex:1;min-width:52px}.last .lt{font-size:11px;color:var(--ink-3);margin-bottom:4px}.lg{display:grid;grid-template-columns:repeat(auto-fill,minmax(22px,1fr));gap:4px}
+.lg div{aspect-ratio:1;border:1px solid var(--rule-2);border-radius:3px;cursor:pointer;background:#151413}
+.swatch{flex:1;height:26px;border-radius:3px;border:1px solid var(--rule-2)}
+select{flex:1;background:var(--panel-2);border:1px solid var(--rule-2);border-radius:5px;padding:5px 8px;color:var(--ink);font:inherit}
+button.on{background:#2b2214;color:var(--gold);border-color:var(--gold-dim)}
+.lbl{color:var(--ink-3);font-size:12px;width:30px}.mono{font-family:"Cascadia Mono",Consolas,monospace;color:var(--ink-2);font-weight:400}
+
+/* The colour bits tool in its slot: its colour, a bit glyph and E for its picker. */
+#bar div.tool .bitglyph{position:absolute;left:12px;top:12px;width:18px;height:18px;background:repeating-linear-gradient(0deg,#0004 0 1px,transparent 1px 6px),repeating-linear-gradient(90deg,#0004 0 1px,transparent 1px 6px);border:1px solid #0006}
+#bar div .ekey{position:absolute;right:2px;bottom:1px;font-size:10px;color:#fff;background:#000a;border:1px solid #fff8;border-radius:3px;padding:0 3px;line-height:13px}
+#quick{width:300px}.qbody{padding:12px;display:flex;flex-direction:column;gap:9px}.qbody .row{margin:0}
+
+/* Lists scroll down only, with her slim cyan bar, as her own lists do; never the browser's grey one, never sideways. */
+*{scrollbar-width:thin;scrollbar-color:#4ad9e8 transparent}
+::-webkit-scrollbar{width:6px;height:0}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#4ad9e8;border-radius:3px}
+#toast{position:fixed;left:50%;top:calc(50% + 28px);transform:translateX(-50%);background:#0e0d0ccc;border:1px solid var(--rule-2);border-radius:6px;padding:4px 10px;font-size:12px;color:var(--ink);pointer-events:none}
+#paused{position:fixed;left:50%;top:calc(50% - 46px);transform:translateX(-50%);display:flex;align-items:center;gap:6px;background:#0e0d0ccc;border:1px solid var(--rule-2);border-radius:6px;padding:4px 10px;font-size:12px;color:var(--ink);pointer-events:none}
+#bar div.hand{margin-left:6px;border-style:dashed;display:flex;align-items:center;justify-content:center;color:var(--ink-2);background-color:transparent}
+#bar div.hand.on{color:var(--gold)}
+
+/* The fishing fight: the fish's bar at the top, the ring above the hotbars with the key to press at its edge. */
+:root{--fish-blue:#3f8ef0;--fish-red:#e8443a;--fish-rest:#f4f0e8;--fish-bar:#4ad9e8}
+#fishbar{position:fixed;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:396px;background:#0e0d0ccc;border:1px solid var(--rule-2);border-radius:6px;padding:5px 10px;pointer-events:none}
+#fishbar i{width:22px;height:22px;background-size:contain;background-repeat:no-repeat;background-position:center;image-rendering:pixelated;flex:none}
+#fishbar div{flex:1;height:12px;background:#151413;border-radius:6px;overflow:hidden}
+#fishbar b{display:block;height:100%;width:100%;background:var(--fish-bar);border-radius:6px}
+#ring{position:fixed;left:50%;width:120px;height:120px;margin-left:-60px;pointer-events:none}
+#ring canvas{display:block;width:120px;height:120px}
+#ringKey{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;display:flex;align-items:center;justify-content:center;background:#0e0d0ce6;border:1px solid var(--rule-2);border-radius:4px;font:600 13px var(--head);color:var(--ink)}
+
+/* Saves: worlds, blueprints and exported blocks as rows; a gold dot on a list with files not looked at yet. */
+.win .side div i{width:6px;height:6px;border-radius:50%;background:var(--gold);margin-left:auto}
+.list{display:flex;flex-direction:column;gap:2px}
+.list .h,.list .r{display:grid;grid-template-columns:28px 1fr 110px 80px;align-items:center;gap:10px;padding:6px 8px}
+.list .h{padding-top:0;font:600 11px var(--head);letter-spacing:.6px;color:var(--ink-3);border-bottom:1px solid var(--rule);margin-bottom:4px}
+.list .h span:nth-child(n+3),.list .r .s{text-align:right}
+.list .r{border-radius:4px;color:var(--ink-2);cursor:pointer}
+.list .r.sel{background:var(--panel-3);color:var(--ink)}
+.list .r .ic{width:28px;height:28px;border:1px solid var(--rule-2);border-radius:3px;background:#151413 center/cover;image-rendering:pixelated}
+.list .r .s{font-size:11.5px;color:var(--ink-3)}
+.list .r .tag{font-size:10.5px;padding:1px 6px;border-radius:3px;background:#2b2214;color:var(--gold);margin-left:8px}
+.foot{margin-top:10px;font-size:11px}
+#bpbar{position:fixed;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:#0e0d0ccc;border:1px solid var(--rule-2);border-radius:6px;padding:5px 8px 5px 12px;z-index:1}
+#bpbar .k{font:600 12px var(--head);letter-spacing:.8px;color:#4ad9e8}
+#bpbar .n{color:var(--ink);font-size:13px;margin-right:6px}
+#bpbar select{flex:none;padding:4px 6px;font-size:12px}#bpbar label.chk{margin-right:0}
+#bar div.drop,.mini i.drop{outline:2px dashed var(--gold);outline-offset:-2px}
+/* Toggles are small checkboxes with their name. */
+label.chk{display:flex;align-items:center;gap:6px;color:var(--ink-2);font-size:12px;cursor:pointer;user-select:none;margin-right:6px}
+label.chk input{flex:none;width:14px;height:14px;margin:0;padding:0;accent-color:var(--gold);cursor:pointer}
+/* The bit colour menu resizes from its corner, its colour square and hue bar filling what it gives them. */
+#quick{min-width:300px;min-height:330px;max-width:calc(100vw - 20px);max-height:calc(100vh - 20px);display:flex;flex-direction:column}
+#quick .qbody{flex:1;min-height:0}#quick .pick{flex:1;min-height:160px}#quick .sv{flex:1;min-width:0;height:100%;width:auto}#quick .hue{height:100%}
+/* Every window: moved by its title bar, resized from its corner. */
+.win.movable{overflow:hidden;min-width:300px;min-height:200px;max-width:calc(100vw - 20px);max-height:calc(100vh - 20px)}.movable .wt{cursor:move;user-select:none}
+/* The resize grip in each window's corner. */
+.movable .wgrip{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;z-index:20;background:linear-gradient(135deg,transparent 0 55%,#d8c7a080 55% 62%,transparent 62% 72%,#d8c7a080 72% 79%,transparent 79%)}
+/* The wand in its slot: the block it builds, small in a corner. */
+#bar div .wandblock,#barUp i .wandblock,#barDown i .wandblock{position:absolute;right:3px;top:3px;width:14px;height:14px;background-size:cover;border:1px solid #000a;border-radius:2px}
+/* The animation maker: its keys panel across the bottom (the bar, the grid, and the layers and drives beside it). */
+#anim{position:fixed;left:0;right:0;bottom:0;height:300px;background:#1a1817f5;border-top:1px solid var(--rule-2);display:flex;flex-direction:column;z-index:3}
+#anim .ab{display:flex;align-items:center;gap:6px;padding:6px 10px 0}
+#anim .ab .l{color:var(--ink-3);font-size:12px;margin-left:8px}#anim .ab .v{color:var(--ink);font-size:12px;min-width:96px}#anim .ab .t{margin-left:auto;font-size:11.5px}
+#anim .ab .gap{flex:1}#anim .ab .j{color:#ffc882;font-size:12px;min-width:90px;text-align:right;margin-left:8px}
+#anim .ab input{flex:none;width:140px;padding:4px 8px}#anim .ab input.deg{width:58px}#anim .ab select{flex:none;padding:4px 6px}
+#anim .ab button{padding:4px 10px}#anim .ab .ax{font:600 11px var(--head)}.ax.a0{color:#eb4646}.ax.a1{color:#50d25a}.ax.a2{color:#4682ff}
+#anim .ag{flex:1;min-height:0;display:flex;gap:10px;padding:8px 10px 10px}
+#anim canvas{flex:1;min-width:0;height:100%;display:block;cursor:pointer}
+#animTip{position:fixed;background:#0e0d0ce6;border:1px solid var(--rule-2);border-radius:5px;padding:3px 8px;font:600 13px var(--head);color:var(--ink);pointer-events:none;z-index:4}
+/* Blueprinting: the window over the top of the view, its side lists, the grid of boxes with their pins, INPUT and
+   SETTINGS, the plain wires, the add menu, the status line; the tag over the watched creature; what creatures say. */
+#bpw{width:min(1240px,calc(100vw - 20px));height:min(620px,calc(100vh - 140px));top:10px;transform:translateX(-50%);display:flex;flex-direction:column;z-index:4}
+#bpw .wt{gap:8px;flex:none}#bpw .wt .tt{font:600 13px var(--head);letter-spacing:.6px}#bpw .wt .cr{color:var(--ink-2);font:13px var(--sans);margin-right:auto}
+#bpw .wt .l{color:var(--ink-3);font:12px var(--sans)}#bpw select,#bpw input{background:#0e0d0c;color:var(--ink);border:1px solid var(--rule-2);border-radius:3px;font:12px var(--sans);padding:2px 4px}
+#bpw button{background:var(--panel-3);color:var(--ink);border:1px solid var(--rule-2);border-radius:4px;font:12px var(--sans);padding:2px 9px;cursor:pointer}
+#bpw button.on{background:#2b2214;color:var(--gold);border-color:var(--gold)}#bpw button:disabled{opacity:.4;cursor:default}
+#bpw .bw{flex:1;min-height:0;display:flex}#bpw .side{width:236px;flex:none;overflow:auto;background:#181615;border-right:1px solid var(--rule);padding:6px 0}
+#bpw .sh2{display:flex;align-items:center;justify-content:space-between;padding:8px 12px 4px;font:600 13px var(--head);color:var(--ink)}#bpw .sh2 button{padding:0 7px}
+#bpw .row{display:flex;align-items:center;gap:6px;padding:2px 12px;font-size:12px;color:var(--ink);min-height:22px}#bpw .row input{width:80px}#bpw .row select{width:68px}
+#bpw .row.st,#bpw .row.fn{cursor:pointer}#bpw .row.on{background:#2b2214;color:var(--gold)}#bpw .row b{color:var(--ink-3);width:12px}#bpw .row span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bpw .row .vv{flex:1;text-align:right;color:var(--ink-2)}#bpw .row button{padding:0 5px}#bpw .row.warn{color:#ff9a6e}#bpw .row.cap span{white-space:normal;color:var(--ink-2)}
+#bpw .dot{width:8px;height:8px;border-radius:50%;background:var(--gold);display:block}
+#bpw .cv{flex:1;min-width:0;position:relative;overflow:hidden;background-color:#151312;background-image:linear-gradient(#24201e 1px,transparent 1px),linear-gradient(90deg,#24201e 1px,transparent 1px);background-size:16px 16px}
+#bpw .cv::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:1;box-shadow:inset 0 0 16px 8px #151312}
+#bpw .vw{position:absolute;left:0;top:0;transform-origin:0 0}#bpw .wires{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+#bpw .nd{position:absolute;min-width:180px;background:#211e1c;border:1px solid var(--rule-2);border-radius:7px;box-shadow:3px 4px 0 #080707;font-size:12px}
+#bpw .nd.sel{border-color:#a79c91}#bpw .nd.run{outline:2px solid var(--gold);outline-offset:3px}
+#bpw .nh{padding:4px 10px;border-radius:6px 6px 0 0;display:flex;gap:10px;align-items:baseline;cursor:move}#bpw .nh b{font-weight:600}#bpw .nh i{margin-left:auto;font-style:normal;color:#e6dcd2;font-size:11px}
+#bpw .k-event{background:#8c2f2f}#bpw .k-flow{background:#4a4440}#bpw .k-action{background:#2f5a8c}#bpw .k-value{background:#2f6b4a}#bpw .k-function{background:#5a3a8c}#bpw .k-state{background:#8a6526}#bpw .k-var{background:#3a3632}
+#bpw .np{padding:5px 0}#bpw .pr{display:flex;justify-content:space-between;gap:14px;min-height:20px;align-items:center}
+#bpw .pi,#bpw .po{display:flex;align-items:center;gap:6px;color:var(--ink-2);cursor:crosshair}#bpw .pi{margin-left:-6px}#bpw .po{margin-right:-6px}
+#bpw .d{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}#bpw .t-exec{border-radius:0;width:0;height:0;border-left:10px solid #ececec;border-top:6px solid transparent;border-bottom:6px solid transparent}
+#bpw .t-number{background:#6ec6ff}#bpw .t-yesno{background:#ff6e6e}#bpw .t-text{background:#f0a6ff}#bpw .t-place{background:#ffd25a}#bpw .t-creature{background:#6edc8c}#bpw .t-item{background:#ff9e4a}
+#bpw .t-list{border-radius:1px;border:2px solid #bebebe;width:8px;height:8px}#bpw .t-any{background:#c8b8a8}#bpw .fnd{background:#5a3a8c;border-radius:2px}#bpw .evd{background:#8c2f2f;border-radius:1px}
+#bpw .ns{border-top:1px solid var(--rule);margin:0 8px;padding:4px 0 6px}#bpw .sh{display:flex;align-items:center;gap:6px;font:11px var(--head);color:var(--ink-2);margin-bottom:3px}#bpw .sh.in{color:var(--gold)}
+#bpw .sh button{padding:0 6px;font-size:11px}#bpw .sh .cap{margin-left:auto}
+#bpw .ir,#bpw .sr{display:flex;align-items:center;gap:8px;min-height:21px}#bpw .ir span,#bpw .sr>span:first-child{width:96px;flex:none;color:var(--ink-3)}#bpw .ir b{font-weight:400;color:var(--ink)}
+#bpw .sr input{width:70px}#bpw .sr select{max-width:150px}#bpw .un{color:var(--ink-3);font-size:11px}#bpw .cl{color:var(--ink-3);font-size:11px;display:flex;gap:4px;align-items:center}#bpw .cl input{width:36px}
+#bpw .yn{min-width:44px}#bpw .chips{display:flex;flex-wrap:wrap;gap:4px;max-width:250px}#bpw .chip{padding:1px 6px!important;font-size:11px!important;color:var(--ink-3)!important}#bpw .chip.on{color:var(--gold)!important;border-color:var(--gold)!important;background:#2b2214!important}
+#bpw .log{max-height:140px;overflow:auto;margin-top:4px;border-top:1px dashed var(--rule-2);padding-top:3px}#bpw .log div{display:flex;gap:6px;font-size:11px;color:var(--ink)}#bpw .log i{font-style:normal;color:var(--gold)}#bpw .log span{color:var(--ink-3);width:36px}#bpw .log b{font-weight:400;color:var(--ink-3)}
+#bpw .menu{position:absolute;width:220px;max-height:300px;display:flex;flex-direction:column;background:#1a1817;border:1px solid var(--rule-2);border-radius:6px;box-shadow:0 8px 30px #000a;z-index:5}
+#bpw .menu input{margin:6px}#bpw .menu>div{overflow:auto}#bpw .mg{padding:4px 10px 2px;font:11px var(--head);color:var(--ink-3)}#bpw .mi{padding:3px 14px;cursor:pointer;color:var(--ink)}#bpw .mi:hover{background:#2b2214;color:var(--gold)}
+#bpw .sl{flex:none;display:flex;justify-content:space-between;gap:12px;padding:5px 12px;border-top:1px solid var(--rule);font-size:12px;color:var(--ink-2);white-space:nowrap;overflow:hidden}#bpw .sl .pr{color:var(--ink-3)}
+#bpwTag{position:fixed;transform:translate(-50%,-100%);background:#0e0d0ce8;border:1px solid var(--rule-2);border-radius:6px;padding:4px 10px;font-size:12px;display:flex;flex-direction:column;pointer-events:none;z-index:3}
+#bpwTag b{color:var(--gold);font-weight:600}#bpwTag span{color:var(--ink)}#bpwTag i{font-style:normal;color:var(--ink-2)}
+#says div{position:fixed;transform:translate(-50%,-100%);background:#fafafa;color:#1a1817;border-radius:8px;padding:3px 9px;font-size:12px;pointer-events:none;max-width:260px}

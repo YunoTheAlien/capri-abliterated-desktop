@@ -1,5 +1,5 @@
 # Her menus and labels in German: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe öffnen
+Open DesktopNeon Mainframe	DesktopNeon Mainframe öffnen
 Her folder	Ihr Ordner
 Play	Abspielen
 Music	Musik
@@ -7,7 +7,7 @@ Chess	Schach
 Connect four	Vier gewinnt
 Tic-tac-toe	Tic-Tac-Toe
 Rock, paper, scissors	Schere, Stein, Papier
-Hide Capri	Capri ausblenden
+Hide DesktopNeon	DesktopNeon ausblenden
 Hologram	Hologramm
 Normal	Normal
 Small	Klein
@@ -37,7 +37,7 @@ Help page	Hilfeseite
 Join the Discord	Tritt dem Discord bei
 Copy error details	Fehlerdetails kopieren
 Check for updates	Nach Updates suchen
-Quit Capri	Capri beenden
+Quit DesktopNeon	DesktopNeon beenden
 MAINFRAME	MAINFRAME
 Settings	Einstellungen
 Mods	Mods
@@ -220,4 +220,4 @@ Quiet until turned off	Stille bis ausgeschaltet
 Export settings	Einstellungen exportieren
 Import settings	Einstellungen importieren
 Save Mainframe position	Mainframe-Position speichern
-Capri options	Capri-Optionen
+DesktopNeon options	DesktopNeon-Optionen

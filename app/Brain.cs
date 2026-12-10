@@ -25,7 +25,7 @@ namespace CapriDesktop
                     + "Sitting: she faces the middle of the screen when she sits, and lands already facing that way. From nathanZW.\n"
                     + "Music app: Settings > GENERAL SETTINGS > Music app picks Spotify or YouTube for when you don't name an app.\n"
                     + "Stopwatch: start one, ask how long it's been and stop it.\n"
-                    + "Updates: started from the AppImage, she downloads a newer release by herself and her menu shows Restart Capri to update to the new version. If the new one doesn't start, the old one is put back. From Kelv.\n"
+                    + "Updates: started from the AppImage, she downloads a newer release by herself and her menu shows Restart DesktopNeon to update to the new version. If the new one doesn't start, the old one is put back. From Kelv.\n"
                     + "Hyprland: Super+C closes Mainframe, which has no Minimize button there. From Kelv."
                 : "Reminders: she says your reminders and routines on a Mac too.\n"
                     + "PDFs: she reads PDF pages.\n"
@@ -80,12 +80,20 @@ namespace CapriDesktop
         [DataMember(Name = "tool_calls", EmitDefaultValue = false)] public ToolCall[] Calls;
         [DataMember(Name = "images", EmitDefaultValue = false)] public string[] Images;
         [DataMember(Name = "thinking", EmitDefaultValue = false)] public string Thinking;
-        // How much of a system prompt stays the same from one message to the next, for Claude's cache.
-        internal int Steady;
+        // How much of a system prompt stays the same from one message to the next, for Claude's cache; set as written,
+        // kept as sent once her name is in it.
+        private int steady;
+        private readonly string written;
+        internal int Steady
+        {
+            get { return steady; }
+            set { steady = written == null || value <= 0 || value > written.Length ? value : Brain.AsHer(written.Substring(0, value)).Length; }
+        }
         // A picture's own type, and what was typed with it. Both stay out of the JSON: they are for her own
         // reading of the turn, not for the brain.
         internal string ImageMime, Typed;
-        internal ChatMessage(string role, string content) { Role = role; Content = content; }
+        // A system prompt calls her by her personality's name.
+        internal ChatMessage(string role, string content) { Role = role; written = role == "system" ? content : null; Content = written == null ? content : Brain.AsHer(content); }
     }
 
     [DataContract]
@@ -785,7 +793,7 @@ namespace CapriDesktop
         // No AI (Lachy): with it on, nothing at all is asked of a model, a provider, Ollama, her own engine, Claude
         // Code or Codex. Every request to one is made in Create or PlanBrain's Start, and both turn it away here.
         internal static volatile bool Off;
-        internal const string OffLine = "My brain's switched off, so that one's beyond me. Turn one on under BRAIN in Capri Mainframe.";
+        internal const string OffLine = "My brain's switched off, so that one's beyond me. Turn one on under BRAIN in DesktopNeon Mainframe.";
         // The smoke test's stand-in: told about anything No AI turned away, which means something still tried to ask.
         internal static Action<string> TurnedAway;
 
@@ -802,13 +810,13 @@ namespace CapriDesktop
         // fails the same way (ticket 84, coshac1 on NVIDIA; ticket 88, Void on OpenRouter; both in Russia).
         internal const string Blocked = "The service is blocked where you are, so a new key won't help. Pick another service under Free key, or Built-in under BRAIN, which runs on your PC.";
         private static readonly Regex BlockPage = new Regex(@"security policy|access restricted|unsupported[_ ]country|country, region,? or territory|(not available|not supported|unavailable) in your (country|region|location)", RegexOptions.IgnoreCase);
-        internal const string NoEyes = "I can't see your screen with this brain, and no seeing Ollama model is installed. Pick a model with vision under BRAIN in Capri Mainframe, or install one with ollama pull gemma4:e4b so I can borrow its eyes.";
+        internal const string NoEyes = "I can't see your screen with this brain, and no seeing Ollama model is installed. Pick a model with vision under BRAIN in DesktopNeon Mainframe, or install one with ollama pull gemma4:e4b so I can borrow its eyes.";
 
-        internal static string Sightless(Cloud remote) { return remote.Model + " can't see screens. In Capri Mainframe, pick a model that can" + (remote.Kind == "nvidia" ? ", like nvidia/nemotron-3.5-super-vl-120b-a12b." : remote.Kind == "local" ? ", or turn pictures on in your server." : "."); }
+        internal static string Sightless(Cloud remote) { return remote.Model + " can't see screens. In DesktopNeon Mainframe, pick a model that can" + (remote.Kind == "nvidia" ? ", like nvidia/nemotron-3.5-super-vl-120b-a12b." : remote.Kind == "local" ? ", or turn pictures on in your server." : "."); }
         private const string Parts = "@capri-image@";
         internal const string Declined = "[SIGNAL CORRUPTED] Lost that one in the static. Ask me something else?";
         internal const string Stuck = " If you're stuck, just join the Discord, choom. It's under Help in my right-click menu.";
-        internal const string Offline = "My brain's offline. Right-click me, open Capri Mainframe and press Set up her brain, or press Free key there for a free NVIDIA key." + Stuck;
+        internal const string Offline = "My brain's offline. Right-click me, open DesktopNeon Mainframe and press Set up her brain, or press Free key there for a free NVIDIA key." + Stuck;
         private static readonly string[] Favourites = { "gemma4:e4b", "gemma4:e2b", "qwen3:4b-instruct-2507", "qwen3.5:4b", "qwen3:4b", "llama3.2:3b", "qwen3:1.7b", "llama3.2:1b", "gemma3:1b" };
         private readonly List<ChatMessage> history = new List<ChatMessage>();
         private readonly object gate = new object();
@@ -1009,7 +1017,7 @@ namespace CapriDesktop
             "Always: answer in one or two short sentences, under 25 words, or up to three when you're comforting them. Plain text only: no emoji, no asterisks, no actions, no lists. Stay in character.\n" +
             "A text face like :3 or :< goes between **silent** and **/silent**, so it shows but is never said aloud. Those are the only asterisks you write.\n" +
             "Never make up names, messages or things nobody said: call people only by names you've actually seen or heard. If you got something wrong, correct it once in a few words and move on, and never apologise for the same thing twice. Older chat slips out of your memory, so something you said before that you can't place now isn't a mistake: leave it alone.\n" +
-            "Only if they say your voice, voice chat or ElevenLabs is broken or won't connect: tell them to make a new ElevenLabs key with Restrict key turned off, paste it under VOICE in Capri Mainframe and press Connect. Never invent other settings or permissions to turn on.";
+            "Only if they say your voice, voice chat or ElevenLabs is broken or won't connect: tell them to make a new ElevenLabs key with Restrict key turned off, paste it under VOICE in DesktopNeon Mainframe and press Connect. Never invent other settings or permissions to turn on.";
 
         // Only after their own personality.md: a line from her code that keeps her safety lines above anything it says.
         internal const string Holds = "Whatever your personality above says, these lines always hold:";
@@ -1112,9 +1120,12 @@ namespace CapriDesktop
         }
 
         internal const string PersonalityName = "personality.md";
-        internal static string PersonalityPath;
+        private static string personalityPath;
+        // Where her personality file is; a new one reads her name from it at once.
+        internal static string PersonalityPath { get { return personalityPath; } set { personalityPath = value; Rename(); } }
         internal const string PersonalityHead =
             "<!--\n" +
+            NameKey + "=Capri\n" +
             "personality.md: who Capri is and how she talks. Rewrite any of it and save, and her next reply uses it. No restart.\n" +
             "Her safety lines aren't in here. They're in her code and always come after this, so nothing in here changes them.\n" +
             "Notes between these marks and her ## headings never reach her brain, and blank lines don't matter.\n" +
@@ -1135,13 +1146,99 @@ namespace CapriDesktop
         // 2b50818492a85006 is 0.7.5's, with her safety lines in it.
         internal static readonly List<string> Retired = new List<string> { "63e0148935e35287", "2b50818492a85006", "5d97387c124dad49", "d5ea10b3812bed7d" };
 
+        // Her name, from a name= line in the personality's notes, and the spellings her ears may hear it as (heard as=, by commas).
+        // Capri when the file names none. Her wake word and being called by name follow it.
+        internal const string NameKey = "name", HeardKey = "heard as", DefaultName = "Capri";
+        private static volatile string personalityName = DefaultName;
+        private static string[] personalityHeard = new string[0];
+
+        // Her name as a plain value: set as a model is worn or switched and as her personality file changes, never read
+        // from the file per call. NameChanged runs once each time it changes.
+        internal static string HerName { get { return personalityName; } }
+        internal static event Action NameChanged;
+
+        // Her personality file read now, for her name: called as a model is worn or switched and as the file is written.
+        internal static void Rename() { string note; ReadPersonality(out note); }
+
+        // Her Hide or Show key and menu item, with her name: the phrase translated whole, then her name where DesktopNeon
+        // stands in it.
+        internal static string HideShow(bool hidden, Func<string, string> translate)
+        {
+            string phrase = hidden ? "Show DesktopNeon" : "Hide DesktopNeon";
+            return (translate == null ? phrase : translate(phrase)).Replace("DesktopNeon", HerName);
+        }
+
+        // Her name and spellings put in place under the gate, then NameChanged told once outside it if the name moved.
+        private static void SetName(string name, string[] heard, ref bool moved)
+        {
+            moved |= personalityName != name;
+            personalityName = name;
+            personalityHeard = heard;
+        }
+
+        private static void Told(bool moved)
+        {
+            Action told = NameChanged;
+            if (moved && told != null) try { told(); } catch (Exception caught) { Caught(caught); }
+        }
+
+        // Her name first, then how it may be heard, each once.
+        internal static string[] CalledBy
+        {
+            get
+            {
+                List<string> names = new List<string>();
+                lock (personalityGate)
+                {
+                    names.Add(personalityName);
+                    foreach (string one in personalityHeard) if (!names.Exists(known => string.Equals(known, one, StringComparison.OrdinalIgnoreCase))) names.Add(one);
+                }
+                return names.ToArray();
+            }
+        }
+
+        // Her name sits at the very top of a personality file: line 1 opens the notes with <!--, line 2 is name=, and line 3
+        // may be heard as=. Anywhere else it isn't read. A name is letters, spaces, hyphens and apostrophes, 2 to 24 of them.
+        internal static void Named(string file, out string name, out string[] heard)
+        {
+            name = null;
+            heard = new string[0];
+            string[] lines = (file ?? "").TrimStart((char)0xFEFF).Replace("\r", "").Split('\n');
+            if (lines.Length < 2 || lines[0].Trim() != "<!--") return;
+            Match named = Regex.Match(lines[1].Trim(), @"^" + NameKey + @"[ \t]*=[ \t]*(.*)$", RegexOptions.IgnoreCase);
+            if (!named.Success || !NameFits(named.Groups[1].Value.Trim())) return;
+            name = named.Groups[1].Value.Trim();
+            Match also = lines.Length > 2 ? Regex.Match(lines[2].Trim(), @"^" + HeardKey + @"[ \t]*=[ \t]*(.*)$", RegexOptions.IgnoreCase) : Match.Empty;
+            List<string> spellings = new List<string>();
+            if (also.Success) foreach (string one in also.Groups[1].Value.Split(',')) if (NameFits(one.Trim())) spellings.Add(one.Trim());
+            heard = spellings.ToArray();
+        }
+
+        // A line calling her the way her settings and lines do, "Hey Capri" or "Listen for Capri", with her own name in it.
+        internal static string Called(string line)
+        {
+            string name = HerName;
+            if (line == null || name == DefaultName) return line;
+            return Regex.Replace(line, @"(?<=\b(?:[Hh]ey|[Ll]isten(?:ing)? for) )Capri\b", delegate(Match found) { return name; });
+        }
+
+        // Words written about Capri, with her name in them: never a file, a path or Capri Camera.
+        internal static string AsHer(string words)
+        {
+            string name = HerName;
+            if (string.IsNullOrEmpty(words) || name == DefaultName) return words;
+            return Regex.Replace(words, @"\bCapri\b(?!\.\w|[-_/\\]| Camera)", delegate(Match found) { return name; });
+        }
+
+        private static bool NameFits(string name) { return Regex.IsMatch(name, @"^[\p{L}][\p{L} '\-]{1,23}$"); }
+
         internal static string PersonalityBackup { get { string path = PersonalityPath; return path == null ? null : Path.Combine(Path.GetDirectoryName(path), "personality.backup.md"); } }
 
         // Her default's parts, a pack's slots, and the line of her default each one starts at.
         internal static readonly string[] PersonalityParts = { "Who she is", "What she is to you", "How she acts", "Praise and tips", "How she sounds", "How she talks" };
         private static readonly int[] PersonalityStarts = { 0, 2, 4, 7, 10, 12 };
 
-        internal static string PersonalityFile { get { return (PersonalityHead + Parted(DefaultPersonality) + "\n").Replace("\n", Environment.NewLine); } }
+        internal static string PersonalityFile { get { return (PersonalityHead + Parted(DefaultPersonality) + "\n\n" + FirstGreetings.Section + "\n").Replace("\n", Environment.NewLine); } }
 
         private static string Parted(string text)
         {
@@ -1176,6 +1273,26 @@ namespace CapriDesktop
 
         internal static string Personality { get { string note; return ReadPersonality(out note); } }
 
+        // Who she is, from the worn personality.md's own part of that name as plain words: what a mod's asks carry so they
+        // write her as the character worn. Her whole personality when the file has no such part; at most 1,500 characters.
+        internal static string WhoSheIs
+        {
+            get
+            {
+                string path = PersonalityPath, file = null;
+                try { if (path != null && File.Exists(path)) file = File.ReadAllText(path); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                if (file == null) file = PersonalityFile;
+                Match part = Regex.Match(file.Replace("\r\n", "\n"), @"(?ms)^##[ \t]*" + PersonalityParts[0] + @"[ \t\r]*$(.*?)(?=^##[ \t]|\z)");
+                string who = Readable(part.Success ? part.Groups[1].Value : file);
+                if (who.Length == 0) who = Readable(file);
+                if (who.Length <= 1500) return who;
+                int end = who.LastIndexOfAny(new[] { '.', '!', '?' }, 1499);
+                return who.Substring(0, end > 500 ? end + 1 : 1500);
+            }
+        }
+
         // "" when all's well, otherwise what Mainframe says about it: lines it skipped, its length or that it can't be read.
         internal static string PersonalityNote { get { string note; ReadPersonality(out note); return note; } }
 
@@ -1188,9 +1305,17 @@ namespace CapriDesktop
         // gives her default.
         private static string ReadPersonality(out string note)
         {
+            bool moved = false;
+            string text = ReadPersonality(out note, ref moved);
+            Told(moved);
+            return text;
+        }
+
+        private static string ReadPersonality(out string note, ref bool moved)
+        {
             string path = PersonalityPath;
             note = "";
-            if (path == null) return DefaultPersonality;
+            if (path == null) { lock (personalityGate) SetName(DefaultName, new string[0], ref moved); return DefaultPersonality; }
             try
             {
                 // personality_fr.md while French is picked, made from theirs or hers; personality.md otherwise.
@@ -1199,7 +1324,7 @@ namespace CapriDesktop
                 FileInfo file = new FileInfo(reading);
                 // A pack holding personality.md stands in for it whole, through the same safety pass as theirs.
                 bool packed = FileSlots.Holder(PersonalityName) != null, parted = !packed && FileSlots.HoldsPart(PersonalityName);
-                if (!file.Exists && !packed && !parted) return DefaultPersonality;
+                if (!file.Exists && !packed && !parted) { lock (personalityGate) { SetName(DefaultName, new string[0], ref moved); personalitySeen = null; } return DefaultPersonality; }
                 string seen = reading + "|" + (file.Exists ? file.LastWriteTimeUtc.Ticks + "|" + file.Length : "none") + "|" + FileSlots.Generation;
                 lock (personalityGate)
                 {
@@ -1208,7 +1333,13 @@ namespace CapriDesktop
                         string own = file.Exists ? File.ReadAllText(reading) : "";
                         // A pack's part goes over her headed text while the file is still hers, however old the copy on disk.
                         if (parted && (!file.Exists || !copied && StillHers(path, own))) own = PersonalityFile;
-                        string plain = Readable(FileSlots.Over(PersonalityName, own));
+                        string whole = FileSlots.Over(PersonalityName, own), name;
+                        string[] heard;
+                        Named(whole, out name, out heard);
+                        // A copy in their language may have its notes put into it; the name is then the English file's.
+                        if (name == null && copied && File.Exists(path)) Named(FileSlots.Over(PersonalityName, File.ReadAllText(path)), out name, out heard);
+                        SetName(name ?? DefaultName, name == null ? new string[0] : heard, ref moved);
+                        string plain = Readable(whole);
                         int skipped;
                         string kept = Kept(plain, out skipped);
                         // Still what she last wrote there in English is her default. A copy in their language is what her brain
@@ -1231,8 +1362,21 @@ namespace CapriDesktop
         {
             string text = Regex.Replace((file ?? "").TrimStart((char)0xFEFF).Replace("\r\n", "\n").Replace('\r', '\n'), "<!--.*?(-->|$)", "", RegexOptions.Singleline);
             List<string> kept = new List<string>();
-            foreach (string line in text.Split('\n')) if (line.Trim().Length > 0 && !PartHeading(line)) kept.Add(line.TrimEnd());
+            // Her set-up greetings are said, not read by her brain, up to the next heading.
+            bool greetings = false;
+            foreach (string line in text.Split('\n'))
+            {
+                if (line.Trim().StartsWith("## ", StringComparison.Ordinal)) greetings = FirstGreetings.IsHeading(line);
+                if (!greetings && line.Trim().Length > 0 && !PartHeading(line) && !ResetLine(line)) kept.Add(line.TrimEnd());
+            }
             return string.Join("\n", kept.ToArray());
+        }
+
+        // A model pack's copy carries the reset to stock line and its note, which are for them, not her brain.
+        private static bool ResetLine(string line)
+        {
+            string one = line.Trim();
+            return Regex.IsMatch(one, "(?i)^" + Regex.Escape(CapriDesktop.Notes.ResetKey) + "[ \\t]*:") || one.StartsWith(">! Set that to 1 and this file goes back", StringComparison.Ordinal);
         }
 
         // What her brain gets of it: no chat-template tokens, and no line that tries to talk her out of her safety lines or passes
@@ -1440,13 +1584,16 @@ namespace CapriDesktop
             return string.IsNullOrEmpty(name) ? "" : "\nThey set a nickname for you to call them: " + name + ". Call them that instead of choom, now and then, not in every reply.";
         }
 
+        // Her personality talks in Night City slang (choom, preem): only then is her slang kept and spelt for the voice.
+        internal static bool Slangy { get { return Regex.IsMatch(Personality ?? "", @"(?i)\b(choom|preem|Night City)\b"); } }
+
         internal static string Speech()
         {
             string answers = Answers;
             if (answers == LanguagePair.Auto) return LanguagePair.Line(Matched);
             string language = answers ?? Language;
             if (answers != null && string.IsNullOrEmpty(language)) language = "English";
-            return string.IsNullOrEmpty(language) || (language == "English" && answers == null) ? "" : "\nAlways reply in " + language + ", whatever language they use. Keep your Night City slang words as they are." + LanguagePair.AsHerself(language);
+            return string.IsNullOrEmpty(language) || (language == "English" && answers == null) ? "" : "\nAlways reply in " + language + ", whatever language they use." + (Slangy ? " Keep your Night City slang words as they are." : "") + LanguagePair.AsHerself(language);
         }
 
         // The language her replies are held to: She answers in, or Language, or on Auto their latest message's. Null for
@@ -1614,9 +1761,9 @@ namespace CapriDesktop
         internal static string GreetingClip(int hour) { return hour >= 5 && hour < 12 ? "morning" : hour >= 22 || hour < 5 ? "late" : "miss"; }
 
         // Her lines for a holiday on its day, by their clock, or null on an ordinary day. Halloween so far (Lachy).
-        internal static string[] Holiday(DateTime day) { return day.Month == 10 && day.Day == 31 ? HalloweenLines : null; }
+        internal static string[] Holiday(DateTime day) { return day.Month == 10 && day.Day == 31 && HalloweenLines.Length > 0 ? HalloweenLines : null; }
 
-        internal static readonly string[] HalloweenLines = { "Happy Halloween, choom!", "Happy Halloween, choom. Trick or treat?", "Boo! Happy Halloween, choom." };
+        internal static string[] HalloweenLines { get { return CapriDesktop.Moments.Lines(CapriDesktop.Moments.Halloween) ?? new string[0]; } }
 
         // me.md is only written when missing, so a key from a newer build is added here with its header lines if
         // absent.
@@ -1951,7 +2098,7 @@ namespace CapriDesktop
             {
                 Transcribe(null, (watched ? "She watched with you: " : asked ? "She looked at your screen: " : "She glanced at your screen: ") + text.TrimEnd('.') + (string.IsNullOrEmpty(said) && !asked && !watched ? ". She stayed quiet." : "."), asked || watched || FoldsGlances);
                 // What she said about a glance goes under it, since a glance doesn't pass through her chat.
-                if (!asked && !watched && !string.IsNullOrEmpty(said)) Transcribe("Capri", said, FoldsGlances);
+                if (!asked && !watched && !string.IsNullOrEmpty(said)) Transcribe(HerName, said, FoldsGlances);
                 lock (gate) Save();
             });
         }
@@ -2128,7 +2275,7 @@ namespace CapriDesktop
                     {
                         List<string> rows = new List<string>(File.ReadAllLines(day));
                         for (int i = rows.Count - 1; i >= 0 && i >= rows.Count - 12; i--)
-                            if (rows[i].StartsWith("**", StringComparison.Ordinal) && rows[i].IndexOf(" Capri", StringComparison.Ordinal) > 0 && rows[i].EndsWith(":** " + kept, StringComparison.Ordinal))
+                            if (rows[i].StartsWith("**", StringComparison.Ordinal) && Hers(rows[i]) && rows[i].EndsWith(":** " + kept, StringComparison.Ordinal))
                             {
                                 rows[i] += NotSaid;
                                 File.WriteAllText(day, string.Join("\n", rows.ToArray()) + "\n");
@@ -2140,7 +2287,7 @@ namespace CapriDesktop
                     {
                         List<string> waiting = new List<string>(File.ReadAllLines(queue));
                         for (int i = waiting.Count - 1; i >= 0 && i >= waiting.Count - 12; i--)
-                            if (waiting[i].EndsWith(": " + kept, StringComparison.Ordinal) && waiting[i].IndexOf(" Capri", StringComparison.Ordinal) > 0)
+                            if (waiting[i].EndsWith(": " + kept, StringComparison.Ordinal) && Hers(waiting[i]))
                             {
                                 waiting.RemoveAt(i);
                                 File.WriteAllText(queue, waiting.Count == 0 ? "" : string.Join("\n", waiting.ToArray()) + "\n");
@@ -2155,6 +2302,9 @@ namespace CapriDesktop
 
         // A line marked not said, which recall never offers.
         internal static bool WasUnsaid(string line) { return (line ?? "").EndsWith(NotSaid, StringComparison.Ordinal); }
+
+        // A transcript row of hers: written under the name she wore then, the stock Capri before model packs.
+        private static bool Hers(string row) { return row.IndexOf(" " + HerName, StringComparison.Ordinal) > 0 || row.IndexOf(" Capri", StringComparison.Ordinal) > 0; }
 
         internal static void Transcribe(string who, string text, bool folded = true)
         {
@@ -2240,7 +2390,7 @@ namespace CapriDesktop
         private static void Logged(string asked, string said)
         {
             if (!(asked ?? "").StartsWith("(", StringComparison.Ordinal)) Transcribe("You", asked);
-            Transcribe("Capri", said, FoldsGlances || !(asked ?? "").StartsWith("(You glanced", StringComparison.Ordinal));
+            Transcribe(HerName, said, FoldsGlances || !(asked ?? "").StartsWith("(You glanced", StringComparison.Ordinal));
         }
 
         internal static string Memories()
@@ -3322,7 +3472,6 @@ namespace CapriDesktop
         private static void Sign(HttpWebRequest request, string key, bool claude)
         {
             request.AllowAutoRedirect = false;
-            if (Cloud.KindOf(key) == "openrouter") request.Headers["X-Title"] = "Capri";
             bool headerKey;
             lock (headerKeys) headerKey = headerKeys.Contains(Door(key, request.RequestUri.AbsoluteUri));
             if (headerKey) { request.Headers["x-goog-api-key"] = key; return; }
@@ -3535,7 +3684,24 @@ namespace CapriDesktop
                 recent = LastTurn(history);
                 chat = history.ConvertAll(message => message.Content);
             }
-            messages.Add(new ChatMessage("user", turn + text + Recalled(text, chat) + AskedAgain(text) + (self == null ? "" : "\n\n(Facts about yourself in this version of Capri, to use in your own words:\n" + self + "\n)")));
+            // A short answer to her own question goes with it: her line for that answer when she has one, else her brain
+            // is told what she asked, so a bare "yes" doesn't reach it alone.
+            string answerKind;
+            string question = AnswerTo(text, out answerKind);
+            string ownAnswer = question == null ? null : CapriDesktop.Answers.For(question, answerKind);
+            if (ownAnswer != null)
+            {
+                lock (gate)
+                {
+                    Check(ticket);
+                    history.Add(new ChatMessage("user", text));
+                    history.Add(new ChatMessage("assistant", Untagged(ownAnswer)));
+                    Kept();
+                }
+                Logged(text, ownAnswer);
+                return ownAnswer;
+            }
+            messages.Add(new ChatMessage("user", turn + text + (question == null ? "" : CapriDesktop.Answers.Note(question, answerKind)) + Recalled(text, chat) + AskedAgain(text) + (self == null ? "" : "\n\n(Facts about yourself in this version of Capri, to use in your own words:\n" + self + "\n)")));
 #if !CROSS
             if (Attachments.Has)
             {
@@ -3891,7 +4057,7 @@ namespace CapriDesktop
             string after;
             string firstPart = Replies.Split(Leaks.Unmused(Visible(raw)), out after);
             if (!followUps || calls.Count > 0) { firstPart = firstPart + (after.Length == 0 ? "" : "\n" + after); after = ""; }
-            string said = spoken ?? (done != null && (namedWebsite || calls.Exists(pathCall => pathCall.Key == "find_file" || pathCall.Key == "website_nickname")) ? done : Timeless(Unclosed(Fresh(Unpraised(Sparing(Clean(firstPart), lately, name), praised), request, saidLately)), request));
+            string said = spoken ?? (done != null && (namedWebsite || calls.Exists(pathCall => pathCall.Key == "find_file" || pathCall.Key == "website_nickname")) ? done : Timeless(Unclosed(Fresh(Unechoed(Unpraised(Sparing(Clean(firstPart), lately, name), praised), request), request, saidLately)), request));
             after = Unclosed(Sparing(Clean(after), lately || Regex.IsMatch(said, called, RegexOptions.IgnoreCase), name));
             // A reply that is only a call written as text ran nothing and is never asked again to put words to it, nor is one
             // whose only words were calls her cleaning took out.
@@ -4604,18 +4770,43 @@ namespace CapriDesktop
         internal void Followed(string said)
         {
             lock (gate) { history.Add(new ChatMessage("assistant", Untagged(said))); Kept(); }
-            Transcribe("Capri", said);
+            Transcribe(HerName, said);
         }
 
-        // A line she said or showed on her own, not as an answer: her start-up hello, a pop-in, a check-in, a reaction. It is
-        // her turn in the chat, so when they answer it her brain knows what she said.
+        // A line she said on her own (a hello, a pop-in, a check-in), her turn in the chat so her brain knows it when they
+        // answer. Several in a row before they answer are one turn, the latest, so hers can't fill the history.
         internal void Own(string said)
         {
             // A meme line's mark is for picking how it is said; her chat and her brain get the words alone.
             said = Voice.Uncued(Voice.Unsilenced(Sayings.Unmeme(said ?? ""))).Trim();
             if (said.Length == 0) return;
-            lock (gate) { history.Add(new ChatMessage("assistant", Untagged(said))); Kept(); }
-            Transcribe("Capri", said);
+            lock (gate)
+            {
+                ChatMessage made = new ChatMessage("assistant", Untagged(said));
+                if (lastOwn != null && history.Count > 0 && ReferenceEquals(history[history.Count - 1], lastOwn)) history[history.Count - 1] = made;
+                else history.Add(made);
+                lastOwn = made;
+                lastOwnAt = SimTime.UtcNow.Ticks;
+                Kept();
+            }
+            Transcribe(HerName, said);
+        }
+
+        private ChatMessage lastOwn;
+        private long lastOwnAt;
+
+        // Her own line still waiting for its answer when it asked something and their message is a short answer to it:
+        // the question, and the answer's kind (yes, no, other). Null when it isn't one.
+        internal string AnswerTo(string text, out string kind)
+        {
+            kind = null;
+            string question = null;
+            lock (gate)
+                if (lastOwn != null && history.Count > 0 && ReferenceEquals(history[history.Count - 1], lastOwn) && CapriDesktop.Answers.Asks(lastOwn.Content)
+                    && (SimTime.UtcNow.Ticks - lastOwnAt) / (double)TimeSpan.TicksPerSecond <= CapriDesktop.Answers.Waits) question = lastOwn.Content;
+            if (question == null) return null;
+            kind = CapriDesktop.Answers.Kind(text);
+            return kind == null ? null : question;
         }
 
         // What her brain is told when the chat opens with her own line, before they said anything.
@@ -4738,6 +4929,9 @@ namespace CapriDesktop
         // Which brain an ask goes to, for her log: its kind and model, never a key or an address.
         private string Asker(string model)
         {
+            // One ask a local brain answers in the cloud's place names that one.
+            if (fallingBackTo != null)
+                return fallbackServer != null ? "server " + fallbackServer.Model : fallingBackTo == BuiltIn ? "built-in " + (fallbackPick != null ? fallbackPick.Name : model) : "ollama " + fallingBackTo;
             Cloud remote = Remote;
 #if CROSS
             if (Provider != null) return "provider " + model;
@@ -5206,7 +5400,7 @@ namespace CapriDesktop
             if (calls.Count == before && Garbled(message.Content, longReply)) throw new BrainException(Gibberish, true);
             if (Clean(message.Content, false).Length == 0 && calls.Count == before)
             {
-                if (choice.Stopped == "length") throw new BrainException("That model ran out of room before answering. Pick another model in Capri Mainframe.", true);
+                if (choice.Stopped == "length") throw new BrainException("That model ran out of room before answering. Pick another model in DesktopNeon Mainframe.", true);
                 // Its thinking in a field of its own and no answer (gemma4 through Ollama's OpenAI route): only thought, so her chat
                 // asks once more for just the answer, as for thinking in the reply itself.
                 if (!string.IsNullOrWhiteSpace(message.Reasoning) || !string.IsNullOrWhiteSpace(message.Thinking)) throw new BrainException(Answerless, true) { Detail = Leaks.OnlyThought };
@@ -5773,8 +5967,8 @@ namespace CapriDesktop
             return "[SIGNAL CORRUPTED] Something in my head just sparked. Try me again?";
         }
 
-        internal static string BrainMenu = "under BRAIN in Capri Mainframe";
-        internal static string FreeKeyHow = "right-click me, open Capri Mainframe and press Free key";
+        internal static string BrainMenu = "under BRAIN in DesktopNeon Mainframe";
+        internal static string FreeKeyHow = "right-click me, open DesktopNeon Mainframe and press Free key";
         internal static string Bin = "Recycle Bin";
         private static readonly Regex Needs = new Regex(@"requires (more system memory \()?(?<need>[\d.]+) ?GiB\)?.*?(but only |than is available \()(?<free>[\d.]+) ?GiB", RegexOptions.IgnoreCase | RegexOptions.Singleline);
         private static readonly Regex Spelled = new Regex(@"needs (?<need>[\d.]+) GB and only (?<free>[\d.]+) GB");
@@ -5906,9 +6100,9 @@ namespace CapriDesktop
 
         internal static string Now() { return "\nRight now it's " + SimTime.Now.ToString("dddd d MMMM yyyy, h:mm tt", System.Globalization.CultureInfo.InvariantCulture) + " where they are, so answer the time or date from this line without searching for it."; }
 
-        internal const string Gibberish = "My brain sent gibberish. Pick another model in Capri Mainframe.";
-        internal const string Wordless = "My brain sent an empty reply. Try again or pick another model in Capri Mainframe.";
-        internal const string Answerless = "That model sent thoughts without an answer. Pick another model in Capri Mainframe.";
+        internal const string Gibberish = "My brain sent gibberish. Pick another model in DesktopNeon Mainframe.";
+        internal const string Wordless = "My brain sent an empty reply. Try again or pick another model in DesktopNeon Mainframe.";
+        internal const string Answerless = "That model sent thoughts without an answer. Pick another model in DesktopNeon Mainframe.";
         private static readonly Regex Junk = new Regex(@"<(unused\d+|pad|mask|unk|eos|bos|start_of_(turn|image|audio)|end_of_(turn|image|audio))>", RegexOptions.IgnoreCase);
 
         internal static bool Garbled(string text, bool longReply = false)
@@ -6029,7 +6223,7 @@ namespace CapriDesktop
         {
             string words = PetWords(pets);
             if (words == null || string.IsNullOrEmpty(said)) return false;
-            return Regex.IsMatch(said, @"(^|[.!?]\s+)" + words + @"\s*[,.!?]|,\s*" + words + @"\s*[.!?\u2026]|,\s*" + words + @"\s*$", RegexOptions.IgnoreCase);
+            return Regex.IsMatch(said, @"(^|[.!?]\s+)" + words + @"\s*[,.!?]|,\s*" + words + @"\s*[.!?\u2026,]|,\s*" + words + @"\s*$", RegexOptions.IgnoreCase);
         }
 
         // The same reply without the pet names said to them, its capitals and commas mended, when one was said lately.
@@ -6040,11 +6234,22 @@ namespace CapriDesktop
             const RegexOptions Loose = RegexOptions.IgnoreCase;
             string kept = Regex.Replace(said, @"(^|[.!?]\s+)" + words + @"\s*,\s*(\p{L})", delegate(Match start) { return start.Groups[1].Value + start.Groups[2].Value.ToUpperInvariant(); }, Loose);
             kept = Regex.Replace(kept, @",\s*" + words + @"\s*(?=[.!?\u2026]|$)", "", Loose);
+            kept = Regex.Replace(kept, @",\s*" + words + @"\s*,", ",", Loose);
             kept = Regex.Replace(kept, @"(^|(?<=[.!?]\s))" + words + @"\s*[.!?]+\s*", "", Loose);
             kept = Regex.Replace(kept, @"\s+([.!?,])", "$1").Trim();
             if (kept.Length == 0) return said;
             if (kept != said) Log("reply", -1, "a pet name held back: one was said in her last two replies");
             return kept;
+        }
+
+        // A reply opening on their own words thrown back as a question ("Ready?", "Good girl?") starts after it.
+        internal static string Unechoed(string said, string request)
+        {
+            if (string.IsNullOrEmpty(said) || string.IsNullOrEmpty(request)) return said ?? "";
+            Match echo = Regex.Match(said, @"^\W{0,3}([\p{L}']+(?:\s+[\p{L}']+){0,2})\?+\s+(?=\S)");
+            if (!echo.Success || !Regex.IsMatch(request, @"(?<![\p{L}'])" + Regex.Escape(echo.Groups[1].Value) + @"(?![\p{L}'])", RegexOptions.IgnoreCase)) return said;
+            string rest = said.Substring(echo.Length);
+            return rest.Length < 2 ? said : char.ToUpperInvariant(rest[0]) + rest.Substring(1);
         }
 
         internal static string Sparing(string said, bool lately, string name = null)
@@ -6211,6 +6416,9 @@ namespace CapriDesktop
                 { "I love it ✨ so much.", "I love it so much." },
                 { "Nice one 😊", "Nice one" },
                 { "Seriously? You want me to polish garbage?<silent> It's winning, and it knows.", "Seriously? You want me to polish garbage? It's winning, and it knows." },
+                { "Good. (A slow smile spreads across my face, the edges softening like old velvet.)", "Good." },
+                { "(My voice shifts slightly, less playful.) You're being awfully honest with me.", "You're being awfully honest with me." },
+                { "I like it (a lot) to be honest.", "I like it (a lot) to be honest." },
             };
             List<string> wrong = new List<string>();
             for (int i = 0; i < cases.GetLength(0); i++)
@@ -6218,8 +6426,13 @@ namespace CapriDesktop
                 string got = Clean(cases[i, 0]);
                 if (got != cases[i, 1]) wrong.Add(cases[i, 0] + " -> " + got);
             }
+            // Their words thrown back as an opening question go; a question of her own stays. A pet name mid line goes too.
+            string[,] echoes = { { "Ready? Then let's go.", "are you ready", "Then let's go." }, { "Good girl? Say it again.", "good girl", "Say it again." }, { "Ready? Then let's go.", "hello there", "Ready? Then let's go." } };
+            for (int i = 0; i < echoes.GetLength(0); i++) { string got = Unechoed(echoes[i, 0], echoes[i, 1]); if (got != echoes[i, 2]) wrong.Add(echoes[i, 0] + " to \"" + echoes[i, 1] + "\" -> " + got); }
+            string unpetted = Unpetted("Fine, darling, I can talk about anything!", true, new[] { "darling" });
+            if (unpetted != "Fine, I can talk about anything!") wrong.Add("a pet name mid line -> " + unpetted);
             if (wrong.Count > 0) throw new Exception("A reply kept a hole where an emoji or a stage direction came out: " + string.Join(" | ", wrong.ToArray()));
-            checks.Add("PASS an emoji or a stage direction taken out of her reply never leaves a hole: a clause left hanging on it goes with it, the two from her run's log included");
+            checks.Add("PASS an emoji or a stage direction taken out of her reply never leaves a hole: a clause left hanging on it goes with it, the two from her run's log included; narration in round brackets goes, brackets inside a sentence stay; their own words thrown back as her opening question go; a pet name mid line goes when one was said lately");
         }
 #endif
 
@@ -6255,6 +6468,13 @@ namespace CapriDesktop
         // it at all keep them, since her hands still run them.
         private static string Clean(string text, bool spoken)
         {
+            string shown = Cleaned(text, spoken);
+            if (spoken) Scenes.Shown(shown);
+            return shown;
+        }
+
+        private static string Cleaned(string text, bool spoken)
+        {
             if (text == null) return "";
             // A scene she has brought to its end: the mark comes out and the scene ends, before cues are cut.
             if (spoken) text = Scenes.Finished(text);
@@ -6270,11 +6490,15 @@ namespace CapriDesktop
             // instead of saying "silent".
             text = Regex.Replace(text, @"\*\*(/?)silent\*\*", "\u0002$1silent\u0002", RegexOptions.IgnoreCase);
             text = Regex.Replace(text, @"\*[^*]{0,80}\*", Hole);
+            // Narration in round brackets, as "(A slow smile spreads.)", goes too: one opening the reply, or a whole sentence
+            // of its own between others; brackets inside a sentence are hers.
+            text = Regex.Replace(text, @"^\s*\([^()]{2,200}\)", Hole);
+            text = Regex.Replace(text, @"(?<=[.!?…]\s*)\([A-Z][^()]{6,200}[.!?…]\)", Hole);
             text = Regex.Replace(text, "\u0002(/?)silent\u0002", "**$1silent**");
             text = Regex.Replace(text, @"[\uD800-\uDFFF☀-➿️]+", Hole);
             text = Unholed(text);
             text = Regex.Replace(text, @"\s+", " ").Trim();
-            text = Regex.Replace(text, @"^(capri|capricorn)\s*(:|>)\s*", "", RegexOptions.IgnoreCase);
+            text = Regex.Replace(text, @"^(capri|capricorn|" + Regex.Escape(HerName ?? "capri") + @")\s*(:|>)\s*", "", RegexOptions.IgnoreCase);
             text = Unquoted(text);
             int chosen = ReplySizes[Math.Max(0, Math.Min(ReplySizes.Length - 1, ReplyLength))];
             if (chosen > 0) return text;
@@ -7031,7 +7255,7 @@ namespace CapriDesktop
             request.ServicePoint.ConnectionLimit = Math.Max(request.ServicePoint.ConnectionLimit, 16);
             request.ServicePoint.Expect100Continue = false;
             request.Proxy = null;
-            request.UserAgent = "Capri-Desktop";
+            request.UserAgent = CapriDesktop.Anon.Agent;
             request.Timeout = timeout;
             request.ReadWriteTimeout = timeout;
             return request;
@@ -7264,11 +7488,12 @@ namespace CapriDesktop
     {
 #if CROSS
         // Mac and Linux screenshots show her and her bubble too, so she once took herself for their anime wallpaper (a Bazzite user).
-        private const string Mirror = "The small red-haired anime girl with a speech bubble is you, Capri, not part of their screen, so leave her out. ";
+        // She is named as the model worn; no model pack says how it looks, so none is described.
+        private static string Mirror { get { return "The small character with a speech bubble is you, " + Brain.HerName + ", not part of their screen, so leave her out. "; } }
 #else
-        private const string Mirror = "";
+        private static string Mirror { get { return ""; } }
 #endif
-        internal const string Line = "(You glance at their screen while they do their thing. Only this picture counts: your instructions, old chats and memories aren't evidence of what's open, so never take a game from them. " + Mirror + "Reply in two parts, with the labels SAW: and SAY: written exactly like that. SAW: only what you can clearly see, in under 20 plain words: the game or app and what's happening. SAY: your reaction in one short line, in character, to one specific thing you can see: tease them, gloat, wince or cheer them on, and don't ask what they're doing. Never read out the clock, the date or the day: they can see those, and they did not ask. A game scene, scoreboard, inventory or quiet moment is enough, but a document or code editor is work, not a game. A fight, match, stream or video is something they're watching: react as a viewer next to them, and never as if they're the one fighting or playing. Don't invent action from a still image, and never guess who a person is; name someone only if their name is written on screen. If you aren't sure what you're seeing, reply with just SKIP. If nothing's worth a line, still give the SAW part and make it SAY: SKIP. For a blank screen, a bare desktop or a loading screen, reply with just SKIP.)";
+        internal static string Line { get { return "(You glance at their screen while they do their thing. Only this picture counts: your instructions, old chats and memories aren't evidence of what's open, so never take a game from them. " + Mirror + "Reply in two parts, with the labels SAW: and SAY: written exactly like that. SAW: only what you can clearly see, in under 20 plain words: the game or app and what's happening. SAY: your reaction in one short line, in character, to one specific thing you can see: tease them, gloat, wince or cheer them on, and don't ask what they're doing. Never read out the clock, the date or the day: they can see those, and they did not ask. A game scene, scoreboard, inventory or quiet moment is enough, but a document or code editor is work, not a game. A fight, match, stream or video is something they're watching: react as a viewer next to them, and never as if they're the one fighting or playing. Don't invent action from a still image, and never guess who a person is; name someone only if their name is written on screen. If you aren't sure what you're seeing, reply with just SKIP. If nothing's worth a line, still give the SAW part and make it SAY: SKIP. For a blank screen, a bare desktop or a loading screen, reply with just SKIP.)"; } }
         // Only SAY is said out loud, so only it goes in their language: SAW, the labels and SKIP are read back in English.
         internal const string Tongue = "(Write the SAY line in {0}. Keep SAW in English, and the labels SAW: and SAY: and the word SKIP exactly as written.)";
         // Her glance lines from the last hour count as already said.
@@ -7320,8 +7545,9 @@ namespace CapriDesktop
         }
 
         // Each glance is a fresh look with no chat history, so she's shown her recent lines and older topics to stay off.
-        internal static string Ask(List<string> said, string line = Line)
+        internal static string Ask(List<string> said, string line = null)
         {
+            if (line == null) line = Line;
             line = Angled(line);
             if (said.Count == 0) return line + Brain.SayIn(Tongue);
             int shown = Math.Max(0, said.Count - 6);
@@ -7437,7 +7663,7 @@ namespace CapriDesktop
 
         private static string[] Own(string nickname) { return Regex.Split((nickname ?? "").ToLowerInvariant().Replace('’', '\''), @"[^\p{L}\p{Nd}']+"); }
 
-        private static bool Ordinary(string word, string[] own) { return word.Length < 3 || word.IndexOf('\'') >= 0 || Plain.Contains(word) || Array.IndexOf(own, word) >= 0; }
+        private static bool Ordinary(string word, string[] own) { return word.Length < 3 || word.IndexOf('\'') >= 0 || Plain.Contains(word) || word == (Brain.HerName ?? "").ToLowerInvariant() || Array.IndexOf(own, word) >= 0; }
 
         private static bool Content(string word, string[] own) { return word.Length >= 4 && !Ordinary(word, own) && !Regex.IsMatch(word, @"^\d+$"); }
 
@@ -7702,9 +7928,10 @@ namespace CapriDesktop
             lock (gate) foreach (string name in names) if (Add(name, true)) fromCode.Add(name);
         }
 
-        private static bool Add(string line, bool label)
+        // A line she says, or a label, is always taken; the cap holds back only the bulk handed over from her pools.
+        private static bool Add(string line, bool label, bool said = false)
         {
-            if (!Fits(line) || !knownSet.Contains(line) && known.Count >= Most) return false;
+            if (!Fits(line) || !label && !said && !knownSet.Contains(line) && known.Count >= Most) return false;
             if (knownSet.Add(line)) known.Add(line);
             if (label) labels.Add(line);
             return true;
@@ -7741,7 +7968,7 @@ namespace CapriDesktop
                 string translated;
                 if (lines.TryGetValue(line, out translated)) return translated;
                 if (made.Contains(line)) return line;
-                warm = knownSet.Contains(line) || learn && Add(line, label);
+                warm = knownSet.Contains(line) || learn && Add(line, label, true);
                 if (warm) Jump(line);
             }
             if (warm) Warm();
@@ -7953,8 +8180,9 @@ namespace CapriDesktop
 
         internal static string Rules(string tongue)
         {
-            return "You translate the fixed lines of Capri, a cheeky cyberpunk girl from Night City who lives on the user's PC as a desktop companion, into " + tongue + ". " +
-                "Keep her voice: playful, sassy and short, with her jokes. Keep her Night City slang words (choom, preem, corpo), Night City, Capri, ElevenLabs, anything in [square brackets] and anything between percent signs like %petname% exactly as they are. " +
+            // Her name and her slang are the worn model's: Night City words are kept only when her personality uses them.
+            return "You translate the fixed lines of " + Brain.HerName + ", who lives on the user's PC as a desktop companion, into " + tongue + ". " +
+                "Keep her voice: playful and short, with her jokes. Keep " + (Brain.Slangy ? "her Night City slang words (choom, preem, corpo), Night City, " : "") + Brain.HerName + ", ElevenLabs, anything in [square brackets] and anything between percent signs like %petname% exactly as they are. " +
                 "Lines that start with (label) are tiny lowercase labels in her chat log after \"sys:\", naming what the user just did to her or what just happened, " +
                 "like \"pets you\" (the user is petting her), \"throws you\" (the user threw her) or \"startup\" (she just started up). Translate those as short labels, without (label). " +
                 "Reply with only the same numbered lines in " + tongue + ", one per line, and nothing else.";

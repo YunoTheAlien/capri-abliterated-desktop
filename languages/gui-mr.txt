@@ -1,5 +1,5 @@
 # Her menus and labels in Marathi: the English, a tab, then the translation.
-Open Capri Mainframe	Capri Mainframe उघडा
+Open DesktopNeon Mainframe	DesktopNeon Mainframe उघडा
 Her folder	तिचा फोल्डर
 Play	प्ले
 Music	संगीत
@@ -7,7 +7,7 @@ Chess	बुद्धिबळ
 Connect four	कनेक्ट फोर
 Tic-tac-toe	टिक-टॅक-टो
 Rock, paper, scissors	दगड, कागद, कात्री
-Hide Capri	Capri लपवा
+Hide DesktopNeon	DesktopNeon लपवा
 Hologram	होलोग्राम
 Normal	सामान्य
 Small	लहान
@@ -37,7 +37,7 @@ Help page	मदत पेज
 Join the Discord	Discord मध्ये सामील व्हा
 Copy error details	एरर तपशील कॉपी करा
 Check for updates	अपडेट तपासा
-Quit Capri	Capri बंद करा
+Quit DesktopNeon	DesktopNeon बंद करा
 MAINFRAME	MAINFRAME
 Settings	सेटिंग्ज
 Mods	मॉड्स
@@ -220,4 +220,4 @@ Quiet until turned off	बंद करेपर्यंत शांत
 Export settings	सेटिंग्ज निर्यात करा
 Import settings	सेटिंग्ज आयात करा
 Save Mainframe position	Mainframe ची जागा जतन करा
-Capri options	Capri पर्याय
+DesktopNeon options	DesktopNeon पर्याय

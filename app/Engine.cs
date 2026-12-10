@@ -338,7 +338,7 @@ namespace CapriDesktop
                 try
                 {
                     HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
-                    request.UserAgent = "Capri-Desktop";
+                    request.UserAgent = CapriDesktop.Anon.Agent;
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 60000;
                     if (have > 0) request.AddRange(have);

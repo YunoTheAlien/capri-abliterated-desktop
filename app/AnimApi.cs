@@ -17,6 +17,7 @@ namespace CapriDesktop
         {
             if (method == "GET" && path == "/api/anim/skin") { lock (animGate) { Dictionary<string, object> shown = AnimSkin(); shown["rev"] = animRev; shown["draft"] = Directory.Exists(AnimDraft); return AnimJson(200, shown); } }
             if (method == "GET" && path == "/api/anim/style") return AnimJson(200, AnimStyle());
+            if (method == "GET") { PlannerHost.Reply wearing = WearCall(path, args); if (wearing != null) return wearing; }
             if (method == "GET" && path == "/api/anim/strip")
             {
                 string name;
@@ -59,9 +60,9 @@ namespace CapriDesktop
             string skin = SkinFolder;
             if (skin != null && Directory.Exists(skin))
                 foreach (string one in Directory.GetFiles(skin))
-                    if (one.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(one) == "skin.json") File.Copy(one, Path.Combine(AnimDraft, Path.GetFileName(one)), true);
+                    if (one.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(one) == "skin.json" || Mods.WearAllowed(Path.GetFileName(one))) File.Copy(one, Path.Combine(AnimDraft, Path.GetFileName(one)), true);
             read = File.Exists(file) ? HuskJson.Read(File.ReadAllText(file, Encoding.UTF8)) as Dictionary<string, object> : null;
-            return read ?? HuskJson.Map("format", 1, "id", "my-skin", "name", "My skin");
+            return read ?? HuskJson.Map("format", 1, "id", "my-skin", "name", "My model pack");
         }
 
         private void SaveDetails(Dictionary<string, object> details)
@@ -253,13 +254,15 @@ namespace CapriDesktop
             string name;
             args.TryGetValue("name", out name);
             Dictionary<string, object> details = DraftDetails();
+            string wearing = WearChange(method, path, args, body);
+            if (wearing != NotHere) return wearing;
             if (method == "PUT" && path == "/api/anim/strip")
             {
                 if (string.IsNullOrEmpty(name)) { animField = "name"; return "which strip?"; }
                 bool hers = Array.Exists(Clip.Every(), one => one.Title == name);
                 string partFile = hers ? null : PartFile(details, name);
                 bool move = partFile != null;
-                if (!hers && !move) { animField = "name"; return "\"" + name + "\" isn't one of her strips or a part of a move in this skin."; }
+                if (!hers && !move) { animField = "name"; return "\"" + name + "\" isn't one of her strips or a part of a move in this model pack."; }
                 string holdsGiven;
                 args.TryGetValue("holds", out holdsGiven);
                 if (!string.IsNullOrEmpty(holdsGiven) && (!hers || Array.IndexOf(Mods.FixedFrames, name) >= 0)) { animField = "holds"; return "Holds are for her strips that take a speed of their own."; }
@@ -310,7 +313,7 @@ namespace CapriDesktop
                 List<object> moves = Listed(details, "moves");
                 Dictionary<string, object> was = moves.Find(one => HuskJson.Text(one as Dictionary<string, object>, "name") == moveName) as Dictionary<string, object>;
                 moves.RemoveAll(one => HuskJson.Text(one as Dictionary<string, object>, "name") == moveName);
-                if (moves.Count >= Mods.MostMoves) { animField = "name"; return "A skin can add up to " + Mods.MostMoves + " moves."; }
+                if (moves.Count >= Mods.MostMoves) { animField = "name"; return "A model pack can add up to " + Mods.MostMoves + " moves."; }
                 List<KeyValuePair<string, string>> had = was == null ? new List<KeyValuePair<string, string>>() : PartsOf(was);
                 Func<string, bool> has = delegate(string part) { return had.Exists(one => one.Key == part); };
                 Func<string, bool, bool> given = delegate(string field, bool otherwise) { object one = HuskJson.Get(asked, field); return one is bool ? (bool)one : otherwise; };
@@ -393,7 +396,7 @@ namespace CapriDesktop
                 string skinName = asked == null ? "" : HuskJson.Text(asked, "skinName").Trim();
                 if (skinName.Length == 0) skinName = HuskJson.Text(details, "name");
                 string id = Regex.Replace(skinName.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
-                if (id.Length == 0) { animField = "skinName"; return "Give the skin a name."; }
+                if (id.Length == 0) { animField = "skinName"; return "Give the model pack a name."; }
                 details["name"] = skinName;
                 details["id"] = id;
                 details["format"] = 1;
@@ -409,7 +412,8 @@ namespace CapriDesktop
                 if (path == "/api/anim/wear")
                 {
                     string worn = file;
-                    try { Invoke((Action)delegate { ModList.Import(worn, null); }); }
+                    // Wear it: taken in as a model pack offered, then worn.
+                    try { Invoke((Action)delegate { Mod taken = ModList.Import(worn, null); if (taken != null && !taken.File.Accessory) ModList.Wear(taken.File.Id); }); }
                     catch (ModException error) { animField = "png"; return error.Message; }
                     Directory.Delete(AnimDraft, true);
                 }
@@ -671,7 +675,7 @@ namespace CapriDesktop
                 RebuildMoves();
             }
             if (wrong.Count > 0) throw new Exception("The animation editor's calls: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS the animation editor's calls (chapter 49): the skin lists her strips with frames and fps, its moves and a revision; the style gives her palette and her keys' size; a chained move with its step in, works, step out, when and mode, kept across a change of one field and its parts' files gone with them, a move in the draft is listed before it's worn; a strip comes as a PNG; a missing or unnamed strip, a path out of the draft and an unknown call are refused; a strip and a move go into the draft, a stale revision and 241 frames are refused, and wearing the draft installs its skin with its move");
+            checks.Add("PASS the animation editor's calls: the skin lists her strips with frames and fps, its moves and a revision; the style gives her palette and her keys' size; a chained move with its step in, works, step out, when and mode, kept across a change of one field and its parts' files gone with them, a move in the draft is listed before it's worn; a strip comes as a PNG; a missing or unnamed strip, a path out of the draft and an unknown call are refused; a strip and a move go into the draft, a stale revision and 241 frames are refused, and wearing the draft installs its skin with its move");
         }
 #endif
     }

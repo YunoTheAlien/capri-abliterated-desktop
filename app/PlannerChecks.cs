@@ -102,6 +102,56 @@ namespace CapriDesktop
                 string roseCss = "rgb(" + rose.R + ", " + rose.G + ", " + rose.B + ")";
                 if (parts.Length != 4 || parts[0] != Clip.Every().Length.ToString() || parts[1] != "1" || parts[2] != roseCss) wrong.Add("the page: " + read + " (her strips " + Clip.Every().Length + ", rose " + roseCss + ")");
                 mainframe.PictureAnim(Path.Combine(output, "anim-editor.png"));
+                // The keyframe timeline: her body's layer with a key on each frame of idle, an audio layer, the ruler a cell a
+                // frame with the playhead's mark on 1, and its seven keys and + Layer.
+                const string grid = "(function(){var q=function(s){return document.querySelectorAll(s).length;};return [q('#tl-layers .layer'),q('#tl-ruler .num'),"
+                    + "q('#tl-layers .layer[data-layer=\"body\"] .dot')+q('#tl-layers .layer[data-layer=\"body\"] .ring'),q('#tl-keys .key'),q('#tl-ruler .marker'),document.getElementById('tl-frame').textContent,(window.capriAnim.find('strip','idle')||{}).frames].join('|');})()";
+                string drawn = mainframe.AnimPage(grid, 10000, said => said.Length > 0 && !said.StartsWith("0|", StringComparison.Ordinal));
+                string[] cells = (drawn ?? "").Split('|');
+                int ruled = cells.Length == 7 ? int.Parse(cells[1]) : -1;
+                if (cells.Length != 7 || int.Parse(cells[0]) < 2 || ruled < 1 || cells[2] != cells[6] || cells[3] != "8" || cells[4] != "1" || cells[5] != "1")
+                    wrong.Add("the keyframe timeline: " + (drawn ?? "nothing") + " (wanted 2 layers or more, a key on each of idle's frames, 8 keys, the playhead on 1)");
+                // Insert frame holds idle's first frame one more, a cell more on the ruler; Remove frame takes it back.
+                string longer = mainframe.AnimPage("(function(){if(!window.heldOnce){window.heldOnce=1;document.getElementById('kf-frame').click();}return [document.querySelectorAll('#tl-ruler .num').length,document.querySelectorAll('#tl-layers .layer[data-layer=\"body\"] .stop').length].join('|');})()", 10000, said => said.StartsWith((ruled + 1) + "|", StringComparison.Ordinal));
+                string back = mainframe.AnimPage("(function(){if(!window.heldBack){window.heldBack=1;document.getElementById('kf-remove').click();}return String(document.querySelectorAll('#tl-ruler .num').length);})()", 10000, said => said == ruled.ToString());
+                if (longer != (ruled + 1) + "|1" || back != ruled.ToString()) wrong.Add("Insert frame and Remove frame: " + (longer ?? "nothing") + ", then " + (back ?? "nothing") + " (wanted " + (ruled + 1) + "|1, then " + ruled + ")");
+                // A pin keyed on 1 and 7 at two places, tweened: its layer has two keys and a motion span between, held after to its
+                // end mark; Motion tween lit on it. Its show switch off greys it, lock leaves Insert keyframe off.
+                mainframe.AnimPage("(function(){var a=window.capriAnim,w=window.capriWear,at=[];for(var i=0;i<6;i++)at.push([10,10,0,1]);at.push([40,20,0,1]);"
+                    + "a.change('PUT','/api/anim/anchors',{},JSON.stringify({strip:'idle',points:[{name:'tail',at:at,keys:[0,6]}]})).then(function(){return w.read();})"
+                    + ".then(function(){return w.tween('tail');}).then(function(){a.draw();window.pinSaid='ok';}).catch(function(e){window.pinSaid=e.message;});return 'asked';})()", 5000, said => said.Length > 0);
+                const string pinProbe = "(function(){if(window.pinSaid!=='ok')return '';var r=document.querySelector('#tl-layers .layer[data-layer=\"pin:tail\"]');if(!r)return 'none';"
+                    + "if(!window.pinPicked){window.pinPicked=1;r.querySelector('.lname').click();}var m=document.getElementById('kf-motion');"
+                    + "return [r.querySelectorAll('.dot').length,r.querySelectorAll('.span-motion').length,r.querySelectorAll('.stop').length,r.classList.contains('picked')?1:0,m.disabled?0:1].join('|');})()";
+                string pinRow = mainframe.AnimPage(pinProbe, 15000, said => said.Length > 0 && said != "none" && said.EndsWith("|1|1", StringComparison.Ordinal));
+                // The playhead into the span lights Motion tween; the onion's markers show on the ruler.
+                mainframe.AnimPage("(function(){window.capriAnim.goTo('idle',3);if(document.getElementById('onion').getAttribute('aria-pressed')!=='true')document.getElementById('onion').click();return 1;})()", 5000);
+                string lit = mainframe.AnimPage("(function(){return [document.getElementById('kf-motion').classList.contains('on')?1:0,document.querySelectorAll('#tl-ruler .onion').length,document.getElementById('tl-frame').textContent].join('|');})()", 10000, said => said == "1|1|4");
+                mainframe.PictureAnim(Path.Combine(output, "anim-editor-keys.png"));
+                const string switches = "(function(){var r=function(){return document.querySelector('#tl-layers .layer[data-layer=\"pin:tail\"]');};var s=window.switchStep||0;"
+                    + "if(s===0){window.switchStep=1;r().querySelector('.sw-show').click();return '';}if(s===1){window.switchStep=2;var off=r().classList.contains('off')?1:0;r().querySelector('.sw-show').click();r().querySelector('.sw-lock').click();window.offSaid=off;return '';}"
+                    + "var k=document.getElementById('kf-key');var said=[window.offSaid,k.disabled?1:0,r().querySelector('.sw-lock').classList.contains('on')?1:0].join('|');r().querySelector('.sw-lock').click();return said;})()";
+                string switched = mainframe.AnimPage(switches, 10000, said => said.Length > 0);
+                if (pinRow != "2|1|1|1|1" || lit != "1|1|4" || switched != "1|1|1")
+                    wrong.Add("a pin's layer: " + (pinRow ?? "nothing") + ", " + (lit ?? "nothing") + ", " + (switched ?? "nothing") + " (wanted 2 keys, a motion span, an end mark, picked, Motion tween on; lit at frame 4 with the onion on the ruler; shown off greys it, locked leaves Insert keyframe off)");
+                // A guide on the pin: its layer sits above the pin's, the tween between keys follows its straight lines (frame 4,
+                // halfway, on its bend at 25,40), and Clear keyframe on the guide's layer takes it away.
+                mainframe.AnimPage("(function(){var a=window.capriAnim,w=window.capriWear,at=[];for(var i=0;i<6;i++)at.push([10,10,0,1]);at.push([40,10,0,1]);window.guideSaid='';"
+                    + "a.change('PUT','/api/anim/anchors',{},JSON.stringify({strip:'idle',points:[{name:'tail',at:at,keys:[0,6],guide:[[10,10],[25,40],[40,10]]}]})).then(function(){return w.read();})"
+                    + ".then(function(){return w.tween('tail');}).then(function(){a.draw();window.guideSaid='ok';}).catch(function(e){window.guideSaid=e.message;});return 'asked';})()", 5000, said => said.Length > 0);
+                const string guideProbe = "(function(){if(window.guideSaid!=='ok')return '';var rows=[].map.call(document.querySelectorAll('#tl-layers .layer'),function(r){return r.dataset.layer;});"
+                    + "var g=rows.indexOf('guide:tail'),p=rows.indexOf('pin:tail');var at=window.capriWear.at(window.capriWear.points()[0],3);"
+                    + "return [g>=0&&g<p?1:0,Math.round(at[0]),Math.round(at[1]),document.getElementById('add-guide')?1:0,document.getElementById('kf-shape')?1:0].join('|');})()";
+                string guideRow = mainframe.AnimPage(guideProbe, 15000, said => said.Length > 0);
+                mainframe.AnimPage("(function(){document.getElementById('ins-tab-anchors').click();window.capriAnim.goTo('idle',3);return 1;})()", 3000);
+                mainframe.PictureAnim(Path.Combine(output, "anim-editor-guide.png"));
+                mainframe.AnimPage("(function(){document.getElementById('ins-tab-strip').click();return 1;})()", 3000);
+                string cleared = mainframe.AnimPage("(function(){var r=document.querySelector('#tl-layers .layer[data-layer=\"guide:tail\"]');if(r&&!window.guideCleared){window.guideCleared=1;r.querySelector('.lname').click();document.getElementById('kf-clear').click();}"
+                    + "return String(document.querySelectorAll('#tl-layers .layer[data-layer=\"guide:tail\"]').length);})()", 10000, said => said == "0");
+                if (guideRow != "1|25|40|1|0" || cleared != "0")
+                    wrong.Add("a pin's guide: " + (guideRow ?? "nothing") + ", cleared " + (cleared ?? "nothing") + " (wanted its layer above the pin's, frame 4 at 25,40 on the guide's bend, + Guide there and no Shape tween, and Clear keyframe taking it away)");
+                mainframe.AnimPage("(function(){var a=window.capriAnim;if(document.getElementById('onion').getAttribute('aria-pressed')==='true')document.getElementById('onion').click();"
+                    + "a.change('PUT','/api/anim/anchors',{},JSON.stringify({strip:'idle',points:[]})).then(function(){return window.capriWear.read();}).then(function(){a.goTo('idle',0);});return 'cleared';})()", 5000, said => said.Length > 0);
                 // A move's panel as pictured: a move with a step in, two works, idle and rotation, put through her
                 // calls; its When it plays chips (idle and Rotation lit), its chain of three with x, and + Step in dimmed.
                 mainframe.AnimPage("(function(){window.chainSaid='';fetch('/api/anim/skin',{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(s){"
@@ -118,7 +168,7 @@ namespace CapriDesktop
             }
             finally { mainframe.ClosePlanner(); }
             if (wrong.Count > 0) throw new Exception("The animation editor went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS the animation editor (chapter 49, 504 A): its own window in the taskbar with Animation, Audio, Video and Open in browser, its page served and shown through WebView2 with every strip of hers listed, the first in the preview, and her rose on its keys from her live palette (anim-editor.png); a move's panel as pictured, When it plays with idle and Rotation lit, its chain of a step in and two works each with x, + Work and + Step out, no blink warning (anim-editor-move.png)");
+            checks.Add("PASS the animation editor: its own window in the taskbar with Animation, Audio, Video and Open in browser, its page served and shown through WebView2 with every strip of hers listed, the first in the preview, and her rose on its keys from her live palette (anim-editor.png); the keyframe timeline with her body's layer keyed on every frame of idle and an audio layer, Insert frame holding a frame one more and Remove frame taking it back, a pin keyed twice and tweened drawn as two keys, a motion span and an end mark with Motion tween lit, the onion markers on the ruler, its show switch greying it and its lock leaving Insert keyframe off (anim-editor-keys.png); a guide's layer above its pin's, the tween following the guide's straight lines and Clear keyframe taking it away, with no Shape tween (anim-editor-guide.png); a move's panel as pictured, When it plays with idle and Rotation lit, its chain of a step in and two works each with x, + Work and + Step out, no blink warning (anim-editor-move.png)");
         }
 
         // The Game planner and the Project planner, each its own window and bundle; the project planner on a project of its

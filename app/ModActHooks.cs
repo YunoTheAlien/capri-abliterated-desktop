@@ -263,6 +263,7 @@ namespace CapriDesktop
             int ICapriMood.Warmth { get { Need("mood"); return CapriDesktop.Mood.Warmth; } }
             int ICapriMood.Upset { get { Need("mood"); return CapriDesktop.Mood.Upset; } }
             int ICapriMood.Willing { get { Need("mood"); return CapriDesktop.Mood.Willing; } }
+            string[] ICapriMood.Moments { get { Need("mood"); return DayWithYou.Moments; } }
             string ICapriMood.Today { get { Need("mood"); return Personalities.Attitude ?? ""; } }
 
             string ICapriMood.Personality { get { Need("mood"); return Personalities.Chosen ?? ""; } }

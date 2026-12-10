@@ -1,5 +1,5 @@
 # Her menus and labels in Albanian: the English, a tab, then the translation.
-Open Capri Mainframe	Hap Capri Mainframe
+Open DesktopNeon Mainframe	Hap DesktopNeon Mainframe
 Her folder	Dosja e saj
 Play	Luaj
 Music	Muzika
@@ -7,7 +7,7 @@ Chess	Shah
 Connect four	Katër në rresht
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Gur, letër, gërshërë
-Hide Capri	Fshih Capri
+Hide DesktopNeon	Fshih DesktopNeon
 Hologram	Hologram
 Normal	Normal
 Small	E vogël
@@ -37,7 +37,7 @@ Help page	Faqja e ndihmës
 Join the Discord	Bashkohu me Discord
 Copy error details	Kopjo detajet e gabimit
 Check for updates	Kontrollo për përditësime
-Quit Capri	Mbyll Capri
+Quit DesktopNeon	Mbyll DesktopNeon
 MAINFRAME	MAINFRAME
 Settings	Cilësimet
 Mods	Modifikimet
@@ -220,4 +220,4 @@ Quiet until turned off	Heshtje deri në fikje
 Export settings	Eksporto cilësimet
 Import settings	Importo cilësimet
 Save Mainframe position	Ruaj pozicionin e Mainframe
-Capri options	Opsionet e Capri
+DesktopNeon options	Opsionet e DesktopNeon

@@ -582,7 +582,7 @@ namespace CapriDesktop
                 if (!good)
                 {
                     PluginSettings.WriteSigned(path, new List<string>());
-                    PluginSettings.Refused(path, "The list of plug-ins you switched on was changed outside Capri, so she isn't using it: every plug-in is off until you turn it on again in its row.");
+                    PluginSettings.Refused(path, "The list of plug-ins you switched on was changed outside DesktopNeon, so she isn't using it: every plug-in is off until you turn it on again in its row.");
                     return on;
                 }
                 foreach (string line in lines) if (GoodId.IsMatch(line.Trim())) on.Add(line.Trim());

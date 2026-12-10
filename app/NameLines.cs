@@ -109,7 +109,74 @@ namespace CapriDesktop
                     throw new Exception("SpeechBox.Unshown left a mark: " + stripped);
             }
             finally { preferences.Silent = silentWas; CloseTalk(); }
+            string cueStripped = SpeechBox.Unshown("[warmly] Hello there."), chatKept = SpeechBox.Unshown("[warmly] Hello there.", true);
+            if (cueStripped != "Hello there." || chatKept != "[warmly] Hello there.")
+                throw new Exception("SpeechBox.Unshown didn't take a voice cue out, or took one out of a chat line read aloud: " + cueStripped + " | " + chatKept);
             checks.Add("PASS a meme part's voice cue: \"(squeaky)\" and \"(high pitch voice)\" are cues, three semitones up with pace and loudness a little up, Fish Audio's s1 hears its nearest, \"(excited)\"; each part of a line in parts takes its own, the words stay as written, and the cue never shows or is kept; a remark (a treat's meme) splits at its pause too, and the speech box's last pass takes out any pause or silent mark left");
+        }
+#endif
+
+        // Her line with a tone cue on its own ticket, as a click, a poke and a high five say theirs: the cue never shows in
+        // her bubble, acts in her voice as pitch and pace, and her voice hears the words without it.
+#if CHECKS
+        private void SmokeCueBubble(List<string> checks)
+        {
+            Func<string, byte[]> freeWas = FreeSpeak, speakWas = Speak;
+            bool silentWas = preferences.Silent, quietWas = preferences.Quiet;
+            string heardWas = heard, promptWas = box.Prompt;
+            byte[] wav = Voice.Wave(new short[8000], 16000);
+            List<string> spoken = new List<string>();
+            string[,] lines =
+            {
+                { "clicked", "[giggling] Hey, that tickles a bit.", "Hey, that tickles a bit." },
+                { "poked", "[annoyed] Hey, no poking, choom.", "Hey, no poking, choom." },
+                { "high five", "[excited] Up top! Nice one.", "Up top! Nice one." },
+            };
+            List<string> wrong = new List<string>();
+            try
+            {
+                preferences.Silent = false;
+                preferences.Quiet = false;
+                Speak = FreeSpeak = delegate(string words) { lock (spoken) spoken.Add(words ?? ""); return wav; };
+                for (int i = 0; i < lines.GetLength(0); i++)
+                {
+                    int pitch, pace, loud;
+                    if (!VoiceFeel.Shift(Voice.FeelingOf(lines[i, 1]), out pitch, out pace, out loud)) { wrong.Add(lines[i, 1] + ": its cue moves no voice"); continue; }
+                    foreach (bool inChat in new[] { false, true })
+                    {
+                        CloseTalk();
+                        Unfeel();
+                        lock (spoken) spoken.Clear();
+                        heard = lines[i, 0];
+                        box.Prompt = "> sys: ";
+                        int ticket = ++asking;
+                        if (inChat) Begin(ticket, lines[i, 1], TalkState.Talking, null);
+                        else Answer(ticket, lines[i, 1], TalkState.Talking);
+                        bool felt = feeling;
+                        for (int wait = 0; wait < 200 && reply == null; wait++) { System.Windows.Forms.Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                        string where = lines[i, 0] + (inChat ? " in chat" : "");
+                        if (reply != lines[i, 2]) wrong.Add(where + " showed \"" + (reply ?? "nothing") + "\"");
+                        if (inChat) continue;
+                        for (int wait = 0; wait < 200 && spoken.Count == 0; wait++) { System.Windows.Forms.Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                        string said;
+                        lock (spoken) said = spoken.Count > 0 ? spoken[0] : null;
+                        if (!felt && !(preferences.ServerVoice && server.TakesCues)) wrong.Add(where + ": its cue didn't move her voice");
+                        if (said == null || Voice.Cue.IsMatch(said) != (preferences.ServerVoice && server.TakesCues) || said.IndexOf(lines[i, 2].Substring(0, 3), StringComparison.Ordinal) < 0) wrong.Add(where + " was said as \"" + (said ?? "nothing") + "\"");
+                    }
+                }
+            }
+            finally
+            {
+                Speak = speakWas;
+                FreeSpeak = freeWas;
+                preferences.Silent = silentWas;
+                preferences.Quiet = quietWas;
+                CloseTalk();
+                heard = heardWas;
+                box.Prompt = promptWas;
+            }
+            if (wrong.Count > 0) throw new Exception("Her cued line off the remark path went wrong: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS her line with a tone cue on its own ticket: a click's, a poke's and a high five's show without the cue in her bubble, through her voice and straight to her chat alike; the cue moves her voice's pitch and pace, and her voice hears the words without it");
         }
 #endif
 
@@ -368,7 +435,7 @@ namespace CapriDesktop
                 preferences.FedAt = (SimTime.UtcNow - TimeSpan.FromHours(30)).Ticks;
                 bool hungry = HungerWord == "hungry";
                 preferences.FedAt = SimTime.UtcNow.Ticks;
-                if (!hungry || HungerWord == "hungry") throw new Exception("Hungry wasn't read as her Feed her menu reads it.");
+                if (!hungry || HungerWord == "hungry") throw new Exception("Hungry wasn't read as her Feed menu reads it.");
                 checks.Add("PASS a meme in context: \"HOW DO I EAT YOU!!!\" (SAO Ab) for a gift while she's hungry comes only once her funny timer is half way to its next time, starts that timer again, and isn't said twice within three days");
             }
             finally

@@ -385,7 +385,7 @@ namespace CapriDesktop
     internal sealed class GifCard : Overlay
     {
         internal const double Least = 4, Longest = 12;
-        private const string Speaker = "CAPRI: ";
+        private static string Speaker { get { return Brain.HerName.ToUpperInvariant() + ": "; } }
         internal static readonly Size Room = new Size(240, 180);
         internal event Action Dismissed;
         private GifFrames gif;

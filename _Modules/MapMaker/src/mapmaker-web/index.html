@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MapMaker</title>
+<link rel="stylesheet" href="css/mapmaker.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">
+    <span class="mark">&#x25A6;</span>
+    <select id="maps" aria-label="Maps"></select>
+    <span class="titleSlash">/</span>
+    <input id="map-title" spellcheck="false" aria-label="Map name">
+    <span id="map-seed" class="chip" hidden></span>
+  </div>
+  <div class="topButtons">
+    <button id="btn-search" class="iconButton" title="Search blocks (Ctrl+F)">&#x2315;</button>
+    <div class="newWrap">
+      <button id="btn-new" class="button" title="A new map">+ New map</button>
+      <div id="new-pop" class="pop" hidden>
+        <div class="panelHead">New map</div>
+        <label class="popRow"><span>Size</span><select id="new-size"><option value="24x16">24 x 16</option><option value="32x22">32 x 22</option><option value="48x32">48 x 32</option><option value="64x44">64 x 44</option></select></label>
+        <button id="new-blank" class="button">Blank</button>
+        <div class="popRule"></div>
+        <label class="popRow"><span>Seed</span><input id="new-seed" inputmode="numeric" maxlength="9" spellcheck="false"><button id="new-roll" class="iconButton" title="Another seed">&#x21BB;</button></label>
+        <button id="new-town" class="button">Town from a seed</button>
+      </div>
+    </div>
+    <button id="btn-undo" class="iconButton" title="Undo (Ctrl+Z)" disabled>&#x21B6;</button>
+    <button id="btn-redo" class="iconButton" title="Redo (Ctrl+Y)" disabled>&#x21B7;</button>
+    <span id="save-state" class="saveState">Loading&hellip;</span>
+  </div>
+</header>
+<div id="main">
+  <nav id="rail" aria-label="Tools"></nav>
+  <aside id="library" aria-label="Library"></aside>
+  <section id="board">
+    <div id="viewport" tabindex="-1">
+      <canvas id="map"></canvas>
+      <div id="hold" hidden></div>
+      <div id="float" hidden>
+        <button data-act="turn" title="Rotate 90 right (R)">&#x21BB;</button>
+        <button data-act="mirror" title="Mirror (M)">&#x21C6;</button>
+        <button data-act="flip" title="Flip (F)">&#x21C5;</button>
+      </div>
+    </div>
+    <div id="recents">
+      <div class="panelHead">Recents</div>
+      <div id="recent-grid"></div>
+    </div>
+  </section>
+  <aside id="inspector" aria-label="Inspector"></aside>
+</div>
+<script src="js/main.js"></script>
+</body>
+</html>

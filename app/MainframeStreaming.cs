@@ -20,7 +20,7 @@ namespace CapriDesktop
         {
             float fitted = SheetZoom(StreamingSheet.Wide, StreamingSheet.Tall), use = fitted;
             StreamingSheet made = new StreamingSheet(this, use, capri.StreamMenu, box);
-            Rectangle area = Fits.Area(this);
+            Rectangle area = WindowPlace.Area();
             float there = Fits.Device(this) / Math.Max(0.5f, DeviceScale());
             int room = area.Height - Fits.Margin;
             for (int tries = 0; tries < 4 && made.Height * there > room && room > 0; tries++)
@@ -684,7 +684,7 @@ namespace CapriDesktop
                 bool rowShut = (streamWindow == null || streamWindow.IsDisposed) && !mainframe.StreamingOpen;
                 if (!bothShut || !rowShut)
                     throw new Exception("The box and its side didn't close together: the side closed " + bothShut + ", Capture window off " + rowShut);
-                checks.Add("PASS her right-click Streaming opens Capri Stream, one frame round the capture window and its options: every option of her Streaming menu laid out with no folds, the box held in its opening through a move, a resize, a drag of the frame and a minimise, the pair kept whole on its screen at each edge, and through 20 rounds of each with the glue never nesting; five rounds of closing and opening by the toggle and by the box itself; with no Direct3D and no Spout, Transparent on the colour; the box's picture holding only her on the colour, Lock her in place, Transparent and a colour pressed there doing what the menu does, and closing either closing both (pictures streaming-window.png, streaming-box.png)");
+                checks.Add("PASS her right-click Streaming opens DesktopNeon Stream, one frame round the capture window and its options: every option of her Streaming menu laid out with no folds, the box held in its opening through a move, a resize, a drag of the frame and a minimise, the pair kept whole on its screen at each edge, and through 20 rounds of each with the glue never nesting; five rounds of closing and opening by the toggle and by the box itself; with no Direct3D and no Spout, Transparent on the colour; the box's picture holding only her on the colour, Lock her in place, Transparent and a colour pressed there doing what the menu does, and closing either closing both (pictures streaming-window.png, streaming-box.png)");
             }
             finally
             {

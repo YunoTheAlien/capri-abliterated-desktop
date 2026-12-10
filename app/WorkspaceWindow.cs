@@ -82,7 +82,7 @@ namespace CapriDesktop
         {
             LoadWorkspace();
             if (workspaceWindow != null && !workspaceWindow.IsDisposed) return;
-            Rectangle area = Screen.FromControl(mainframe).WorkingArea;
+            Rectangle area = WindowPlace.Area();
             float fit = Math.Max(0.75f, Math.Min(mainframe.WorkspaceScale, Math.Min(area.Width / 900f, area.Height / 600f)));
             workspaceWindow = new WorkspaceWindow(workspace, delegate { return Security.Preset == Security.Blackwall; }, fit, true);
             workspaceWindow.Icon = mainframe.Icon;
@@ -259,7 +259,7 @@ namespace CapriDesktop
             this.live = live;
             this.zoom = zoom;
             SuspendLayout();
-            Text = "Capri Workspace (beta)";
+            Text = "DesktopNeon Workspace (beta)";
             FormBorderStyle = FormBorderStyle.None;
             Neon.NeverFullScreen(this);
             AutoScaleMode = AutoScaleMode.None;
@@ -1150,26 +1150,36 @@ namespace CapriDesktop
             });
         }
 
+        // Its saved size each time; its saved place only with Save Mainframe position on and that place on a screen, otherwise
+        // the middle of their screen (WindowPlace), and again so each time it is opened after they closed it.
         private void LoadPlace()
         {
             string file = Path.Combine(workspace.Root, "window.json");
-            Rectangle area = Screen.FromControl(this).WorkingArea;
+            Rectangle area = WindowPlace.Area(), saved = Rectangle.Empty;
             bool maximized = false;
             try
             {
                 if (File.Exists(file))
                 {
                     Dictionary<string, object> row = HuskJson.Read(File.ReadAllText(file, Encoding.UTF8)) as Dictionary<string, object>;
-                    Rectangle saved = new Rectangle((int)Workspace.Number(row, "x"), (int)Workspace.Number(row, "y"), (int)Workspace.Number(row, "width"), (int)Workspace.Number(row, "height"));
-                    if (saved.Width >= 300 && saved.Height >= 300) { area = Screen.FromRectangle(saved).WorkingArea; Bounds = saved; }
+                    saved = new Rectangle((int)Workspace.Number(row, "x"), (int)Workspace.Number(row, "y"), (int)Workspace.Number(row, "width"), (int)Workspace.Number(row, "height"));
                     maximized = true.Equals(HuskJson.Get(row, "maximized"));
                 }
             }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            bool kept = false;
+            if (saved.Width >= 300 && saved.Height >= 300)
+            {
+                foreach (Rectangle one in WindowPlace.Areas()) if (one.IntersectsWith(saved)) kept = WindowPlace.Remember();
+                if (kept) { area = WindowPlace.AreaOf(saved); Bounds = saved; }
+                else Size = saved.Size;
+            }
             MinimumSize = new Size(Math.Min(Z(Narrowest), area.Width), Math.Min(Z(Shortest), area.Height));
             Size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height));
-            Location = new Point(Math.Max(area.Left, Math.Min(Left, area.Right - Width)), Math.Max(area.Top, Math.Min(Top, area.Bottom - Height)));
+            if (kept) Location = WindowPlace.Inside(Location, Size, area);
+            else Location = WindowPlace.Middle(Size, area);
             if (maximized) WindowState = FormWindowState.Maximized;
+            WindowPlace.Again(this, delegate { return WindowPlace.Middle(Size, WindowPlace.Area()); });
         }
 
         private void SavePlace()

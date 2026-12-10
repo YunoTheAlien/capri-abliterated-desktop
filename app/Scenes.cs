@@ -148,7 +148,7 @@ namespace CapriDesktop
         {
             if (asks == null || asks.Length == 0) return null;
             kind = useKind;
-            starter = asks[Dice.Next(asks.Length)];
+            starter = Sayings.Freshest(asks, Dice) ?? asks[Dice.Next(asks.Length)];
             stage = Stage.Asked;
             askedAt = now;
             topic = "";
@@ -349,8 +349,6 @@ namespace CapriDesktop
             lock (gate)
             {
                 if (reply == refused) return Closing;
-                // The part she just said, so the next one carries on from it.
-                if (stage == Stage.Running && Now() - partAsked <= TimeSpan.FromMinutes(2) && !Refusal.IsMatch(reply)) lastSaid = reply.Length > 400 ? reply.Substring(reply.Length - 400) : reply;
                 if (Now() - partAsked > TimeSpan.FromMinutes(2) || !Refusal.IsMatch(reply)) return reply;
                 refused = reply;
                 partAsked = DateTime.MinValue;
@@ -358,6 +356,36 @@ namespace CapriDesktop
                 return Closing;
             }
         }
+
+        // The part she just showed, as shown, so the next one carries on from it: its last 400 characters from a sentence's
+        // start, or a word's when no sentence starts in them.
+        internal static void Shown(string shown)
+        {
+            if (string.IsNullOrEmpty(shown)) return;
+            lock (gate)
+            {
+                if (stage != Stage.Running || Now() - partAsked > TimeSpan.FromMinutes(2) || Refusal.IsMatch(shown) || shown == Closing) return;
+                lastSaid = Tail(shown, 400);
+            }
+        }
+
+        internal static string Tail(string text, int most)
+        {
+            if (text.Length <= most) return text;
+            string end = text.Substring(text.Length - most);
+            Match sentence = Regex.Match(end, @"[.!?…]\s+(?=\S)");
+            if (sentence.Success) return end.Substring(sentence.Index + sentence.Length);
+            int space = end.IndexOf(' ');
+            return space >= 0 ? end.Substring(space + 1) : end;
+        }
+
+#if CHECKS
+        private static int StoryAt()
+        {
+            for (int i = 0; i < Kinds.GetLength(0); i++) if (KindOf(Kinds[i, 0]) == "story") return i;
+            return 0;
+        }
+#endif
 
         // Its runtime is the most it runs, not how long: once the piece has come to its own end she closes it and marks it.
         internal const string DoneMark = "[done]";
@@ -434,9 +462,12 @@ namespace CapriDesktop
                 bool sure = Note("ok stop").Contains("sure");
                 bool ended = Note("yes").Contains("gracefully") && !Busy;
                 lock (gate) { lastScene = lastRoll = DateTime.MinValue; }
-                Starter("Caregiver");
-                Note("sure");
-                at = at.AddMinutes(6);
+                // A story, not left to the dice: a poem is one part and never runs to its time.
+                string secondAsk;
+                lock (gate) secondAsk = PrepareKind("Caregiver", at, StoryAt());
+                string secondStart = Note("sure");
+                // Past the longest a scene runs, whatever its random length came to.
+                at = at.AddMinutes(MostMinutes + 1);
                 string closing = Next();
                 bool closes = closing != null && closing.Contains("close") && !Busy;
                 set["scenes on"] = "no";
@@ -460,7 +491,15 @@ namespace CapriDesktop
                 string asks = null;
                 for (int i = 0; i < 40 && (asks == null || KindOf(kind) != "interests"); i++) { lock (gate) { lastScene = lastRoll = DateTime.MinValue; stage = Stage.None; casualDay = DateTime.MinValue; } asks = Starter("Caregiver"); }
                 string started = Note("yes");
-                Spoken("I've been spinning old jazz records all week.");
+                Shown(Spoken("I've been spinning old jazz records all week."));
+                // Carried on from a sentence's start, never mid word: a long part keeps its last whole sentences.
+                string tail = Tail("Once upon a time there was a long part. " + new string('x', 380) + ". It ends here.", 400);
+                if (!tail.StartsWith("x", StringComparison.Ordinal) && !tail.StartsWith("It ends", StringComparison.Ordinal)) throw new Exception("A scene's carried words began mid sentence: " + tail.Substring(0, Math.Min(30, tail.Length)));
+                // Her asks are picked as said longest ago: three from three are three different ones.
+                string[] three = { "Scene check ask one?", "Scene check ask two?", "Scene check ask three?" };
+                HashSet<string> picked = new HashSet<string>();
+                for (int i = 0; i < 3; i++) picked.Add(Sayings.Freshest(three, Dice));
+                if (picked.Count != 3) throw new Exception("A scene ask came round again while others were free: " + string.Join(" | ", new List<string>(picked).ToArray()));
                 at = at.AddMinutes(1);
                 string nextPart = Next() ?? "";
                 string titled = Title;
@@ -497,7 +536,7 @@ namespace CapriDesktop
                 bool unwrapped = Glances.Unwrapped("```json\n{\"dialogue\": \"Once upon a time.\", \"more\": [\"The end.\"]}\n```") == "Once upon a time. The end." && Glances.Unwrapped("Just words.") == "Just words." && Glances.Unwrapped("{\"name\": \"timer\", \"arguments\": {\"minutes\": \"5\"}}").StartsWith("{", StringComparison.Ordinal)
                     && Brain.Clean("{\"dialogue\": \"Once upon a time.\"}") == "Once upon a time.";
                 if (!starts || !begun || !tooSoon || !part || !paused || !resumed || !sure || !ended || !closes || !off || !unwrapped || !quiet || !early || !held || !progression)
-                    throw new Exception("Her scenes went wrong: asked " + starts + " (" + asked + "), begun " + begun + ", parts spaced " + tooSoon + "/" + part + ", paused " + paused + ", resumed " + resumed + ", asked sure " + sure + ", ended " + ended + ", closes on time " + closes + ", off " + off + ", a JSON reply spoken as its words " + unwrapped + ", a refusal ends it quietly " + quiet + ", ended early by her mark " + early + ", about one of hers and carried on " + held + " (its label " + titled + "), a natural progression " + progression + " (casual " + casual + " a day, pushed romantic " + pushedRomantic + ", rests after " + restsAfter + ", rambles " + rambles + ", a poem one part " + poemOnePart + ")");
+                    throw new Exception("Her scenes went wrong: asked " + starts + " (" + asked + "), begun " + begun + ", parts spaced " + tooSoon + "/" + part + ", paused " + paused + ", resumed " + resumed + ", asked sure " + sure + ", ended " + ended + ", closes on time " + closes + (closes ? "" : " (asked \"" + secondAsk + "\", began \"" + secondStart + "\", closing \"" + closing + "\")") + ", off " + off + ", a JSON reply spoken as its words " + unwrapped + ", a refusal ends it quietly " + quiet + ", ended early by her mark " + early + ", about one of hers and carried on " + held + " (its label " + titled + "), a natural progression " + progression + " (casual " + casual + " a day, pushed romantic " + pushedRomantic + ", rests after " + restsAfter + ", rambles " + rambles + ", a poem one part " + poemOnePart + ")");
                 lock (gate) { stage = Stage.Running; kind = "a story about the sea"; voice = "as Sassy"; lastPart = at; }
                 string warm = Note("aww that's so sweet, tell me more");
                 bool carried = warm.Contains("carry straight on") && Busy;
@@ -520,7 +559,7 @@ namespace CapriDesktop
                 }
                 finally { Cued = cuedWas; }
                 checks.Add("PASS the other side's own scene may breathe ([panting], [gasping], [sighing]) only on a voice that takes cues; a romantic scene, other scenes and voices don't");
-                checks.Add("PASS her scenes: she asks first (\"" + asked + "\"), a yes starts it, its parts a minute apart, a question pauses it and a yes carries on, a stop is asked once more and ends it, it closes when its time is up, off asks nothing, a part a brain wrapped as JSON is spoken as its words, a refusal in place of a part ends it with a quiet close; its runtime is the most it runs, and she ends it sooner with a mark that never shows; a scene is about one of her interests, told as who she is, and each part carries on from what she last said, the chat box's label naming it (\"scene: Vinyl records\"); four casual ones a day at most, five liked acts in five minutes ask for a romantic one and then rest half an hour, one of her topics named three times asks to ramble about it, and a poem is one part");
+                checks.Add("PASS her scenes: she asks first (\"" + asked + "\"), a yes starts it, its parts a minute apart, a question pauses it and a yes carries on, a stop is asked once more and ends it, it closes when its time is up, off asks nothing, a part a brain wrapped as JSON is spoken as its words, a refusal in place of a part ends it with a quiet close; its runtime is the most it runs, and she ends it sooner with a mark that never shows; a scene is about one of her interests, told as who she is, and each part carries on from what she last said, the chat box's label naming it (\"scene: Vinyl records\"); four casual ones a day at most, five liked acts in five minutes ask for a romantic one and then rest half an hour, one of her topics named three times asks to ramble about it, and a poem is one part; its asks come round only once the others have been said");
             }
             finally { Setting = settingWas; Now = nowWas; Dice = diceWas; Teasing.Wanting = wantingWas; lock (gate) { stage = Stage.None; lastScene = lastRoll = DateTime.MinValue; partAsked = DateTime.MinValue; refused = null; } }
         }

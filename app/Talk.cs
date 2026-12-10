@@ -2410,7 +2410,7 @@ namespace CapriDesktop
                 graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-                string lead = "CAPRI IS CONTROLLING ", name = app.ToUpperInvariant();
+                string lead = Brain.HerName.ToUpperInvariant() + " IS CONTROLLING ", name = app.ToUpperInvariant();
                 float tall = 26 * scale, icon = 20 * scale, pad = 7 * scale;
                 float leadWide = graphics.MeasureString(lead, font, PointF.Empty, Spaced).Width;
                 float nameWide = graphics.MeasureString(name, font, PointF.Empty, Spaced).Width;
@@ -3172,7 +3172,7 @@ namespace CapriDesktop
         internal const int Columns = 36;
         private const int MostRows = 7;
         internal const int EndingRows = 5, SnagRows = 5;
-        private const string Speaker = "CAPRI: ";
+        private static string Speaker { get { return Brain.HerName.ToUpperInvariant() + ": "; } }
         private readonly Clock.Frames ticks = new Clock.Frames("TaskPanel");
         private readonly System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
         private readonly List<JobStep> steps = new List<JobStep>();
@@ -3419,7 +3419,7 @@ namespace CapriDesktop
                 float cw = Look.CharWidth(text), line = 19 * s, margin = 12 * s;
                 List<string> you = Look.Wrap("> you: " + System.Text.RegularExpressions.Regex.Replace(task ?? "", @"\s+", " ").Trim(), Columns);
                 if (you.Count > 2) { you.RemoveRange(2, you.Count - 2); you[1] = Look.Cut(you[1], Columns - 3) + "..."; }
-                // Her ending gets five rows, so its fix fits, like "Pick one under BRAIN in Capri Mainframe."
+                // Her ending gets five rows, so its fix fits, like "Pick one under BRAIN in DesktopNeon Mainframe."
                 List<string> said = Fitted(Speaker, told, Columns, EndingRows);
                 int hidden = steps.Count > MostRows ? steps.Count - (MostRows - 1) : 0;
                 List<string> rows = new List<string>();
@@ -3512,8 +3512,13 @@ namespace CapriDesktop
             { "%petname% %gender%", "their name and words for them, filled in (Them.Fill)" },
         };
 
-        // The last pass before a line shows: a mark the paths before it missed comes out here.
-        internal static string Unshown(string said) { return Voice.Unsilenced(Sayings.Unpaused(Them.Fill(said ?? ""))).Trim(); }
+        // The last pass before a line shows: a mark the paths before it missed comes out here. A voice cue stays only on
+        // a line of Twitch chat read aloud, which shows as its sender wrote it.
+        internal static string Unshown(string said, bool chat = false)
+        {
+            string shown = Voice.Unsilenced(Sayings.Unpaused(Them.Fill(said ?? "")));
+            return (chat ? shown : Voice.Uncued(shown)).Trim();
+        }
 
         internal event Action Dismissed;
         internal TalkState State;
@@ -3581,7 +3586,7 @@ namespace CapriDesktop
         }
         internal Action<string> Copying = delegate(string reply) { if (!Recorders.CopyHeld(reply)) Clipboard.SetText(reply); };
         private const int Columns = 34;
-        private const string Speaker = "CAPRI: ";
+        private static string Speaker { get { return Brain.HerName.ToUpperInvariant() + ": "; } }
 
         internal SpeechBox() : base("Capri says") { Cursor = Look.Pointer; }
 
@@ -3995,7 +4000,7 @@ namespace CapriDesktop
 
         internal TypeBox()
         {
-            Text = "Talk to Capri";
+            Text = "Talk to " + Brain.HerName;
             FormBorderStyle = FormBorderStyle.None;
             Neon.NeverFullScreen(this);
             ShowInTaskbar = false;
@@ -4017,7 +4022,7 @@ namespace CapriDesktop
             // No limit, so her brain reads a long request whole.
             input.MaxLength = 0;
             input.AccessibleName = Text;
-            input.HandleCreated += delegate { Native.SendMessage(input.Handle, 0x1501, new IntPtr(1), "Say something to Capri"); };
+            input.HandleCreated += delegate { Native.SendMessage(input.Handle, 0x1501, new IntPtr(1), "Say something to " + Brain.HerName); };
             input.KeyDown += delegate(object sender, KeyEventArgs key)
             {
                 if (key.KeyCode == Keys.Enter) { key.SuppressKeyPress = true; Submit(); }
@@ -4025,7 +4030,7 @@ namespace CapriDesktop
             };
             Controls.Add(prompt);
             Controls.Add(input);
-            callMode = new Button { FlatStyle = FlatStyle.Flat, BackColor = Neon.Well, ForeColor = Neon.Cyan, Text = "Call mode (beta): off", AccessibleName = "Call mode beta; say Capri to ask. Friend asks need your confirmation when enabled", TabIndex = 1 };
+            callMode = new Button { FlatStyle = FlatStyle.Flat, BackColor = Neon.Well, ForeColor = Neon.Cyan, Text = "Call mode (beta): off", AccessibleName = "Call mode beta; say " + Brain.HerName + " to ask. Friend asks need your confirmation when enabled", TabIndex = 1 };
             callMode.FlatAppearance.BorderColor = Neon.Edge;
             callMode.Click += delegate { if (CallModeChanged != null) CallModeChanged(); };
             callNote = new Label { Text = CallSession.Reminder, ForeColor = Neon.White, BackColor = Neon.Well, UseMnemonic = false, Visible = false };

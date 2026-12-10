@@ -29,7 +29,66 @@ namespace CapriDesktop
                 skinChin = chin;
                 skinShoulders = shoulders;
             }
-            return Band(share, skinChin, skinShoulders);
+            PackBands own = PackBandsFor((clip ?? idle).Title) ?? PackBandsFor("stand");
+            return own != null ? Band(share, own) : Band(share, skinChin, skinShoulders);
+        }
+
+        // A model pack's own bands for a pose ("stand", "sit", "lie"), read from its skin.json once per pack; null for
+        // hers or a pack without them, so her own proportions stay.
+        private string packBandsFor;
+        private Dictionary<string, PackBands> packBands = new Dictionary<string, PackBands>();
+
+        private PackBands PackBandsFor(string pose)
+        {
+            string skin = SkinFolder ?? "";
+            if (skin != packBandsFor)
+            {
+                packBandsFor = skin;
+                packBands = skin.Length == 0 ? new Dictionary<string, PackBands>() : ReadPackBands(Path.Combine(skin, "skin.json"));
+            }
+            PackBands one;
+            return pose != null && packBands.TryGetValue(pose, out one) ? one : null;
+        }
+
+        // "bands": {chin, shoulders, chest, middle, lower, legs} for standing, or one per pose ("stand", "sit", "lie") or per
+        // animation by its strip's name ("laydown", "perch", "dance"), the animation's own used before its pose's.
+        internal static Dictionary<string, PackBands> ReadPackBands(string file)
+        {
+            Dictionary<string, PackBands> made = new Dictionary<string, PackBands>();
+            try
+            {
+                if (!File.Exists(file)) return made;
+                string text = File.ReadAllText(file);
+                string bands = ObjectAfter(text, "bands");
+                if (bands == null) return made;
+                bool posed = false;
+                foreach (Match key in Regex.Matches(bands, "\"([a-z_]+)\"\\s*:\\s*\\{"))
+                {
+                    string pose = key.Groups[1].Value;
+                    string one = ObjectAfter(bands, pose);
+                    if (one == null) continue;
+                    posed = true;
+                    PackBands read = PackBands.Parse(one);
+                    if (read != null) made[pose] = read;
+                }
+                if (!posed) { PackBands flat = PackBands.Parse(bands); if (flat != null) made["stand"] = flat; }
+            }
+            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            return made;
+        }
+
+        // The {...} after "name": in text, braces matched; null when there is none.
+        private static string ObjectAfter(string text, string name)
+        {
+            Match key = Regex.Match(text, "\"" + Regex.Escape(name) + "\"\\s*:\\s*\\{");
+            if (!key.Success) return null;
+            int start = key.Index + key.Length - 1, depth = 0;
+            for (int i = start; i < text.Length; i++)
+            {
+                if (text[i] == '{') depth++;
+                else if (text[i] == '}' && --depth == 0) return text.Substring(start, i - start + 1);
+            }
+            return null;
         }
 
         // A skin's bands: declared in its skin.json, else measured from its idle strip. False leaves hers.
@@ -136,5 +195,64 @@ namespace CapriDesktop
             checks.Add("PASS a skin's head and shoulder bands come from its skin.json or are measured from its idle art, her own art measuring at her chin; a pat under a high-headed skin's chin is her shoulders there and her head on hers");
         }
 #endif
+    }
+
+    // A model pack's touch bands: where each ends, as a share of her drawn height, each below the one before.
+#if CHECKS
+    internal sealed partial class Companion
+    {
+        // A model pack's own bands: its chest, legs and feet where its art has them standing, sitting and lying; a pack
+        // without them keeps hers.
+        private void SmokePackBands(List<string> checks, string output)
+        {
+            string with = Path.Combine(output, "pack-bands"), without = Path.Combine(output, "pack-no-bands");
+            Directory.CreateDirectory(with); Directory.CreateDirectory(without);
+            File.WriteAllText(Path.Combine(with, "skin.json"), "{\"format\":1,\"id\":\"bands-test\",\"bands\":{\"stand\":{\"chin\":0.2,\"shoulders\":0.25,\"chest\":0.35,\"middle\":0.45,\"lower\":0.5,\"legs\":0.9},"
+                + "\"sit\":{\"chin\":0.3,\"shoulders\":0.36,\"chest\":0.5,\"middle\":0.62,\"lower\":0.7,\"legs\":0.8},\"lie\":{\"chin\":0.15,\"shoulders\":0.2,\"chest\":0.3,\"middle\":0.4,\"lower\":0.5,\"legs\":0.92},"
+                + "\"laydown\":{\"head\":\"left\",\"chin\":0.1,\"shoulders\":0.15,\"chest\":0.25,\"middle\":0.35,\"lower\":0.45,\"legs\":0.85}}}");
+            File.WriteAllText(Path.Combine(without, "skin.json"), "{\"format\":1,\"id\":\"no-bands-test\"}");
+            string skinWas = SkinFolder;
+            try
+            {
+                SkinFolder = with;
+                if (SkinBand(0.47f) != Touch.Tickled && SkinBand(0.47f) != Touch.Lower) throw new Exception("A pack's own standing bands weren't used: 0.47 was " + SkinBand(0.47f));
+                if (SkinBand(0.6f) != Touch.Legs || SkinBand(0.95f) != Touch.Feet || SkinBand(0.4f) != Touch.Middle) throw new Exception("A pack's standing legs, feet or middle aren't where its bands put them: " + SkinBand(0.6f) + ", " + SkinBand(0.95f) + ", " + SkinBand(0.4f));
+                PackBands sit = PackBandsFor("sit"), lie = PackBandsFor("lie");
+                if (sit == null || lie == null || Band(0.75f, sit) != Touch.Legs || Band(0.85f, sit) != Touch.Feet || Band(0.55f, sit) != Touch.Middle) throw new Exception("A pack's sitting bands weren't read or used.");
+                if (Band(0.6f, lie) != Touch.Legs || Band(0.95f, lie) != Touch.Feet) throw new Exception("A pack's lying bands weren't read or used.");
+                PackBands laid = PackBandsFor("laydown");
+                if (laid == null || laid.Head != "left" || lie.Head != null || Band(0.12f, laid) != Touch.Shoulders) throw new Exception("An animation's own bands or its head end weren't read.");
+                SkinFolder = without;
+                foreach (float share in new[] { 0.1f, 0.32f, 0.4f, 0.6f, 0.8f, 0.95f })
+                    if (SkinBand(share) != Band(share, ChinAt, ShouldersAt)) throw new Exception("A pack without bands didn't keep her own at " + share);
+                if (PackBandsFor("sit") != null || PackBandsFor("lie") != null) throw new Exception("A pack without bands had some.");
+                File.WriteAllText(Path.Combine(with, "skin.json"), "{\"bands\":{\"chin\":0.4,\"shoulders\":0.3,\"chest\":0.5,\"middle\":0.6,\"lower\":0.7,\"legs\":0.8}}");
+                if (ReadPackBands(Path.Combine(with, "skin.json")).Count != 0) throw new Exception("Bands out of order were taken.");
+            }
+            finally { SkinFolder = skinWas; }
+            checks.Add("PASS a model pack's own touch bands: its chest, middle, legs and feet where its skin.json puts them, standing, sitting and lying, an animation's own before its pose's, a lying head end as the pack says; a pack without them keeps hers; bands out of order are refused");
+        }
+    }
+#endif
+
+    internal sealed class PackBands
+    {
+        internal float Chin, Shoulders, Chest, Middle, Lower, Legs;
+        // Lying: which end of the art her head is at, "left" or "right", as drawn facing right; null to find it.
+        internal string Head;
+
+        internal static PackBands Parse(string text)
+        {
+            float[] got = new float[6];
+            string[] names = { "chin", "shoulders", "chest", "middle", "lower", "legs" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                Match one = Regex.Match(text, "\"" + names[i] + "\"\\s*:\\s*([0-9.]+)");
+                if (!one.Success || !float.TryParse(one.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out got[i])) return null;
+                if (got[i] <= 0 || got[i] >= 1 || (i > 0 && got[i] <= got[i - 1])) return null;
+            }
+            Match head = Regex.Match(text, "\"head\"\\s*:\\s*\"(left|right)\"");
+            return new PackBands { Chin = got[0], Shoulders = got[1], Chest = got[2], Middle = got[3], Lower = got[4], Legs = got[5], Head = head.Success ? head.Groups[1].Value : null };
+        }
     }
 }

@@ -303,7 +303,7 @@ namespace CapriDesktop
                 Mod skin = null;
                 for (int row = 0; row < 2; row++)
                 {
-                    if (row == 1) skin = mods.Import(maid, null);
+                    if (row == 1) { skin = mods.Import(maid, null); if (skin != null && !skin.File.Accessory) mods.Wear(skin.File.Id); }
                     for (int i = 0; i < Across; i++)
                     {
                         Mod preset = i == 0 ? null : mods.Import(Path.Combine(folder, presets[i - 1] + Mods.Extension), null);

@@ -504,7 +504,7 @@ namespace CapriDesktop
             return sheet;
         }
 
-        private string Talking() { return live.Her ? "CAPRI is talking" : live.You ? "YOU are talking" : live.Discord ? Speaker(live.View.App) : "On call"; }
+        private string Talking() { return live.Her ? Brain.HerName.ToUpperInvariant() + " is talking" : live.You ? "YOU are talking" : live.Discord ? Speaker(live.View.App) : "On call"; }
 
         internal static string Speaker(CallApp app) { return app.Caption + (app.Name == "Discord" ? " is talking" : " talking"); }
 
@@ -716,7 +716,7 @@ namespace CapriDesktop
             this.read = read;
             s = scale > 0 ? scale : DeviceDpi / 96f;
             fonts = new CallFonts(s);
-            Text = "Capri call";
+            Text = "DesktopNeon call";
             FormBorderStyle = FormBorderStyle.None;
             Neon.NeverFullScreen(this);
             StartPosition = FormStartPosition.Manual;

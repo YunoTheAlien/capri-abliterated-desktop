@@ -490,7 +490,7 @@ namespace CapriDesktop
                 Working.Forget();
                 SetWhileWorking(6);
                 mainframe.Sync();
-                double pop = PopWait(), wait = 300000 * PaceNow;
+                double pop = PopWait(), wait = IgnoredFirstMs * PaceNow;
                 bool stretched = Working.Now(SimTime.UtcNow) && Math.Abs(ChatterStretch - 6) < 1e-9 && Math.Abs(Probes.Stretch() - 6) < 1e-9 && mainframe.WhileWorkingShown == 6
                     && pop >= PopMin * 60 * 6 - 1 && pop <= PopMax * 60 * 6 + 1 && !IgnoredNow(clock.Elapsed.TotalSeconds, (long)(wait * 5), true) && IgnoredNow(clock.Elapsed.TotalSeconds, (long)(wait * 7), true);
                 petStandIn = new StandInPet();

@@ -24,11 +24,18 @@ namespace CapriDesktop
         [DataMember(Name = "hearing_log")] public bool HearingLog;
         [DataMember(Name = "colors")] public ModColors Colors;
         [DataMember(Name = "accessory")] public bool Accessory;
+        // Imported from a wearables pack (.neon-wear), never read from its file.
+        [IgnoreDataMember] internal bool Wearable;
         // What accessories were called before they had a name of their own.
         [DataMember(Name = "overlay")] public bool Overlay;
         // His skin format (Lachy, 0.9.7): a strip's own frame count and speed, and named moves she plays when asked.
         [DataMember(Name = "frames", EmitDefaultValue = false)] public ModFrames[] Frames;
         [DataMember(Name = "moves", EmitDefaultValue = false)] public ModMove[] Moves;
+        // A model pack's seat: the row of its perch cells she sits on, in her cell's 384 rows; 0 is hers.
+        [DataMember(Name = "seat", EmitDefaultValue = false)] public int Seat;
+        // Strips a model pack draws the same as another, read from that one's picture so the pack carries one copy:
+        // {"laydown_talk": "laydown"}.
+        [DataMember(Name = "same", EmitDefaultValue = false)] public Dictionary<string, string> Same;
         // Personalities and moods the mod brings, each a name and the text of its .md file. One marked senpai is
         // only written with the switch at the bottom of sys.md on, into the senpai folder, like her own.
         [DataMember(Name = "personalities")] public ModPack[] Personalities;
@@ -74,7 +81,7 @@ namespace CapriDesktop
         internal string Know;
         // What a code mod reaches for, read off its source when the file is read. Shown where it is approved.
         internal string[] Reaches = new string[0];
-        // On Capri's checked list, as this exact file (CodeMods.cs).
+        // On DesktopNeon's checked list, as this exact file (CodeMods.cs).
         internal bool Checked;
         // Every outside address in its code, whole. Reaches names only each site; these go under it.
         internal string[] Places = new string[0];
@@ -497,6 +504,7 @@ namespace CapriDesktop
             ownFolder = Path.Combine(data, OwnFolderName);
             // The directory's last good list lives with her data, where a temp-folder clean cannot take it.
             ModDirectory.KeptFolder = Path.Combine(data, "mod-directory");
+            CapriDesktop.Wear.FitsFolder = Path.Combine(folder, "fits");
             if (WithStarters) AddStarters();
             All = new List<Mod>();
             Problems = new List<string>();
@@ -565,7 +573,7 @@ namespace CapriDesktop
                     try
                     {
                         if (string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase)) { All.Add(LoadCode(file, off)); continue; }
-                        if (string.Equals(Mods.Kind(file), SkinExtension, StringComparison.OrdinalIgnoreCase)) { All.Add(LoadSkin(file, off)); continue; }
+                        if (PackKind(Mods.Kind(file))) { All.Add(LoadSkin(file, off)); continue; }
                         if (string.Equals(Mods.Kind(file), SkillExtension, StringComparison.OrdinalIgnoreCase)) { All.Add(LoadSkill(file, off)); continue; }
                         if (string.Equals(Mods.Kind(file), TreeExtension, StringComparison.OrdinalIgnoreCase)) { All.Add(LoadTree(file, off)); continue; }
                         ModFile read = Read(File.ReadAllText(file));
@@ -628,25 +636,99 @@ namespace CapriDesktop
         {
             LastMark = null;
             ModFixes.Outcome fixedUp = ModFixes.Apply(file);
+            // A page mod's web.zip beside the file it came in (from the directory): unpacked and checked before the mod goes
+            // in, then made its web folder.
+            string zip = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), WebZip), staged = null;
+            // Its art.zip the same way (Neoni's dishes): unpacked and checked first, laid into its data folder's art after.
+            string art = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), ArtZip), pictures = null;
             try
             {
+                if (File.Exists(zip) && string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase)) UnpackWeb(zip, staged = zip + ".laid");
+                if (File.Exists(art)) UnpackWeb(art, pictures = art + ".laid");
                 Mod made = Importing(fixedUp.File, ask, keepOff);
                 if (made != null) LastMark = fixedUp.Mark;
+                if (made != null && staged != null && made.Code && made.File.Permissions != null && Array.IndexOf(made.File.Permissions, "web") >= 0)
+                {
+                    string web = Path.Combine(HomeOf(made.File.Id), made.File.Id + "-data", "web");
+                    Directory.CreateDirectory(Path.GetDirectoryName(web));
+                    if (Directory.Exists(web)) Directory.Delete(web, true);
+                    Directory.Move(staged, web);
+                }
+                if (made != null && pictures != null) LayArt(pictures, Path.Combine(HomeOf(made.File.Id), made.File.Id + "-data", "art"), made.File.Id);
                 return made;
             }
-            finally { ModFixes.Done(fixedUp); }
+            finally
+            {
+                ModFixes.Done(fixedUp);
+                if (staged != null && Directory.Exists(staged)) Directory.Delete(staged, true);
+                if (pictures != null && Directory.Exists(pictures)) Directory.Delete(pictures, true);
+            }
+        }
+
+        internal const string WebZip = "web.zip", ArtZip = "art.zip";
+
+        // A mod's pictures from its art.zip, each laid only where none is yet, as the carried ones were: one already there
+        // (theirs or an earlier copy) stays as it is.
+        private static void LayArt(string from, string to, string id)
+        {
+            int laid = 0;
+            foreach (string one in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+            {
+                string into = Path.Combine(to, one.Substring(from.Length).TrimStart(Path.DirectorySeparatorChar));
+                if (File.Exists(into)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(into));
+                File.Copy(one, into);
+                laid++;
+            }
+            if (laid > 0) Brain.Log("mods", -1, "Laid in " + laid + " of " + id + "'s pictures.");
+        }
+        private const int MostWebFiles = 5000;
+        private const long MostWebUnpacked = 200L * 1024 * 1024;
+
+        // A page's zip laid in place of its old folder: no entry may climb out of it, start at a drive or a root, or name a
+        // stream; the zip and what it unpacks to are capped. Laid beside first, so a refused zip leaves the old page alone.
+        internal static void UnpackWeb(string zip, string web)
+        {
+            if (new FileInfo(zip).Length > ModDirectory.LargestWeb) throw new ModException("That mod's page is too big.");
+            string root = Path.GetFullPath(web).TrimEnd(Path.DirectorySeparatorChar), laying = root + ".new";
+            if (Directory.Exists(laying)) Directory.Delete(laying, true);
+            Directory.CreateDirectory(laying);
+            try
+            {
+                long total = 0;
+                using (System.IO.Compression.ZipArchive read = System.IO.Compression.ZipFile.OpenRead(zip))
+                {
+                    if (read.Entries.Count > MostWebFiles) throw new ModException("That mod's page has too many files.");
+                    foreach (System.IO.Compression.ZipArchiveEntry entry in read.Entries)
+                    {
+                        string name = entry.FullName.Replace('\\', '/');
+                        if (name.EndsWith("/", StringComparison.Ordinal)) continue;
+                        bool climbs = name.StartsWith("/", StringComparison.Ordinal) || name.IndexOf(':') >= 0 || Array.Exists(name.Split('/'), part => part == ".." || part == "." || part.Length == 0);
+                        string to = climbs ? null : Path.GetFullPath(Path.Combine(laying, name.Replace('/', Path.DirectorySeparatorChar)));
+                        if (to == null || !to.StartsWith(laying + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new ModException("That mod's page has a file reaching outside its folder: " + name);
+                        total += entry.Length;
+                        if (total > MostWebUnpacked) throw new ModException("That mod's page unpacks too big.");
+                        Directory.CreateDirectory(Path.GetDirectoryName(to));
+                        System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, to, true);
+                    }
+                }
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+                Directory.Move(laying, root);
+            }
+            catch (InvalidDataException error) { throw new ModException("That mod's page couldn't be read: " + error.Message); }
+            finally { if (Directory.Exists(laying)) Directory.Delete(laying, true); }
         }
 
         private Mod Importing(string file, Func<ModFile, string, bool> ask, HashSet<string> keepOff)
         {
             if (string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase)) return ImportCode(file, ask, keepOff);
-            if (string.Equals(Mods.Kind(file), SkinExtension, StringComparison.OrdinalIgnoreCase)) return ImportSkin(file, keepOff == null);
+            if (PackKind(Mods.Kind(file))) return ImportSkin(file, keepOff == null);
             if (string.Equals(Mods.Kind(file), SkillExtension, StringComparison.OrdinalIgnoreCase)) return ImportSkill(file);
             if (string.Equals(Mods.Kind(file), TreeExtension, StringComparison.OrdinalIgnoreCase)) return ImportTree(file);
             string text;
             try
             {
-                if (!string.Equals(Mods.Kind(file), Extension, StringComparison.OrdinalIgnoreCase)) throw new ModException("That isn't a " + Extension + ", " + CodeExtension + ", " + SkinExtension + " or " + SkillExtension + " file.");
+                if (!string.Equals(Mods.Kind(file), Extension, StringComparison.OrdinalIgnoreCase)) throw new ModException("That isn't a " + Extension + ", " + CodeExtension + ", " + SkinExtension + ", " + WearExtension + " or " + SkillExtension + " file.");
                 if (new FileInfo(file).Length > Largest) throw new ModException("That mod is too big. A mod is a small settings file.");
                 text = File.ReadAllText(file);
             }
@@ -804,7 +886,7 @@ namespace CapriDesktop
             try
             {
                 using (MemoryStream body = new MemoryStream(Encoding.UTF8.GetBytes((text ?? "").TrimStart('﻿'))))
-                    read = (ModFile)new DataContractJsonSerializer(typeof(ModFile)).ReadObject(body);
+                    read = (ModFile)new DataContractJsonSerializer(typeof(ModFile), new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true }).ReadObject(body);
             }
             catch (SerializationException) { throw new ModException("That file isn't valid mod JSON."); }
             if (read == null) throw new ModException("That file isn't valid mod JSON.");
@@ -944,7 +1026,7 @@ namespace CapriDesktop
             string[] names = WakeNames;
             List<string> exact = new List<string>(names);
             List<string> soundsLike = new List<string>(names);
-            soundsLike.Add("Capri");
+            soundsLike.Add(CapriDesktop.Brain.HerName);
             bool wantSounds = false;
             foreach (Mod mod in All)
             {

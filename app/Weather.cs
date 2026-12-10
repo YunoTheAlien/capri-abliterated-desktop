@@ -97,7 +97,7 @@ namespace CapriDesktop
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
-            request.UserAgent = "Capri-Desktop";
+            request.UserAgent = CapriDesktop.Anon.Agent;
             request.Timeout = 10000;
             request.ReadWriteTimeout = 10000;
             using (WebResponse response = request.GetResponse())
