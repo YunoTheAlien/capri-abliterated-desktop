@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: block-placer
 // name: Block placer
-// version: 0.4.0
+// version: 0.4.1
 // author: Yuno
 // description: A building game at eye level: a world made from a seed, whole blocks and 1/16 bits, a block painter, and her building beside you. Its own page, made only of its own files.
 // permissions: web

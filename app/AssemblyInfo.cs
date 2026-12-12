@@ -12,5 +12,5 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyProduct("DesktopNeon")]
 [assembly: AssemblyCopyright("Copyright 2026 Lachy; fork by Yuno")]
 [assembly: AssemblyVersion("0.9.1")]
-[assembly: AssemblyFileVersion("0.10.028")]
+[assembly: AssemblyFileVersion("0.10.034")]
 [assembly: ComVisible(false)]

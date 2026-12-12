@@ -649,10 +649,11 @@ namespace CapriDesktop
                 if (made != null) LastMark = fixedUp.Mark;
                 if (made != null && staged != null && made.Code && made.File.Permissions != null && Array.IndexOf(made.File.Permissions, "web") >= 0)
                 {
+                    // Laid again from its zip beside where it goes, never moved across folders or drives: a move out of
+                    // the download folder can be refused while the new files are still being scanned.
                     string web = Path.Combine(HomeOf(made.File.Id), made.File.Id + "-data", "web");
                     Directory.CreateDirectory(Path.GetDirectoryName(web));
-                    if (Directory.Exists(web)) Directory.Delete(web, true);
-                    Directory.Move(staged, web);
+                    UnpackWeb(zip, web);
                 }
                 if (made != null && pictures != null) LayArt(pictures, Path.Combine(HomeOf(made.File.Id), made.File.Id + "-data", "art"), made.File.Id);
                 return made;

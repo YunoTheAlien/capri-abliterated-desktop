@@ -135,8 +135,9 @@ namespace CapriDesktop
                     On = delegate { return each.On; }, Open = delegate { OpenCogFor(each); }
                 });
             }
-            // A code mod of kind app: its tile opens its options, else its cog. The pet game is the Tamagotchi's tile above, and
-            // adds tiles of its own (AddTile) where it has more.
+            // A code mod of kind app: its tile opens its options, else its own tile's window, else its cog. Hidden while the mod
+            // puts tiles of its own in TOOLS (the block placer's page), so the same mod never shows twice. The pet game is the
+            // Tamagotchi's tile above, and adds tiles of its own (AddTile) where it has more.
             foreach (Mod mod in capri.ModList.All)
             {
                 if (!mod.Code || !mod.File.App || mod.Plugin != null || Array.IndexOf(mod.File.Permissions, "pet") >= 0) continue;
@@ -145,7 +146,14 @@ namespace CapriDesktop
                 all.Add(new Tool
                 {
                     Id = "mod:" + id, Short = mod.File.Name ?? id, Full = mod.File.Name ?? id, Section = mod.File.Section, Icon = "plugin",
-                    On = delegate { return each.On; }, Open = delegate { if (capri.HasModOptions(id)) OpenModOptions(id); else OpenCogFor(each); }
+                    On = delegate { return each.On && !AddsTiles(id); },
+                    Open = delegate
+                    {
+                        List<Tool> own;
+                        if (capri.HasModOptions(id)) OpenModOptions(id);
+                        else if (modTiles.TryGetValue(id, out own) && own.Count > 0 && own[0].Open != null) own[0].Open();
+                        else OpenCogFor(each);
+                    }
                 });
             }
             foreach (KeyValuePair<string, List<Tool>> mod in modTiles)

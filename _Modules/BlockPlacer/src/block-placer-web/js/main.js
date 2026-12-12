@@ -19,6 +19,7 @@ import { PART_ITEMS, partGrid, thickPicture, partChecks } from './parts.js';
 import { makeBrain, newGraph, newId, NODES, setsOf, limbPattern, limbsOf, OTHER_PART, upgradeGraph, addUpgrade, CAPTURE_SECONDS, graphChecks, guardGraph, ovenGraph, panelGraph, consoleGraph, controllerGraph } from './graph.js';
 import { pieceSpec, posedCells, zoneSpot, zoneCell, snapPose, compose, KITCHEN, itemGrid, itemIcon, ovenPiece, OVEN_CLIPS, OVEN_STATES, pieceChecks, ZONE_COLOURS, AHEAD, zoneName, curtainsPiece, CURTAIN_STATES, doorPiece, DOOR_CLIPS, panelPiece, gatePiece, GATE_CLIPS, GATE_STATES, consolePiece, CONSOLE_BUTTONS } from './pieces.js';
 import { makeBlueprinting } from './blueprints/editor.js';
+import { makeSpawner, FISH_TYPES, fishItem, habitatOf, siteOf, SPAWN, KINDS, DENS } from './spawning.js';
 import { actionWord, zoneWords, actionClip, clipFits } from './actions.js';
 
 const params = new URLSearchParams(location.search);
@@ -77,6 +78,45 @@ async function takeFaces() {
 }
 await takeFaces();
 let world = new World(Number(params.get('seed')) || 48213, blocks);
+// Creatures in the world (spawning.js): zones rolled ahead of the player off one due list, made near, put away far,
+// dens built from the world's own blocks (kept as the world's, not as built).
+const spawnHost = {
+  world: () => world, now: () => Date.now(),
+  place(kind, x, z, heading, rec) {
+    const id = placer.creature(kind, x, z, heading); if (id == null) return null;
+    const c = creatureList.get(id); c.spawned = true;
+    if (rec) { if (Number.isFinite(rec.hp) && rec.hp > 0) c.hp = rec.hp; if (rec.name) c.name = String(rec.name); if (rec.graph) c.graphName = String(rec.graph); }
+    return id;
+  },
+  alive(id) { const c = creatureList.get(id); return !!c && !(c.rag && c.rag.dead); },
+  at(id) { const c = creatureList.get(id); return c ? { x: c.walker.x, z: c.walker.z, heading: c.walker.heading } : null; },
+  record(id) { const c = creatureList.get(id); return c ? { hp: c.hp != null ? c.hp : null, name: c.name || '', graph: c.graphName || '' } : null; },
+  putAway(id) { const rec = this.record(id); placer.creatureGone(id); return rec; },
+  ground: (x, z) => world.column(x, z).top,
+  // A den's ground: away from the start, with no build or tree on it.
+  free(x, z) {
+    if (Math.hypot(x - 8, z - 8) < 96) return false;
+    for (let dx = -6; dx <= 6; dx++) for (let dz = -6; dz <= 6; dz++) {
+      const c = world.column(x + dx, z + dz); if (c.tree) return false;
+      for (let dy = -1; dy <= 6; dy++) if (world.built.has((x + dx) + ',' + (c.top + dy) + ',' + (z + dz))) return false;
+    }
+    return true;
+  },
+  // Its blocks set and any plant on them taken away; the cells set come back, three numbers each.
+  build(cells) {
+    const own = new Set(cells.map(([x, y, z]) => x + ',' + y + ',' + z)), done = [], moved = [];
+    for (const [x, y, z, name] of cells) {
+      const b = blocks.byName[name]; if (!b) continue;
+      if (world.set(x, y, z, b.id, 'world')) { world.built.delete(x + ',' + y + ',' + z); done.push(x, y, z); moved.push([x, y, z]); }
+      const up = blocks.list[world.get(x, y + 1, z)];
+      if (up && up.plant && !own.has(x + ',' + (y + 1) + ',' + z) && world.set(x, y + 1, z, AIR, 'world')) moved.push([x, y + 1, z]);
+    }
+    if (moved.length) remeshCells(moved);
+    return done;
+  },
+  unbuilt(cells) { for (let i = 0; i + 2 < cells.length; i += 3) world.built.delete(cells[i] + ',' + cells[i + 1] + ',' + cells[i + 2]); }
+};
+const spawner = makeSpawner(spawnHost);
 
 // The atlas: every face of every block in one picture, so a chunk is one mesh.
 const TILE = 64;
@@ -602,6 +642,7 @@ for (const it of items) it.icon = picUrl(it.file);
 for (const k of Object.keys(KITCHEN)) items.push({ name: k, label: KITCHEN[k].label, folder: 'Tools', kitchen: true, icon: itemIcon(k) });
 // Foods: held in the hand from the bag to be eaten, not picked from Tab.
 for (const [name, label] of [['fish', 'Fish'], ['fish_cooked', 'Cooked fish']]) items.push({ name, label, folder: 'Food', food: true, icon: picUrl('kenney/items/' + name + '.png') });
+for (const type of Object.keys(FISH_TYPES)) items.push({ name: fishItem(type), label: FISH_TYPES[type].label, folder: 'Food', food: true, icon: fishIcon(type) });
 // The Editor (Medium 14, _Check/1971): programs pieces, names them and connects them.
 const EDITOR = ITEM + items.length;
 items.push({ name: 'editor', label: 'Editor', folder: 'Tools', icon: editorIcon() });
@@ -622,6 +663,26 @@ function editorIcon() {
   return c.toDataURL('image/png');
 }
 const catches = { fish: { label: 'Fish', icon: picUrl('kenney/items/fish.png') }, fish_cooked: { label: 'Cooked fish', icon: picUrl('kenney/items/fish_cooked.png') }, bark: { label: 'Bark', icon: barkIcon() } };
+for (const type of Object.keys(FISH_TYPES)) catches[fishItem(type)] = { label: FISH_TYPES[type].label, icon: fishIcon(type) };
+// A fish's picture by its type: its body and belly colours and its marks (spots, stripes, bands, a lure, whiskers); 64 px.
+function fishIcon(type) {
+  fishIcon.made = fishIcon.made || new Map(); if (fishIcon.made.has(type)) return fishIcon.made.get(type);
+  const f = FISH_TYPES[type], c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const body = () => { g.beginPath(); g.ellipse(29, 32, 22, 12, 0, 0, Math.PI * 2); };
+  g.fillStyle = f.body; g.beginPath(); g.moveTo(46, 32); g.lineTo(62, 19); g.lineTo(58, 32); g.lineTo(62, 45); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(22, 21); g.lineTo(36, 14); g.lineTo(40, 22); g.closePath(); g.fill();
+  body(); g.fill(); g.save(); body(); g.clip();
+  g.fillStyle = f.belly; g.beginPath(); g.ellipse(29, 40, 22, 8, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = g.strokeStyle = 'rgba(20, 20, 20, 0.35)';
+  if (f.mark === 'spots') for (const [x, y] of [[24, 26], [32, 24], [38, 29], [28, 31], [42, 25], [20, 30]]) { g.beginPath(); g.arc(x, y, 1.8, 0, Math.PI * 2); g.fill(); }
+  if (f.mark === 'stripes') { g.lineWidth = 2; for (let x = 18; x < 48; x += 6) { g.beginPath(); g.moveTo(x, 20); g.lineTo(x + 4, 30); g.stroke(); } }
+  if (f.mark === 'bands') for (const x of [17, 29, 41]) { g.fillStyle = '#1b1b1b'; g.fillRect(x - 3, 16, 7, 34); g.fillStyle = '#f8f6f0'; g.fillRect(x - 2, 16, 5, 34); }
+  g.restore(); g.strokeStyle = 'rgba(0, 0, 0, 0.5)'; g.lineWidth = 1.5; body(); g.stroke();
+  if (f.mark === 'lure') { g.strokeStyle = f.belly; g.lineWidth = 1.5; g.beginPath(); g.moveTo(14, 22); g.quadraticCurveTo(10, 8, 4, 12); g.stroke(); g.fillStyle = '#f4e870'; g.beginPath(); g.arc(4, 13, 3, 0, Math.PI * 2); g.fill(); }
+  if (f.mark === 'whiskers') { g.strokeStyle = '#2a2420'; g.lineWidth = 1.2; for (const d of [-4, 0, 4]) { g.beginPath(); g.moveTo(8, 34); g.lineTo(1, 36 + d); g.stroke(); } }
+  g.fillStyle = '#f8f8f8'; g.beginPath(); g.arc(15, 29, 3.2, 0, Math.PI * 2); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(14.4, 29, 1.7, 0, Math.PI * 2); g.fill();
+  const url = c.toDataURL('image/png'); fishIcon.made.set(type, url); return url;
+}
 // Bark as it comes off a log, drawn here: strips of the log's own browns.
 function barkIcon() {
   const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d'), tones = ['#5a3e22', '#6b4a2a', '#4a321b'];
@@ -779,9 +840,9 @@ const placer = {
     const p = player.pos, water = blocks.byName.water.id;
     let near = false;
     for (let r = 0; r <= 12 && !near; r++) for (let dx = -r; dx <= r && !near; dx++) for (let dz = -r; dz <= r && !near; dz++) for (let dy = -4; dy <= 2; dy++)
-      if (world.get(Math.floor(p.x) + dx, Math.floor(p.y) + dy, Math.floor(p.z) + dz) === water) { near = true; break; }
+      if (world.get(Math.floor(p.x) + dx, Math.floor(p.y) + dy, Math.floor(p.z) + dz) === water) { near = [Math.floor(p.x) + dx, Math.floor(p.z) + dz]; break; }
     if (!near) return { water: false, caught: null };
-    const caught = Math.random() < 0.6 ? 'fish' : null;
+    const got = Math.random() < 0.6 ? spawner.fishFrom(near[0] + 0.5, near[1] + 0.5) : null, caught = got === null ? null : got ? fishItem(got) : 'fish';
     if (caught) landCatch(caught, by || 'her');
     return { water: true, caught };
   },
@@ -1017,11 +1078,11 @@ const placer = {
   sides() { return Object.assign({}, creatureSides); },
   // The face atlas: tiles in use and its room.
   atlas() { return atlasUse(); },
-  save() { const d = world.save(); d.bag = bag.slice(); d.kept = keptKinds(); d.pieces = piecesSaved(); d.entNext = entities.next; d.clamps = [...kindClamps]; d.grass = grass.save(wearClock); d.wearing = wearingSaved(); if (!world.flat) { d.name = mapName; d.life = lifeSaved(); } return d; },
+  save() { const d = world.save(); d.bag = bag.slice(); d.kept = keptKinds(); d.pieces = piecesSaved(); d.entNext = entities.next; d.clamps = [...kindClamps]; d.grass = grass.save(wearClock); d.wearing = wearingSaved(); d.spawns = spawner.save(); if (!world.flat) { d.name = mapName; d.life = lifeSaved(); } return d; },
   load(data, savedBlocks) {
     for (const made of savedBlocks || []) addBlock(made, true);
     if (!data) { drawBars(); return true; }
-    world = new World(data.seed, blocks, { flat: !!data.flat }); world.load(data); bag.splice(0, bag.length, ...(data.bag || [])); piecesLoad(data.pieces, data.entNext, data.materials);
+    spawner.clear(); world = new World(data.seed, blocks, { flat: !!data.flat }); world.load(data); spawner.load(data.spawns); bag.splice(0, bag.length, ...(data.bag || [])); piecesLoad(data.pieces, data.entNext, data.materials);
     kindClamps.clear(); for (const [k, cl] of Array.isArray(data.clamps) ? data.clamps : []) if (typeof k === 'string' && cl) kindClamps.set(k.replace(/^[^/]+/, kindNow), cl);
     if (data.name && !data.flat) mapName = data.name;
     // The blueprint world leaves her health as it was; a world loaded brings its own.
@@ -2567,6 +2628,7 @@ const lifeMost = () => KIND_HEALTH.body;
 const life = { hp: null, food: LIFE.food, breath: LIFE.breath, t: 0, heal: 0, starve: 0, sting: LIFE.lavaEvery, choke: 0, top: null, ate: [], hold: false, force: false };
 // What each food gives, in food points of 20.
 const FOODS = { fish: 2, fish_cooked: 5, apple: 4, bread: 5, berries: 2, carrot: 3 };
+for (const type of Object.keys(FISH_TYPES)) FOODS[fishItem(type)] = 2;
 const creativeOn = () => localStorage.getItem('placer.creative') === '1';
 const lifeOn = () => life.force || (!life.hold && !creativeOn() && !bpWorld.on && !flight.on && !params.has('still') && !document.body.classList.contains('filming'));
 const lifeHp = () => (life.hp == null ? (life.hp = lifeMost()) : life.hp);
@@ -5525,6 +5587,106 @@ function colourFor(id, bx, by, bz) {
   return v || state.colour;
 }
 
+// The spawner's step: off in the blueprint world, with still, and until a real key or click, so a page run by
+// checks stays as it was.
+let spawnWoke = false;
+addEventListener('keydown', e => { if (e.isTrusted) spawnWoke = true; }, true);
+addEventListener('mousedown', e => { if (e.isTrusted) spawnWoke = true; }, true);
+function spawnTick(dt) { if (spawnWoke && !params.has('still') && !bpWorld.on) spawner.tick(dt, player.pos); }
+
+// Creature spawning on a clock of its own, so a day passes in a moment: sites, kinds by ground, the due list, ranges,
+// fish, made near and put away far, a den, kept with the world. Leaves the world and its creatures as they were.
+function spawnChecks() {
+  const wrong = [], T = { t: 1e12 }, S = SPAWN, seed = world.seed | 0, host = Object.assign(Object.create(spawnHost), { now: () => T.t });
+  for (const [cell, gap, salt] of [[S.bigCell, S.bigGap, 21], [S.bossCell, S.bossGap, 31]]) {
+    const pts = []; for (let a = -4; a < 4; a++) for (let b = -4; b < 4; b++) pts.push(siteOf(seed, salt, cell, gap, a, b));
+    let least = Infinity; for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) least = Math.min(least, Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z));
+    if (!(least >= gap)) wrong.push('sites ' + Math.round(least) + ' apart, under ' + gap);
+  }
+  // Rolls by a maker that only counts: each kind on its own ground or by its den, bosses only at their own den.
+  const made = new Map(); let next = 1e6;
+  const fake = Object.assign(Object.create(host), { place(kind, x, z) { const id = next++; made.set(id, { kind, x, z, heading: 0 }); return id; }, alive: id => made.has(id),
+    at: id => made.get(id) || null, record: () => ({ hp: 3 }), putAway(id) { made.delete(id); return { hp: 3 }; }, build: cells => cells.flatMap(([x, y, z]) => [x, y, z]), free: () => true });
+  const sp = makeSpawner(fake), zs = [];
+  for (let a = 2; a < 6; a++) for (let b = 2; b < 6; b++) zs.push(sp.roll(a, b));
+  for (const z of zs) {
+    if (z.slots.filter(s => KINDS[s.kind].size === 's').length > 4) wrong.push('more than 4 small in zone ' + z.zx + ',' + z.zz);
+    for (const s of z.slots) {
+      const k = KINDS[s.kind], ok = k.den ? z.den && z.den.type === k.den && Math.hypot(s.x - z.den.x, s.z - z.den.z) <= 16 : k.lands.includes(habitatOf(world, Math.floor(s.x), Math.floor(s.z)));
+      if (!ok) wrong.push(s.kind + ' off its ground at ' + Math.floor(s.x) + ',' + Math.floor(s.z));
+    }
+  }
+  const z0 = zs.find(z => z.slots.length);
+  if (!z0) wrong.push('nothing rolled over 16 zones');
+  else {
+    // Made near, killed, emptied for 10 to 40 minutes, refilled; every zone rerolled after a day.
+    const s = z0.slots[0];
+    sp.tick(1, { x: s.x + 1, z: s.z + 1 });
+    if (s.id == null || !made.has(s.id)) wrong.push('not made near');
+    else {
+      made.delete(s.id); sp.tick(1, { x: s.x + 1, z: s.z + 1 });
+      if (s.id != null || !(s.refill >= T.t + S.refillMin && s.refill <= T.t + S.refillMax)) wrong.push('gone not emptied for 10 to 40 minutes');
+      T.t += S.refillMax + 1; sp.due(T.t);
+      if (s.refill) wrong.push('not refilled');
+    }
+    const rolls = z0.rolls; T.t += S.reroll + 1; sp.due(T.t);
+    if (z0.rolls !== rolls + 1) wrong.push('no reroll after a day');
+    for (const [id, c] of made) if (Math.hypot(c.x - s.x, c.z - s.z) > S.live + 2) wrong.push('made ' + Math.round(Math.hypot(c.x - s.x, c.z - s.z)) + ' away');
+  }
+  // Standing, everything within 320; moving east, a zone 450 ahead but none 450 behind.
+  const at = { x: 75, z: 75 }, still = sp.wanted(at, null).map(([a, b]) => a + ',' + b), going = sp.wanted(at, { x: 1, z: 0 }).map(([a, b]) => a + ',' + b);
+  if (!still.includes('2,0') || still.includes('3,0') || !going.includes('3,0') || going.includes('-3,0')) wrong.push('ranges ' + still.length + ' ' + going.length);
+  // Fish: every type a food in the bag with its own picture; each catch from its own water, the zone out after its
+  // stock, back 10 to 40 minutes on.
+  for (const type of Object.keys(FISH_TYPES)) if (bagLook(fishItem(type)).label !== FISH_TYPES[type].label || FOODS[fishItem(type)] !== 2 || !items.some(i => i.name === fishItem(type) && i.food && /^data:image/.test(i.icon))) wrong.push('fish item ' + type);
+  let wx = null;
+  for (let x = -1500; x <= 1500 && wx === null; x += 5) if (world.column(x, 0).top < SEA - 1) wx = x;
+  if (wx === null) wrong.push('no water found for fish');
+  else {
+    const water = habitatOf(world, wx, 0), got = [];
+    for (let i = 0; i < S.fishStock; i++) got.push(sp.fishFrom(wx + 0.5, 0.5));
+    if (got.some(f => !f || !FISH_TYPES[f].waters.includes(water))) wrong.push('fish out of their water (' + water + ': ' + got.join(' ') + ')');
+    if (sp.fishFrom(wx + 0.5, 0.5) !== null) wrong.push('not fished out after ' + S.fishStock);
+    T.t += S.refillMax + 1; sp.due(T.t);
+    if (!sp.fishFrom(wx + 0.5, 0.5)) wrong.push('fish not back');
+  }
+  // Real creatures: made near the player, put away far with their record, kept with the world and made again.
+  const real = makeSpawner(host), px = Math.floor(player.pos.x / S.zone), pz = Math.floor(player.pos.z / S.zone);
+  let zr = null, sr = null;
+  for (let r = 0; r <= 2 && !sr; r++) for (let a = px - r; a <= px + r && !sr; a++) for (let b = pz - r; b <= pz + r && !sr; b++) { const z = real.roll(a, b); const s = z.slots.find(q => KINDS[q.kind].size === 's'); if (s) { zr = z; sr = s; } }
+  if (!sr) wrong.push('no small creature rolled round the player');
+  else {
+    real.tick(1, { x: sr.x + 1, z: sr.z + 1 });
+    const id = sr.id, c = id != null && creatureList.get(id);
+    if (!c || c.walker.kind !== kindNow(sr.kind)) wrong.push('real ' + sr.kind + ' not made (' + sr.tries + ' tries)');
+    else {
+      c.hp = 1.5;
+      real.tick(1, { x: sr.x + 1000, z: sr.z });
+      if (creatureList.has(id) || sr.id != null || !sr.rec || sr.rec.hp !== 1.5) wrong.push('not put away with its record');
+      const kept = JSON.parse(JSON.stringify(real.save())), again = makeSpawner(host); again.load(kept);
+      const back = again.zones.get(zr.zx + ',' + zr.zz), s2 = back && back.slots.find(q => q.kind === sr.kind && Math.abs(q.x - sr.x) < 0.01);
+      if (!s2 || !s2.rec || s2.rec.hp !== 1.5) wrong.push('not kept with the world');
+      else { again.tick(1, { x: s2.x + 1, z: s2.z + 1 }); const c2 = s2.id != null && creatureList.get(s2.id); if (!c2 || c2.hp !== 1.5) wrong.push('not made again with its record'); }
+      again.clear();
+    }
+  }
+  real.clear();
+  // A den: built from the world's blocks a little way from the start, not counted as built; then taken away.
+  const was = new Map(), denHost = Object.assign(Object.create(host), { build(cells) { for (const [x, y, z] of cells) for (const yy of [y, y + 1]) { const k = x + ',' + yy + ',' + z; if (!was.has(k)) was.set(k, world.get(x, yy, z)); } return spawnHost.build.call(this, cells); } });
+  const dens = makeSpawner(denHost); let den = null;
+  for (let a = 1; a <= 6 && !den; a++) for (const type of Object.keys(DENS)) { den = dens.forceDen(a, 1, type); if (den) break; }
+  if (!den) wrong.push('no den could stand in six zones');
+  else {
+    const cells = den.cells || [], kinds = new Set();
+    for (let i = 0; i + 2 < cells.length; i += 3) { kinds.add(blocks.list[world.get(cells[i], cells[i + 1], cells[i + 2])].name); if (world.built.has(cells[i] + ',' + cells[i + 1] + ',' + cells[i + 2])) { wrong.push('den counted as built'); break; } }
+    if (cells.length < 30 || kinds.has('air')) wrong.push(den.type + ' den of ' + cells.length / 3 + ' cells: ' + [...kinds].join(' '));
+  }
+  const back = [];
+  for (const [k, id] of was) { const [x, y, z] = k.split(',').map(Number); world.set(x, y, z, id, 'test'); world.built.delete(k); back.push([x, y, z]); }
+  if (back.length) remeshCells(back);
+  spawnChecks.seen = Object.assign({}, real.seen, { dens: den ? den.type : null, zones: zs.length });
+  return wrong;
+}
 // Fishing: right click with the rod into water casts; the float bobs until a bite dips it, with a sound; a click in
 // time hooks the fish, too slow and it gets away. Any click while waiting reels the line in. Hooked, the fish pulls the
 // float one way (W, A, S or D) and turns every half second to three seconds. Holding that way drains its bar at the
@@ -5570,6 +5732,8 @@ function plop() {
 }
 let toastAt = 0;
 function toast(text) { const el = document.getElementById('toast'); el.textContent = text; el.hidden = false; toastAt = performance.now(); }
+// Fish of every type counted together.
+const fishIn = n => Object.keys(n).filter(k => k === 'fish' || (k.startsWith('fish_') && k !== 'fish_cooked')).reduce((a, k) => a + n[k], 0);
 function landCatch(item, by) {
   bag.push({ item, by: by || 'you', at: Date.now() });
   world.changed.push({ did: 'catch', item, by: by || 'you', at: Date.now() });
@@ -5590,6 +5754,9 @@ function reel(now = performance.now()) {
 }
 function endFishing() { fishing.on = false; fishing.phase = ''; bobber.visible = fishLine.visible = false; fishHud(false); }
 function hook(now) {
+  const kind = spawner.fishFrom(fishing.at.x, fishing.at.z);
+  if (kind === null) { toast('Fished out'); endFishing(); return; }
+  fishing.kind = kind;
   Object.assign(fishing, { phase: 'fight', last: now, size: Math.random(), bar: 1, red: 0 });
   turnFish(now); fishing.shown = FISH_SIDES[fishing.dir];
   fishHud(true); drawFishHud();
@@ -5624,7 +5791,7 @@ function fightTick(now) {
   // The ring's colour turns round to the new side rather than jumping.
   const d = FISH_SIDES[fishing.dir] - fishing.shown;
   fishing.shown += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 10);
-  if (fishing.bar <= 0) { landCatch('fish', 'you'); endFishing(); return; }
+  if (fishing.bar <= 0) { landCatch(fishing.kind ? fishItem(fishing.kind) : 'fish', 'you'); endFishing(); return; }
   if (fishing.red >= 1) { toast('Line snapped'); endFishing(); return; }
   drawFishHud();
 }
@@ -5970,7 +6137,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000), took = now - last; last = now;
   if (!document.hidden) {
     if (flight.on) fly(dt, took); else move(dt);
-    if (ragShot.cam) { camera.position.copy(ragShot.cam[0]); camera.lookAt(ragShot.cam[1]); } holdTick(dt); wearTick(dt); lootTick(dt); herTick(dt); simFrame(dt); maker.tick(dt); blueprinting.tick(); if (wearing.shown()) { playerFigure(); wearing.tick(); } saysTick(); entTagsTick(); keepChunks(); aim(); fishTick(now);
+    if (ragShot.cam) { camera.position.copy(ragShot.cam[0]); camera.lookAt(ragShot.cam[1]); } holdTick(dt); wearTick(dt); spawnTick(dt); lootTick(dt); herTick(dt); simFrame(dt); maker.tick(dt); blueprinting.tick(); if (wearing.shown()) { playerFigure(); wearing.tick(); } saysTick(); entTagsTick(); keepChunks(); aim(); fishTick(now);
     if (climbing.film) filmClimb();
     if (now - mapAt > 500) { drawMap(); mapAt = now; }
     renderer.render(scene, camera); wearing.render();
@@ -6416,7 +6583,7 @@ function selfTest() {
     let t = fishing.last, steps = 0, stayed = true;
     while (fishing.phase === 'fight' && steps++ < 800) { keys.clear(); keys.add('Key' + fishing.dir); t += 50; fishTick(t); if (fishing.on && !floatOnWater(fishing.at)) stayed = false; }
     keys.clear();
-    if (placer.bag().fish !== 1 || fishing.on) wrong.push('catch (' + steps + ' steps)');
+    if (fishIn(placer.bag()) !== 1 || fishing.on) wrong.push('catch (' + steps + ' steps)');
     if (!stayed) wrong.push('float on the water');
     if (!document.getElementById('ring').hidden) wrong.push('ring gone after');
     // Red builds with nothing held, stays when the fish turns, falls when the new way is held, and at full red the line
@@ -6431,9 +6598,9 @@ function selfTest() {
     if (!(fishing.red < built)) wrong.push('red falls when held');
     steps = 0;
     while (fishing.phase === 'fight' && steps++ < 200) { t += 50; fishTick(t); }
-    if (fishing.on || placer.bag().fish !== 1 || steps > 60) wrong.push('line snaps (' + steps + ' steps)');
+    if (fishing.on || fishIn(placer.bag()) !== 1 || steps > 60) wrong.push('line snaps (' + steps + ' steps)');
     act(2); fishTick(fishing.until + 1); fishTick(fishing.until + 1);
-    if (fishing.phase !== 'wait' || placer.bag().fish !== 1) wrong.push('got away');
+    if (fishing.phase !== 'wait' || fishIn(placer.bag()) !== 1) wrong.push('got away');
     act(0);
     if (fishing.on) wrong.push('reel in');
   }
@@ -6825,6 +6992,7 @@ function selfTest() {
   for (const w of statesChecks()) wrong.push('named states: ' + w);
   for (const w of consoleChecks()) wrong.push('press zones: ' + w);
   for (const w of editorChecks()) wrong.push('the Editor: ' + w);
+  for (const w of spawnChecks()) wrong.push('creature spawning: ' + w);
   try { const t0 = performance.now(); for (const w of fallChecks()) wrong.push('falling and flowing: ' + w); fall.ms = Math.round(performance.now() - t0); } catch (e) { fall.quiet = false; wrong.push('falling and flowing threw: ' + e.message); }
   try { for (const w of lifeChecks()) wrong.push('survival: ' + w); } catch (e) { life.force = false; wrong.push('survival threw: ' + e.message); }
   fall.queue.length = 0; waterSim.due.clear(); fall.hold = waterSim.hold = life.hold = false;
@@ -6962,6 +7130,7 @@ function selfTest() {
     'survival (Left Ctrl keeping the player on a ledge and the eyes lower, a fall of 8 taking 5 and one of 3 none, breath lasting 10 seconds under water then 1 a second, lava 2 each half second, healing while fed, hunger draining faster running, starving never below 1, back at the world spawn at 0 with the bag kept, the same food giving less soon after and full again later, a fourth kind giving one more, eating from the hand with the next from the bag, health, breath, food and the diet saved with the world and loaded back)',
     'Play animation parts (an old list of limbs left out playing the same as the parts it became, a piece playing whole)',
     'standing keeping its turn and look',
+    'creature spawning (big sites 900 apart and bosses 2700, every kind on its own ground or at its den, the day reroll and the 10 to 40 minute refill off one due list, standing and moving ranges, fish by their water and the zone running out and back, creatures made near and put away far with their record, a den built from the world\'s blocks and not counted as built, kept with the world)',
     'bit materials (a stone cut into keeping stone in its bits, a bit placed from a block keeping its block, painted keeping its material, material 200 kept whole and mapped back from a file list, a file list mapped to this session with an unknown name and old bits left matter, a blueprint read back the same way, the 255th kind cut in a session reading matter through a save and load)'
   ];
   passed.push(tiles.used + ' of ' + tiles.size + ' atlas tiles used');
@@ -8569,5 +8738,6 @@ function creativeChecks() {
   return wrong;
 }
 // The self-test's time kept, and a throw anywhere in it reported with where it was, not lost.
-window.placerSelfTest = () => { const t0 = performance.now(); try { return selfTest(); } catch (e) { return 'SELFTEST FAIL threw: ' + e.message + ' at ' + String(e.stack || '').split(String.fromCharCode(10)).slice(0, 4).join(' / '); } finally { fall.hold = waterSim.hold = fall.quiet = life.hold = life.force = false; fall.testMs = Math.round(performance.now() - t0); } };
+window.placerSpawnTest = () => { const w = spawnChecks(); return w.length ? 'SPAWNTEST FAIL ' + w.join(', ') : 'SPAWNTEST PASS ' + JSON.stringify(spawnChecks.seen); };
+window.placerSelfTest = () => { const t0 = performance.now(), spawnWas = spawner.on(); spawner.clear(); spawner.on(false); try { return selfTest(); } catch (e) { return 'SELFTEST FAIL threw: ' + e.message + ' at ' + String(e.stack || '').split(String.fromCharCode(10)).slice(0, 4).join(' / '); } finally { spawner.on(spawnWas); fall.hold = waterSim.hold = fall.quiet = life.hold = life.force = false; fall.testMs = Math.round(performance.now() - t0); } };
 if (params.has('selftest')) setTimeout(() => console.log(selfTest()), 600);

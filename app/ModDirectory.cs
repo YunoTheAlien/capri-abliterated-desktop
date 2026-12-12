@@ -95,6 +95,8 @@ namespace CapriDesktop
         private const int WidestPreview = 4096, PreviewWide = 444;
         // The last list that arrived whole, so a failed refresh shows that one, dated, rather than nothing.
         internal static string KeptFolder = Path.Combine(Path.GetTempPath(), "capri-mod-directory");
+        // Mods fetched from the store land beside her data, on the drive her mods go to, not in the temp folder.
+        internal static string DownloadsFolder { get { return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(KeptFolder)), "mod-downloads"); } }
         private static readonly byte[] PngStart = { 137, 80, 78, 71, 13, 10, 26, 10 };
         private static readonly Regex PreviewFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/preview\.png$");
         private static readonly Regex WebFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/web\.zip$");

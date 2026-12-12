@@ -35,7 +35,14 @@ namespace CapriDesktop
         }
 
         private bool modLooking;
-        private static readonly string ModDownloads = Path.Combine(Path.GetTempPath(), "capri-mod-downloads");
+        private static string ModDownloads { get { return ModDirectory.DownloadsFolder; } }
+
+        // What a mod downloads in all: its file, its page and its pictures. KB, or MB past 1024 KB.
+        internal static string SizeOf(ModListing listing)
+        {
+            long all = listing.Size + listing.WebSize + listing.ArtSize;
+            return all < 1024L * 1024 ? Math.Max(1, all / 1024) + " KB" : (all / (1024.0 * 1024)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+        }
 
         private void ShowUpdateKey()
         {
@@ -668,7 +675,7 @@ namespace CapriDesktop
                     titles[i].AccessibleDescription = listing.About;
                     detailTitles[i] = listing.Title;
                     details[i] = (listing.Author.Length > 0 ? "by " + listing.Author : "") + (listing.About.Length > 0 ? (listing.Author.Length > 0 ? "\n" : "") + listing.About : "");
-                    metas[i].Text = listing.Kind + " " + Math.Max(1, listing.Size / 1024) + " KB." + (update ? " Update available." : have ? " Installed." : "");
+                    metas[i].Text = listing.Kind + " " + SizeOf(listing) + "." + (update ? " Update available." : have ? " Installed." : "");
                     metas[i].ForeColor = update ? Cyan : Faint;
                     installs[i].Text = update ? "Update" : have ? "Reinstall" : "Install";
                     installs[i].Enabled = !installing;
@@ -694,7 +701,7 @@ namespace CapriDesktop
                 if (ready != null) waiting.Fetched = null;
                 Says((update ? "Updating " : "Downloading ") + listing.Title + "...", false);
                 Fill();
-                string under = Path.Combine(Path.GetTempPath(), "capri-mod-downloads");
+                string under = ModDownloads;
                 Run(delegate
                 {
                     string file = ready, problem = null;
@@ -783,7 +790,7 @@ namespace CapriDesktop
                 this.listing = listing;
                 Words(listing.Title, 28, 52, 464, 22, Type(11.5f * zoom, true), White);
                 Words(string.IsNullOrEmpty(listing.Author) ? "" : "by " + listing.Author, 28, 76, 464, 16, Small(), Cyan);
-                Words(listing.Kind + " " + Math.Max(1, listing.Size / 1024) + " KB.", 28, 94, 464, 16, Small(), Faint);
+                Words(listing.Kind + " " + SizeOf(listing) + ".", 28, 94, 464, 16, Small(), Faint);
                 body = Words("", 28, 120, 464, 200, Font, White);
                 Key more = Make("Learn more", 28, 332, 130, 26, delegate { Open(); });
                 more.Accent = Cyan;

@@ -55,7 +55,8 @@ namespace CapriDesktop
                     using (MemoryStream copy = new MemoryStream()) { from.CopyTo(copy); return copy.ToArray(); }
                 }
             };
-            string under = Path.Combine(output, "blockplacer-downloads");
+            // Where the Mods page puts a download: beside her data, not the temp folder.
+            string under = ModDirectory.DownloadsFolder;
             // Each step's time from the check's start, kept in bp-times.txt, to see where a long run goes.
             Stopwatch clock = Stopwatch.StartNew();
             List<string> times = new List<string>();
@@ -113,6 +114,9 @@ namespace CapriDesktop
                 string data = Path.Combine(mods.HomeOf("block-placer"), "block-placer-data");
                 if (got != "installed" || !File.Exists(Path.Combine(data, "web", "index.html")) || !File.Exists(Path.Combine(data, "web", "js", "shared", "three.module.min.js")) || !until(() => mainframe.AddsTiles("block-placer"), 10000))
                     throw new Exception("The block placer from the directory: " + got + ", its page at " + data + ", tile " + mainframe.AddsTiles("block-placer"));
+                // Its own tile in Fun, never the generic mod tile beside it (that one opens only its cog).
+                Mainframe.Tool generic = mainframe.Tools().Find(one => one.Id == "mod:block-placer");
+                if (generic != null && generic.On != null && generic.On()) wrong.Add("Fun shows the generic mod tile beside its own");
                 lock (ModWeb.Refused) ModWeb.Refused.Clear();
                 if (!PlannerWeb.Ready())
                 {

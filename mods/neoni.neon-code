@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: neoni
 // name: Neoni (beta)
-// version: 2.79.0
+// version: 2.79.1
 // author: Yuno
 // description: Her pet game grown into her home: Tamagotchi as it is, and Neoni, her house, where she orders her groceries online, keeps a fridge, cooks, keeps hens and her books, and saves her own pocket money for things she wants.
 // permissions: pet, mood, personality, brain, system, models
@@ -7172,8 +7172,8 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         if (many > 0) basket.Add(new[] { item, many.ToString(CultureInfo.InvariantCulture), (many * one.Price).ToString(CultureInfo.InvariantCulture) });
     }
 
-    // The cart paid from their points, all at once: into her fridge (what doesn't fit stays in the cart) and on today's
-    // order. Her own buys come from her pocket.
+    // The cart paid from their points, all at once: into her fridge from the top of the cart down, and on today's order.
+    // The cart is cleared; what doesn't fit is refunded. Her own buys come from her pocket.
     private bool BuyBasket()
     {
         int cost = 0;
@@ -7191,7 +7191,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
                 Order(row[0], one.Price);
             }
             basket.Remove(row);
-            if (put < many) { refund += (many - put) * one.Price; Basket(row[0], many - put); }
+            if (put < many) refund += (many - put) * one.Price;
         }
         if (refund > 0) { if (PointsOn) Points = Points + refund; capri.Say("My fridge is full."); }
         KeepFridge(fridge);
