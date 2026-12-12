@@ -636,64 +636,82 @@ namespace CapriDesktop
         {
             LastMark = null;
             ModFixes.Outcome fixedUp = ModFixes.Apply(file);
-            // A page mod's web.zip beside the file it came in (from the directory): unpacked and checked before the mod goes
-            // in, then made its web folder.
-            string zip = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), WebZip), staged = null;
-            // Its art.zip the same way (Neoni's dishes): unpacked and checked first, laid into its data folder's art after.
-            string art = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), ArtZip), pictures = null;
+            // A page mod's web.zip beside the file it came in (from the directory): checked before the mod goes in, then kept
+            // whole as web.zip in its data folder and read from there, never unpacked: one file written, not hundreds.
+            string zip = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), WebZip);
+            // Its art.zip the same way (Neoni's dishes): checked first, its pictures laid into its data folder's art after.
+            string art = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), ArtZip);
+            bool page = false, pictures = false;
             try
             {
-                if (File.Exists(zip) && string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase)) UnpackWeb(zip, staged = zip + ".laid");
-                if (File.Exists(art)) UnpackWeb(art, pictures = art + ".laid");
+                if (File.Exists(zip) && string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase)) { CheckWeb(zip); page = true; }
+                if (File.Exists(art)) { CheckWeb(art); pictures = true; }
                 Mod made = Importing(fixedUp.File, ask, keepOff);
                 if (made != null) LastMark = fixedUp.Mark;
-                if (made != null && staged != null && made.Code && made.File.Permissions != null && Array.IndexOf(made.File.Permissions, "web") >= 0)
+                if (made != null && page && made.Code && made.File.Permissions != null && Array.IndexOf(made.File.Permissions, "web") >= 0)
                 {
-                    // Laid again from its zip beside where it goes, never moved across folders or drives: a move out of
-                    // the download folder can be refused while the new files are still being scanned.
                     string web = Path.Combine(HomeOf(made.File.Id), made.File.Id + "-data", "web");
                     Directory.CreateDirectory(Path.GetDirectoryName(web));
-                    UnpackWeb(zip, web);
+                    File.Copy(zip, ModWeb.ZipOf(web), true);
+                    // An older install's loose page goes, so the zip is what is read.
+                    if (Directory.Exists(web)) Directory.Delete(web, true);
+                    // Its data files (.json) laid loose as well, a handful at most: a mod's own code may read them from its
+                    // web folder (MapMaker's library).
+                    LayData(zip, web);
                 }
-                if (made != null && pictures != null) LayArt(pictures, Path.Combine(HomeOf(made.File.Id), made.File.Id + "-data", "art"), made.File.Id);
+                if (made != null && pictures) LayArt(art, Path.Combine(HomeOf(made.File.Id), made.File.Id + "-data", "art"), made.File.Id);
                 return made;
             }
             finally
             {
                 ModFixes.Done(fixedUp);
-                if (staged != null && Directory.Exists(staged)) Directory.Delete(staged, true);
-                if (pictures != null && Directory.Exists(pictures)) Directory.Delete(pictures, true);
             }
         }
 
         internal const string WebZip = "web.zip", ArtZip = "art.zip";
 
         // A mod's pictures from its art.zip, each laid only where none is yet, as the carried ones were: one already there
-        // (theirs or an earlier copy) stays as it is.
-        private static void LayArt(string from, string to, string id)
+        // (theirs or an earlier copy) stays as it is. Straight from the zip, nothing staged.
+        private static void LayArt(string zip, string to, string id)
         {
             int laid = 0;
-            foreach (string one in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
-            {
-                string into = Path.Combine(to, one.Substring(from.Length).TrimStart(Path.DirectorySeparatorChar));
-                if (File.Exists(into)) continue;
-                Directory.CreateDirectory(Path.GetDirectoryName(into));
-                File.Copy(one, into);
-                laid++;
-            }
+            string root = Path.GetFullPath(to).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            using (System.IO.Compression.ZipArchive read = System.IO.Compression.ZipFile.OpenRead(zip))
+                foreach (System.IO.Compression.ZipArchiveEntry entry in read.Entries)
+                {
+                    string name = entry.FullName.Replace('\\', '/');
+                    if (name.EndsWith("/", StringComparison.Ordinal)) continue;
+                    string into = Path.GetFullPath(Path.Combine(root, name.Replace('/', Path.DirectorySeparatorChar)));
+                    if (!into.StartsWith(root, StringComparison.OrdinalIgnoreCase) || File.Exists(into)) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(into));
+                    System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, into, false);
+                    laid++;
+                }
             if (laid > 0) Brain.Log("mods", -1, "Laid in " + laid + " of " + id + "'s pictures.");
         }
+        private static void LayData(string zip, string web)
+        {
+            string root = Path.GetFullPath(web).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            using (System.IO.Compression.ZipArchive read = System.IO.Compression.ZipFile.OpenRead(zip))
+                foreach (System.IO.Compression.ZipArchiveEntry entry in read.Entries)
+                {
+                    string name = entry.FullName.Replace('\\', '/');
+                    if (!name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) continue;
+                    string into = Path.GetFullPath(Path.Combine(root, name.Replace('/', Path.DirectorySeparatorChar)));
+                    if (!into.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(into));
+                    System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, into, true);
+                }
+        }
+
         private const int MostWebFiles = 5000;
         private const long MostWebUnpacked = 200L * 1024 * 1024;
 
-        // A page's zip laid in place of its old folder: no entry may climb out of it, start at a drive or a root, or name a
-        // stream; the zip and what it unpacks to are capped. Laid beside first, so a refused zip leaves the old page alone.
-        internal static void UnpackWeb(string zip, string web)
+        // A page's zip read through before it is kept: no entry may climb out of it, start at a drive or a root, or name a
+        // stream; the zip and what it would unpack to are capped. Nothing is written.
+        internal static void CheckWeb(string zip)
         {
             if (new FileInfo(zip).Length > ModDirectory.LargestWeb) throw new ModException("That mod's page is too big.");
-            string root = Path.GetFullPath(web).TrimEnd(Path.DirectorySeparatorChar), laying = root + ".new";
-            if (Directory.Exists(laying)) Directory.Delete(laying, true);
-            Directory.CreateDirectory(laying);
             try
             {
                 long total = 0;
@@ -705,19 +723,13 @@ namespace CapriDesktop
                         string name = entry.FullName.Replace('\\', '/');
                         if (name.EndsWith("/", StringComparison.Ordinal)) continue;
                         bool climbs = name.StartsWith("/", StringComparison.Ordinal) || name.IndexOf(':') >= 0 || Array.Exists(name.Split('/'), part => part == ".." || part == "." || part.Length == 0);
-                        string to = climbs ? null : Path.GetFullPath(Path.Combine(laying, name.Replace('/', Path.DirectorySeparatorChar)));
-                        if (to == null || !to.StartsWith(laying + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new ModException("That mod's page has a file reaching outside its folder: " + name);
+                        if (climbs) throw new ModException("That mod's page has a file reaching outside its folder: " + name);
                         total += entry.Length;
                         if (total > MostWebUnpacked) throw new ModException("That mod's page unpacks too big.");
-                        Directory.CreateDirectory(Path.GetDirectoryName(to));
-                        System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, to, true);
                     }
                 }
-                if (Directory.Exists(root)) Directory.Delete(root, true);
-                Directory.Move(laying, root);
             }
             catch (InvalidDataException error) { throw new ModException("That mod's page couldn't be read: " + error.Message); }
-            finally { if (Directory.Exists(laying)) Directory.Delete(laying, true); }
         }
 
         private Mod Importing(string file, Func<ModFile, string, bool> ask, HashSet<string> keepOff)

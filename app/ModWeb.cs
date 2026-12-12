@@ -26,7 +26,7 @@ namespace CapriDesktop
                 string shown = Clean(string.IsNullOrWhiteSpace(title) ? name : title, 40);
                 string start = ModWeb.PagePath(page);
                 if (start == null) throw new ArgumentException("A page is a file in the mod's web folder, like index.html.");
-                if (!File.Exists(Path.Combine(WebFolder, start.Replace('/', Path.DirectorySeparatorChar))))
+                if (!ModWeb.Has(WebFolder, start))
                 {
                     Brain.Log("mod " + id, -1, "Its page " + start + " isn't in its web folder, so it didn't open.");
                     capri.OnWindow(delegate
@@ -81,15 +81,83 @@ namespace CapriDesktop
             return asked.IndexOfAny(new[] { ':', '?', '#' }) >= 0 ? null : asked;
         }
 
-        // A file of the page's, inside its web folder only, or null.
-        internal static string FileOf(string web, Uri asked)
+        // A file of the page's, as a path inside its web folder, or null when it asks for anything else.
+        internal static string PathOf(Uri asked)
         {
             if (asked == null || asked.Scheme != "https" || !string.Equals(asked.Host, Host, StringComparison.OrdinalIgnoreCase)) return null;
-            string path = PagePath(Uri.UnescapeDataString(asked.AbsolutePath));
-            if (path == null) return null;
+            return PagePath(Uri.UnescapeDataString(asked.AbsolutePath));
+        }
+
+        // A page kept whole in its zip, web.zip beside the web folder, as the Mods page installs it: read from the zip, never
+        // unpacked, so an install writes one file and not hundreds (a burst of hundreds is what ransomware guards stop).
+        internal static string ZipOf(string web) { return Path.GetFullPath(web).TrimEnd(Path.DirectorySeparatorChar) + ".zip"; }
+
+        // The zips read so far, by path, kept in memory with their file's time and size so a new install is read again.
+        // Read from memory, so the file itself is never held open.
+        private sealed class Packed { internal DateTime Written; internal long Size; internal Dictionary<string, System.IO.Compression.ZipArchiveEntry> Entries; }
+        private static readonly Dictionary<string, Packed> PackedPages = new Dictionary<string, Packed>(StringComparer.OrdinalIgnoreCase);
+
+        private static Packed PackedPage(string web)
+        {
+            string zip = ZipOf(web);
+            FileInfo file = new FileInfo(zip);
+            lock (PackedPages)
+            {
+                Packed kept;
+                if (!file.Exists) { PackedPages.Remove(zip); return null; }
+                if (PackedPages.TryGetValue(zip, out kept) && kept.Written == file.LastWriteTimeUtc && kept.Size == file.Length) return kept;
+                try
+                {
+                    System.IO.Compression.ZipArchive read = new System.IO.Compression.ZipArchive(new MemoryStream(File.ReadAllBytes(zip)), System.IO.Compression.ZipArchiveMode.Read);
+                    kept = new Packed { Written = file.LastWriteTimeUtc, Size = file.Length, Entries = new Dictionary<string, System.IO.Compression.ZipArchiveEntry>(StringComparer.Ordinal) };
+                    foreach (System.IO.Compression.ZipArchiveEntry entry in read.Entries)
+                    {
+                        string name = entry.FullName.Replace('\\', '/');
+                        if (!name.EndsWith("/", StringComparison.Ordinal) && PagePath(name) == name) kept.Entries[name] = entry;
+                    }
+                }
+                catch (IOException) { return null; }
+                catch (InvalidDataException) { return null; }
+                PackedPages[zip] = kept;
+                return kept;
+            }
+        }
+
+        // A loose file inside the web folder (older installs, and pages a mod writes itself), or null.
+        private static string Loose(string web, string path)
+        {
             string root = Path.GetFullPath(web).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             string full = Path.GetFullPath(Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar)));
             return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(full) ? full : null;
+        }
+
+        // Whether the page has this file: loose in its web folder, or in its web.zip.
+        internal static bool Has(string web, string path)
+        {
+            if (path == null) return false;
+            if (Loose(web, path) != null) return true;
+            Packed page = PackedPage(web);
+            return page != null && page.Entries.ContainsKey(path);
+        }
+
+        // A file of the page's: loose in its web folder first, else from its web.zip; null when it has none.
+        internal static byte[] Read(string web, string path)
+        {
+            if (path == null) return null;
+            string loose = Loose(web, path);
+            if (loose != null) { try { return File.ReadAllBytes(loose); } catch (IOException) { return null; } }
+            Packed page = PackedPage(web);
+            System.IO.Compression.ZipArchiveEntry entry;
+            if (page == null || !page.Entries.TryGetValue(path, out entry)) return null;
+            lock (PackedPages)
+            {
+                try
+                {
+                    using (Stream from = entry.Open())
+                    using (MemoryStream copy = new MemoryStream()) { from.CopyTo(copy); return copy.ToArray(); }
+                }
+                catch (InvalidDataException) { return null; }
+            }
         }
 
         internal static string TypeOf(string file)
@@ -179,7 +247,7 @@ namespace CapriDesktop
                 core.WebResourceRequested += delegate(object sender, Microsoft.Web.WebView2.Core.CoreWebView2WebResourceRequestedEventArgs request)
                 {
                     Uri asked;
-                    string file = Uri.TryCreate(request.Request.Uri, UriKind.Absolute, out asked) ? FileOf(web, asked) : null;
+                    string file = Uri.TryCreate(request.Request.Uri, UriKind.Absolute, out asked) ? PathOf(asked) : null;
                     if (asked != null && Own(asked.AbsoluteUri) && asked.AbsolutePath == "/" + Reports)
                     {
                         Refuse(id, "blocked by its page's rules:", Blocked(request.Request.Content));
@@ -188,9 +256,7 @@ namespace CapriDesktop
                     }
                     if (file != null)
                     {
-                        byte[] bytes;
-                        try { bytes = File.ReadAllBytes(file); }
-                        catch (IOException) { bytes = null; }
+                        byte[] bytes = Read(web, file);
                         if (bytes != null)
                         {
                             request.Response = environment.CreateWebResourceResponse(new MemoryStream(bytes), 200, "OK", "Content-Type: " + TypeOf(file) + "\r\nContent-Security-Policy: " + Policy + "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff");

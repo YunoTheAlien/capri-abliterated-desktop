@@ -112,7 +112,7 @@ namespace CapriDesktop
                 try { got = mainframe.ImportMod(file) ? "installed" : "refused: " + mainframe.ModStatusText; }
                 finally { ModDirectory.Clean(file); }
                 string data = Path.Combine(mods.HomeOf("block-placer"), "block-placer-data");
-                if (got != "installed" || !File.Exists(Path.Combine(data, "web", "index.html")) || !File.Exists(Path.Combine(data, "web", "js", "shared", "three.module.min.js")) || !until(() => mainframe.AddsTiles("block-placer"), 10000))
+                if (got != "installed" || !ModWeb.Has(Path.Combine(data, "web"), "index.html") || !ModWeb.Has(Path.Combine(data, "web"), "js/shared/three.module.min.js") || !until(() => mainframe.AddsTiles("block-placer"), 10000))
                     throw new Exception("The block placer from the directory: " + got + ", its page at " + data + ", tile " + mainframe.AddsTiles("block-placer"));
                 // Its own tile in Fun, never the generic mod tile beside it (that one opens only its cog).
                 Mainframe.Tool generic = mainframe.Tools().Find(one => one.Id == "mod:block-placer");

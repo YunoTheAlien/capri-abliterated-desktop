@@ -151,8 +151,8 @@ namespace CapriDesktop
                 listed = served = zip;
                 got = install();
                 data = Path.Combine(mods.HomeOf("mapmaker"), "mapmaker-data");
-                if (got != "installed" || !File.Exists(Path.Combine(data, "web", "index.html")) || !File.Exists(Path.Combine(data, "web", "library", "library.json")) || !until(() => mainframe.AddsTiles("mapmaker"), 10000))
-                    throw new Exception("MapMaker from the directory: " + got + ", its page at " + data + (File.Exists(Path.Combine(data, "web", "index.html")) ? "" : " missing") + ", tile " + mainframe.AddsTiles("mapmaker") + "; " + string.Join("; ", wrong.ToArray()));
+                if (got != "installed" || !ModWeb.Has(Path.Combine(data, "web"), "index.html") || !ModWeb.Has(Path.Combine(data, "web"), "library/library.json") || !until(() => mainframe.AddsTiles("mapmaker"), 10000))
+                    throw new Exception("MapMaker from the directory: " + got + ", its page at " + data + (ModWeb.Has(Path.Combine(data, "web"), "index.html") ? "" : " missing") + ", tile " + mainframe.AddsTiles("mapmaker") + "; " + string.Join("; ", wrong.ToArray()));
                 string maps = Path.Combine(data, "maps");
                 lock (ModWeb.Refused) ModWeb.Refused.Clear();
                 // A stand-in for Neoni: paints, walls a clearing with an opening, places a cottage turned and mirrored.
