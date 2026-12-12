@@ -907,7 +907,7 @@ namespace CapriSetup
                     bool held;
                     if (!string.Equals(SetupFiles.FileOf(process, out held), existing, StringComparison.OrdinalIgnoreCase)) continue;
                     if (Gone(process, 3000)) continue;
-                    if (!held) throw new IOException("Quit DesktopNeon from her tray menu, then install again.");
+                    if (!held) throw new IOException("Choose Quit in her tray menu, then install again.");
                     if (quiet) throw new IOException(AdminCopy);
                     CloseAsAdmin(destination);
                     if (!Gone(process, 5000)) throw new IOException(AdminCopy);
@@ -2273,9 +2273,11 @@ namespace CapriSetup
             Controls.Add(mark);
         }
 
+        private DragPace dragPace;
         // It drags from anywhere that isn't a control.
         protected override void WndProc(ref Message message)
         {
+            if ((dragPace ?? (dragPace = new DragPace(this))).Moved(ref message)) return;
             base.WndProc(ref message);
             if (message.Msg == 0x0084 && message.Result == new IntPtr(1)) message.Result = new IntPtr(2);
         }

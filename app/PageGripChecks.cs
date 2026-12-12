@@ -33,8 +33,12 @@ namespace CapriDesktop
                 for (int i = 0; i < 200 && mods.PetId != "neoni"; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                 object pet = mods.Pet;
                 if (pet == null) throw new Exception("Neoni didn't start");
-                SetPageSize("neoni", title, 1f);
                 System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                // Her pages keep one size per kind (API 27): sizes set and read by the group she names for a page.
+                System.Reflection.MethodInfo grouped = pet.GetType().GetMethod("SizeGroup", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                if (grouped == null) wrong.Add("Neoni names no size group for her pages");
+                Func<string, string> groupOf = delegate(string page) { return grouped == null ? null : (string)grouped.Invoke(null, new object[] { page }); };
+                SetPageSize("neoni", title, groupOf(title), 1f);
                 Font font = (Font)pet.GetType().GetMethod("KeyFont", hidden).Invoke(pet, null);
                 System.Reflection.MethodInfo bookPage = pet.GetType().GetMethod("BookPage", hidden), open = pet.GetType().GetMethod("Open", hidden);
                 Func<Control> make = delegate { return (Control)bookPage.Invoke(pet, new object[] { font, 0 }); };
@@ -62,7 +66,7 @@ namespace CapriDesktop
                 if (big == null || big == small) throw new Exception("the page wasn't made again after its grip was let go");
                 settle(() => big.IsHandleCreated);
                 mainframe.PictureModPage(Path.Combine(output, "grip-150.png"));
-                float grew = big.Width / (float)bookWas, kept = PageSize("neoni", title);
+                float grew = big.Width / (float)bookWas, kept = PageSize("neoni", title, groupOf(title));
                 double lit = Lit(big) / (double)Math.Max(1, smallLit);
                 if (grew < 1.35f || grew > 1.65f) wrong.Add("the book grew " + grew.ToString("0.00") + " times, not about 1.5");
                 if (Math.Abs(kept - 1.5f) > 0.05f) wrong.Add("the page's size kept as " + kept + ", not 1.5");
@@ -74,7 +78,7 @@ namespace CapriDesktop
                 Control again = shownBook();
                 if (again == null || Math.Abs(again.Width / (float)bookWas - 1.5f) > 0.15f) wrong.Add("opened again, the book wasn't at its kept size: " + (again == null ? "not shown" : again.Width + " wide against " + bookWas));
                 if (mainframe.Size != frameWas) wrong.Add("the Mainframe changed size: " + frameWas + " to " + mainframe.Size);
-                SetPageSize("neoni", title, 1f);
+                SetPageSize("neoni", title, groupOf(title), 1f);
                 // Her house the same way, pictured at both sizes for a look: its map, keys and the windows joined to it.
                 pet.GetType().GetMethod("ShowHouse", hidden).Invoke(pet, null);
                 settle(() => mainframe.ModPageTitle == "Neoni");
@@ -87,9 +91,10 @@ namespace CapriDesktop
                     settle(() => mainframe.ModPageShown != null && mainframe.ModPageShown != house);
                     Application.DoEvents();
                     mainframe.PictureModPage(Path.Combine(output, "grip-house-150.png"));
-                    if (Math.Abs(PageSize("neoni", "Neoni") - 1.5f) > 0.05f) wrong.Add("her house's size kept as " + PageSize("neoni", "Neoni"));
+                    if (Math.Abs(PageSize("neoni", "Neoni", groupOf("Neoni")) - 1.5f) > 0.05f) wrong.Add("her house's size kept as " + PageSize("neoni", "Neoni", groupOf("Neoni")));
                 }
-                SetPageSize("neoni", "Neoni", 1f);
+                SetPageSize("neoni", "Neoni", groupOf("Neoni"), 1f);
+                OneSizePerKind(pet, font, open, groupOf, settle, wrong);
                 // Every page of hers at 100%, 150% and 200%, her house with Thinking and Ink & Ember's area open beside and
                 // under it: what is laid in later and what is joined to it grow with the page.
                 string shots = Path.Combine(output, "pages");
@@ -110,7 +115,7 @@ namespace CapriDesktop
                     string slug = System.Text.RegularExpressions.Regex.Replace((named + (maker == "BookPage" ? " book" : "")).ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
                     foreach (float size in new[] { 1f, 1.5f, 2f })
                     {
-                        SetPageSize("neoni", named, size);
+                        SetPageSize("neoni", named, groupOf(named), size);
                         Form had = mainframe.ModPageShown;
                         if (maker == null) pet.GetType().GetMethod("ShowHouse", hidden).Invoke(pet, null);
                         else
@@ -156,7 +161,7 @@ namespace CapriDesktop
                         grownBy[slug + " type " + size] = least;
                         grownBy[slug + " pictures " + size] = pictured;
                     }
-                    SetPageSize("neoni", named, 1f);
+                    SetPageSize("neoni", named, groupOf(named), 1f);
                     // Nothing on it kept its first size: its smallest type and its pictures shown as they are grew too.
                     if (grownBy[slug + " type 1.5"] < grownBy[slug + " type 1"] * 1.35f) wrong.Add(named + " at 150%: its smallest type, " + smallestOn[slug] + ", stayed " + grownBy[slug + " type 1.5"].ToString("0.0") + " against " + grownBy[slug + " type 1"].ToString("0.0"));
                     if (grownBy[slug + " pictures 1"] > 0 && grownBy[slug + " pictures 1.5"] < grownBy[slug + " pictures 1"] * 1.35f) wrong.Add(named + " at 150%: a picture on it kept its first size");
@@ -165,9 +170,59 @@ namespace CapriDesktop
                 foreach (string part in new[] { "keys", "below" })
                     if (grownBy[part + " 1"] <= 0 || grownBy[part + " 1.5"] < grownBy[part + " 1"] * 1.35f) wrong.Add("on her house at 150%, " + (part == "keys" ? "the Thinking and Brain map keys" : "the area under it") + " stayed " + grownBy[part + " 1.5"] + " high against " + grownBy[part + " 1"]);
                 if (mainframe.ModPageShown != null) mainframe.ModPageShown.Close();
-                checks.Add((wrong.Count == 0 ? "PASS" : "FAIL") + " a mod page's corner grip: Neoni's book dragged to 1.5 times is made again at that size with its words grown (lit " + lit.ToString("0.00") + " times), the size kept for the page and opened with again, the Mainframe untouched" + (wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.ToArray())));
+                checks.Add((wrong.Count == 0 ? "PASS" : "FAIL") + " a mod page's corner grip: one size per kind of her pages (her journal stretched, her workbook and a cookbook's page open at its size, her house at its own, sizes kept by title merged into their group, the larger kept); Neoni's book dragged to 1.5 times is made again at that size with its words grown (lit " + lit.ToString("0.00") + " times), the size kept for the page and opened with again, the Mainframe untouched" + (wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.ToArray())));
             }
             finally { mainframe.ModAsk = askWas; }
+        }
+
+        // One size per kind of page: her journal stretched half as big again, her workbook and a cookbook's page open at that
+        // size and her house at its own; a size kept by title from before goes into its group, the larger of its pages'.
+        private void OneSizePerKind(object pet, Font font, System.Reflection.MethodInfo open, Func<string, string> groupOf, Action<Func<bool>> settle, List<string> wrong)
+        {
+            System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            Func<string, object[], Func<Control>> maker = delegate(string named, object[] given)
+            {
+                System.Reflection.MethodInfo made = Array.Find(pet.GetType().GetMethods(hidden), m => m.Name == named && m.ReturnType == typeof(Control));
+                return delegate { return (Control)made.Invoke(pet, given); };
+            };
+            Action<string, Func<Control>> show = delegate(string named, Func<Control> make)
+            {
+                Form had = mainframe.ModPageShown;
+                if (make == null) pet.GetType().GetMethod("ShowHouse", hidden).Invoke(pet, null);
+                else open.Invoke(pet, new object[] { named, make });
+                settle(() => mainframe.ModPageShown != null && mainframe.ModPageShown != had && mainframe.ModPageTitle == named);
+            };
+            const string journal = "Ink & Ember > Her journal", workbook = "Computer > Workbook", cookbooks = "Ink & Ember > Cookbooks";
+            if (groupOf(journal) != groupOf(workbook) || groupOf(journal) != groupOf(cookbooks) || groupOf("Neoni") == groupOf(journal) || groupOf("Computer > Groceries") == groupOf(journal))
+                wrong.Add("her size groups: journal " + groupOf(journal) + ", workbook " + groupOf(workbook) + ", cookbooks " + groupOf(cookbooks) + ", house " + groupOf("Neoni") + ", groceries " + groupOf("Computer > Groceries"));
+            SetPageSize("neoni", journal, groupOf(journal), 1f);
+            SetPageSize("neoni", "Neoni", groupOf("Neoni"), 1f);
+            show(journal, maker("JournalPage", new object[] { font }));
+            Form small = mainframe.ModPageShown;
+            mainframe.DragModPage((int)Math.Round(small.Width * 1.5));
+            settle(() => mainframe.ModPageShown != null && mainframe.ModPageShown != small);
+            float books = PageSize("neoni", journal, groupOf(journal));
+            if (Math.Abs(books - 1.5f) > 0.05f) wrong.Add("her journal stretched kept " + books + " for her books, not 1.5");
+            show(workbook, maker("Workbook", new object[] { font, 0 }));
+            if (Math.Abs(mainframe.ModPageMore - books) > 0.01f) wrong.Add("her workbook opened at " + mainframe.ModPageMore + ", not her journal's " + books);
+            show(cookbooks, maker("BookPage", new object[] { font, 0 }));
+            if (Math.Abs(mainframe.ModPageMore - books) > 0.01f) wrong.Add("a cookbook's page opened at " + mainframe.ModPageMore + ", not her journal's " + books);
+            show("Neoni", null);
+            if (Math.Abs(mainframe.ModPageMore - 1f) > 0.01f) wrong.Add("her house opened at " + mainframe.ModPageMore + " after her journal was stretched");
+            SetPageSize("neoni", journal, groupOf(journal), 1f);
+            // From before groups: groceries kept at 1.4 and jobs at 1.2 by title; her computer's pages open at 1.4 once both have.
+            const string groceries = "Computer > Groceries", jobs = "Computer > Jobs";
+            SetPageSize("neoni", groceries, groupOf(groceries), 1f);
+            SetPageSize("neoni", groceries, 1.4f);
+            SetPageSize("neoni", jobs, 1.2f);
+            show(jobs, maker("JobsSite", new object[] { font }));
+            float first = mainframe.ModPageMore;
+            show(groceries, maker("Store", new object[] { font }));
+            float second = mainframe.ModPageMore;
+            show(jobs, maker("JobsSite", new object[] { font }));
+            if (Math.Abs(first - 1.2f) > 0.01f || Math.Abs(second - 1.4f) > 0.01f || Math.Abs(mainframe.ModPageMore - 1.4f) > 0.01f || PageSize("neoni", groceries) != 1f || PageSize("neoni", jobs) != 1f)
+                wrong.Add("sizes kept by title into their group: jobs " + first + ", groceries " + second + ", jobs again " + mainframe.ModPageMore + ", left by title " + PageSize("neoni", groceries) + " and " + PageSize("neoni", jobs));
+            SetPageSize("neoni", groceries, groupOf(groceries), 1f);
         }
 
         // A window's smallest type, and how wide the pictures in it shown at their own size are, all added.

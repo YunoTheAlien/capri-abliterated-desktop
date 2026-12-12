@@ -140,6 +140,9 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 - **A block world of your own.** Build block by block or bit by bit, opened from Neoni's Craft Corner; she walks in and builds beside you
 - **Animals with minds of your making.** A spider, a chicken, a fox and a ferret walk it; the animation maker and creature graphs give them their moves and what they do
 - **Tools that wear blocks down.** The right tool takes stone to cobble to gravel; stop, and it heals
+- **Creatures.** Crabs, bears, dinosaurs, demons, world bosses and eldritch things; hits knock them down, and hard ones leave them limp
+- **Dress and edit your figure.** WEARING with every slot, a block editor on any part or worn thing, and an undo history of every look
+- **Survival or Creative.** Blocks break by tool and hardness and drop in bits, stacks fill your bag; or switch Creative on for Undo, Zoop and Fills
 
 <h3 align="center">Budget</h3>
 
@@ -181,6 +184,7 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 <details>
 <summary><b>And more</b></summary>
 
+- **Calendar reminders.** Turn Remind me on and she tells you before your calendar's events
 - **Conversation comes first.** While you're talking, her jokes and pop-ins wait, and "no, I asked you to..." redoes it your way
 - **Quiet and focus that fit your day.** One click for Mute, the Quiet timer or Focus mode; she goes quiet by herself in calls and full-screen video
 - **A brain that doesn't drop out.** If your cloud brain fails, a brain on your PC takes over

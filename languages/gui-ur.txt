@@ -1,5 +1,6 @@
 # Her menus and labels in Urdu: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe کھولیں
+Open Mainframe	Mainframe کھولیں
 Her folder	اس کا فولڈر
 Play	چلائیں
 Music	موسیقی
@@ -8,6 +9,8 @@ Connect four	کنیکٹ فور
 Tic-tac-toe	ٹک ٹیک ٹو
 Rock, paper, scissors	پتھر، کاغذ، قینچی
 Hide DesktopNeon	DesktopNeon چھپائیں
+Hide her	اسے چھپائیں
+Show her	اسے دکھائیں
 Hologram	ہولوگرام
 Normal	عام
 Small	چھوٹا
@@ -38,6 +41,7 @@ Join the Discord	Discord میں شامل ہوں
 Copy error details	خرابی کی تفصیلات کاپی کریں
 Check for updates	اپ ڈیٹس چیک کریں
 Quit DesktopNeon	DesktopNeon بند کریں
+Quit	بند کریں
 MAINFRAME	MAINFRAME
 Settings	سیٹنگز
 Mods	موڈز

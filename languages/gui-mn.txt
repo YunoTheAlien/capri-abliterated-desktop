@@ -1,5 +1,6 @@
 # Her menus and labels in Mongolian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe нээх
+Open Mainframe	Mainframe нээх
 Her folder	Түүний хавтас
 Play	Тоглуулах
 Music	Хөгжим
@@ -8,6 +9,8 @@ Connect four	Дөрвөн мөр
 Tic-tac-toe	Тик-так-тоу
 Rock, paper, scissors	Чулуу, даавуу, ханцуй
 Hide DesktopNeon	DesktopNeon-г нуух
+Hide her	Түүнийг нуух
+Show her	Түүнийг харуулах
 Hologram	Голограм
 Normal	Хэвийн
 Small	Жижиг

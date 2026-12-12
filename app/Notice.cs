@@ -159,9 +159,11 @@ namespace CapriDesktop
             base.OnKeyDown(e);
         }
 
+        private DragPace dragPace;
         // It drags from anywhere that isn't the button.
         protected override void WndProc(ref Message message)
         {
+            if ((dragPace ?? (dragPace = new DragPace(this))).Moved(ref message)) return;
             base.WndProc(ref message);
             if (message.Msg == 0x0084 && message.Result == new IntPtr(1)) message.Result = new IntPtr(2);
         }
@@ -487,9 +489,11 @@ namespace CapriDesktop
             base.OnKeyDown(e);
         }
 
+        private DragPace dragPace;
         // It drags from anywhere that isn't a key or the fold's handle.
         protected override void WndProc(ref Message message)
         {
+            if ((dragPace ?? (dragPace = new DragPace(this))).Moved(ref message)) return;
             base.WndProc(ref message);
             if (message.Msg == 0x0084 && message.Result == new IntPtr(1))
             {

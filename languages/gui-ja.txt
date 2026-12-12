@@ -1,5 +1,6 @@
 # Her menus and labels in Japanese: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe を開く
+Open Mainframe	Mainframe を開く
 Her folder	彼女のフォルダー
 Play	再生
 Music	音楽
@@ -8,6 +9,8 @@ Connect four	コネクトフォー
 Tic-tac-toe	三目並べ
 Rock, paper, scissors	じゃんけん
 Hide DesktopNeon	DesktopNeon を隠す
+Hide her	彼女を隠す
+Show her	彼女を表示
 Hologram	ホログラム
 Normal	通常
 Small	小
@@ -38,6 +41,7 @@ Join the Discord	Discord に参加
 Copy error details	エラーの詳細をコピー
 Check for updates	アップデートを確認
 Quit DesktopNeon	DesktopNeon を終了
+Quit	終了
 MAINFRAME	MAINFRAME
 Settings	設定
 Mods	Mod

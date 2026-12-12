@@ -452,54 +452,18 @@ namespace CapriDesktop
 
             // A drag by the mouse paced as the Mainframe's: each move under the mouse after the screen's next frame, where
             // Windows' own moves queued behind her work and the window bogged (Languages, Neoni's house).
-            private Point grabbed;
-            private bool dragged;
-            internal Func<Point> MouseAt = delegate { return Cursor.Position; };
+            private DragPace dragPace;
 
             protected override void WndProc(ref Message message)
             {
-                if (message.Msg == 0x0231) { Point at = MouseAt(); grabbed = new Point(at.X - Left, at.Y - Top); dragged = true; }
-                else if (message.Msg == 0x0232) dragged = false;
-                else if (message.Msg == 0x0216 && dragged && LeftHeld()) { Paced(ref message, MouseAt, grabbed); return; }
+                if ((dragPace ?? (dragPace = new DragPace(this))).Moved(ref message)) return;
                 base.WndProc(ref message);
                 if (message.Msg == 0x0084 && message.Result == new IntPtr(1)) message.Result = new IntPtr(2);
             }
 
 #if CHECKS
             // The Mainframe's PaceCheck for this window: a move goes under the mouse, a keyboard move stands.
-            internal string PaceCheck()
-            {
-                Func<Point> mouseWas = MouseAt;
-                Func<bool> heldWas = LeftHeld;
-                IntPtr box = System.Runtime.InteropServices.Marshal.AllocHGlobal(16);
-                try
-                {
-                    Point from = Location;
-                    LeftHeld = delegate { return true; };
-                    MouseAt = delegate { return new Point(from.X + 50, from.Y + 20); };
-                    Native.SendMessage(Handle, 0x0231, IntPtr.Zero, IntPtr.Zero);
-                    MouseAt = delegate { return new Point(from.X + 50 + 37, from.Y + 20 + 11); };
-                    int[] asked = { from.X + 500, from.Y + 500, from.X + 500 + Width, from.Y + 500 + Height };
-                    System.Runtime.InteropServices.Marshal.Copy(asked, 0, box, 4);
-                    Native.SendMessage(Handle, 0x0216, new IntPtr(9), box);
-                    int[] put = new int[4];
-                    System.Runtime.InteropServices.Marshal.Copy(box, put, 0, 4);
-                    LeftHeld = delegate { return false; };
-                    System.Runtime.InteropServices.Marshal.Copy(asked, 0, box, 4);
-                    Native.SendMessage(Handle, 0x0216, new IntPtr(9), box);
-                    int[] keyed = new int[4];
-                    System.Runtime.InteropServices.Marshal.Copy(box, keyed, 0, 4);
-                    Native.SendMessage(Handle, 0x0232, IntPtr.Zero, IntPtr.Zero);
-                    if (keyed[0] != asked[0] || keyed[1] != asked[1]) return "a move by the keyboard was put under the mouse at " + keyed[0] + "," + keyed[1];
-                    return put[0] == from.X + 37 && put[1] == from.Y + 11 && put[2] - put[0] == Width && put[3] - put[1] == Height ? null : "a move went to " + put[0] + "," + put[1] + ", not under the mouse at " + (from.X + 37) + "," + (from.Y + 11);
-                }
-                finally
-                {
-                    MouseAt = mouseWas;
-                    LeftHeld = heldWas;
-                    System.Runtime.InteropServices.Marshal.FreeHGlobal(box);
-                }
-            }
+            internal string PaceCheck() { return DragPace.CheckOf(this); }
 #endif
         }
 

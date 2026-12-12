@@ -17700,3 +17700,32 @@ Rule three: duck.
 
 [pouting] hold esc if you're sorry
 
+## When she starts up
+
+>! Said as she starts, by a personality with no hello of its own.
+
+[cheerful] I'm up. Let's get going.
+[happy] Hello again. Good to be back.
+[warmly] Hi. I'm here.
+[calm] Back on your desktop, right where I left off.
+[sleepy] Mm. Awake now. Mostly.
+[playful] Ta-da. Here I am.
+[curious] Hello. Let's see what today brings.
+[quietly] Hey. Just settling in.
+[confident] Present and ready.
+[delighted] There you are. Hello.
+
+## When she says goodbye
+
+>! Shown as she closes, by a personality with no goodbye of its own.
+
+[warmly] Bye for now.
+[cheerful] See you next time.
+[softly] Take care. See you soon.
+[sleepy] Shutting my eyes. Bye.
+[playful] Off I go. Don't miss me too much.
+[calm] Saving my spot. Bye.
+[happy] That was nice. See you later.
+[quietly] Bye. I'll be here when you're back.
+[wistful] Leaving already. Okay. Bye.
+[cheerful] Logging off. Later.

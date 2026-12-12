@@ -15,10 +15,13 @@ function bit(cell, colour) {
 }
 const src = {
   get: (x, y, z) => world.get(x, y, z),
-  facing: (x, y, z) => (world.facing.size ? world.facing.get(x + ',' + y + ',' + z) : 0),
+  facing: (x, y, z, b) => world.facingAt(x, y, z, b),
   get info() { return info; },
   tile: (id, side) => (tiles[id] ? tiles[id][side] : 0),
+  get water() { return waterId; },
   get markers() { return markers; },
+  autumn: id => (info[id] ? info[id].autumn : null),
+  placed: (x, y, z, id) => built.seed.get(x, y, z) !== id,
 };
 
 // The blocks as the world needs them: a name for each id and what kind each is.
@@ -36,7 +39,7 @@ function blocks(m) {
 // A changed piece as the page has it, with the turns of its cells.
 function put(m) {
   const [cx, cy, cz] = m.k.split(',').map(Number);
-  world.chunks.set(m.k, Uint8Array.from(m.cells)); world.changedChunks.add(m.k); raise(cx * CHUNK, cy * CHUNK + CHUNK - 1, cz * CHUNK);
+  world.chunks.set(m.k, Uint16Array.from(m.cells)); world.changedChunks.add(m.k); raise(cx * CHUNK, cy * CHUNK + CHUNK - 1, cz * CHUNK);
   for (const cell of [...world.facing.keys()]) {
     const [x, y, z] = cell.split(',').map(Number);
     if (Math.floor(x / CHUNK) === cx && Math.floor(y / CHUNK) === cy && Math.floor(z / CHUNK) === cz) world.facing.delete(cell);

@@ -10,6 +10,10 @@ Her own ears run [NVIDIA Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/par
 
 Her free voice is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad (Apache-2.0), run through sherpa-onnx (Apache-2.0). Her LQ voice is k2-fsa's int8 conversion, kokoro-int8-multi-lang-v1_0 from the sherpa-onnx tts-models release (Apache-2.0); her Mixed voice is made from the same model with ONNX Runtime's quantisation (MIT).
 
+## Her eyes' detector
+
+Her eyes in games and apps run [NanoDet](https://github.com/RangiLyu/nanodet) by RangiLyu (NanoDet-Plus-m-1.5x 416), Copyright 2020-2021 RangiLyu, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The model was exported again from NanoDet's source (commit be9b4a9) with its released weights at ONNX opset 9, so the Windows ML built into Windows can run it on the graphics card; the weights are unchanged. The licence and a notice of the change are in lib/nanodet/, and how it was made is in docs/provenance/NanoDet/. Windows ML and DirectML are Windows' own and are not shipped with DesktopNeon. NanoDet's authors do not endorse DesktopNeon.
+
 ## QR codes
 
 Capri Remote's pairing QR code (app/RemoteQr.cs) is ported from Project Nayuki's [QR Code generator library](https://www.nayuki.io/page/qr-code-generator-library), Copyright (c) Project Nayuki, under the [MIT License](https://opensource.org/licenses/MIT). The licence text is in the file's header.

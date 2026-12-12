@@ -1,5 +1,6 @@
 # Her menus and labels in Malay: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Buka DesktopNeon Mainframe
+Open Mainframe	Buka Mainframe
 Her folder	Folder dia
 Play	Main
 Music	Muzik
@@ -8,6 +9,8 @@ Connect four	Empat sebaris
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Batu, kertas, gunting
 Hide DesktopNeon	Sorok DesktopNeon
+Hide her	Sorok dia
+Show her	Tunjukkan dia
 Hologram	Hologram
 Normal	Normal
 Small	Kecil
@@ -38,6 +41,7 @@ Join the Discord	Sertai Discord
 Copy error details	Salin butiran ralat
 Check for updates	Semak kemas kini
 Quit DesktopNeon	Keluar DesktopNeon
+Quit	Keluar
 MAINFRAME	MAINFRAME
 Settings	Tetapan
 Mods	Mod

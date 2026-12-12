@@ -16,12 +16,13 @@ namespace CapriDesktop
             Func<IntPtr, string> pageWas = TreeEyes.PageReader;
             Func<IntPtr, string, string> webWas = TreeEyes.WebReader;
             string keptWas = SysLines.Kept;
+            Func<string, string> movedWas = SysLines.Moved;
+            string never = null;
+            SysLines.Moved = delegate(string key) { return key == SysLines.ExcludedKey ? never : movedWas(key); };
             try
             {
                 SysLines.Kept = Path.Combine(output, "tree-eyes", SysLines.FileName);
                 SysLines.Write(true);
-                string sys = SysLines.Kept;
-                string stock = File.ReadAllText(sys);
 
                 Sight chat = new Sight { Window = new IntPtr(41), Title = "general - Chatroom", Program = "chatroom", Bounds = new Rectangle(0, 0, 1280, 720) };
                 chat.Targets.Add(new Target { Number = 1, Role = "button", Name = "Send", Box = new Rectangle(1100, 650, 80, 30) });
@@ -54,13 +55,13 @@ namespace CapriDesktop
                 if (TreeEyes.Front(3000) != null) throw new Exception("No window in front still gave text.");
                 checks.Add("PASS her tree eyes give up quietly on a slow, missing or broken window, so a screenshot look still goes ahead");
 
-                File.WriteAllText(sys, NeverWatching(stock, "chatroom"));
+                never = "chatroom";
                 TreeEyes.Reader = delegate { return chat; };
                 TreeEyes.PageReader = delegate { return "Lunch is at noon on Friday."; };
                 if (TreeEyes.Front(3000) != null || TreeEyes.Read(chat, "x") != null || TreeEyes.ForJob(chat, null) != TreeEyes.Skipped) throw new Exception("A window on her never watch list was read.");
-                File.WriteAllText(sys, stock);
+                never = null;
                 if (TreeEyes.Front(3000) == null) throw new Exception("Taking a window off her never watch list didn't let her read it again.");
-                checks.Add("PASS her tree eyes and read_window never read a window on the never watch list in sys.md");
+                checks.Add("PASS her tree eyes and read_window never read a window on the never watch list in Settings");
 
                 if (chat.Find("Send") != chat.Targets[0] || chat.Find("\"send\"") != chat.Targets[0] || chat.Find("the Send button") != chat.Targets[0] || chat.Find("button Send") != chat.Targets[0]) throw new Exception("A control named by its exact name wasn't found.");
                 if (chat.Find("members") != chat.Targets[5] || chat.Find("message") != chat.Targets[1]) throw new Exception("A control named by its only match wasn't found.");
@@ -131,9 +132,9 @@ namespace CapriDesktop
                 if (TreeEyes.ForPage(site, null) != TreeEyes.NoPage) throw new Exception("A page that threw while being read didn't fail plainly.");
                 TreeEyes.WebReader = delegate(IntPtr pageHandle, string pageFind) { pageReads++; return formatted; };
                 pageReads = 0;
-                File.WriteAllText(sys, NeverWatching(stock, "chrome"));
+                never = "chrome";
                 if (TreeEyes.ForPage(site, null) != TreeEyes.Skipped || pageReads != 0) throw new Exception("A browser on her never watch list was read as a page.");
-                File.WriteAllText(sys, stock);
+                never = null;
                 if (TreeEyes.ForPage(site, null) == TreeEyes.Skipped || pageReads != 1) throw new Exception("Taking a browser off her never watch list didn't let her read its page again.");
                 checks.Add("PASS read_page reads only a browser's page, as data, and says so plainly for another app, no window, an unreadable page or a window on the never watch list");
 
@@ -172,13 +173,8 @@ namespace CapriDesktop
                 TreeEyes.Reader = readerWas;
                 TreeEyes.PageReader = pageWas;
                 SysLines.Kept = keptWas;
+                SysLines.Moved = movedWas;
             }
-        }
-
-        // Her sys.md with one program on its never watch line, whatever the padding after the colon.
-        private static string NeverWatching(string stock, string program)
-        {
-            return System.Text.RegularExpressions.Regex.Replace(stock, "(?m)^(" + System.Text.RegularExpressions.Regex.Escape(SysLines.ExcludedKey) + ":)[ \t]*\r?$", "$1 " + program);
         }
     }
 }

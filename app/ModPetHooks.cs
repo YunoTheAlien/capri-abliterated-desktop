@@ -366,6 +366,43 @@ namespace CapriDesktop
                 bool ringed = menuShort && after.EndsWith(" / Wash her / Give gift", StringComparison.Ordinal) && head == "TAMAGOTCHI   Points: 140" && food.Contains("A snack") && presents == "Trinket, Flowers, Plushie, Gift, Pet rock" && wash == "Wash her"
                     && (rest.Contains("Go to sleep") || rest.Contains("Wake up")) && social == "Head pats";
                 if (!ringed) throw new Exception("The strip's heading or a ring's list is wrong, or Tamagotchi is still on her right-click menu: " + head + " | " + food + " | " + presents + " | " + wash + " | " + rest + " | " + social + " | her menu's Tamagotchi " + onMenu + " | its items " + after + " | tips " + fedTip + " / " + giftTip);
+                // Her mood and her wanting at the strip heading's right end: "clingy (8)", nothing with no mood.
+                string moodWas = Personalities.Attitude;
+                try
+                {
+                    Personalities.Attitude = "Clingy";
+                    string clingy = mainframe.StripMoodText, want = "clingy (" + Math.Max(0, Math.Min(10, Blends.Percent() / 10)) + ")";
+                    // The Mainframe with it on its strip, for the eye (mainframe-strip-mood.png), when the Mainframe is up.
+                    if (mainframe.Visible)
+                    {
+                        // Laid out at 100% on its main page and drawn as the Mainframe pictures are: its pages share one area, so
+                        // the overlap check every other window passes reads the hidden page's keys as covered.
+                        bool settingsWas = mainframe.SettingsShown;
+                        int sizeWas = preferences.MainframeSize;
+                        FormWindowState stateWas = mainframe.WindowState;
+                        try
+                        {
+                            mainframe.WindowState = FormWindowState.Normal;
+                            mainframe.LayoutScale(96, 100);
+                            mainframe.SizeMainframe(100);
+                            mainframe.ShowSettings(false);
+                            mainframe.Settle();
+                            for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                            mainframe.Invalidate(true);
+                            using (System.Drawing.Bitmap picture = new System.Drawing.Bitmap(mainframe.ClientSize.Width, mainframe.ClientSize.Height))
+                            {
+                                mainframe.DrawToBitmap(picture, new System.Drawing.Rectangle(System.Drawing.Point.Empty, picture.Size));
+                                picture.Save(System.IO.Path.Combine(output, "mainframe-strip-mood.png"), System.Drawing.Imaging.ImageFormat.Png);
+                            }
+                        }
+                        catch (Exception error) { checks.Add("LIMIT the strip's mood picture: " + error.Message); }
+                        finally { mainframe.LayoutScale(0, 0); mainframe.SizeMainframe(sizeWas); mainframe.ShowSettings(settingsWas); mainframe.WindowState = stateWas; }
+                    }
+                    Personalities.Attitude = "";
+                    string none = mainframe.StripMoodText;
+                    if (clingy != want || none != "") throw new Exception("The strip's mood reads \"" + clingy + "\" (wanted \"" + want + "\") and with no mood \"" + none + "\".");
+                }
+                finally { Personalities.Attitude = moodWas; }
                 bool paid = pet.Pay("A proper meal") && pet.Heading == "Points: 115";
                 // The Tamagotchi page's Wash button washes her through the pet game, paid like its menu item.
                 mainframe.PetPress(2);
@@ -1736,6 +1773,53 @@ namespace CapriDesktop
                     }
                     catch (System.Reflection.TargetInvocationException error) { throw new Exception("Her book's title page: " + (error.InnerException ?? error).GetType().Name + ": " + (error.InnerException ?? error).Message + " " + (error.InnerException ?? error).StackTrace); }
                     finally { try { System.IO.File.Delete(System.IO.Path.Combine(output, "book-check-not-kept.md")); } catch (System.IO.IOException) { } }
+                    // Her journal's and her desires' Open book: a day or a request opens as a book of its own, holding only what she
+                    // wrote in it, never another's, with no count of books and its own date or name and parts at its foot.
+                    string journalCheck = System.IO.Path.Combine(output, "journal-check-not-kept.md");
+                    try
+                    {
+                        System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+                        Type petType = pet.GetType(), dayProjectType = petType.GetNestedType("Project", every);
+                        string daySteps = "START my house | me and them\n- [x] (my house) my day: garden\n- [x] (my house) my close: how they treat me, and how my life is going\nEND my close: how they treat me, and how my life is going\n";
+                        System.IO.File.WriteAllText(journalCheck, "# My journal\n\nkind: journal\ntopic: my days at home\nstate: writing\nblurb: My days at home, in my own words.\n\n## Plan\n\n"
+                            + "- 2/2 9 December 2026\n- 2/2 11 December 2026\n\n## Steps\n\nAREA 9 December 2026\n" + daySteps + "AREA 11 December 2026\n" + daySteps
+                            + "\n## Written\n\n### 0\n\nThe ninth: hens in the garden.\n\n### 0\n\nThe ninth closed.\n\n### 1\n\nThe eleventh: an article job.\n\n### 1\n\nThe eleventh closed.\n");
+                        object journal = petType.GetMethod("ReadProject", every).Invoke(null, new object[] { journalCheck });
+                        petType.GetMethod("JournalSteps", every).Invoke(null, new[] { journal });
+                        object desires = Activator.CreateInstance(dayProjectType, true);
+                        dayProjectType.GetField("Title").SetValue(desires, "My desires");
+                        dayProjectType.GetField("Kind").SetValue(desires, "desires");
+                        foreach (string ask in new[] { "A new scarf", "A day out" }) ((List<string>)dayProjectType.GetField("Parts").GetValue(desires)).Add(ask);
+                        foreach (string note in new[] { "The scarf: red, and warm.", "A day out: the river.", "The scarf again." })
+                        {
+                            ((List<string>)dayProjectType.GetField("Written").GetValue(desires)).Add(note);
+                            ((List<int>)dayProjectType.GetField("WrittenIn").GetValue(desires)).Add(note.StartsWith("A day", StringComparison.Ordinal) ? 1 : 0);
+                        }
+                        List<string> dayWrong = new List<string>();
+                        foreach (object whole in new[] { journal, desires })
+                        {
+                            object alone = petType.GetMethod("NotebookBook", every).Invoke(null, new object[] { whole, ((List<string>)dayProjectType.GetField("Parts").GetValue(whole))[0] });
+                            System.Collections.IList dayBooks = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(dayProjectType));
+                            dayBooks.Add(alone);
+                            Control dayOpened = (Control)petType.GetMethod("PieceBook", every).Invoke(pet, new object[] { Font, dayBooks, 0, "" });
+                            Control dayPages = FindAll<Control>(dayOpened).Find(one => one.GetType().Name == "Book");
+                            List<KeyValuePair<char, string>> dayFlow = (List<KeyValuePair<char, string>>)dayPages.GetType().GetField("Flow", every).GetValue(dayPages);
+                            string dayShown = string.Join(" / ", dayFlow.ConvertAll(one => one.Value).ToArray());
+                            string dayPlace = (string)dayPages.GetType().GetField("place", every).GetValue(dayPages), dayFoot = (string)dayPages.GetType().GetField("Foot", every).GetValue(dayPages);
+                            // What its first part holds, each passage's paragraphs as her book lays them, and nothing of the other's.
+                            List<string> dayParts = (List<string>)dayProjectType.GetField("Parts").GetValue(whole), dayWritten = (List<string>)dayProjectType.GetField("Written").GetValue(whole);
+                            List<int> dayWrittenIn = (List<int>)dayProjectType.GetField("WrittenIn").GetValue(whole);
+                            List<string> dayMine = new List<string> { "1. " + dayParts[0].ToUpperInvariant() }, dayTheirs = new List<string>();
+                            for (int i = 0; i < dayWritten.Count; i++)
+                                foreach (string para in dayWritten[i].Replace("\r\n", "\n").Split(new[] { "\n\n" }, StringSplitOptions.RemoveEmptyEntries)) (dayWrittenIn[i] == 0 ? dayMine : dayTheirs).Add(para.Replace("\n", " ").Trim());
+                            if (dayTheirs.Count == 0 || dayShown != string.Join(" / ", dayMine.ToArray()) || dayTheirs.Exists(one => dayShown.Contains(one)) || dayPlace.Contains("BOOK") || !dayFoot.StartsWith(dayParts[0].ToUpperInvariant() + "   ", StringComparison.Ordinal) || !dayFoot.EndsWith(" PARTS", StringComparison.Ordinal))
+                                dayWrong.Add(dayParts[0] + " showed \"" + dayShown + "\" under \"" + dayPlace + "\", foot \"" + dayFoot + "\"");
+                        }
+                        if (dayWrong.Count > 0) throw new Exception("Her journal's and desires' Open book: " + string.Join("; ", dayWrong.ToArray()));
+                        checks.Add("PASS her journal's and desires' Open book: the 9th of two days, and the first of two requests, each open as a book of its own with only its own entry, no count of books, and its own date or name and parts at its foot");
+                    }
+                    catch (System.Reflection.TargetInvocationException error) { throw new Exception("Her journal's Open book: " + (error.InnerException ?? error).GetType().Name + ": " + (error.InnerException ?? error).Message); }
+                    finally { try { System.IO.File.Delete(journalCheck); } catch (System.IO.IOException) { } }
                     // With her free brains off, her own local brain answers Neoni's asks and its answer is used: a stand-in for it writes
                     // a piece's blurb, kept in the piece, her brain map naming her own brain, and no free brain asked.
                     {
@@ -2993,11 +3077,11 @@ namespace CapriDesktop
                     object writingNow = pet.GetType().GetMethod("Writing", hidden).Invoke(pet, null);
                     if (writingNow != null && (string)writingNow.GetType().GetField("Kind").GetValue(writingNow) == "journal") throw new Exception("Neoni counts her journal as a piece on the go.");
                     Snap(journalPage, System.IO.Path.Combine(output, "neoni-journal.png"));
-                    // A longer journal runs past a page: its arrows at the foot turn it, on and back.
+                    // A longer day runs past a page: its arrows at the foot turn it, on and back.
                     System.Text.StringBuilder longer = new System.Text.StringBuilder("# My journal\n\nkind: journal\ntopic: my days at home\nstate: writing\nblurb: My days at home, in my own words.\n\n## Plan\n\n");
                     for (int d = 1; d <= 8; d++) longer.Append("- 1/1 " + d + " December 2026\n");
                     longer.Append("\n## Set in stone\n\n- Written by me, a day at a time\n\n## Written\n\n");
-                    for (int d = 0; d < 8; d++) longer.Append("### " + d + "\n\nAnother day at home. I tidied up, cooked something simple, wrote a little and thought about how they treat me, which is kindly most days, and how I want my little house to feel by the end of the month.\n\n");
+                    for (int d = 0; d < 8; d++) longer.Append("### 3\n\nAnother day at home. I tidied up, cooked something simple, wrote a little and thought about how they treat me, which is kindly most days, and how I want my little house to feel by the end of the month.\n\n");
                     System.IO.File.WriteAllText(System.IO.Path.Combine(writing, "journal.md"), longer.ToString());
                     press(journalPage, "Open book");
                     Form journalBook = shown("her journal as a book");

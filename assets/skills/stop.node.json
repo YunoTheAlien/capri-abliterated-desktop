@@ -1,0 +1,10 @@
+{
+  "type": "stop",
+  "title": "Stop",
+  "group": "Run",
+  "about": "Ends every run of this reflex.",
+  "ins": [],
+  "outs": [],
+  "set": [],
+  "uses": "run.stop"
+}

@@ -213,7 +213,7 @@ namespace CapriDesktop
                     if (string.Join("|", trees) != "Main files|Personality files") throw new Exception("MD editor doesn't hold Main files then Personality files: " + string.Join("|", trees));
                     item = md.DropDownItems[0] as ToolStripMenuItem;
                 }
-                if (item == null) throw new Exception("Her right-click menu has no MD editor under DesktopNeon options.");
+                if (item == null) throw new Exception("Her right-click menu has no MD editor under Options.");
                 if (fileEditor != null && !fileEditor.Over) throw new Exception("A file editor was already open.");
                 Stopwatch timed = Stopwatch.StartNew();
                 item.PerformClick();
@@ -596,7 +596,8 @@ namespace CapriDesktop
                         if (at >= 25 && at % 1 == 0)
                         {
                             float rule = PanelArt.RuleEnds[(int)at - 21];
-                            if (PanelAlpha(panel, picture, rule - 3, 112) < 150 || PanelAlpha(panel, picture, rule + 8, 112) > 100) throw new Exception("The rule isn't where the art's frame " + at + " has it.");
+                            float ruleY = (PanelArt.RuleTop + PanelArt.RuleBottom) / 2;
+                            if (PanelAlpha(panel, picture, rule - 3, ruleY) < 150 || PanelAlpha(panel, picture, rule + 8, ruleY) > 100) throw new Exception("The rule isn't where the art's frame " + at + " has it.");
                         }
                     }
                 }
@@ -606,9 +607,13 @@ namespace CapriDesktop
                     using (Bitmap picture = panel.Picture()) picture.Save(Path.Combine(output, "file-editor-art-" + at.ToString("00") + ".png"), ImageFormat.Png);
                 }
                 panel.Seek(50);
+                // No title or version over the rule: only shadow above it, the rule and HER FILES where they always were.
+                using (Bitmap picture = panel.Picture())
+                    for (float x = PanelArt.RuleLeft + 4; x < PanelArt.RuleRight - 4; x += 6)
+                        if (PanelAlpha(panel, picture, x, (PanelArt.RuleTop + PanelArt.RuleBottom) / 2) < 150 || PanelAlpha(panel, picture, x, 72) > 100 || PanelAlpha(panel, picture, x, 90) > 100) throw new Exception("Something is drawn over the rule at " + x + ", or the rule moved.");
                 panel.Held = false;
                 FinishPanel(panel);
-                checks.Add("PASS file editor's spine, sheet and rule sit where the art's frames have them at every frame sampled, and in between them on a smooth curve that never overshoots one");
+                checks.Add("PASS file editor's panel with no title or version over its red rule; its spine, sheet and rule sit where the art's frames have them at every frame sampled, and in between them on a smooth curve that never overshoots one");
 
                 // Pictures for review: the real panel's frames, at 100% and 200%, saved with their alpha.
                 double redraw200 = 0, paint200 = 0;

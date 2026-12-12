@@ -1,5 +1,6 @@
 # Her menus and labels in Arabic: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	افتح DesktopNeon Mainframe
+Open Mainframe	افتح Mainframe
 Her folder	مجلدها
 Play	تشغيل
 Music	الموسيقى
@@ -38,6 +39,7 @@ Join the Discord	انضم إلى Discord
 Copy error details	نسخ تفاصيل الخطأ
 Check for updates	تحقق من التحديثات
 Quit DesktopNeon	إنهاء DesktopNeon
+Quit	إنهاء
 MAINFRAME	MAINFRAME
 Settings	الإعدادات
 Mods	المودات

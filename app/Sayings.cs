@@ -41,7 +41,51 @@ namespace CapriDesktop
         private static string heardPath;
         private static bool loadedSaid;
 
-        internal static double RecentHours = 24;
+        // Settings' Lines come back: how long before a line she has said can come back, 0 off.
+        internal static Func<double> RecentSaved = delegate { return 24; };
+        internal static double RecentHours { get { return RecentSaved(); } }
+        internal const string RecentKey = "recent hours";
+
+        // A lines.md from before Lines come back left it: its "recent hours" taken out with its settings section, the file
+        // kept first as a spare. Null when it had none.
+        internal static double? TakeRecent(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+                string text = Notes.ReadAll(path);
+                string newline = text.Contains("\r\n") ? "\r\n" : "\n";
+                List<string> rows = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
+                double? said = null;
+                bool changed = false;
+                for (int at = 0; at < rows.Count; at++)
+                {
+                    string one = rows[at].Trim();
+                    int mark = one.IndexOf(':');
+                    if (one.StartsWith(">", StringComparison.Ordinal) || mark <= 0 || !one.Substring(0, mark).Trim().Equals(RecentKey, StringComparison.OrdinalIgnoreCase)) continue;
+                    double hours;
+                    if (said == null && double.TryParse(one.Substring(mark + 1).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out hours)) said = Math.Max(0, hours);
+                    rows.RemoveAt(at);
+                    at--;
+                    changed = true;
+                }
+                if (!changed) return null;
+                int head = rows.FindIndex(row => row.Trim().StartsWith("#", StringComparison.Ordinal) && string.Equals(row.Trim().TrimStart('#').Trim(), "settings", StringComparison.OrdinalIgnoreCase));
+                if (head >= 0)
+                {
+                    int end = head + 1;
+                    bool theirs = false;
+                    for (; end < rows.Count && !rows[end].TrimStart().StartsWith("#", StringComparison.Ordinal); end++)
+                        if (rows[end].Trim().Length > 0 && !rows[end].TrimStart().StartsWith(">", StringComparison.Ordinal)) theirs = true;
+                    if (!theirs) rows.RemoveRange(head, end - head);
+                }
+                SysLines.KeepSpare(path);
+                Notes.Put(path, string.Join(newline, rows.ToArray()));
+                lock (gate) { read = DateTime.MinValue; wasLong = -1; }
+                return said;
+            }
+            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+        }
 
         // A line said within a week is passed over too while its pool has one not said that week, the one said longest
         // ago used when none is left. RecentHours at 0 still keeps no memory.
@@ -1687,16 +1731,8 @@ namespace CapriDesktop
                 {
                     pools.Clear();
                     bags.Clear();
-                    // "recent hours: 3" out of the settings section.
-                    List<string> had;
-                    if (found.TryGetValue("settings", out had))
-                        foreach (string one in had)
-                        {
-                            int mark = one.IndexOf(':');
-                            double hours;
-                            if (mark > 0 && one.Substring(0, mark).Trim().Equals("recent hours", StringComparison.OrdinalIgnoreCase)
-                                && double.TryParse(one.Substring(mark + 1).Trim(), out hours)) RecentHours = Math.Max(0, hours);
-                        }
+                    // A settings section from before Lines come back moved to Settings is no pool.
+                    found.Remove("settings");
                     // The personality pools live in the same table, so they are re-registered on next use.
                     mineWas.Clear();
                     foreach (KeyValuePair<string, List<string>> one in found)
@@ -2076,14 +2112,6 @@ namespace CapriDesktop
                     "it's giving main character. It's giving me.",
                     MemeMark + "this is my roman empire",
                     MemeMark + "it's not a phase, it's a desktop"));
-                made.AppendLine();
-
-                made.AppendLine("## settings");
-                made.AppendLine();
-                made.AppendLine(">! recent hours: how long before a line she has said can come back. 0 is off.");
-                made.AppendLine(">! A day by default. A pool with fewer lines than that simply goes oldest first.");
-                made.AppendLine();
-                made.AppendLine("recent hours: 24");
                 made.AppendLine();
 
                 made.AppendLine("## openers warm");

@@ -1,5 +1,6 @@
 # Her menus and labels in Swedish: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Öppna DesktopNeon Mainframe
+Open Mainframe	Öppna Mainframe
 Her folder	Hennes mapp
 Play	Spela
 Music	Musik
@@ -8,6 +9,8 @@ Connect four	Fyra i rad
 Tic-tac-toe	Tre i rad
 Rock, paper, scissors	Sten, sax, påse
 Hide DesktopNeon	Dölj DesktopNeon
+Hide her	Dölj henne
+Show her	Visa henne
 Hologram	Hologram
 Normal	Normal
 Small	Liten
@@ -38,6 +41,7 @@ Join the Discord	Gå med i Discord
 Copy error details	Kopiera felinformation
 Check for updates	Sök efter uppdateringar
 Quit DesktopNeon	Avsluta DesktopNeon
+Quit	Avsluta
 MAINFRAME	MAINFRAME
 Settings	Inställningar
 Mods	Mods

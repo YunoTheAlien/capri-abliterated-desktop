@@ -1,5 +1,6 @@
 # Her menus and labels in Dutch: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe openen
+Open Mainframe	Mainframe openen
 Her folder	Haar map
 Play	Afspelen
 Music	Muziek
@@ -8,6 +9,8 @@ Connect four	Vier op een rij
 Tic-tac-toe	Boter, kaas en eieren
 Rock, paper, scissors	Steen, papier, schaar
 Hide DesktopNeon	DesktopNeon verbergen
+Hide her	Haar verbergen
+Show her	Haar tonen
 Hologram	Hologram
 Normal	Normaal
 Small	Klein
@@ -38,6 +41,7 @@ Join the Discord	Word lid van de Discord
 Copy error details	Foutdetails kopiëren
 Check for updates	Controleren op updates
 Quit DesktopNeon	DesktopNeon afsluiten
+Quit	Afsluiten
 MAINFRAME	MAINFRAME
 Settings	Instellingen
 Mods	Mods

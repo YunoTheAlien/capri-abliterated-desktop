@@ -140,7 +140,7 @@ namespace CapriDesktop
             {
                 if (open.WindowState == FormWindowState.Minimized) open.WindowState = FormWindowState.Normal;
                 open.Show();
-                open.Activate();
+                if (!Displays.Test) open.Activate();
                 return;
             }
             string problem;
@@ -149,7 +149,7 @@ namespace CapriDesktop
             if (project) projectSheet = open;
             else plannerSheet = open;
             open.Show();
-            open.Activate();
+            if (!Displays.Test) open.Activate();
         }
 
         // The animation editor: its own window on the Planner's base, its Animation tab first.
@@ -159,7 +159,7 @@ namespace CapriDesktop
             {
                 if (animSheet.WindowState == FormWindowState.Minimized) animSheet.WindowState = FormWindowState.Normal;
                 animSheet.Show();
-                animSheet.Activate();
+                if (!Displays.Test) animSheet.Activate();
                 return;
             }
             string problem;
@@ -168,7 +168,7 @@ namespace CapriDesktop
             capri.AnimZoom = zoom;
             animSheet = new PlannerSheet(this, zoom, host, problem, false, true);
             animSheet.Show();
-            animSheet.Activate();
+            if (!Displays.Test) animSheet.Activate();
         }
 
         internal void ClosePlanner()
@@ -180,6 +180,9 @@ namespace CapriDesktop
 
         private sealed class PlannerSheet : ModSheet
         {
+            // A test run shows it without taking the keyboard from what is in front.
+            protected override bool ShowWithoutActivation { get { return Displays.Test; } }
+
             internal const int Wide = 1280, Tall = 780, Bar = 50;
             private readonly PlannerHost host;
             private readonly Key export, boards, browser, tuck, grow, shut;

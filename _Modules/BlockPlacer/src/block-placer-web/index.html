@@ -27,7 +27,7 @@
 <div id="dim" hidden></div>
 <div id="blocks" class="win" hidden>
   <div class="wt">BLOCKS<span class="x" data-close="blocks">&#10005;</span></div>
-  <div class="tabs" id="blockTabs"><span data-tab="all" class="on">All blocks</span><span data-tab="mine">My blocks</span><span data-tab="hers">Hers</span><span data-tab="saves">Saves</span></div>
+  <div class="tabs" id="blockTabs"><span data-tab="all" class="on">All blocks</span><span data-tab="mine">My blocks</span><span data-tab="hers">Hers</span><span data-tab="saves">Saves</span><span data-tab="settings">Settings</span></div>
   <div class="body" id="blockBody">
     <div class="side" id="folders"></div>
     <div class="main"><div class="row"><input id="search" placeholder="Search blocks..." spellcheck="false"><button id="openPainter" class="gold">&#9998; Block editor</button></div><div class="grid" id="blockGrid"></div></div>
@@ -36,13 +36,18 @@
     <div class="side" id="saveKinds"></div>
     <div class="main"><div class="row" id="saveRow"><input id="saveName" spellcheck="false"></div><div class="list" id="saveList"></div><div class="foot mono" id="saveFoot"></div></div>
   </div>
+  <div class="body" id="keysBody" hidden>
+    <div class="side" id="setKinds"></div>
+    <div class="main" id="setMain"></div>
+  </div>
 </div>
 <div id="painter" class="win" hidden></div>
 <div id="quick" class="win" hidden></div>
 <!-- The animation maker's keys panel and its angle tip (js/animate.js). -->
+
 <div id="anim" hidden></div>
 <div id="animTip" hidden></div>
-<!-- Blueprinting (js/blueprinting.js): its window, the tag over the watched creature, and what creatures say. -->
+<!-- Blueprinting (js/blueprints/editor.js): its window, the tag over the watched creature, and what creatures say. -->
 <div id="bpw" class="win" hidden></div><div id="bpwTag" hidden></div><div id="says"></div>
 <script src="js/errors.js"></script>
 <script type="module" src="js/main.js"></script>

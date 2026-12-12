@@ -1,5 +1,6 @@
 # Her menus and labels in Hungarian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe megnyitása
+Open Mainframe	Mainframe megnyitása
 Her folder	Az ő mappája
 Play	Lejátszás
 Music	Zene
@@ -38,6 +39,7 @@ Join the Discord	Csatlakozz a Discordhoz
 Copy error details	Hibaadatok másolása
 Check for updates	Frissítések keresése
 Quit DesktopNeon	DesktopNeon bezárása
+Quit	Bezárás
 MAINFRAME	MAINFRAME
 Settings	Beállítások
 Mods	Modok

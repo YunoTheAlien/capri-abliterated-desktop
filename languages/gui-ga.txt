@@ -1,5 +1,6 @@
 # Her menus and labels in Irish: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Oscail DesktopNeon Mainframe
+Open Mainframe	Oscail Mainframe
 Her folder	A fillteán
 Play	Seinn
 Music	Ceol
@@ -8,6 +9,8 @@ Connect four	Ceithre i líne
 Tic-tac-toe	Cluiche X agus O
 Rock, paper, scissors	Carraig, páipéar, siosúr
 Hide DesktopNeon	Folaigh DesktopNeon
+Hide her	Folaigh í
+Show her	Taispeáin í
 Hologram	Holagram
 Normal	Gnáthach
 Small	Beag
@@ -38,6 +41,7 @@ Join the Discord	Téigh isteach sa Discord
 Copy error details	Cóipeáil sonraí earráide
 Check for updates	Lorg nuashonruithe
 Quit DesktopNeon	Scoir de DesktopNeon
+Quit	Scoir
 MAINFRAME	MAINFRAME
 Settings	Socruithe
 Mods	Modanna

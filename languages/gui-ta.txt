@@ -1,5 +1,6 @@
 # Her menus and labels in Tamil: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe-ஐத் திற
+Open Mainframe	Mainframe-ஐத் திற
 Her folder	அவள் கோப்புறை
 Play	இயக்கு
 Music	இசை
@@ -8,6 +9,8 @@ Connect four	நான்கு வரிசை
 Tic-tac-toe	டிக்-டாக்-டோ
 Rock, paper, scissors	கல், காகிதம், கத்தரிக்கோல்
 Hide DesktopNeon	DesktopNeon-ஐ மறை
+Hide her	அவளை மறை
+Show her	அவளைக் காட்டு
 Hologram	ஹோலோகிராம்
 Normal	சாதாரண
 Small	சிறிய

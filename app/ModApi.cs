@@ -456,6 +456,9 @@ namespace CapriDesktop
         void ShowMods();
 #if !CROSS
         void ShowPage(string title, Func<Control> make);
+        // The same, its corner grip's size kept for group: every page of the mod naming that group opens at the one size.
+        // API 27.
+        void ShowPage(string title, Func<Control> make, string group);
         // A window joined to the mod's page, "right" or "below" it, moving and closing with it; make null shuts it; most:
         // how tall before it scrolls (0, up to 400). API 16.
         void ShowJoined(string side, Func<Control> make, int most = 0);
@@ -800,7 +803,7 @@ namespace CapriDesktop
 
     internal sealed partial class Mods
     {
-        internal const int Api = 26;
+        internal const int Api = 27;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =

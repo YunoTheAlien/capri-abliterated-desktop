@@ -1,0 +1,12 @@
+{
+  "type": "clickat",
+  "title": "Click at",
+  "group": "Hands",
+  "about": "Clicks a point inside the game, then gives the mouse back.",
+  "ins": [["at", "point"]],
+  "outs": [["done", "true/false"]],
+  "set": [
+    { "key": "button", "type": "text", "def": "left" }
+  ],
+  "uses": "hands.click"
+}

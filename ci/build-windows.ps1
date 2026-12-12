@@ -57,6 +57,11 @@ $ownAnchors = Join-Path $root 'assets\anchors.json'
 if (Test-Path -LiteralPath $ownAnchors) { $resources += ('/resource:' + $ownAnchors + ',Capri.Anchors.json') }
 # The newer personalities' lines, a library read only for the one she is (Personalities.Library).
 $resources += Get-ChildItem -LiteralPath (Join-Path $root 'assets\lines') -Filter '*.md' | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Lines.' + $_.Name }
+# The shipped Skills nodes, read-only in the exe (SkillsScreen.Shipped).
+$resources += Get-ChildItem -LiteralPath (Join-Path $root 'assets\skills') -Filter '*.node.json' | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.SkillsNodes.' + $_.Name }
+# The Blueprinting conformance cases ride in the test build only, for SmokeSkills to run through the core.
+$graphTests = Join-Path $root '..\_Modules\_Shared\graph-tests'
+if ($Checks -and (Test-Path -LiteralPath $graphTests)) { $resources += Get-ChildItem -LiteralPath $graphTests -Filter '*.json' | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.GraphTests.' + $_.Name } }
 # The defaults lock's list rides in the test build only, for SmokeDefaultsLock to hold a new install's settings to.
 # Each module's own source: _Modules inside her tree in the public copy, else beside it.
 $modules = @((Join-Path $root '_Modules'), (Join-Path $root '..\_Modules')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1 | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
@@ -76,7 +81,7 @@ if ($Checks -and (Test-Path -LiteralPath $mapMod)) {
     & python -I (Join-Path $root 'ci\pack-web.py') (Join-Path $modules 'MapMaker\src\mapmaker-web') $mapZip | Out-Null
     if (Test-Path -LiteralPath $mapZip) { $resources += @(('/resource:' + $mapMod + ',Capri.CheckMod.mapmaker.neon-code'), ('/resource:' + $mapZip + ',Capri.CheckMod.mapmaker-web.zip')) }
 }
-# The block placer and its page zipped the same way, in the test build only, for SmokeBlockPlacer.
+# The block placer and its page zipped the same way, in the test build only, for SmokeBlockPlacer and its Play and Scenes parts.
 $placerMod = Join-Path $modules 'BlockPlacer\src\block-placer.neon-code'
 if ($Checks -and (Test-Path -LiteralPath $placerMod)) {
     $placerZip = Join-Path ([IO.Path]::GetTempPath()) ('capri-block-placer-web-' + [Guid]::NewGuid().ToString('N') + '.zip')
@@ -172,6 +177,9 @@ if ((Test-Path -LiteralPath $webviewCore) -and (Test-Path -LiteralPath $webviewF
         if (Test-Path -LiteralPath $loader) { $resources += ('/resource:' + $loader + ',Capri.WebView2.Loader.' + $bits + '.dll') }
     }
 }
+# Her eyes' detector, NanoDet-Plus 416 re-exported at opset 9 for the Windows ML in Windows (lib\nanodet\, its
+# Apache-2.0 licence and notice beside it), carried inside her and loaded from memory.
+$resources += ('/resource:' + (Join-Path $root 'lib\nanodet\nanodet-plus-m-1.5x_416-op9.onnx') + ',Capri.Eyes.NanoDet416.onnx')
 # The planner's parts from their modules: the shared frame, the Project planner, StoryBoard's, the animation editor.
 $plannerParts = @('_Shared', 'ProjectPlanner', 'VisualNovelPlanner') | ForEach-Object { Join-Path $modules ($_ + '\src') }
 $plannerShared = $plannerParts[0]
@@ -277,6 +285,7 @@ $sources = @(
     'Favourites',
     'Fields',
     'Dpi',
+    'DragPace',
     'FileChecks',
     'FileEditor',
     'FileFinder',
@@ -321,6 +330,7 @@ $sources = @(
     'BudgetChecks',
     'HordePictures',
     'Husk',
+    'ICal',
     'Icons',
     'IdleChecks',
     'IdleCpu',
@@ -344,6 +354,8 @@ $sources = @(
     'LinePools',
     'Lint',
     'ListenThrough',
+    'LoadFit',
+    'LoadFitChecks',
     'LogChecks',
     'Logs',
     'Lookout',
@@ -393,6 +405,7 @@ $sources = @(
     'Mcp',
     'McpOnline',
     'McpSignIn',
+    'MdSettings',
     'MediumChecks',
     'MenuLayout',
     'MenuPlacement',
@@ -406,6 +419,17 @@ $sources = @(
     'ModCollections',
     'ModConflicts',
     'ModDirectory',
+    'SkillsChecks',
+    'SkillsCore',
+    'SkillsCoreCatalog',
+    'SkillsEyes',
+    'SkillsCard',
+    'SkillsRunner',
+    'SkillsScreen',
+    'SkillsTool',
+    'SkillsHands',
+    'SkillsSides',
+    'SkillsAsk',
     'StarterPack',
     'BrainHub',
     'BrainHubWindow',
@@ -425,6 +449,11 @@ $sources = @(
     'OwnTouchLines',
     'WearFit',
     'BlockPlacerChecks',
+    'PlacerEyesChecks',
+    'SkillsCardChecks',
+    'PlacerLabelsChecks',
+    'GameControlsPicture',
+    'GameNotesOrganiseChecks',
     'DragonStoryChecks',
     'LinesInCode',
     'LessonVideos',
@@ -491,6 +520,7 @@ $sources = @(
     'Proof',
     'QuietRow',
     'Reactions',
+    'RemindMe',
     'Reminders',
     'Remote',
     'RemoteBrainKeys',

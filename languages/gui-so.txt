@@ -1,5 +1,6 @@
 # Her menus and labels in Somali: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Fur DesktopNeon Mainframe
+Open Mainframe	Fur Mainframe
 Her folder	Fooldarkeeda
 Play	Ciyaar
 Music	Muusik
@@ -38,6 +39,7 @@ Join the Discord	Ku biir Discord
 Copy error details	Koobiyee faahfaahinta khaladka
 Check for updates	Hubi cusboonaysiinta
 Quit DesktopNeon	Ka bax DesktopNeon
+Quit	Ka bax
 MAINFRAME	MAINFRAME
 Settings	Dejinta
 Mods	Modyada

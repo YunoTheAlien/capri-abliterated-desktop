@@ -1,5 +1,6 @@
 # Her menus and labels in Burmese: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe ဖွင့်
+Open Mainframe	Mainframe ဖွင့်
 Her folder	သူမ၏ ဖိုဒါ
 Play	Play
 Music	Music
@@ -8,6 +9,8 @@ Connect four	Connect four
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	ကျောက်ခဲ၊ စက္ကူ၊ ကတ်ကြေး
 Hide DesktopNeon	DesktopNeon ဖျောက်
+Hide her	သူမကို ဖျောက်
+Show her	သူမကို ပြ
 Hologram	Hologram
 Normal	ပုံမှန်
 Small	သေး
@@ -38,6 +41,7 @@ Join the Discord	Discord သို့ ဝင်ပါ
 Copy error details	Error အသေးစိတ် ကူးယူ
 Check for updates	အပ်ဒိတ်များ စစ်ဆေးရန်
 Quit DesktopNeon	DesktopNeon ထွက်
+Quit	ထွက်
 MAINFRAME	MAINFRAME
 Settings	Settings
 Mods	Mods

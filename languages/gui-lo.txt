@@ -1,5 +1,6 @@
 # Her menus and labels in Lao: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	ເປີດ DesktopNeon Mainframe
+Open Mainframe	ເປີດ Mainframe
 Her folder	ໂຟນເດີຂອງນາງ
 Play	ຫຼິ້ນ
 Music	ດົນຕີ
@@ -8,6 +9,8 @@ Connect four	ສີ່ຢູ່ແຖວດຽວ
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	ກ້ອນຫີນ, ເຈ້ຍ, ກັນຕັດ
 Hide DesktopNeon	ເຊື່ອງ DesktopNeon
+Hide her	ເຊື່ອງນາງ
+Show her	ສະແດງນາງ
 Hologram	ໂຮໂລແກຣມ
 Normal	ປົກກະຕິ
 Small	ນ້ອຍ
@@ -38,6 +41,7 @@ Join the Discord	ເຂົ້າຮ່ວມ Discord
 Copy error details	ສຳເນົາລາຍລະອຽດ error
 Check for updates	ກວດສອບອັບເດດ
 Quit DesktopNeon	ອອກຈາກ DesktopNeon
+Quit	ອອກ
 MAINFRAME	MAINFRAME
 Settings	ການຕັ້ງຄ່າ
 Mods	Mods

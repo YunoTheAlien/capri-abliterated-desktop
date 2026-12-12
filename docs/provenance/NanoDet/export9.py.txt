@@ -1,0 +1,55 @@
+# Scratch only: NanoDet-Plus-m-1.5x 416 exported from its own source at a low opset for the Windows ML built into
+# Windows 10 (opsets 7 to 9, ONNX 1.4 = IR 4), then run against the released opset 11 file on the same input.
+# usage: venv python export9.py <src> <ckpt> <released.onnx> <frame.png> <out folder>
+import sys, os, collections
+src, ckpt, released, frame, out = sys.argv[1:6]
+sys.path.insert(0, src)
+import numpy as np, torch, onnx, onnxruntime as ort
+from nanodet.model.arch import build_model
+from nanodet.util import cfg, load_config
+
+
+class Quiet:
+    def log(self, text):
+        pass
+
+
+def weights(model, path):
+    from nanodet.util.check_point import load_model_weight
+    load_model_weight(model, torch.load(path, map_location='cpu', weights_only=False), Quiet())
+
+
+load_config(cfg, os.path.join(src, 'config', 'nanodet-plus-m-1.5x_416.yml'))
+model = build_model(cfg.model)
+weights(model, ckpt)
+model.eval()
+
+# One real frame, letterboxed to 416 the simple way, normalised as the config says.
+import cv2
+img = cv2.imread(frame)
+img = cv2.resize(img, (416, 416)).astype(np.float32)
+mean, std = cfg.data.val.pipeline.normalize
+img = (img - np.array(mean, np.float32)) / np.array(std, np.float32)
+tensor = torch.from_numpy(img.transpose(2, 0, 1)[None].copy())
+
+ref = ort.InferenceSession(released, providers=['CPUExecutionProvider'])
+want = ref.run(None, {'data': tensor.numpy()})[0]
+
+for opset in (9, 8, 7):
+    path = os.path.join(out, 'nanodet-plus-m-1.5x_416-op%d.onnx' % opset)
+    try:
+        torch.onnx.export(model, tensor, path, opset_version=opset, input_names=['data'], output_names=['output'], dynamo=False)
+        m = onnx.load(path)
+        m.ir_version = 4
+        onnx.checker.check_model(m)
+        onnx.save(m, path)
+        ops = sorted(collections.Counter(n.op_type for n in m.graph.node).items())
+        got = ort.InferenceSession(path, providers=['CPUExecutionProvider']).run(None, {'data': tensor.numpy()})[0]
+        diff = float(np.abs(got - want).max())
+        # The boxes a detector keeps: the best class score per anchor over 0.35.
+        top_want = set(np.where(want[0, :, :80].max(1) > 0.35)[0].tolist())
+        top_got = set(np.where(got[0, :, :80].max(1) > 0.35)[0].tolist())
+        print('opset %d: exported, ir %d, shape %s, most difference %.6f, anchors over 0.35: released %d, this %d, shared %d' % (opset, m.ir_version, got.shape, diff, len(top_want), len(top_got), len(top_want & top_got)))
+        print('  ops', ops)
+    except Exception as e:
+        print('opset %d: failed: %s' % (opset, str(e).splitlines()[0][:400]))

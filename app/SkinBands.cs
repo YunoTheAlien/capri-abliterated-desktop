@@ -215,7 +215,7 @@ namespace CapriDesktop
             try
             {
                 SkinFolder = with;
-                if (SkinBand(0.47f) != Touch.Tickled && SkinBand(0.47f) != Touch.Lower) throw new Exception("A pack's own standing bands weren't used: 0.47 was " + SkinBand(0.47f));
+                if (SkinBand(0.47f) != Touch.Unnamed && SkinBand(0.47f) != Touch.Lower) throw new Exception("A pack's own standing bands weren't used: 0.47 was " + SkinBand(0.47f));
                 if (SkinBand(0.6f) != Touch.Legs || SkinBand(0.95f) != Touch.Feet || SkinBand(0.4f) != Touch.Middle) throw new Exception("A pack's standing legs, feet or middle aren't where its bands put them: " + SkinBand(0.6f) + ", " + SkinBand(0.95f) + ", " + SkinBand(0.4f));
                 PackBands sit = PackBandsFor("sit"), lie = PackBandsFor("lie");
                 if (sit == null || lie == null || Band(0.75f, sit) != Touch.Legs || Band(0.85f, sit) != Touch.Feet || Band(0.55f, sit) != Touch.Middle) throw new Exception("A pack's sitting bands weren't read or used.");

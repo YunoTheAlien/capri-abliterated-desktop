@@ -1,5 +1,6 @@
 # Her menus and labels in Icelandic: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Opna DesktopNeon Mainframe
+Open Mainframe	Opna Mainframe
 Her folder	Mappan hennar
 Play	Spila
 Music	Tónlist
@@ -8,6 +9,8 @@ Connect four	Fjórir í röð
 Tic-tac-toe	Krossa-bolti
 Rock, paper, scissors	Steinn, skæri, blað
 Hide DesktopNeon	Fela DesktopNeon
+Hide her	Fela hana
+Show her	Sýna hana
 Hologram	Hólógram
 Normal	Venjulegt
 Small	Lítið
@@ -38,6 +41,7 @@ Join the Discord	Taktu þátt í Discord
 Copy error details	Afrita villuupplýsingar
 Check for updates	Athuga uppfærslur
 Quit DesktopNeon	Hætta DesktopNeon
+Quit	Hætta
 MAINFRAME	MAINFRAME
 Settings	Stillingar
 Mods	Mod

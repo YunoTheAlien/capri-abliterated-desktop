@@ -1,5 +1,6 @@
 # Her menus and labels in Ukrainian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Відкрити DesktopNeon Mainframe
+Open Mainframe	Відкрити Mainframe
 Her folder	Її папка
 Play	Відтворити
 Music	Музика
@@ -8,6 +9,8 @@ Connect four	Чотири в ряд
 Tic-tac-toe	Хрестики-нулики
 Rock, paper, scissors	Камінь, ножиці, папір
 Hide DesktopNeon	Приховати DesktopNeon
+Hide her	Приховати її
+Show her	Показати її
 Hologram	Голограма
 Normal	Звичайний
 Small	Малий
@@ -38,6 +41,7 @@ Join the Discord	Приєднатися до Discord
 Copy error details	Копіювати деталі помилки
 Check for updates	Перевірити оновлення
 Quit DesktopNeon	Вийти з DesktopNeon
+Quit	Вийти
 MAINFRAME	MAINFRAME
 Settings	Налаштування
 Mods	Модифікації

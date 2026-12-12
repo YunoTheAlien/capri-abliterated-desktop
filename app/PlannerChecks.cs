@@ -221,6 +221,25 @@ namespace CapriDesktop
                 mainframe.PlannerPage(true, "(function(){document.querySelectorAll('.viewKey')[2].click();return 1;})()", 5000);
                 mainframe.PicturePlanner(Path.Combine(output, "planner-project-gantt.png"), true);
                 mainframe.PlannerPage(true, "(function(){document.querySelectorAll('.viewKey')[0].click();return 1;})()", 5000);
+                // A card's Attributes strip: one mark after its word, filled, down while open and back at the word while folded,
+                // in its own ink as before. Each planner's page is asked, and each built page's card is read for its one mark.
+                const string attrMark = "(function(){var bar=document.createElement('div');bar.className='cardAttributeBar';var m=document.createElement('span');m.className='caret turned';m.style.transition='none';"
+                    + "bar.appendChild(document.createElement('span'));bar.appendChild(m);document.body.appendChild(bar);var turn=function(){var x=new DOMMatrix(getComputedStyle(m).transform);return Math.round(Math.atan2(x.b,x.a)*180/Math.PI);};"
+                    + "var ink=document.createElement('span');ink.style.color='var(--ink-3)';document.body.appendChild(ink);var c=getComputedStyle(ink).color;ink.remove();"
+                    + "var shut=Math.abs(turn()),shutInk=getComputedStyle(m).color===c?1:0;bar.classList.add('open');var open=turn(),openInk=getComputedStyle(m).color===c?1:0;bar.remove();return [shut,open,shutInk,openInk].join(',');})()";
+                foreach (bool which in new[] { false, true })
+                {
+                    string mark = mainframe.PlannerPage(which, attrMark, 5000);
+                    if (mark != "180,90,1,1") wrong.Add("the " + (which ? "project" : "game") + " planner's Attributes mark (turn folded, open, ink folded, open): " + mark);
+                }
+                string[] builtPages = Directory.GetFiles(Path.Combine(PlannerFolder, "app", "js"), "main-*.js");
+                if (builtPages.Length < 2) wrong.Add("the built pages: " + builtPages.Length + " found");
+                foreach (string built in builtPages)
+                {
+                    string page = File.ReadAllText(built);
+                    if (page.IndexOf("<span>Attributes</span><span class=\"caret turned\"></span></div>", StringComparison.Ordinal) < 0 || page.IndexOf("<span class=\"caret turned\"></span><span>Attributes</span>", StringComparison.Ordinal) >= 0)
+                        wrong.Add(Path.GetFileName(built) + " doesn't draw one mark after Attributes");
+                }
                 // Game: no class, the Scene key, Media, Missions, Start All, Scene on the rail, scenes with stages.
                 string[] g = game.Split(','), p = project.Split(',');
                 if (g.Length != 10 || g[0] != "0" || g[1] == "0" || g[2] == "0" || g[3] == "0" || g[4] != "1" || g[5] != "1" || g[6] == "0" || g[7] == "0")
@@ -230,7 +249,7 @@ namespace CapriDesktop
             }
             finally { mainframe.ClosePlanner(); }
             if (wrong.Count > 0) throw new Exception("The planner split went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS the planner split: the Game planner and the Project planner each open their own window; the game planner keeps play mode, missions, media and the story cards; the project planner has none of them and opens its own project, My project, with no story, Locations, Globals or character hint; its Board, Sheet and Gantt keys, a dated card a Sheet row and a Gantt bar (planner-game.png, planner-project.png, planner-project-views.png)");
+            checks.Add("PASS the planner split: a card's Attributes strip has one mark after its word, down while open and back at it while folded, in its own ink; the Game planner and the Project planner each open their own window; the game planner keeps play mode, missions, media and the story cards; the project planner has none of them and opens its own project, My project, with no story, Locations, Globals or character hint; its Board, Sheet and Gantt keys, a dated card a Sheet row and a Gantt bar (planner-game.png, planner-project.png, planner-project-views.png)");
         }
 
         // How fast the editor opens in her window and in an Edge app window, three runs each, and her window's frame time;

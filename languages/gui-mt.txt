@@ -1,5 +1,6 @@
 # Her menus and labels in Maltese: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Iftaħ DesktopNeon Mainframe
+Open Mainframe	Iftaħ Mainframe
 Her folder	Il-folder tagħha
 Play	Ipplej
 Music	Mużika
@@ -8,6 +9,8 @@ Connect four	Erba' f'ringiela
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Ġebla, karta, qasab
 Hide DesktopNeon	Aħbi lil DesktopNeon
+Hide her	Aħbi lilha
+Show her	Uri lilha
 Hologram	Ologramma
 Normal	Normali
 Small	Żgħir
@@ -38,6 +41,7 @@ Join the Discord	Ingħaqad mad-Discord
 Copy error details	Ikkopja d-dettalji tal-iżball
 Check for updates	Iċċekkja għal aġġornamenti
 Quit DesktopNeon	Ħalli DesktopNeon
+Quit	Ħalli
 MAINFRAME	MAINFRAME
 Settings	Impostazzjonijiet
 Mods	Mods

@@ -1,5 +1,6 @@
 # Her menus and labels in Greek: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Άνοιξε το DesktopNeon Mainframe
+Open Mainframe	Άνοιξε το Mainframe
 Her folder	Ο φάκελός της
 Play	Αναπαραγωγή
 Music	Μουσική
@@ -38,6 +39,7 @@ Join the Discord	Γίνε μέλος του Discord
 Copy error details	Αντιγραφή λεπτομερειών σφάλματος
 Check for updates	Έλεγχος για ενημερώσεις
 Quit DesktopNeon	Κλείσε την DesktopNeon
+Quit	Κλείσε
 MAINFRAME	MAINFRAME
 Settings	Ρυθμίσεις
 Mods	Mods

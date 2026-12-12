@@ -902,9 +902,11 @@ namespace CapriDesktop
             base.OnFormClosing(e);
         }
 
+        private DragPace dragPace;
         // The panel drags from anywhere but the call app's name, which takes clicks for her call app menu.
         protected override void WndProc(ref Message message)
         {
+            if ((dragPace ?? (dragPace = new DragPace(this))).Moved(ref message)) return;
             if (message.Msg == 0x0021) { message.Result = new IntPtr(3); return; }
             base.WndProc(ref message);
             if (message.Msg == 0x0084 && message.Result == new IntPtr(1) && !Picking(PointToClient(Spot(message.LParam)))) message.Result = new IntPtr(2);

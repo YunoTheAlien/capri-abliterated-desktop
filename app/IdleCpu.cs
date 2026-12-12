@@ -32,27 +32,19 @@ namespace CapriDesktop
             {
                 Stopwatch settle = Stopwatch.StartNew();
                 while (settle.ElapsedMilliseconds < 3000) Pump();
-                // Two halves of four seconds, the quieter one kept: a stray burst of her own (a check-in, a timer) or of the
-                // PC's in one half doesn't decide the page. Stalls are counted over both.
-                double cpu = double.MaxValue, wakes = double.MaxValue;
+                // The quieter of two halves, so one stray burst doesn't decide the page; stalls counted over both. Over the
+                // budget while the rest of the PC is busy, the page is measured once more.
                 long emptyFrom = Clock.IdleWakes, wokeFrom = Clock.Wakes;
                 long stalled = Clock.Stalls;
                 watch.Take();
                 Dictionary<string, double> stallsBefore = Clock.StallCounts();
                 Dictionary<string, long> ranBefore = Clock.Runs();
                 Stopwatch whole = Stopwatch.StartNew();
-                for (int half = 0; half < 2; half++)
-                {
-                    TimeSpan from;
-                    using (Process self = Process.GetCurrentProcess()) from = self.TotalProcessorTime;
-                    long woke = Clock.Wakes;
-                    Stopwatch span = Stopwatch.StartNew();
-                    while (span.ElapsedMilliseconds < 4000) Pump();
-                    TimeSpan to;
-                    using (Process self = Process.GetCurrentProcess()) to = self.TotalProcessorTime;
-                    cpu = Math.Min(cpu, (to - from).TotalMilliseconds / span.Elapsed.TotalMilliseconds * 100);
-                    wakes = Math.Min(wakes, (Clock.Wakes - woke) * 1000.0 / span.Elapsed.TotalMilliseconds);
-                }
+                double[] measured = IdleHalves(Pump);
+                bool again = measured[0] > IdleBudget && measured[2] > OutsideMost;
+                if (again) measured = IdleHalves(Pump);
+                double cpu = measured[0], wakes = measured[1], outside = measured[2];
+                idleOutside[where] = outside;
                 double stalls = Clock.Stalls - stalled;
                 string[] heldAt = watch.Take();
                 idleRows[where] = new[] { cpu, wakes, Clock.Fine ? 1 : 0, stalls };
@@ -81,10 +73,12 @@ namespace CapriDesktop
                 List<string> every = new List<string>();
                 foreach (KeyValuePair<string, double> one in busiest) every.Add(one.Key + " " + one.Value.ToString("0.#") + "/s");
                 Brain.Log("clock", -1, "idle check, what ran " + where + ": " + string.Join(", ", every.ToArray()) + "; " + (Clock.IdleWakes - emptyFrom) + " of " + (Clock.Wakes - wokeFrom) + " wakes found nothing due");
-                return where + " " + cpu.ToString("0.0") + "% of a core, " + wakes.ToString("0") + " wakes a second" + (Clock.Fine ? ", 1 ms waits held" : "") + (stalls > 0 ? ", " + stalls + " stalls" : "");
+                return where + " " + cpu.ToString("0.0") + "% of a core, " + wakes.ToString("0") + " wakes a second" + (Clock.Fine ? ", 1 ms waits held" : "") + (stalls > 0 ? ", " + stalls + " stalls" : "") +
+                    ", the rest of the PC " + outside.ToString("0") + "%" + (again ? " (measured twice)" : "");
             };
             idleRows.Clear();
             idleStalls.Clear();
+            idleOutside.Clear();
             List<string> said = new List<string>();
             try
             {
@@ -114,13 +108,14 @@ namespace CapriDesktop
             }
             string all = string.Join("; ", said.ToArray()) + "; " + Clock.Summary(5);
             Brain.Log("clock", -1, "idle check: " + all);
-            List<string> wrong = new List<string>(), over = new List<string>();
+            List<string> wrong = new List<string>(), over = new List<string>(), loaded = new List<string>();
             // With no real graphics card (a virtual machine's adapter, Basic Render) she draws her body on the processor, so
             // the budget and her window's stalls can't judge her idle work there: they're said as a LIMIT, the wakes still judged.
             bool noCard = card == null;
             foreach (KeyValuePair<string, double[]> one in idleRows)
             {
-                if (one.Value[0] > IdleBudget) (noCard ? over : wrong).Add(one.Key + " over " + IdleBudget + "% of a core");
+                // Over the budget twice with the rest of the PC busy both times: the PC's load, not hers, so a LIMIT.
+                if (one.Value[0] > IdleBudget) (noCard ? over : idleOutside[one.Key] > OutsideMost ? loaded : wrong).Add(one.Key + " over " + IdleBudget + "% of a core");
                 // Idle, nothing holds her window past a stall.
                 if (one.Value[3] > 0) (noCard ? over : wrong).Add(one.Key + " stalled " + one.Value[3] + " times (" + idleStalls[one.Key] + ")");
             }
@@ -134,6 +129,7 @@ namespace CapriDesktop
             if (idleRows["on its front page"][1] > SeenWakes) wrong.Add("the front page woke " + idleRows["on its front page"][1].ToString("0") + " times a second, over " + SeenWakes);
             if (wrong.Count > 0) throw new Exception("Her idle use is over budget: " + string.Join(", ", wrong.ToArray()) + " (" + all + ")");
             if (over.Count > 0) { checks.Add("LIMIT her idle use drawn on the processor, no graphics card here: " + string.Join(", ", over.ToArray()) + " (" + all + ")"); return; }
+            if (loaded.Count > 0) { checks.Add("LIMIT her idle use, outside load: the rest of the PC over " + OutsideMost + "% of a core both times: " + string.Join(", ", loaded.ToArray()) + " (" + all + ")"); return; }
             checks.Add("PASS her idle use: " + all + "; each under " + IdleBudget + "% of a core with no stall, unseen with no 1 ms waits and at most " + UnseenWakes + " wakes a second, the front page at most " + SeenWakes);
         }
 
@@ -193,6 +189,36 @@ namespace CapriDesktop
         private readonly Dictionary<string, string> idleBusiest = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> idleStalls = new Dictionary<string, string>(StringComparer.Ordinal);
         internal const double UnseenWakes = 80, SeenWakes = 200;
+        // The rest of the PC's use, as a share of one core, above which her own number can't be judged: a quarter of all
+        // its threads, since a quiet PC here already runs one to three cores of other work.
+        internal static readonly double OutsideMost = Environment.ProcessorCount * 25;
+        private readonly Dictionary<string, double> idleOutside = new Dictionary<string, double>(StringComparer.Ordinal);
+
+        // Two halves of four seconds while her window pumps: her CPU and her clock's wakes from the quieter half, and the
+        // rest of the PC's use over that same half, each as a share of one core.
+        private static double[] IdleHalves(Action pump)
+        {
+            double[] kept = { double.MaxValue, double.MaxValue, 0 };
+            for (int half = 0; half < 2; half++)
+            {
+                TimeSpan from, to;
+                long idleFrom, totalFrom, idleTo, totalTo;
+                using (Process self = Process.GetCurrentProcess()) from = self.TotalProcessorTime;
+                bool read = Native.CpuTimes(out idleFrom, out totalFrom);
+                long woke = Clock.Wakes;
+                Stopwatch span = Stopwatch.StartNew();
+                while (span.ElapsedMilliseconds < 4000) pump();
+                using (Process self = Process.GetCurrentProcess()) to = self.TotalProcessorTime;
+                read &= Native.CpuTimes(out idleTo, out totalTo);
+                double ms = span.Elapsed.TotalMilliseconds;
+                double cpu = (to - from).TotalMilliseconds / ms * 100;
+                double busy = read ? ((totalTo - totalFrom) - (idleTo - idleFrom)) / 10000.0 : 0;
+                double outside = Math.Max(0, busy - (to - from).TotalMilliseconds) / ms * 100;
+                if (cpu < kept[0]) { kept[0] = cpu; kept[2] = outside; }
+                kept[1] = Math.Min(kept[1], (Clock.Wakes - woke) * 1000.0 / ms);
+            }
+            return kept;
+        }
     }
 }
 #endif

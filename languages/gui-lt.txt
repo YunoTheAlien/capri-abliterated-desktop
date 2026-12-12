@@ -1,5 +1,6 @@
 # Her menus and labels in Lithuanian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Atidaryti DesktopNeon Mainframe
+Open Mainframe	Atidaryti Mainframe
 Her folder	Jos aplankas
 Play	Groti
 Music	Muzika
@@ -8,6 +9,8 @@ Connect four	Keturi iš eilės
 Tic-tac-toe	Kryžiukai nuliukai
 Rock, paper, scissors	Akmuo, popierius, žirklės
 Hide DesktopNeon	Slėpti DesktopNeon
+Hide her	Slėpti ją
+Show her	Rodyti ją
 Hologram	Holograma
 Normal	Normalus
 Small	Mažas
@@ -38,6 +41,7 @@ Join the Discord	Prisijunkite prie Discord
 Copy error details	Kopijuoti klaidos detales
 Check for updates	Tikrinti atnaujinimus
 Quit DesktopNeon	Išjungti DesktopNeon
+Quit	Išjungti
 MAINFRAME	MAINFRAME
 Settings	Nustatymai
 Mods	Modifikacijos

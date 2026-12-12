@@ -1,5 +1,6 @@
 # Her menus and labels in Marathi: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe उघडा
+Open Mainframe	Mainframe उघडा
 Her folder	तिचा फोल्डर
 Play	प्ले
 Music	संगीत
@@ -8,6 +9,8 @@ Connect four	कनेक्ट फोर
 Tic-tac-toe	टिक-टॅक-टो
 Rock, paper, scissors	दगड, कागद, कात्री
 Hide DesktopNeon	DesktopNeon लपवा
+Hide her	तिला लपवा
+Show her	तिला दाखवा
 Hologram	होलोग्राम
 Normal	सामान्य
 Small	लहान
@@ -38,6 +41,7 @@ Join the Discord	Discord मध्ये सामील व्हा
 Copy error details	एरर तपशील कॉपी करा
 Check for updates	अपडेट तपासा
 Quit DesktopNeon	DesktopNeon बंद करा
+Quit	बंद करा
 MAINFRAME	MAINFRAME
 Settings	सेटिंग्ज
 Mods	मॉड्स

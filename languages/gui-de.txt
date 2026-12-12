@@ -1,5 +1,6 @@
 # Her menus and labels in German: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe öffnen
+Open Mainframe	Mainframe öffnen
 Her folder	Ihr Ordner
 Play	Abspielen
 Music	Musik
@@ -8,6 +9,8 @@ Connect four	Vier gewinnt
 Tic-tac-toe	Tic-Tac-Toe
 Rock, paper, scissors	Schere, Stein, Papier
 Hide DesktopNeon	DesktopNeon ausblenden
+Hide her	Sie ausblenden
+Show her	Sie einblenden
 Hologram	Hologramm
 Normal	Normal
 Small	Klein
@@ -38,6 +41,7 @@ Join the Discord	Tritt dem Discord bei
 Copy error details	Fehlerdetails kopieren
 Check for updates	Nach Updates suchen
 Quit DesktopNeon	DesktopNeon beenden
+Quit	Beenden
 MAINFRAME	MAINFRAME
 Settings	Einstellungen
 Mods	Mods

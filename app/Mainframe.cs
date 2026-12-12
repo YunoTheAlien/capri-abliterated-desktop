@@ -208,7 +208,7 @@ namespace CapriDesktop
         private readonly Toggle gameSounds;
         private readonly Toggle clipGames;
         private readonly Toggle clipMoments;
-        private readonly Toggle fastHands;
+        private readonly Toggle fastHands, instantReflex;
         private readonly Toggle gameMute;
         private readonly Label voiceHead;
         // OFF, PREBUILT LOCAL (her own voices), CUSTOM LOCAL (a voice model they set up on their PC) and CLOUD VOICE.
@@ -738,9 +738,10 @@ namespace CapriDesktop
             Lower(Make("Bring here", 148, 206 + v, 100, 28, delegate { capri.BringHere(); }));
             perch = Lower(Make("Ride cursor", 256, 206 + v, 100, 28, delegate { capri.TogglePerch(); }));
             Lower(Make("Check for updates", 28, 250 + v, 138, 28, delegate { capri.CheckUpdates(); }));
-            Key help = Lower(Make("Help", 174, 250 + v, 62, 28, delegate { capri.OpenHelp(); }));
+            Key help = Lower(Make("Help", 174, 250 + v, 58, 28, delegate { capri.OpenHelp(); }));
             help.AccessibleName = "Help: ask Capri on the website";
-            Key quit = Lower(Make("Quit DesktopNeon", 244, 250 + v, 112, 28, delegate { capri.Quit(); }));
+            // Wide enough for Cascadia Mono, the first fallback face, which runs wider than Consolas.
+            Key quit = Lower(Make("Quit DesktopNeon", 240, 250 + v, 116, 28, delegate { capri.Quit(); }));
             quit.Accent = Hot;
             // The full width of the row above it, from Check for updates to Quit DesktopNeon.
             // Only with the switch on, and gone rather than greyed out when it is off. The rows under it move up
@@ -884,7 +885,7 @@ namespace CapriDesktop
             answers = (Key)talkRows["She answers in"];
             answers.Ellipsis = true;
             answers.AccessibleName = "She answers in: the language of her replies. Same as I speak, Auto to match each message, or one of her languages";
-            // The row under Listen for Capri, shown only while her HD voice is on (Lachy). Off out of the box.
+            // The row under Listen for Capri, shown only while her HD voice is on (Lachy). On out of the box here, off upstream.
             hdGames = (Toggle)talkRows["Free voice in games"];
             hdGames.AccessibleName = "Free voice in games: while a game or video is full screen, her free voice talks instead of her HD voice, so the game gets the graphics card";
             hdGames.Visible = false;
@@ -1270,6 +1271,8 @@ namespace CapriDesktop
             gamingMode = (Toggle)games["Gaming Mode"];
             gamingMode.AccessibleName = "Gaming Mode. She reacts to your game until you close it. \"Hey " + Brain.HerName + ", activate gaming mode\" turns it on. Works best on MAX INTELLIGENCE.";
             fastHands = (Toggle)games["Fast hands in games"];
+            instantReflex = (Toggle)games["Instant reflex"];
+            instantReflex.AccessibleName = "Uses object recognition with client side blueprints to react within 50ms";
             // Mute her is built here and goes to CAPRI, above the Quiet timer, when the page is regrouped.
             gameMute = (Toggle)games["Mute her"];
             gameMute.AccessibleName = "Mute her. She stops talking on her own until you turn this off, and still answers when you talk to her";
@@ -1303,6 +1306,7 @@ namespace CapriDesktop
             int gamesTo = Controls.Count;
             // DANGER ZONE, built below everything else on the left, out of every shift above; its stock place is last.
             BuildDangerZone(2400);
+            BuildMdSettings(2470);
             for (int talkSettingAt = afterWatchMemory; talkSettingAt < Controls.Count; talkSettingAt++)
                 Controls[talkSettingAt].Top += (talkSettingAt >= afterFollowUps ? 56 : 28) + (Controls[talkSettingAt].Left >= c ? Row : 0);
             for (int huskRow = afterHusk; huskRow < Controls.Count; huskRow++)
@@ -1358,6 +1362,9 @@ namespace CapriDesktop
             KeysInPanels();
             Regroup();
             StageThree();
+            // Her CAPRI panel reads CHARACTER; its id stays, so saved orders still find it.
+            Panel character = FindPanel("CAPRI");
+            if (character != null) character.Head.Text = "CHARACTER >";
             ApplyFolds();
             pageTall = PageReachOf();
             BuildMods();
@@ -1435,7 +1442,10 @@ namespace CapriDesktop
                     if (GameNotes.Name(game.Text).Length == 0) { note.Text = "Enter the game's name first."; return; }
                     try
                     {
+                        string before = GameNotes.Controls(game.Text);
                         using (NoteWindow page = new NoteWindow(GameNotes.OpenControls(game.Text), "Game controls")) page.ShowDialog(dialog);
+                        // Saved with a change: her brain organises it so she reads it better.
+                        GameNotes.AfterEdit(game.Text, before);
                     }
                     catch (System.IO.IOException) { note.Text = "Couldn't read these controls. Check the game's name and folder."; }
                     catch (UnauthorizedAccessException) { note.Text = "Couldn't read these controls. Check access to their folder."; }
@@ -2794,8 +2804,8 @@ namespace CapriDesktop
         // WM_MOVING: the box Windows means to move the Mainframe to, replaced with one where the mouse is after the next frame.
         private void PaceMove(ref Message message) { Paced(ref message, MouseAt, grabbed); }
 
-        // The same for any window of hers dragged by the mouse: her mod windows bogged as the Mainframe once did.
-        private static void Paced(ref Message message, Func<Point> mouse, Point grabbed)
+        // The same for any window of hers dragged by the mouse, through DragPace.
+        internal static void Paced(ref Message message, Func<Point> mouse, Point grabbed)
         {
             if (DwmFlush() != 0) System.Threading.Thread.Sleep(8);
             MoveBox asked = (MoveBox)System.Runtime.InteropServices.Marshal.PtrToStructure(message.LParam, typeof(MoveBox));
@@ -2907,17 +2917,18 @@ namespace CapriDesktop
             }
         }
 
+        // A caption shrunk by half points until it fits its room, 4.5 points at the least (a Store test build's longer version).
         internal static Font Narrowed(string text, int room, Font had)
         {
             if (string.IsNullOrEmpty(text) || room <= 0 || had == null) return had;
             if (TextRenderer.MeasureText(text, had).Width <= room) return had;
-            for (float size = Points(had) - 0.5f; size >= 6f; size -= 0.5f)
+            for (float size = Points(had) - 0.5f; size >= 4.5f; size -= 0.5f)
             {
                 Font made = Look.Mono(size, FontStyle.Regular, GraphicsUnit.Point);
                 if (TextRenderer.MeasureText(text, made).Width <= room) return made;
                 made.Dispose();
             }
-            return Look.Mono(6f, FontStyle.Regular, GraphicsUnit.Point);
+            return Look.Mono(4.5f, FontStyle.Regular, GraphicsUnit.Point);
         }
 
         // The screen height Fitted works against, for a check: there is no way to ask Windows for a shorter
@@ -4093,6 +4104,7 @@ namespace CapriDesktop
             clipPath.Text = recording.Folder;
             clipPath.AccessibleName = "Clips saved in " + recording.Folder;
             fastHands.Checked = capri.FastHandsOn;
+            instantReflex.Checked = capri.InstantReflexOn;
             gameMute.Checked = capri.MuteOn;
             frameSize.Value = Math.Max(0, Array.IndexOf(FrameSizes, capri.MainframeSize));
             ShowFrameSize();
@@ -4163,6 +4175,7 @@ namespace CapriDesktop
             SyncSounds();
             SyncWeather();
             SyncDoomscroll();
+            SyncMdSettings();
             SyncQuiet();
             syncing = false;
         }
@@ -6788,6 +6801,9 @@ namespace CapriDesktop
             // alone, a divider with no band or title. Titled: the band from the title's left to its column's right, its rule
             // under the title and no tick.
             internal bool Unruled, RuleOnly, Titled;
+            // Words at the band's right end, in line with the title (the TAMAGOTCHI strip's mood); when set, even empty,
+            // the heading runs the band's width.
+            internal string RightWords;
 
             internal Head()
             {
@@ -6812,7 +6828,9 @@ namespace CapriDesktop
             public override Size GetPreferredSize(Size proposed)
             {
                 Size text = TextRenderer.MeasureText(Shown, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-                return new Size(text.Width + Padding.Horizontal + (Foldable ? (int)Math.Ceiling(20 * ScaleOf(this)) : 0), text.Height + Padding.Vertical);
+                int wide = text.Width + Padding.Horizontal + (Foldable ? (int)Math.Ceiling(20 * ScaleOf(this)) : 0);
+                if (RightWords != null) wide = Math.Max(wide, (int)((Span - 24) * ScaleOf(this)));
+                return new Size(wide, text.Height + Padding.Vertical);
             }
 
             protected override void OnPaintBackground(PaintEventArgs e) { Backdrop(e.Graphics, this, ScaleOf(this)); }
@@ -6820,11 +6838,12 @@ namespace CapriDesktop
             protected override void OnPaint(PaintEventArgs e)
             {
                 TextRenderer.DrawText(e.Graphics, Shown, Font, ClientRectangle, ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | (Titled ? TextFormatFlags.NoPadding : 0));
+                if (!string.IsNullOrEmpty(RightWords)) TextRenderer.DrawText(e.Graphics, RightWords, Font, ClientRectangle, ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
                 if (!Foldable) return;
                 float s = ScaleOf(this);
                 int words = TextRenderer.MeasureText(Shown, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                Drop(e.Graphics, words + 6 * s, Height / 2f, s, Cyan, !Folded);
+                FoldMark(e.Graphics, words + 6 * s, Height / 2f, s, Cyan, !Folded);
             }
 
             protected override void WndProc(ref Message message)
@@ -7274,6 +7293,15 @@ namespace CapriDesktop
                     graphics.FillRectangle(screen, left + (wide - button) / 2, top + tall - chin + (chin - buttonTall) / 2, button, buttonTall);
                 }
             }
+        }
+
+        // A fold's mark in the same place, filled: open it points down, folded it points back at its title.
+        internal static void FoldMark(Graphics graphics, float left, float middle, float s, Color colour, bool open)
+        {
+            if (open) { Drop(graphics, left, middle, s, colour, true); return; }
+            PointF[] mark = { new PointF(left + 1.25f * s, middle), new PointF(left + 7.75f * s, middle - 4.5f * s), new PointF(left + 7.75f * s, middle + 4.5f * s) };
+            using (Brush brush = new SolidBrush(colour)) graphics.FillPolygon(brush, mark);
+            using (Pen pen = new Pen(colour, 1.3f * s)) { pen.LineJoin = LineJoin.Miter; graphics.DrawPolygon(pen, mark); }
         }
 
         // A dropdown's ▽, drawn as an outline and filled while the mouse is on it.
@@ -8331,8 +8359,10 @@ namespace CapriDesktop
                 Edging(e.Graphics, this, ScaleOf(this));
             }
 
+            private DragPace dragPace;
             protected override void WndProc(ref Message message)
             {
+                if ((dragPace ?? (dragPace = new DragPace(this))).Moved(ref message)) return;
                 base.WndProc(ref message);
                 if (message.Msg == 0x0084 && message.Result == new IntPtr(1)) message.Result = new IntPtr(2);
             }
@@ -8455,8 +8485,10 @@ namespace CapriDesktop
                 Edging(e.Graphics, this, ScaleOf(this));
             }
 
+            private DragPace dragPace;
             protected override void WndProc(ref Message message)
             {
+                if ((dragPace ?? (dragPace = new DragPace(this))).Moved(ref message)) return;
                 base.WndProc(ref message);
                 if (message.Msg == 0x0084 && message.Result == new IntPtr(1)) message.Result = new IntPtr(2);
             }
@@ -8924,9 +8956,11 @@ namespace CapriDesktop
                 Edging(graphics, this, s);
             }
 
+            private DragPace dragPace;
             // Dragged by any spot that isn't a control, like the Mainframe.
             protected override void WndProc(ref Message message)
             {
+                if ((dragPace ?? (dragPace = new DragPace(this))).Moved(ref message)) return;
                 base.WndProc(ref message);
                 if (message.Msg == 0x0084 && message.Result == new IntPtr(1)) message.Result = new IntPtr(2);
             }
@@ -9189,9 +9223,11 @@ namespace CapriDesktop
                 base.OnKeyDown(e);
             }
 
+            private DragPace dragPace;
             // Dragged by any spot that isn't a control, like the Mainframe.
             protected override void WndProc(ref Message message)
             {
+                if ((dragPace ?? (dragPace = new DragPace(this))).Moved(ref message)) return;
                 base.WndProc(ref message);
                 if (message.Msg == 0x0084 && message.Result == new IntPtr(1)) message.Result = new IntPtr(2);
             }
@@ -9359,9 +9395,11 @@ namespace CapriDesktop
                 base.OnKeyDown(e);
             }
 
+            private DragPace dragPace;
             // Dragged by any spot that isn't a control, like the Mainframe.
             protected override void WndProc(ref Message message)
             {
+                if ((dragPace ?? (dragPace = new DragPace(this))).Moved(ref message)) return;
                 base.WndProc(ref message);
                 if (message.Msg == 0x0084 && message.Result == new IntPtr(1)) message.Result = new IntPtr(2);
             }
@@ -9918,9 +9956,11 @@ namespace CapriDesktop
                 base.OnKeyDown(e);
             }
 
+            private DragPace dragPace;
             // Dragged by any spot that isn't a control, like the Mainframe.
             protected override void WndProc(ref Message message)
             {
+                if ((dragPace ?? (dragPace = new DragPace(this))).Moved(ref message)) return;
                 // A caption double click maximises, and this window is all caption, so it happened by accident.
                 // Only her backdrop stretches when it does, so the window comes apart. Dropped before Windows
                 // sees it, since afterwards the maximise has already happened.
@@ -10237,9 +10277,11 @@ namespace CapriDesktop
                 base.OnKeyDown(e);
             }
 
+            private DragPace dragPace;
             // Dragged by any spot that isn't a control, like the Mainframe.
             protected override void WndProc(ref Message message)
             {
+                if ((dragPace ?? (dragPace = new DragPace(this))).Moved(ref message)) return;
                 base.WndProc(ref message);
                 if (message.Msg == 0x0084 && message.Result == new IntPtr(1)) message.Result = new IntPtr(2);
             }

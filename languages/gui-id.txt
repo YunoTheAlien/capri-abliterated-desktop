@@ -1,5 +1,6 @@
 # Her menus and labels in Indonesian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Buka DesktopNeon Mainframe
+Open Mainframe	Buka Mainframe
 Her folder	Foldernya
 Play	Putar
 Music	Musik
@@ -8,6 +9,8 @@ Connect four	Empat berderet
 Tic-tac-toe	Tik-tak-to
 Rock, paper, scissors	Batu, gunting, kertas
 Hide DesktopNeon	Sembunyikan DesktopNeon
+Hide her	Sembunyikan dia
+Show her	Tampilkan dia
 Hologram	Hologram
 Normal	Normal
 Small	Kecil
@@ -38,6 +41,7 @@ Join the Discord	Gabung Discord
 Copy error details	Salin detail galat
 Check for updates	Periksa pembaruan
 Quit DesktopNeon	Keluar dari DesktopNeon
+Quit	Keluar
 MAINFRAME	MAINFRAME
 Settings	Pengaturan
 Mods	Mod

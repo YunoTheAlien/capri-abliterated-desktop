@@ -1,0 +1,12 @@
+{
+  "type": "letgo",
+  "title": "Let go",
+  "group": "Hands",
+  "about": "Lets go of one key or button, or of everything when key is empty.",
+  "ins": [],
+  "outs": [],
+  "set": [
+    { "key": "key", "type": "text", "def": "" }
+  ],
+  "uses": "hands.letgo"
+}

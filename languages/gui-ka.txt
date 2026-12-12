@@ -1,5 +1,6 @@
 # Her menus and labels in Georgian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe-ის გახსნა
+Open Mainframe	Mainframe-ის გახსნა
 Her folder	მისი საქაღალდე
 Play	დაკვრა
 Music	მუსიკა

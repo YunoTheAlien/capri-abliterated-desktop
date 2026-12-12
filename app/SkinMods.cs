@@ -1528,7 +1528,7 @@ namespace CapriDesktop
                 blueMod = mods.All.Find(mod => mod.File.Id == "skin-blue");
                 if (shown().R != 255 || !redMod.On || !blueMod.On || mods.ModelNow() != "skin-red") throw new Exception("The model pack worn didn't last a reload, or one offered stopped being offered.");
                 checks.Add("PASS model packs: taken in or turned on, one is offered, not worn; wearing one puts it on in the last one's place; turning off one not worn leaves her as she is, turning off the one worn brings her own art back, and one not offered can't be worn; a wearable put on with one model stays with it, another model wears none, and switching back brings it; the model worn lasts a reload");
-                // DesktopNeon options > Models: hers and each model pack, the one on ticked; picking one puts it on, Capri takes it off.
+                // Options > Models: hers and each model pack, the one on ticked; picking one puts it on, Capri takes it off.
                 FillModels();
                 List<string> listed = new List<string>();
                 foreach (System.Windows.Forms.ToolStripItem one in modelsItem.DropDownItems) { System.Windows.Forms.ToolStripMenuItem item = one as System.Windows.Forms.ToolStripMenuItem; if (item != null && item.Enabled) listed.Add(item.Text + (item.Checked ? "*" : "")); }
@@ -1540,8 +1540,8 @@ namespace CapriDesktop
                 PutOnModel("skin-red");
                 redMod = mods.All.Find(mod => mod.File.Id == "skin-red");
                 blueMod = mods.All.Find(mod => mod.File.Id == "skin-blue");
-                if (!menuRight || !blueOn || !hersOn || mods.ModelNow() != "skin-red") throw new Exception("DesktopNeon options > Models: listed " + string.Join(", ", listed.ToArray()) + ", blue worn " + blueOn + ", Capri back " + hersOn + ", red again " + mods.ModelNow());
-                checks.Add("PASS DesktopNeon options > Models lists Capri and each model pack offered with the one worn ticked; picking one wears it and the others stay offered, and Capri takes them off");
+                if (!menuRight || !blueOn || !hersOn || mods.ModelNow() != "skin-red") throw new Exception("Options > Models: listed " + string.Join(", ", listed.ToArray()) + ", blue worn " + blueOn + ", Capri back " + hersOn + ", red again " + mods.ModelNow());
+                checks.Add("PASS Options > Models lists Capri and each model pack offered with the one worn ticked; picking one wears it and the others stay offered, and Capri takes them off");
                 // Its pictures gone and its own file kept, as on a PC where only the folder was lost: a reload unpacks it again.
                 string redHome = Path.Combine(Path.GetDirectoryName(redMod.Path), "skin-red-skin");
                 if (!Directory.Exists(redHome)) throw new Exception("The red skin's pictures weren't at " + redHome + ".");

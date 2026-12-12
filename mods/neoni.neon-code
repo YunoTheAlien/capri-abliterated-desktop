@@ -1,11 +1,11 @@
 // capri-mod: 1
 // id: neoni
 // name: Neoni (beta)
-// version: 2.78.1
+// version: 2.79.0
 // author: Yuno
 // description: Her pet game grown into her home: Tamagotchi as it is, and Neoni, her house, where she orders her groceries online, keeps a fridge, cooks, keeps hens and her books, and saves her own pocket money for things she wants.
 // permissions: pet, mood, personality, brain, system, models
-// requires: api 25
+// requires: api 27
 // replaces: tamagotchi, neon-town
 // kind: app
 // section: fun
@@ -1224,10 +1224,23 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         return font;
     }
 
-    private void ShowHouse() { Reread(); Font font = KeyFont(); thinking = false; capri.Mainframe.ShowPage("Neoni", delegate { return House(font); }); }
+    private void ShowHouse() { Reread(); Font font = KeyFont(); thinking = false; capri.Mainframe.ShowPage("Neoni", delegate { return House(font); }, SizeGroup("Neoni")); }
 
     // A page of hers other than her house: her thoughts and a key's window close with her house.
-    private void Open(string title, Func<Control> make) { thinking = false; capri.Mainframe.ShowPage(title, make); }
+    private void Open(string title, Func<Control> make) { thinking = false; capri.Mainframe.ShowPage(title, make, SizeGroup(title)); }
+
+    // Which pages share one size when a corner grip stretches them: her books (journal, desires, writing, cookbooks and
+    // their pages, the workbook), her computer's pages, the coop, Craft Corner and her house, each kind its own.
+    private static string SizeGroup(string title)
+    {
+        string page = title ?? "";
+        if (page.StartsWith("Ink & Ember", StringComparison.Ordinal) || page.StartsWith("Computer > Workbook", StringComparison.Ordinal)) return "books";
+        if (page.StartsWith("Computer", StringComparison.Ordinal)) return "computer";
+        if (page.StartsWith("Craft Corner", StringComparison.Ordinal)) return "craft corner";
+        if (page.StartsWith("Coop", StringComparison.Ordinal)) return "coop";
+        if (page == "Neoni") return "house";
+        return null;
+    }
 
     // A Back key at the top right of a page opened from her house, its right edge on the picture's under it.
     private void BackHome(Panel page) { BackKey(page, ShowHouse, PlanWidth * 3); }
@@ -3844,7 +3857,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     }
 
     // Ink & Ember > Her journal: its dates down the left, newest first, the picked day's entry on the card, Open book for
-    // the whole of it.
+    // that day's entry alone, each entry a book of its own.
     private Control JournalPage(Font font)
     {
         Project journal = Journal();
@@ -3881,8 +3894,21 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
                     new FootMark { Share = closed || !today ? 1 : NextPassageShare(), Colour = Yellow, Words = About(closed || !today ? 1 : NextPassageShare()) + " PART COMPLETION" },
                 };
             },
-            "Open book", delegate(int at) { Open("Ink & Ember > Her journal", delegate { return PieceBook(font, new List<Project> { journal }, 0, "Ink & Ember > Her journal"); }); },
+            "Open book", delegate(int at) { Project day = NotebookBook(Journal() ?? journal, journal.Parts[days[at]]); Open("Ink & Ember > Her journal", delegate { return PieceBook(font, new List<Project> { day }, 0, "Ink & Ember > Her journal"); }); },
             -1, null, null);
+    }
+
+    // One day of her journal, or one request of her desires, as a book of its own: that part alone and only what she
+    // wrote in it, never joined to another, read as it is now. It has no file, which is how her book knows it.
+    private static Project NotebookBook(Project whole, string name)
+    {
+        int part = Math.Max(0, whole.Parts.IndexOf(name));
+        Project one = new Project { Title = whole.Title, Kind = whole.Kind, Topic = whole.Topic, Blurb = whole.Blurb, State = whole.State };
+        one.Parts.Add(whole.Parts[part]);
+        one.Needs.Add(part < whole.Needs.Count ? whole.Needs[part] : 0);
+        one.Done.Add(part < whole.Done.Count ? whole.Done[part] : 0);
+        for (int i = 0; i < whole.Written.Count; i++) if (whole.WrittenIn[i] == part) { one.Written.Add(whole.Written[i]); one.WrittenIn.Add(0); }
+        return one;
     }
 
     // Today's session in words for a card's foot, as her pieces have it.
@@ -4052,7 +4078,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
                     new FootMark { Share = next, Colour = Yellow, Words = About(next) + " PART COMPLETION" },
                 };
             },
-            "Open book", delegate(int at) { Open("Ink & Ember > Her desires", delegate { return PieceBook(font, new List<Project> { desires }, 0, "Ink & Ember > Her desires"); }); },
+            "Open book", delegate(int at) { Project ask = NotebookBook(Desires() ?? desires, desires.Parts[asks[at]]); Open("Ink & Ember > Her desires", delegate { return PieceBook(font, new List<Project> { ask }, 0, "Ink & Ember > Her desires"); }); },
             -1, null, null);
     }
 
@@ -5033,9 +5059,11 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     // which book it is at the top left, Read aloud beside Back at the top right.
     private Control PieceBook(Font font, List<Project> all, int at, string backTo)
     {
-        Project one = ReadProject(all[at].File) ?? all[at];
+        // Read fresh from its file; a notebook's one day or request (NotebookBook) has none, and no count of books.
+        Project one = all[at].File == null ? all[at] : ReadProject(all[at].File) ?? all[at];
+        bool alone = all[at].File == null && Notebook(one);
         Panel page = new Panel { Size = new Size(634, 470), BackColor = Color.Transparent };
-        Book book = new Book(this, font, "BOOK " + (at + 1) + " OF " + all.Count) { Location = new Point(0, 0), Size = new Size(634, 466) };
+        Book book = new Book(this, font, alone ? (one.Kind == "journal" ? "HER JOURNAL" : "HER DESIRES") : "BOOK " + (at + 1) + " OF " + all.Count) { Location = new Point(0, 0), Size = new Size(634, 466) };
         if (one.Kind == PrintKind) ScadEntry(page, book, delegate { Open("Craft Corner > " + one.Title, delegate { return PieceBook(font, all, at, backTo); }); });
         else book.First = delegate(Graphics g, RectangleF left)
         {
@@ -5087,6 +5115,12 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         string counted = one.Kind == PrintKind ? " PRINTS" : one.Kind == "journal" ? " ENTRIES" : one.Kind == "desires" ? " REQUESTS" : one.Kind == DrawingKind ? " LESSONS" : " PARTS";
         if (one.Parts.Count == 1) counted = counted.Substring(0, counted.Length - (counted.EndsWith("IES") ? 3 : 1)) + (counted.EndsWith("IES") ? "Y" : "");
         book.Foot = one.Parts.Count + counted + "   " + (one.Kind == PrintKind ? "OPENSCAD " + ScadState.ToUpperInvariant() : (one.Topic ?? "").ToUpperInvariant() + "   " + (one.Kind ?? "").ToUpperInvariant());
+        // One day or request: its own date or name and its parts, as its card counts them.
+        if (alone)
+        {
+            int parts = one.Kind == "journal" ? one.Needs[0] : one.Written.Count;
+            book.Foot = one.Parts[0].ToUpperInvariant() + "   " + (one.Kind == "journal" ? one.Done[0] + " OF " : "") + parts + (parts == 1 ? " PART" : " PARTS");
+        }
         book.Circles = journaled || one.Kind == PrintKind ? new List<FootMark>() : Estimates(one);
         page.Controls.Add(book);
         System.Text.StringBuilder aloud = new System.Text.StringBuilder(one.Title + ". ");

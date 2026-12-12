@@ -1,5 +1,6 @@
 # Her menus and labels in Bengali: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe খোলো
+Open Mainframe	Mainframe খোলো
 Her folder	তার ফোল্ডার
 Play	চালাও
 Music	গান
@@ -8,6 +9,8 @@ Connect four	কানেক্ট ফোর
 Tic-tac-toe	টিক-ট্যাক-টো
 Rock, paper, scissors	পাথর, কাগজ, কাঁচি
 Hide DesktopNeon	DesktopNeon লুকাও
+Hide her	তাকে লুকাও
+Show her	তাকে দেখাও
 Hologram	হোলোগ্রাম
 Normal	স্বাভাবিক
 Small	ছোট
@@ -38,6 +41,7 @@ Join the Discord	Discord-এ যোগ দাও
 Copy error details	ত্রুটির বিবরণ কপি করো
 Check for updates	আপডেট দেখো
 Quit DesktopNeon	DesktopNeon বন্ধ করো
+Quit	বন্ধ করো
 MAINFRAME	MAINFRAME
 Settings	সেটিংস
 Mods	মড

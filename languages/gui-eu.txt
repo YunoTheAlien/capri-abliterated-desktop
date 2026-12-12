@@ -1,5 +1,6 @@
 # Her menus and labels in Basque: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Ireki DesktopNeon Mainframe
+Open Mainframe	Ireki Mainframe
 Her folder	Bere karpeta
 Play	Erreproduzitu
 Music	Musika
@@ -8,6 +9,8 @@ Connect four	Lau ondo konektatu
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Harria, papera, makila
 Hide DesktopNeon	Ezkutatu DesktopNeon
+Hide her	Ezkutatu bera
+Show her	Erakutsi bera
 Hologram	Hologramak
 Normal	Arrunta
 Small	Txikia
@@ -38,6 +41,7 @@ Join the Discord	Sartu Discord-era
 Copy error details	Kopiatu errorearen xehetasunak
 Check for updates	Bilatu eguneraketak
 Quit DesktopNeon	Itxi DesktopNeon
+Quit	Itxi
 MAINFRAME	MAINFRAME
 Settings	Ezarpenak
 Mods	Modak

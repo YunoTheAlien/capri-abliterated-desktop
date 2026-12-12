@@ -177,7 +177,7 @@ namespace CapriDesktop
         }
     }
 
-    // One line's feeling from a cue before it: "(joyful) You came back." For voices that don't act cues, it shifts that
+    // One line's feeling from a cue before it: "[joyful] You came back." For voices that don't act cues, it shifts that
     // line's pitch, pace and loudness only, pitch by three semitones at most.
     internal static class VoiceFeel
     {

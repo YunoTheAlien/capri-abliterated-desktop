@@ -1,5 +1,6 @@
 # Her menus and labels in Nepali: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe खोल्नुहोस्
+Open Mainframe	Mainframe खोल्नुहोस्
 Her folder	उसको फोल्डर
 Play	बजाउनुहोस्
 Music	सङ्गीत
@@ -8,6 +9,8 @@ Connect four	चार लहरमा
 Tic-tac-toe	टिक-ट्याक-टो
 Rock, paper, scissors	ढुङ्गा, कागज, कैँची
 Hide DesktopNeon	DesktopNeon लुकाउनुहोस्
+Hide her	उसलाई लुकाउनुहोस्
+Show her	उसलाई देखाउनुहोस्
 Hologram	होलोग्राम
 Normal	सामान्य
 Small	सानो
@@ -38,6 +41,7 @@ Join the Discord	Discord मा सामेल हुनुहोस्
 Copy error details	त्रुटिको विवरण प्रतिलिपि गर्नुहोस्
 Check for updates	अपडेट जाँच गर्नुहोस्
 Quit DesktopNeon	DesktopNeon बन्द गर्नुहोस्
+Quit	बन्द गर्नुहोस्
 MAINFRAME	MAINFRAME
 Settings	सेटिङ
 Mods	मोडहरू

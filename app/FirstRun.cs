@@ -1283,9 +1283,11 @@ namespace CapriDesktop
                 }
             }
 
+            private DragPace dragPace;
             // Dragged by any spot that isn't a control, like the Mainframe.
             protected override void WndProc(ref Message message)
             {
+                if ((dragPace ?? (dragPace = new DragPace(this))).Moved(ref message)) return;
                 if (message.Msg == 0x0231) moved = true;
                 base.WndProc(ref message);
                 if (message.Msg == 0x0084 && message.Result == new IntPtr(1)) message.Result = new IntPtr(2);

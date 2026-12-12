@@ -1,5 +1,6 @@
 # Her menus and labels in Amharic: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframeን ክፈት
+Open Mainframe	Mainframeን ክፈት
 Her folder	የእሷ ማህደር
 Play	አጫውት
 Music	ሙዚቃ

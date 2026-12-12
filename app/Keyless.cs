@@ -852,6 +852,13 @@ namespace CapriDesktop
                     throw new Exception("Grown lines weren't kept once each.");
                 string[] back = Expansion.Lines("Sassy", "Playful", 3, "petted");
                 if (back.Length != 4 || back[3] != "Four.") throw new Exception("Grown lines didn't read back in their section: " + string.Join("|", back));
+                // Cased when kept and when read: a capital on each sentence and on a lone "i", tokens and cues untouched.
+                string fixedLine = Expansion.Cased("[sigh] welcome back. i'm here, %name%... i think. is it me i see?");
+                if (fixedLine != "[sigh] Welcome back. I'm here, %name%... I think. Is it me I see?") throw new Exception("A grown line wasn't cased: " + fixedLine);
+                File.AppendAllText(Path.Combine(root, "Sassy Playful wanting 3.txt"), "well, i'd say so. you did it." + Environment.NewLine);
+                string[] cased = Expansion.Lines("Sassy", "Playful", 3, "petted");
+                if (Expansion.Add("Sassy", "Playful", 3, "petted", new[] { "hi. i'll stay" }) != 1 || Array.IndexOf(Expansion.Lines("Sassy", "Playful", 3, "petted"), "Hi. I'll stay") < 0 || Array.IndexOf(cased, "Well, I'd say so. You did it.") < 0)
+                    throw new Exception("Grown lines weren't cased when kept or read: " + string.Join("|", cased));
                 string first = Path.Combine(root, "Sassy Playful wanting 3.txt");
                 File.AppendAllText(first, new string('x', Expansion.Roll));
                 Expansion.Add("Sassy", "Playful", 3, "petted", new[] { "Five." });
@@ -990,9 +997,31 @@ namespace CapriDesktop
             {
                 string row = raw.Trim();
                 if (row.StartsWith("## ", StringComparison.Ordinal)) { under = string.Equals(row.Substring(3).Trim(), section, StringComparison.OrdinalIgnoreCase); continue; }
-                if (under && row.Length > 0 && !row.StartsWith(">", StringComparison.Ordinal) && !row.StartsWith("#", StringComparison.Ordinal)) lines.Add(row);
+                if (under && row.Length > 0 && !row.StartsWith(">", StringComparison.Ordinal) && !row.StartsWith("#", StringComparison.Ordinal)) lines.Add(Cased(row));
             }
             return lines.ToArray();
+        }
+
+        // A grown line reads as sentences: a capital starts each one, and a lone "i" is "I". %tokens% and [cues]
+        // stay as written; after "..." the sentence goes on.
+        private static readonly Regex LoneI = new Regex(@"(?<![\w'\u2019%])i(?=(?:['\u2019](?:m|ll|ve|d))?(?![\w'\u2019]))");
+        internal static string Cased(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return line ?? "";
+            line = LoneI.Replace(line, "I");
+            StringBuilder cased = new StringBuilder(line.Length);
+            bool start = true;
+            for (int i = 0; i < line.Length; i++)
+            {
+                char c = line[i];
+                int shut = c == '%' ? line.IndexOf('%', i + 1) : c == '[' ? line.IndexOf(']', i + 1) : -1;
+                if (shut > i + 1 && (c == '[' || Regex.IsMatch(line.Substring(i + 1, shut - i - 1), @"^\w+$")))
+                { cased.Append(line, i, shut - i + 1); if (c == '%') start = false; i = shut; continue; }
+                if (char.IsLetterOrDigit(c)) { cased.Append(start ? char.ToUpperInvariant(c) : c); start = false; continue; }
+                cased.Append(c);
+                if ((c == '.' || c == '!' || c == '?') && i + 1 < line.Length && char.IsWhiteSpace(line[i + 1]) && !(c == '.' && i >= 2 && line[i - 1] == '.' && line[i - 2] == '.')) start = true;
+            }
+            return cased.ToString();
         }
 
         // A file of its own in the folder, by name: memes.txt and its overflow.
@@ -1169,7 +1198,7 @@ namespace CapriDesktop
                 foreach (string file in files)
                     foreach (string row in File.ReadAllText(file, Encoding.UTF8).Replace("\r\n", "\n").Split('\n')) if (row.Trim().Length > 0) had.Add(row.Trim());
                 List<string> fresh = new List<string>();
-                foreach (string line in lines) { string one = (line ?? "").Trim(); if (one.Length > 0 && !one.StartsWith("#", StringComparison.Ordinal) && had.Add(one)) fresh.Add(one); }
+                foreach (string line in lines) { string one = Cased((line ?? "").Trim()); if (one.Length > 0 && !one.StartsWith("#", StringComparison.Ordinal) && had.Add(one)) fresh.Add(one); }
                 if (fresh.Count == 0) return 0;
                 string path = files.Count == 0 ? stem + ".txt" : files[files.Count - 1];
                 if (File.Exists(path) && new FileInfo(path).Length >= Roll) path = stem + "_" + files.Count + ".txt";

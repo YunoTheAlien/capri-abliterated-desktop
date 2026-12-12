@@ -389,11 +389,32 @@ namespace CapriDesktop
             if (restack) Restack();
         }
 
+        // Rows built in CALENDAR's tree that live in other panels: their row, its panel, and the row it goes before (null: last).
+        private static readonly string[,] RowHomes = { { "Never watch", "WATCH", "Screens" }, { "Doomscroll sites", "DOOMSCROLL", null }, { "Her prompt", "GENERAL SETTINGS", null }, { "Your prompt", "GENERAL SETTINGS", null }, { "Lines come back", "CAPRI", null } };
+
+        private void HomeRows()
+        {
+            for (int at = 0; at < RowHomes.GetLength(0); at++)
+            {
+                string name = RowHomes[at, 0], before = RowHomes[at, 2];
+                PageRow row = pageRows.Find(one => one.Key == "CALENDAR/" + name);
+                Panel home = FindPanel(RowHomes[at, 1]);
+                if (row == null || home == null) continue;
+                pageRows.Remove(row);
+                int place = before == null ? -1 : pageRows.FindIndex(one => one.Key == home.Id + "/" + before);
+                if (place < 0) place = pageRows.FindLastIndex(one => one.Home == home) + 1;
+                row.Home = home;
+                row.Key = home.Id + "/" + name;
+                pageRows.Insert(place, row);
+            }
+        }
+
         // As the page is built: her rows taken as built, their categories made, the saved order laid again with them in it,
         // and the arrangement laid.
         private void StageThree()
         {
             CaptureRows();
+            HomeRows();
             MakeOwnPanels();
             SavedOrder();
             ArrangeRows(false);

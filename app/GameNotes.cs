@@ -79,6 +79,108 @@ namespace CapriDesktop
             }
         }
 
+        // Set by her: her current brain asked one thing to the side (system, user, reply limit). It throws with no brain.
+        internal static Func<string, string, int, string> Organiser;
+
+        internal const string Organising =
+            "You organise the controls a player saved for a game, so you can read them quickly while you play it. You get the whole file. " +
+            "Reply with the whole file and nothing else. Keep its first line, and any line starting with >! as it is. Group the other lines the way you'll find them fastest, " +
+            "each group under a ## heading you choose. Write a key held with another the shared way, such as CTRL+E for control+e. " +
+            "When you can't tell which action a line's control is for, leave the line where it is and put a line under it that reads exactly: " + CannotPair + ". " +
+            "Only move lines: never change, reword, shorten, join or drop a word, and add nothing but those headings and those lines.";
+
+        internal const string CannotPair = "cannot pair this";
+        // In every organised file, under its first line, so a combination typed later is written the same way.
+        internal const string ComboComment = ">! A key held with another is written with + between them, such as CTRL+E for control and E together.";
+
+        // After the controls window closed: organised only when what they saved differs from what was there. True when asked.
+        internal static bool AfterEdit(string game, string before)
+        {
+            string saved = Controls(game);
+            if (saved == before || saved.Length == 0 || Organiser == null) return false;
+            OrganiseLater(game, saved);
+            return true;
+        }
+
+        // Her brain organises a saved controls file off her thread.
+        internal static void OrganiseLater(string game, string saved)
+        {
+            if (Organiser == null || string.IsNullOrEmpty(saved)) return;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { OrganiseNow(game, saved); }
+                catch (Exception error) { Brain.Log("game controls", -1, "Not organised: " + error.Message); }
+            });
+        }
+
+        // Their saved file goes to her brain and comes back organised. Written only with every word they wrote kept and the
+        // file unchanged meanwhile, so a newer save wins; the old text goes to .bak first. Null when written, else why not.
+        internal static string OrganiseNow(string game, string saved)
+        {
+            Func<string, string, int, string> organiser = Organiser;
+            string path = Place(Name(game));
+            if (organiser == null || path == null) return "no brain or no game";
+            string reply = organiser(Organising, saved, Math.Min(4000, saved.Length / 3 + 300));
+            string organised = Regex.Replace((reply ?? "").Trim(), @"^```[a-z]*\s*\n|\n```\s*$", "").Trim();
+            string why = WordsKept(saved, organised);
+            if (why != null) { Brain.Log("game controls", -1, "Not organised for " + Name(game) + ": " + why); return why; }
+            if (organised.IndexOf(ComboComment, StringComparison.Ordinal) < 0)
+            {
+                int first = organised.IndexOf('\n');
+                organised = first < 0 ? organised + "\n" + ComboComment : organised.Substring(0, first + 1) + ComboComment + "\n" + organised.Substring(first + 1);
+            }
+            path = Path.ChangeExtension(path, "controls.md");
+            lock (writing)
+            {
+                if (!File.Exists(path) || File.ReadAllText(path).Trim() != saved) return "a newer save came first";
+                File.Copy(path, path + ".bak", true);
+                string temporary = path + ".new";
+                File.WriteAllText(temporary, organised + Environment.NewLine);
+                File.Replace(temporary, path, null);
+            }
+            return null;
+        }
+
+        // Null when every word they saved is still there as often, and any word more is on a line she may add: a heading, a
+        // comment, or one saying a control couldn't be paired. Control reads as CTRL, so control+e may become CTRL+E.
+        internal static string WordsKept(string saved, string organised)
+        {
+            if (organised.Length == 0) return "the reply was empty";
+            Dictionary<string, int> had = Words(saved, false), have = Words(organised, false), added = Words(organised, true);
+            foreach (KeyValuePair<string, int> one in had)
+            {
+                int now;
+                if (!have.TryGetValue(one.Key, out now) || now < one.Value) return "the word \"" + one.Key + "\" went missing";
+            }
+            foreach (KeyValuePair<string, int> one in have)
+            {
+                int was, onAdded;
+                had.TryGetValue(one.Key, out was);
+                added.TryGetValue(one.Key, out onAdded);
+                if (one.Value - was > onAdded) return "the word \"" + one.Key + "\" was added";
+            }
+            return null;
+        }
+
+        private static Dictionary<string, int> Words(string text, bool addedOnly)
+        {
+            Dictionary<string, int> counted = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (string line in text.Split('\n'))
+            {
+                string start = line.TrimStart(), plain = line.Trim().TrimStart('-', '*', ' ').TrimEnd('.', ' ');
+                bool mayAdd = start.StartsWith("#", StringComparison.Ordinal) || start.StartsWith(">!", StringComparison.Ordinal) || string.Equals(plain, CannotPair, StringComparison.OrdinalIgnoreCase);
+                if (addedOnly && !mayAdd) continue;
+                foreach (Match word in Regex.Matches(line, @"[\p{L}\p{N}']+"))
+                {
+                    string one = string.Equals(word.Value, "control", StringComparison.OrdinalIgnoreCase) ? "ctrl" : word.Value;
+                    int n;
+                    counted.TryGetValue(one, out n);
+                    counted[one] = n + 1;
+                }
+            }
+            return counted;
+        }
+
         internal static string Do(ToolArguments args)
         {
             string game = Name(string.IsNullOrWhiteSpace(args.Name) ? Hands.GameOpen() : args.Name);

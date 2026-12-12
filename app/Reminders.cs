@@ -178,15 +178,24 @@ namespace CapriDesktop
             }
         }
 
+        // Lines due now from elsewhere (her calendar), said before her own reminders and not kept.
+        private readonly List<string> dueNow = new List<string>();
+
+        internal void Say(string line)
+        {
+            lock (gate) dueNow.Add(line);
+        }
+
         internal bool Waiting(DateTime now)
         {
-            lock (gate) return reminders.Exists(reminder => !reminder.Said && reminder.Due <= now);
+            lock (gate) return dueNow.Count > 0 || reminders.Exists(reminder => !reminder.Said && reminder.Due <= now);
         }
 
         internal string Take(DateTime now)
         {
             lock (gate)
             {
+                if (dueNow.Count > 0) { string first = dueNow[0]; dueNow.RemoveAt(0); return first; }
                 Reminder next = null;
                 foreach (Reminder candidate in reminders)
                     if (!candidate.Said && candidate.Due <= now && (next == null || candidate.Due < next.Due)) next = candidate;

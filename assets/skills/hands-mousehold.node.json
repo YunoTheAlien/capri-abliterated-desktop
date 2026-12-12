@@ -1,0 +1,13 @@
+{
+  "type": "holdmouse",
+  "title": "Hold mouse",
+  "group": "Hands",
+  "about": "Holds a mouse button down where the cursor is, up to 10 s.",
+  "ins": [],
+  "outs": [["done", "true/false"]],
+  "set": [
+    { "key": "button", "type": "text", "def": "left" },
+    { "key": "for", "type": "number", "def": 0.5, "min": 0.05, "max": 10 }
+  ],
+  "uses": "hands.mousehold"
+}

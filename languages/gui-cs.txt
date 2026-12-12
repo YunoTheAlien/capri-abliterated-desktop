@@ -1,5 +1,6 @@
 # Her menus and labels in Czech: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Otevřít DesktopNeon Mainframe
+Open Mainframe	Otevřít Mainframe
 Her folder	Její složka
 Play	Přehrát
 Music	Hudba
@@ -8,6 +9,8 @@ Connect four	Čtyři v řadě
 Tic-tac-toe	Piškvorky
 Rock, paper, scissors	Kámen, nůžky, papír
 Hide DesktopNeon	Skrýt DesktopNeon
+Hide her	Skrýt ji
+Show her	Zobrazit ji
 Hologram	Hologram
 Normal	Normální
 Small	Malé
@@ -38,6 +41,7 @@ Join the Discord	Připoj se na Discord
 Copy error details	Kopírovat podrobnosti chyby
 Check for updates	Hledat aktualizace
 Quit DesktopNeon	Ukončit DesktopNeon
+Quit	Ukončit
 MAINFRAME	MAINFRAME
 Settings	Nastavení
 Mods	Mody

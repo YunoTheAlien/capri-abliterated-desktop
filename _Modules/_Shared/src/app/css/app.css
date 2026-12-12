@@ -1731,8 +1731,9 @@ select.small { min-height: 24px; }
   padding: 3px 10px 5px; font: 600 10px var(--head); letter-spacing: .14em; text-transform: uppercase;
   color: var(--ink-3); border-top: 1px solid var(--panel-2); user-select: none; }
 .cardAttributeBar:hover { color: var(--gold); }
-.cardAttributeBar .caret.turned { transform: rotate(90deg); transition: transform .15s; }
-.cardAttributeBar.open .caret.turned { transform: rotate(-90deg); }
+/* One mark after the word, filled: down while open, pointing back at the word while folded. */
+.cardAttributeBar .caret.turned { transform: rotate(180deg); transition: transform .15s; }
+.cardAttributeBar.open .caret.turned { transform: rotate(90deg); }
 .cardAttributePanel { position: absolute; left: 8px; right: 8px; top: 100%; z-index: -1;
   background: var(--panel-2); border: 1px solid var(--rule-2); border-top: 0; border-radius: 0 0 8px 8px;
   box-shadow: 0 14px 30px rgba(var(--shadow-rgb), .5); padding: 8px 10px 10px; animation: slideout .16s ease-out; }

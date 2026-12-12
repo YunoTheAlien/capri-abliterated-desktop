@@ -815,7 +815,8 @@ namespace CapriDesktop
         // A code mod's own page, opened from the mod: one at a time, in a sheet like its options, bigger if it wants.
         private ModOptionsSheet pageSheet;
 
-        internal void OpenModPage(string id, string title, Control made, Func<Control> remake = null)
+        // group: the mod's size group for the page (API 27), its size kept for every page of the group; null keeps it by title.
+        internal void OpenModPage(string id, string title, Control made, Func<Control> remake = null, string group = null)
         {
             // A page from the same mod opens where its last one stood, so moving between them doesn't send it back.
             Point? was = null;
@@ -827,8 +828,8 @@ namespace CapriDesktop
             if (!resizing) joinedRemakes.Clear();
             Size wanted = made.Width > 0 && made.Height > 0 ? made.Size : made.PreferredSize;
             int wide = Math.Max(360, Math.Min(1200, wanted.Width + 48)), tall = Math.Max(160, Math.Min(900, wanted.Height + 84));
-            float more = remake == null ? 1f : capri.PageSize(id, title);
-            pageSheet = new ModOptionsSheet(this, SheetZoom(wide, tall, more), id, title, made, wide, tall, remake, more);
+            float more = remake == null ? 1f : capri.PageSize(id, title, group);
+            pageSheet = new ModOptionsSheet(this, SheetZoom(wide, tall, more), id, title, made, wide, tall, remake, more, group);
             pageSheet.At = was;
             pageSheet.Show(this);
             pageSheet.Activate();
@@ -838,15 +839,15 @@ namespace CapriDesktop
         private bool resizing;
         private readonly Dictionary<string, KeyValuePair<Func<Control>, int>> joinedRemakes = new Dictionary<string, KeyValuePair<Func<Control>, int>>();
 
-        private void ResizedModPage(string id, string title, Func<Control> remake, float more)
+        private void ResizedModPage(string id, string title, string group, Func<Control> remake, float more)
         {
-            capri.SetPageSize(id, title, more);
+            capri.SetPageSize(id, title, group, more);
             Control made = remake();
             if (made == null) return;
             resizing = true;
             try
             {
-                OpenModPage(id, title, made, remake);
+                OpenModPage(id, title, made, remake, group);
                 foreach (KeyValuePair<string, KeyValuePair<Func<Control>, int>> joined in new List<KeyValuePair<string, KeyValuePair<Func<Control>, int>>>(joinedRemakes))
                 {
                     Control again = joined.Value.Key();
@@ -948,6 +949,8 @@ namespace CapriDesktop
 #if CHECKS
         // The mod page's corner grip for the checks: whether it has one, a drag of it to a width, its picture.
         internal bool ModPageGrips { get { return pageSheet != null && !pageSheet.IsDisposed && pageSheet.Grips; } }
+        // How much bigger than its own the page shown opened, 0 with none.
+        internal float ModPageMore { get { return pageSheet == null || pageSheet.IsDisposed ? 0f : pageSheet.More; } }
 
         internal void DragModPage(int width) { if (pageSheet != null && !pageSheet.IsDisposed) pageSheet.DragTo(width); }
 
@@ -1031,14 +1034,15 @@ namespace CapriDesktop
             // Made again at a new size by its mod, or null for a page with no corner grip; how much bigger than its own.
             private readonly Func<Control> remake;
             internal readonly float More;
-            private readonly string title;
+            private readonly string title, group;
 
-            internal ModOptionsSheet(Mainframe owner, float zoom, string id, string title, Control made, int wide, int tall, Func<Control> remake = null, float more = 1f)
+            internal ModOptionsSheet(Mainframe owner, float zoom, string id, string title, Control made, int wide, int tall, Func<Control> remake = null, float more = 1f, string group = null)
                 : base(owner, zoom, title, title.ToUpperInvariant() + " >", wide, tall)
             {
                 ModId = id;
                 this.title = title;
                 this.remake = remake;
+                this.group = group;
                 More = more;
                 ScaleMod(made, zoom, false);
                 made.Bounds = Box(24, 60, wide - 48, tall - 84);
@@ -1109,7 +1113,7 @@ namespace CapriDesktop
                 if (remake == null || sizedFrom.Width <= 0) return;
                 float more = Math.Max(1f, Math.Min(MostMore, More * Width / sizedFrom.Width));
                 if (Math.Abs(more - More) < 0.01f) { Size = sizedFrom; return; }
-                Frame.ResizedModPage(ModId, title, remake, more);
+                Frame.ResizedModPage(ModId, title, group, remake, more);
             }
 
 #if CHECKS

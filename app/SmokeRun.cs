@@ -379,7 +379,8 @@ namespace CapriDesktop
 #endif
 
         // Sections that walk a whole mod through its days take longer than three minutes: Neoni's runs about two and three-quarters.
-        private static readonly HashSet<string> Longer = new HashSet<string> { "SmokeNeoniMod" };
+        // The block placer's check is in three parts, each about two minutes, so none needs the longer limit; its eyes pass does.
+        private static readonly HashSet<string> Longer = new HashSet<string> { "SmokeNeoniMod", "SmokePlacerEyes" };
 
         internal static void Begin(string phase, string name, int seconds)
         {

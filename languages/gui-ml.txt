@@ -1,5 +1,6 @@
 # Her menus and labels in Malayalam: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe തുറക്കുക
+Open Mainframe	Mainframe തുറക്കുക
 Her folder	അവളുടെ ഫോൾഡർ
 Play	പ്ലേ
 Music	സംഗീതം
@@ -8,6 +9,8 @@ Connect four	Connect Four
 Tic-tac-toe	ടിക്-ടാക്-ടോ
 Rock, paper, scissors	കല്ല്, കടലാസ്, കത്രിക
 Hide DesktopNeon	DesktopNeon മറയ്ക്കുക
+Hide her	അവളെ മറയ്ക്കുക
+Show her	അവളെ കാണിക്കുക
 Hologram	ഹോളോഗ്രാം
 Normal	സാധാരണം
 Small	ചെറുത്

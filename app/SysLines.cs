@@ -26,6 +26,15 @@ namespace CapriDesktop
         // they keep in front; a name here settles it.
         internal const string CalendarKey = "my calendar";
 
+        // These left this file for Settings and are read from her settings; a sys.md from before hands them over once.
+        internal const string SysPromptKey = "sys prompt", YouPromptKey = "you prompt";
+        internal static readonly string[] MovedKeys = { ExcludedKey, CalendarKey, Doomscroll.ListKey, SysPromptKey, YouPromptKey };
+        internal static Func<string, string> Moved = delegate { return null; };
+
+        // Her hello and goodbye come from her personality's lines and her broken line is in code, so these go, not carried.
+        internal static readonly string[] DroppedKeys = { "hello morning", "hello late", "hello day", "goodbye", "broken", "personality lines" };
+        internal const string BrokenLine = "There's something seriously broken with my code.";
+
         // Her quiet left sys.md for the Focus / Quiet settings window and her settings; the names stay so a sys.md from before
         // is read once and tidied.
         internal const string QuietHeading = "## Her quiet";
@@ -90,6 +99,70 @@ namespace CapriDesktop
                 return said.Count == 0 ? null : said;
             }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+        }
+
+        // The sections that held what left for Settings, taken out once nothing of theirs is left under them.
+        private static readonly string[] MovedHeadings = { "Never watch these", "Her calendar", "Doomscroll guard", "What goes in front of a line", "What she says herself", "How she comes and goes" };
+        private const string AppBanner = "############### app settings";
+
+        // A sys.md from before Settings held these: each moved line's value by name, every moved and dropped line taken
+        // out with its section, the file kept first as a spare. Null when it had none.
+        internal static Dictionary<string, string> TakeMoved(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+                string text = CapriDesktop.Notes.ReadAll(path);
+                string newline = text.Contains("\r\n") ? "\r\n" : "\n";
+                List<string> rows = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
+                Dictionary<string, string> said = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                bool changed = false;
+                for (int at = 0; at < rows.Count; at++)
+                {
+                    string one = rows[at].Trim();
+                    if (one.Length == 0 || one.StartsWith(">", StringComparison.Ordinal) || one.StartsWith("#", StringComparison.Ordinal)) continue;
+                    int colon = one.IndexOf(':');
+                    if (colon <= 0) continue;
+                    string name = one.Substring(0, colon).Trim().ToLowerInvariant();
+                    bool moved = Array.IndexOf(MovedKeys, name) >= 0;
+                    if (!moved && Array.IndexOf(DroppedKeys, name) < 0) continue;
+                    // The prompts keep their trailing space: "> sys: " is the value, not "> sys:".
+                    string value = rows[at].Substring(rows[at].IndexOf(':') + 1).TrimStart(' ', '\t').TrimEnd('\r');
+                    if (moved && !said.ContainsKey(name)) said[name] = value;
+                    rows.RemoveAt(at);
+                    at--;
+                    changed = true;
+                }
+                if (!changed) return null;
+                foreach (string heading in MovedHeadings)
+                {
+                    int head = rows.FindIndex(row => row.Trim().StartsWith("#", StringComparison.Ordinal) && string.Equals(row.Trim().TrimStart('#').Trim(), heading, StringComparison.OrdinalIgnoreCase));
+                    if (head < 0) continue;
+                    int end = head + 1;
+                    bool theirs = false;
+                    for (; end < rows.Count && !rows[end].TrimStart().StartsWith("#", StringComparison.Ordinal); end++)
+                        if (rows[end].Trim().Length > 0 && !rows[end].TrimStart().StartsWith(">", StringComparison.Ordinal)) theirs = true;
+                    if (!theirs) rows.RemoveRange(head, end - head);
+                }
+                // The app settings banner goes once no section is left under it.
+                int banner = rows.FindIndex(row => row.Trim() == AppBanner);
+                int next = banner + 1;
+                while (banner >= 0 && next < rows.Count && rows[next].Trim().Length == 0) next++;
+                if (banner >= 0 && (next >= rows.Count || rows[next].Trim().StartsWith("###############", StringComparison.Ordinal))) rows.RemoveRange(banner, next - banner);
+                KeepSpare(path);
+                Notes.Put(path, string.Join(newline, rows.ToArray()));
+                lock (writing) { read = DateTime.MinValue; wasLong = -1; }
+                return said;
+            }
+            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+        }
+
+        // A copy of the file as it was: name.bak, or a timed spare beside one of theirs, the newest kept.
+        internal static void KeepSpare(string path)
+        {
+            string old = path + ".bak";
+            File.Copy(path, File.Exists(old) ? SpareFiles.Name(path) : old);
+            SpareFiles.Prune(path, Notes.MostSpares);
         }
 
         internal static bool On(string said, bool blank) { return Yes(said, blank); }
@@ -199,10 +272,6 @@ namespace CapriDesktop
             return plain == "1" || plain.Equals("yes", StringComparison.OrdinalIgnoreCase) || plain.Equals("on", StringComparison.OrdinalIgnoreCase) || plain.Equals("true", StringComparison.OrdinalIgnoreCase);
         }
 
-        // Whether her hello and goodbye come from whoever she is, or from the lines below. 1 is her personality.
-        // Her error line is never part of this: that one has to read the same whoever she is, or a report of it
-        // means nothing.
-        internal const string OwnLinesKey = "personality lines";
         internal static string Kept;
 
         private static readonly object writing = new object();
@@ -236,17 +305,6 @@ namespace CapriDesktop
             { "holiday", "holiday" },
             { "distracted", "distracted" },
             { "error", "error" }
-        };
-
-        // Lines she actually says, as opposed to the labels above; several can be offered split on "|", and she takes
-        // one at random, so even her hellos can be rewritten.
-        internal static readonly string[,] Spoken =
-        {
-            { "hello morning", "Good morning, choom." },
-            { "hello late", "Isn't it late, choom?" },
-            { "hello day", "Miss me, choom?" },
-            { "goodbye", "Later, choom. | Don't be long. | Going dark. | See you soon." },
-            { "broken", "There's something seriously broken with my code." }
         };
 
         // The two prefixes her bubble puts in front of a line. Kept as their own keys so "> sys: " can become "Capri: "
@@ -325,17 +383,6 @@ namespace CapriDesktop
             return found.ToArray();
         }
 
-        // Whether her own hello and goodbye win over the ones in this file. On unless they say otherwise.
-        internal static bool OwnComings
-        {
-            get
-            {
-                string said = (Of(OwnLinesKey) ?? "").Trim();
-                return said.Length == 0 || said == "1" || said.Equals("yes", StringComparison.OrdinalIgnoreCase)
-                    || said.Equals("true", StringComparison.OrdinalIgnoreCase) || said.Equals("on", StringComparison.OrdinalIgnoreCase);
-            }
-        }
-
         // Only what they wrote, with no falling back. Favourites asks this before it counts anything, and
         // Calendar below falls back to Favourites, so the two would call each other round for ever.
         internal static string CalendarNamed()
@@ -367,28 +414,9 @@ namespace CapriDesktop
             return said.EndsWith(" ") ? said : said + " ";
         }
 
-        // One of the alternatives under a name, or null when they have not set any. Blank pieces are dropped so a stray
-        // bar in the middle is not a silent line.
-        internal static string Any(string name, Random luck)
-        {
-            string said = Of(name) ?? Stocked(name);
-            if (said == null) return null;
-            if (said.IndexOf('|') < 0) return said;
-            List<string> parts = new List<string>();
-            foreach (string piece in said.Split('|'))
-            {
-                string one = piece.Trim();
-                if (one.Length > 0) parts.Add(one);
-            }
-            if (parts.Count == 0) return null;
-            return parts[(luck ?? new Random()).Next(parts.Count)];
-        }
-
         // The stock text for a name (Lachy), so a caller can fall back without holding its own copy.
         internal static string Stocked(string name)
         {
-            for (int line = 0; line < Spoken.GetLength(0); line++)
-                if (string.Equals(Spoken[line, 0], name, StringComparison.OrdinalIgnoreCase)) return Spoken[line, 1];
             for (int line = 0; line < Stock.GetLength(0); line++)
                 if (string.Equals(Stock[line, 0], name, StringComparison.OrdinalIgnoreCase)) return Stock[line, 1];
             return null;
@@ -600,63 +628,17 @@ namespace CapriDesktop
             catch (Exception) { return null; }
         }
 
-        // Their text for a label, or null so an unchanged label still goes through her translator. Every "|"
-        // alternative under "What she says herself", so her translator knows them ahead; their wording is never
-        // rewritten.
-        internal static List<string> SpokenLines()
-        {
-            List<string> found = new List<string>();
-            for (int line = 0; line < Spoken.GetLength(0); line++)
-                foreach (string said in new[] { Of(Spoken[line, 0]), Spoken[line, 1] })
-                    if (!string.IsNullOrEmpty(said))
-                        foreach (string piece in said.Split('|'))
-                            if (piece.Trim().Length > 0 && !found.Contains(piece.Trim())) found.Add(piece.Trim());
-            return found;
-        }
-
-        // Her prompt lines in another language: the ">!=" line above "sys prompt" and "you prompt" holds "> sys:" or
-        // "> you:" in its words, and must never be read as a setting, a switched-off line or a note, while the setting under
-        // it keeps its value with the trailing space.
-#if CHECKS
-        internal static void PromptCheck(List<string> checks, string folder)
-        {
-            string was = Kept;
-            string path = Path.Combine(folder, "sys-prompts-" + Guid.NewGuid().ToString("N").Substring(0, 6) + ".md");
-            try
-            {
-                Kept = path;
-                Write(true);
-                Dictionary<string, string> lines = new Dictionary<string, string>
-                {
-                    { Line("sys prompt", SysMark).Trim(), "Ustawienia: sys prompt: > sys: (przed jej wierszami)" },
-                    { Line("you prompt", YouMark).Trim(), "Ustawienia: you prompt: > you: (przed twoimi)" },
-                };
-                CapriDesktop.Notes.Explained(path, lines);
-                lock (writing) { read = DateTime.MinValue; wasLong = -1; }
-                CapriDesktop.Notes.Remark(path);
-                CapriDesktop.Notes.Refresh(path, Text);
-                TopUp();
-                string after = CapriDesktop.Notes.ReadAll(path);
-                lock (writing) { read = DateTime.MinValue; wasLong = -1; }
-                bool explained = after.Contains(CapriDesktop.Notes.SettingMark + " Ustawienia: sys prompt: > sys:") && after.Contains(CapriDesktop.Notes.SettingMark + " Ustawienia: you prompt: > you:");
-                bool values = Of("sys prompt") == SysMark.Trim() || Regex.IsMatch(after, @"(?m)^sys prompt:[ \t]+> sys: ?\r?$");
-                bool kept = Regex.IsMatch(after, @"(?m)^sys prompt:[ \t]+> sys: \r?$") && Regex.IsMatch(after, @"(?m)^you prompt:[ \t]+> you: \r?$");
-                bool unread = !theirs.ContainsKey("Ustawienia") && !Regex.IsMatch(after, @"(?m)^>![ ]Ustawienia");
-                if (!explained || !values || !kept || !unread) throw new Exception("Her prompt lines in another language went wrong: explained " + explained + ", read " + values + ", trailing space kept " + kept + ", the line above read as nothing else " + unread);
-                checks.Add("PASS in another language the line above \"sys prompt\" and \"you prompt\" holds \"> sys:\" and \"> you:\" and is never read as a setting, note or switched-off line, and both settings keep their value with its trailing space");
-            }
-            finally
-            {
-                Kept = was;
-                lock (writing) { read = DateTime.MinValue; wasLong = -1; }
-                try { File.Delete(path); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            }
-        }
-#endif
+        // What she says herself from here, so her translator knows it ahead: her broken line, kept in code.
+        internal static List<string> SpokenLines() { return new List<string> { BrokenLine }; }
 
         internal static string Of(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
+            if (Array.IndexOf(MovedKeys, name.ToLowerInvariant()) >= 0)
+            {
+                string kept = Moved(name);
+                return string.IsNullOrWhiteSpace(kept) ? null : kept.Trim();
+            }
             Fresh();
             lock (writing)
             {
@@ -1261,52 +1243,7 @@ namespace CapriDesktop
                 made.AppendLine(">! Delete this file to put everything back.");
                 made.AppendLine();
                 made.AppendLine();
-                made.AppendLine("############### app settings");
-                made.AppendLine("## Never watch these");
-                made.AppendLine();
-                made.AppendLine(">! Programs Watch my screen skips. Comma separated, and a partial name is enough:");
-                made.AppendLine(">! \"brave\" covers brave.exe. Matched on the program and on its window title.");
-                made.AppendLine(">! She says nothing at all while one of these is in front.");
-                made.AppendLine();
-                made.AppendLine(Line(ExcludedKey, ""));
-                made.AppendLine();
-                made.AppendLine("## Her calendar");
-                made.AppendLine();
-                made.AppendLine(">! The app she opens to read your calendar. Blank and she uses the one you open most.");
-                made.AppendLine(">! She opens it and reads the screen. Nothing signs in and nothing is sent anywhere.");
-                made.AppendLine();
-                made.AppendLine(Line(CalendarKey, ""));
-                made.AppendLine();
-                made.AppendLine("## Doomscroll guard");
-                made.AppendLine();
-                made.AppendLine(">! Sites and apps Doomscroll guard keeps time on, once it's on in Mainframe > Settings > DOOMSCROLL.");
-                made.AppendLine(">! Comma separated. Any word counts when it is in a window's title or the program's name.");
-                made.AppendLine();
-                made.AppendLine(Line(Doomscroll.ListKey, Doomscroll.Stock));
-                made.AppendLine();
-                made.AppendLine();
                 made.AppendLine("############### convo settings");
-                made.AppendLine("## What goes in front of a line");
-                made.AppendLine();
-                made.AppendLine(">! Change these to anything. A trailing space is added for you.");
-                made.AppendLine();
-                made.AppendLine(Line("sys prompt", SysMark));
-                made.AppendLine(Line("you prompt", YouMark));
-                made.AppendLine();
-                made.AppendLine("## What she says herself");
-                made.AppendLine();
-                made.AppendLine(">! Real speech, not labels. Offer several with \"|\" between them and she picks one.");
-                made.AppendLine();
-                for (int line = 0; line < Spoken.GetLength(0); line++)
-                    made.AppendLine(Line(Spoken[line, 0], Spoken[line, 1]));
-                made.AppendLine();
-                made.AppendLine("## How she comes and goes");
-                made.AppendLine();
-                made.AppendLine(">! 1: her hello and goodbye come from her personality file. 0: from the lines above.");
-                made.AppendLine(">! Her error line is never affected either way.");
-                made.AppendLine();
-                made.AppendLine(Line(OwnLinesKey, "1"));
-                made.AppendLine();
                 made.AppendLine("## The labels after it");
                 made.AppendLine();
                 made.AppendLine(">! Taglines, not speech. They name what just happened.");

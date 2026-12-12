@@ -1,5 +1,6 @@
 # Her menus and labels in Romanian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Deschide DesktopNeon Mainframe
+Open Mainframe	Deschide Mainframe
 Her folder	Folderul ei
 Play	Redă
 Music	Muzică
@@ -8,6 +9,8 @@ Connect four	Patru în linie
 Tic-tac-toe	X și 0
 Rock, paper, scissors	Piatră, hârtie, foarfecă
 Hide DesktopNeon	Ascunde DesktopNeon
+Hide her	Ascunde-o
+Show her	Arată-o
 Hologram	Holograma
 Normal	Normal
 Small	Mic
@@ -38,6 +41,7 @@ Join the Discord	Intră pe Discord
 Copy error details	Copiază detaliile erorii
 Check for updates	Verifică actualizările
 Quit DesktopNeon	Închide DesktopNeon
+Quit	Închide
 MAINFRAME	MAINFRAME
 Settings	Setări
 Mods	Moduri

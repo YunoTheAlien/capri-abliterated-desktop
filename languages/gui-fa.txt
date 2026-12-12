@@ -1,5 +1,6 @@
 # Her menus and labels in Persian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	باز کردن DesktopNeon Mainframe
+Open Mainframe	باز کردن Mainframe
 Her folder	پوشه‌ی او
 Play	پخش
 Music	موسیقی
@@ -8,6 +9,8 @@ Connect four	چهار در یک ردیف
 Tic-tac-toe	دوز
 Rock, paper, scissors	سنگ، کاغذ، قیچی
 Hide DesktopNeon	پنهان کردن DesktopNeon
+Hide her	او را پنهان کن
+Show her	او را نشان بده
 Hologram	هولوگرام
 Normal	عادی
 Small	کوچک
@@ -38,6 +41,7 @@ Join the Discord	به Discord بپیوند
 Copy error details	کپی جزئیات خطا
 Check for updates	بررسی به‌روزرسانی‌ها
 Quit DesktopNeon	خروج از DesktopNeon
+Quit	خروج
 MAINFRAME	MAINFRAME
 Settings	تنظیمات
 Mods	مدها

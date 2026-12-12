@@ -18,7 +18,6 @@ namespace CapriDesktop
     internal sealed class FileEditor : Form
     {
         // The panel's names, a line each (Lachy).
-        internal const string PanelName = "CAPRI";                  // Her artist's NAME HERE. The file's name is the title.
         internal const string ProjectName = "HER FILES";            // Her artist's PROJECT NOTES NAME.
         internal const string TitleFace = "Capri.Font.Title.ttf";   // Capri Mainframe Bold, the font: the title, the labels and the buttons.
         internal const float BodySize = 17;                         // Share Tech Mono in px at 100%: Look.Mono in Page.Style.
@@ -60,7 +59,7 @@ namespace CapriDesktop
         private const double Fps = 24;
         private const double TypeRate = 1.5;
         private const double BodyFrames = 14;
-        private const int VersionAt = 15, NameAt = 30, ProjectAt = 35, TitleAt = 40, BodyAt = 45;
+        private const int VersionAt = 15, ProjectAt = 35, TitleAt = 40, BodyAt = 45;
         // The page's window takes over from the panel's own drawing once the sheet has stopped moving.
         private const int PageAt = 36;
         private const int LabelsDone = 42;
@@ -106,7 +105,7 @@ namespace CapriDesktop
         private Native.Surface surface;
         private Bitmap shade, grain, grained, veil;
         private int[] blurred, smeared, stretched;
-        private Font nameFont, smallFont, spineFont;
+        private Font smallFont, spineFont;
         private bool dragging, guarded, pageUp, pending;
         private Point pressedAt, startedAt;
         private Action after;
@@ -808,7 +807,6 @@ namespace CapriDesktop
         private void Dress()
         {
             DropFonts();
-            nameFont = Title(20 * a);
             smallFont = Title(11.5f * a);
             spineFont = Title(12.5f * a);
             if (grain != null) grain.Dispose();
@@ -827,7 +825,7 @@ namespace CapriDesktop
 
         private void DropFonts()
         {
-            foreach (Font font in new[] { nameFont, smallFont, spineFont }) if (font != null) font.Dispose();
+            foreach (Font font in new[] { smallFont, spineFont }) if (font != null) font.Dispose();
         }
 
         internal static Font Title(float pixels)
@@ -855,7 +853,7 @@ namespace CapriDesktop
         }
 
         // Which of the labels' letters show, as one number.
-        private int Letters() { return Typed(version.Length, VersionAt) + 100 * (Typed(version.Length, NameAt) + 100 * (Typed(PanelName.Length, NameAt) + 100 * Typed(ProjectName.Length, ProjectAt))); }
+        private int Letters() { return Typed(version.Length, VersionAt) + 100 * Typed(ProjectName.Length, ProjectAt); }
 
         private int Typed(int length, int at)
         {
@@ -907,15 +905,14 @@ namespace CapriDesktop
             PointF[] sheetShape = sheet > PanelArt.SheetLeft ? SheetShape(sheet, depth, 0) : null;
             // The blur stops a little inside the sheet's edge, so its stepped outline stays under the rim.
             frostShape = sheetShape != null ? SheetShape(sheet, depth, 1) : null;
-            string versionWords = version.Substring(0, Typed(version.Length, VersionAt)), topVersion = version.Substring(0, Typed(version.Length, NameAt));
-            string name = PanelName.Substring(0, Typed(PanelName.Length, NameAt)), project = ProjectName.Substring(0, Typed(ProjectName.Length, ProjectAt));
+            string versionWords = version.Substring(0, Typed(version.Length, VersionAt)), project = ProjectName.Substring(0, Typed(ProjectName.Length, ProjectAt));
             RectangleF ruleBox = RectangleF.FromLTRB(Sx(PanelArt.RuleLeft), Sy(PanelArt.RuleTop), Sx(Math.Max(rule, PanelArt.RuleLeft)), Sy(PanelArt.RuleBottom));
             RectangleF blockBox = RectangleF.FromLTRB(Sx(PanelArt.RuleLeft), Sy(PanelArt.BlockTop), Sx(Math.Max(block, PanelArt.RuleLeft)), Sy(PanelArt.BlockBottom));
-            PointF versionAt = new PointF(Ax(PanelArt.RuleLeft), Ay(67)), nameAt = new PointF(Ax(PanelArt.RuleLeft), Ay(83)), projectAt = new PointF(Ax(PanelArt.BlockEnd + 8), Ay(PanelArt.BlockTop - 0.5f));
+            PointF projectAt = new PointF(Ax(PanelArt.BlockEnd + 8), Ay(PanelArt.BlockTop - 0.5f));
             // The open file's name sits under HER FILES now, where there was room, rather than over the tabs.
             string openFile = docs != null && current >= 0 && current < docs.Length ? docs[current].Name : "";
             PointF openAt = new PointF(Ax(PanelArt.BlockEnd + 8), Ay(PanelArt.BlockTop + 13.5f));
-            PaintShadow(pen, spineShape, sheetShape, sheetAlpha, ruleBox, blockBox, topVersion, versionAt, name, nameAt, project, projectAt);
+            PaintShadow(pen, spineShape, sheetShape, sheetAlpha, ruleBox, blockBox, project, projectAt);
             if (sheetShape != null)
             {
                 // The sheet's own fill replaces the shadow under it, and fades from her solid red to what the art holds at the end.
@@ -937,8 +934,6 @@ namespace CapriDesktop
             pen.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             using (Brush red = new SolidBrush(Red))
             {
-                Say(pen, topVersion, smallFont, red, versionAt);
-                Say(pen, name, nameFont, red, nameAt);
                 Say(pen, project, smallFont, red, projectAt);
                 if (project.Length == ProjectName.Length) Say(pen, openFile, smallFont, red, openAt);
             }
@@ -1055,7 +1050,7 @@ namespace CapriDesktop
 
         // A soft black shadow round everything, her red text too, so it holds on any wallpaper. Drawn small, blurred
         // and stretched straight into the panel's pixels only where the shadow falls, so it costs the same at 200%.
-        private void PaintShadow(Graphics pen, PointF[] spine, PointF[] sheet, double sheetAlpha, RectangleF rule, RectangleF block, string topVersion, PointF versionAt, string name, PointF nameAt, string project, PointF projectAt)
+        private void PaintShadow(Graphics pen, PointF[] spine, PointF[] sheet, double sheetAlpha, RectangleF rule, RectangleF block, string project, PointF projectAt)
         {
             int small = Math.Max(2, (int)Math.Round(a * 2.5f));
             if (shade == null) shade = new Bitmap(Width / small + 2, Height / small + 2, PixelFormat.Format32bppPArgb);
@@ -1070,8 +1065,6 @@ namespace CapriDesktop
                     ink.FillPolygon(black, spine);
                     if (rule.Width > 0) ink.FillRectangle(black, rule);
                     if (block.Width > 0) ink.FillRectangle(black, block);
-                    Say(ink, topVersion, smallFont, black, versionAt);
-                    Say(ink, name, nameFont, black, nameAt);
                     Say(ink, project, smallFont, black, projectAt);
                 }
                 if (sheet != null) using (Brush soft = new SolidBrush(Color.FromArgb((int)(Math.Max(sheetAlpha, 0.5) * 255), Black))) ink.FillPolygon(soft, sheet);

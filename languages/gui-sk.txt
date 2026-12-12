@@ -1,5 +1,6 @@
 # Her menus and labels in Slovak: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Otvoriť DesktopNeon Mainframe
+Open Mainframe	Otvoriť Mainframe
 Her folder	Jej priečinok
 Play	Prehrať
 Music	Hudba
@@ -8,6 +9,8 @@ Connect four	Štyri v rade
 Tic-tac-toe	Križovatka
 Rock, paper, scissors	Kameň, papier, nožnice
 Hide DesktopNeon	Skryť DesktopNeon
+Hide her	Skryť ju
+Show her	Zobraziť ju
 Hologram	Hologram
 Normal	Normálne
 Small	Malá
@@ -38,6 +41,7 @@ Join the Discord	Pridaj sa k Discordu
 Copy error details	Kopírovať podrobnosti chyby
 Check for updates	Skontrolovať aktualizácie
 Quit DesktopNeon	Ukončiť DesktopNeon
+Quit	Ukončiť
 MAINFRAME	MAINFRAME
 Settings	Nastavenia
 Mods	Mody

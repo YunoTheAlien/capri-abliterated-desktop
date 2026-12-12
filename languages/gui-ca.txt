@@ -1,5 +1,6 @@
 # Her menus and labels in Catalan: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Obre DesktopNeon Mainframe
+Open Mainframe	Obre Mainframe
 Her folder	La seva carpeta
 Play	Reprodueix
 Music	Música
@@ -8,6 +9,8 @@ Connect four	Connecta quatre
 Tic-tac-toe	Tres en ratlla
 Rock, paper, scissors	Pedra, paper, tisores
 Hide DesktopNeon	Amaga DesktopNeon
+Hide her	Amaga-la
+Show her	Mostra-la
 Hologram	Holograma
 Normal	Normal
 Small	Petit
@@ -38,6 +41,7 @@ Join the Discord	Uneix-te al Discord
 Copy error details	Copia els detalls de l'error
 Check for updates	Comprova si hi ha actualitzacions
 Quit DesktopNeon	Surt de DesktopNeon
+Quit	Surt
 MAINFRAME	MAINFRAME
 Settings	Configuració
 Mods	Mods

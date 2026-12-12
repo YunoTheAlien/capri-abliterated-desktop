@@ -246,11 +246,15 @@ namespace CapriDesktop
             + "--Chime volume [sliderRow] (setting: chime volume)\n--Message sent [switch] (command: chime sent)\n--Heard you [switch] (command: chime heard)\n"
             + "--Listening [switch] (command: chime listening)\n";
         internal const string WeatherTree = "settings\n-WEATHER\n--Weather [switch] (command: weather)\n--City [entry] x156 w172 Your city\n";
+        // Built as CALENDAR; all but My calendar are sent to their own panels (RowHomes).
+        internal const string MdTree = "settings\n-CALENDAR\n--Remind me [switch] (command: remind me)\n--My calendar [entry] x156 w172 Calendar app or site\n"
+            + "--Never watch [entry] x156 w172 Apps and sites\n--Doomscroll sites [entry] x156 w172 Sites\n--Her prompt [entry] x156 w172\n--Your prompt [entry] x156 w172\n"
+            + "--Lines come back [sliderRow] (setting: lines back)\n";
         internal const string DoomscrollTree = "settings\n-DOOMSCROLL\n--Scroll limit [sliderRow] (setting: scroll limit)\n";
 
         internal const string GamesTree = "settings\n-GAMES\n--Play... [buttonSmall] x28 w161 h22 (command: mini games)\n--Controls [buttonSmall] x195 w161 h22 (command: game notes)\n"
             + "--Comments [sliderRow] (setting: comments)\n--Live reactions [switch] (command: reactions)\n--Game sounds [switch] (command: game sounds)\n"
-            + "--Gaming Mode [switch] (command: gaming)\n--Fast hands in games [switch] (command: fast hands)\n--Mute her [switch] (command: mute)\n";
+            + "--Gaming Mode [switch] (command: gaming)\n--Fast hands in games [switch] (command: fast hands)\n--Instant reflex [switch] (command: instant reflex)\n--Mute her [switch] (command: mute)\n";
         // CLIPS: its Save folder row stays her code between the two parts.
         internal const string ClipsTree = "settings\n-CLIPS\n--Clip my games [switch] (command: clips)\n--Save big moments [switch] (command: clip moments)\n";
         internal const string ClipsRecordTree = "settings\n-CLIPS\n--Open clips folder [buttonLarge] y1319 (command: open clips)\n"
@@ -270,7 +274,7 @@ namespace CapriDesktop
                 { "remember panel", delegate { capri.ToggleRememberPanel(); } }, { "on top", delegate { capri.ToggleOnTop(); } },
                 { "custom colours", delegate { OpenColours(); } },
                 { "mini games", delegate { ShowMiniGames(); } }, { "game notes", delegate { ShowGameNotes(); } }, { "reactions", delegate { capri.ToggleReactions(); } },
-                { "game sounds", delegate { capri.ToggleGameSounds(); } }, { "gaming", delegate { capri.ToggleGaming(); } }, { "fast hands", delegate { capri.ToggleFastHands(); } },
+                { "game sounds", delegate { capri.ToggleGameSounds(); } }, { "gaming", delegate { capri.ToggleGaming(); } }, { "fast hands", delegate { capri.ToggleFastHands(); } }, { "instant reflex", delegate { capri.ToggleInstantReflex(); } },
                 { "mute", delegate { capri.SetMute(gameMute.Checked); } }, { "clips", delegate { capri.ToggleClips(); } },
                 { "clip moments", delegate { capri.ToggleClipMoments(); } }, { "open clips", delegate { capri.OpenClips(); } },
                 { "husk", delegate { huskMenu.Show(huskMode, new Point(0, huskMode.Height)); } },
@@ -298,7 +302,7 @@ namespace CapriDesktop
                 { "confirm keys", delegate { ConfirmKeys(); } }, { "cancel keys", delegate { CancelKeys(); } }, { "push off", delegate { ClearPush(); } },
                 { "md editor", delegate { EditNotes(false); } }, { "her folder", delegate { capri.OpenHerFolder(); } },
                 { "personality menu", delegate { ShowPersonalityMenu(); } }, { "get to know", delegate { capri.GetToKnow(); } },
-                { "save nickname", delegate { UseNickname(); } }, { "weather", delegate { capri.ToggleWeather(); } },
+                { "save nickname", delegate { UseNickname(); } }, { "weather", delegate { capri.ToggleWeather(); } }, { "remind me", delegate { capri.ToggleRemindMe(); } },
                 { "chimes", delegate { capri.ToggleChimes(); } }, { "chime sent", delegate { capri.ToggleChime(Chime.Sent); } },
                 { "chime heard", delegate { capri.ToggleChime(Chime.Heard); } }, { "chime listening", delegate { capri.ToggleChime(Chime.Listening); } }, { "use custom", delegate { UseCustom(); } },
             };
@@ -320,7 +324,7 @@ namespace CapriDesktop
                 { "clip size", new[] { "Auto", "Up to 480p", "Up to 720p", "Up to 1080p" } },
                 { "clip bits", new[] { "Auto", "2 Mbps", "4 Mbps", "8 Mbps", "12 Mbps", "20 Mbps" } },
                 { "replies", Lengths }, { "memory", Lengths }, { "memory size", MemoryNames }, { "max reply", ReplyNames }, { "bubble", BubbleNames },
-                { "power saver", SaverNames }, { "music app", Hands.MusicSteps() }, { "perch", PerchNames }, { "explore after", AwayNames }
+                { "power saver", SaverNames }, { "music app", Hands.MusicSteps() }, { "perch", PerchNames }, { "explore after", AwayNames }, { "lines back", ComeBackNames }
             };
             Dictionary<string, Action<int>> levels = new Dictionary<string, Action<int>>(StringComparer.OrdinalIgnoreCase)
             {
@@ -355,6 +359,7 @@ namespace CapriDesktop
                 { "music app", delegate(int at) { musicAppName.Text = Hands.MusicSteps()[at]; capri.SetMusicApp(at); } },
                 { "perch", delegate(int at) { capri.SetPerchFps(Companion.PerchRates[at]); ShowPerch(); } },
                 { "explore after", delegate(int at) { capri.SetExploreAfter(AwayTimes[at]); } },
+                { "lines back", delegate(int at) { if (!syncing) capri.SetLinesBack(Companion.LinesBackSteps[at]); } },
             };
             VoiceWiring(commands, steps, levels);
             return new TreeWiring

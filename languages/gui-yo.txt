@@ -1,5 +1,6 @@
 # Her menus and labels in Yoruba: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Ṣí DesktopNeon Mainframe
+Open Mainframe	Ṣí Mainframe
 Her folder	Àpò rẹ̀
 Play	Ṣe
 Music	Orin
@@ -38,6 +39,7 @@ Join the Discord	Darapọ̀ mọ́ Discord
 Copy error details	Daakọ àlàyé àṣìṣe
 Check for updates	Ṣayẹ̀wò fún àtúnṣe
 Quit DesktopNeon	Jáde kúrò ní DesktopNeon
+Quit	Jáde
 MAINFRAME	MAINFRAME
 Settings	Ètò
 Mods	Mods

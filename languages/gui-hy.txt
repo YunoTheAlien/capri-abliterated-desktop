@@ -1,5 +1,6 @@
 # Her menus and labels in Armenian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Բացել DesktopNeon Mainframe-ը
+Open Mainframe	Բացել Mainframe-ը
 Her folder	Նրա թղթապանակը
 Play	Նվագարկել
 Music	Երաժշտություն
@@ -8,6 +9,8 @@ Connect four	Չորս շարքով
 Tic-tac-toe	Խաչ ու զրո
 Rock, paper, scissors	Քար, թուղթ, մկրատ
 Hide DesktopNeon	Թաքցնել DesktopNeon
+Hide her	Թաքցնել նրան
+Show her	Ցույց տալ նրան
 Hologram	Հոլոգրամ
 Normal	Նորմալ
 Small	Փոքր

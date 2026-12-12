@@ -2386,6 +2386,19 @@ namespace CapriDesktop
                 }
                 finally { Personalities.Grown = grownWas; System.IO.File.WriteAllText(Moments.Kept, grownFile); }
 
+                // A personality with no hello or goodbye of its own says the shared ones.
+                string chosenWas = Personalities.Chosen;
+                try
+                {
+                    Personalities.Chosen = Personalities.Stock;
+                    string[] shared = Moments.Lines(Moments.StartUp) ?? new string[0], sharedBye = Moments.Lines(Moments.Goodbye) ?? new string[0];
+                    string[] hellos = Brain.Hellos() ?? new string[0], byes = ByeLines() ?? new string[0];
+                    bool hasHello = shared.Length >= 10 && Array.TrueForAll(shared, one => Array.IndexOf(hellos, one) >= 0);
+                    bool hasBye = sharedBye.Length >= 10 && Array.TrueForAll(sharedBye, one => Array.IndexOf(byes, one) >= 0);
+                    if (!hasHello || !hasBye) problems.Add("a personality with none of its own had no shared hello or goodbye: " + shared.Length + " in " + hellos.Length + ", " + sharedBye.Length + " in " + byes.Length);
+                }
+                finally { Personalities.Chosen = chosenWas; }
+
                 // Their own line is the one she says when it is the only one there, and between versions the file is left as
                 // they wrote it: a section they took out stays out until a new version writes the file new.
                 System.IO.File.WriteAllText(Moments.Kept, "# Capri's own moments\r\n\r\n## " + Moments.Woken + "\r\n\r\nOi.\r\n");
@@ -2412,7 +2425,7 @@ namespace CapriDesktop
                 try { System.IO.Directory.Delete(folder, true); } catch (System.IO.IOException) { }
             }
             if (problems.Count > 0) throw new Exception("Her own moments went wrong: " + string.Join("; ", problems.ToArray()));
-            checks.Add("PASS the lines she says on her own come out of moments.md: every pool the code asks for is a section in it, grown lines join it, a line of theirs is what she says, their file is left as they wrote it between versions, and an emptied section or a deleted file falls back to the lines in the build rather than leaving her mute");
+            checks.Add("PASS the lines she says on her own come out of moments.md: every pool the code asks for is a section in it, a personality with no hello or goodbye of its own says the shared ones, grown lines join it, a line of theirs is what she says, their file is left as they wrote it between versions, and an emptied section or a deleted file falls back to the lines in the build rather than leaving her mute");
         }
 
         // Her spells away from the PC: short ones aren't sleep, long ones get a question, their answer decides, and the

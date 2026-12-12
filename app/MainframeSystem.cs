@@ -164,6 +164,8 @@ namespace CapriDesktop
             private readonly Label[] amounts = new Label[3];
             private readonly Label[][] mine = new Label[Mine][], theirs = new Label[Theirs][];
             private readonly Label summary, capriTotal, othersTotal, gpuNote, clockNote;
+            // Her clock's lines whole on hover, the Trimmed line cut short with "..." included.
+            private readonly ToolTip clockTips;
             private readonly Slider brainVram;
             private readonly Clock.Ticker clock = new Clock.Ticker("resources window") { Interval = 2000 };
             private readonly SystemUse use = new SystemUse();
@@ -198,6 +200,9 @@ namespace CapriDesktop
                 brainVram.Changed += delegate { Frame.capri.SetGpuLimit(Brain.GpuLimits[brainVram.Value]); };
                 Controls.Add(brainVram);
                 clockNote = Words("", 28, 208, 328, 30, Small(), Faint);
+                ((Note)clockNote).Hovers = true;
+                clockTips = WorkPaint.Tips(delegate { return clockNote.Font; });
+                Disposed += delegate { clockTips.Dispose(); };
                 Font band = Type(10f * zoom, true);
                 Heading(this, "CAPRI >", new Point(Z(28), Z(250)), band, White, 342);
                 capriTotal = Words("", 150, 249, 206, 18, Small(), Cyan);
@@ -285,14 +290,17 @@ namespace CapriDesktop
                 Put(mine, view.Capri);
                 Put(theirs, view.Others);
                 summary.Text = Summary(view);
-                clockNote.Text = ClockWords();
+                string clock = ClockWords(Frame.capri.LoadTrimmed);
+                if (clockNote.Text != clock) { clockNote.Text = clock; clockTips.SetToolTip(clockNote, clock); }
             }
 
-            // Her own clock under the meters: her frame time and wakes a second, then what cost her most of late.
-            internal static string ClockWords()
+            // Her own clock under the meters: her frame time and wakes a second, then what is trimmed for a game and what cost
+            // her most of late.
+            internal static string ClockWords(string trimmed)
             {
                 string first = "Her frames " + (Clock.FrameMsNow > 0 ? Clock.FrameMsNow.ToString("0.0") + " ms" : "-") + " · clock " + (Clock.WakesNow > 0 ? Clock.WakesNow.ToString("0.0") + " a second" : "-");
-                return Clock.DearestNow.Length == 0 ? first : first + "\nCostliest: " + string.Join(", ", Clock.DearestNow);
+                string second = LoadFit.SheetLine(trimmed, Clock.DearestNow);
+                return second.Length == 0 ? first : first + "\n" + second;
             }
 
             private static string Shorter(string gpu) { return gpu.Replace("NVIDIA GeForce ", "").Replace("AMD Radeon ", "Radeon ").Replace("(R)", "").Replace("(TM)", ""); }
@@ -332,6 +340,7 @@ namespace CapriDesktop
                 if (view.Others.Count > 0 && !theirs[0][0].Text.StartsWith(view.Others[0].Name, StringComparison.Ordinal)) return "the first other program says " + theirs[0][0].Text;
                 foreach (UseBar bar in bars) if (bar.Ours + bar.Theirs > 100.01) return "a bar runs past full";
                 if (summary.Text.Length == 0) return "no summary";
+                if (clockTips.GetToolTip(clockNote) != clockNote.Text) return "her clock's tip is not its whole words: " + clockTips.GetToolTip(clockNote);
                 foreach (Label amount in amounts)
                     if (TextRenderer.MeasureText(amount.Text, amount.Font).Width > amount.Width) return "a meter's amount is cut: " + amount.Text;
                 foreach (Label[][] rows in new[] { mine, theirs })

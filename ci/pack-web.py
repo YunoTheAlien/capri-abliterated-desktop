@@ -9,16 +9,18 @@ import zipfile
 
 folder, to = sys.argv[1], sys.argv[2]
 
-# A page with js/shared carries the bits shared between pages (the block editor, the window helper, three.js): its copy
-# is brought up to date from _Modules/_Shared/src/bits first, so every page packs the same bytes.
-shared = os.path.join(folder, 'js', 'shared')
-source = os.path.normpath(os.path.join(os.path.abspath(folder), '..', '..', '..', '_Shared', 'src', 'bits'))
-if os.path.isdir(shared) and os.path.isdir(source):
-    for name in sorted(os.listdir(source)):
-        mine, theirs = os.path.join(shared, name), os.path.join(source, name)
-        if os.path.isfile(theirs) and (not os.path.isfile(mine) or open(mine, 'rb').read() != open(theirs, 'rb').read()):
-            shutil.copyfile(theirs, mine)
-            print('%s: refreshed from %s' % (mine, theirs))
+# A page with js/shared carries the bits shared between pages (the block editor, the window helper, three.js), and one
+# with js/blueprints the Blueprints core and editor: each copy is brought up to date from _Modules/_Shared/src first,
+# so every page packs the same bytes.
+for inside, kept in (('shared', 'bits'), ('blueprints', 'blueprints')):
+    shared = os.path.join(folder, 'js', inside)
+    source = os.path.normpath(os.path.join(os.path.abspath(folder), '..', '..', '..', '_Shared', 'src', kept))
+    if os.path.isdir(shared) and os.path.isdir(source):
+        for name in sorted(os.listdir(source)):
+            mine, theirs = os.path.join(shared, name), os.path.join(source, name)
+            if os.path.isfile(theirs) and (not os.path.isfile(mine) or open(mine, 'rb').read() != open(theirs, 'rb').read()):
+                shutil.copyfile(theirs, mine)
+                print('%s: refreshed from %s' % (mine, theirs))
 names = []
 for top, dirs, files in os.walk(folder):
     dirs.sort()

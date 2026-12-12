@@ -82,10 +82,17 @@ namespace CapriDesktop
             SettingsFile.Moves = delegate(string name)
             {
                 return string.Equals(name, SysLines.UntestedKey, StringComparison.OrdinalIgnoreCase) || string.Equals(name, SysLines.SaverKey, StringComparison.OrdinalIgnoreCase) || string.Equals(name, SysLines.SaverStyleKey, StringComparison.OrdinalIgnoreCase) || string.Equals(name, SysLines.SaverAfterKey, StringComparison.OrdinalIgnoreCase) || Array.IndexOf(SysLines.QuietKeys, (name ?? "").ToLowerInvariant()) >= 0
-                    || string.Equals(name, QuietTimeKey, StringComparison.OrdinalIgnoreCase) || SaverColour(name);
+                    || string.Equals(name, QuietTimeKey, StringComparison.OrdinalIgnoreCase) || SaverColour(name) || MdMoved(name);
             };
             SettingsFile.Move = delegate(string file, string name, string value)
             {
+                // Settings that left sys.md and lines.md, from either side's file.
+                if (MdMoved(name))
+                {
+                    if (string.Equals(name, Sayings.RecentKey, StringComparison.OrdinalIgnoreCase)) { double hours; if (double.TryParse((value ?? "").Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out hours)) SetLinesBack((int)Math.Round(Math.Max(0, hours))); }
+                    else SetMdSetting(name, value);
+                    return;
+                }
                 string side = (Brain.SenpaiOn ? Personalities.SenpaiName : Personalities.PlainName) + "/" + SysLines.FileName;
                 if (!string.Equals(file, side, StringComparison.OrdinalIgnoreCase)) return;
                 if (SaverColour(name)) { PutSaverColour(name, value); return; }
@@ -133,6 +140,11 @@ namespace CapriDesktop
             saverLooksTaken = null;
             Mods.Untested = preferences.LoadUntested;
             if (Mods.Untested) ModGuard.ForgetUnchecked();
+        }
+
+        private static bool MdMoved(string name)
+        {
+            return Array.IndexOf(SysLines.MovedKeys, (name ?? "").ToLowerInvariant()) >= 0 || string.Equals(name, Sayings.RecentKey, StringComparison.OrdinalIgnoreCase);
         }
 
         private bool? untestedTaken, saverTaken;

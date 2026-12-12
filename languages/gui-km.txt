@@ -1,5 +1,6 @@
 # Her menus and labels in Khmer: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	បើក DesktopNeon Mainframe
+Open Mainframe	បើក Mainframe
 Her folder	ថតរបស់នាង
 Play	លេង
 Music	តន្ត្រី
@@ -8,6 +9,8 @@ Connect four	បួនជួរ
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	ថ្ម ក្រដាស កន្ត្រៃ
 Hide DesktopNeon	លាក់ DesktopNeon
+Hide her	លាក់នាង
+Show her	បង្ហាញនាង
 Hologram	ហូឡូក្រាម
 Normal	ធម្មតា
 Small	តូច
@@ -38,6 +41,7 @@ Join the Discord	ចូលរួម Discord
 Copy error details	ចម្លងព័ត៌មានលម្អិតកំហុស
 Check for updates	ពិនិត្យការអាប់ដេត
 Quit DesktopNeon	បិទ DesktopNeon
+Quit	បិទ
 MAINFRAME	MAINFRAME
 Settings	ការកំណត់
 Mods	ម៉ូដ

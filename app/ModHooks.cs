@@ -1928,9 +1928,12 @@ namespace CapriDesktop
                 capri.OnWindow(delegate { if (!over) capri.mainframe.AddModTile(id, named, (icon ?? "plugin").Trim().ToLowerInvariant(), delegate { try { open(); } catch (Exception error) { Failed(error); } }); });
             }
 
-            void ICapriMainframe.ShowPage(string title, Func<Control> make)
+            void ICapriMainframe.ShowPage(string title, Func<Control> make) { ((ICapriMainframe)this).ShowPage(title, make, null); }
+
+            void ICapriMainframe.ShowPage(string title, Func<Control> make, string group)
             {
                 if (make == null) throw new ArgumentNullException("make");
+                string sized = string.IsNullOrWhiteSpace(group) ? null : Clean(group, 30);
                 string heading = Clean(string.IsNullOrWhiteSpace(title) ? name : title, 60);
                 capri.OnWindow(delegate
                 {
@@ -1940,7 +1943,7 @@ namespace CapriDesktop
                     catch (Exception error) { Failed(error); return; }
                     if (made == null) return;
                     capri.mainframe.Restore();
-                    capri.mainframe.OpenModPage(id, heading, made, Again(make));
+                    capri.mainframe.OpenModPage(id, heading, made, Again(make), sized);
                 });
             }
 

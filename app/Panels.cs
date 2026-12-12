@@ -283,7 +283,7 @@ namespace CapriDesktop
         }
 
         private static readonly string[] StockLeft = { "YOU", "VOICE", "SOUNDS", "CLIPS", "MOVES", "GAMES", "WEATHER" };
-        private static readonly string[] StockRight = { "GENERAL SETTINGS", "CAPRI", "DOOMSCROLL", "WATCH", "BRAIN", "KEYS", "DANGER ZONE" };
+        private static readonly string[] StockRight = { "GENERAL SETTINGS", "CAPRI", "DOOMSCROLL", "WATCH", "CALENDAR", "BRAIN", "KEYS", "DANGER ZONE" };
 
         // Her panels in the order saved in her settings (settings.json carries it), mods' panels left for when they come.
         // A panel of hers the saved order doesn't name keeps its stock place, so one a new version adds still shows.
@@ -664,7 +664,7 @@ namespace CapriDesktop
                 bool marked = dropMark != null && dropMark.Visible && dropMark.Left < Scaled(Column);
                 DropPanel();
                 string after = PanelOrder, saved = capri.PanelsSaved ?? "";
-                if (!marked || after != "YOU VOICE SOUNDS CLIPS MOVES KEYS GAMES WEATHER | GENERAL SETTINGS CAPRI DOOMSCROLL WATCH BRAIN DANGER ZONE" || !saved.Contains("MOVES;KEYS;GAMES"))
+                if (!marked || after != "YOU VOICE SOUNDS CLIPS MOVES KEYS GAMES WEATHER | GENERAL SETTINGS CAPRI DOOMSCROLL WATCH CALENDAR BRAIN DANGER ZONE" || !saved.Contains("MOVES;KEYS;GAMES"))
                     throw new Exception("Dragging KEYS onto GAMES didn't put it there and save it: marked " + marked + ", " + after + ", saved " + saved);
                 string sound = PanelsSound();
                 if (sound != null) throw new Exception("After the drag: " + sound);
@@ -726,20 +726,20 @@ namespace CapriDesktop
                 AddModPanel("check-b", "Beta", 1, 2, new Label { Text = "Beta's row", Height = 40 });
                 string order = PanelOrder;
                 Panel alpha = FindPanel("ALPHA"), beta = FindPanel("BETA"), capriPanel = FindPanel("CAPRI");
-                if (!order.EndsWith("| GENERAL SETTINGS ALPHA BETA CAPRI DOOMSCROLL WATCH BRAIN KEYS DANGER ZONE", StringComparison.Ordinal))
+                if (!order.EndsWith("| GENERAL SETTINGS ALPHA BETA CAPRI DOOMSCROLL WATCH CALENDAR BRAIN KEYS DANGER ZONE", StringComparison.Ordinal))
                     throw new Exception("Two mods asking for slot 2 didn't take it in load order, pushing CAPRI down: " + order);
                 if (PanelTop(capriPanel) != capriAt + alpha.Span + beta.Span)
                     throw new Exception("CAPRI didn't move down by the mods' panels: " + PanelTop(capriPanel) + " for " + capriAt + " + " + alpha.Span + " + " + beta.Span);
                 string saved = capri.PanelsSaved ?? "";
                 if (!saved.Contains("GENERAL SETTINGS;mod:check-a:ALPHA;mod:check-b:BETA;CAPRI")) throw new Exception("The panel order wasn't saved with the mods' panels in it: " + saved);
                 RemoveModPanels("check-a");
-                if (!PanelOrder.EndsWith("| GENERAL SETTINGS BETA CAPRI DOOMSCROLL WATCH BRAIN KEYS DANGER ZONE", StringComparison.Ordinal) || (capri.PanelsSaved ?? "").Contains("check-a"))
+                if (!PanelOrder.EndsWith("| GENERAL SETTINGS BETA CAPRI DOOMSCROLL WATCH CALENDAR BRAIN KEYS DANGER ZONE", StringComparison.Ordinal) || (capri.PanelsSaved ?? "").Contains("check-a"))
                     throw new Exception("A mod taken out didn't give its slot back: " + PanelOrder + ", saved " + capri.PanelsSaved);
                 // A saved place beats the slot asked for: Beta saved under WATCH comes back there.
                 RemoveModPanels("check-b");
-                capri.SavePanels("YOU;VOICE;SOUNDS;CLIPS;MOVES;GAMES;WEATHER|GENERAL SETTINGS;CAPRI;DOOMSCROLL;WATCH;mod:check-b:BETA;BRAIN;KEYS");
+                capri.SavePanels("YOU;VOICE;SOUNDS;CLIPS;MOVES;GAMES;WEATHER|GENERAL SETTINGS;CAPRI;DOOMSCROLL;WATCH;mod:check-b:BETA;CALENDAR;BRAIN;KEYS");
                 AddModPanel("check-b", "Beta", 1, 2, new Label { Text = "Beta's row", Height = 40 });
-                if (!PanelOrder.EndsWith("| GENERAL SETTINGS CAPRI DOOMSCROLL WATCH BETA BRAIN KEYS DANGER ZONE", StringComparison.Ordinal))
+                if (!PanelOrder.EndsWith("| GENERAL SETTINGS CAPRI DOOMSCROLL WATCH BETA CALENDAR BRAIN KEYS DANGER ZONE", StringComparison.Ordinal))
                     throw new Exception("A mod's panel didn't come back to its saved place: " + PanelOrder);
                 RemoveModPanels("check-b");
                 if (PanelOrder != PanelsShipped || PanelTop(FindPanel("CAPRI")) != capriAt) throw new Exception("The page didn't go back once the mods' panels went: " + PanelOrder);
@@ -777,7 +777,7 @@ namespace CapriDesktop
                         if (one.Text == "Saver's row") saver = one;
                     }
                 string order = PanelOrder;
-                bool one2 = group != null && order.IndexOf("YUNO MODS", StringComparison.Ordinal) == order.LastIndexOf("YUNO MODS", StringComparison.Ordinal) && order.EndsWith("| GENERAL SETTINGS YUNO MODS CAPRI DOOMSCROLL WATCH BRAIN KEYS DANGER ZONE", StringComparison.Ordinal);
+                bool one2 = group != null && order.IndexOf("YUNO MODS", StringComparison.Ordinal) == order.LastIndexOf("YUNO MODS", StringComparison.Ordinal) && order.EndsWith("| GENERAL SETTINGS YUNO MODS CAPRI DOOMSCROLL WATCH CALENDAR BRAIN KEYS DANGER ZONE", StringComparison.Ordinal);
                 bool both = subs.Count == 2 && door != null && saver != null && saver.Top > door.Bottom;
                 RemoveModPanels("check-a");
                 Panel left = FindPanel("YUNO MODS");
@@ -855,7 +855,7 @@ namespace CapriDesktop
         }
 #endif
 
-        internal const string PanelsShipped = "YOU VOICE SOUNDS CLIPS MOVES GAMES WEATHER | GENERAL SETTINGS CAPRI DOOMSCROLL WATCH BRAIN KEYS DANGER ZONE";
+        internal const string PanelsShipped = "YOU VOICE SOUNDS CLIPS MOVES GAMES WEATHER | GENERAL SETTINGS CAPRI DOOMSCROLL WATCH CALENDAR BRAIN KEYS DANGER ZONE";
 
 #if CHECKS
         internal void CheckPanels(List<string> checks)

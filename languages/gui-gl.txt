@@ -1,5 +1,6 @@
 # Her menus and labels in Galician: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Abrir DesktopNeon Mainframe
+Open Mainframe	Abrir Mainframe
 Her folder	A súa carpeta
 Play	Reproducir
 Music	Música
@@ -8,6 +9,8 @@ Connect four	Conecta catro
 Tic-tac-toe	Tres en raia
 Rock, paper, scissors	Pedra, papel, tesoira
 Hide DesktopNeon	Ocultar DesktopNeon
+Hide her	Ocultala
+Show her	Mostrala
 Hologram	Holograma
 Normal	Normal
 Small	Pequeno
@@ -38,6 +41,7 @@ Join the Discord	Únete ao Discord
 Copy error details	Copiar detalles do erro
 Check for updates	Buscar actualizacións
 Quit DesktopNeon	Saír de DesktopNeon
+Quit	Saír
 MAINFRAME	MAINFRAME
 Settings	Configuración
 Mods	Modificacións

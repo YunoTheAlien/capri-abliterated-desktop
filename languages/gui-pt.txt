@@ -1,5 +1,6 @@
 # Her menus and labels in European Portuguese, as written in Portugal: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Abrir DesktopNeon Mainframe
+Open Mainframe	Abrir Mainframe
 Her folder	A sua pasta
 MD editor	Editor MD
 Play	Jogar
@@ -9,6 +10,8 @@ Connect four	Quatro em linha
 Tic-tac-toe	Jogo do galo
 Rock, paper, scissors	Pedra, papel, tesoura
 Hide DesktopNeon	Ocultar DesktopNeon
+Hide her	Ocultá-la
+Show her	Mostrá-la
 Models	Modelos
 Touch her	Tocá-la
 Display	Ecrã
@@ -159,6 +162,7 @@ Copy error details	Copiar detalhes do erro
 Check for updates	Verificar atualizações
 Clear her drawing	Limpar o seu desenho
 Quit DesktopNeon	Sair do DesktopNeon
+Quit	Sair
 MAINFRAME	MAINFRAME
 Settings	Configurações
 Mods	Mods
@@ -346,6 +350,7 @@ She reacts to your game until you close it.	Ela reage ao seu jogo até você o f
 "Hey Capri, activate gaming mode" turns it on.	"Hey Capri, ativar modo de jogo" ativa-o.
 Works best on MAX INTELLIGENCE.	Funciona melhor no MAX INTELLIGENCE.
 Fast hands in games	Mãos rápidas nos jogos
+Instant reflex	Reflexo instantâneo
 Mute her	Silenciar
 CLIPS	CLIPES
 Clip my games	Gravar os meus jogos

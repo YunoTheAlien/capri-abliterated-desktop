@@ -13,7 +13,7 @@ namespace CapriDesktop
         private const int StripRoom = 92, StripRingsBelow = 26;
         private readonly List<PetRingControl> stripRings = new List<PetRingControl>();
         private readonly List<KeyValuePair<Control, int>> stripLeft = new List<KeyValuePair<Control, int>>();
-        private Control stripHead;
+        private Head stripHead;
         // The heading's points kept current while the strip shows.
         private readonly Clock.Ticker stripClock = new Clock.Ticker("ring strip") { Interval = 5000 };
         // For the checks: the strip shown or not whatever the pet game is doing.
@@ -38,6 +38,7 @@ namespace CapriDesktop
         {
             int from = Controls.Count;
             stripHead = Section("TAMAGOTCHI", 0, StripTop);
+            stripHead.RightWords = "";
             int gap = (328 - PetStats.Names.Length * PetRing) / Math.Max(1, PetStats.Names.Length - 1);
             for (int i = 0; i < PetStats.Names.Length; i++)
             {
@@ -61,15 +62,25 @@ namespace CapriDesktop
             Disposed += delegate { stripClock.Dispose(); };
         }
 
-        // TAMAGOTCHI and the pet game's points beside it, as its heading in her menu has them.
+        // TAMAGOTCHI and the pet game's points beside it, as its heading in her menu has them; at its right end her mood
+        // and, in brackets, her wanting: how much she loves and wants you, out of 10.
         private void StripHeading()
         {
             if (stripHead == null) return;
             string points = capri.PetHeading;
             string text = points.Length == 0 ? "TAMAGOTCHI" : "TAMAGOTCHI   " + points;
-            if (stripHead.Text == text) return;
+            string mood = StripMood();
+            if (stripHead.Text == text && stripHead.RightWords == mood) return;
             stripHead.Text = text;
+            stripHead.RightWords = mood;
             stripHead.Invalidate();
+        }
+
+        // Her mood as one word and her wanting as its number, "clingy (8)"; nothing while she has no mood set.
+        private static string StripMood()
+        {
+            string mood = Personalities.Attitude ?? "";
+            return mood.Length == 0 ? "" : mood.ToLowerInvariant() + " (" + Math.Max(0, Math.Min(10, Blends.Percent() / 10)) + ")";
         }
 
         // What fills a ring's need, under it, as the Tamagotchi page's tiles open theirs: food, gifts, her games, a wash,
@@ -91,6 +102,7 @@ namespace CapriDesktop
 
         // For the checks: the heading as it reads, and a ring's choices as its list would show them.
         internal string StripHeadText { get { StripHeading(); return stripHead == null ? null : stripHead.Text; } }
+        internal string StripMoodText { get { StripHeading(); return stripHead == null ? null : stripHead.RightWords; } }
 
         internal string RingListFor(string need)
         {

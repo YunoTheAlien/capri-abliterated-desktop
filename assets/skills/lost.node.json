@@ -1,0 +1,13 @@
+{
+  "type": "lost",
+  "title": "Lost label",
+  "group": "Eyes",
+  "about": "Fires once as a label it had seen goes out of view.",
+  "ins": [],
+  "outs": [],
+  "set": [
+    { "key": "label", "type": "text", "def": "" },
+    { "key": "at least", "type": "number", "def": 0.5, "min": 0, "max": 1 }
+  ],
+  "uses": "eyes.lost"
+}

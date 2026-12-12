@@ -3881,7 +3881,7 @@ namespace CapriDesktop
                     float row2 = panel.Top + 12 * s;
                     if (above > 0)
                     {
-                        // The prefix is theirs to change in sys.md; Prompt itself stays the stock marker, since the
+                        // The prefix is theirs to change in Settings; Prompt itself stays the stock marker, since the
                         // code elsewhere tests it to tell a system line from a spoken one.
                         string you = copied ? SysLines.Prefix(SysLines.SysMark) + "copied" : SysLines.Prefix(Prompt) + (Heard ?? "");
                         // Two cells in front of the line for where the reply came from, when that is known.

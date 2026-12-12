@@ -73,6 +73,8 @@ namespace CapriDesktop
             sense.Noticed += delegate(string kind, double strength)
             {
                 if (watchedWindow == IntPtr.Zero || Native.GetForegroundWindow() != watchedWindow) return;
+                SkillsEyes noticing = SkillsJobs.EyesFor(watchedWindow);
+                if (noticing != null) noticing.Notice(kind, strength);
                 if (kind == "cut" || kind == "dark") Computer.GameReset(watchedWindow);
                 string moment = WatchKind(kind);
                 if (moment == "hit")
@@ -84,19 +86,24 @@ namespace CapriDesktop
                 noticed(moment);
             };
             string failedWith = null;
+            SkillsPace pace = new SkillsPace();
             try
             {
                 while (!quitting)
                 {
                     try
                     {
-                        bool watching = GamePace != Commentary.Off || job != null;
+                        double began = watch.Elapsed.TotalSeconds;
+                        bool skills = SkillsJobs.Count > 0;
+                        bool watching = GamePace != Commentary.Off || job != null || skills;
                         IFrameGrab previous = frames.Grab;
                         if (watch.Elapsed.TotalSeconds - checkedFront >= 1)
                         {
                             checkedFront = watch.Elapsed.TotalSeconds;
                             Commentary.Pace = GamePace;
                             Sight front = Commentary.Pace != Commentary.Off || job != null ? (GameAhead() != null ? Computer.Glimpse() : null) : null;
+                            // A skills job's window is watched whether or not it's a game.
+                            if (front == null && skills && SkillsJobs.EyesFor(Native.GetForegroundWindow()) != null) front = Computer.Glimpse();
                             Computer.NoteGame(front);
                             int owner = 0;
                             if (front != null && front.Window != IntPtr.Zero) Native.GetWindowThreadProcessId(front.Window, out owner);
@@ -142,7 +149,9 @@ namespace CapriDesktop
                         }
                         if (source != WatchFrame.None) covers = area;
                         bool keepFrame = watch.Elapsed.TotalSeconds - kept >= 1;
-                        Bitmap seen = source == WatchFrame.None ? null : source == WatchFrame.Clips ? clips.Glimpse() : grab.Next(120) ? grab.Copy(keepFrame ? 1280 : 480) : null;
+                        // A skills job's eyes take every frame at its rate, 640 wide; GameSense keeps its 10 a second by time.
+                        SkillsEyes eyes = SkillsJobs.EyesFor(watchedWindow);
+                        Bitmap seen = source == WatchFrame.None ? null : source == WatchFrame.Clips ? clips.Glimpse() : grab.Next(120) ? grab.Copy(keepFrame ? 1280 : eyes != null ? SkillsEyes.Wide : 480) : null;
                         if (seen != null)
                             using (Bitmap frame = seen)
                             {
@@ -152,7 +161,8 @@ namespace CapriDesktop
                                 current = frame;
                                 try
                                 {
-                                    byte[] pixels = GameSense.Bgra(frame, WatchWidth, WatchHeight);
+                                    if (eyes != null) eyes.Offer(frame, covers);
+                                    byte[] pixels = pace.Sense(watch.Elapsed.TotalSeconds) ? GameSense.Bgra(frame, WatchWidth, WatchHeight) : null;
                                     if (keepFrame)
                                     {
                                         kept = watch.Elapsed.TotalSeconds;
@@ -165,7 +175,7 @@ namespace CapriDesktop
                                 finally { current = null; }
                             }
                         else if (Interlocked.Exchange(ref heard, 0) != 0) noticed("sound");
-                        Thread.Sleep(100);
+                        Thread.Sleep(eyes == null ? WatchGap : Math.Max(1, (int)((1.0 / eyes.RateNow - (watch.Elapsed.TotalSeconds - began)) * 1000)));
                     }
                     catch (Exception error)
                     {

@@ -221,6 +221,8 @@ namespace CapriDesktop
             // One sentence is the whole tip for Save Mainframe position; what it does is in SelfKnow.
             hints[rememberPanel].Exact = PanelTip;
             hints[rememberPanel].Title = "";
+            // Instant reflex's tip is its alt text word for word; what it does is in SelfKnow.
+            hints[instantReflex].Exact = instantReflex.AccessibleName;
             // Perch's cost past 30 fps is in its tip, after what it does.
             SettingHint perchTip;
             if (hints.TryGetValue(perchFps, out perchTip) && perchTip.Topic != null) perchTip.Exact = FirstSentence(HintCard.Unpathed(perchTip.Topic.Facts)) + " " + PerchCost;

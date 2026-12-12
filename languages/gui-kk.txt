@@ -1,5 +1,6 @@
 # Her menus and labels in Kazakh: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe ашу
+Open Mainframe	Mainframe ашу
 Her folder	Оның қапқасы
 Play	Ойнату
 Music	Музыка
@@ -8,6 +9,8 @@ Connect four	Төртеу қатарынан
 Tic-tac-toe	Крестики-нолики
 Rock, paper, scissors	Тас, қағаз, қайшы
 Hide DesktopNeon	DesktopNeon-ді жасыру
+Hide her	Оны жасыру
+Show her	Оны көрсету
 Hologram	Голограмма
 Normal	Қалыпты
 Small	Кіші

@@ -1,5 +1,6 @@
 # Her menus and labels in Croatian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Otvori DesktopNeon Mainframe
+Open Mainframe	Otvori Mainframe
 Her folder	Njezina mapa
 Play	Reproduciraj
 Music	Glazba
@@ -8,6 +9,8 @@ Connect four	Četiri u nizu
 Tic-tac-toe	Križić kružić
 Rock, paper, scissors	Kamen, papir, škare
 Hide DesktopNeon	Sakrij DesktopNeon
+Hide her	Sakrij je
+Show her	Prikaži je
 Hologram	Hologram
 Normal	Normalno
 Small	Mali
@@ -38,6 +41,7 @@ Join the Discord	Pridruži se Discordu
 Copy error details	Kopiraj detalje greške
 Check for updates	Provjeri ažuriranja
 Quit DesktopNeon	Zatvori DesktopNeon
+Quit	Zatvori
 MAINFRAME	MAINFRAME
 Settings	Postavke
 Mods	Modovi

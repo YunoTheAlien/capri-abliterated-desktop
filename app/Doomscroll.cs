@@ -277,11 +277,11 @@ namespace CapriDesktop
                 if (name != fronts[i, 2]) return "Doomscroll guard matched " + fronts[i, 1] + " (" + fronts[i, 0] + ") as " + (name ?? "nothing") + " instead of " + (fronts[i, 2] ?? "nothing");
             }
             never = new[] { "tiktok" };
-            if (guard.Match("chrome", "TikTok - Make Your Day - Google Chrome") != null) return "Doomscroll guard counted a window from the never watch list in sys.md.";
+            if (guard.Match("chrome", "TikTok - Make Your Day - Google Chrome") != null) return "Doomscroll guard counted a window from the never watch list.";
             never = new string[0];
             list = "Twitch.tv, www.netflix.com, \"hulu\"";
             if (guard.Match("chrome", "TikTok - Google Chrome") != null || guard.Match("chrome", "xQc - Twitch - Google Chrome") == null || guard.Match("chrome", "Home - netflix.com - Google Chrome") == null || guard.Match("hulu.exe", "") == null)
-                return "Doomscroll guard didn't follow the doomscroll sites list in sys.md.";
+                return "Doomscroll guard didn't follow the doomscroll sites list.";
             list = Stock;
             if (!AskedToSnooze("5 more minutes") || !AskedToSnooze("okay fine, five more minutes please") || !AskedToSnooze("Capri, 5 more mins!") || AskedToSnooze("I spent five more minutes on my essay than I planned") || AskedToSnooze("remind me in 5 minutes"))
                 return "Doomscroll guard heard five more minutes wrong.";

@@ -1,5 +1,6 @@
 # Her menus and labels in Norwegian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Åpne DesktopNeon Mainframe
+Open Mainframe	Åpne Mainframe
 Her folder	Hennes mappe
 Play	Spill av
 Music	Musikk
@@ -8,6 +9,8 @@ Connect four	Fire på rad
 Tic-tac-toe	Tre på rad
 Rock, paper, scissors	Stein, saks, papir
 Hide DesktopNeon	Skjul DesktopNeon
+Hide her	Skjul henne
+Show her	Vis henne
 Hologram	Hologram
 Normal	Normal
 Small	Liten
@@ -38,6 +41,7 @@ Join the Discord	Bli med i Discord
 Copy error details	Kopier feildetaljer
 Check for updates	Se etter oppdateringer
 Quit DesktopNeon	Avslutt DesktopNeon
+Quit	Avslutt
 MAINFRAME	MAINFRAME
 Settings	Innstillinger
 Mods	Mods

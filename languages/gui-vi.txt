@@ -1,5 +1,6 @@
 # Her menus and labels in Vietnamese: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Mở DesktopNeon Mainframe
+Open Mainframe	Mở Mainframe
 Her folder	Thư mục của cô ấy
 Play	Phát
 Music	Nhạc
@@ -8,6 +9,8 @@ Connect four	Connect Four
 Tic-tac-toe	Cờ caro
 Rock, paper, scissors	Kéo, búa, bao
 Hide DesktopNeon	Ẩn DesktopNeon
+Hide her	Ẩn cô ấy
+Show her	Hiện cô ấy
 Hologram	Hình ảnh ba chiều
 Normal	Bình thường
 Small	Nhỏ
@@ -38,6 +41,7 @@ Join the Discord	Tham gia Discord
 Copy error details	Sao chép chi tiết lỗi
 Check for updates	Kiểm tra cập nhật
 Quit DesktopNeon	Thoát DesktopNeon
+Quit	Thoát
 MAINFRAME	MAINFRAME
 Settings	Cài đặt
 Mods	Mod

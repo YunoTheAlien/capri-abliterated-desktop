@@ -1150,7 +1150,7 @@ namespace CapriDesktop
             // Jobs flag 5: the three admin lines say how to run her as administrator, the same way.
             foreach (string line in new[] { Computer.AdminWindow, Arrange.Admin("move", "Task Manager"), AdminKeys })
                 if (!line.EndsWith(Computer.AsAdmin + ".", StringComparison.Ordinal) || line.Contains(" as admin ") || line.Contains(" as admin,")) throw new Exception("An admin line doesn't say how to run her as administrator: " + line);
-            checks.Add("PASS the three admin lines end the same way: Quit DesktopNeon from her menu, then Run as administrator from her shortcut");
+            checks.Add("PASS the three admin lines end the same way: Quit from her menu, then Run as administrator from her shortcut");
 
             // Hearing flag 12: call mode's browser reads as "your browser" in her lines, and other apps keep their names.
             CallApp browser = Array.Find(CallApps.Apps, app => app.Name == "Browser"), zoom = Array.Find(CallApps.Apps, app => app.Name == "Zoom");

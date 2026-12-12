@@ -42,9 +42,11 @@ export function makeWindow(root, close) {
   });
 }
 
+// A page holding Esc for itself (a key being bound) says so here, and Esc then closes no window.
+export const escHeld = { now: () => false };
 // Esc closes the open window last made, before anything else hears the key.
 addEventListener('keydown', e => {
-  if (e.code !== 'Escape') return;
+  if (e.code !== 'Escape' || escHeld.now()) return;
   for (let i = windows.length - 1; i >= 0; i--) {
     if (windows[i].root.hidden) continue;
     e.preventDefault(); e.stopImmediatePropagation();

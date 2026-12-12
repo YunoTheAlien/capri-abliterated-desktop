@@ -1,5 +1,6 @@
 # Her menus and labels in Bulgarian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Отвори DesktopNeon Mainframe
+Open Mainframe	Отвори Mainframe
 Her folder	Нейната папка
 Play	Пусни
 Music	Музика
@@ -8,6 +9,8 @@ Connect four	Четири в ред
 Tic-tac-toe	Морски шах
 Rock, paper, scissors	Камък, ножица, хартия
 Hide DesktopNeon	Скрий DesktopNeon
+Hide her	Скрий я
+Show her	Покажи я
 Hologram	Холограма
 Normal	Нормално
 Small	Малко
@@ -38,6 +41,7 @@ Join the Discord	Присъедини се към Discord
 Copy error details	Копирай подробностите за грешката
 Check for updates	Провери за актуализации
 Quit DesktopNeon	Излез от DesktopNeon
+Quit	Излез
 MAINFRAME	MAINFRAME
 Settings	Настройки
 Mods	Модове

@@ -1,5 +1,6 @@
 # Her menus and labels in Latvian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Atvērt DesktopNeon Mainframe
+Open Mainframe	Atvērt Mainframe
 Her folder	Viņas mape
 Play	Atskaņot
 Music	Mūzika
@@ -8,6 +9,8 @@ Connect four	Četri savienojumā
 Tic-tac-toe	Krustiņi un nullītes
 Rock, paper, scissors	Akmens, papīrs, šķēres
 Hide DesktopNeon	Paslēpt DesktopNeon
+Hide her	Paslēpt viņu
+Show her	Parādīt viņu
 Hologram	Hologramma
 Normal	Parasts
 Small	Mazs
@@ -38,6 +41,7 @@ Join the Discord	Pievienoties Discord
 Copy error details	Kopēt kļūdas detaļas
 Check for updates	Pārbaudīt atjauninājumus
 Quit DesktopNeon	Iziet no DesktopNeon
+Quit	Iziet
 MAINFRAME	MAINFRAME
 Settings	Iestatījumi
 Mods	Modifikācijas

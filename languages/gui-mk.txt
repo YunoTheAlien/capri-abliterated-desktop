@@ -1,5 +1,6 @@
 # Her menus and labels in Macedonian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Отвори DesktopNeon Mainframe
+Open Mainframe	Отвори Mainframe
 Her folder	Нејзината папка
 Play	Пушти
 Music	Музика
@@ -8,6 +9,8 @@ Connect four	Четири во низа
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Камен, ножици, хартија
 Hide DesktopNeon	Скриј DesktopNeon
+Hide her	Скриј ја
+Show her	Прикажи ја
 Hologram	Холограм
 Normal	Нормално
 Small	Мала
@@ -38,6 +41,7 @@ Join the Discord	Придружи се на Discord
 Copy error details	Копирај детали за грешката
 Check for updates	Провери за ажурирања
 Quit DesktopNeon	Излези од DesktopNeon
+Quit	Излези
 MAINFRAME	MAINFRAME
 Settings	Поставки
 Mods	Модови

@@ -1,0 +1,14 @@
+{
+  "type": "ask",
+  "title": "Ask her brain",
+  "group": "Brain",
+  "about": "Asks her brain about the game window; the reply comes on a later tick as text.",
+  "ins": [["about", "text"]],
+  "outs": [["answer", "text"], ["pick", "text"], ["done", "true/false"]],
+  "set": [
+    { "key": "question", "type": "text", "def": "" },
+    { "key": "choices", "type": "text", "def": "" },
+    { "key": "request", "type": "text", "def": "" }
+  ],
+  "uses": "brain.ask"
+}

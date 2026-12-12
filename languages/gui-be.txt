@@ -1,5 +1,6 @@
 # Her menus and labels in Belarusian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Адкрыць DesktopNeon Mainframe
+Open Mainframe	Адкрыць Mainframe
 Her folder	Яе папка
 Play	Прайграць
 Music	Музыка
@@ -8,6 +9,8 @@ Connect four	Чатыры ў радок
 Tic-tac-toe	Крыжыкі-нулікі
 Rock, paper, scissors	Камень, папера, нажніцы
 Hide DesktopNeon	Схаваць DesktopNeon
+Hide her	Схаваць яе
+Show her	Паказаць яе
 Hologram	Голаграма
 Normal	Звычайны
 Small	Маленькі
@@ -38,6 +41,7 @@ Join the Discord	Далучыцца да Discord
 Copy error details	Скапіяваць дэталі памылкі
 Check for updates	Праверыць абнаўленні
 Quit DesktopNeon	Выйсці з DesktopNeon
+Quit	Выйсці
 MAINFRAME	MAINFRAME
 Settings	Налады
 Mods	Моды

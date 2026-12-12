@@ -272,7 +272,7 @@ namespace CapriDesktop
             Action<string> page = delegate(string name)
             {
                 // Settings scrolled shows rows passing under her title band on purpose: only the page as it opens is measured.
-                bool scrolled = name == "settings-middle" || name == "settings-bottom";
+                bool scrolled = name == "settings-middle" || name == "settings-bottom" || name == "settings-calendar";
                 Companion.Pictured(said, name + at, delegate
                 {
                     Settle();
@@ -314,6 +314,8 @@ namespace CapriDesktop
             page("settings-top");
             ScrollPage(most / 2);
             page("settings-middle");
+            ScrollPage(most * 3 / 4);
+            page("settings-calendar");
             ScrollPage(most);
             page("settings-bottom");
             ScrollPage(0);

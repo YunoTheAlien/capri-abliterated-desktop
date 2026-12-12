@@ -1,0 +1,12 @@
+{
+  "type": "press",
+  "title": "Press",
+  "group": "Hands",
+  "about": "Taps one key in the game.",
+  "ins": [],
+  "outs": [["done", "true/false"]],
+  "set": [
+    { "key": "key", "type": "text", "def": "space" }
+  ],
+  "uses": "hands.press"
+}

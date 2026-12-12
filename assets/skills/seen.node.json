@@ -1,0 +1,14 @@
+{
+  "type": "seen",
+  "title": "Seen label",
+  "group": "Eyes",
+  "about": "Fires once as a label comes into view, again only after it has gone.",
+  "ins": [],
+  "outs": [["centre", "point"], ["score", "number"], ["size", "number"]],
+  "set": [
+    { "key": "label", "type": "text", "def": "" },
+    { "key": "at least", "type": "number", "def": 0.5, "min": 0, "max": 1 },
+    { "key": "area", "type": "text", "def": "" }
+  ],
+  "uses": "eyes.seen"
+}

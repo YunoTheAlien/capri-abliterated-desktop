@@ -970,7 +970,7 @@ namespace CapriDesktop
 
         // Gaming Mode is them asking her to watch, so she reacts at least when something happens, HUD or no HUD. Comments set
         // to Off by them still stops her.
-        private int GamePace { get { return preferences.NoComments && CommentPace == Commentary.Off ? Commentary.Off : Math.Max(CommentPace, GamingOn ? Commentary.Events : Commentary.Off); } }
+        private int GamePace { get { return LoadStepped(LoadFit.Paused) ? Commentary.Off : preferences.NoComments && CommentPace == Commentary.Off ? Commentary.Off : Math.Max(CommentPace, GamingOn ? Commentary.Events : Commentary.Off); } }
 
         // Her game comments as Settings and her settings tool show them: the pace they'd run at in a game, where Gaming Mode
         // lifts an Off nobody picked to Events only.
@@ -1099,7 +1099,7 @@ namespace CapriDesktop
             if (box.Visible) box.Hide();
             // A job that's already running moves to the HUD, as one started in Gaming Mode does.
             taskPanel.Stop();
-            visibilityItem.Text = Brain.HideShow(false, Gui.T);
+            visibilityItem.Text = Brain.MenuHideShow(false, Gui.T);
             GameHud.Status(!preferences.Silent, shushed);
             GameHud.Show(game.Bounds);
             UpdateAnimation();
@@ -1117,7 +1117,7 @@ namespace CapriDesktop
             manualHidden = dockHid;
             fullScreenHidden = preferences.HideFullScreen && !GamingOn && FullScreen();
             hidden = manualHidden || fullScreenHidden;
-            visibilityItem.Text = Brain.HideShow(hidden, Gui.T);
+            visibilityItem.Text = Brain.MenuHideShow(hidden, Gui.T);
             if (!hidden)
             {
                 if (seat == null && !hanging) anchor = KeepOnScreen(anchor);

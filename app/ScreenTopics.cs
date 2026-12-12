@@ -303,14 +303,10 @@ namespace CapriDesktop
         // topics on its second day; one left three weeks goes, and one they said themselves stays.
         internal static void Check(List<string> checks)
         {
-            string keptWas = SysLines.Kept;
+            Func<string, string> movedWas = SysLines.Moved;
             try
             {
-                SysLines.Kept = Path.Combine(Path.GetTempPath(), "capri-check-screen-topics", SysLines.FileName);
-                Directory.CreateDirectory(Path.GetDirectoryName(SysLines.Kept));
-                SysLines.Write(true);
-                string stock = File.ReadAllText(SysLines.Kept);
-                File.WriteAllText(SysLines.Kept, System.Text.RegularExpressions.Regex.Replace(stock, "(?m)^(" + System.Text.RegularExpressions.Regex.Escape(SysLines.ExcludedKey) + ":)[ \t]*\r?$", "$1 chrome"));
+                SysLines.Moved = delegate(string key) { return key == SysLines.ExcludedKey ? "chrome" : movedWas(key); };
                 Sight chrome = new Sight { Title = "cozy farming games - Google Search - Google Chrome", Program = "chrome" };
                 Sight firefox = new Sight { Title = "mechanical keyboards at DuckDuckGo - Mozilla Firefox", Program = "firefox" };
                 if (MayRead(chrome, false) || !MayRead(firefox, false) || MayRead(firefox, true) || MayRead(null, false))
@@ -319,8 +315,7 @@ namespace CapriDesktop
             }
             finally
             {
-                SysLines.Kept = keptWas;
-                try { Directory.Delete(Path.Combine(Path.GetTempPath(), "capri-check-screen-topics"), true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                SysLines.Moved = movedWas;
             }
             string[,] titles =
             {

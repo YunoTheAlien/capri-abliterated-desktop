@@ -67,15 +67,30 @@ def scan_to_body_end(text, start):
 
 
 def inside_checks(text, at):
-    # Whether at already sits inside an open #if CHECKS.
-    depth = 0
+    # Whether at already sits inside an open #if CHECKS. Each #endif closes its own #if, so a nested one is kept apart.
+    # Each open block is CHECKS, NOT (#if !CHECKS) or OTHER; #else swaps CHECKS and NOT, and leaves OTHER as it is.
+    opened = []
     for line in text[:at].split('\n'):
         s = line.strip()
-        if s.startswith('#if CHECKS'):
-            depth += 1
-        elif s.startswith('#endif') and depth > 0:
-            depth -= 1
-    return depth > 0
+        if s.startswith('#if'):
+            opened.append(checks_side(s[3:]))
+        elif s.startswith('#elif') and opened:
+            opened[-1] = 'CHECKS' if checks_side(s[5:]) == 'CHECKS' else 'OTHER'
+        elif s.startswith('#else') and opened:
+            opened[-1] = {'CHECKS': 'NOT', 'NOT': 'CHECKS'}.get(opened[-1], 'OTHER')
+        elif s.startswith('#endif') and opened:
+            opened.pop()
+    return 'CHECKS' in opened
+
+
+def checks_side(condition):
+    # CHECKS when the condition names it without a !, NOT when it is !CHECKS alone, else OTHER.
+    c = condition.split('//')[0].strip()
+    if re.search(r'(?<![!\w])CHECKS\b', c):
+        return 'CHECKS'
+    if re.fullmatch(r'!\s*CHECKS', c):
+        return 'NOT'
+    return 'OTHER'
 
 
 def wrap_file(path):
@@ -143,3 +158,17 @@ for name in sorted(os.listdir(app)):
         total += made
         print('%-28s %d' % (name, made))
 print('%d wrapped' % total)
+
+# SkillsGuard.OwnWindow opens her own window to reflexes and Computer.ReflexReach sends their acts to a page; both are
+# test build only. A use outside #if CHECKS would reach the shipped build, so the landing stops on one.
+loose = []
+for name in sorted(os.listdir(app)):
+    if not name.endswith('.cs'):
+        continue
+    text = open(os.path.join(app, name), 'rb').read().decode('utf-8-sig').replace('\r\n', '\n')
+    for m in re.finditer(r'\b(OwnWindow|ReflexReach|IReflexReach)\b', text):
+        if not inside_checks(text, m.start()):
+            loose.append('%s:%d' % (name, text.count('\n', 0, m.start()) + 1))
+if loose:
+    sys.stderr.write('OwnWindow or ReflexReach outside #if CHECKS: ' + ', '.join(loose) + '\n')
+    sys.exit(1)

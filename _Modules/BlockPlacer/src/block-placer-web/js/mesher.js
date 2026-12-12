@@ -26,7 +26,7 @@ export const turnCorner = (f, c) => { const r = TURNS[f]([c[0] - 0.5, c[1] - 0.5
 export const lightOf = d => FACES.find(F => F.d[0] === d[0] && F.d[1] === d[1] && F.d[2] === d[2]).l;
 
 // Each face picture's place in the atlas: PER_ROW tiles a row, a tile's corner in the atlas's own measure.
-export const PER_ROW = 16;
+export const PER_ROW = 32;
 const tileAt = s => [(s % PER_ROW) / PER_ROW, 1 - (Math.floor(s / PER_ROW) + 1) / PER_ROW];
 // A quad's picture corners in its own cells: across, then up.
 const ACROSS = [0, 1, 1, 0], UP = [0, 0, 1, 1];
@@ -38,14 +38,15 @@ function part() { return { p: [], n: [], u: [], t: [], c: [], i: [] }; }
 
 // One quad: four corners in order, their picture spots in cells, the tile's corner and the light; its facing from its
 // corners' turn, so plants and turned blocks light as before.
-function quad(to, corners, uv, tile, l) {
+function quad(to, corners, uv, tile, l, tint) {
   const base = to.p.length / 3, [a, b, c] = corners;
   const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
   let nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
   const len = Math.hypot(nx, ny, nz) || 1; nx /= len; ny /= len; nz /= len;
   for (let k = 0; k < 4; k++) {
     to.p.push(corners[k][0], corners[k][1], corners[k][2]); to.n.push(nx, ny, nz);
-    to.u.push(uv[k][0], uv[k][1]); to.t.push(tile[0], tile[1]); to.c.push(l, l, l);
+    to.u.push(uv[k][0], uv[k][1]); to.t.push(tile[0], tile[1]);
+    if (tint) to.c.push(l * tint[0], l * tint[1], l * tint[2]); else to.c.push(l, l, l);
   }
   to.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
 }
@@ -58,7 +59,7 @@ function padded(src, cx, cy, cz, size) {
   return cells;
 }
 
-// src: get(x, y, z) a cell's block, facing(x, y, z) its turn, info[id] its kind (liquid, alpha, cutout, plant, flat,
+// src: get(x, y, z) a cell's block, facing(x, y, z, b) its turn (a plant's block given), info[id] its kind (liquid, alpha, cutout, plant, flat,
 // marker), tile(id, side) its face picture's tile, markers whether markers show. Merging is off with merge false.
 export function meshCells(src, cx, cy, cz, size, merge = true) {
   const parts = { solid: part(), clear: part(), cut: part() }, info = src.info, w = size + 2;
@@ -73,27 +74,37 @@ export function meshCells(src, cx, cy, cz, size, merge = true) {
     const def = info[b] || {}, x = x0 + lx, y = y0 + ly, z = z0 + lz;
     if (def.marker && !src.markers) continue;
     if (def.flat) {
-      const f = (src.facing(x, y, z) || 0) % 4, uv = [0, 1, 2, 3].map(k => [ACROSS[(k + f) % 4], UP[(k + f) % 4]]);
-      quad(parts.cut, [[x, y + 0.02, z + 1], [x + 1, y + 0.02, z + 1], [x + 1, y + 0.02, z], [x, y + 0.02, z]], uv, tileAt(src.tile(b, 0)), 1);
+      // One that floats lies on the face of the water below.
+      const f = (src.facing(x, y, z) || 0) % 4, uv = [0, 1, 2, 3].map(k => [ACROSS[(k + f) % 4], UP[(k + f) % 4]]), fy = def.floats ? y - 1 + WATER_TOP + 0.01 : y + 0.02;
+      quad(parts.cut, [[x, fy, z + 1], [x + 1, fy, z + 1], [x + 1, fy, z], [x, fy, z]], uv, tileAt(src.tile(b, 0)), 1);
       continue;
     }
     if (def.plant) {
-      const tile = tileAt(src.tile(b, 4)), uv = [0, 1, 2, 3].map(k => [ACROSS[k], UP[k]]);
+      // A plant turns with its facing as a block does: hung from a ceiling or standing out from a wall.
+      const tile = tileAt(src.tile(b, 4)), uv = [0, 1, 2, 3].map(k => [ACROSS[k], UP[k]]), f = src.facing(x, y, z, b) || 0;
       for (const q of [[[0, 0, 0], [1, 0, 1], [1, 1, 1], [0, 1, 0]], [[1, 0, 0], [0, 0, 1], [0, 1, 1], [1, 1, 0]]])
-        quad(parts.cut, q.map(c => [x + 0.15 + c[0] * 0.7, y + c[1], z + 0.15 + c[2] * 0.7]), uv, tile, 1);
+        quad(parts.cut, q.map(c => { const t = [0.15 + c[0] * 0.7, c[1], 0.15 + c[2] * 0.7], r = f ? turnCorner(f, t) : t; return [x + r[0], y + r[1], z + r[2]]; }), uv, tile, 1);
+      // A wet plant stands in water: the water's own faces where it meets the air.
+      if (def.wet && src.water) for (let s = 0; s < 6; s++) {
+        const F = FACES[s];
+        if (at(lx + F.d[0], ly + F.d[1], lz + F.d[2]) !== 0) continue;
+        quad(parts.clear, F.c.map(c => [x + c[0], y + c[1] * WATER_TOP, z + c[2]]), [0, 1, 2, 3].map(k => [ACROSS[k], UP[k]]), tileAt(src.tile(src.water, s)), F.l);
+      }
       continue;
     }
     const to = def.liquid || def.alpha ? parts.clear : def.cutout ? parts.cut : parts.solid;
     const f = src.facing(x, y, z) || 0, top = def.liquid ? WATER_TOP : 1;
+    // Leaves placed by hand take one tone of their mix for the whole block, kept out of the merged runs.
+    const tones = src.autumn && src.autumn(b), tint = tones && src.placed(x, y, z, b) ? tones[((Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0) % tones.length] : null;
     for (let s = 0; s < 6; s++) {
       const F = FACES[s], d = f ? TURNS[f](F.d) : F.d;
       const n = at(lx + d[0], ly + d[1], lz + d[2]), nd = info[n] || {};
       if (n !== 0 && (!nd.alpha || n === b) && !(nd.liquid && !def.liquid) && !nd.plant && !(nd.cutout && n !== b)) continue;
-      if (def.liquid && s !== 0 && n !== 0) continue;
+      if (def.liquid && (s !== 0 && n !== 0 || nd.wet)) continue;
       // Unturned faces wait to be merged; a turned block's, or water's sides, go in as they are.
-      if (merge && !f && !(def.liquid && s !== 0)) { runs[s][(ly * size + lz) * size + lx] = b + 1; anyRun = true; continue; }
+      if (merge && !f && !tint && !(def.liquid && s !== 0)) { runs[s][(ly * size + lz) * size + lx] = b + 1; anyRun = true; continue; }
       const corners = F.c.map(c0 => { const c = f ? turnCorner(f, c0) : c0; return [x + c[0], y + c[1] * top, z + c[2]]; });
-      quad(to, corners, [0, 1, 2, 3].map(k => [ACROSS[k], UP[k]]), tileAt(src.tile(b, s)), f ? lightOf(d) : F.l);
+      quad(to, corners, [0, 1, 2, 3].map(k => [ACROSS[k], UP[k]]), tileAt(src.tile(b, s)), f ? lightOf(d) : F.l, tint);
     }
   }
   if (anyRun) for (let s = 0; s < 6; s++) mergeSide(parts, runs[s], s, src, info, size, x0, y0, z0);

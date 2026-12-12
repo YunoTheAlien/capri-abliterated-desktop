@@ -1,5 +1,6 @@
 # Her menus and labels in Welsh: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Agor DesktopNeon Mainframe
+Open Mainframe	Agor Mainframe
 Her folder	Ei ffolder
 Play	Chwarae
 Music	Cerddoriaeth
@@ -8,6 +9,8 @@ Connect four	Pedwar yn olynol
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Carreg, papur, siswrn
 Hide DesktopNeon	Cuddio DesktopNeon
+Hide her	Cuddio hi
+Show her	Dangos hi
 Hologram	Holograffeg
 Normal	Arferol
 Small	Bach
@@ -38,6 +41,7 @@ Join the Discord	Ymuno â'r Discord
 Copy error details	Copïo manylion gwall
 Check for updates	Chwilio am ddiweddariadau
 Quit DesktopNeon	Gadael DesktopNeon
+Quit	Gadael
 MAINFRAME	MAINFRAME
 Settings	Gosodiadau
 Mods	Modiau

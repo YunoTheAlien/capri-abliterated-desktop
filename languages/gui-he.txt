@@ -1,5 +1,6 @@
 # Her menus and labels in Hebrew: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	פתח את DesktopNeon Mainframe
+Open Mainframe	פתח את Mainframe
 Her folder	התיקייה שלה
 Play	נגן
 Music	מוזיקה
@@ -8,6 +9,8 @@ Connect four	ארבע בשורה
 Tic-tac-toe	איקס עיגול
 Rock, paper, scissors	אבן, נייר, מספריים
 Hide DesktopNeon	הסתר את DesktopNeon
+Hide her	הסתר אותה
+Show her	הצג אותה
 Hologram	הולוגרמה
 Normal	רגיל
 Small	קטן

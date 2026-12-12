@@ -1,5 +1,6 @@
 # Her menus and labels in Finnish: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Avaa DesktopNeon Mainframe
+Open Mainframe	Avaa Mainframe
 Her folder	Hänen kansionsa
 Play	Toista
 Music	Musiikki
@@ -8,6 +9,8 @@ Connect four	Neljä riviin
 Tic-tac-toe	Ristinolla
 Rock, paper, scissors	Kivi, paperi, sakset
 Hide DesktopNeon	Piilota DesktopNeon
+Hide her	Piilota hänet
+Show her	Näytä hänet
 Hologram	Hologrammi
 Normal	Normaali
 Small	Pieni
@@ -38,6 +41,7 @@ Join the Discord	Liity Discordiin
 Copy error details	Kopioi virhetiedot
 Check for updates	Tarkista päivitykset
 Quit DesktopNeon	Lopeta DesktopNeon
+Quit	Lopeta
 MAINFRAME	MAINFRAME
 Settings	Asetukset
 Mods	Modit

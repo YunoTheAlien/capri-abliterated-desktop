@@ -1,5 +1,6 @@
 # Her menus and labels in Gujarati: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe ખોલો
+Open Mainframe	Mainframe ખોલો
 Her folder	તેનું ફોલ્ડર
 Play	ચલાવો
 Music	સંગીત
@@ -8,6 +9,8 @@ Connect four	ચાર-ઇન-એ-રો
 Tic-tac-toe	ટિક-ટેક-ટો
 Rock, paper, scissors	પથ્થર, કાગળ, કાતર
 Hide DesktopNeon	DesktopNeon છુપાવો
+Hide her	તેને છુપાવો
+Show her	તેને બતાવો
 Hologram	હોલોગ્રામ
 Normal	સામાન્ય
 Small	નાનું
@@ -38,6 +41,7 @@ Join the Discord	Discord માં જોડાઓ
 Copy error details	ભૂલની વિગતો કૉપી કરો
 Check for updates	અપડેટ તપાસો
 Quit DesktopNeon	DesktopNeon બંધ કરો
+Quit	બંધ કરો
 MAINFRAME	MAINFRAME
 Settings	સેટિંગ્સ
 Mods	મોડ્સ

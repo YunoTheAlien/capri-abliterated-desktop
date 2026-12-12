@@ -145,7 +145,8 @@ namespace CapriDesktop
                 if (done.IsSuccess) { if (shown != null) shown(); return; }
                 if (failed != null) failed("the page didn't load (" + done.WebErrorStatus + ")");
             };
-            Start(view, id, web, data, "https://" + Host + "/" + page, heard, failed);
+            // In a test run the page is told so, and keeps its hands off the real mouse.
+            Start(view, id, web, data, "https://" + Host + "/" + page + (Displays.Test ? "?checks=1" : ""), heard, failed);
             return view;
         }
 
@@ -284,7 +285,8 @@ namespace CapriDesktop
                 await view.EnsureCoreWebView2Async(environment);
                 view.CoreWebView2.Settings.AreDevToolsEnabled = false;
                 view.CoreWebView2.NewWindowRequested += delegate(object sender, Microsoft.Web.WebView2.Core.CoreWebView2NewWindowRequestedEventArgs asked) { asked.Handled = true; };
-                view.Source = new Uri(file);
+                // A test run tells the page so here too, as a string: a Uri would escape the ? of a file address.
+                if (Displays.Test) view.CoreWebView2.Navigate(new Uri(file).AbsoluteUri + "?checks=1"); else view.Source = new Uri(file);
             }
             catch (Exception caughtOne)
             {
@@ -314,13 +316,13 @@ namespace CapriDesktop
             {
                 if (open.WindowState == FormWindowState.Minimized) open.WindowState = FormWindowState.Normal;
                 open.Show();
-                open.Activate();
+                if (!Displays.Test) open.Activate();
                 return;
             }
             open = new ModWebSheet(this, SheetZoom(ModWebSheet.Wide, ModWebSheet.Tall), id, name, web, data, page, heard, closed);
             modWebs[id] = open;
             open.Show();
-            open.Activate();
+            if (!Displays.Test) open.Activate();
         }
 
         internal bool ModWebOpen(string id) { ModWebSheet open; return modWebs.TryGetValue(id, out open) && !open.IsDisposed; }
@@ -426,6 +428,9 @@ namespace CapriDesktop
                 well.Bounds = new Rectangle(Z(3), Z(Bar), ClientSize.Width - Z(6), ClientSize.Height - Z(Bar) - Z(3));
                 line.Bounds = new Rectangle(0, 0, well.Width, Z(60));
             }
+
+            // A test run shows it without taking the keyboard from what is in front.
+            protected override bool ShowWithoutActivation { get { return Displays.Test; } }
 
             protected override void OnLoad(EventArgs e)
             {

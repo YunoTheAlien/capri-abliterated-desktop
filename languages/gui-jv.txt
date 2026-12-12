@@ -1,5 +1,6 @@
 # Her menus and labels in Javanese: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Bukak DesktopNeon Mainframe
+Open Mainframe	Bukak Mainframe
 Her folder	Folder dheweke
 Play	Puter
 Music	Musik
@@ -8,6 +9,8 @@ Connect four	Connect four
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Batu, gunting, kertas
 Hide DesktopNeon	Didhelikake DesktopNeon
+Hide her	Didhelikake dheweke
+Show her	Tampilake dheweke
 Hologram	Hologram
 Normal	Normal
 Small	Cilik
@@ -38,6 +41,7 @@ Join the Discord	Gabung karo Discord
 Copy error details	Salin rincian kesalahan
 Check for updates	Priksa pembaruan
 Quit DesktopNeon	Metu DesktopNeon
+Quit	Metu
 MAINFRAME	MAINFRAME
 Settings	Setelan
 Mods	Mod

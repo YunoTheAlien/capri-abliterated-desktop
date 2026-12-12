@@ -46,8 +46,11 @@ namespace CapriDesktop
         internal const string Halloween = "On Halloween";
         internal const string SwarmOwned = "When her copies own up to the scare";
         internal const string SwarmSorry = "When her copies want a sorry";
+        // Her hello and goodbye for a personality with none of its own.
+        internal const string StartUp = "When she starts up";
+        internal const string Goodbye = "When she says goodbye";
 
-        internal static readonly string[] Headings = { PopIn, Attention, CameBack, Ignored, Woken, Struggling, HerGame, HerSong, KeepAway, WantsUp, WantsPat, Lonely, MissesYou, Peckish, Hungry, BrainEmpty, Pipe, ScrollTooLong, ScrollPerch, ScrollSulk, ScrollPout, ScrollTimeUp, ScrollSnooze, ScrollSnoozeAgain, ScrollRefused, ScrollFree, SwarmNote, SwarmFake, SwarmHaul, OtherAi, WantsWash, Bookmark, Halloween, SwarmOwned, SwarmSorry };
+        internal static readonly string[] Headings = { PopIn, Attention, CameBack, Ignored, Woken, Struggling, HerGame, HerSong, KeepAway, WantsUp, WantsPat, Lonely, MissesYou, Peckish, Hungry, BrainEmpty, Pipe, ScrollTooLong, ScrollPerch, ScrollSulk, ScrollPout, ScrollTimeUp, ScrollSnooze, ScrollSnoozeAgain, ScrollRefused, ScrollFree, SwarmNote, SwarmFake, SwarmHaul, OtherAi, WantsWash, Bookmark, Halloween, SwarmOwned, SwarmSorry, StartUp, Goodbye };
 
         // The machinery is shared with her other line files, so this one is its names, its lines, and nothing
         // else. See LineFile for what every one of them does.

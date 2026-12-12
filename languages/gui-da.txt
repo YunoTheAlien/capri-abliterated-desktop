@@ -1,5 +1,6 @@
 # Her menus and labels in Danish: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Åbn DesktopNeon Mainframe
+Open Mainframe	Åbn Mainframe
 Her folder	Hendes mappe
 Play	Afspil
 Music	Musik
@@ -8,6 +9,8 @@ Connect four	Fire på stribe
 Tic-tac-toe	Bingo-kryds
 Rock, paper, scissors	Sten, saks, papir
 Hide DesktopNeon	Skjul DesktopNeon
+Hide her	Skjul hende
+Show her	Vis hende
 Hologram	Hologram
 Normal	Normal
 Small	Lille
@@ -38,6 +41,7 @@ Join the Discord	Deltag i Discord
 Copy error details	Kopiér fejldetaljer
 Check for updates	Søg efter opdateringer
 Quit DesktopNeon	Luk DesktopNeon
+Quit	Luk
 MAINFRAME	MAINFRAME
 Settings	Indstillinger
 Mods	Mods

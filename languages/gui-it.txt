@@ -1,5 +1,6 @@
 # Her menus and labels in Italian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Apri DesktopNeon Mainframe
+Open Mainframe	Apri Mainframe
 Her folder	Sua cartella
 MD editor	Editor MD
 Play	Riproduci
@@ -9,6 +10,8 @@ Connect four	Forza quattro
 Tic-tac-toe	Tris
 Rock, paper, scissors	Pietra, carta, forbici
 Hide DesktopNeon	Nascondi DesktopNeon
+Hide her	Nascondila
+Show her	Mostrala
 Models	Modelli
 Touch her	Toccarla
 Display	Visualizza
@@ -159,6 +162,7 @@ Copy error details	Copia i dettagli dell'errore
 Check for updates	Controlla gli aggiornamenti
 Clear her drawing	Pulisci il suo disegno
 Quit DesktopNeon	Esci da DesktopNeon
+Quit	Esci
 MAINFRAME	MAINFRAME
 Settings	Impostazioni
 Mods	Mod
@@ -346,6 +350,7 @@ She reacts to your game until you close it.	Reagisce al tuo gioco finché non lo
 "Hey Capri, activate gaming mode" turns it on.	"Ehi Capri, attiva modalità gioco" lo attiva.
 Works best on MAX INTELLIGENCE.	Funziona meglio su MAX INTELLIGENCE.
 Fast hands in games	Mani veloci nei giochi
+Instant reflex	Riflesso istantaneo
 Mute her	Silenziala
 CLIPS	CLIPS
 Clip my games	Clip i miei giochi

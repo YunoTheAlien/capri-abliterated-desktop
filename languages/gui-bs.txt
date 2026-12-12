@@ -1,5 +1,6 @@
 # Her menus and labels in Bosnian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Otvori DesktopNeon Mainframe
+Open Mainframe	Otvori Mainframe
 Her folder	Njen folder
 Play	Reproduciraj
 Music	Muzika
@@ -8,6 +9,8 @@ Connect four	Četiri u nizu
 Tic-tac-toe	Iks-oks
 Rock, paper, scissors	Kamen, papir, makaze
 Hide DesktopNeon	Sakrij DesktopNeon
+Hide her	Sakrij je
+Show her	Prikaži je
 Hologram	Hologram
 Normal	Normalno
 Small	Mali
@@ -38,6 +41,7 @@ Join the Discord	Pridruži se Discordu
 Copy error details	Kopiraj detalje greške
 Check for updates	Provjeri ažuriranja
 Quit DesktopNeon	Zatvori DesktopNeon
+Quit	Zatvori
 MAINFRAME	MAINFRAME
 Settings	Postavke
 Mods	Modovi

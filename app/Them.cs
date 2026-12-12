@@ -360,6 +360,19 @@ namespace CapriDesktop
                     && heard != null && Array.IndexOf(heard, "good " + own[0]) >= 0 && heardOld != null && Array.IndexOf(heardOld, "good " + own[0]) >= 0 && Heard("thank you") == null;
                 if (!right) throw new Exception("Her tokens went wrong: she/her " + she + " and " + old + ", they/them " + they + ", her pet name " + hers + " (old name " + oldName + "), theirs " + theirs + ", heard " + (heard == null ? "none" : string.Join("|", heard)));
                 checks.Add("PASS %gender% is girl for she/her (%boy% the same) and one of their pet names for they/them (\"" + they + "\"), never \"one\" or \"they\"; %userPetName% and %neonPetName% filled, %capriPetName% read as its old name; \"good %neonPetName%\" matches one of hers");
+                // No pronouns in me.md: her prompt says they/them and never to guess; a Pronouns line takes its place.
+                string notesWas = Brain.MemoryPath, notes = Path.Combine(folder, "pronouns-me-" + Guid.NewGuid().ToString("N").Substring(0, 6) + ".md");
+                try
+                {
+                    File.WriteAllText(notes, "# What Capri remembers about you\r\n\r\n- They love Hollow Knight\r\n");
+                    Brain.MemoryPath = notes;
+                    bool unsaid = Brain.PronounsUnsaid() == Brain.TheyThem && Brain.Remembered().IndexOf(Brain.TheyThem, StringComparison.Ordinal) >= 0;
+                    File.WriteAllText(notes, "# What Capri remembers about you\r\n\r\n- They love Hollow Knight\r\n- Pronouns: she/her\r\n");
+                    bool said = Brain.PronounsUnsaid() == "" && Brain.Remembered().IndexOf(Brain.TheyThem, StringComparison.Ordinal) < 0;
+                    if (!unsaid || !said) throw new Exception("The they/them line went wrong: with none " + unsaid + ", with she/her " + said);
+                    checks.Add("PASS with no pronouns in me.md her prompt says they/them and never to guess, and a Pronouns line there takes its place");
+                }
+                finally { Brain.MemoryPath = notesWas; if (File.Exists(notes)) File.Delete(notes); }
                 // Step 3: at the low end of her odds a name that only addresses them goes, one a line is built around stays;
                 // her own names are rolled once, kept, and from her pool.
                 CallsForCheck = false;

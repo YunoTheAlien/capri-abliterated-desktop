@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace CapriDesktop
 {
@@ -246,6 +247,22 @@ namespace CapriDesktop
             if (carried > 0) Brain.Log("personality", -1, carried + " of their own settings moved from her .md files into Your Own.");
             DropStockPaces();
             DropOldEnergyRests();
+            DropCuedWords();
+        }
+
+        // A word or like with a voice cue in front came from a stock row cued by mistake and never matched what they type:
+        // taken out of Your Own, every other row left as it is.
+        private void DropCuedWords()
+        {
+            foreach (string row in YourOwnRows)
+            {
+                string[] parts = row.Split('\t');
+                if (parts.Length < 3) continue;
+                if (!string.Equals(parts[1], Personalities.WordsHeading, StringComparison.OrdinalIgnoreCase) && !string.Equals(parts[1], Personalities.LikesHeading, StringComparison.OrdinalIgnoreCase)) continue;
+                int mark = parts[2].IndexOf('=');
+                if (mark <= 0 || !Regex.IsMatch(parts[2].Substring(0, mark), @"^\s*\[[^\]]{1,40}\]\s")) continue;
+                SetYourOwn(parts[0], parts[1], parts[2].Substring(0, mark), null);
+            }
         }
 
         // Once: a Your Own energy falls, needs gain or energy rests at its pack's old stock goes, so the new is read; one
@@ -345,6 +362,13 @@ namespace CapriDesktop
                 int rows = (preferences.YourOwn ?? new List<string>()).Count;
                 CarryPersonalitySettings();
                 if ((preferences.YourOwn ?? new List<string>()).Count != rows) wrong.Add("a second start carried again");
+                // A cued word carried by mistake goes at the next start; an uncued word of theirs stays.
+                SetYourOwn(who, Personalities.WordsHeading, "[shy] good test", "+2");
+                SetYourOwn(who, Personalities.WordsHeading, "good test", "+3");
+                CarryPersonalitySettings();
+                if (Personalities.OwnValue(who, Personalities.WordsHeading, "[shy] good test") != null || Personalities.OwnValue(who, Personalities.WordsHeading, "good test") != "+3")
+                    wrong.Add("a cued word in Your Own: cued " + Personalities.OwnValue(who, Personalities.WordsHeading, "[shy] good test") + ", theirs " + Personalities.OwnValue(who, Personalities.WordsHeading, "good test"));
+                SetYourOwn(who, Personalities.WordsHeading, "good test", null);
                 Personalities.Chosen = who;
                 Personalities.Attitude = "";
                 if (Personalities.Reacts(key, -99).ToString() != changed) wrong.Add("their own " + key + " isn't what she reads: " + Personalities.Reacts(key, -99));
@@ -377,7 +401,7 @@ namespace CapriDesktop
                 mainframe.ClosePersonalitySettings();
             }
             if (wrong.Count > 0) throw new Exception("Her personality settings went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS her personality settings live in stock data, not her .md files: a file holds none after her start and reads with the side's stock under it; a value someone changed is carried into Your Own once, a stock one not, the file kept as .bak; a pack dropped into her mods folder with a number for a personality shows in the window and is read over their own, and taken out gives theirs back (personality-file-mod.png)");
+            checks.Add("PASS her personality settings live in stock data, not her .md files: a file holds none after her start and reads with the side's stock under it; a value someone changed is carried into Your Own once, a stock one not, the file kept as .bak; a cued word carried into Your Own by mistake is dropped at the next start, their own uncued word kept; a pack dropped into her mods folder with a number for a personality shows in the window and is read over their own, and taken out gives theirs back (personality-file-mod.png)");
         }
 #endif
     }

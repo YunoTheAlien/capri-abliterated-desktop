@@ -1,5 +1,6 @@
 # Her menus and labels in Xhosa: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Vula i-DesktopNeon Mainframe
+Open Mainframe	Vula i-Mainframe
 Her folder	Ifolda yakhe
 Play	Dlala
 Music	Umculo

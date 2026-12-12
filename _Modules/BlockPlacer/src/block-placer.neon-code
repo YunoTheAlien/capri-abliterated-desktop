@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: block-placer
 // name: Block placer
-// version: 0.3.1
+// version: 0.4.0
 // author: Yuno
 // description: A building game at eye level: a world made from a seed, whole blocks and 1/16 bits, a block painter, and her building beside you. Its own page, made only of its own files.
 // permissions: web
@@ -151,8 +151,8 @@ public class BlockPlacer : ICapriMod
     }
 
     // Saves: maps in saves, blueprints in blueprints, exported blocks in exports, clips in animations, Blueprinting
-    // graphs in graphs; a file copied in shows in its list.
-    private static readonly string[][] Kinds = { new[] { "worlds", "saves", ".world.json" }, new[] { "blueprints", "blueprints", ".blueprint.json" }, new[] { "exports", "exports", ".block.json" }, new[] { "animations", "animations", ".anim.json" }, new[] { "graphs", "graphs", ".graph.json" } };
+    // graphs in graphs, a figure's looks history in looks; a file copied in shows in its list.
+    private static readonly string[][] Kinds = { new[] { "worlds", "saves", ".world.json" }, new[] { "blueprints", "blueprints", ".blueprint.json" }, new[] { "exports", "exports", ".block.json" }, new[] { "animations", "animations", ".anim.json" }, new[] { "graphs", "graphs", ".graph.json" }, new[] { "looks", "looks", ".looks.json" } };
 
     private string PathOf(string kind, string name)
     {

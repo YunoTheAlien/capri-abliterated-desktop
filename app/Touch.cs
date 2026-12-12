@@ -18,6 +18,9 @@ namespace CapriDesktop
         // What the bands over her chest and hips answer with while the switch is off, so a hand there meets a boundary,
         // not silence. The high five is a ctrl click with its own lines.
         internal const string Tickled = "When you tickle her";
+        // Her chest and hips bands when nothing attached names them: the tickle on the plain side, her middle with the switch
+        // live, as the senpai side has no tickle.
+        internal static string Unnamed { get { return Brain.SenpaiLive ? Middle : Tickled; } }
         // The senpai ones, and what she says when she is not in the mood for them.
         internal static string Upper { get { return Extended.Get("upper"); } }
         internal static string Lower { get { return Extended.Get("lower"); } }

@@ -1,0 +1,13 @@
+{
+  "type": "nudge",
+  "title": "Nudge",
+  "group": "Hands",
+  "about": "Moves the mouse by counts, the way a game camera reads it.",
+  "ins": [],
+  "outs": [["done", "true/false"]],
+  "set": [
+    { "key": "x", "type": "number", "def": 0, "min": -2000, "max": 2000 },
+    { "key": "y", "type": "number", "def": 0, "min": -2000, "max": 2000 }
+  ],
+  "uses": "hands.nudge"
+}

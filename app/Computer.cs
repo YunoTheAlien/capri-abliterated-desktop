@@ -227,6 +227,7 @@ namespace CapriDesktop
 
         private static readonly string[,] GameSpecs =
         {
+            { SkillsTool.Name, SkillsTool.Description, SkillsTool.Schema },
             { "draw", Ink.Description, Ink.Schema },
             { "find_file", FileFinder.Description, FileFinder.Schema },
             { "look", "Turn the camera in a game where moving the mouse turns the view. Ordinary mouse moves and clicks don't turn a game's camera; this does. Give x and y, pixels in the screenshot, to bring that spot to the middle of the view, like something to walk to or a target. Or give right and up in degrees to turn by an amount, negative for left or down, like right 180 to turn around. Use normal clicks, not this, in menus and inventories. This only turns a camera: it isn't how you see, since every move already brings a fresh screenshot, and a strategy or 2D game has no camera for it to turn.",
@@ -304,8 +305,9 @@ namespace CapriDesktop
             {
                 string[] made;
                 bool skilled = Hands.Skilled;
-                string key = (skilled ? "skills|" : "") + ask;
-                if (!rendered.TryGetValue(key, out made)) rendered[key] = made = new[] { Render(false, ask, skilled), Render(true, ask, skilled), Written(ask, skilled) };
+                bool reflex = ReflexOn();
+                string key = (skilled ? "skills|" : "") + (reflex ? "reflex|" : "") + ask;
+                if (!rendered.TryGetValue(key, out made)) rendered[key] = made = new[] { Render(false, ask, skilled, reflex), Render(true, ask, skilled, reflex), Written(ask, skilled, reflex) };
                 return made;
             }
         }
@@ -313,11 +315,15 @@ namespace CapriDesktop
         internal static string Tools { get { return Rendering()[0]; } }
         internal static string ClaudeTools { get { return Rendering()[1]; } }
         // Her own hold_and_press rides beside Claude's computer tools, so she can hold w while she presses space.
-        internal static string Toolset { get { return Hands.Skilled ? SkilledToolset : PlainToolset; } }
+        internal static string Toolset { get { return ReflexOn() ? (Hands.Skilled ? SkilledReflexToolset : PlainReflexToolset) : (Hands.Skilled ? SkilledToolset : PlainToolset); } }
         private static readonly string PlainToolset = "[{\"type\":\"computer_toolset_20260801\"}," + Render("open_app") + "," + Render("open_website") + "," + Render("find_file") + "," + Render("draw") + "," + Render("hold_and_press") + "," + Render("look") + "," + Render("look_around") + "," + Render("walk") + "," + Render("mouse_hold") + "," + Render("combo") + "," + Render("say") + "," + Render("learn") + "," + Render(TreeEyes.Tool) + "," + Render(TreeEyes.PageTool) + "]";
         private static readonly string SkilledToolset = PlainToolset.Substring(0, PlainToolset.Length - 1) + "," + Render("read_skill") + "]";
+        private static readonly string PlainReflexToolset = PlainToolset.Substring(0, PlainToolset.Length - 1) + "," + Render(SkillsTool.Name) + "]";
+        private static readonly string SkilledReflexToolset = SkilledToolset.Substring(0, SkilledToolset.Length - 1) + "," + Render(SkillsTool.Name) + "]";
+        // Her reflex tool, only while Instant reflex in GAMES is on (off from a new install).
+        internal static Func<bool> ReflexOn = delegate { return false; };
         internal static string Listing { get { return Rendering()[2]; } }
-        private static readonly Regex StepText = new Regex(@"\b(click|type|press|hold_and_press|combo|scroll|open_app|open_website|find_file|read_skill|read_page|draw|wait_for|wait|note|look|walk|mouse_hold|say|learn|ask|done)\s*(\{(?:[^{}""]|""(?:\\.|[^""\\])*"")*\})", RegexOptions.Singleline);
+        private static readonly Regex StepText = new Regex(@"\b(click|type|press|hold_and_press|combo|scroll|open_app|open_website|find_file|read_skill|read_page|draw|wait_for|wait|note|look|walk|mouse_hold|say|learn|reflex|ask|done)\s*(\{(?:[^{}""]|""(?:\\.|[^""\\])*"")*\})", RegexOptions.Singleline);
         private static readonly Regex BareClick = new Regex(@"^\W*click\W*(\d{1,3})\W*$", RegexOptions.IgnoreCase);
         private static readonly Regex Risky = new Regex(@"\b(send|post|publish|tweet|reply|comment|buy|purchase|pay|checkout|check out|place order|order now|book now|book it|complete booking|reserve|reserve now|subscribe|donate|delete|remove|uninstall|install|format|transfer|confirm|sign out|log out|unfriend|block|report)\b", RegexOptions.IgnoreCase);
         private static readonly Regex Told = new Regex(@"\b(send|message|text|dm|tell|say|write|type|put|paste|share|answer|respond|ask|let|post|publish|tweet|reply|comment|delete|remove|erase|trash|uninstall|install|format|confirm|sign\s+out|log\s+out|unfriend|block|report)\b", RegexOptions.IgnoreCase);
@@ -522,7 +528,7 @@ namespace CapriDesktop
 
         private static string Describe(int i, string ask) { return Specs[i, 0] == "ask" ? ask : Specs[i, 1]; }
 
-        private static string Render(bool claude, string ask, bool skilled)
+        private static string Render(bool claude, string ask, bool skilled, bool reflex)
         {
             List<string> tools = new List<string>();
             for (int i = 0; i < Specs.GetLength(0); i++)
@@ -530,7 +536,7 @@ namespace CapriDesktop
                     ? "{\"name\":\"" + Specs[i, 0] + "\",\"description\":" + Voice.Quote(Describe(i, ask)) + ",\"input_schema\":" + Specs[i, 2] + "}"
                     : "{\"type\":\"function\",\"function\":{\"name\":\"" + Specs[i, 0] + "\",\"description\":" + Voice.Quote(Describe(i, ask)) + ",\"parameters\":" + Specs[i, 2] + "}}");
             for (int gameIndex = 0; gameIndex < GameSpecs.GetLength(0); gameIndex++)
-                if (claude || !ClaudeOnly(GameSpecs[gameIndex, 0])) tools.Add(claude ? Render(GameSpecs[gameIndex, 0]) : "{\"type\":\"function\",\"function\":{\"name\":\"" + GameSpecs[gameIndex, 0] + "\",\"description\":" + Voice.Quote(GameSpecs[gameIndex, 1]) + ",\"parameters\":" + GameSpecs[gameIndex, 2] + "}}");
+                if ((claude || !ClaudeOnly(GameSpecs[gameIndex, 0])) && (reflex || GameSpecs[gameIndex, 0] != SkillsTool.Name)) tools.Add(claude ? Render(GameSpecs[gameIndex, 0]) : "{\"type\":\"function\",\"function\":{\"name\":\"" + GameSpecs[gameIndex, 0] + "\",\"description\":" + Voice.Quote(GameSpecs[gameIndex, 1]) + ",\"parameters\":" + GameSpecs[gameIndex, 2] + "}}");
             return "[" + string.Join(",", tools.ToArray()) + "]";
         }
 
@@ -546,7 +552,7 @@ namespace CapriDesktop
             throw new ArgumentException("There's no tool called " + tool + ".");
         }
 
-        private static string Written(string ask, bool skilled)
+        private static string Written(string ask, bool skilled, bool reflex)
         {
             StringBuilder text = new StringBuilder("\nYour tools:");
             for (int i = 0; i < Specs.GetLength(0); i++)
@@ -558,7 +564,7 @@ namespace CapriDesktop
                 text.Append("\n- " + Specs[i, 0] + "{" + string.Join(", ", keys.ToArray()) + "}: " + Describe(i, ask));
             }
             for (int gameIndex = 0; gameIndex < GameSpecs.GetLength(0); gameIndex++)
-                if (!ClaudeOnly(GameSpecs[gameIndex, 0])) text.Append("\n- " + GameSpecs[gameIndex, 0] + ": " + GameSpecs[gameIndex, 1] + " Arguments: " + GameSpecs[gameIndex, 2]);
+                if (!ClaudeOnly(GameSpecs[gameIndex, 0]) && (reflex || GameSpecs[gameIndex, 0] != SkillsTool.Name)) text.Append("\n- " + GameSpecs[gameIndex, 0] + ": " + GameSpecs[gameIndex, 1] + " Arguments: " + GameSpecs[gameIndex, 2]);
             return text.Append("\nChoose one value from each | choice and omit unused fields.\nReply with only the one call, like: click{\"target\": \"4\"}").ToString();
         }
 
@@ -799,6 +805,7 @@ namespace CapriDesktop
             if (tool == "combo") return "combo " + (args.Steps ?? "");
             if (tool == "hold_and_press") return "hold " + (args.Hold ?? "") + (string.IsNullOrWhiteSpace(args.Press) ? "" : " and press " + args.Press);
             if (tool == "learn") return "learn " + Voice.Quote(args.Text ?? "");
+            if (tool == SkillsTool.Name) return "reflex " + (args.Action ?? "") + (string.IsNullOrWhiteSpace(args.Name) ? "" : " " + Voice.Quote(args.Name));
             if (tool == "read_skill") return "read_skill " + Voice.Quote(args.Name ?? "");
             if (tool == TreeEyes.PageTool) return "read_page" + (string.IsNullOrWhiteSpace(args.Find) ? "" : " " + Voice.Quote(args.Find));
             if (tool == "look") return "look";
@@ -852,6 +859,7 @@ namespace CapriDesktop
             if (tool == "combo") return "Doing quick moves.";
             if (tool == "hold_and_press") return "Holding " + (args.Hold ?? "keys") + (string.IsNullOrWhiteSpace(args.Press) ? "" : " and pressing " + args.Press) + ".";
             if (tool == "learn") return "Noting that for next time.";
+            if (tool == SkillsTool.Name) return "Working on a reflex.";
             if (tool == "read_skill") return "Reading " + Voice.Quote(args.Name ?? "") + ".";
             if (tool == TreeEyes.PageTool) return "Reading the page.";
             if (tool == "look") return "Looking around.";
@@ -882,6 +890,7 @@ namespace CapriDesktop
             if (tool == "combo") return "Did quick moves";
             if (tool == "hold_and_press") return "Held " + (args.Hold ?? "keys") + (string.IsNullOrWhiteSpace(args.Press) ? "" : " and pressed " + args.Press);
             if (tool == "learn") return "Noted that for next time";
+            if (tool == SkillsTool.Name) return "Worked on a reflex";
             if (tool == "read_skill") return "Read " + Voice.Quote(args.Name ?? "");
             if (tool == TreeEyes.PageTool) return "Read the page";
             if (tool == "look") return "Looked around";
@@ -1616,7 +1625,7 @@ namespace CapriDesktop
 
         // How to run her as administrator, said the same way by all three admin lines. Opening her again only brings the copy
         // that's running forward, so she has to be quit first.
-        internal const string AsAdmin = "right-click me > Quit DesktopNeon, then right-click DesktopNeon's shortcut and pick Run as administrator";
+        internal const string AsAdmin = "right-click me > Quit, then right-click DesktopNeon's shortcut and pick Run as administrator";
         internal const string AdminWindow = "Couldn't click or type there: that window runs as administrator, and Windows keeps other apps' clicks and keys out of it. Do that part yourself, or " + AsAdmin + ".";
         internal const string HandsOff = "Couldn't click or type there: that is her Mainframe, where SECURITY, mods, plug-ins and their cogs change only by their own hand. Ask them to do it themselves.";
 
@@ -1987,6 +1996,9 @@ namespace CapriDesktop
             interrupted = true;
             try { Halted(); }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            // Every skills job ends with it, for good.
+            try { SkillsJobs.StopEvery(reason); }
+            catch (Exception caughtTwo) { CapriDesktop.Brain.Caught(caughtTwo); }
         }
 
         internal static bool Interrupted { get { return interrupted; } }
@@ -3583,7 +3595,7 @@ namespace CapriDesktop
         private string Batch(bool resumed)
         {
             bool broken = false, hit = false;
-            bool acts = Array.Exists(batch, call => call.Name != "read_skill" && call.Name != TreeEyes.Tool && call.Name != TreeEyes.PageTool && (call.Toolset != "computer" || (call.Name != "screenshot" && call.Name != "zoom")));
+            bool acts = Array.Exists(batch, call => call.Name != "read_skill" && call.Name != SkillsTool.Name && call.Name != TreeEyes.Tool && call.Name != TreeEyes.PageTool && (call.Toolset != "computer" || (call.Name != "screenshot" && call.Name != "zoom")));
             // The window in front changed while it thought, so its coordinates are stale. Keys needing no spot still
             // go, bringing the window back first; keys next to anything else don't, since a skipped click may be what
             // they were for.
@@ -3593,7 +3605,7 @@ namespace CapriDesktop
             {
                 ClaudeBlock call = batch[next];
                 ToolArguments args = call.Input;
-                if (moved && call.Name != "read_skill" && call.Name != TreeEyes.Tool && call.Name != TreeEyes.PageTool)
+                if (moved && call.Name != "read_skill" && call.Name != SkillsTool.Name && call.Name != TreeEyes.Tool && call.Name != TreeEyes.PageTool)
                 {
                     answers.Add(new Answered { Call = call, Text = "Not executed: the window in front changed before this ran. A fresh screenshot follows.", Error = true });
                     continue;
@@ -3837,6 +3849,13 @@ namespace CapriDesktop
                 Mark(new JobStep { Tool = name, Label = unread ? Clean(Hands.Shown(read), "That didn't work.").TrimEnd('.') : Computer.Did(name, args, null), Finished = true, Failed = unread });
                 return read;
             }
+            if (name == SkillsTool.Name && !member)
+            {
+                string reflexed = Computer.ReflexOn() ? SkillsTool.Do(Game(), args) : SkillsTool.Off;
+                Steps.Add(name + ": " + reflexed);
+                Mark(new JobStep { Tool = name, Label = Computer.Did(name, args, null), Finished = true });
+                return reflexed;
+            }
             if (name == TreeEyes.Tool && !member)
             {
                 string window = TreeEyes.ForJob(TreeEyes.Reader(), shown);
@@ -3883,7 +3902,8 @@ namespace CapriDesktop
             if (progress != null && doing != null) progress(doing + ".");
             if (doing != null) Mark(new JobStep { Tool = name, Label = doing });
             string result;
-            try { result = name == "learn" ? GameNotes.Learn(Game(), args.Text) : member ? Computer.Use(name, args, shown) : Computer.Act(name, args, sight); }
+            // Her own hands go first: a reflex lets go and waits until this act ends.
+            try { using (Computer.HerOwn()) result = name == "learn" ? GameNotes.Learn(Game(), args.Text) : member ? Computer.Use(name, args, shown) : Computer.Act(name, args, sight); }
             catch (Exception error) { result = Hands.Problem(error); }
             if (result != null && result.StartsWith(Computer.OffScreen, StringComparison.Ordinal))
             {
@@ -3978,7 +3998,7 @@ namespace CapriDesktop
             Computer.KeysOk = approved.Contains("keys");
             // The window in front changed after she looked, so she looks again instead of acting on old buttons. Keys that need no
             // spot on the screen still go, as they bring back the window she looked at first. Only Esc stops her.
-            if (!Computer.KeysOnly(tool, args) && tool != "find_file" && tool != "read_skill" && tool != TreeEyes.PageTool && tool != "open_app" && tool != "open_website" && tool != "wait" && tool != "wait_for" && tool != "note" && sight != null && sight.Window != IntPtr.Zero && Computer.Front() != sight.Window)
+            if (!Computer.KeysOnly(tool, args) && tool != "find_file" && tool != "read_skill" && tool != SkillsTool.Name && tool != TreeEyes.PageTool && tool != "open_app" && tool != "open_website" && tool != "wait" && tool != "wait_for" && tool != "note" && sight != null && sight.Window != IntPtr.Zero && Computer.Front() != sight.Window)
                 return "Couldn't do that: the window in front changed.";
             bool secret = tool == "type" && Computer.Secret(args, sight);
             if (secret) Computer.Keep(args.Text);
@@ -3990,6 +4010,7 @@ namespace CapriDesktop
             string result, shown = null;
             Match unknown = tool == "type" ? Regex.Match(args.Text ?? "", @"\$([a-z][a-z0-9_]*)") : Match.Empty;
             if (tool == "learn") result = GameNotes.Learn(Game(), args.Text);
+            else if (tool == SkillsTool.Name) result = Computer.ReflexOn() ? SkillsTool.Do(Game(), args) : SkillsTool.Off;
             else if (tool == "read_skill") result = ReadSkill(args, false);
             else if (tool == TreeEyes.PageTool) result = TreeEyes.PageNow(args.Find);
             else if (tool == "note") result = Note(args);
@@ -4031,7 +4052,7 @@ namespace CapriDesktop
             }
             else
             {
-                try { result = Computer.Act(tool, args, sight); }
+                try { using (Computer.HerOwn()) result = Computer.Act(tool, args, sight); }
                 catch (Exception error) { result = Hands.Problem(error); }
             }
             if (secret) { result = Hush(result, args.Text); if (shown != null) shown = Hush(shown, args.Text); }

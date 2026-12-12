@@ -1,5 +1,6 @@
 # Her menus and labels in Albanian: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Hap DesktopNeon Mainframe
+Open Mainframe	Hap Mainframe
 Her folder	Dosja e saj
 Play	Luaj
 Music	Muzika
@@ -8,6 +9,8 @@ Connect four	Katër në rresht
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Gur, letër, gërshërë
 Hide DesktopNeon	Fshih DesktopNeon
+Hide her	Fshihe
+Show her	Shfaqe
 Hologram	Hologram
 Normal	Normal
 Small	E vogël
@@ -38,6 +41,7 @@ Join the Discord	Bashkohu me Discord
 Copy error details	Kopjo detajet e gabimit
 Check for updates	Kontrollo për përditësime
 Quit DesktopNeon	Mbyll DesktopNeon
+Quit	Mbyll
 MAINFRAME	MAINFRAME
 Settings	Cilësimet
 Mods	Modifikimet

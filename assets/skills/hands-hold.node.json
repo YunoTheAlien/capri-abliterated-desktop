@@ -1,0 +1,13 @@
+{
+  "type": "holdkey",
+  "title": "Hold key",
+  "group": "Hands",
+  "about": "Holds one key down for a time, up to 10 s.",
+  "ins": [],
+  "outs": [["done", "true/false"]],
+  "set": [
+    { "key": "key", "type": "text", "def": "w" },
+    { "key": "for", "type": "number", "def": 0.5, "min": 0.05, "max": 10 }
+  ],
+  "uses": "hands.hold"
+}

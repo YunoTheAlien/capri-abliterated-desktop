@@ -3368,7 +3368,8 @@ namespace CapriDesktop
                 bool shipsNone = fresh.IndexOf(SysLines.UntestedKey, StringComparison.OrdinalIgnoreCase) < 0 && fresh.IndexOf(SysLines.UntestedHeading, StringComparison.Ordinal) < 0;
                 string section = string.Join(newline, new[] { SysLines.UntestedHeading, "", ">! no: only code mods on DesktopNeon's checked list run. yes: any code mod can ask to run, yours too.",
                     ">! A mod switched off for this says so in Mainframe > Mods. Nothing of it is deleted.", "", SysLines.UntestedKey + ":   yes", "", "" });
-                string old = fresh.Replace("## Never watch these", section + "## Never watch these");
+                int firstHeading = fresh.IndexOf(newline + "## ", StringComparison.Ordinal);
+                string old = firstHeading < 0 ? fresh + newline + section : fresh.Insert(firstHeading + newline.Length, section);
                 string path = sample("sys-before-the-switch.md", old);
                 File.WriteAllText(path, old, new UTF8Encoding(false));
                 MoveUntested(path);

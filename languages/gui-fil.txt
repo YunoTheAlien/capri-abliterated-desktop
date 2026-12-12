@@ -1,5 +1,6 @@
 # Her menus and labels in Filipino: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Buksan ang DesktopNeon Mainframe
+Open Mainframe	Buksan ang Mainframe
 Her folder	Folder niya
 Play	Play
 Music	Music
@@ -8,6 +9,8 @@ Connect four	Connect four
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Rock, paper, scissors
 Hide DesktopNeon	Itago si DesktopNeon
+Hide her	Itago siya
+Show her	Ipakita siya
 Hologram	Hologram
 Normal	Normal
 Small	Small
@@ -38,6 +41,7 @@ Join the Discord	Sumali sa Discord
 Copy error details	Kopyahin ang error details
 Check for updates	Tingnan ang mga update
 Quit DesktopNeon	Isara si DesktopNeon
+Quit	Isara
 MAINFRAME	MAINFRAME
 Settings	Settings
 Mods	Mods

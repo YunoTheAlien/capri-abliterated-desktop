@@ -1,5 +1,6 @@
 # Her menus and labels in Uzbek: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe'ni oching
+Open Mainframe	Mainframe'ni oching
 Her folder	Uning papkasi
 Play	Ijro
 Music	Musiqa
@@ -8,6 +9,8 @@ Connect four	To'rtta ketma-ket
 Tic-tac-toe	Tik-tak-to
 Rock, paper, scissors	Tosh, qog'oz, qaychi
 Hide DesktopNeon	DesktopNeon'ni yashirish
+Hide her	Uni yashirish
+Show her	Uni ko'rsatish
 Hologram	Gologramma
 Normal	Oddiy
 Small	Kichik

@@ -1,5 +1,6 @@
 # Her menus and labels in Hindi: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe खोलें
+Open Mainframe	Mainframe खोलें
 Her folder	उसकी फ़ोल्डर
 MD editor	MD संपादक
 Play	चलाएँ
@@ -9,6 +10,8 @@ Connect four	कनेक्ट फोर
 Tic-tac-toe	टिक-टैक-टो
 Rock, paper, scissors	रॉक, पेपर, सिज़र्स
 Hide DesktopNeon	DesktopNeon छिपाएँ
+Hide her	उसे छिपाएँ
+Show her	उसे दिखाएँ
 Models	मॉडल
 Touch her	उसे छुएँ
 Display	प्रदर्शित करें
@@ -159,6 +162,7 @@ Copy error details	त्रुटि विवरण कॉपी करें
 Check for updates	अपडेट के लिए जांच करें
 Clear her drawing	उसका चित्र साफ़ करें
 Quit DesktopNeon	DesktopNeon छोड़ें
+Quit	छोड़ें
 MAINFRAME	MAINFRAME
 Settings	सेटिंग्स
 Mods	मॉड
@@ -346,6 +350,7 @@ She reacts to your game until you close it.	जब तक आप इसे ब�
 "Hey Capri, activate gaming mode" turns it on.	"हे Capri, गेमिंग मोड सक्रिय करें" इसे चालू करता है।
 Works best on MAX INTELLIGENCE.	MAX INTELLIGENCE पर सबसे अच्छा काम करता है।
 Fast hands in games	खेलों में तेज़ हाथ
+Instant reflex	त्वरित रिफ्लेक्स
 Mute her	उसे म्यूट करें
 CLIPS	क्लिप्स
 Clip my games	मेरे खेलों को क्लिप करें

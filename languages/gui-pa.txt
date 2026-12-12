@@ -1,5 +1,6 @@
 # Her menus and labels in Punjabi: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe ਖੋਲ੍ਹੋ
+Open Mainframe	Mainframe ਖੋਲ੍ਹੋ
 Her folder	ਉਸਦਾ ਫੋਲਡਰ
 Play	ਚਲਾਓ
 Music	ਸੰਗੀਤ
@@ -8,6 +9,8 @@ Connect four	ਚਾਰ ਕਤਾਰ
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	ਪੱਥਰ, ਕਾਗਜ਼, ਕੈਂਚੀ
 Hide DesktopNeon	DesktopNeon ਲੁਕਾਓ
+Hide her	ਉਸਨੂੰ ਲੁਕਾਓ
+Show her	ਉਸਨੂੰ ਦਿਖਾਓ
 Hologram	ਹੋਲੋਗ੍ਰਾਮ
 Normal	ਆਮ
 Small	ਛੋਟਾ
@@ -38,6 +41,7 @@ Join the Discord	Discord ਨਾਲ ਜੁੜੋ
 Copy error details	ਗਲਤੀ ਦਾ ਵੇਰਵਾ ਕਾਪੀ ਕਰੋ
 Check for updates	ਅਪਡੇਟਾਂ ਲਈ ਜਾਂਚ ਕਰੋ
 Quit DesktopNeon	DesktopNeon ਛੱਡੋ
+Quit	ਛੱਡੋ
 MAINFRAME	MAINFRAME
 Settings	Settings
 Mods	Mods

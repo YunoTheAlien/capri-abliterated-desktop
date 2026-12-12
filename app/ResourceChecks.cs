@@ -121,6 +121,16 @@ namespace CapriDesktop
                 if (crowded != null) throw new Exception("The Resources panel at " + (int)(zoom * 100) + "%: " + crowded);
             }
             checks.Add("PASS resources panel: CPU, RAM and GPU bars with Capri's share, her parts and the busiest other programs fit at 100%, 150% and 200% with nothing cut or overlapping");
+            // Trimmed for a game's load: its line under her clock, drawn as the panel shows it.
+            try
+            {
+                LoadStep(LoadFit.Frames, true, "check");
+                LoadStep(LoadFit.Watching, true, "check");
+                string trimmedCrowded = mainframe.ResourcesSheetAt(1f, made, Path.Combine(output, "resources-trimmed.png"));
+                if (trimmedCrowded != null) throw new Exception("The Resources panel trimmed for a game: " + trimmedCrowded);
+            }
+            finally { LoadUndoAll("check"); }
+            checks.Add("PASS resources panel trimmed for a game: its Trimmed line under her clock fits with nothing overlapping, its whole words in the tip on hover");
 
             string opened = mainframe.ResourcesOpens(Path.Combine(output, "mainframe-resources.png"));
             if (opened != null) throw new Exception(opened);

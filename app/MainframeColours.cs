@@ -1808,7 +1808,7 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 CutWords.Draw(graphics, this, Text, Font, new Rectangle((int)(14 * s), 0, Width - (int)(44 * s), Height), White, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
                 foreach (KeyValuePair<Rectangle, string> label in Labels)
                     TextRenderer.DrawText(graphics, label.Value, Font8, label.Key, Faint, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-                Drop(graphics, Width - 24 * s, Height / 2f, s, Cyan, Open);
+                FoldMark(graphics, Width - 24 * s, Height / 2f, s, Cyan, Open);
                 if (Focused && ShowFocusCues) FocusMark(graphics, new RectangleF(0, 0, Width, Height), s, 0, 0, 0);
             }
 

@@ -1,5 +1,6 @@
 # Her menus and labels in Igbo: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	Mepee DesktopNeon Mainframe
+Open Mainframe	Mepee Mainframe
 Her folder	Folda ya
 Play	Kpọọ egwu
 Music	Egwu
@@ -38,6 +39,7 @@ Join the Discord	Sonyere Discord
 Copy error details	Detuo nkọwa njehie
 Check for updates	Lelee mmelite
 Quit DesktopNeon	Pụọ DesktopNeon
+Quit	Pụọ
 MAINFRAME	MAINFRAME
 Settings	Ntọala
 Mods	Mods

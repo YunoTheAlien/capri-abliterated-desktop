@@ -87,12 +87,9 @@ namespace CapriDesktop
                     folder.DropDownItems.Add(one("Pat", "stroke", delegate { Petted(); }));
                     if (!senpai || !Extended.Has("hold.order")) folder.DropDownItems.Add(one("Kiss", "hold", delegate { Kiss(); }));
                 }
-                else folder.DropDownItems.Add(one("Touch", "stroke", delegate { Touched(at); }));
-                if (senpai)
-                {
-                    if (zone == Touch.Middle) folder.DropDownItems.Add(one("Tickle", "stroke", delegate { Touched(Touch.Tickled); }));
-                    AddSenpaiTouches(folder, zone, one);
-                }
+                else folder.DropDownItems.Add(one("Touch", senpai && !Extended.Has("click") ? "stroke, Ctrl+click" : "stroke", delegate { Touched(at); }));
+                // Live, no tickle and no high five: the senpai side has neither.
+                if (senpai) AddSenpaiTouches(folder, zone, one);
                 // The plain side's ctrl click: a high five on her head, a tickle from her shoulders down.
                 else if (zone == Touch.Head) folder.DropDownItems.Add(one("High five", "Ctrl+click", delegate { HighFive(clock.Elapsed.TotalSeconds); }));
                 else folder.DropDownItems.Add(one("Tickle", zone == Touch.Middle ? "stroke, Ctrl+click" : "Ctrl+click", delegate { Tickle(clock.Elapsed.TotalSeconds); }));
@@ -117,7 +114,9 @@ namespace CapriDesktop
             string part = Touch.Part(zone), at = zone;
             string click = Extended.Get("click.at." + part) ?? Extended.Get("click"), also = Extended.Get("click.also." + part);
             if (click != null) folder.DropDownItems.Add(one(ActName("click", click, part), "Ctrl+click", delegate { ClickAt(at, clock.Elapsed.TotalSeconds, click); }));
-            else folder.DropDownItems.Add(one("High five", "Ctrl+click", delegate { HighFive(clock.Elapsed.TotalSeconds); }));
+            // With no click act attached a ctrl click is the place's own touch (PlaceTouch, through ClickAt as on her): her
+            // head's has a row of its own, the other places' Touch row says it.
+            else if (zone == Touch.Head) folder.DropDownItems.Add(one("Touch", "Ctrl+click", delegate { ClickAt(at, clock.Elapsed.TotalSeconds); }));
             // The place's other act, now and then by a ctrl click, picked here outright.
             if (click != null && also != null && also != click) folder.DropDownItems.Add(one(ActName("click", also, part), "Ctrl+click", delegate { ClickAt(at, clock.Elapsed.TotalSeconds, also); }));
             foreach (string held in new[] { part, part == "shoulders" ? "neck" : null })

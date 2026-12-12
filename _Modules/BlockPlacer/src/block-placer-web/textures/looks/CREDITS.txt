@@ -1,0 +1,6 @@
+Looks to paint over the block placer's blocks, 16 pixel faces as their makers drew them; a grass edge or an ore is laid
+over its dirt or stone as the packs' own game draws them, and those layered faces keep their pack's licence.
+
+Soothing 32 by Zughy, with Giov4 and tinneh (https://gitlab.com/zughy-friends-minetest/soothing-32, commit e78f8e3), CC BY-SA 4.0 (soothing32/LICENSE.txt): 58 faces in soothing32/.
+The Pixel Pack by isaiah658 (https://codeberg.org/isaiah658/the-pixel-pack, commit e8dc31f), CC0 1.0 (pixelpack/LICENSE.txt): 49 faces in pixelpack/.
+Too Many Stones by JoeEnderman (https://gitlab.com/TheOnlyJoeEnderman/Too_Many_Stones, commit a55a904), MIT (its textures) (tms/LICENSE.txt): 317 faces in tms/.

@@ -1,5 +1,6 @@
 # Her menus and labels in Kannada: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe ತೆರೆ
+Open Mainframe	Mainframe ತೆರೆ
 Her folder	ಅವಳ ಫೋಲ್ಡರ್
 Play	ಪ್ಲೇ
 Music	ಸಂಗೀತ
@@ -8,6 +9,8 @@ Connect four	ಕನೆಕ್ಟ್ ಫೋರ್
 Tic-tac-toe	ಟಿಕ್-ಟ್ಯಾಕ್-ಟೋ
 Rock, paper, scissors	ಕಲ್ಲು, ಕಾಗದ, ಕತ್ತರಿ
 Hide DesktopNeon	DesktopNeon ಮರೆಮಾಡಿ
+Hide her	ಅವಳನ್ನು ಮರೆಮಾಡಿ
+Show her	ಅವಳನ್ನು ತೋರಿಸು
 Hologram	ಹೋಲೋಗ್ರಾಂ
 Normal	ಸಾಮಾನ್ಯ
 Small	ಚಿಕ್ಕ
@@ -38,6 +41,7 @@ Join the Discord	Discord ಸೇರಿ
 Copy error details	ದೋಷ ವಿವರಗಳನ್ನು ನಕಲಿಸಿ
 Check for updates	ನವೀಕರಣಗಳನ್ನು ಪರಿಶೀಲಿಸಿ
 Quit DesktopNeon	DesktopNeon ನಿಂದ ನಿರ್ಗಮಿಸು
+Quit	ನಿರ್ಗಮಿಸು
 MAINFRAME	MAINFRAME
 Settings	ಸೆಟ್ಟಿಂಗ್‌ಗಳು
 Mods	Mods

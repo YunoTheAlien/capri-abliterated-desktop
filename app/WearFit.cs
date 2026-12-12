@@ -410,7 +410,7 @@ namespace CapriDesktop
             {
                 case "head": return Touch.Head;
                 case "neck": return Touch.Shoulders;
-                case "chest": return Brain.SenpaiLive ? Touch.Upper ?? Touch.Tickled : Touch.Tickled;
+                case "chest": return Brain.SenpaiLive ? Touch.Upper ?? Touch.Unnamed : Touch.Tickled;
                 case "waist": return Touch.Middle;
                 case "legs": return Touch.Legs;
                 case "feet": return Touch.Feet;

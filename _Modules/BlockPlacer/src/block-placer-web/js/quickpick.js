@@ -15,7 +15,7 @@ export class QuickPick {
           <div class="last"><div class="lt">Last used</div><div class="lg"></div></div></div>
         <div class="row"><div class="swatch"></div></div>
         <div class="row"><input data-hex spellcheck="false"><button data-set>Set</button></div>
-        <div class="row"><label class="chk"><input type="checkbox" data-flag="drag">Drag</label><label class="chk"><input type="checkbox" data-flag="grid">Plane grid</label></div>
+        <div class="row"><label class="chk"><input type="checkbox" data-flag="drag">Drag</label><label class="chk"><input type="checkbox" data-flag="grid">Plane grid</label><label class="chk"><input type="checkbox" data-flag="minimal">Minimal view</label></div>
       </div>`;
     this.sv = root.querySelector('.sv'); this.hue = root.querySelector('.hue');
     const svDrag = e => { const r = this.sv.getBoundingClientRect(); this.setHsv(this.h, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height))); };

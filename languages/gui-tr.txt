@@ -1,5 +1,6 @@
 # Her menus and labels in Turkish: the English, a tab, then the translation.
 Open DesktopNeon Mainframe	DesktopNeon Mainframe'i aç
+Open Mainframe	Mainframe'i aç
 Her folder	Onun klasörü
 Play	Oynat
 Music	Müzik
@@ -8,6 +9,8 @@ Connect four	Dört sırada
 Tic-tac-toe	XOX
 Rock, paper, scissors	Taş, kağıt, makas
 Hide DesktopNeon	DesktopNeon'yi gizle
+Hide her	Onu gizle
+Show her	Onu göster
 Hologram	Hologram
 Normal	Normal
 Small	Küçük
