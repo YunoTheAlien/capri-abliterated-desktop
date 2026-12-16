@@ -1365,7 +1365,7 @@ namespace CapriDesktop
         // is laid the new files beside what it has: nothing already there is replaced or taken away.
         private static readonly Dictionary<string, int> PackOf = new Dictionary<string, int>
         {
-            { DoorId, 2 }, { "neoni", 2 }
+            { DoorId, 2 }, { "neoni", 3 }
         };
 
         // The mods she carries, laid in and approved, once per version: one they deleted stays deleted until a newer
@@ -2833,7 +2833,7 @@ namespace CapriDesktop
             };
             try
             {
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 string body = "public class M : ICapriMod { ICapriHost c; public void Start(ICapriHost h) { c = h; File.AppendAllText(Path.Combine(h.Folder, \"started\"), \"x\"); } public bool Heard(string w) { if (w != \"mod check\") return false; c.Say(\"Code mod online.\"); return true; } public void Stop() { File.WriteAllText(Path.Combine(c.Folder, \"stopped\"), \"x\"); } }";
                 string file = sample("hello" + Mods.CodeExtension, code("hello", body));
                 string started = Path.Combine(mods.HomeOf("hello"), "hello-data", "started"), stopped = Path.Combine(mods.HomeOf("hello"), "hello-data", "stopped");
@@ -2901,7 +2901,7 @@ namespace CapriDesktop
                 Mod smallOne = mods.All.Find(one => one.File.Id == "small"), biggerOne = mods.All.Find(one => one.File.Id == "bigger");
                 if (smallOne == null || biggerOne == null || smallOne.On || !biggerOne.On || mods.Running != 1 || !ModGuard.Reasons().ContainsKey("small"))
                     throw new Exception("A replacing mod didn't take the other's place: small on " + (smallOne != null && smallOne.On) + ", bigger on " + (biggerOne != null && biggerOne.On) + ", running " + mods.Running);
-                foreach (Mod one in mods.All.ToArray()) mods.Remove(one);
+                mods.Clear();
                 checks.Add("PASS code mods: one that replaces another switches it off as it comes on, saying why, and only it runs");
                 string[,] bad =
                 {
@@ -2919,7 +2919,7 @@ namespace CapriDesktop
                         if (let || mods.Running != 0 || mainframe.ModStatusText.IndexOf(bad[i, 2], StringComparison.Ordinal) < 0 || mods.All.Count != 1 || mods.All[0].On || !mainframe.ModStatusText.EndsWith("It's saved, and off until you turn it on again.", StringComparison.Ordinal) || !mainframe.ModStatusHovers) throw new Exception("A mod that throws at start was let run, or still showed On: " + mainframe.ModStatusText);
                         if (Brain.LogPath != null && (!File.Exists(Brain.LogPath) || File.ReadAllText(Brain.LogPath).IndexOf("off until you turn it on again", StringComparison.Ordinal) < 0)) throw new Exception("A mod that failed to start left no line in errors.txt.");
                         checks.Add("PASS code mods: one whose Start fails is saved but shows off and says so, its reason goes to errors.txt, and the Mods status line takes the mouse so a long error shows in full on hover");
-                        foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+                        mods.Clear();
                     }
                     else if (let || mods.All.Count != 0 || mainframe.ModStatusText.IndexOf(bad[i, 2], StringComparison.Ordinal) < 0) throw new Exception("A bad code mod was let in: " + bad[i, 0] + ": " + mainframe.ModStatusText);
                 }
@@ -2939,7 +2939,7 @@ namespace CapriDesktop
             {
                 mainframe.ModAsk = askWas;
                 mods.StopCode();
-                foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+                mods.Clear();
                 // Her own code mods it stopped, laid again and running, so no check after it finds them gone.
                 ModsBack();
             }
@@ -3652,6 +3652,8 @@ namespace CapriDesktop
                             foreach (Mod left in new List<Mod>(own.All))
                                 try { own.Remove(left); } catch (ModException error) { reason += " (removing it: " + error.Message + ")"; }
                             ModList = was;
+                            // Her slang was read off the borrowed list while it ran; read again off hers.
+                            WearPersonality();
                             Hands.AlsoHeard = heardWas;
                             Hands.AlsoCalled = calledWas;
                             ModDirectory.KeptFolder = keptWas;

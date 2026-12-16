@@ -45,7 +45,7 @@ namespace CapriDesktop
             };
             try
             {
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 int pettedWas = Personalities.Likes("petted"), thrownWas = Personalities.Likes("thrown");
                 string[] openersWas = Sayings.Pool("openers warm");
                 // Counted with her Sec: folds made, as the Toggles window makes them.
@@ -99,7 +99,7 @@ namespace CapriDesktop
             finally
             {
                 mainframe.ModAsk = askWas;
-                foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+                mods.Clear();
                 // Her own code mods it stopped, laid again and running, so no check after it finds them gone.
                 ModsBack();
             }
@@ -162,7 +162,7 @@ namespace CapriDesktop
             };
             try
             {
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 ModFile read = Mods.Read(System.IO.File.ReadAllText(pack));
                 foreach (ModOverride one in read.Overrides)
                     if (FileSlots.Find(one.Slot) == null) throw new Exception("The template takes over " + one.Slot + ", which isn't one of her slots.");
@@ -215,7 +215,7 @@ namespace CapriDesktop
             finally
             {
                 mainframe.ModAsk = askWas;
-                foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+                mods.Clear();
                 // Her own code mods it stopped, laid again and running, so no check after it finds them gone.
                 ModsBack();
             }

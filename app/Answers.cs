@@ -49,6 +49,15 @@ namespace CapriDesktop
             string own = file.Pick(Section(question, kind), null);
             if (own != null) return own;
             string asked = question.Trim(), family = null, ending = " / " + kind;
+            // Another model asked it without Capri's slang: a heading with slang matches as it was asked.
+            if (!Brain.Slangy)
+                foreach (string section in file.Sections())
+                {
+                    if (!section.EndsWith(ending, StringComparison.OrdinalIgnoreCase) || !Brain.SlangIn(section)) continue;
+                    string head = section.Substring(0, section.Length - ending.Length);
+                    if (string.Equals(Brain.Unslanged(head, Brain.Nickname), asked, StringComparison.OrdinalIgnoreCase) || string.Equals(Brain.Unslanged(head, ""), asked, StringComparison.OrdinalIgnoreCase))
+                        return file.Pick(section, null);
+                }
             int longest = 0;
             foreach (string section in file.Sections())
             {

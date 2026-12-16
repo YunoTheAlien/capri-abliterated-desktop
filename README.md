@@ -42,16 +42,18 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 
 ## What this build adds
 
+DesktopNeon 0.10.128 brings more seated poses and touch zones for model packs. Browse mods handles large downloads in parts and refreshes model previews. Choose Update mods for Neoni Dive and its town, MapMaker and BlockPlacer. Setup can now update an existing installation even if you renamed its folder.
+
 <p align="center"><sub>Everything in this part is in this build and not in Lachy's 0.9.7. For his own features, see <a href="https://github.com/lachydotmcg/capri-desktop">his original</a>.</sub></p>
 
 <h3 align="center">The Mainframe, rebuilt</h3>
 
 <p align="center">
-  <img src="assets/readme/ours/mainframe.png" alt="The Capri Mainframe on its CAPRI page" width="230">
+  <img src="assets/readme/ours/mainframe.png" alt="The Capri Mainframe on its Main page" width="230">
   <img src="assets/readme/ours/colours.png" alt="The Custom colours window with the CAPRI fold open and the colour picker" width="470">
 </p>
 
-- **Pages by section.** CAPRI, Fun, Learning, Productivity and Utility, each with its own tiles, and Settings and Mods always on the title bar
+- **Pages by section.** Main, Fun, Learning, Productivity and Utility, each with its own tiles, and Settings and Mods always on the title bar
 - **Custom colours recolour everything.** Her speech bubble, the Mainframe, her player, menus and every window, with presets, your last colours and a dropper. Mods get their own folds
 - **Her whole interface in your language.** Menus, Mainframe and windows in French, Spanish, Italian, Portuguese, Brazilian Portuguese, Hindi and Polish, common labels in 72 more
 

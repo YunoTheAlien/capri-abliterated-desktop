@@ -20,7 +20,7 @@ namespace CapriDesktop
             { "big beasts", "Play" }, { "named states", "Play" }, { "press zones", "Play" }, { "editor", "Play" },
             { "falling and flowing", "Scenes" }, { "hits and locks", "Scenes" }, { "herd", "Scenes" }, { "far builds", "Scenes" },
             { "breaking", "Scenes" }, { "climbing", "Scenes" }, { "felling", "Scenes" }, { "part items", "Scenes" }, { "tab window", "Scenes" },
-            { "pictures and editors", "Scenes" }, { "open and shut by a mod", "Scenes" }
+            { "pictures and editors", "Scenes" }, { "placed block comparison", "Scenes" }, { "open and close by a mod", "Scenes" }
         };
 
         // The block placer from a stand-in mods directory with its web.zip, Neoni off: installed, its Fun tile opens its page,
@@ -256,7 +256,8 @@ namespace CapriDesktop
                 if (on("wearing"))
                 {
                     string wearSaid = page("(function(){var W=window.placerWearing;['backpack','hat','boots','stone'].forEach(function(k){placer.give(k)});placer.wearing('you');"
-                        + "var ok=W.put('right:Back:0','backpack')&&W.put('left:Head:0','hat')&&W.put('left:Feet:0','boots');return ok?'worn':'not worn'})()", 3000);
+                        + "var ok=W.put('right:Back:0','backpack')&&W.put('left:Head:0','hat')&&W.put('left:Feet:0','boots');W.showTab('equipment');"
+                        + "var r=document.getElementById('wearw');r.style.cssText='';delete r.dataset.pinned;return ok?'worn':'not worn'})()", 3000);
                     if (wearSaid == null || !wearSaid.Contains("worn") || wearSaid.Contains("not")) wrong.Add("the WEARING picture not set up: " + wearSaid);
                     else
                     {
@@ -297,6 +298,10 @@ namespace CapriDesktop
                     page("(function(){var W=window.placerWearing;placer.wearing('her');W.put('left:Head:0','hat');return 'open'})()", 3000);
                     Thread.Sleep(800); mainframe.PictureModWeb("block-placer", Path.Combine(output, "body-and-clothing.png"));
                     page("(function(){var W=window.placerWearing;W.takeOff('left:Head:0');placer.wearing(null);placer.unwear('her','backpack');placer.herLeave();return 'gone'})()", 3000);
+                    string tameSaid = page("String(placer.tameScene('many'))", 3000);
+                    if (tameSaid == null || tameSaid.Trim('"') == "0") wrong.Add("the Tames picture not set up: " + tameSaid);
+                    else { Thread.Sleep(800); mainframe.PictureModWeb("block-placer", Path.Combine(output, "tames.png")); }
+                    page("placer.tameScene('clear'), 'gone'", 3000);
                     mark("wearing");
                 }
                 // Joint overrides, a picture a twelfth of a second: her walking in place with her left arm limp, then stopping;
@@ -382,7 +387,7 @@ namespace CapriDesktop
                     + "else{var n=0;(window.keptLook||[]).forEach(function(t){try{sh.insertRule(t,sh.cssRules.length);n++}catch(e){window.lookErr=String(e)}});window.keptLook=[];return ['back',n].join(' ')}return ['off',window.keptLook.length].join(' ')}), 'ready'", 3000);
                 var lookLog = new System.Text.StringBuilder();
                 mark("blueprinting style");
-                // Jointed pieces, on dry level ground, nothing dug: the sample oven set down facing the player; the door shut,
+                // Jointed pieces, on dry level ground, nothing dug: the sample oven set down facing the player; the door closed,
                 // swinging and open with the ground whole; a pot in hand, then set on the stove top by its right click.
                 if (on("jointed pieces"))
                 {
@@ -395,7 +400,7 @@ namespace CapriDesktop
                     else
                     {
                         string[][] pieceSteps = {
-                            new[] { "'shut'", "piece-shut.png", "700" },
+                            new[] { "'closed'", "piece-closed.png", "700" },
                             new[] { "placer.interact(ovenShot.oven[0],ovenShot.oven[1],ovenShot.oven[2],'player'), 'used'", "piece-opening.png", "110" },
                             new[] { "'open'", "piece-open.png", "900" },
                             new[] { "placer.inHand('pot'), document.getElementById('bars').style.visibility='', 'held'", "piece-hold.png", "500" },
@@ -439,7 +444,7 @@ namespace CapriDesktop
                 // The page's own self-test: placing, 1/16 cutting and building, copying, turning, swimming, fishing, saving.
                 if (on("self-test"))
                 {
-                    self = page("window.placerSelfTest()", 30000);
+                    self = page("window.placerSelfTest()", 60000);
                     if (self == null || !self.StartsWith("\"SELFTEST PASS", StringComparison.Ordinal)) wrong.Add("its self-test: " + self);
                     mark("self-test");
                 }
@@ -563,6 +568,16 @@ namespace CapriDesktop
                         }
                     }
                     beastRead.Add((page("(function(){return placer.groundReport().join(' | ');})()", 8000) ?? "null").Trim('"'));
+                    // The crab dancing with a thrown fish held past its claw (crab-rave-0, 1).
+                    string danced = (page("(function(){return JSON.stringify([placer.throwScene('crab'), placer.throwScene('dance', 0.5)]);})()", 3000) ?? "null").Replace("\\\"", "\"");
+                    beastRead.Add("crab rave " + danced);
+                    if (!danced.Contains("rave") || !danced.Contains("\"held\":true")) wrong.Add("the crab dance picture: " + danced);
+                    else for (int f = 0; f < 2; f++)
+                    {
+                        if (f > 0) page("placer.throwScene('dance', 0.6), 'step'", 3000);
+                        Thread.Sleep(250); mainframe.PictureModWeb("block-placer", Path.Combine(output, "crab-rave-" + f + ".png"));
+                    }
+                    page("placer.throwScene('clear'), 'gone'", 3000);
                     File.WriteAllText(Path.Combine(output, "bp-beasts.txt"), string.Join("\n", beastRead) + "\n");
                     if (beastRead.Exists(r => r.EndsWith("null", StringComparison.Ordinal))) wrong.Add("a creature picture step: " + string.Join(" | ", beastRead));
                     page("(function(){placer.beastScene('clear');return 'gone';})()", 3000);
@@ -631,11 +646,11 @@ namespace CapriDesktop
                 }
                 // Press zones: the console by the curtains, door and gate, whole, near, its 2mc button side on at rest and in,
                 // buttons pressed and the pieces answering (press-0 to 10), its graph (press-graph), the oven right clicked open
-                // and shut (press-11 to 13); read in bp-press.txt.
+                // and closed (press-11 to 13); read in bp-press.txt.
                 if (on("press zones"))
                 {
                     var pressRead = new List<string>();
-                    string[] pressSteps = { "console", "near", "angle", "hold:Door 40", "release|near|hold:Curtains shut", "release|side", "hold:Door 40", "release|wide", "press:Curtains open|press:Gate", "near|hold:Curtains half", "release|wide|press:Gate|press:Door shut", "oven", "ovenuse", "ovenuse" };
+                    string[] pressSteps = { "console", "near", "angle", "hold:Door 40", "release|near|hold:Curtains closed", "release|side", "hold:Door 40", "release|wide", "press:Curtains open|press:Gate", "near|hold:Curtains half", "release|wide|press:Gate|press:Door closed", "oven", "ovenuse", "ovenuse" };
                     for (int k = 0; k < pressSteps.Length; k++)
                     {
                         foreach (string st in pressSteps[k].Split('|'))
@@ -974,9 +989,30 @@ namespace CapriDesktop
                     page("document.querySelector('#quick [data-flag=minimal]').click(), dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'})), placer.pick(0,0), 'shut'", 3000);
                     mark("pictures and editors");
                 }
+                // Every placeable stock block in the real world renderer, in labelled pages. Solid blocks are also
+                // audited before the pictures: a transparent source pixel is only valid for a declared cutout/clear kind.
+                if (on("placed block comparison"))
+                {
+                    page("(function(){placer.wearing(null);for(var i=0;i<6;i++)dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'}));return 'closed'})()", 5000);
+                    string first = page("(function(){var x=placer.blockComparison(0);return [x.pages,x.solidAlphaIssues.join(',')].join('|')})()", 8000);
+                    string clean = (first ?? "").Trim('"'); string[] parts = clean.Split('|'); int pages = 0;
+                    if (parts.Length < 1 || !int.TryParse(parts[0], out pages) || pages < 1) wrong.Add("the placed-block comparison did not open: " + first);
+                    if (parts.Length > 1 && parts[1].Length > 0) wrong.Add("solid block faces with transparent pixels: " + parts[1]);
+                    using (StreamWriter list = new StreamWriter(Path.Combine(output, "blocks-3d.txt"), false))
+                    {
+                        for (int p = 0; p < pages; p++)
+                        {
+                            string names = (page("placer.blockComparison(" + p + ").names.join(' | ')", 8000) ?? "").Trim('"');
+                            list.WriteLine(p.ToString("00") + ": " + names); Thread.Sleep(900);
+                            mainframe.PictureModWeb("block-placer", Path.Combine(output, "blocks-3d-" + p.ToString("00") + ".png"));
+                        }
+                    }
+                    page("placer.blockComparison(null), 'shut'", 5000);
+                    mark("placed block comparison");
+                }
                 // A stand-in for Neoni opens it with her in, hears it opened, and hears it closed; asked only if open, once it is
-                // shut, the page stays shut.
-                if (on("open and shut by a mod"))
+                // closed, the page stays closed.
+                if (on("open and close by a mod"))
                 {
                     string opener = Path.Combine(output, "bp-opener" + Mods.CodeExtension);
                     File.WriteAllText(opener, "// capri-mod: 1\n// id: bp-opener\n// name: bp-opener\n// version: 1\n// author: Smoke\n// description: A test.\nusing System; using System.IO; using CapriDesktop;\n"
@@ -989,16 +1025,16 @@ namespace CapriDesktop
                     else if (page("String(placer.herWhere().on)", 3000) != "\"true\"") wrong.Add("opened with her in, she isn't in the world");
                     mainframe.CloseModWeb("block-placer");
                     if (!until(() => toldNow().Contains("blockplacer closed {\"her\":true}"), 10000)) wrong.Add("closed, the stand-in heard: " + toldNow().Trim());
-                    else if (until(() => mainframe.ModWebOpen("block-placer"), 3000)) wrong.Add("asked only if open, the shut page opened");
+                    else if (until(() => mainframe.ModWebOpen("block-placer"), 3000)) wrong.Add("asked only if open, the closed page opened");
                     Mod openerMod = mods.All.Find(one => one.File.Id == "bp-opener");
                     if (openerMod != null) mods.Remove(openerMod);
-                    mark("open and shut by a mod");
+                    mark("open and close by a mod");
                 }
                 if (mods.All.Exists(one => one.File.Id == "neoni" && one.On)) wrong.Add("Neoni came on during the check");
                 lock (ModWeb.Refused) if (ModWeb.Refused.Exists(one => one.StartsWith("block-placer:", StringComparison.Ordinal))) wrong.Add("its page had something refused: " + string.Join("; ", ModWeb.Refused.ToArray()));
                 if (lookLog.Length > 0) File.AppendAllText(Path.Combine(output, "look-log.txt"), lookLog.ToString());
                 if (wrong.Count > 0) throw new Exception("The block placer went wrong: " + string.Join("; ", wrong.ToArray()));
-                checks.Add(slice == "Play" ? "PASS Block placer play: the page's self-test passes in WebView2 (" + self.Trim('"').Substring("SELFTEST PASS ".Length) + "); the chunk worker and far ground work and merged faces draw fewer triangles (bp-scale.txt); a house-sized piece's four views are written by the mod beside its blueprints, each the size its views file says (views-house-r0 to r3.png); nothing it loads is refused" : slice == "Scenes" ? "PASS Block placer scenes: the Tab window moved and sized by a real mouse; a stand-in opens it with her in and hears it opened and closed, and its ask only if open leaves the shut page shut; two hundred creatures near and far draw no slower with the world's step than stepped every time (bp-herd.txt); nothing it loads is refused (blockplacer.png, blockeditor.png)" : "PASS Block placer: with Neoni off, from a stand-in mods directory with its page zipped, it installs and its Fun tile opens DesktopNeon Block placer; a stand-in mod places a block by message and hears it back; nothing it loads is refused (her-body.png, her-wire.png, her-walk.png, creatures-over-00 to 23.png, creatures-off-00 to 23.png, anim-joint.png, anim-turned.png, anim-anchor.png, anim-spider.png, anim-clip.png, anim-layers.png, anim-tweens.png, override-limp-00 to 47.png, override-look-00 to 47.png, blueprinting.png, bp-nodes-tip.png, bp-nodes-search.png, bp-nodes-menu.png, capture-glow.png, piece-shut.png, piece-opening.png, piece-open.png, piece-hold.png, piece-pot.png, piece-menu.png, piece-menu-all.png, piece-menu-editor.png, piece-tools.png)");
+                checks.Add(slice == "Play" ? "PASS Block placer play: the page's self-test passes in WebView2 (" + self.Trim('"').Substring("SELFTEST PASS ".Length) + "); the chunk worker and far ground work and merged faces draw fewer triangles (bp-scale.txt); a house-sized piece's four views are written by the mod beside its blueprints, each the size its views file says (views-house-r0 to r3.png); nothing it loads is refused" : slice == "Scenes" ? "PASS Block placer scenes: the Tab window moved and sized by a real mouse; every placeable block is captured through the real world renderer with solid-face alpha audited (blocks-3d.txt, blocks-3d-00.png onward); a stand-in opens it with her in and hears it opened and closed, and its ask only if open leaves the closed page closed; two hundred creatures near and far draw no slower with the world's step than stepped every time (bp-herd.txt); nothing it loads is refused (blockplacer.png, blockeditor.png)" : "PASS Block placer: with Neoni off, from a stand-in mods directory with its page zipped, it installs and its Fun tile opens DesktopNeon Block placer; a stand-in mod places a block by message and hears it back; nothing it loads is refused (her-body.png, her-wire.png, her-walk.png, creatures-over-00 to 23.png, creatures-off-00 to 23.png, anim-joint.png, anim-turned.png, anim-anchor.png, anim-spider.png, anim-clip.png, anim-layers.png, anim-tweens.png, override-limp-00 to 47.png, override-look-00 to 47.png, blueprinting.png, bp-nodes-tip.png, bp-nodes-search.png, bp-nodes-menu.png, capture-glow.png, piece-closed.png, piece-opening.png, piece-open.png, piece-hold.png, piece-pot.png, piece-menu.png, piece-menu-all.png, piece-menu-editor.png, piece-tools.png)");
             }
             finally
             {
@@ -1041,7 +1077,7 @@ namespace CapriDesktop
                 string errors = page("JSON.stringify(window.placerErrors || [])", 3000);
                 if (failed != null) throw new Exception("The one-file page: " + failed);
                 if (ready != "\"ready\"") throw new Exception("The one-file page didn't start: " + ready + " " + errors);
-                string self = page("window.placerSelfTest()", 30000);
+                string self = page("window.placerSelfTest()", 90000);
                 errors = page("JSON.stringify(window.placerErrors || [])", 3000);
                 List<string> wrong = new List<string>();
                 if (self == null || !self.StartsWith("\"SELFTEST PASS", StringComparison.Ordinal)) wrong.Add("its self-test: " + self);

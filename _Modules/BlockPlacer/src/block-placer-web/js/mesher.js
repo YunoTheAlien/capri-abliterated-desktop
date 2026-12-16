@@ -2,6 +2,9 @@
 // skipped, and flat runs of one block's faces are merged into one quad whose picture repeats once per cell.
 
 // Faces: direction, the four corners, which face picture, and its light.
+import { detailedGrid, DETAIL, furniture } from './bench-art.js';
+import { SUPPLIES, supplyGrid } from './field-supplies.js';
+
 export const FACES = [
   { d: [0, 1, 0], c: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], f: 'top', l: 1 },
   { d: [0, -1, 0], c: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], f: 'under', l: 0.55 },
@@ -51,6 +54,58 @@ function quad(to, corners, uv, tile, l, tint) {
   to.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
 }
 
+// Bake the shade under overhangs and around inset controls once per shared mesh.
+// The four samples straddle the corner, on the outside of the face.
+function cornerLight(grid,q,i) {
+  const nx=q.n[i],ny=q.n[i+1],nz=q.n[i+2];
+  const x=q.p[i]-(nx>0?0:1),y=q.p[i+1]-(ny>0?0:1),z=q.p[i+2]-(nz>0?0:1);
+  let walls=0;
+  for(let a=x;a<=x+1-Math.abs(nx);a++) for(let b=y;b<=y+1-Math.abs(ny);b++)
+    for(let c=z;c<=z+1-Math.abs(nz);c++) {
+      if(a<0 || b<0 || c<0 || a>=DETAIL || b>=DETAIL || c>=DETAIL)continue;
+      if(grid[(b*DETAIL+c)*DETAIL+a])walls++;
+    }
+  return [1.1,.88,.68,.52,.43][walls];
+}
+
+// Compile each small model once with the same hidden-face removal and greedy merging as a chunk.
+const fieldMeshes = new Map();
+export function fieldMesh(name,layer='all') {
+  const key=name+'/'+layer;
+  if (fieldMeshes.has(key)) return fieldMeshes.get(key);
+  const detail=detailedGrid(name,layer), size=detail?DETAIL:16;
+  const model=meshModelGrid(detail || supplyGrid(name),size);
+  fieldMeshes.set(key,model);return model;
+}
+// Portable items own their geometry. Keep per-world serials out of the shared model cache.
+export function meshModelGrid(grid,size=DETAIL) {
+  const palette = [0], ids = new Map(), cells = grid.map(rgb => {
+    if (!rgb) return 0;
+    if (!ids.has(rgb)) { ids.set(rgb, palette.length); palette.push(rgb); }
+    return ids.get(rgb);
+  });
+  const linear = b => { const c = b / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const q = meshCells({ info: palette.map(() => ({})), get: (x,y,z) =>
+    x<0 || y<0 || z<0 || x>=size || y>=size || z>=size ? 0 : cells[(y*size+z)*size+x],
+    facing: () => 0, tile: id => id }, 0,0,0,size).solid;
+  for (let i=0;i<q.p.length/3;i++) {
+    const id = Math.round(q.t[2*i]*PER_ROW) + PER_ROW*(PER_ROW-1-Math.round(q.t[2*i+1]*PER_ROW));
+    const light = size===DETAIL ? cornerLight(grid,q,i*3) : 1;
+    for (let k=0;k<3;k++) q.c[i*3+k] *= light*linear((palette[id] >>> (16-8*k)) & 255);
+  }
+  for (let i=0;i<q.p.length;i++) q.p[i] /= size;
+  return q;
+}
+function placeFieldMesh(to, name, x, y, z, turn) {
+  const q = fieldMesh(name), base = to.p.length / 3;
+  for (let i=0;i<q.p.length;i+=3) {
+    const p = turn ? turnCorner(turn,q.p.subarray(i,i+3)) : q.p.subarray(i,i+3);
+    const n = turn ? TURNS[turn](q.n.subarray(i,i+3)) : q.n.subarray(i,i+3);
+    to.p.push(x+p[0], y+p[1], z+p[2]); to.n.push(...n);
+  }
+  to.u.push(...q.u); to.t.push(...q.t); to.c.push(...q.c);
+  for (const index of q.i) to.i.push(base+index);
+}
 // The piece's cells and a cell's border all round, read once, a layer at a time from the bottom.
 function padded(src, cx, cy, cz, size) {
   const w = size + 2, cells = new Uint16Array(w * w * w);
@@ -62,7 +117,7 @@ function padded(src, cx, cy, cz, size) {
 // src: get(x, y, z) a cell's block, facing(x, y, z, b) its turn (a plant's block given), info[id] its kind (liquid, alpha, cutout, plant, flat,
 // marker), tile(id, side) its face picture's tile, markers whether markers show. Merging is off with merge false.
 export function meshCells(src, cx, cy, cz, size, merge = true) {
-  const parts = { solid: part(), clear: part(), cut: part() }, info = src.info, w = size + 2;
+  const parts = { solid: part(), clear: part(), cut: part(), field: part() }, info = src.info, w = size + 2;
   const cells = padded(src, cx, cy, cz, size), at = (x, y, z) => cells[((y + 1) * w + (z + 1)) * w + (x + 1)];
   const x0 = cx * size, y0 = cy * size, z0 = cz * size;
   // Faces to merge, by side: the block at each cell, kept one past its id so an empty cell stays apart.
@@ -73,6 +128,10 @@ export function meshCells(src, cx, cy, cz, size, merge = true) {
     if (b === 0) continue;
     const def = info[b] || {}, x = x0 + lx, y = y0 + ly, z = z0 + lz;
     if (def.marker && !src.markers) continue;
+    if (furniture(def.name) || (def.plant && SUPPLIES[def.name])) {
+      placeFieldMesh(parts.field, def.name, x,y,z,src.facing(x,y,z,b) || 0);
+      continue;
+    }
     if (def.flat) {
       // One that floats lies on the face of the water below.
       const f = (src.facing(x, y, z) || 0) % 4, uv = [0, 1, 2, 3].map(k => [ACROSS[(k + f) % 4], UP[(k + f) % 4]]), fy = def.floats ? y - 1 + WATER_TOP + 0.01 : y + 0.02;
@@ -99,7 +158,7 @@ export function meshCells(src, cx, cy, cz, size, merge = true) {
     for (let s = 0; s < 6; s++) {
       const F = FACES[s], d = f ? TURNS[f](F.d) : F.d;
       const n = at(lx + d[0], ly + d[1], lz + d[2]), nd = info[n] || {};
-      if (n !== 0 && (!nd.alpha || n === b) && !(nd.liquid && !def.liquid) && !nd.plant && !(nd.cutout && n !== b)) continue;
+      if (n !== 0 && (!nd.alpha || n === b) && !(nd.liquid && !def.liquid) && !nd.plant && !furniture(nd.name) && !(nd.cutout && n !== b)) continue;
       if (def.liquid && (s !== 0 && n !== 0 || nd.wet)) continue;
       // Unturned faces wait to be merged; a turned block's, or water's sides, go in as they are.
       if (merge && !f && !tint && !(def.liquid && s !== 0)) { runs[s][(ly * size + lz) * size + lx] = b + 1; anyRun = true; continue; }

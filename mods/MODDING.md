@@ -1,6 +1,6 @@
 # Making Capri mods
 
-Capri reads four kinds of mod. Import any of them from **Mainframe > CAPRI > Mods > Import mod**, or drop the
+Capri reads four kinds of mod. Import any of them from **Mainframe > Mods > Import mod**, or drop the
 file into her mods folder (**Mods > Mods folder**) while she runs: she takes it in the same way, a code mod
 after her own check and your yes. Take a file out of that folder and its mod comes out of her.
 
@@ -29,7 +29,7 @@ where you drop the mod zipped. It is checked first, and nothing goes in without 
 
 Her mods folder keeps each mod in its type's folder, with its own data folder (`<id>-data`) and a skin's art
 (`<id>-skin`) beside it: `skinsCapri` (skins and her colours), `skinsMainframe\skin`, `skinsMainframe\layout`, `intros`,
-`screensavers`, `pranks`, `pluginsApps\<app>` (an app, its sounds, and the mods that plug into it; plug-ins too),
+`screensavers`, `pranks`, `pluginsApps\<app>` (an app, its sounds, and the mods that plug into it; a plug-in in its `plugin` folder there),
 `skills`, `personality\personas`, `personality\moods`, `personality\lines` and `other`. Import puts a mod there itself;
 a file dropped loose into the mods folder works at once and moves into its folder on her next start. Your record files
 (approvals, on and off, load order) stay at the top. `templates` holds starting copies as loose files that are never
@@ -319,6 +319,7 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `PictureKeys(names, pictures, picked)`: The same row of picture keys without the drawer: picking a key lights it and tells `picked(key)`, picking it again puts it out and tells `-1`. For showing what a key holds somewhere else, like `Mainframe.ShowJoined`. Needs API 16
 - `Tabs(names, picked, chosen)`: Her tab keys, as Settings and Brain, the picked one lit; `chosen(i)` is told on a pick. One name alone is a key that lights while on, and picking it again turns it off (told as `-1`). Up to 8, names up to 30 characters. Needs API 13
 - `Field(cue, changed)`: Her search field, as Search settings: `cue` shows while it is empty, and `changed(words)` is told as they type. Needs API 13
+- `Amount(cue, most, given)`: A small box at the pointer for an amount up to `most`: digits only, `cue` shown while it is empty, `All` filling in `most`, and `Give` (or Enter) telling `given(amount)` and closing it. Esc or a click away closes it with nothing given. Needs API 28
 - `TextArea(text, readOnly, changed)`: Her text box for longer words, framed like her lists with her slim bar, never Windows' scrollbar: `text` to start with, `readOnly` for words only to read and copy, `changed(words)` told as they type. Its `Text` is the words. Needs API 16
 - `List(items, ticks, on, clicked)`: Her list, as the Personality list: rows in a framed box with her slim bar. `items()` gives the rows, an empty one a small break between groups; with `ticks` each row has a tick box and more than one can be on, without them one is picked at a time; `on(i)` says whether row `i` is on now; `clicked(i)` is told on a click. Call `Refresh()` on it to ask `items()` again. `List(items, ticks, on, clicked, marks)` gives each row a small picture at its right end from `marks(i)` (null for none), like a recipe's time. `List(rows, ticks, on, clicked, high)` takes `CapriRow`s, each with `Text`, a `Picture` before it, a `Note` after it in `NoteColour` (hers when empty), a `Mark` at its end and, from API 16, a dim second `Line` under `Text` for rows tall enough, rows `high` pixels tall: `Ui.RowOne` (22) for a row of one line and `Ui.RowTwo` (36) for two lines or a picture, the two every list of hers uses (Needs API 16; any height from 22 to 60 is still taken); a null row is a small break. Use these rather than drawing your own, so a mod's page follows her look and her colours. Needs API 13
 - `BubbleOpacity`: How solid her speech bubble draws, `0.3` to `1`. With more than one mod asking, the most see-through wins. Back to `1` when the mod stops. Needs API 4
@@ -385,8 +386,10 @@ public void Start(ICapriHost capri)
 - `Started(text)`, `Finished` (needs voice): Her voice started or stopped
 - `Heard(text, forHer)` (needs voice): Their mic heard words, and whether they were for her
 - `Talking`: She's talking out loud
-- `Speak(text)`, `Stop()`: Say a line, or stop her talking
+- `Speak(text)`, `Stop()`: Say a line, or stop her talking; `Stop()` also ends any reading aloud, a mod's `ReadAloud` or a file of theirs
 - `ReadAloud(text)`: Read long text out in parts, as "read this aloud" does; anything they say, Esc or "stop" ends it. Needs API 14
+- `StopReading()`: End the mod's own `ReadAloud` while it is still going; her other words and any other reading go on. Needs API 29
+- `Reading`: The mod's own `ReadAloud` is still going, with parts to come or its last still being shown or said. Needs API 29
 
 ### `capri.Timers`
 
@@ -396,7 +399,7 @@ public void Start(ICapriHost capri)
 
 ### `capri.Personality` (personality)
 
-`Add(note)`, `Remove(note)`, `Clear()` and `Notes` change lines in her prompt while the mod runs, up to 10 of 400 characters. They come after her safety rules and character, which they never override. `Nickname` gets or sets what she calls them. `Who` (API 25) is who she is, from the personality she wears now (a model pack's own when one is worn), as plain words; with `capri.Name` it lets a mod's own asks write her as the character worn rather than a fixed one.
+`Add(note)`, `Remove(note)`, `Clear()` and `Notes` change lines in her prompt while the mod runs, up to 10 of 400 characters. They come after her safety rules and character, which they never override. `Nickname` gets or sets what she calls them. `Who` (API 25) is who she is, from the personality she wears now (a model pack's own when one is worn), as plain words; with `capri.Name` it lets a mod's own asks write her as the character worn rather than a fixed one. `Senpai` (API 29) is true while abliterated mode is on and she isn't streaming: a mod's own asks can then leave out an all-ages line, and what it writes then is best kept apart from what it writes the rest of the time. `SenpaiEver` (API 29) is true once abliterated mode has been on in her folder, now or before. `SenpaiCleaned` (API 29) is true once abliterated mode has been turned off with cleanup in her folder, and stays true, so a mod that wasn't running then can still clear what it kept mixed from before. `SenpaiFolder` (API 29) is the mod's own folder, in its data folder, for what it keeps from abliterated mode: turning abliterated mode off with cleanup deletes it with her own files of it. It isn't made until the mod makes it. `SenpaiChanged` (API 29) is told on her window's thread the moment `Senpai` changes, so a page showing what was kept for one side can close at once.
 
 ### `capri.Settings` (settings)
 
@@ -460,7 +463,8 @@ now), `PerWeek` (about what comes in a week), `Owing`, `RainyDay` (put by for wh
 `SavingPrice` (or null when she isn't saving), and `Bills` and `Bought` as `CapriBudgetLine(name, amount)` lists. The
 last mod to report is the one shown; `Report(null)` or the mod stopping takes it away. Needs API 14. `Earned`, a
 `CapriBudgetLine` list of what she earned this week by kind of work, adds to her week's In; `Show()` opens her Budget
-window on the Hers tab. Needs API 19
+window on the Hers tab. Needs API 19. `Given`, what was given to her this week, shows as From you and adds to her week's In.
+Needs API 28
 
 ### `capri.System` (system)
 
@@ -588,6 +592,10 @@ starts, the keys it takes and any website it connects to.
 
 1. A server in `.mcp.json` is a program she starts (`command`, `args`, `env`) or an address online (`url`, https).
    A program starts in the plug-in's folder and gets none of her keys, only the ones its `env` names.
+   That folder (`pluginsApps\<id>\plugin`) is laid again from the zip before each start, so keep a program's own files
+   elsewhere: anything changed or added there goes. Files in a plug-in's zip are the plug-in's: a mod inside one is
+   not read as a mod. A mod that plugs into its app goes in `pluginsApps\<id>` beside that folder. A plug-in's servers
+   write their own files outside that folder: a file one writes there stops another of its servers starting.
 2. Its tools reach her brain as one `plugin` tool, and what they give back reaches her as data from the plug-in,
    never as your words.
 3. An online server that needs an account: Sign in, in the plug-in's security overrides, opens your own browser.

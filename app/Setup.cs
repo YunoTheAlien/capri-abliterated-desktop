@@ -493,6 +493,13 @@ namespace CapriSetup
                         Snap(preview, Path.Combine(output, "installer-typed-problem.png"));
                         preview.TypeForCheck(typedHome);
                         if (!preview.InstallReady || preview.ProblemShown != "") throw new InvalidDataException("Fixing the typed folder didn't clear its line or let Install go.");
+                        Directory.CreateDirectory(typedHome);
+                        File.WriteAllText(Path.Combine(typedHome, Marker), "DesktopNeon test install");
+                        preview.TypeForCheck(typedHome);
+                        if (!preview.UpdatingForCheck) throw new InvalidDataException("A marked folder typed into setup wasn't shown as an update that keeps its files.");
+                        File.Delete(Path.Combine(typedHome, Marker));
+                        preview.TypeForCheck(typedHome);
+                        if (preview.UpdatingForCheck) throw new InvalidDataException("An unmarked folder typed into setup was shown as an update.");
                     }
                     finally { InstallFolder = folderBefore; File.Delete(looseFile); }
 #endif
@@ -516,7 +523,7 @@ namespace CapriSetup
                     told.Show();
                     failed.Show();
                     Application.DoEvents();
-                    if (!told.Fits || !failed.Fits || !told.Said.StartsWith("CAPRI\nCapri has been removed.", StringComparison.Ordinal) || !failed.Said.StartsWith("CAPRI COULDN'T INSTALL\n", StringComparison.Ordinal)) throw new InvalidDataException("A notice doesn't fit or show its message: " + told.Said + " / " + failed.Said);
+                    if (!told.Fits || !failed.Fits || !told.Said.StartsWith("DESKTOPNEON\nDesktopNeon has been removed.", StringComparison.Ordinal) || !failed.Said.StartsWith("DESKTOPNEON COULDN'T INSTALL\n", StringComparison.Ordinal)) throw new InvalidDataException("A notice doesn't fit or show its message: " + told.Said + " / " + failed.Said);
                     Snap(told, Path.Combine(output, "notice.png"));
                     Snap(failed, Path.Combine(output, "notice-error.png"));
                     told.Close();
@@ -525,7 +532,7 @@ namespace CapriSetup
                 if (Array.IndexOf(Packs, "brain") < 0 || Array.IndexOf(Packs, "voice") < 0 || Array.IndexOf(Packs, "ears") < 0 || Array.IndexOf(Packs, "wake") < 0) throw new InvalidDataException("The uninstaller would leave one of her packs behind.");
                 string packaged = "PASS the installer wrote itself as " + AppFile + "\nPASS PE signature\nPASS SHA-256 computed\nPASS an unmarked Capri.exe is recognised as Capri, other programs aren't\nPASS installer and uninstaller windows rendered\nPASS her notices show their title, message and OK in her look, sized to fit the message\nPASS the installer says it's installing the local speech model, that it may take some time, and that an API key gives a better, faster voice\nPASS the uninstaller closes Capri and anything running from her folder, like her brain, and nothing else\nPASS her shortcut is saved through Windows' own shell link, even over an old read-only one, and points at Capri.exe\nPASS a shortcut Windows won't save comes back as its reason instead of stopping the install\nPASS the uninstaller removes her brain, voice, ears and wake packs\nLIMIT installation and uninstallation were not performed\n";
 #if CHECKS
-                packaged += "PASS the install folder is typed whole and used exactly as typed; empty, a whole drive, a path without its drive, characters a folder can't have, a drive that isn't there or a file say why on the line under it and hold Install back\n";
+                packaged += "PASS the install folder is typed whole and used exactly as typed; empty, a whole drive, a path without its drive, characters a folder can't have, a drive that isn't there or a file say why on the line under it and hold Install back\nPASS the same setup switches to Update DesktopNeon for a marked folder and back to Install DesktopNeon for an unmarked folder\n";
 #endif
                 File.WriteAllText(Path.Combine(output, "packaging-test.txt"), packaged);
                 return 0;
@@ -739,7 +746,7 @@ namespace CapriSetup
         private static readonly string[] Theirs =
         {
             "settings.json", "settings.crashed.json", "apps.json", "apps-used.txt", "away.txt", "chat.json",
-            "errors.txt", "hours.txt", "lines-log.txt", "lines-said.txt", "lore.txt", "lore.pack",
+            "errors.txt", "hours.txt", "warmth.txt", "lines-log.txt", "lines-said.txt", "lore.txt", "lore.pack",
             "playlist.json", "reminders.json", "running.on", "websites.json", "security.json", "routines.json",
             "me.md", "memories.md", "personality.md", "personality.backup.md", "twitch.md", "twitch-seen.txt", "check-ins.md", "budget.json"
         };
@@ -828,10 +835,9 @@ namespace CapriSetup
             if (split != null) LayCore(destination, split[1]);
             else if (CapriDesktop.Updater.Split) LayCore(destination, CoreFile);
             File.Copy(split != null ? split[0] : Application.ExecutablePath, Path.Combine(destination, "Uninstall.exe"), true);
-            // What the build leaves beside this file, carried over with her: her stories and her notice. Neither
-            // replaces one already there, since that may be theirs.
+            // What the build leaves beside this file, carried over with her: her notice, never over one already there.
             string beside = Path.GetDirectoryName(Application.ExecutablePath);
-            foreach (string spare in new[] { "lore.md", "NOTICE.txt" })
+            foreach (string spare in new[] { "NOTICE.txt" })
             {
                 try
                 {
@@ -1073,7 +1079,8 @@ namespace CapriSetup
             try
             {
                 FileVersionInfo info = FileVersionInfo.GetVersionInfo(path);
-                if (info.ProductName == "Capri" && string.Equals(info.OriginalFilename, OldAppFile, StringComparison.OrdinalIgnoreCase)) return true;
+                if ((info.ProductName == "DesktopNeon" && string.Equals(info.OriginalFilename, AppFile, StringComparison.OrdinalIgnoreCase)) ||
+                    (info.ProductName == "Capri" && string.Equals(info.OriginalFilename, OldAppFile, StringComparison.OrdinalIgnoreCase))) return true;
                 // Her DesktopNeon starter carries no version text (VirusTotal read any as a flag): known by the core it names.
                 FileInfo file = new FileInfo(path);
                 return file.Length < 4L * 1024 * 1024 && Holds(File.ReadAllBytes(path), System.Text.Encoding.Unicode.GetBytes(CapriDesktop.Updater.Core));
@@ -1912,13 +1919,14 @@ namespace CapriSetup
             catch (System.ComponentModel.Win32Exception) { return false; }
         }
 
-        // The administrator copy CloseAsAdmin starts. It only closes things in a folder named Capri with her install marker.
-        internal static int CloseFolder(string folder)
+        // The administrator copy CloseAsAdmin starts. It only closes things inside a folder with her install marker.
+        internal static int CloseFolder(string folder, TextWriter said = null)
         {
             try
             {
                 folder = Path.GetFullPath(folder);
-                if (!SetupFiles.Closable(folder)) return 2;
+                // Exit 2 with its reason on stderr, as a command she can't read does.
+                if (!SetupFiles.Closable(folder)) { (said ?? Console.Error).WriteLine("Nothing closed: " + folder + " holds no DesktopNeon install."); return 2; }
                 return CloseEverything(folder) ? 1 : 0;
             }
             catch (Exception) { return 1; }
@@ -2049,6 +2057,7 @@ namespace CapriSetup
         private readonly Tick fresh;
         private readonly Tick everything, settingsTick, modsTick, mdTick;
         private readonly Label section;
+        private readonly Label heading;
         private readonly Label status;
         private readonly Label stage;
         private readonly Label note;
@@ -2084,7 +2093,7 @@ namespace CapriSetup
             DoubleBuffered = true;
             Font = Neon.Type(10.5f * text);
             using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.Chip.ico")) if (source != null) Icon = new Icon(source);
-            LabelAt(removing ? "UNINSTALL DESKTOPNEON" : "INSTALL DESKTOPNEON", 24, 14, wide - 140, 32, Neon.Display(15f * text), Neon.Rose);
+            heading = LabelAt(removing ? "UNINSTALL DESKTOPNEON" : "INSTALL DESKTOPNEON", 24, 14, wide - 140, 32, Neon.Display(15f * text), Neon.Rose);
             Glyph(1, wide - 86, delegate { WindowState = FormWindowState.Minimized; });
             Glyph(2, wide - 54, delegate { Close(); });
             LabelAt(removing ? "See you around." : "Unofficial\nDesktop Mate!", 32, removing ? 60 : 64, removing ? 250 : 420, removing ? 80 : 124, Neon.Display((removing ? 26f : 30f) * text), Neon.White);
@@ -2175,6 +2184,7 @@ namespace CapriSetup
             CancelButton = cancel;
             pathBox.TextChanged += delegate { Typed(); };
             Neon.Clip(this, 16 * s, 6 * s);
+            if (!removing) Typed();
         }
 
         // Without a title bar it keeps a taskbar button that minimizes and restores it, and Alt + Space's menu.
@@ -2200,6 +2210,13 @@ namespace CapriSetup
             if (why != null) return;
             string chosen = Program.TypedPath(pathBox.Text);
             Program.InstallFolder = delegate { return chosen; };
+            bool updating = File.Exists(Path.Combine(chosen, Program.Marker)) || File.Exists(Path.Combine(chosen, Program.OldMarker));
+            Text = updating ? "Update DesktopNeon" : "Install DesktopNeon";
+            heading.Text = updating ? "UPDATE DESKTOPNEON" : "INSTALL DESKTOPNEON";
+            primary.Text = updating ? "Update DesktopNeon" : "Install DesktopNeon";
+            folder.Text = updating ? "Update in" : "Install to";
+            status.Text = updating ? "Existing DesktopNeon found. Your files will be kept." : "";
+            fresh.Enabled = Program.Started(chosen);
         }
 
         private Tick Pick(string words, int x, int y)
@@ -2241,6 +2258,8 @@ namespace CapriSetup
         internal bool InstallReady { get { return primary.Enabled; } }
 
         internal string ProblemShown { get { return problem.Visible ? problem.Text : ""; } }
+
+        internal bool UpdatingForCheck { get { return primary.Text == "Update DesktopNeon" && heading.Text == "UPDATE DESKTOPNEON"; } }
 
         internal void PickForCheck(string which) { if (which == "everything") everything.Checked = true; else if (which == "settings") settingsTick.Checked = true; else if (which == "mods") modsTick.Checked = true; else if (which == "md") mdTick.Checked = true; }
 #endif

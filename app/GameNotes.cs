@@ -52,7 +52,11 @@ namespace CapriDesktop
             "Only write what you actually found out from these moves, in plain words. Nothing about the user or their stream, nothing about your tools or your own replies, and nothing that only matters to this one run. If you learned nothing new about the game, reply with only the word: nothing";
 
         // Mac and Linux name games the same way for their skills, so the trimming lives with the mods.
-        internal static string Name(string title) { return Mods.GameName(title); }
+        internal static string Name(string title)
+        {
+            if (Regex.IsMatch(title ?? "", @"^\s*Block\s*Placer\s*·\s*Workshop(?:\s*·\s*(?:You|Neon))?\s*$", RegexOptions.IgnoreCase)) return "BlockPlacer";
+            return Mods.GameName(title);
+        }
 
         private static string Place(string game)
         {

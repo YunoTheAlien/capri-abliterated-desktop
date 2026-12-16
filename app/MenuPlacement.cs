@@ -39,12 +39,43 @@ namespace CapriDesktop
             return new Point(Math.Max(area.Left, x), Math.Max(area.Top, y));
         }
 
-        private readonly HashSet<ToolStripMenuItem> sided = new HashSet<ToolStripMenuItem>();
+        private readonly WeakSet<ToolStripMenuItem> sided = new WeakSet<ToolStripMenuItem>();
+
+        // Menu parts already dressed or wired, held weakly: a list refilled as it opens (Touch's places) drops its old
+        // folders, and a strong set kept every one of them for good.
+        internal sealed class WeakSet<T> where T : class
+        {
+            private readonly System.Runtime.CompilerServices.ConditionalWeakTable<T, object> marked = new System.Runtime.CompilerServices.ConditionalWeakTable<T, object>();
+            private readonly List<WeakReference> all = new List<WeakReference>();
+            private int pruneAt = 64;
+
+            internal bool Contains(T item) { object seen; return item != null && marked.TryGetValue(item, out seen); }
+
+            internal bool Add(T item)
+            {
+                if (Contains(item)) return false;
+                marked.Add(item, null);
+                all.Add(new WeakReference(item));
+                if (all.Count >= pruneAt) { all.RemoveAll(one => !one.IsAlive); pruneAt = Math.Max(64, all.Count * 2); }
+                return true;
+            }
+
+            internal void Remove(T item) { marked.Remove(item); all.RemoveAll(one => !one.IsAlive || one.Target == item); }
+
+            internal List<T> Alive()
+            {
+                List<T> alive = new List<T>();
+                foreach (WeakReference one in all) { T item = one.Target as T; if (item != null) alive.Add(item); }
+                return alive;
+            }
+        }
 
         // A submenu's side, decided as it opens, and kept on its screen once open and whenever it moves or grows.
         private void Sided(ToolStripMenuItem parent)
         {
             if (parent == null || !sided.Add(parent)) return;
+            // A menu item's IsDisposed never turns true, so one disposed leaves the set by its Disposed event.
+            parent.Disposed += delegate { sided.Remove(parent); };
             parent.DropDownOpening += delegate { parent.DropDownDirection = SideFits(parent) ? ToolStripDropDownDirection.Left : ToolStripDropDownDirection.Right; };
             parent.DropDown.Opened += delegate { KeptOnScreen(parent); };
             parent.DropDown.SizeChanged += delegate { KeptOnScreen(parent); };
@@ -330,7 +361,7 @@ namespace CapriDesktop
         private void MenuFont(Font font)
         {
             menu.Font = font;
-            foreach (ToolStripMenuItem parent in sided) if (parent.DropDown != null) parent.DropDown.Font = font;
+            foreach (ToolStripMenuItem parent in sided.Alive()) if (parent.DropDown != null) parent.DropDown.Font = font;
         }
 
         // Her right-click menu near the right edge: just short of the room its submenus need, just past it and at the edge.

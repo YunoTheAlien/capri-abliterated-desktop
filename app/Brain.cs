@@ -1245,6 +1245,16 @@ namespace CapriDesktop
         internal static readonly string[] PersonalityParts = { "Who she is", "What she is to you", "How she acts", "Praise and tips", "How she sounds", "How she talks" };
         private static readonly int[] PersonalityStarts = { 0, 2, 4, 7, 10, 12 };
 
+        // A worn pack's name, null while Capri is worn. Every fallback while a pack is worn gives the plain persona of its
+        // name, never hers.
+        internal static volatile string PackName;
+
+        internal static string PlainFor(string name) { return "<!--\nname=" + name + "\n-->\n\n## Who she is\nYou are " + name + ".\n\n## How she talks\nFriendly, short and plain.\n"; }
+
+        private static string PackPlain { get { string name = PackName; return name == null ? null : Readable(PlainFor(name)); } }
+
+        private static string PackFile { get { string name = PackName; return name == null ? null : PlainFor(name).Replace("\n", Environment.NewLine); } }
+
         internal static string PersonalityFile { get { return (PersonalityHead + Parted(DefaultPersonality) + "\n\n" + FirstGreetings.Section + "\n").Replace("\n", Environment.NewLine); } }
 
         private static string Parted(string text)
@@ -1290,7 +1300,7 @@ namespace CapriDesktop
                 try { if (path != null && File.Exists(path)) file = File.ReadAllText(path); }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
-                if (file == null) file = PersonalityFile;
+                if (file == null) file = PackFile ?? PersonalityFile;
                 Match part = Regex.Match(file.Replace("\r\n", "\n"), @"(?ms)^##[ \t]*" + PersonalityParts[0] + @"[ \t\r]*$(.*?)(?=^##[ \t]|\z)");
                 string who = Readable(part.Success ? part.Groups[1].Value : file);
                 if (who.Length == 0) who = Readable(file);
@@ -1322,7 +1332,7 @@ namespace CapriDesktop
         {
             string path = PersonalityPath;
             note = "";
-            if (path == null) { lock (personalityGate) SetName(DefaultName, new string[0], ref moved); return DefaultPersonality; }
+            if (path == null) { lock (personalityGate) SetName(PackName ?? DefaultName, new string[0], ref moved); return PackPlain ?? DefaultPersonality; }
             try
             {
                 // personality_fr.md while French is picked, made from theirs or hers; personality.md otherwise.
@@ -1331,7 +1341,7 @@ namespace CapriDesktop
                 FileInfo file = new FileInfo(reading);
                 // A pack holding personality.md stands in for it whole, through the same safety pass as theirs.
                 bool packed = FileSlots.Holder(PersonalityName) != null, parted = !packed && FileSlots.HoldsPart(PersonalityName);
-                if (!file.Exists && !packed && !parted) { lock (personalityGate) { SetName(DefaultName, new string[0], ref moved); personalitySeen = null; } return DefaultPersonality; }
+                if (!file.Exists && !packed && !parted) { lock (personalityGate) { SetName(PackName ?? DefaultName, new string[0], ref moved); personalitySeen = null; } return PackPlain ?? DefaultPersonality; }
                 string seen = reading + "|" + (file.Exists ? file.LastWriteTimeUtc.Ticks + "|" + file.Length : "none") + "|" + FileSlots.Generation;
                 lock (personalityGate)
                 {
@@ -1339,20 +1349,20 @@ namespace CapriDesktop
                     {
                         string own = file.Exists ? File.ReadAllText(reading) : "";
                         // A pack's part goes over her headed text while the file is still hers, however old the copy on disk.
-                        if (parted && (!file.Exists || !copied && StillHers(path, own))) own = PersonalityFile;
+                        if (parted && (!file.Exists || !copied && StillHers(path, own))) own = PackFile ?? PersonalityFile;
                         string whole = FileSlots.Over(PersonalityName, own), name;
                         string[] heard;
                         Named(whole, out name, out heard);
                         // A copy in their language may have its notes put into it; the name is then the English file's.
                         if (name == null && copied && File.Exists(path)) Named(FileSlots.Over(PersonalityName, File.ReadAllText(path)), out name, out heard);
-                        SetName(name ?? DefaultName, name == null ? new string[0] : heard, ref moved);
+                        SetName(name ?? PackName ?? DefaultName, name == null ? new string[0] : heard, ref moved);
                         string plain = Readable(whole);
                         int skipped;
                         string kept = Kept(plain, out skipped);
                         // Still what she last wrote there in English is her default. A copy in their language is what her brain
                         // reads while it is picked.
                         bool hers = kept.Length == 0 || plain == DefaultPersonality || Retired.Contains(Stamp(plain)) || !packed && !parted && !copied && CapriDesktop.Notes.Untouched(path);
-                        personalityText = hers ? DefaultPersonality : kept;
+                        personalityText = hers ? PackPlain ?? DefaultPersonality : kept;
                         personalityNote = hers ? "" : skipped > 0 ? skipped + (skipped == 1 ? " line" : " lines") + " skipped: they went against her safety lines" : kept.Length > LongPersonality ? LongNote : "";
                         personalitySeen = seen;
                     }
@@ -1360,8 +1370,8 @@ namespace CapriDesktop
                     return personalityText;
                 }
             }
-            catch (IOException) { note = CantRead; return DefaultPersonality; }
-            catch (UnauthorizedAccessException) { note = CantRead; return DefaultPersonality; }
+            catch (IOException) { note = CantRead; return PackPlain ?? DefaultPersonality; }
+            catch (UnauthorizedAccessException) { note = CantRead; return PackPlain ?? DefaultPersonality; }
         }
 
         // personality.md as words: no <!-- notes -->, no blank lines, and the same text whatever line endings it was saved with.
@@ -1427,9 +1437,10 @@ namespace CapriDesktop
                     if (plain.Length > 0 && !Retired.Contains(Stamp(plain))) return true;
                 }
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllText(path, PersonalityFile);
+                string made = PackFile ?? PersonalityFile;
+                File.WriteAllText(path, made);
                 // Recorded as hers, in English; its copy in their language is made beside it (LangCopies).
-                CapriDesktop.Notes.Shipped(path, PersonalityFile);
+                CapriDesktop.Notes.Shipped(path, made);
                 return true;
             }
             catch (IOException) { return false; }
@@ -1437,7 +1448,7 @@ namespace CapriDesktop
         }
 
         // personality.md for her file editor. Her safety lines aren't in it: they stay in Safety, and only her prompt reads them.
-        internal static WrittenNote OpenPersonality() { return new WrittenNote(PersonalityPath, PersonalityFile, personalityGate); }
+        internal static WrittenNote OpenPersonality() { return new WrittenNote(PersonalityPath, PackFile ?? PersonalityFile, personalityGate); }
 
         // Puts her default back with no are-you-sure, so anything they wrote is copied to personality.backup.md first. Returns the
         // backup's path, "" when there was nothing of theirs to keep, or null when it couldn't.
@@ -1583,16 +1594,19 @@ namespace CapriDesktop
             return string.Equals(name, "choom", StringComparison.OrdinalIgnoreCase) ? "" : name;
         }
 
-        internal static string Renamed(string name) { return name.Length == 0 ? "Back to choom, then." : "Got it, " + name + "."; }
+        internal static string Renamed(string name) { return name.Length == 0 ? (Slangy ? "Back to choom, then." : Lines.Pick(Array.FindAll(Lines.GotIt, one => one.Length <= 10))) : "Got it, " + name + "."; }
 
         private static string FondNames()
         {
             string name = Nickname;
-            return string.IsNullOrEmpty(name) ? "" : "\nThey set a nickname for you to call them: " + name + ". Call them that instead of choom, now and then, not in every reply.";
+            return string.IsNullOrEmpty(name) ? "" : "\nThey set a nickname for you to call them: " + name + ". Call them that" + (Slangy ? " instead of choom" : "") + ", now and then, not in every reply.";
         }
 
-        // Her personality talks in Night City slang (choom, preem): only then is her slang kept and spelt for the voice.
-        internal static bool Slangy { get { return Regex.IsMatch(Personality ?? "", @"(?i)\b(choom|preem|Night City)\b"); } }
+        // Capri's own model worn, and not on the set-up card before a model is picked: only then is her slang kept and spelt
+        // for the voice.
+        internal static volatile bool CapriWorn = true;
+        internal static Func<bool> Unpicked = delegate { return false; };
+        internal static bool Slangy { get { return CapriWorn && !Unpicked(); } }
 
         internal static string Speech()
         {
@@ -1858,7 +1872,7 @@ namespace CapriDesktop
         private static string WrittenDown()
         {
             string notes = Notes();
-            string pronouns = notes.Length > 0 && Them.Keyed(notes, @"pronouns?").Length > 0 ? "\nGo by the pronouns in your notes, and match words like girl, boy or choom to them." : "";
+            string pronouns = notes.Length > 0 && Them.Keyed(notes, @"pronouns?").Length > 0 ? "\nGo by the pronouns in your notes, and match words like " + (Slangy ? "girl, boy or choom" : "girl or boy") + " to them." : "";
             string vault = VaultFolder;
             string where = vault == null ? "" : "\nYour notes are the note " + Voice.Quote(Path.GetFileNameWithoutExtension(MemoryPath ?? "me.md")) + " in their Obsidian vault " + Voice.Quote(Path.GetFileName(vault.TrimEnd('\\', '/'))) + ", so whatever you remember goes there and they can read it in Obsidian. Where your instructions say me.md, they mean that note.";
             return where + (notes.Length == 0 ? "" : "\nYour notes about them, from me.md (they can read and edit it). Use them when they fit, and don't recite them:\n" + DataBlock("memory_data", "me.md", "user-editable", notes)) + pronouns + FondNames() + Memories();
@@ -6344,7 +6358,169 @@ namespace CapriDesktop
             return rest.Length < 2 ? said : char.ToUpperInvariant(rest[0]) + rest.Substring(1);
         }
 
+        // With another model worn, every choom goes, not only a recent one.
         internal static string Sparing(string said, bool lately, string name = null)
+        {
+            return Slangy ? Spared(said, lately, name) : Unslanged(said, name);
+        }
+
+        // Capri's Night City slang is hers alone. Another model's lines lose it: choom becomes their nickname now and then
+        // or drops out, chooms reads friends, preem reads great and Night City reads the city.
+        private static readonly Regex Slang = new Regex(@"\b(choom\w*|preem|Night\s+City)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        internal static bool SlangIn(string text) { return !string.IsNullOrEmpty(text) && Slang.IsMatch(text); }
+
+        internal static string Unslanged(string said, string name = null)
+        {
+            if (string.IsNullOrEmpty(said) || !Slang.IsMatch(said) || Slangy) return said;
+            return Slangless(said, name);
+        }
+
+        [ThreadStatic] private static bool calling;
+
+        // The same with no check on who is worn. A leading voice cue stays in front, quoted words and a tool's own words
+        // (a search, a title, a name) stay as written, and each sentence keeps the case it opened with.
+        internal static string Slangless(string said, string name)
+        {
+            if (string.IsNullOrEmpty(said)) return said;
+            Match cue = Regex.Match(said, @"^\s*~?(?:\{[^}\n]*\}\s*)?(?:[\[(][^\]\)\n]{1,40}[\])]\s*)*");
+            List<string> held = new List<string>();
+            string body = Held(said.Substring(cue.Length), held);
+            string[] parts = Regex.Split(body, "(\"[^\"\n]*\"|\u201C[^\u201D\n]*\u201D)");
+            for (int at = 0; at < parts.Length; at += 2)
+            {
+                string[] pieces = Regex.Split(parts[at], @"(?<=[.!?])(\s+)");
+                for (int one = 0; one < pieces.Length; one += 2) pieces[one] = PlainSentence(pieces[one], name);
+                string joined = "";
+                for (int one = 0; one < pieces.Length; one += 2)
+                    if (pieces[one].Length > 0) joined += (joined.Length > 0 ? pieces[one - 1] : "") + pieces[one];
+                if (at > 0 && joined.Length > 0 && parts[at].Length > 0 && char.IsWhiteSpace(parts[at][0]) && !char.IsWhiteSpace(joined[0])) joined = " " + joined;
+                parts[at] = joined;
+            }
+            string kept = Unheld(string.Join("", parts).Trim(), held);
+            // A line that was only choom: one of hers for wanting their attention, under the line's own cue when it has one.
+            if (kept.Length == 0 && body.Trim().Length > 0 && !calling)
+            {
+                calling = true;
+                try { kept = Slangless(CapriDesktop.Moments.WornPick(CapriDesktop.Moments.Attention, delegate { return MomentLine(CapriDesktop.Moments.Attention); }) ?? "", name); }
+                finally { calling = false; }
+                if (cue.Length > 0) kept = Regex.Replace(kept, @"^\s*(?:\[[^\]\n]{1,40}\]\s*)+", "");
+            }
+            return said.Substring(0, cue.Length) + kept;
+        }
+
+        // A line from one of her moments, or nothing when its section is empty.
+        internal static string MomentLine(string section)
+        {
+            try { return CapriDesktop.Moments.Pick(section, null) ?? ""; }
+            catch (Exception caughtOne) { Caught(caughtOne); return ""; }
+        }
+
+        // A tool's own words as it was asked, the last 16: a search term, title or name holding slang stays as written
+        // wherever it comes back, while her words around it lose theirs. DoTool and Hands.Do record each.
+        private static readonly List<string> toolSaid = new List<string>();
+
+        internal static void ToolSaid(ToolArguments args)
+        {
+            if (args == null) return;
+            foreach (System.Reflection.FieldInfo field in typeof(ToolArguments).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            {
+                string one = field.FieldType == typeof(string) ? ((field.GetValue(args) as string) ?? "").Trim() : "";
+                // Only words with something besides the slang: a name of just "choom" would keep every choom.
+                if (one.Length == 0 || !Slang.IsMatch(one) || !Regex.IsMatch(Slang.Replace(one, ""), @"\p{L}")) continue;
+                lock (toolSaid)
+                {
+                    toolSaid.RemoveAll(was => string.Equals(was, one, StringComparison.OrdinalIgnoreCase));
+                    toolSaid.Insert(0, one);
+                    if (toolSaid.Count > 16) toolSaid.RemoveRange(16, toolSaid.Count - 16);
+                }
+            }
+        }
+
+        // A tool's words in the text swapped for a mark no rewording touches, longest first; Unheld puts them back.
+        private static string Held(string text, List<string> held)
+        {
+            string[] words;
+            lock (toolSaid) words = toolSaid.ToArray();
+            Array.Sort(words, (a, b) => b.Length.CompareTo(a.Length));
+            foreach (string one in words)
+                text = Regex.Replace(text, Regex.Escape(one), found => { held.Add(found.Value); return "\uE000" + (held.Count - 1) + "\uE001"; }, RegexOptions.IgnoreCase);
+            return text;
+        }
+
+        private static string Unheld(string text, List<string> held)
+        {
+            return held.Count == 0 ? text : Regex.Replace(text, "\uE000(\\d+)\uE001", mark => held[int.Parse(mark.Groups[1].Value)]);
+        }
+
+        private static string PlainSentence(string said, string name)
+        {
+            if (!Slang.IsMatch(said)) return said;
+            const RegexOptions Loose = RegexOptions.IgnoreCase;
+            string kept = Unchoomed(said, name);
+            kept = Worded(kept, @"\bpreem\b", "great");
+            // Night City is also the colour look's name, kept where a line names colours or the look.
+            if (!Regex.IsMatch(kept, @"(?i)\bcolou?rs?\b|\bNight\s+City\s+(look|theme)\b"))
+                kept = Regex.Replace(kept, @"\bNight\s+City\b", delegate(Match city) { return City(kept, city); }, Loose);
+            Match was = Regex.Match(said, @"\p{L}"), now = Regex.Match(kept, @"\p{L}");
+            if (was.Success && now.Success && char.IsUpper(was.Value[0]) && char.IsLower(now.Value[0]))
+                kept = kept.Substring(0, now.Index) + now.Value.ToUpperInvariant() + kept.Substring(now.Index + 1);
+            return kept.Trim().Length == 0 || !Regex.IsMatch(kept, @"\p{L}") ? "" : kept;
+        }
+
+        // Night City as the words around it need it: "city" after a, very, honorary, a greeting or thanks ("Hello, city!"),
+        // "of the city" after more, "City" before a name ("City Appreciation Society"), "the city" otherwise.
+        private static string City(string text, Match city)
+        {
+            string before = text.Substring(0, city.Index), after = text.Substring(city.Index + city.Length), with = "the city";
+            if (Regex.IsMatch(before, @"(?i)\bmore\s+$")) with = "of the city";
+            else if (Regex.IsMatch(before, @"(?i)\b(a|an|the|very|so|such|too|honorary|real|true|proper|pure|total|my|your|our|their)\s+$")
+                || Regex.IsMatch(before, @"(?i)(^|[.!?,]\s*)(hello|hi|hey|yo|oh|good\s+morning|good\s+night|goodnight|morning|night|wake\s+up|bye|goodbye|so\s+long|thanks|thank\s+you|cheers)\W*$")) with = "city";
+            else if (Regex.IsMatch(after, @"^\s+\p{Lu}\p{Ll}")) with = "City";
+            return Regex.IsMatch(city.Value, @"^[^\p{Ll}]*\p{Lu}[^\p{Ll}]*\p{Lu}[^\p{Ll}]*$") ? with.ToUpperInvariant() : with;
+        }
+
+        private static string Unchoomed(string said, string name)
+        {
+            const RegexOptions Loose = RegexOptions.IgnoreCase;
+            // Their nickname takes choom's place in about one sentence in three, the same one each time it is said.
+            string called = !string.IsNullOrEmpty(name) && Steady(said) % 3 == 0 ? name : null;
+            Match alone = Regex.Match(said, @"^\s*choom(?:ba)?\s*([.!?]+)\s*$", Loose);
+            if (alone.Success) return called == null ? "" : called + alone.Groups[1].Value;
+            string kept = Regex.Replace(said, @"\bchoom(?:ba)?s\b", "friends", Loose);
+            kept = Regex.Replace(kept, @"\bchoom(?:ba)?-(?=\p{L})", "you-", Loose);
+            kept = Regex.Replace(kept, @"\b(my|the|a|your|our|good|free|fellow|best|favou?rite|old|older|little)\s+choom(?:ba)?\b", "$1 friend", Loose);
+            kept = Regex.Replace(kept, @"\bto\s+choom(?:ba)?\b", "to " + (called ?? "you").Replace("$", "$$"), Loose);
+            if (called != null) kept = Regex.Replace(kept, @"\bchoom(?:ba)?\b", called.Replace("$", "$$"), Loose);
+            else
+            {
+                kept = Regex.Replace(kept, @"^(\s*)choom(?:ba)?\s*[,!]?\s*", "$1", Loose);
+                kept = Regex.Replace(kept, @",\s*choom(?:ba)?\b", "", Loose);
+                kept = Regex.Replace(kept, @"\s*\bchoom(?:ba)?\b", "", Loose);
+                kept = Regex.Replace(kept, @"\s+([.!?,])", "$1");
+                kept = Regex.Replace(kept, @"^(\s*)[,\s]+", "$1");
+            }
+            return kept;
+        }
+
+        // A word swapped for another: all capitals for a shouted one, lower case otherwise; the sentence's own capital comes after.
+        private static string Worded(string text, string pattern, string with)
+        {
+            return Regex.Replace(text, pattern, delegate(Match word)
+            {
+                return Regex.IsMatch(word.Value, @"^[^\p{Ll}]*\p{Lu}[^\p{Ll}]*\p{Lu}[^\p{Ll}]*$") ? with.ToUpperInvariant() : with;
+            }, RegexOptions.IgnoreCase);
+        }
+
+        // The same number for the same words on every run, so a sentence streamed, shown and voiced comes out alike.
+        private static uint Steady(string text)
+        {
+            uint hash = 2166136261;
+            foreach (char one in (text ?? "").Trim().ToLowerInvariant()) { hash ^= one; hash *= 16777619; }
+            return hash;
+        }
+
+        private static string Spared(string said, bool lately, string name)
         {
             const RegexOptions Loose = RegexOptions.IgnoreCase;
             string kept = Regex.Replace(said, @"(^|(?<=[.!?]\s))choom\s*[.!?]+\s*", "", Loose);
@@ -7424,7 +7600,7 @@ namespace CapriDesktop
                     if (called == null) { step = -1; return null; }
                     name = called.Length == 0 ? null : called;
                     if (name != null) Keep("Name", name);
-                    lead = name == null ? "Choom it is. " : "Nice to meet you, " + name + ". ";
+                    lead = name == null ? (Brain.Slangy ? "Choom it is. " : "") : "Nice to meet you, " + name + ". ";
                 }
                 else if (step == 1)
                 {

@@ -7,6 +7,7 @@
 </head>
 <body>
 <canvas id="world"></canvas>
+<div id="hbBand"></div>
 <div id="cross"></div>
 <div id="her" hidden><i></i><span></span></div>
 <div id="toast" hidden></div>
@@ -15,18 +16,24 @@
 <div id="paused" hidden><svg width="14" height="20" viewBox="0 0 16 24"><rect x="1" y="1" width="14" height="22" rx="7" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="8" y1="4" x2="8" y2="9" stroke="currentColor" stroke-width="2"/></svg><span>Paused</span></div>
 <div id="bpbar" hidden><span class="k">BLUEPRINT</span><span class="n" id="bpName"></span><button class="gold" id="bpSave">Save blueprint</button><select id="bpTurns"><option value="4">4 views</option><option value="8">8 views</option></select><label class="chk"><input type="checkbox" id="bpShadow">Shadow</label><button id="bpViews">Export views</button><button id="bpLeave">Leave</button></div>
 <div id="map"><canvas id="mapc" width="122" height="122"></canvas><div id="maptext"></div></div>
+<div id="blockcompare" hidden></div>
 <div id="bars">
-  <div class="mini" id="barUp"></div>
+  <div id="barDots"></div>
   <div class="row2">
     <div id="bar"></div>
-    <div id="barKeys"><div class="keys"><b>&#8679;</b><span>+</span><svg width="16" height="24" viewBox="0 0 16 24"><rect x="1" y="1" width="14" height="22" rx="7" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="8" y1="4" x2="8" y2="9" stroke="currentColor" stroke-width="2"/></svg></div><div class="dots" id="barDots"></div></div>
-    <div id="mode"><b>Q</b><span data-mode="block">Block</span><span data-mode="flat">Flat fill</span><span data-mode="down">Fill down</span><b class="rk">R</b><span id="turnTag">Turn</span><canvas id="heldc" width="48" height="48"></canvas></div>
+    <div id="mode" hidden><canvas id="heldc" width="48" height="48"></canvas></div>
   </div>
-  <div class="mini" id="barDown"></div>
 </div>
 <div id="dim" hidden></div>
 <div id="blocks" class="win" hidden>
-  <div class="wt">BLOCKS<span class="x" data-close="blocks">&#10005;</span></div>
+  <div class="wt mh"><div class="equipHeadMark"><span class="tt equipTitle" id="blocksTitle">BLOCKS</span><nav class="equipCrumbs" aria-label="Location"><button data-crumb="blocksHome" title="Home" aria-label="Home"><img class="gi" alt="" data-atlas="gui/navigation#home"></button><i>&rsaquo;</i><span class="equipCrumbHere" id="blocksHere"></span></nav></div><button data-close="blocks">Close</button></div>
+  <nav class="screenNav" aria-label="Open screen">
+    <button data-screen="home" title="Home"><img class="gi" alt="" data-atlas="gui/navigation#home"><span>Home</span></button>
+    <button data-screen="equipment" title="Player · Equipment"><img class="gi" alt="" data-atlas="gui/navigation#equipment"><span>Equipment</span><small>Player</small></button>
+    <button data-screen="tames" title="Player · Tames"><img class="gi" alt="" data-atlas="gui/navigation#tames"><span>Tames</span><small>Player</small></button>
+    <button data-screen="model" title="Player · Model editor"><img class="gi" alt="" data-atlas="gui/navigation#model_editor"><span>Model</span><small>Player</small></button>
+    <button data-screen="blueprints" title="Blueprinting"><img class="gi" alt="" data-atlas="gui/navigation#blueprinting"><span>Blueprinting</span></button>
+  </nav>
   <div class="tabs" id="blockTabs"><span data-tab="all" class="on">All blocks</span><span data-tab="mine">My blocks</span><span data-tab="hers">Hers</span><span data-tab="saves">Saves</span><span data-tab="settings">Settings</span></div>
   <div class="body" id="blockBody">
     <div class="side" id="folders"></div>

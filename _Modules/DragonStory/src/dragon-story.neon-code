@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: dragon-story
 // name: DragonStory (beta)
-// version: 0.2.0
+// version: 0.2.1
 // author: Yuno
 // description: A tabletop campaign she runs as your game master, compatible with fifth edition. The free rules are her base set; books you own are read on this PC only.
 // permissions: brain, books, web
@@ -393,7 +393,7 @@ public class DragonStory : ICapriMod
             catch (IOException) { return null; }
         }
 
-        // The area as lines: its numbers, its grounds and legs, then a line for each room, trap, lamp, shelf and token.
+        // The area as lines: its numbers, its grounds and legs, then a line for each room, trap, lamp, shelf, prop and token.
         internal static void WriteArea(Area area, List<string> lines)
         {
             if (area == null) return;
@@ -405,6 +405,7 @@ public class DragonStory : ICapriMod
             foreach (Trap trap in area.Traps) lines.Add("trap\t" + joined(new[] { trap.X, trap.Y, trap.Room, trap.Dc, trap.Found ? 1 : 0, trap.Sprung ? 1 : 0 }) + "\t" + Flat(trap.Kind));
             foreach (int[] lamp in area.Lamps) lines.Add("lamp\t" + joined(lamp));
             foreach (int[] shelf in area.Shelves) lines.Add("shelf\t" + joined(shelf));
+            foreach (Prop prop in area.Props) lines.Add("prop\t" + joined(new[] { prop.X, prop.Y, prop.Turn }) + "\t" + Flat(prop.Name));
             foreach (KeyValuePair<string, int[]> token in area.Tokens) lines.Add("token\t" + joined(token.Value) + "\t" + Flat(token.Key));
             lines.Add("seen\t" + joined(area.Seen.ToArray()));
         }
@@ -420,7 +421,7 @@ public class DragonStory : ICapriMod
                 return true;
             }
             Area area = read.Area;
-            if (area == null) return cells[0] == "grounds" || cells[0] == "legs" || cells[0] == "room" || cells[0] == "trap" || cells[0] == "lamp" || cells[0] == "shelf" || cells[0] == "token" || cells[0] == "seen";
+            if (area == null) return cells[0] == "grounds" || cells[0] == "legs" || cells[0] == "room" || cells[0] == "trap" || cells[0] == "lamp" || cells[0] == "shelf" || cells[0] == "prop" || cells[0] == "token" || cells[0] == "seen";
             switch (cells[0])
             {
                 case "grounds": if (cells[1].Length == area.Width * area.Height) area.Cells = cells[1].ToCharArray(); return true;
@@ -429,6 +430,7 @@ public class DragonStory : ICapriMod
                 case "trap": { int[] n = numbers(cells[1]); if (n.Length == 6) area.Traps.Add(new Trap { X = n[0], Y = n[1], Room = n[2], Dc = n[3], Found = n[4] == 1, Sprung = n[5] == 1, Kind = cells.Length > 2 ? cells[2] : "Hidden Pit" }); return true; }
                 case "lamp": { int[] n = numbers(cells[1]); if (n.Length == 3) area.Lamps.Add(n); return true; }
                 case "shelf": { int[] n = numbers(cells[1]); if (n.Length == 3) area.Shelves.Add(n); return true; }
+                case "prop": { int[] n = numbers(cells[1]); if (n.Length == 3 && cells.Length > 2) area.Props.Add(new Prop { X = n[0], Y = n[1], Turn = n[2], Name = cells[2] }); return true; }
                 case "token": { int[] n = numbers(cells[1]); if (n.Length == 2 && cells.Length > 2) area.Tokens[cells[2]] = n; return true; }
                 case "seen": area.Seen = new List<int>(numbers(cells[1])); return true;
             }
@@ -469,8 +471,24 @@ public class DragonStory : ICapriMod
         public bool Found, Sprung;
     }
 
+    // One original MapMaker prop placed on the floor. The few larger pieces reserve their full footprint so a token
+    // cannot be placed through them; quarter turns swap that footprint.
+    internal sealed class Prop
+    {
+        public string Name = "column";
+        public int X, Y, Turn;
+
+        internal bool Occupies(int x, int y)
+        {
+            int w = Name == "ornate-door" ? 2 : 1;
+            int h = Name == "grave" || Name == "sarcophagus" || Name == "table-1x2" ? 2 : 1;
+            if (Math.Abs(Turn / 90) % 2 == 1) { int swap = w; w = h; h = swap; }
+            return x >= X && y >= Y && x < X + w && y < Y + h;
+        }
+    }
+
     // One area: its grounds ('.' none, 'f' flagstone, 'c' cobblestone, 'w' wood planks), each corridor cell's room
-    // ('.' elsewhere), rooms in order with the bosses' last, traps, lamps, shelves, tokens, rooms seen, the party's room.
+    // ('.' elsewhere), rooms in order with the bosses' last, traps, lamps, shelves, props, tokens, rooms seen, the party's room.
     internal sealed class Area
     {
         public int Seed, Width, Height, Bosses, Room;
@@ -478,6 +496,7 @@ public class DragonStory : ICapriMod
         public List<int[]> Rooms = new List<int[]>();
         public List<Trap> Traps = new List<Trap>();
         public List<int[]> Lamps = new List<int[]>(), Shelves = new List<int[]>();
+        public List<Prop> Props = new List<Prop>();
         public Dictionary<string, int[]> Tokens = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
         public List<int> Seen = new List<int>();
 
@@ -496,6 +515,7 @@ public class DragonStory : ICapriMod
             foreach (int[] cell in cells)
             {
                 bool taken = Traps.Exists(t => t.X == cell[0] && t.Y == cell[1]);
+                if (Props.Exists(p => p.Occupies(cell[0], cell[1]))) taken = true;
                 foreach (int[] at in Tokens.Values) if (at[0] == cell[0] && at[1] == cell[1]) taken = true;
                 if (!taken) return cell;
             }
@@ -580,6 +600,28 @@ public class DragonStory : ICapriMod
             int[] r = area.Rooms[store];
             area.Shelves.Add(new[] { r[0] + 1, r[1] + r[3] - 1, 0 });
             if (r[2] > 3) area.Shelves.Add(new[] { r[0] + 3, r[1] + r[3] - 1, 1 });
+        }
+        // A compact furnishing pass from the shared top-down package. These are decorative map pieces, not shelf
+        // inventories: container contents and 4 / 6 / 8 capacities remain a later, undecided design.
+        int[] first = area.Rooms[0];
+        area.Props.Add(new Prop { Name = "campfire", X = first[0] + 1, Y = first[1] + 1 });
+        if (rooms > 1)
+        {
+            int[] study = area.Rooms[Math.Min(1, rooms - 1)];
+            area.Props.Add(new Prop { Name = "table-1x2", X = study[0] + 1, Y = study[1] + 1, Turn = 90 });
+            if (study[2] > 3) area.Props.Add(new Prop { Name = "dining-chair", X = study[0] + 3, Y = study[1] + 1, Turn = 180 });
+        }
+        for (int i = 2; i < rooms - bosses; i += 2)
+        {
+            int[] r = area.Rooms[i];
+            area.Props.Add(new Prop { Name = "column", X = r[0] + 1, Y = r[1] + 1 });
+        }
+        if (bosses > 0)
+        {
+            int[] last = area.Rooms[rooms - 1];
+            area.Props.Add(new Prop { Name = "ornate-door", X = last[0] + Math.Max(0, (last[2] - 2) / 2), Y = last[1] });
+            area.Props.Add(new Prop { Name = "sarcophagus", X = last[0] + Math.Max(1, last[2] / 2), Y = last[1] + Math.Max(1, (last[3] - 2) / 2) });
+            if (last[2] > 5) area.Props.Add(new Prop { Name = "grave", X = last[0] + 1, Y = last[1] + Math.Max(1, (last[3] - 2) / 2) });
         }
         area.Seen.Add(0);
         return area;
@@ -697,7 +739,7 @@ public class DragonStory : ICapriMod
             Func<int[], List<object>> list = cells => new List<object>(Array.ConvertAll(cells, one => (object)one));
             StringBuilder shown = new StringBuilder();
             for (int y = 0; y < area.Height; y++) for (int x = 0; x < area.Width; x++) shown.Append(area.Shown(x, y) ? '1' : '0');
-            List<object> traps = new List<object>(), tokens = new List<object>();
+            List<object> traps = new List<object>(), tokens = new List<object>(), props = new List<object>();
             foreach (Trap trap in area.Traps)
                 traps.Add(new Dictionary<string, object> { { "x", trap.X }, { "y", trap.Y }, { "room", trap.Room }, { "dc", trap.Dc }, { "kind", trap.Kind }, { "found", trap.Found }, { "sprung", trap.Sprung } });
             foreach (KeyValuePair<string, int[]> token in area.Tokens)
@@ -706,11 +748,13 @@ public class DragonStory : ICapriMod
                 if (who == null) continue;
                 tokens.Add(new Dictionary<string, object> { { "name", who.Name }, { "x", token.Value[0] }, { "y", token.Value[1] }, { "party", game.Party.Contains(who) }, { "down", who.Dead || who.Unconscious } });
             }
+            foreach (Prop prop in area.Props)
+                props.Add(new Dictionary<string, object> { { "name", prop.Name }, { "x", prop.X }, { "y", prop.Y }, { "turn", prop.Turn } });
             state["area"] = new Dictionary<string, object> {
                 { "seed", area.Seed }, { "width", area.Width }, { "height", area.Height }, { "bosses", area.Bosses }, { "room", area.Room },
                 { "grounds", new string(area.Cells) }, { "shown", shown.ToString() },
                 { "rooms", area.Rooms.ConvertAll(r => (object)list(r)) }, { "traps", traps }, { "tokens", tokens },
-                { "lamps", area.Lamps.ConvertAll(r => (object)list(r)) }, { "shelves", area.Shelves.ConvertAll(r => (object)list(r)) } };
+                { "lamps", area.Lamps.ConvertAll(r => (object)list(r)) }, { "shelves", area.Shelves.ConvertAll(r => (object)list(r)) }, { "props", props } };
         }
         List<object> order = new List<object>();
         foreach (string name in game.Order)

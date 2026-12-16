@@ -11,14 +11,13 @@ namespace CapriDesktop
         // or wired; it is pictured from the window itself and closed.
         internal void GameControlsPicture(string name, string path, bool rows)
         {
-            using (Form dialog = new Form())
+            using (Form dialog = new FramedWindow())
             {
                 dialog.Text = "Game controls";
                 dialog.AutoScaleMode = AutoScaleMode.Dpi;
                 dialog.StartPosition = FormStartPosition.Manual;
                 dialog.Location = new Point(Left + 48, Top + 48);
                 dialog.ShowInTaskbar = false;
-                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
                 dialog.MaximizeBox = dialog.MinimizeBox = false;
                 dialog.BackColor = Ground;
                 dialog.ForeColor = White;
@@ -59,6 +58,26 @@ namespace CapriDesktop
                     shot.Save(path, System.Drawing.Imaging.ImageFormat.Png);
                 }
                 dialog.Close();
+            }
+            if (rows) return;
+            string folder = System.IO.Path.GetDirectoryName(path);
+            using (var note = new NoteWindow(new WrittenNote(System.IO.Path.Combine(folder,"frame-test.md"),"",new object()),"Game controls"))
+            {
+                note.Show(this);
+                note.Size += new Size(80,40);
+                note.Draft = "Temporary draft";
+                note.CheckCaption("Close");
+                if (note.IsDisposed || note.Status != "Save your changes, or press Discard.")
+                    throw new Exception("The frame bypassed the note close guard");
+                foreach (Control field in note.Controls)
+                    if (!note.ClientRectangle.Contains(field.Bounds)) throw new Exception("Note control outside resized window");
+                using (var image = new Bitmap(note.Width,note.Height))
+                {
+                    note.DrawToBitmap(image,note.ClientRectangle);
+                    image.Save(System.IO.Path.Combine(folder,"frame-note.png"));
+                }
+                note.Draft = "";
+                note.Close();
             }
         }
     }

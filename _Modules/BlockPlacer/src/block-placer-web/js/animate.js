@@ -559,7 +559,7 @@ export function makeMaker(ctx) {
     + '<div class="rw"><span class="l">Bone</span><select data-a="ptbone"></select></div>'
     + ['Place', 'Turn'].map((t, k) => '<div class="rw"><span class="l">' + t + '</span>' + ['X', 'Y', 'Z'].map((a, i) => '<span class="ax a' + i + '">' + a + '</span><input class="deg mono" data-a="' + (k ? 'ptturn' : 'ptat') + '" data-i="' + i + '" spellcheck="false">').join('') + '</div>').join('') + '</div>'
     + '<div class="sec" data-a="clipPanel"><div class="h">Clip</div>'
-    + '<div class="rw"><span class="l">Name</span><input data-a="name" spellcheck="false" title="random_wordOrNum will allow you to trigger many animations of random"></div>'
+    + '<div class="rw"><span class="l">Name</span><input data-a="name" spellcheck="false"></div>'
     + '<div class="rw"><span class="l">Plays</span>' + B('kind', 'Loop', 'loop') + B('kind', 'Once', 'once') + '<button data-a="collider">' + COLLIDER_MARK + 'Collider</button></div></div>'
     + '<div class="sec" data-a="layerPanel"><div class="h">Layer<span class="gap"></span><span class="j" data-a="layerName"></span></div>'
     + '<div class="rw"><span class="l">Level</span>' + B('lvDown', '-') + '<span class="lvn mono" data-a="lvNow"></span>' + B('lvUp', '+') + '<span class="l">over</span><span class="v" data-a="over"></span></div>'

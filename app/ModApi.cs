@@ -420,6 +420,9 @@ namespace CapriDesktop
         Control Tabs(string[] names, int picked, Action<int> chosen);
         // Her search field, as Search settings: the cue shown while empty, changed(words) told as they type. API 13.
         Control Field(string cue, Action<string> changed);
+        // A small box at the pointer for an amount up to most: digits only, the cue shown while empty, All filling in most,
+        // Give (or Enter) telling given(amount) and closing; Esc or a click away closes it. API 28.
+        void Amount(string cue, int most, Action<int> given);
         // Her text box for longer words, framed like her lists with her slim bar, never Windows' scrollbar: text to start
         // with, readOnly for words only to read and copy, changed(words) told as they type. Its Text is the words. API 16.
         Control TextArea(string text, bool readOnly, Action<string> changed);
@@ -444,6 +447,21 @@ namespace CapriDesktop
         Form Window { get; }
 #endif
     }
+
+#if !CROSS
+    public interface ICapriDive
+    {
+        byte[] ReadArt(string name);
+        string[] FoodLists();
+        void Prepare(Func<Bitmap> walkingSheet);
+        void Household(Func<string, int, string> stock, Func<string, Bitmap> icon);
+        void OpenDive();
+        void HeadFor(string place);
+        bool Visiting { get; }
+        bool HasTown { get; }
+        void DrawTown(Graphics g, Size size, float zoom, ref PointF offset, bool follow);
+    }
+#endif
 
     public interface ICapriMainframe
     {
@@ -499,6 +517,10 @@ namespace CapriDesktop
         void Stop();
         // Long text read out in parts, as "read this aloud" does; anything they say, Esc or "stop" ends it. API 14.
         void ReadAloud(string text);
+        // Its own ReadAloud ended while still going; her other words and other readings go on. API 29.
+        void StopReading();
+        // Its own ReadAloud still going: parts to come, or its last still shown or said. API 29.
+        bool Reading { get; }
     }
 
     public interface ICapriTimers
@@ -527,6 +549,17 @@ namespace CapriDesktop
         int[] LifeDpi(string topic);
         // She did something on a topic: its drive eases and its interest grows, day by day, as her own topics do. API 17.
         void DidTopic(string topic);
+        // True while her other side is on and she isn't on air: a mod's asks then need no all-ages line. API 29.
+        bool Senpai { get; }
+        // True once her other side has been on in this install, now or before. API 29.
+        bool SenpaiEver { get; }
+        // True once her other side has been turned off with cleanup in this install, and from then on. API 29.
+        bool SenpaiCleaned { get; }
+        // The mod's own folder for what it keeps of her other side, in its data folder: turning that side off with
+        // cleanup deletes it. Not made until the mod makes it. API 29.
+        string SenpaiFolder { get; }
+        // Told on her window's thread the moment Senpai changes: her other side switched, or on air begun or ended. API 29.
+        event Action SenpaiChanged;
     }
 
     public interface ICapriSettings
@@ -655,6 +688,8 @@ namespace CapriDesktop
         public List<CapriBudgetLine> Bought = new List<CapriBudgetLine>();
         // What she earned this week by kind of work, on top of PerWeek. Needs API 19.
         public List<CapriBudgetLine> Earned = new List<CapriBudgetLine>();
+        // What was given to her this week, on top of PerWeek and Earned. Needs API 28.
+        public int Given;
     }
 
     public sealed class CapriBudgetLine
@@ -803,7 +838,7 @@ namespace CapriDesktop
 
     internal sealed partial class Mods
     {
-        internal const int Api = 27;
+        internal const int Api = 32;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =
@@ -1078,6 +1113,7 @@ namespace CapriDesktop
         }
 
         private Dictionary<string, string> unsaved;
+        private readonly object writeGate = new object();
         private string unsavedTo;
         private bool queued;
 
@@ -1091,24 +1127,50 @@ namespace CapriDesktop
             queued = true;
             Brain.WriteLater(delegate
             {
-                Dictionary<string, string> now;
-                string to;
-                lock (gate) { now = unsaved; to = unsavedTo; queued = false; }
-                Write(to, now);
+                lock (writeGate)
+                {
+                    Dictionary<string, string> now;
+                    string to;
+                    lock (gate) { now = unsaved; to = unsavedTo; queued = false; }
+                    if (now != null) Write(to, now);
+                }
             });
+        }
+
+        private static void WriteFile(string file, Dictionary<string, string> kept)
+        {
+            string writing = file + ".new";
+            using (System.IO.FileStream output = System.IO.File.Create(writing)) Serializer().WriteObject(output, kept);
+            if (System.IO.File.Exists(file)) System.IO.File.Replace(writing, file, null); else System.IO.File.Move(writing, file);
         }
 
         private void Write(string file, Dictionary<string, string> kept)
         {
-            string writing = file + ".new";
-            try
-            {
-                using (System.IO.FileStream output = System.IO.File.Create(writing)) Serializer().WriteObject(output, kept);
-                if (System.IO.File.Exists(file)) System.IO.File.Replace(writing, file, null); else System.IO.File.Move(writing, file);
-            }
+            try { WriteFile(file, kept); }
             catch (System.IO.IOException error) { Brain.Log("mod " + id, -1, "Its store.json couldn't be saved: " + error.Message); }
             catch (UnauthorizedAccessException error) { Brain.Log("mod " + id, -1, "Its store.json couldn't be saved: " + error.Message); }
         }
+
+#if !CROSS
+        // A transfer and its receipt must reach the same snapshot before the town clears its pending move.
+        internal void CommitFridge(string fridge, string receipt)
+        {
+            if (id != "neoni" || fridge == null || fridge.Length > 65536) throw new InvalidOperationException("Invalid fridge");
+            lock (writeGate)
+            lock (gate)
+            {
+                Dictionary<string, string> next = new Dictionary<string, string>(Stored());
+                next["fridge"] = fridge;
+                next["dive receipt"] = receipt;
+                long length = 0;
+                foreach (var entry in next) length += entry.Key.Length + entry.Value.Length;
+                if (length > 1024 * 1024) throw new InvalidOperationException("No room in store");
+                WriteFile(System.IO.Path.Combine(folder(), "store.json"), next);
+                store = next;
+                unsaved = null;
+            }
+        }
+#endif
 
         private static string Key(string key)
         {

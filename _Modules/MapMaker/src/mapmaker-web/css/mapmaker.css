@@ -73,6 +73,7 @@ select { padding: 4px 6px; cursor: pointer; }
 .popRule { height: 1px; background: var(--rule); margin: 2px 0; }
 .saveState { font-size: 11.5px; color: var(--ink-3); margin: 0 8px; min-width: 120px; text-align: right; }
 .saveState.dirty { color: var(--ink-2); }
+.saveState.warn { color: var(--danger); max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- layout: rail, library, board, inspector ---------- */
 #main { display: grid; grid-template-columns: var(--rail-w) var(--lib-w) minmax(0, 1fr) var(--ins-w); height: calc(100vh - var(--top-h)); }

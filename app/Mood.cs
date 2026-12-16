@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Text.RegularExpressions;
 
 namespace CapriDesktop
@@ -11,12 +13,23 @@ namespace CapriDesktop
     {
         private static readonly object gate = new object();
 
-        // Warmth is the good side of the ledger and upset the bad, both on our -60..60 tally scale with the same
-        // decay as everything else, so nothing here invents a second kind of arithmetic.
+        // Warmth is the good side of the ledger and upset the bad, both on our -60..60 tally scale; upset fades as her
+        // tallies do, warmth from kindness more slowly (below).
         private static double warmth;
         private static double sore;
         private static DateTime cooled = SimTime.UtcNow;
-        internal const double HalfLifeMinutes = 45;
+        // Upset fades by this; warmth by its own, slower, so a morning's kindness is still there in the evening.
+        internal const double HalfLifeMinutes = 45, WarmHalfLifeMinutes = 180;
+        // A sitting is kind acts at most 20 minutes apart; each holds her warmth 15 minutes from the sitting's last act,
+        // 4 hours at most. Her house open holds it too.
+        internal const double SittingGapMinutes = 20, HoldPerActMinutes = 15, HoldMostMinutes = 240;
+        private static DateTime sittingLast = DateTime.MinValue, heldUntil = DateTime.MinValue;
+        private static int sittingActs;
+        private static bool company;
+        // Her warmth run out: under 5 after reaching 20 since her last ask; asked once, then not before askAfter.
+        internal const double RunOutUnder = 5, RunOutAfter = 20;
+        private static double peak;
+        private static DateTime askAfter = DateTime.MinValue;
 
         // How kindness and meanness land for her now: her personality's numbers with her mood's added, never under these
         // floors, so a kindness always counts for something and she never lets mistreatment go entirely.
@@ -76,14 +89,159 @@ namespace CapriDesktop
             lock (gate)
             {
                 DateTime now = SimTime.UtcNow;
-                double mins = (now - cooled).TotalMinutes;
-                if (mins < 1) return;
+                if ((now - cooled).TotalMinutes < 1) return;
+                Faded(cooled, now, ref warmth, ref sore);
                 cooled = now;
-                double keep = Math.Pow(0.5, mins / HalfLifeMinutes);
-                warmth *= keep;
-                sore *= keep;
-                if (Math.Abs(warmth) < 0.5) warmth = 0;
-                if (Math.Abs(sore) < 0.5) sore = 0;
+            }
+        }
+
+        // Warmth and upset as time leaves them: upset and warmth under nothing over every minute, warmth above it only
+        // over the minutes no sitting held and her house was not open. Called under the gate.
+        private static void Faded(DateTime from, DateTime now, ref double warm, ref double upset)
+        {
+            double mins = Math.Max(0, (now - from).TotalMinutes);
+            double loose = company ? 0 : Math.Max(0, (now - (heldUntil > from ? heldUntil : from)).TotalMinutes);
+            // Only kindness lasts the day: warmth under nothing fades as upset does and nothing holds it.
+            if (warm < 0) warm *= Math.Pow(0.5, mins / HalfLifeMinutes);
+            else warm *= Math.Pow(0.5, loose / WarmHalfLifeMinutes);
+            upset *= Math.Pow(0.5, mins / HalfLifeMinutes);
+            if (Math.Abs(warm) < 0.5) warm = 0;
+            if (Math.Abs(upset) < 0.5) upset = 0;
+        }
+
+        // Her house open is time together: her warmth held while it is.
+        internal static void Company(bool open)
+        {
+            lock (gate)
+            {
+                if (open == company) return;
+                DateTime now = SimTime.UtcNow;
+                if (now > cooled) { Faded(cooled, now, ref warmth, ref sore); cooled = now; }
+                company = open;
+            }
+        }
+
+        // True once her warmth has run out after a warm spell, with her last ask's wait over.
+        internal static bool RanOut
+        {
+            get
+            {
+                Cool();
+                lock (gate) return warmth < RunOutUnder && peak >= RunOutAfter && SimTime.UtcNow >= askAfter;
+            }
+        }
+
+        // Her ask made: the warm spell spent, the next not before this many hours.
+        internal static void Asked(double hours)
+        {
+            lock (gate)
+            {
+                peak = warmth;
+                askAfter = SimTime.UtcNow.AddHours(hours);
+            }
+        }
+
+        // For the checks: how warm she has been since her last ask.
+        internal static void Spell(double was) { lock (gate) peak = was; }
+
+        // Kept across a restart, faded to now first; swapped in from a side file at most once a minute, only on a change
+        // or every 5 minutes with her house open, off her window's thread, at once on close; a later save always wins.
+        internal const string FileName = "warmth.txt";
+        internal static string KeptAt;
+        private static DateTime savedAt = DateTime.MinValue, writtenAt = DateTime.MinValue;
+        private static string savedState;
+        private static long saves, wroteSave;
+        private static readonly object writing = new object();
+
+        internal static void Save(bool now)
+        {
+            string file = KeptAt;
+            if (string.IsNullOrEmpty(file)) return;
+            string text;
+            long order;
+            lock (gate)
+            {
+                DateTime at = SimTime.UtcNow;
+                if (!now && (at - savedAt).TotalMinutes < 1) return;
+                if (at > cooled) { Faded(cooled, at, ref warmth, ref sore); cooled = at; }
+                string state = Math.Round(warmth, 1) + "|" + Math.Round(sore, 1) + "|" + heldUntil.Ticks + "|" + sittingActs + "|" + sittingLast.Ticks + "|" + Math.Round(peak, 1) + "|" + askAfter.Ticks;
+                savedAt = at;
+                if (!now && state == savedState && !(company && (at - writtenAt).TotalMinutes >= 5)) return;
+                savedState = state;
+                writtenAt = at;
+                order = ++saves;
+                text = "warmth=" + warmth.ToString("R", CultureInfo.InvariantCulture) + "\nupset=" + sore.ToString("R", CultureInfo.InvariantCulture)
+                    + "\ncooled=" + cooled.Ticks + "\nheld until=" + heldUntil.Ticks + "\nsitting acts=" + sittingActs + "\nsitting last=" + sittingLast.Ticks
+                    + "\npeak=" + peak.ToString("R", CultureInfo.InvariantCulture) + "\nask after=" + askAfter.Ticks + "\n";
+            }
+            if (now) Write(file, text, order);
+            else System.Threading.ThreadPool.QueueUserWorkItem(delegate { Write(file, text, order); });
+        }
+
+        // The next save's place in line, for the checks.
+        internal static long NextSave() { lock (gate) return ++saves; }
+
+        internal static void Write(string file, string text, long order)
+        {
+            lock (writing)
+            {
+                if (order < wroteSave) return;
+                wroteSave = order;
+                string side = file + ".new";
+                try
+                {
+                    File.WriteAllText(side, text);
+                    if (File.Exists(file)) File.Replace(side, file, null); else File.Move(side, file);
+                }
+                catch (Exception error) { Brain.Log("mood", -1, "Her mood wasn't kept: " + error.Message); }
+            }
+        }
+
+        // Kept in mood.txt before that name was found taken by her voice's one-word mood: a file there in this format
+        // (not one word) moves to warmth.txt once, or goes when warmth.txt is already there.
+        internal static bool MoveOld(params string[] places)
+        {
+            string file = KeptAt;
+            bool moved = false;
+            if (string.IsNullOrEmpty(file)) return false;
+            foreach (string old in places)
+                try
+                {
+                    if (string.IsNullOrEmpty(old) || !File.Exists(old) || !File.ReadAllText(old).StartsWith("warmth=", StringComparison.Ordinal)) continue;
+                    if (File.Exists(file)) File.Delete(old); else { File.Move(old, file); moved = true; }
+                }
+                catch (Exception error) { Brain.Log("mood", -1, "Her old kept mood couldn't be moved: " + error.Message); }
+            return moved;
+        }
+
+        // Read on start and cooled for the time away, never less than none; a file that can't be read is logged and she
+        // starts from nothing.
+        internal static void Read()
+        {
+            string file = KeptAt;
+            if (string.IsNullOrEmpty(file) || !File.Exists(file)) return;
+            try
+            {
+                Dictionary<string, string> got = new Dictionary<string, string>();
+                foreach (string line in File.ReadAllLines(file)) { int at = line.IndexOf('='); if (at > 0) got[line.Substring(0, at).Trim()] = line.Substring(at + 1).Trim(); }
+                Func<string, DateTime> when = delegate(string key) { return new DateTime(long.Parse(got[key], CultureInfo.InvariantCulture), DateTimeKind.Utc); };
+                Func<string, double> number = delegate(string key) { return double.Parse(got[key], NumberStyles.Float, CultureInfo.InvariantCulture); };
+                double warm = Math.Max(-60, Math.Min(60, number("warmth"))), upset = Math.Max(0, Math.Min(60, number("upset"))), was = number("peak");
+                DateTime now = SimTime.UtcNow, then = when("cooled"), held = when("held until"), last = when("sitting last"), after = when("ask after");
+                int acts = int.Parse(got["sitting acts"], CultureInfo.InvariantCulture);
+                if (then > now) then = now;
+                if (held > now.AddMinutes(HoldMostMinutes)) held = now.AddMinutes(HoldMostMinutes);
+                if (after > now.AddHours(5)) after = now.AddHours(5);
+                lock (gate)
+                {
+                    warmth = warm; sore = upset; cooled = then; heldUntil = held; sittingLast = last > now ? now : last; sittingActs = Math.Max(0, acts);
+                    peak = was; askAfter = after; company = false; savedState = null;
+                }
+            }
+            catch (Exception error)
+            {
+                Brain.Log("mood", -1, "Her kept mood couldn't be read, so she starts from nothing: " + error.Message);
+                Forget();
             }
         }
 
@@ -107,6 +265,14 @@ namespace CapriDesktop
                     double gain, slow;
                     double much = Kindly(worth, again, kind, willing, numbers, out gain, out slow), was = warmth;
                     warmth = Math.Min(60, warmth + much);
+                    peak = Math.Max(peak, warmth);
+                    // This act's sitting: a new one after a 20-minute gap; its hold runs from now.
+                    DateTime now = SimTime.UtcNow;
+                    if ((now - sittingLast).TotalMinutes > SittingGapMinutes) sittingActs = 0;
+                    sittingActs++;
+                    sittingLast = now;
+                    DateTime hold = now.AddMinutes(Math.Min(HoldMostMinutes, HoldPerActMinutes * sittingActs));
+                    if (hold > heldUntil) heldUntil = hold;
                     sum.Moved("willing " + willing + ", gain " + Acts.N(gain) + ", fade " + Acts.N(slow) + ", kind returns " + Acts.N(kind) + " -> warmth " + Acts.Signed(much) + " (" + Acts.F(was) + " to " + Acts.F(warmth) + "), upset " + Acts.F(sore), WillingOf(warmth, sore));
                 }
                 else
@@ -202,8 +368,10 @@ namespace CapriDesktop
         // Her mood as it stands, kept whole so a counter run can put it back as if none of its acts happened.
         internal sealed class Kept
         {
-            internal double Warmth, Sore;
-            internal DateTime Cooled;
+            internal double Warmth, Sore, Peak;
+            internal DateTime Cooled, SittingLast, HeldUntil, AskAfter, SavedAt, WrittenAt;
+            internal int SittingActs;
+            internal bool Company;
             internal Dictionary<string, DateTime> LastAt;
             internal Dictionary<string, List<DateTime>> Hourly, Recent;
         }
@@ -211,7 +379,7 @@ namespace CapriDesktop
         internal static Kept Keep()
         {
             lock (gate)
-                return new Kept { Warmth = warmth, Sore = sore, Cooled = cooled, LastAt = new Dictionary<string, DateTime>(lastAt, StringComparer.OrdinalIgnoreCase), Hourly = Copied(hourly), Recent = Copied(recent) };
+                return new Kept { Warmth = warmth, Sore = sore, Cooled = cooled, Peak = peak, SittingLast = sittingLast, HeldUntil = heldUntil, AskAfter = askAfter, SavedAt = savedAt, WrittenAt = writtenAt, SittingActs = sittingActs, Company = company, LastAt = new Dictionary<string, DateTime>(lastAt, StringComparer.OrdinalIgnoreCase), Hourly = Copied(hourly), Recent = Copied(recent) };
         }
 
         internal static void PutBack(Kept kept)
@@ -222,6 +390,14 @@ namespace CapriDesktop
                 warmth = kept.Warmth;
                 sore = kept.Sore;
                 cooled = kept.Cooled;
+                peak = kept.Peak;
+                sittingLast = kept.SittingLast;
+                heldUntil = kept.HeldUntil;
+                askAfter = kept.AskAfter;
+                savedAt = kept.SavedAt;
+                writtenAt = kept.WrittenAt;
+                sittingActs = kept.SittingActs;
+                company = kept.Company;
                 lastAt.Clear();
                 foreach (KeyValuePair<string, DateTime> one in kept.LastAt) lastAt[one.Key] = one.Value;
                 Restore(hourly, kept.Hourly);
@@ -279,15 +455,9 @@ namespace CapriDesktop
         {
             lock (gate)
             {
-                double warm = warmth, upset = sore, mins = (SimTime.UtcNow - cooled).TotalMinutes;
-                if (mins >= 1)
-                {
-                    double keep = Math.Pow(0.5, mins / HalfLifeMinutes);
-                    warm *= keep;
-                    upset *= keep;
-                    if (Math.Abs(warm) < 0.5) warm = 0;
-                    if (Math.Abs(upset) < 0.5) upset = 0;
-                }
+                double warm = warmth, upset = sore;
+                DateTime now = SimTime.UtcNow;
+                if ((now - cooled).TotalMinutes >= 1) Faded(cooled, now, ref warm, ref upset);
                 return WillingOf(warm, upset);
             }
         }
@@ -344,7 +514,7 @@ namespace CapriDesktop
             {
                 double eased = real ? Math.Min(sore, 14) : Math.Min(sore, 4);
                 sore -= eased;
-                if (real) warmth = Math.Min(60, warmth + 2);
+                if (real) { warmth = Math.Min(60, warmth + 2); peak = Math.Max(peak, warmth); }
                 return (int)Math.Round(eased);
             }
         }
@@ -356,6 +526,10 @@ namespace CapriDesktop
                 warmth = 0;
                 sore = 0;
                 cooled = SimTime.UtcNow;
+                sittingLast = heldUntil = askAfter = DateTime.MinValue;
+                sittingActs = 0;
+                peak = 0;
+                company = false;
                 lastAt.Clear();
                 hourly.Clear();
                 recent.Clear();

@@ -512,12 +512,19 @@ namespace CapriDesktop
         [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr window);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
 
+        internal static Func<IntPtr, string> WindowCaption = delegate(IntPtr window)
+        {
+            StringBuilder text = new StringBuilder(256);
+            GetWindowText(window, text, text.Capacity);
+            return text.ToString();
+        };
+
         // One line in her log for each thing she does on their screen: what, and in which window by its title. What she types
         // is counted, never written down; a key is named.
         private static string Logged(string name, ToolArguments args, IntPtr window)
         {
             string title = "";
-            try { StringBuilder text = new StringBuilder(256); GetWindowText(window, text, text.Capacity); title = text.ToString(); }
+            try { title = WindowCaption(window); }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
             if (title.Length > 80) title = title.Substring(0, 80);
             string what = name == "type" ? "typed " + (args.Text ?? "").Length + " characters"
@@ -1072,7 +1079,7 @@ namespace CapriDesktop
         // Game jobs, like "play bedwars on roblox" or "hop on minecraft and answer chat", think harder and get her game lines.
         // Songs, videos and shows aren't games, so the music jobs her quick tools hand her cursor stay quick, and neither is a
         // message that only talks about one.
-        private static readonly Regex GameTitles = new Regex(@"\b(roblox|minecraft|fortnite|valorant|terraria|stardew valley|among us|geometry dash|rocket league|apex legends|overwatch|league of legends|genshin impact|counter-strike|osu!)(?!\w)", RegexOptions.IgnoreCase);
+        private static readonly Regex GameTitles = new Regex(@"\b(block\s*placer|dragon\s*sword|roblox|minecraft|fortnite|valorant|terraria|stardew valley|among us|geometry dash|rocket league|apex legends|overwatch|league of legends|genshin impact|counter-strike|osu!)(?!\w)", RegexOptions.IgnoreCase);
         private static readonly Regex GameWords = new Regex(@"\b(play|playing|plays|games?|gaming|gameplay|obby|obbies|bedwars|skywars|blox fruits|brookhaven|mic up|mike up|speedrun\w*|pvp)\b", RegexOptions.IgnoreCase);
         private static readonly Regex Watching = new Regex(@"\b(songs?|music|tracks?|albums?|playlists?|artists?|videos?|podcasts?|radio|audiobooks?|episodes?|movies?|films?|series|trailers?|spotify|youtube|soundcloud|netflix|lofi|lo-fi|tunes|ins?trumentals?|remix(es)?|lyrics|soundtracks?|ost|karaoke|mixtapes?|beats)\b", RegexOptions.IgnoreCase);
         private static readonly Regex Messaging = new Regex(@"^\W*(send|message|text|dm|pm|tell|reply|respond|post|tweet|email|write)\b", RegexOptions.IgnoreCase);
@@ -3004,6 +3011,83 @@ namespace CapriDesktop
             }
         }
 
+        // A game in front can change the prompt for a normal job. Running saved graphs
+        // additionally requires an explicit play request and one stable foreground window.
+        private SkillsJob reflex;
+#if CHECKS
+        internal SkillsJob LiveReflex { get { return reflex; } }
+#endif
+        private IntPtr playingWindow;
+        private string workshopTitle;
+        private static readonly Regex PlayRequest = new Regex(
+            @"^\s*(?:(?:hey |hi )?neon[, !]+)?(?:(?:can|could|would|will) you |please |go |start |keep |continue |i want you to )*(?:play|playing|take over|join me|playtest)\b", RegexOptions.IgnoreCase);
+
+        internal void StopReflex()
+        {
+            SkillsJob running = reflex;
+            reflex = null;
+            if (running != null) running.Stop("game job finished");
+        }
+
+        private string GameGuard(Sight sight)
+        {
+            if (!Playing) return null;
+            if (playingWindow != IntPtr.Zero &&
+                (sight == null || sight.Window != playingWindow || Computer.Front() != playingWindow))
+                return "The game left the foreground. I stopped playing.";
+            if (workshopTitle != null && Computer.WindowCaption(playingWindow) != workshopTitle)
+                return "The workshop switched players. I stopped playing.";
+            return AntiCheat.PlayRefusal();
+        }
+
+        internal string GameTurn(Sight sight)
+        {
+            if (Ink.ScreenRequest(Task)) return null;
+            bool inGame = Computer.PlayingWindow(sight, Task);
+            if (inGame) Playing = true;
+            string refusal = GameGuard(sight);
+            if (refusal != null) { StopReflex(); return refusal; }
+            if (!inGame || Computer.Browsers.IsMatch(sight.Program ?? "") ||
+                !PlayRequest.IsMatch(Words) || !Computer.Gaming(Words)) return null;
+
+            if (Computer.Front() != sight.Window || (Computer.ReflexOn() && (!SkillsGuard.Alive(sight.Window) || SkillsGuard.Hers(sight.Window))))
+                return "I need the game in front to play.";
+            string name = GameNotes.Name(sight.Title);
+            if (string.IsNullOrWhiteSpace(name)) name = sight.Program;
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            string named = Regex.Replace(Words, @"\b(block|dragon)\s+(placer|sword)\b", "$1$2", RegexOptions.IgnoreCase);
+            string windowName = Regex.Replace(sight.Title + " " + sight.Program, @"\b(block|dragon)\s+(placer|sword)\b", "$1$2", RegexOptions.IgnoreCase);
+            if (!Computer.ScreenNames(named, windowName))
+                return "The game in front isn't the one you asked me to play.";
+            if (playingWindow != IntPtr.Zero && !string.Equals(game, name, StringComparison.OrdinalIgnoreCase))
+                return "The game changed. I stopped playing.";
+            playingWindow = sight.Window;
+            game = name;
+            if (name == "BlockPlacer" && string.Equals(sight.Program, "BlockPlacer.Workshop", StringComparison.OrdinalIgnoreCase))
+                workshopTitle = sight.Title;
+            if (!Computer.ReflexOn() || Computer.Interrupted) { StopReflex(); return null; }
+            if (reflex != null && !reflex.Ended) return null;
+
+            SkillsJob next = new SkillsJob(name, sight.Window);
+            try
+            {
+                int seed = Environment.TickCount;
+                foreach (SkillsGraph graph in SkillsTool.Saved(SkillsPaths.Data, name)) next.Brain(graph, seed++);
+                if (Computer.ReflexOn() && !Computer.Interrupted && SkillsGuard.Front() == sight.Window)
+                {
+                    next.StartPlay(workshopTitle);
+                    reflex = next;
+                }
+            }
+            catch (Exception error)
+            {
+                next.Stop("could not start game reflexes");
+                Brain.Log("reflex", -1, error.GetType().Name);
+                return "I couldn't start Instant reflex for this game.";
+            }
+            return null;
+        }
+
         private string Game()
         {
             if (game == null && Playing)
@@ -3015,7 +3099,22 @@ namespace CapriDesktop
         }
 
         // A game job gets her game lines, what kind of game this is and what she's learned about it before.
-        private string Briefed() { return Playing ? Computer.PlayingNow + (Consults ? Computer.Consulting : "") + GameNotes.Brief(Game()) : ""; }
+        private string Briefed()
+        {
+            if (!Playing) return "";
+            string controls = "";
+            if (workshopTitle != null)
+            {
+                bool guest = workshopTitle.EndsWith("·  Neon", StringComparison.OrdinalIgnoreCase);
+                controls = "\nBlockPlacer Workshop. You are controlling " + (guest ? "Neon's player" : "the user's player") +
+                    ". Keep this player. Check Settings for the current keys. Bags are separate. Stations are shared. " +
+                    "You can right-click a station to open it. Hover for names and click a filled storage slot to transfer one. " +
+                    "Select the hammer and click the anvil once per strike. Check progress and supplies before repeating. " +
+                    "Holding left on other stations dismantles them. Never start a fresh workshop as part of play.";
+            }
+            return Computer.PlayingNow + (Consults ? Computer.Consulting : "") + GameNotes.Brief(Game()) + controls +
+                (reflex == null ? "" : reflex.Observations());
+        }
 
         // Her hands' prompt for a turn. A stream gets its note on every brain, so she talks to chat whichever one she's on (Lachy).
         // Her hands are told her name as well.
@@ -3114,7 +3213,7 @@ namespace CapriDesktop
             InControl.Begin();
             try { return Running(); }
             catch { Computer.Finish(); Show(null); throw; }
-            finally { InControl.End(); }
+            finally { try { StopReflex(); } finally { InControl.End(); } }
         }
 
         private string Running()
@@ -3174,7 +3273,8 @@ namespace CapriDesktop
                 if (firstWords == null && sight != null) firstWords = new HashSet<string>(sight.Words);
                 if (print != lastPrint || sight == null || sight.Targets.Count == 0) still = 0;
                 else if (lastTool != null) still++;
-                if (!Playing && !Ink.ScreenRequest(Task) && Computer.PlayingWindow(sight, Task)) Playing = true;
+                string playRefusal = GameTurn(sight);
+                if (playRefusal != null) return End("stopped", playRefusal);
                 // A game shows no buttons to read, and nor do some apps, so a brain that can see looks at the picture instead.
                 if (Seer != null && (Ink.ScreenRequest(Task) || Playing || sight == null || sight.Targets.Count < Computer.FewTargets))
                 {
@@ -3309,7 +3409,8 @@ namespace CapriDesktop
                     string last = talk[talk.Count - 1];
                     talk[talk.Count - 1] = last.Substring(0, last.Length - 2) + ",{\"type\":\"text\",\"text\":" + Voice.Quote(directed) + "}]}";
                 }
-                if (!Playing && !Ink.ScreenRequest(Task) && Computer.PlayingWindow(Computer.Glimpse(), Task)) Playing = true;
+                string playRefusal = GameTurn(Computer.Glimpse());
+                if (playRefusal != null) return End("stopped", playRefusal);
                 if (!resuming && talk.Count >= Computer.LongTalk) Fold();
                 if (!resuming && Computer.Streaming && streamMinute.Due(clock.Elapsed.TotalSeconds)) ShowChat();
                 ClaudeReply reply;
@@ -3480,7 +3581,8 @@ namespace CapriDesktop
                 pictures.Clear();
                 pictureFloor = 0;
                 if (!Look()) return End("failed", "I couldn't see the screen.");
-                if (!Playing && !Ink.ScreenRequest(Task) && Computer.PlayingWindow(Computer.Glimpse(), Task)) Playing = true;
+                string playRefusal = GameTurn(shown.Sight);
+                if (playRefusal != null) return End("stopped", playRefusal);
                 // Nothing on screen moved at all, or it's about to make the same moves again: small brains need telling.
                 if (lastLook != null && results.Length > 0 && !sentBack && Computer.Same(lastLook, shown.Jpeg)) results += "\nThe screen didn't change at all after that, so it didn't work. Try something different.";
                 sentBack = false;
@@ -3873,6 +3975,8 @@ namespace CapriDesktop
                 return page;
             }
             Sight sight = shown != null && shown.Sight != null ? shown.Sight : Computer.Glimpse();
+            string refusal = GameGuard(sight);
+            if (refusal != null) { StopReflex(); return "Won't act. " + refusal; }
             string repeated = CheckType(name, args, sight, member);
             if (repeated != null) return SkippedType(repeated);
             TypeStamp stamp = Typing(name, args, sight, member);
@@ -3955,6 +4059,7 @@ namespace CapriDesktop
         private string End(string outcome, string said)
         {
             Outcome = outcome;
+            StopReflex();
             Computer.Finish();
             Show(null);
             Reflect(outcome, said);
@@ -3978,6 +4083,8 @@ namespace CapriDesktop
         private string Perform(string tool, ToolArguments args, Sight sight)
         {
             if (tool == "type") args.Text = Filled(Computer.Unechoed(args.Text, Task.IndexOf(Computer.Exact, StringComparison.Ordinal) >= 0 ? Words : null));
+            string refusal = GameGuard(sight);
+            if (refusal != null) { StopReflex(); return "Won't act. " + refusal; }
             string repeated = CheckType(tool, args, sight, false);
             if (repeated != null)
             {

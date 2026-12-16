@@ -67,13 +67,18 @@ export class Painter {
 
   build() {
     const icon = t => `<svg width="22" height="22" viewBox="0 0 22 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${ICONS[t]}</svg>`;
+    // Given breadcrumbs, the title bar is the master header: title over Home > this screen, Close on the right.
+    const title = this.opts.title || 'BLOCK EDITOR', head = this.opts.crumbs
+      ? `<div class="wt mh"><div class="equipHeadMark"><span class="tt equipTitle">${title}</span><nav class="equipCrumbs" aria-label="${title} location">${this.opts.crumbs}</nav></div><span class="mono" data-id hidden></span><button data-close>Close</button></div>`
+      : `<div class="wt"><span class="tt">${title}</span> &nbsp;<span class="mono" data-id></span><span class="x" data-close>&#10005;</span></div>`;
     this.root.innerHTML = `
-      <div class="wt">BLOCK EDITOR &nbsp;<span class="mono" data-id></span><span class="x" data-close>&#10005;</span></div>
+      ${head}
       <div class="pbody">
         <div class="cube"><canvas></canvas><div class="size">16 &#215; 16 &#215; 16</div>
           <div class="etools">${['hand', 'paint', 'edit'].map(t => `<button data-tool="${t}" title="${TOOL_NAMES[t]}">${icon(t)}</button>`).join('')}</div>
           <div class="sides">${['front', 'top', 'left', 'right', 'back', 'under'].map(s => `<button data-side="${s}">${LABELS[s]}</button>`).join('')}${this.opts.sidesMore || ''}</div></div>
         <div class="pside">
+          <div class="editorKey">COLOUR</div>
           <div class="row"><select data-preset>${this.presets.map((p, i) => `<option value="${i}">${p.name}</option>`).join('')}</select><button data-addpreset>+</button></div>
           <div class="pick"><canvas class="sv" width="180" height="180"></canvas><canvas class="hue" width="18" height="180"></canvas>
             <div class="last"><div class="lt">Last used</div><div class="lg"></div></div></div>
@@ -133,6 +138,7 @@ export class Painter {
       if (e.button === 0 && hit && this.tool !== 'hand') { drag.act = true; this.keep(); this.use(hit, false); }
     });
     addEventListener('mousemove', e => {
+      if (this.opts.move) this.opts.move(e.target === this.cubeCanvas ? e : null);
       if (!drag) { if (e.target === this.cubeCanvas) this.show(this.tool === 'hand' ? null : this.hit(e)); return; }
       if (drag.box) { const p = performance.now() - drag.box.at >= HOLD && this.onPlane(e, drag.box); if (p) { drag.box.end = p; this.frame(drag.box.start, p, drag.box.out); } return; }
       if (drag.act) { if (this.tool === 'paint' && !this.fill && !this.picking) { const hit = this.hit(e); if (hit) this.use(hit, false, true); } return; }
@@ -172,6 +178,7 @@ export class Painter {
     q('[data-preset]').onchange = () => this.drawLast();
     q('[data-addpreset]').onclick = () => { this.presets.push({ name: 'Preset ' + (this.presets.length + 1), colours: this.recent.slice(0, 12) }); const was = this.bits; this.build(); this.load(this.block); this.bits = was; this.remesh(); };
     q('[data-close]').onclick = () => this.opts.close();
+    const home = q('[data-crumb="home"]'); if (home) home.onclick = () => this.opts.home();
     if (q('[data-save]')) q('[data-save]').onclick = () => this.opts.save(this.result(), this.recent, this.presets);
     if (q('[data-export]')) q('[data-export]').onclick = () => this.opts.export(this.result());
     this.setColour(this.colour, true);

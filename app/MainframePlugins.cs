@@ -26,7 +26,7 @@ namespace CapriDesktop
             Func<List<Mod>> listed = ModsListed;
             List<Mod> rows = new List<Mod>(listed != null ? listed() : capri.ModList.All);
             foreach (PluginInfo plugin in PluginsNow())
-                rows.Add(new Mod { File = new ModFile { Id = plugin.Id, Name = plugin.Name ?? plugin.Id, Version = plugin.Version, Author = plugin.Author, Description = plugin.Description }, Path = plugin.Root, Plugin = plugin, On = !plugin.Off, Changed = plugin.Changed });
+                rows.Add(new Mod { File = new ModFile { Id = plugin.Id, Name = plugin.Name ?? plugin.Id, Version = plugin.Version, Author = plugin.Author, Description = plugin.Description }, Path = plugin.Root, Plugin = plugin, On = !plugin.Off, Changed = plugin.Changed || plugin.Stopped });
             return rows;
         }
 
@@ -40,6 +40,7 @@ namespace CapriDesktop
         // What a plug-in's row says under its name: that it is a plug-in, where it runs, its tools, who made it and what for.
         internal static string PluginAbout(PluginInfo plugin, int tools, string trouble)
         {
+            if (plugin.Stopped) return ("CHANGED, stopped. " + (plugin.Description ?? "")).Trim();
             if (plugin.Changed) return "CHANGED, approve it again. " + (plugin.Description ?? "");
             // One of her starters, off as it was laid in: what turning it on asks of them.
             string starter = plugin.Off ? Mods.StarterAbout(plugin) : null;

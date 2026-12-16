@@ -536,8 +536,27 @@ namespace CapriDesktop
             return null;
         }
 
-        // A mod's long text read out, as theirs is.
-        internal void ReadAloudFor(string text) { ReadAloud(++asking, text); }
+        // A mod's long text read out, as theirs is: the number of that reading, or -1 when nothing was read.
+        internal int ReadAloudFor(string text)
+        {
+            int before = aloudReading;
+            ReadAloud(++asking, text);
+            return aloudReading == before ? -1 : aloudReading;
+        }
+
+        // Each reading aloud numbered, so a mod ends its own and never her next words or another reading; live from its
+        // start until its last part is shown and said, or it is stopped.
+        private int aloudReading;
+        private bool aloudLive;
+
+        internal bool ReadingNow(int reading) { return reading >= 0 && reading == aloudReading && aloudLive && asking == aloudTicket && bargeIns == aloudBarged; }
+
+        internal void StopReadingFor(int reading)
+        {
+            if (!ReadingNow(reading)) return;
+            StopAloud();
+            CloseTalk();
+        }
 
         // The first part now, the rest each once she has finished the one before. Anything they say, Esc or "stop" ends it.
         private void ReadAloud(int ticket, string text)
@@ -545,11 +564,12 @@ namespace CapriDesktop
             List<string> parts = Aloud.Parts(text);
             if (parts.Count == 0) return;
             StopAloud();
+            aloudReading++;
+            aloudLive = true;
             aloudTicket = ticket;
             aloudBarged = bargeIns;
             aloudParts = parts.Count > 1 ? parts.GetRange(1, parts.Count - 1) : null;
             Answer(ticket, TwitchSafe(parts[0]), TalkState.Talking, false, true);
-            if (aloudParts == null) return;
             if (aloudTimer == null)
             {
                 aloudTimer = new Clock.Ticker("Aloud aloudTimer") { Interval = 250 };
@@ -561,6 +581,8 @@ namespace CapriDesktop
         // The next part, once the one before is shown and said. False when reading has ended.
         internal bool AloudNext()
         {
+            // Its last part still being shown or said: live until it is.
+            if (aloudParts == null && aloudLive && asking == aloudTicket && bargeIns == aloudBarged && (aloudFetching || LineBusy || replyDone < 0)) return true;
             if (aloudParts == null || asking != aloudTicket || bargeIns != aloudBarged) { StopAloud(); return false; }
             if (aloudFetching || LineBusy || replyDone < 0 || clock.Elapsed.TotalSeconds - replyDone < 0.6) return true;
             if (aloudParts.Count == 0)
@@ -590,6 +612,8 @@ namespace CapriDesktop
             aloudPlace = at;
             aloudLastFile = at.Path;
             aloudFetching = true;
+            aloudReading++;
+            aloudLive = true;
             aloudTicket = ticket;
             aloudBarged = bargeIns;
             talkState = TalkState.Thinking;
@@ -639,8 +663,8 @@ namespace CapriDesktop
                 aloudTimer = new Clock.Ticker("Aloud aloudTimer") { Interval = 250 };
                 aloudTimer.Tick += delegate { AloudNext(); };
             }
-            if (aloudParts != null) aloudTimer.Start();
-            else if (aloudPlace != null) { aloudKept.Remove(aloudPlace.Path); aloudPlace = null; aloudNext = null; }
+            aloudTimer.Start();
+            if (aloudParts == null && aloudPlace != null) { aloudKept.Remove(aloudPlace.Path); aloudPlace = null; aloudNext = null; }
         }
 
         private void StopAloud()
@@ -650,6 +674,7 @@ namespace CapriDesktop
             aloudPlace = null;
             aloudNext = null;
             aloudParts = null;
+            aloudLive = false;
             if (aloudTimer != null) aloudTimer.Stop();
         }
 

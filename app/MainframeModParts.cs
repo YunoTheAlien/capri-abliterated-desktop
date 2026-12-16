@@ -36,6 +36,181 @@ namespace CapriDesktop
             return row;
         }
 
+        // A small box at the pointer for an amount, kept on the screen, its field ready to type into.
+        internal Form ModAmount(string cue, int most, Action<int> given, Action<Exception> failed)
+        {
+            AmountSheet sheet = new AmountSheet(this, SheetZoom(AmountSheet.Wide, AmountSheet.Tall), cue, most, given, failed);
+            sheet.At = Cursor.Position;
+            sheet.Show();
+            sheet.Activate();
+            sheet.Amount.Box.Focus();
+            return sheet;
+        }
+
+        // The amount box: the amount typed (digits only, the cue while empty), All filling in the most, Give lit while the
+        // amount is 1 to the most. Give or Enter hands it over and closes it; Esc or a click away closes it.
+        private sealed class AmountSheet : ModSheet
+        {
+            internal const int Wide = 300, Tall = 44;
+            internal readonly Entry Amount = new Entry();
+            internal readonly Key All, Give;
+#if CHECKS
+            // Checks keep it open when another window takes the focus.
+            internal bool Held;
+#else
+            private const bool Held = false;
+#endif
+            private readonly int most;
+            private readonly Action<int> given;
+            private readonly Action<Exception> failed;
+
+            internal AmountSheet(Mainframe owner, float zoom, string cue, int most, Action<int> given, Action<Exception> failed) : base(owner, zoom, cue, null, Wide, Tall)
+            {
+                this.most = Math.Max(0, most);
+                this.given = given;
+                this.failed = failed;
+                TopMost = true;
+                Amount.Font = Amount.Box.Font = Font;
+                Amount.Cue = cue;
+                Amount.Bounds = Box(10, 10, 140, 24);
+                Amount.Box.AccessibleName = Amount.AccessibleName = cue;
+                Amount.Box.MaxLength = 9;
+                Amount.Box.KeyPress += delegate(object sender, KeyPressEventArgs e) { if (!char.IsControl(e.KeyChar) && (e.KeyChar < '0' || e.KeyChar > '9')) e.Handled = true; };
+                Amount.Box.TextChanged += delegate { Digits(); Ready(); };
+                Controls.Add(Amount);
+                All = Make("All", 156, 10, 66, 24, delegate { if (this.most > 0) { Amount.Box.Text = this.most.ToString(System.Globalization.CultureInfo.InvariantCulture); Amount.Box.SelectionStart = Amount.Box.Text.Length; } });
+                All.AccessibleName = "All";
+                Give = Make("Give", 226, 10, 66, 24, delegate { Hand(); });
+                Give.AccessibleName = "Give";
+                Ready();
+                ResumeLayout(false);
+            }
+
+            internal int Typed
+            {
+                get
+                {
+                    int amount;
+                    return int.TryParse(Amount.Box.Text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out amount) ? amount : 0;
+                }
+            }
+
+            private bool Fits { get { int amount = Typed; return amount >= 1 && amount <= most; } }
+
+            // Pasted words keep only their digits.
+            private void Digits()
+            {
+                string text = Amount.Box.Text, kept = "";
+                foreach (char one in text) if (one >= '0' && one <= '9') kept += one;
+                if (kept != text) { Amount.Box.Text = kept; Amount.Box.SelectionStart = kept.Length; }
+            }
+
+            private void Ready()
+            {
+                bool fits = Fits;
+                Give.Accent = fits ? Cyan : Rose;
+                Give.DimInk = Neon.Tone(96, 44, 50);
+                Give.Pick(fits);
+                Give.Dimmed = !fits;
+                All.Dimmed = most <= 0;
+            }
+
+            internal void Hand()
+            {
+                if (!Fits) return;
+                int amount = Typed;
+                Close();
+                if (given == null) return;
+                try { given(amount); }
+                catch (Exception error) { failed(error); }
+            }
+
+            protected override void OnKeyDown(KeyEventArgs e)
+            {
+                base.OnKeyDown(e);
+                if (e.KeyCode == Keys.Escape) { e.Handled = e.SuppressKeyPress = true; Close(); }
+                else if (e.KeyCode == Keys.Enter) { e.Handled = e.SuppressKeyPress = true; Hand(); }
+            }
+
+            protected override void OnDeactivate(EventArgs e)
+            {
+                base.OnDeactivate(e);
+                if (!Held && !IsDisposed) BeginInvoke(new Action(delegate { if (!IsDisposed) Close(); }));
+            }
+
+            // A plain box with a thin rim: none of a sheet's cut corners and edging.
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                e.Graphics.Clear(Ground);
+                using (Pen rim = new Pen(Edge, 1)) e.Graphics.DrawRectangle(rim, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+            }
+
+            protected override void OnSizeChanged(EventArgs e)
+            {
+                base.OnSizeChanged(e);
+                Region cut = Region;
+                Region = null;
+                if (cut != null) cut.Dispose();
+            }
+
+            // Its own fonts, made for each box, go with it.
+            protected override void Dispose(bool disposing)
+            {
+                Font[] made = disposing ? new[] { Font, All.Font, Give.Font } : null;
+                base.Dispose(disposing);
+                if (made != null) foreach (Font one in made) one.Dispose();
+            }
+#if CHECKS
+            internal void Press(Keys key) { OnKeyDown(new KeyEventArgs(key)); }
+#endif
+        }
+
+#if CHECKS
+        // The amount box: pasted words keep their digits, Give lit only from 1 to the most, All fills in the most, Enter
+        // hands it over and closes, Esc closes with nothing given; pictures empty and typed. Null when it all holds.
+        internal string CheckAmount(string output)
+        {
+            List<string> wrong = new List<string>();
+            int told = -1;
+            AmountSheet sheet = (AmountSheet)ModAmount("1,240 pts", 1240, delegate(int amount) { told = amount; }, delegate(Exception error) { wrong.Add("threw " + error.Message); });
+            sheet.Held = true;
+            Application.DoEvents();
+            string crowded = sheet.Crowded();
+            if (crowded != null) wrong.Add(crowded);
+            if (sheet.Give.Picked || !sheet.Give.Dimmed) wrong.Add("Give lit with nothing typed");
+            Point at = sheet.At ?? Point.Empty;
+            Rectangle area = WindowPlace.AreaOf(new Rectangle(at, sheet.Size));
+            if (sheet.At == null || !area.Contains(sheet.Bounds) || sheet.Location != WindowPlace.Inside(at, sheet.Size, area))
+                wrong.Add("not at the pointer " + at + " inside " + area + ": " + sheet.Bounds);
+            if (sheet.Region != null) wrong.Add("cut to a sheet's outline, not a plain box");
+            sheet.Picture(System.IO.Path.Combine(output, "amount-empty.png"));
+            sheet.Amount.Box.Text = "2a5x0";
+            if (sheet.Amount.Box.Text != "250" || sheet.Typed != 250 || !sheet.Give.Picked) wrong.Add("typed 2a5x0: " + sheet.Amount.Box.Text + ", Give lit " + sheet.Give.Picked);
+            sheet.Picture(System.IO.Path.Combine(output, "amount-typed.png"));
+            sheet.Amount.Box.Text = "1241";
+            if (sheet.Give.Picked) wrong.Add("Give lit past the most");
+            sheet.Press(Keys.Enter);
+            if (told != -1 || sheet.IsDisposed) wrong.Add("Enter gave past the most");
+            sheet.Amount.Box.Text = "0";
+            if (sheet.Give.Picked) wrong.Add("Give lit at 0");
+            sheet.All.PerformClick();
+            if (sheet.Amount.Box.Text != "1240") wrong.Add("All filled in " + sheet.Amount.Box.Text);
+            sheet.Press(Keys.Enter);
+            Application.DoEvents();
+            if (told != 1240 || !sheet.IsDisposed) wrong.Add("Enter: given " + told + ", closed " + sheet.IsDisposed);
+            told = -1;
+            AmountSheet again = (AmountSheet)ModAmount("5 pts", 5, delegate(int amount) { told = amount; }, delegate(Exception error) { wrong.Add("threw " + error.Message); });
+            again.Held = true;
+            again.Amount.Box.Text = "3";
+            again.Press(Keys.Escape);
+            Application.DoEvents();
+            if (told != -1 || !again.IsDisposed) wrong.Add("Esc: given " + told + ", closed " + again.IsDisposed);
+            if (!again.IsDisposed) again.Close();
+            if (!sheet.IsDisposed) sheet.Close();
+            return wrong.Count == 0 ? null : string.Join("; ", wrong.ToArray());
+        }
+#endif
+
         // Her search field, its cue shown while it is empty; told each change of its words.
         internal Control ModField(string cue, Action<string> changed, Action<Exception> failed)
         {

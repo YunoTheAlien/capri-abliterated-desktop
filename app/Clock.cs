@@ -121,6 +121,11 @@ namespace CapriDesktop
 
         internal static bool Has(string name) { lock (gate) return jobs.ContainsKey(name); }
 
+#if CHECKS
+        // Her clock's entries by name, for the leak probe.
+        internal static string[] JobNames() { lock (gate) { string[] names = new string[jobs.Count]; jobs.Keys.CopyTo(names, 0); return names; } }
+#endif
+
         private static void Put(string name, long due, long every, Action run, bool window, bool frame)
         {
             lock (gate)
@@ -398,25 +403,119 @@ namespace CapriDesktop
         private static volatile bool settled;
         private static int fullCollections;
 
+#if CHECKS
+        internal static int HandOverMessage { get { return LastMessage.HandOver; } }
+
+        // Her window's last-message filter, as her start adds it, and what it would say after the message given.
+        internal static string SaidAfter(System.Windows.Forms.Message m)
+        {
+            new LastMessage().PreFilterMessage(ref m);
+            return LastMessage.Said();
+        }
+#endif
+
         // The last message her window thread took, kept as two numbers, so a stall no entry names says what came before
         // it: a click, a key, a drawing, and on which control (its kind and name, never its text).
         private sealed class LastMessage : System.Windows.Forms.IMessageFilter
         {
             private static int message;
             private static IntPtr window;
+            // The first entries waiting when work was last handed over, kept as they are; named only when a stall is said.
+            private static readonly object[] handed = new object[3];
+            private static int handedCount;
 
             public bool PreFilterMessage(ref System.Windows.Forms.Message m)
             {
                 message = m.Msg;
                 window = m.HWnd;
+                if (m.Msg == HandOver) KeepHanded(m.HWnd);
                 return false;
+            }
+
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int RegisterWindowMessage(string name);
+
+            // The message WinForms posts when work is handed to a window from another thread (BeginInvoke, an await).
+            internal static readonly int HandOver = RegisterWindowMessage("WindowsForms12_ThreadCallbackMessage");
+            private const System.Reflection.BindingFlags Inside = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            private static readonly System.Reflection.FieldInfo Queued = typeof(System.Windows.Forms.Control).GetField("threadCallbackList", Inside);
+
+            private static void KeepHanded(IntPtr to)
+            {
+                handedCount = 0;
+                try
+                {
+                    System.Windows.Forms.Control on = Queued == null ? null : System.Windows.Forms.Control.FromHandle(to);
+                    System.Collections.Queue queue = on == null ? null : Queued.GetValue(on) as System.Collections.Queue;
+                    if (queue == null) return;
+                    lock (queue)
+                    {
+                        handedCount = queue.Count;
+                        int i = 0;
+                        foreach (object entry in queue) { if (i == handed.Length) break; handed[i++] = entry; }
+                    }
+                }
+                catch (Exception) { handedCount = 0; }
+            }
+
+            // The work last handed over, named by the methods that handed it over, three at most.
+            internal static string HandedSaid()
+            {
+                int count = handedCount;
+                if (count == 0) return null;
+                List<string> names = new List<string>();
+                for (int i = 0; i < Math.Min(handed.Length, count); i++)
+                {
+                    try { names.Add(handed[i] == null ? "?" : WorkName(handed[i])); }
+                    catch (Exception) { names.Add("?"); }
+                }
+                return string.Join(", ", names.ToArray()) + (count > handed.Length ? " and " + (count - handed.Length) + " more" : "");
+            }
+
+            // One queued entry: its delegate, or what work posted through the thread's context carries; a clock entry by
+            // its name, a wrapper by the work it wraps, an await by the method that awaited.
+            private static string WorkName(object entry)
+            {
+                System.Reflection.FieldInfo method = entry.GetType().GetField("method", Inside), args = entry.GetType().GetField("args", Inside);
+                object[] carried = args == null ? null : args.GetValue(entry) as object[];
+                if (carried != null && carried.Length == 1 && carried[0] is Job) return ((Job)carried[0]).Name;
+                Delegate work = method == null ? null : method.GetValue(entry) as Delegate;
+                if (carried != null && carried.Length == 1 && carried[0] is Delegate) work = (Delegate)carried[0];
+                return work == null ? "?" : DelegateName(work, 0);
+            }
+
+            private static string DelegateName(Delegate work, int depth)
+            {
+                object target = work.Target;
+                if (target != null)
+                {
+                    System.Reflection.FieldInfo machine = target.GetType().GetField("m_stateMachine", Inside);
+                    object awaited = machine == null ? null : machine.GetValue(target);
+                    if (awaited != null) return Plain(awaited.GetType());
+                    // A closure that wraps other work (a timed post): named by what it wraps.
+                    if (depth < 3 && target.GetType().Name.StartsWith("<", StringComparison.Ordinal))
+                        foreach (System.Reflection.FieldInfo field in target.GetType().GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance))
+                        {
+                            Delegate inner = typeof(Delegate).IsAssignableFrom(field.FieldType) ? field.GetValue(target) as Delegate : null;
+                            if (inner != null) return DelegateName(inner, depth + 1);
+                        }
+                }
+                return (work.Method.DeclaringType != null ? Plain(work.Method.DeclaringType) + "." : "") + CapriDesktop.Companion.Sender(work);
+            }
+
+            // A type's name without the compiler's: "<Load>d__5" is Load in its class, a closure is its class.
+            private static string Plain(Type type)
+            {
+                System.Text.RegularExpressions.Match inside = System.Text.RegularExpressions.Regex.Match(type.Name, "^<([A-Za-z0-9_]+)>");
+                string outer = type.DeclaringType != null ? type.DeclaringType.Name : null;
+                if (inside.Success) return (outer != null ? outer + "." : "") + inside.Groups[1].Value;
+                return type.Name.StartsWith("<", StringComparison.Ordinal) && outer != null ? outer : type.Name;
             }
 
             internal static string Said()
             {
                 int m = message;
                 string what = m == 0x000F ? "drawing" : m >= 0x0200 && m <= 0x020E ? "the mouse" : m >= 0x0100 && m <= 0x0109 ? "a key"
-                    : m == 0x0113 ? "a window timer" : "message 0x" + m.ToString("X4");
+                    : m == 0x0113 ? "a window timer" : m == HandOver && handedCount > 0 ? "work handed over (" + HandedSaid() + ")" : "message 0x" + m.ToString("X4");
                 System.Windows.Forms.Control on = null;
                 try { on = System.Windows.Forms.Control.FromChildHandle(window); } catch (Exception) { }
                 if (on == null) return what;
@@ -607,6 +706,14 @@ namespace CapriDesktop
             if ((now - loggedAt) / Stopwatch.Frequency < 300) return;
             loggedAt = now;
             CapriDesktop.Brain.Log("clock", -1, Summary(5));
+            CapriDesktop.Brain.Log("memory", -1, MemorySaid());
+        }
+
+        // Her memory and Windows' objects, a line every five minutes, so growth over a long session shows.
+        internal static string MemorySaid()
+        {
+            return "managed " + (GC.GetTotalMemory(false) >> 20) + " MB, collections " + GC.CollectionCount(0) + "/" + GC.CollectionCount(1) + "/" + GC.CollectionCount(2)
+                + " (gen 0/1/2), " + System.Runtime.GCSettings.LatencyMode + "; " + WindowUse.Read();
         }
 
         // Each entry's time so far, for a stretch's own cost: what ran while the Mainframe was dragged.

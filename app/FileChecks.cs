@@ -69,17 +69,375 @@ namespace CapriDesktop
             if (panel.Guarding) panel.GuardDiscard();
         }
 
+        // Her own pack, as it ships and as an install meets it: laid, worn, upgraded, switched, removed, faked and edited,
+        // with her slang, personality and stories hers only while it is hers. NEON_CAPRI_PERSONALITY_OUT writes her stock file.
+        private void SmokeCapriPack(List<string> checks, string output)
+        {
+            List<string> wrong = new List<string>();
+            string writeTo = Environment.GetEnvironmentVariable("NEON_CAPRI_PERSONALITY_OUT");
+            if (!string.IsNullOrEmpty(writeTo)) File.WriteAllText(writeTo, Brain.PersonalityFile, new System.Text.UTF8Encoding(false));
+            byte[] carried = Mods.CarriedHerPack();
+            if (carried == null) throw new Exception("Her own pack isn't carried in the exe.");
+            string packed = PackEntry(carried, Brain.PersonalityName);
+            if (packed == null || packed.Replace("\r\n", "\n") != Brain.PersonalityFile.Replace("\r\n", "\n")) wrong.Add("her pack's personality.md isn't her stock one");
+            string packLore = PackEntry(carried, "lore.md");
+            if (string.IsNullOrEmpty(packLore)) wrong.Add("her pack carries no lore.md");
+            if (Array.IndexOf(typeof(Mods).Assembly.GetManifestResourceNames(), "Capri.Lore.md.gz") >= 0) wrong.Add("the exe still carries a copy of her stories of its own");
+            string data = Path.Combine(output, "capri-pack"), skinWas = SkinFolder, pathWas = Brain.PersonalityPath;
+            string keptWas = Lore.Kept, lorePackWas = Lore.PackPath, markWas = Lore.PackMarked;
+            string[] layersWas = SkinAccessories;
+            bool wornWas = Brain.CapriWorn;
+            Mods running = ModList;
+            try
+            {
+                if (Directory.Exists(data)) Directory.Delete(data, true);
+                // An install from before her pack: Capri worn, an outfit kept under her name.
+                Directory.CreateDirectory(Path.Combine(data, "mods"));
+                File.WriteAllText(Path.Combine(data, "mods", "model.txt"), Mods.OwnModel);
+                File.WriteAllText(Path.Combine(data, "mods", "outfits.txt"), Mods.OwnModel + "\tcheck-hat\n");
+                Mods list = new Mods(data);
+                list.LayHerPack();
+                Mod hers = list.HerPack;
+                if (hers == null || !hers.On) wrong.Add("her pack wasn't laid in, on");
+                if (!list.HerPackWorn) wrong.Add("her laid pack isn't worn as hers: " + list.ModelNow());
+                if (File.ReadAllText(Path.Combine(data, "mods", "model.txt")).Trim() != Mods.OwnModel || File.ReadAllText(Path.Combine(data, "mods", "outfits.txt")).IndexOf("check-hat", StringComparison.Ordinal) < 0) wrong.Add("an install from before lost its model or her outfit");
+                if (list.Offered.Exists(one => one.File.Id == Mods.OwnModel)) wrong.Add("her pack is offered beside Capri");
+                if (SkinFolder != null) wrong.Add("her pack with no strips was drawn from its folder, not her art: " + SkinFolder);
+                if (list.HerLore == null || !File.Exists(list.HerLore)) wrong.Add("her stories aren't read from her pack");
+                // Laid by an earlier build under the same version: another copy, laid over with this build's.
+                string keptFile = Path.Combine(Path.GetDirectoryName(list.SkinHome(Mods.OwnModel)), Mods.OwnModel + Mods.SkinExtension);
+                byte[] older = HerPackRezipped(carried);
+                File.WriteAllBytes(keptFile, older);
+                File.WriteAllText(Path.Combine(data, "mods", "capri-pack.txt"), "1.0.1 " + HerPackSha(older));
+                if (list.HerPackWorn) wrong.Add("a copy that isn't this build's counted as hers");
+                list.LayHerPack();
+                if (!list.HerPackWorn) wrong.Add("an earlier build's copy of her pack wasn't laid over, so her slang went");
+                // Her unpacked folder changed: a strip dropped in, or her personality swapped, is no longer hers.
+                string dropped = Path.Combine(list.SkinHome(Mods.OwnModel), "idle.png");
+                File.WriteAllBytes(dropped, new byte[] { 1, 2, 3 });
+                if (list.HerPackWorn) wrong.Add("a strip dropped into her folder still counted as hers");
+                File.Delete(dropped);
+                if (!list.HerPackWorn) wrong.Add("her folder as packed again isn't hers");
+                // Her slang heard on the running brain each time her pack changes, with this list hers for the while.
+                ModList = list;
+                list.SkinChanged = Reskinned;
+                SkinFolder = null;
+                WearPersonality();
+                if (!Brain.CapriWorn) wrong.Add("her pack worn didn't keep her slang");
+                if (Brain.PersonalityPath != ownPersonality) wrong.Add("her pack worn didn't keep her own personality.md");
+                // Off or removed with no other model: hers stays on, with the error, on the Mods page too.
+                foreach (Action take in new Action[] { delegate { list.Set(list.HerPack, false, null); }, delegate { list.Remove(list.HerPack); } })
+                {
+                    string said = null;
+                    try { take(); }
+                    catch (ModException refused) { said = refused.Message; }
+                    if (said != Mods.NoOtherModel || list.HerPack == null || !list.HerPack.On || !Brain.CapriWorn) wrong.Add("her pack taken away with no other model: " + (said ?? "no error"));
+                }
+                Func<Mod, bool> dataWas = mainframe.DataAsk;
+                mainframe.DataAsk = delegate { return false; };
+                try { mainframe.RemoveWithData(list.HerPack); }
+                catch (Exception thrown) { wrong.Add("her pack's Remove on the Mods page threw: " + thrown.Message); }
+                finally { mainframe.DataAsk = dataWas; }
+                if (mainframe.ModStatusText != Mods.NoOtherModel || list.HerPack == null || !list.HerPack.On) wrong.Add("her pack's Remove on the Mods page with no other model: " + mainframe.ModStatusText);
+                // With another model in: it takes her place, as a first pick puts it on, and her slang goes at once.
+                Func<string, string> modelPack = delegate(string id)
+                {
+                    string made = Path.Combine(data, "made", id + Mods.SkinExtension);
+                    Directory.CreateDirectory(Path.GetDirectoryName(made));
+                    if (File.Exists(made)) File.Delete(made);
+                    using (System.IO.Compression.ZipArchive zip = System.IO.Compression.ZipFile.Open(made, System.IO.Compression.ZipArchiveMode.Create))
+                    {
+                        HerPackPut(zip, "skin.json", System.Text.Encoding.UTF8.GetBytes("{ \"format\": 1, \"id\": \"" + id + "\", \"name\": \"" + id + "\", \"version\": \"1.0.0\" }"));
+                        HerPackPut(zip, "idle.png", HerPackArt("idle"));
+                    }
+                    return made;
+                };
+                Func<string, Mod> model = delegate(string id) { return list.All.Find(one => one.File.Id == id); };
+                Func<Action, string> refusal = delegate(Action take)
+                {
+                    try { take(); }
+                    catch (ModException refused) { return refused.Message; }
+                    return null;
+                };
+                list.Import(modelPack("standin"), delegate { return true; });
+                list.Set(list.HerPack, false, null);
+                if (list.ModelNow() != "standin" || list.HerPackWorn || Brain.CapriWorn) wrong.Add("her pack off with another model in: worn " + list.ModelNow() + ", slang " + Brain.CapriWorn);
+                list.Set(list.HerPack, true, null);
+                list.Wear(null);
+                if (!list.HerPackWorn || !Brain.CapriWorn) wrong.Add("her pack on and worn again didn't bring her slang back");
+                list.Remove(list.HerPack);
+                if (list.HerPack != null || list.ModelNow() != "standin" || Brain.CapriWorn) wrong.Add("her pack removed with another model in: worn " + list.ModelNow() + ", slang " + Brain.CapriWorn);
+                list.LayHerPack();
+                if (list.HerPack != null) wrong.Add("her pack removed was laid in again at the same version");
+                // The last model removed with hers gone: hers laid in again, on and worn, with the error.
+                string took = refusal(delegate { list.Remove(model("standin")); });
+                if (took != Mods.NoOtherModel || model("standin") != null || list.HerPack == null || !list.HerPackWorn || !Brain.CapriWorn) wrong.Add("the last model removed with hers gone: " + (took ?? "no error") + ", worn " + list.ModelNow() + ", slang " + Brain.CapriWorn);
+                // Another model going off or out takes the rule too: one on first, then one installed and off, the last worn first.
+                list.Import(modelPack("standin"), delegate { return true; });
+                list.Import(modelPack("second"), delegate { return true; });
+                list.Wear("second");
+                list.Wear("standin");
+                list.Set(list.HerPack, false, null);
+                list.Set(model("second"), false, null);
+                took = refusal(delegate { list.Set(model("standin"), false, null); });
+                if (took != null || list.ModelNow() != "second" || !model("second").On || Brain.CapriWorn) wrong.Add("the worn model off with two installed and off: " + (took ?? "") + " worn " + list.ModelNow() + ", slang " + Brain.CapriWorn);
+                list.Remove(model("standin"));
+                took = refusal(delegate { list.Set(model("second"), false, null); });
+                if (took != null || list.HerPack == null || !list.HerPack.On || !list.HerPackWorn || !Brain.CapriWorn) wrong.Add("the last model on off with hers installed: " + (took ?? "") + " worn " + list.ModelNow() + ", slang " + Brain.CapriWorn);
+                list.Set(model("second"), true, null);
+                list.Wear("second");
+                list.Remove(list.HerPack);
+                took = refusal(delegate { list.Set(model("second"), false, null); });
+                if (took != Mods.LastModelOn || model("second").On || list.HerPack == null || !list.HerPackWorn || !Brain.CapriWorn) wrong.Add("the last model off with hers gone: " + (took ?? "no error") + ", worn " + list.ModelNow() + ", slang " + Brain.CapriWorn);
+                // Hers removed and another installed but off with none on (as an older build could leave it): on start the
+                // installed one goes on and is worn, and hers stays out.
+                list.Set(model("second"), true, null);
+                list.Wear("second");
+                list.Remove(list.HerPack);
+                File.WriteAllText(Path.Combine(data, "mods", Mods.OffFile), "second\n");
+                list.Load();
+                list.LayHerPack();
+                if (model("second") == null || !model("second").On || list.ModelNow() != "second" || list.HerPack != null) wrong.Add("no model on at start with one installed: worn " + list.ModelNow() + ", hers in " + (list.HerPack != null));
+                // The Mods page's Remove of the last model with hers gone: its data dropped, the list filled, the error shown.
+                string secondData = list.DataOf(model("second"));
+                Directory.CreateDirectory(secondData);
+                mainframe.DataAsk = delegate { return true; };
+                try { mainframe.RemoveWithData(model("second")); }
+                catch (Exception thrown) { wrong.Add("the last model's Remove on the Mods page threw: " + thrown.Message); }
+                finally { mainframe.DataAsk = dataWas; }
+                if (model("second") != null || Directory.Exists(secondData) || mainframe.ModStatusText != Mods.NoOtherModel || list.HerPack == null || !list.HerPackWorn)
+                    wrong.Add("the last model's Remove on the Mods page with hers gone: status " + mainframe.ModStatusText + ", hers in " + (list.HerPack != null));
+                // A pack under her id from elsewhere, newer: never hers, logged once, and her own is laid over it.
+                string stranger = Path.Combine(data, "stranger", Mods.OwnModel + Mods.SkinExtension);
+                Directory.CreateDirectory(Path.GetDirectoryName(stranger));
+                using (System.IO.Compression.ZipArchive zip = System.IO.Compression.ZipFile.Open(stranger, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    HerPackPut(zip, "skin.json", System.Text.Encoding.UTF8.GetBytes("{ \"format\": 1, \"id\": \"capri\", \"name\": \"Capri\", \"version\": \"9.0.0\" }"));
+                    HerPackPut(zip, "idle.png", HerPackArt("idle"));
+                }
+                if (!list.HerPackWorn) wrong.Add("her pack laid in again isn't worn as hers");
+                int clashes = list.ClashLogs;
+                list.Import(stranger, delegate { return true; });
+                list.Wear(null);
+                bool once = !list.HerPackWorn && !list.HerPackWorn;
+                if (!once || list.ClashLogs - clashes != 1) wrong.Add("a pack under her id from elsewhere: hers " + !once + ", logged " + (list.ClashLogs - clashes) + " times");
+                if (Brain.CapriWorn) wrong.Add("a pack under her id from elsewhere kept her slang");
+                File.Delete(Path.Combine(data, "mods", "capri-pack.txt"));
+                list.LayHerPack();
+                if (!list.HerPackWorn || list.HerPack.File.Version == "9.0.0") wrong.Add("her own pack didn't take the place of one under her id from elsewhere");
+                // Only a pack the index pulls beside hers (D-007): hers refused, none can take over. Hers pulled too: never laid
+                // in or switched on, and the last model going leaves her own art with the error.
+                try
+                {
+                    list.Import(modelPack("pulled"), delegate { return true; });
+                    ModsOff.Pulled(new Dictionary<string, string> { { "pulled", ModsOff.Breaks } });
+                    list.Load();
+                    took = refusal(delegate { list.Remove(list.HerPack); });
+                    if (took != Mods.NoneCanTakeOver || list.HerPack == null || !list.HerPackWorn) wrong.Add("hers taken away with only a pulled pack beside her: " + (took ?? "no error") + ", worn " + list.ModelNow());
+                    ModsOff.Pulled(new Dictionary<string, string> { { "pulled", ModsOff.Breaks }, { Mods.OwnModel, ModsOff.Breaks } });
+                    list.Load();
+                    if (list.HerPack == null || list.HerPack.On || list.HerPackWorn) wrong.Add("her pack pulled stayed on");
+                    // Hers removed while pulled, not refused; laid again with her record gone, it stays out.
+                    list.Import(modelPack("last"), delegate { return true; });
+                    list.Wear("last");
+                    took = refusal(delegate { list.Remove(list.HerPack); });
+                    if (took != null || list.HerPack != null) wrong.Add("her pack pulled, removed: " + (took ?? "no error") + ", hers in " + (list.HerPack != null));
+                    File.Delete(Path.Combine(data, "mods", "capri-pack.txt"));
+                    list.LayHerPack();
+                    if (list.HerPack != null) wrong.Add("her pack pulled was laid in again");
+                    took = refusal(delegate { list.Remove(model("last")); });
+                    if (took != Mods.NoneCanTakeOver || model("last") != null || list.HerPack != null || list.ModelNow() != Mods.OwnModel || Brain.CapriWorn)
+                        wrong.Add("the last model removed with hers pulled: " + (took ?? "no error") + ", worn " + list.ModelNow() + ", hers in " + (list.HerPack != null));
+                }
+                finally { ModsOff.Pulled(new Dictionary<string, string>()); }
+                list.Load();
+                took = refusal(delegate { list.Remove(model("pulled")); });
+                if (took != Mods.NoOtherModel || !list.HerPackWorn) wrong.Add("her pack not laid in again once no longer pulled: " + (took ?? "no error"));
+                // A pack with the mods repo's preview.png: nothing asked, the picture not unpacked, so an animation editor draft
+                // started from it takes no preview.png as a strip; one too big is refused.
+                Func<string, byte[], string> previewed = delegate(string id, byte[] preview)
+                {
+                    string made = Path.Combine(data, "made", id + Mods.SkinExtension);
+                    Directory.CreateDirectory(Path.GetDirectoryName(made));
+                    if (File.Exists(made)) File.Delete(made);
+                    using (System.IO.Compression.ZipArchive zip = System.IO.Compression.ZipFile.Open(made, System.IO.Compression.ZipArchiveMode.Create))
+                    {
+                        HerPackPut(zip, "skin.json", System.Text.Encoding.UTF8.GetBytes("{ \"format\": 1, \"id\": \"" + id + "\", \"name\": \"" + id + "\", \"version\": \"1.0.0\" }"));
+                        HerPackPut(zip, "idle.png", HerPackArt("idle"));
+                        HerPackPut(zip, Mods.PreviewFile, preview);
+                    }
+                    return made;
+                };
+                List<string> previewAsked = new List<string>();
+                Func<ModFile, string[], bool> askWas = list.UnknownAsk;
+                list.UnknownAsk = delegate(ModFile pack, string[] files) { previewAsked.AddRange(files); return true; };
+                string draft = AnimDraft, draftAside = draft + "-was";
+                try
+                {
+                    Mod shown = list.Import(previewed("previewed", HerPackArt("idle")), delegate { return true; });
+                    string home = list.SkinHome("previewed");
+                    if (shown == null || previewAsked.Count > 0 || File.Exists(Path.Combine(home, Mods.PreviewFile)) || File.Exists(Path.Combine(home, Mods.UnusedFolder, Mods.PreviewFile)))
+                        wrong.Add("a pack with preview.png: asked " + string.Join(", ", previewAsked.ToArray()) + ", unpacked " + File.Exists(Path.Combine(home, Mods.PreviewFile)));
+                    if (Directory.Exists(draftAside)) Directory.Delete(draftAside, true);
+                    if (Directory.Exists(draft)) Directory.Move(draft, draftAside);
+                    SkinFolder = home;
+                    DraftDetails();
+                    if (!File.Exists(Path.Combine(draft, "idle.png")) || File.Exists(Path.Combine(draft, Mods.PreviewFile))) wrong.Add("the animation editor's draft from a pack with preview.png: idle " + File.Exists(Path.Combine(draft, "idle.png")) + ", preview " + File.Exists(Path.Combine(draft, Mods.PreviewFile)));
+                    SkinFolder = null;
+                    list.Remove(shown);
+                    string big = refusal(delegate { list.Import(previewed("previewed-big", new byte[33 * 1024 * 1024]), delegate { return true; }); });
+                    if (big == null || big.IndexOf("too big", StringComparison.Ordinal) < 0 || model("previewed-big") != null) wrong.Add("a pack with a preview.png over 32 MB: " + (big ?? "taken"));
+                }
+                finally
+                {
+                    list.UnknownAsk = askWas;
+                    SkinFolder = null;
+                    if (Directory.Exists(draft)) Directory.Delete(draft, true);
+                    if (Directory.Exists(draftAside)) Directory.Move(draftAside, draft);
+                }
+                // Two versions of a pack zipped with the same fixed entry time and the same lengths: the second is laid with
+                // the time of laying, so what keys on a file's length and time (her pack's stamp, the cut cache) sees it.
+                DateTimeOffset fixedTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                Func<string, string> pinned = delegate(string version)
+                {
+                    string made = Path.Combine(data, "made", "pinned-" + version + Mods.SkinExtension);
+                    Directory.CreateDirectory(Path.GetDirectoryName(made));
+                    if (File.Exists(made)) File.Delete(made);
+                    using (System.IO.Compression.ZipArchive zip = System.IO.Compression.ZipFile.Open(made, System.IO.Compression.ZipArchiveMode.Create))
+                        foreach (KeyValuePair<string, byte[]> one in new Dictionary<string, byte[]> { { "skin.json", System.Text.Encoding.UTF8.GetBytes("{ \"format\": 1, \"id\": \"pinned\", \"name\": \"pinned\", \"version\": \"" + version + "\" }") }, { "idle.png", HerPackArt("idle") } })
+                        {
+                            System.IO.Compression.ZipArchiveEntry entry = zip.CreateEntry(one.Key);
+                            entry.LastWriteTime = fixedTime;
+                            using (Stream into = entry.Open()) into.Write(one.Value, 0, one.Value.Length);
+                        }
+                    File.SetLastWriteTimeUtc(made, fixedTime.UtcDateTime);
+                    return made;
+                };
+                list.Import(pinned("1.0.0"), delegate { return true; });
+                string pinnedHome = list.SkinHome("pinned"), pinnedDetails = Path.Combine(pinnedHome, "skin.json"), pinnedIdle = Path.Combine(pinnedHome, "idle.png");
+                DateTime firstDetails = File.GetLastWriteTimeUtc(pinnedDetails), firstIdle = File.GetLastWriteTimeUtc(pinnedIdle);
+                long firstLength = new FileInfo(pinnedDetails).Length;
+                Thread.Sleep(30);
+                list.Import(pinned("1.0.1"), delegate { return true; });
+                Mod pinnedMod = model("pinned");
+                if (pinnedMod == null || pinnedMod.File.Version != "1.0.1" || new FileInfo(pinnedDetails).Length != firstLength
+                    || File.GetLastWriteTimeUtc(pinnedDetails) <= firstDetails || File.GetLastWriteTimeUtc(pinnedIdle) <= firstIdle || firstDetails == fixedTime.UtcDateTime)
+                    wrong.Add("a pack's second version at the same lengths and zip times: version " + (pinnedMod == null ? "none" : pinnedMod.File.Version) + ", laid " + firstDetails.ToString("o") + " then " + File.GetLastWriteTimeUtc(pinnedDetails).ToString("o"));
+                if (pinnedMod != null) list.Remove(pinnedMod);
+                // Real packs from their zips, when named: taken in through the import beside hers, worn, never hers.
+                foreach (string zip in (Environment.GetEnvironmentVariable("NEON_CHECK_PACKS") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (!zip.EndsWith(Mods.SkinExtension, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!File.Exists(zip)) { wrong.Add("no pack zip " + zip); continue; }
+                    string realData = Path.Combine(output, "capri-pack-real"), copy = Path.Combine(output, Path.GetFileName(zip));
+                    if (Directory.Exists(realData)) Directory.Delete(realData, true);
+                    File.Copy(zip, copy, true);
+                    Mods real = new Mods(realData);
+                    real.LayHerPack();
+                    // Files it carries beyond her strips are asked about, as the Mods page does, and taken.
+                    List<string> asked = new List<string>();
+                    real.UnknownAsk = delegate(ModFile pack, string[] files) { asked.AddRange(files); return true; };
+                    Mod taken = null;
+                    try { taken = real.Import(copy, delegate { return true; }); }
+                    catch (ModException refused) { wrong.Add(Path.GetFileName(zip) + " refused: " + refused.Message); continue; }
+                    if (taken == null) { wrong.Add(Path.GetFileName(zip) + " wasn't taken in"); continue; }
+                    // Every file a real pack carries is one her packs know: nothing asked.
+                    if (asked.Count > 0) wrong.Add(Path.GetFileName(zip) + " asked about " + string.Join(", ", asked.ToArray()));
+                    // Delta's curled sleep, drawn for her sleeping, takes turns with the other sleeping loops.
+                    if (taken.File.Id == "wolfgirl-1" && (taken.File.Moves == null || !Array.Exists(taken.File.Moves, move => move.Name == "curled_sleep" && move.Strip == "curled_sleep.png" && move.Loop && move.Mode == "rotation" && move.When != null && Array.IndexOf(move.When, "sleeping") >= 0)))
+                        wrong.Add(Path.GetFileName(zip) + " has no curled_sleep loop in sleeping rotation");
+                    real.Wear(taken.File.Id);
+                    bool lore = PackEntry(File.ReadAllBytes(zip), "lore.md") != null;
+                    if (real.ModelNow() != taken.File.Id || real.HerPackWorn || !real.Offered.Exists(one => one.File.Id == taken.File.Id) || real.Offered.Exists(one => one.File.Id == Mods.OwnModel) || real.HerPack == null
+                        || lore != File.Exists(Path.Combine(real.SkinHome(taken.File.Id), "lore.md")))
+                        wrong.Add(Path.GetFileName(zip) + " taken in: worn " + real.ModelNow() + ", hers " + real.HerPackWorn + ", lore " + lore);
+                    checks.Add("INFO " + taken.File.Name + " taken in from " + zip + (lore ? ", with its lore" : "") + (asked.Count > 0 ? ", asked about " + string.Join(", ", asked.ToArray()) : ""));
+                }
+                // Her stories laid from her pack into her own file, once per pack, a piece they rewrote kept in their words.
+                string title = System.Text.RegularExpressions.Regex.Match(packLore ?? "", @"(?m)^## [^\r\n]+").Value;
+                Lore.Kept = Path.Combine(data, "personalSettings", "lore.md");
+                Lore.PackMarked = Path.Combine(data, "lore.pack");
+                Lore.PackPath = list.HerLore;
+                Directory.CreateDirectory(Path.GetDirectoryName(Lore.Kept));
+                File.WriteAllText(Lore.Kept, title + "\nTheir own words for it.\n");
+                int laid = Lore.Laid(), again = Lore.Laid();
+                string mine = File.ReadAllText(Lore.Kept);
+                if (title.Length == 0 || laid <= 0 || again > 0) wrong.Add("her stories from her pack: laid " + laid + ", then " + again);
+                if (mine.IndexOf("Their own words for it.", StringComparison.Ordinal) < 0 || mine.Split(new[] { title + "\n", title + "\r\n" }, StringSplitOptions.None).Length != 2) wrong.Add("a story they rewrote lost their words");
+            }
+            finally
+            {
+                ModList = running;
+                Lore.Kept = keptWas;
+                Lore.PackPath = lorePackWas;
+                Lore.PackMarked = markWas;
+                SkinFolder = skinWas;
+                SkinAccessories = layersWas;
+                if (running != null) running.Refit();
+                WearPersonality();
+                Brain.PersonalityPath = pathWas;
+                Brain.CapriWorn = wornWas;
+            }
+            if (wrong.Count > 0) throw new Exception("Her own pack: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS her own pack: carried whole with no copy of her stories beside it, laid and worn as hers over an install from before, an earlier build's copy laid over, her folder kept honest, off or removed with no other model refused, another model taking her place, a stranger under her id logged once and replaced, her stories laid once with their edits kept");
+        }
+
+        private static void HerPackPut(System.IO.Compression.ZipArchive zip, string name, byte[] bytes)
+        {
+            using (Stream into = zip.CreateEntry(name).Open()) into.Write(bytes, 0, bytes.Length);
+        }
+
+        private static byte[] HerPackArt(string name)
+        {
+            using (Stream art = typeof(Mods).Assembly.GetManifestResourceStream("Capri.Sprite." + name + ".png"))
+            using (MemoryStream copy = new MemoryStream()) { art.CopyTo(copy); return copy.ToArray(); }
+        }
+
+        // The same files zipped again at another time: another copy of the same pack.
+        private static byte[] HerPackRezipped(byte[] pack)
+        {
+            using (MemoryStream made = new MemoryStream())
+            {
+                using (System.IO.Compression.ZipArchive into = new System.IO.Compression.ZipArchive(made, System.IO.Compression.ZipArchiveMode.Create, true))
+                using (System.IO.Compression.ZipArchive from = new System.IO.Compression.ZipArchive(new MemoryStream(pack), System.IO.Compression.ZipArchiveMode.Read))
+                    foreach (System.IO.Compression.ZipArchiveEntry entry in from.Entries)
+                    {
+                        System.IO.Compression.ZipArchiveEntry copy = into.CreateEntry(entry.FullName);
+                        copy.LastWriteTime = new DateTimeOffset(2020, 2, 2, 0, 0, 0, TimeSpan.Zero);
+                        using (Stream read = entry.Open()) using (Stream write = copy.Open()) read.CopyTo(write);
+                    }
+                return made.ToArray();
+            }
+        }
+
+        private static string HerPackSha(byte[] bytes)
+        {
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+        }
+
+        private static string PackEntry(byte[] pack, string name)
+        {
+            using (System.IO.Compression.ZipArchive zip = new System.IO.Compression.ZipArchive(new MemoryStream(pack), System.IO.Compression.ZipArchiveMode.Read))
+            {
+                System.IO.Compression.ZipArchiveEntry entry = zip.GetEntry(name);
+                if (entry == null) return null;
+                using (StreamReader read = new StreamReader(entry.Open(), System.Text.Encoding.UTF8)) return read.ReadToEnd();
+            }
+        }
+
         // Another model worn, Cortani: her name and who she is read from its file, her voice prompt names her with no Capri
         // and no Night City slang spelt for the voice, and the hands' glow line names her.
         private void SmokeWornName(List<string> checks, string output)
         {
-            string pathWas = Brain.PersonalityPath, folder = Path.Combine(output, "worn-name"), file = Path.Combine(folder, Brain.PersonalityName);
+            string skinWas = SkinFolder, pathWas = Brain.PersonalityPath, folder = Path.Combine(output, "worn-name"), file = Path.Combine(folder, Brain.PersonalityName);
             List<string> wrong = new List<string>();
             try
             {
                 Directory.CreateDirectory(folder);
                 File.WriteAllText(file, "<!--\nname=Cortani\n-->\n\n## Who she is\nYou are Cortani, a small glowing blue hologram.\n\n## How she talks\nCalm and dry.\n");
-                Brain.PersonalityPath = file;
+                SkinFolder = folder;
+                WearPersonality();
                 string prompt = Agent.Prompt;
                 if (Brain.HerName != "Cortani") wrong.Add("her name read " + Brain.HerName);
                 if (Brain.WhoSheIs != "You are Cortani, a small glowing blue hologram.") wrong.Add("who she is read " + Brain.WhoSheIs);
@@ -88,9 +446,638 @@ namespace CapriDesktop
                     wrong.Add("her voice prompt still names Capri, spells slang or leaves Cortani out");
                 if (InControl.Line.IndexOf("Cortani's using", StringComparison.Ordinal) < 0) wrong.Add("the hands' glow line: " + InControl.Line);
             }
-            finally { Brain.PersonalityPath = pathWas; }
+            finally { SkinFolder = skinWas; WearPersonality(); Brain.PersonalityPath = pathWas; }
             if (wrong.Count > 0) throw new Exception("With another model worn, her name went wrong: " + string.Join("; ", wrong.ToArray()));
             checks.Add("PASS another model worn: her name and who she is come from its file, her voice prompt names her with no Capri and no slang spelt for the voice, and the hands' glow line names her");
+        }
+
+        // Another model worn: her pool, stock and reaction lines, prompts and others' words keep none of Capri's slang.
+        // NEON_CHECK_PACKS (folders and .neon-skin zips, ; between) wears real packs too; SmokeCapriPack takes the zips in.
+        private void SmokeWornWords(List<string> checks, string output)
+        {
+            string skinWas = SkinFolder, pathWas = Brain.PersonalityPath, nickWas = Brain.Nickname, chosenWas = Personalities.Chosen;
+            bool heldWas = Personalities.HeldPlain;
+            Func<bool> unpickedWas = Brain.Unpicked;
+            System.Text.RegularExpressions.Regex slang = new System.Text.RegularExpressions.Regex(@"(?i)\b(choom\w*|preem|Night\s+City)\b");
+            System.Text.RegularExpressions.Regex cueAt = new System.Text.RegularExpressions.Regex(@"^\s*~?(?:\{[^}\n]*\}\s*)?(?:[\[(][^\]\)\n]{1,40}[\])]\s*)*");
+            List<string> wrong = new List<string>();
+            // A line as said: no slang, its cue kept in front, letters left, nothing broken where a word came out, and the
+            // capital it opened with.
+            Action<string, string, string> shape = delegate(string from, string said, string where)
+            {
+                string cue = cueAt.Match(from).Value, saidCue = cueAt.Match(said).Value, body = said.Substring(saidCue.Length), was = from.Substring(cue.Length);
+                string fault = null;
+                // A line with no slang only has to stay without it: a filled %mate% must not bring any.
+                if (!slang.IsMatch(from)) { if (slang.IsMatch(said) && wrong.Count < 12) wrong.Add(where + ", slang added: \"" + said + "\""); return; }
+                if (slang.IsMatch(said)) fault = "slang left";
+                else if (saidCue != cue) fault = "cue lost";
+                else if (!System.Text.RegularExpressions.Regex.IsMatch(body, @"\p{L}")) fault = "nothing left";
+                else if (System.Text.RegularExpressions.Regex.IsMatch(body, @"^[\s,.!?;:]")) fault = "opens on punctuation";
+                else
+                {
+                    foreach (string broken in new[] { @"\s[,.!?]", @",[.!?,]", @"\S\s{2,}\S", @"(?i)\b(a|an|the|very|more|so|such|honorary|my|your|our)\s+the\s+city\b", @"(?i)\b(hello|hi|hey|wake\s+up|morning|night|bye)\W+the\s+city\b", @"\b[Tt]he city\s+\p{Lu}\p{Ll}", @"(?i)\b(thanks|thank\s+you|cheers)\W+the\s+city\b", @"(?i)\bmore\s+city\b", @"(?i)\b(is|was)\s+(this|that)\s+city\b" })
+                        if (System.Text.RegularExpressions.Regex.IsMatch(body, broken) && !System.Text.RegularExpressions.Regex.IsMatch(was, broken)) { fault = "broken at " + broken; break; }
+                    System.Text.RegularExpressions.Match first = System.Text.RegularExpressions.Regex.Match(was, @"\p{L}"), now = System.Text.RegularExpressions.Regex.Match(body, @"\p{L}");
+                    if (fault == null && first.Success && now.Success && char.IsUpper(first.Value[0]) && !char.IsUpper(now.Value[0])) fault = "lost its capital";
+                }
+                if (fault != null && wrong.Count < 12) wrong.Add(where + ", " + fault + ": \"" + from + "\" said as \"" + said + "\"");
+            };
+            // Her public pool files, every line in them with slang.
+            List<string> pooled = new List<string>();
+            foreach (string pool in new[] { "ActLines", "AnswerLines", "Moments", "Personalities", "Touch" })
+            {
+                Dictionary<string, string> pools = PoolText.Read(pool + ".txt", StringComparer.Ordinal);
+                if (pools == null) { wrong.Add("no " + pool + ".txt carried"); continue; }
+                foreach (string text in pools.Values)
+                    foreach (string row in text.Replace("\r\n", "\n").Split('\n'))
+                    {
+                        string line = row.Trim();
+                        if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal) || line.StartsWith(">", StringComparison.Ordinal) || line.StartsWith("<!--", StringComparison.Ordinal)) continue;
+                        if (slang.IsMatch(line)) pooled.Add(line);
+                    }
+            }
+            List<string> stock = Said.Known(), lines = stock.FindAll(line => slang.IsMatch(line));
+            int slangy = lines.Count;
+            foreach (string line in stock) if (lines.Count < 200 && !slang.IsMatch(line)) lines.Add(line);
+            if (pooled.Count < 100 || slangy < 20) wrong.Add("only " + pooled.Count + " pool lines and " + slangy + " stock lines with slang to try");
+            string standin = Path.Combine(output, "worn-words"), bare = Path.Combine(output, "worn-words-bare");
+            int named = 0, choomed = 0, moodLines = 0, packs = 0;
+            try
+            {
+                Directory.CreateDirectory(standin);
+                Directory.CreateDirectory(bare);
+                File.WriteAllText(Path.Combine(standin, Brain.PersonalityName), "<!--\nname=Standin\n-->\n\n## Who she is\nYou are Standin, a quiet paper fox.\n\n## How she talks\nSoft and short.\n");
+                File.WriteAllText(Path.Combine(bare, "skin.json"), "{\"format\":1,\"id\":\"worn-words-bare\",\"name\":\"Bare\"}");
+                Brain.Unpicked = delegate { return false; };
+                SkinFolder = standin;
+                WearPersonality();
+                if (Brain.Slangy || Brain.HerName != "Standin") wrong.Add("the stand-in pack worn: slangy " + Brain.Slangy + ", named " + Brain.HerName);
+                // Fixed cases, no nickname.
+                Brain.Nickname = "";
+                string[,] cases =
+                {
+                    { "[excited] Choom, no!", "[excited] No!" },
+                    { "[gently] Choom, drink some water.", "[gently] Drink some water." },
+                    { "[sighing] Choom. I'm bored.", "[sighing] I'm bored." },
+                    { "[annoyed] Choom. Choom. Choom. Hi.", "[annoyed] Hi." },
+                    { "[warmly] Preem pat, choom. Truly preem.", "[warmly] Great pat. Truly great." },
+                    { "[happily] Night City brings out my shine.", "[happily] The city brings out my shine." },
+                    { "Wrong time, choom.", "Wrong time." },
+                    { "Choom! Night City never sleeps, and that's PREEM, chooms.", "The city never sleeps, and that's GREAT, friends." },
+                    { "[proud] okay. five's up. good choom.", "[proud] okay. five's up. good friend." },
+                    { "[teasing] Earth to choom. Come in, choom.", "[teasing] Earth to you. Come in." },
+                    { "[happily] Honorary Night City citizen!", "[happily] Honorary city citizen!" },
+                    { "Hello, Night City!", "Hello, city!" },
+                    { "Night City Appreciation Society.", "City Appreciation Society." },
+                    { "That's a Night City night.", "That's a city night." },
+                    { "Look, Night City never sleeps.", "Look, the city never sleeps." },
+                    { "[grateful] Ugh, now I'm hungry. Thanks, Night City.", "[grateful] Ugh, now I'm hungry. Thanks, city." },
+                    { "[excited] Is that Night City? It is! Hi, home!", "[excited] Is that the city? It is! Hi, home!" },
+                    { "[happily] Pinky promise, more Night City tomorrow.", "[happily] Pinky promise, more of the city tomorrow." },
+                    { "Pulled up \"night city wallpaper\" on Google for you, choom.", "Pulled up \"night city wallpaper\" on Google for you." },
+                    { "Your colours are on Night City now.", "Your colours are on Night City now." },
+                    { "The Night City look suits you.", "The Night City look suits you." },
+                };
+                for (int one = 0; one < cases.GetLength(0); one++)
+                {
+                    string said = Them.Fill(cases[one, 0]);
+                    if (said != cases[one, 1]) wrong.Add("\"" + cases[one, 0] + "\" said as \"" + said + "\", not \"" + cases[one, 1] + "\"");
+                }
+                // A cleared nickname takes a short line from her got-it pool; a line of only choom, one from wanting their attention.
+                string cleared = Brain.Renamed(""), only = Them.Fill("Choom.");
+                if (Array.IndexOf(Lines.GotIt, cleared) < 0 || cleared.Length > 10) wrong.Add("a cleared nickname said " + cleared);
+                if (only.Trim().Length == 0 || slang.IsMatch(only)) wrong.Add("a line of only choom said \"" + only + "\"");
+                // A tool's own words stay as written, her words around them lose their slang: a search for night city
+                // wallpapers keeps its term, and her tool's own "Which app, choom?" loses the choom.
+                Brain.ToolSaid(new ToolArguments { Search = "night city wallpapers" });
+                string searched = Them.Fill("Searched google.com for night city wallpapers, choom.");
+                if (searched != "Searched google.com for night city wallpapers.") wrong.Add("a searched term was reworded: " + searched);
+                string which = Them.Fill(Hands.Do("check_app", new ToolArguments { Name = "" }));
+                if (which.Length == 0 || slang.IsMatch(which)) wrong.Add("her tool's own line kept choom: " + which);
+                // Their typed choom keeps nothing afterwards: her next line still loses it.
+                if (Them.Fill("Wrong time, choom.") != "Wrong time.") wrong.Add("a line after a tool kept choom: " + Them.Fill("Wrong time, choom."));
+                // A written answer under a heading with slang still answers the question as she asked it.
+                if (Answers.For(Them.Fill("How's it going, choom?"), Answers.Yes) == null) wrong.Add("a written answer to \"How's it going, choom?\" was lost: asked as " + Them.Fill("How's it going, choom?"));
+                if (Brain.Sparing("Choom, listen to me.", false) != "Listen to me.") wrong.Add("a brain reply kept choom: " + Brain.Sparing("Choom, listen to me.", false));
+                // Someone else's words: Twitch chat read aloud and a reminder are filled, never reworded.
+                if (SpeechBox.Unshown("viewer1: Night City is preem", true) != "viewer1: Night City is preem" || Them.Fill("Reminder: watch Night City Wire, choom", false) != "Reminder: watch Night City Wire, choom")
+                    wrong.Add("someone else's words were reworded: " + SpeechBox.Unshown("viewer1: Night City is preem", true));
+                // Every pool and stock line, without a nickname and with one.
+                foreach (string nick in new[] { "", "Lachy" })
+                {
+                    Brain.Nickname = nick;
+                    foreach (string line in pooled) shape(line, Them.Fill(line), "pool, nickname \"" + nick + "\"");
+                    foreach (string line in lines) shape(line, Them.Fill(line), "stock, nickname \"" + nick + "\"");
+                }
+                // The nickname now and then, the same each time for the same sentence.
+                Brain.Nickname = "Lachy";
+                foreach (string line in pooled)
+                {
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(line, @"(?i)\bchoom\b")) continue;
+                    choomed++;
+                    string said = Them.Fill(line);
+                    if (said.IndexOf("Lachy", StringComparison.Ordinal) >= 0) named++;
+                    if (Them.Fill(line) != said) { wrong.Add("the nickname moved between two sayings of \"" + line + "\""); break; }
+                }
+                if (choomed == 0 || named * 10 < choomed || named * 10 > choomed * 6) wrong.Add("the nickname took " + named + " of " + choomed + " chooms");
+                // Every personality's reaction lines through the path that picks them, attitude on.
+                Brain.Nickname = "";
+                Personalities.HeldPlain = false;
+                string[] hers = { "[excited] Choom, no!", "Preem pat, choom.", "Night City's quiet tonight." };
+                foreach (string personality in Personalities.Names)
+                {
+                    Personalities.Chosen = personality;
+                    for (int set = 0; set < Personalities.Sets.GetLength(0); set++)
+                    {
+                        if (Personalities.SenpaiSet(Personalities.Sets[set, 0])) continue;
+                        // Picked lines are filled as she says them (Remark, Answer), so each goes through Fill here too.
+                        foreach (string picked in Personalities.Lines(Personalities.Sets[set, 0], hers) ?? new string[0])
+                        {
+                            moodLines++;
+                            shape(picked ?? "", Them.Fill(picked ?? ""), personality + " " + Personalities.Sets[set, 0]);
+                        }
+                    }
+                }
+                Personalities.Chosen = chosenWas;
+                Personalities.HeldPlain = heldWas;
+                // Her brain's prompts: the whole reply prompt's fixed part, her voice, her game reactions and their examples.
+                Brain.Nickname = "Lachy";
+                string asked = Brain.Character + Brain.Cueing + Brain.Feeling + Brain.Remembered() + "\n" + Agent.Prompt + "\n" + Reactions.Rules;
+                foreach (string[] pool in new[] { Reactions.Kills, Reactions.Streaks, Reactions.Comebacks, Reactions.Deaths, Reactions.Again, Reactions.Flashes, Reactions.Sounds, Reactions.Wins, Reactions.Unlocks })
+                    for (int draw = 0; draw < 6; draw++) asked += "\n" + string.Join(" | ", Reactions.ExamplesCheck(pool));
+                if (slang.IsMatch(asked)) wrong.Add("her brain was told slang: " + slang.Match(asked).Value);
+                // A pack without a personality.md: a plain one of its name, none of hers, no stories, plain set-up lines.
+                SkinFolder = bare;
+                WearPersonality();
+                string greet = string.Join(" ", FirstGreetings.Options(FirstGreetings.Ready, true, false, WornPersonalityText()));
+                if (Brain.HerName != "Bare" || Brain.Slangy || Brain.Personality.IndexOf("chaos gremlin", StringComparison.Ordinal) >= 0 || Lore.Worn != null || slang.IsMatch(greet) || greet.IndexOf("Capri", StringComparison.Ordinal) >= 0)
+                    wrong.Add("a pack with no personality.md: named " + Brain.HerName + ", hers " + (Brain.Personality.IndexOf("chaos gremlin", StringComparison.Ordinal) >= 0) + ", stories " + Lore.Worn + ", greets \"" + greet + "\"");
+                // Real packs, when named.
+                foreach (string real in (Environment.GetEnvironmentVariable("NEON_CHECK_PACKS") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (real.EndsWith(Mods.SkinExtension, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!Directory.Exists(real)) { wrong.Add("no pack folder " + real); continue; }
+                    packs++;
+                    SkinFolder = real;
+                    WearPersonality();
+                    Brain.Nickname = "";
+                    string wornAs = Brain.HerName;
+                    if (Brain.Slangy) wrong.Add(wornAs + " worn was taken to talk slang");
+                    foreach (string line in pooled) shape(line, Them.Fill(line), wornAs);
+                    foreach (string line in lines) shape(line, Them.Fill(line), wornAs);
+                    string realAsked = Brain.Character + Brain.Remembered() + "\n" + Agent.Prompt + "\n" + Reactions.Rules;
+                    if (slang.IsMatch(realAsked)) wrong.Add(wornAs + " worn, her brain was told slang");
+                    string realGreet = string.Join(" ", FirstGreetings.Options(FirstGreetings.Ready, true, false, WornPersonalityText()));
+                    // A pack's own words never go into a report: its greeting by length and hash only.
+                    string greetSeen = realGreet.Length + " characters, sha256 " + HerPackSha(System.Text.Encoding.UTF8.GetBytes(realGreet)).Substring(0, 12);
+                    if (slang.IsMatch(realGreet)) wrong.Add(wornAs + " greets with slang: " + greetSeen);
+                    if (realGreet.IndexOf("Capri", StringComparison.Ordinal) >= 0) wrong.Add(wornAs + " greets with her name: " + greetSeen);
+                    checks.Add("INFO " + wornAs + " worn from " + real + ": greets, " + greetSeen);
+                }
+            }
+            finally
+            {
+                SkinFolder = skinWas;
+                WearPersonality();
+                Brain.PersonalityPath = pathWas;
+                Brain.Nickname = nickWas;
+                Personalities.Chosen = chosenWas;
+                Personalities.HeldPlain = heldWas;
+                Brain.Unpicked = unpickedWas;
+            }
+            // Capri worn keeps choom; on the set-up card before a model is picked, she says none.
+            if (!Brain.Slangy || Them.Fill("Wrong time, choom.").IndexOf("choom", StringComparison.Ordinal) < 0) wrong.Add("Capri worn lost her choom: " + Them.Fill("Wrong time, choom."));
+            try
+            {
+                Brain.Unpicked = delegate { return true; };
+                if (Brain.Slangy || Them.Fill("Wrong time, choom.") != "Wrong time.") wrong.Add("before a model is picked she said " + Them.Fill("Wrong time, choom."));
+            }
+            finally { Brain.Unpicked = unpickedWas; }
+            if (wrong.Count > 0) throw new Exception("With another model worn, Capri's slang got through: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS another model worn: " + pooled.Count + " pool lines and " + lines.Count + " stock lines (" + slangy + " with slang), with and without a nickname, and " + moodLines + " reaction lines across every personality say no choom, preem or Night City, in whole sentences with their cues; the nickname took " + named + " of " + choomed + " chooms, the same each time; her prompts and Reactions carry no slang; chat, a reminder, a quoted search and the colour look's name stay; a pack with no personality.md is plain, never her; " + packs + " real packs; Capri keeps choom except before a model is picked");
+        }
+
+        // The grow ask under another model: its two sections, kept copy first, never its name or source; cued lines kept;
+        // each model's own pile; an ask whose model came off dropped; %herName% kept as a token and said as the worn name.
+        private void SmokeWornGrowAsk(List<string> checks, string output)
+        {
+            string skinWas = SkinFolder;
+            Func<bool> onWas = Keyless.On;
+            Func<Keyless.Engine, string, string, string> sendWas = Keyless.Send;
+            Func<string, string, string> ownWas = Keyless.OwnBrain;
+            Func<DateTime> nowWas = Keyless.Now;
+            Func<string> folderWas = Expansion.Folder;
+            Func<string, bool> gatedWas = Blends.Gated;
+            List<string> wrong = new List<string>();
+            string root = Path.Combine(output, "worn-grow");
+            List<KeyValuePair<Keyless.Engine, object[]>> engines = new List<KeyValuePair<Keyless.Engine, object[]>>();
+            foreach (Keyless.Engine one in Keyless.Engines) engines.Add(new KeyValuePair<Keyless.Engine, object[]>(one, new object[] { one.Fails, one.WaitUntil, one.Held, one.LimitSaid, new List<DateTime>(one.Sent) }));
+            List<string> sent = new List<string>();
+            string reply = null;
+            DateTime clock = new DateTime(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc);
+            int asks = 0, piles = 0;
+            Func<string, string> pack = delegate(string name)
+            {
+                string folder = Path.Combine(root, name);
+                Directory.CreateDirectory(folder);
+                return folder;
+            };
+            // Pumped, not slept: the ask's thread logs through this one.
+            Action<double> pump = delegate(double seconds)
+            {
+                DateTime until = DateTime.UtcNow.AddSeconds(seconds);
+                while (DateTime.UtcNow < until) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+            };
+            Func<string, string, string[], string> grow = delegate(string set, string answer, string[] hers)
+            {
+                reply = answer;
+                int before;
+                lock (sent) before = sent.Count;
+                clock = clock.AddMinutes(5);
+                Keyless.Grown("Sassy", "Playful", set, hers);
+                DateTime until = DateTime.UtcNow.AddSeconds(20);
+                while (DateTime.UtcNow < until && (Keyless.Asking || sent.Count == before)) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                asks++;
+                lock (sent) return sent.Count > before ? sent[sent.Count - 1] : null;
+            };
+            Func<string, string, bool> sentWithout = delegate(string words, string never) { return words != null && !System.Text.RegularExpressions.Regex.IsMatch(words, @"(?i)(?<![\w])" + System.Text.RegularExpressions.Regex.Escape(never) + @"(?![\w])"); };
+            try
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+                string grown = Path.Combine(root, "expansion");
+                Directory.CreateDirectory(grown);
+                Expansion.Folder = delegate { return grown; };
+                Keyless.On = delegate { return true; };
+                Keyless.Now = delegate { return clock; };
+                Keyless.Send = delegate(Keyless.Engine one, string system, string asked) { lock (sent) sent.Add(asked); return reply; };
+                Keyless.OwnBrain = delegate(string system, string asked) { lock (sent) sent.Add(asked); return reply; };
+                Blends.Gated = delegate(string line) { return line != null && line.Contains("zqgate"); };
+                Keyless.ForgetAsks();
+                int band = Expansion.Band(Blends.Percent());
+
+                // 1. A pack with both sections, a two-word name and nested names in skin.json: the sections go in, cued
+                // lines come back, and nothing names it; a nested move named like a cue guards nothing.
+                string alpha = pack("standin-alpha-skin");
+                File.WriteAllText(Path.Combine(alpha, "skin.json"), "{\"format\":1,\"id\":\"standin-alpha\",\"name\":\"Quillon Vale\",\"author\":\"Testmaker\",\"credit\":\"Art by Someone Else\",\"moves\":[{\"name\":\"happy\",\"loop\":true}],\"wear\":[{\"name\":\"lantern\"}]}");
+                File.WriteAllText(Path.Combine(alpha, Brain.PersonalityName), "<!--\nname=Quillon\nheard as=quilly, kwillon\n-->\nYou are a stand-in, kind and steady.\n\n## " + WornModel.BackgroundHeading + "\n\nA tall lantern keeper who walks the night roads.\n\n## " + WornModel.TalkHeading + "\n\nShort and cheerful, with a hum, by the fire.\n");
+                SkinFolder = alpha;
+                WearPersonality();
+                pump(0.3);
+                if (WornModel.Id != "standin-alpha") wrong.Add("the stand-in's id wasn't worn: " + (WornModel.Id ?? "none"));
+                string words = grow("petted", "{\"petted\": [\"[cheerful] Alpha grows a line here.\", \"[proud] %herName% keeps the lamps lit.\", \"[gentle] Alpha walks you home.\"]}", new[] { "[happy for Quillon] Vale likes that.", "[playful] Hi, %petname%." });
+                if (words == null) wrong.Add("no grow ask was sent under the stand-in");
+                else
+                {
+                    if (!words.Contains("Who they are: A tall lantern keeper who walks the night roads.") || !words.Contains("How they talk: Short and cheerful, with a hum, by the fire.")) wrong.Add("the ask lacks its background or talk style: " + words);
+                    if (!words.Contains("%herName%") || !words.Contains(Keyless.CueList)) wrong.Add("the ask doesn't offer %herName% or ask for a cue");
+                    foreach (string never in new[] { "Quillon", "Vale", "quilly", "kwillon", "standin", "alpha", "Testmaker", "Someone Else" })
+                        if (!sentWithout(words, never)) wrong.Add("the ask holds \"" + never + "\"");
+                    if (!words.Contains("[happy for %herName%] %herName% likes that.")) wrong.Add("a line naming it, in its cue too, wasn't shown with %herName%: " + words);
+                }
+                foreach (string cue in Keyless.CueList.Split(','))
+                {
+                    System.Text.RegularExpressions.Match known = Voice.Cue.Match(cue.Trim());
+                    if (!known.Success || known.Index != 0) wrong.Add("the ask offers a cue Voice.cs doesn't know: " + cue.Trim());
+                }
+                // Replies cut short, a string left open, a quote inside a cued line.
+                List<string> petted = new List<string> { "petted" };
+                foreach (string broken in new[] { "{\"petted\": [\"[shy] One line.\", \"[calm] Two", "{\"petted\": [\"[shy] One line.\", \"[calm] Two]}" })
+                {
+                    string[] got;
+                    if (Blends.Kept(broken, petted).TryGetValue("petted", out got) && Array.Exists(got, line => line != "[shy] One line.")) wrong.Add("a broken reply kept a broken line: " + string.Join(" | ", got));
+                }
+                string[] quoted;
+                if (!Blends.Kept("{\"petted\": [\"[shy] She said \\\"hi\\\" softly.\", \"[calm] Fine.\"]}", petted).TryGetValue("petted", out quoted) || !Array.Exists(quoted, line => line.Contains("said \"hi\" softly")) || quoted.Length != 2)
+                    wrong.Add("a cued line with a quote in it wasn't kept whole");
+                if (!File.Exists(Path.Combine(grown, "Sassy model-standin-alpha Playful wanting " + band + ".txt"))) wrong.Add("the stand-in's pile isn't its own file");
+                string[] alphaLines = Expansion.Lines("Sassy", "Playful", band, "petted", "standin-alpha");
+                if (Array.IndexOf(alphaLines, "[proud] %herName% keeps the lamps lit.") < 0 || Array.IndexOf(alphaLines, "[cheerful] Alpha grows a line here.") < 0) wrong.Add("cued grown lines weren't kept, or %herName% not as a token: " + string.Join(" | ", alphaLines));
+                Brain.Rename();
+                string filled = Them.Fill("[proud] %herName% keeps the lamps lit.");
+                if (filled != "[proud] Quillon keeps the lamps lit.") wrong.Add("%herName% wasn't said as the worn name: " + filled);
+
+                // 2. An ask queued under one model and run after another is worn: dropped, nothing of the first sent.
+                reply = "{\"kissed\": [\"[shy] Alpha kissed line.\"], \"petted\": [\"[calm] Beta grows a line here.\", \"[softly] Beta waits for you.\"]}";
+                Keyless.Grown("Sassy", "Playful", "kissed", new[] { "[shy] Oh." });
+                string beta = pack("standin-beta-skin");
+                File.WriteAllText(Path.Combine(beta, "skin.json"), "{\"format\":1,\"id\":\"standin-beta\",\"name\":\"Merrow\",\"source\":\"Tidewater Tales\"}");
+                File.WriteAllText(Path.Combine(beta, Brain.PersonalityName), "## " + WornModel.BackgroundHeading + "\n\nMerrow's song calls the tide in.\n\n## " + WornModel.TalkHeading + "\n\nCalm, as in Tidewater Tales.\n");
+                SkinFolder = beta;
+                WearPersonality();
+                int sentBefore;
+                lock (sent) sentBefore = sent.Count;
+                clock = clock.AddMinutes(5);
+                Keyless.Grown("Sassy", "Playful", "petted", new[] { "[calm] There you are." });
+                pump(1.5);
+                while (Keyless.Asking) pump(0.1);
+                lock (sent) for (int at = sentBefore; at < sent.Count; at++) if (sent[at].Contains("lantern keeper")) wrong.Add("an ask queued under the stand-in went out after another was worn");
+                if (Expansion.Lines("Sassy", "Playful", band, "kissed", "standin-alpha").Length > 0 || Expansion.Lines("Sassy", "Playful", band, "kissed", "standin-beta").Length > 0) wrong.Add("lines from a dropped ask were kept");
+
+                // 2b. A model swapped on the ask's own thread, after it was picked: dropped, not counted, its minute freed.
+                Keyless.ForgetAsks();
+                Keyless.BeforeAsk = delegate { WornModel.Wear(alpha, null, false); };
+                lock (sent) sentBefore = sent.Count;
+                clock = clock.AddMinutes(5);
+                Keyless.Grown("Sassy", "Playful", "stroked", new[] { "[calm] Hm." });
+                pump(0.5);
+                while (Keyless.Asking) pump(0.1);
+                Keyless.BeforeAsk = null;
+                lock (sent) if (sent.Count != sentBefore) wrong.Add("an ask dropped on its own thread still went out");
+                if (Keyless.AskedFor("Sassy", "Playful", band, "stroked", "standin-beta") != 0 || Keyless.LastAsk != DateTime.MinValue) wrong.Add("a dropped ask was counted or held its minute: " + Keyless.AskedFor("Sassy", "Playful", band, "stroked", "standin-beta") + ", " + Keyless.LastAsk);
+                SkinFolder = beta;
+                WearPersonality();
+
+                // 3. Sections naming the pack, by a possessive and by its source: both left out.
+                Keyless.ForgetAsks();
+                words = grow("petted", "{\"petted\": [\"[calm] Beta grows a line here.\", \"[softly] Beta waits for you.\", \"[warmly] Beta stays a while.\"]}", new[] { "[calm] There you are." });
+                if (words == null) wrong.Add("no grow ask was sent under the second stand-in");
+                else if (words.Contains("Who they are") || words.Contains("How they talk") || words.Contains("Merrow") || words.Contains("Tidewater")) wrong.Add("a section naming its pack was sent: " + words);
+
+                // 4. A two-letter name that is also a stop word, from skin.json alone, guarded; a gated word drops its section;
+                // a skin.json that isn't strict still guards its name.
+                string two = pack("standin-two-skin");
+                File.WriteAllText(Path.Combine(two, "skin.json"), "{\"format\":1,\"id\":\"standin-two\",\"name\":\"Di\"}");
+                File.WriteAllText(Path.Combine(two, Brain.PersonalityName), "## " + WornModel.BackgroundHeading + "\n\nDi keeps the old gate.\n\n## " + WornModel.TalkHeading + "\n\nBrisk, zqgate.\n");
+                SkinFolder = two;
+                WearPersonality();
+                WornModel.Sheet sheet = WornModel.Now();
+                if (sheet.Background != null || sheet.Talk != null) wrong.Add("a two-letter stop-word name or a gated word got through: " + sheet.Background + " / " + sheet.Talk);
+                string loose = pack("standin-loose-skin");
+                File.WriteAllText(Path.Combine(loose, "skin.json"), "{\"id\":\"standin-loose\",\"name\":\"Pell\",\"author\":\"C:\\Packs\\Delta\",\"moves\":[{\"name\":\"happy\"}],\"credits\":[\"Kit Maker\",\"Bo Dee\"],}");
+                File.WriteAllText(Path.Combine(loose, Brain.PersonalityName), "## " + WornModel.BackgroundHeading + "\n\nPell rides the wind.\n\n## " + WornModel.TalkHeading + "\n\nBreezy.\n");
+                SkinFolder = loose;
+                WearPersonality();
+                sheet = WornModel.Now();
+                if (sheet.Background != null || sheet.Talk != "Breezy.") wrong.Add("a loose skin.json's name went unguarded: " + sheet.Background + " / " + sheet.Talk);
+                foreach (string must in new[] { "Pell", "Kit Maker", "Bo Dee", "C:\\Packs\\Delta" })
+                    if (Array.IndexOf(sheet.Guard, must) < 0) wrong.Add("a loose skin.json's root field went unguarded: " + must);
+                if (Array.Exists(sheet.Guard, word => string.Equals(word, "happy", StringComparison.OrdinalIgnoreCase))) wrong.Add("a loose skin.json's nested move name was guarded");
+                // A credit of common words guarded whole: a section holding the phrase is left out, one with its words kept.
+                string credit = pack("standin-credit-skin");
+                File.WriteAllText(Path.Combine(credit, "skin.json"), "{\"id\":\"standin-credit\",\"name\":\"Wren\",\"credit\":\"Art by Someone Else\"}");
+                File.WriteAllText(Path.Combine(credit, Brain.PersonalityName), "## " + WornModel.BackgroundHeading + "\n\nDrawn by hand, with art in every stroke.\n\n## " + WornModel.TalkHeading + "\n\nArt by Someone Else, they say.\n");
+                SkinFolder = credit;
+                WearPersonality();
+                sheet = WornModel.Now();
+                if (sheet.Background != "Drawn by hand, with art in every stroke." || sheet.Talk != null) wrong.Add("a credit phrase wasn't guarded whole: " + sheet.Background + " / " + sheet.Talk);
+                // A name that is a cue word: the cue stays, the name in the line goes.
+                string shy = pack("standin-shy-skin");
+                File.WriteAllText(Path.Combine(shy, "skin.json"), "{\"id\":\"standin-shy\",\"name\":\"Shy\"}");
+                SkinFolder = shy;
+                WearPersonality();
+                string shown = WornModel.Now().Unnamed("[shy] Shy waves.");
+                if (shown != "[shy] %herName% waves.") wrong.Add("a cue-word name took the cue or kept the name: " + shown);
+
+                // 5. A kept copy from before: the pack's sections laid in once; their own edit counts; one they took out stays out.
+                string delta = pack("standin-delta-skin");
+                File.WriteAllText(Path.Combine(delta, Brain.PersonalityName), "You are the fourth stand-in.\n\n## " + WornModel.BackgroundHeading + "\n\nA lighthouse cat.\n\nShe naps by the lamp.\n\n## " + WornModel.TalkHeading + "\n\nSlow and dry.\n");
+                string deltaKept = KeptPersonality(delta);
+                Directory.CreateDirectory(Path.GetDirectoryName(deltaKept));
+                File.WriteAllText(deltaKept, "You are the fourth stand-in, as kept.\r\n");
+                string marker = Path.Combine(Path.GetDirectoryName(deltaKept), WornModel.LaidFile);
+                if (File.Exists(marker)) File.Delete(marker);
+                SkinFolder = delta;
+                WearPersonality();
+                pump(0.5);
+                string laid = File.ReadAllText(deltaKept);
+                if (!laid.Contains("## " + WornModel.BackgroundHeading) || !laid.Contains("A lighthouse cat.\r\n\r\nShe naps by the lamp.") || !laid.Contains("Slow and dry.") || !laid.Contains("as kept")) wrong.Add("the sections weren't laid into an old kept copy whole: " + laid);
+                if (System.Text.RegularExpressions.Regex.IsMatch(laid, "(?<!\r)\n")) wrong.Add("the laid sections didn't keep the copy's line endings");
+                File.WriteAllText(deltaKept, "You are the fourth stand-in, as kept.\n\n## " + WornModel.BackgroundHeading + "\n\nA lighthouse cat of their own.\n");
+                SkinFolder = skinWas;
+                WearPersonality();
+                SkinFolder = delta;
+                WearPersonality();
+                pump(0.5);
+                sheet = WornModel.Now();
+                if (sheet.Background != "A lighthouse cat of their own." || sheet.Talk != null) wrong.Add("their kept edit didn't count, or a section they took out came back: " + sheet.Background + " / " + sheet.Talk);
+                if (File.ReadAllText(deltaKept).Contains("## " + WornModel.TalkHeading)) wrong.Add("a section they took out was laid in again");
+
+                // 6. A pack with neither section: no background or talk style in the ask.
+                string gamma = pack("standin-gamma-skin");
+                File.WriteAllText(Path.Combine(gamma, Brain.PersonalityName), "You are a third stand-in.\n");
+                SkinFolder = gamma;
+                WearPersonality();
+                string[] plainOne = { "[calm] Nice and easy." };
+                string bare = Keyless.Words("Sassy", "Playful", 3, "petted", plainOne, 8, WornModel.Now());
+                if (bare.Contains("Who they are") || bare.Contains("How they talk") || bare != Keyless.Words("Sassy", "Playful", 3, "petted", plainOne, 8)) wrong.Add("with no sections the ask gained a background or talk style");
+
+                // 7. Hers again: her pile is her old one, and no pile holds another's lines.
+                SkinFolder = skinWas;
+                WearPersonality();
+                string herId = WornModel.Id;
+                Keyless.ForgetAsks();
+                words = grow("petted", "{\"petted\": [\"[happy] Hers grows a line here.\", \"[playful] Hers is right here.\", \"[warmly] Hers stays put.\"]}", new[] { "[happy] Good to see you." });
+                if (herId == null && !File.Exists(Path.Combine(grown, "Sassy Playful wanting " + band + ".txt"))) wrong.Add("her lines didn't go to her old pile");
+                Func<string, string, bool> holds = delegate(string model, string word) { return Array.Exists(Expansion.Lines("Sassy", "Playful", band, "petted", model), line => line.Contains(word)); };
+                if (holds("standin-alpha", "Beta") || holds("standin-alpha", "Hers")) wrong.Add("the stand-in's pile holds another's lines");
+                if (holds("standin-beta", "Alpha") || holds("standin-beta", "Hers") || !holds("standin-beta", "Beta")) wrong.Add("the second stand-in's pile isn't its own");
+                if (holds(herId, "Alpha") || holds(herId, "Beta") || (herId == null && !holds(null, "Hers"))) wrong.Add("her pile holds another model's lines");
+                piles = Directory.GetFiles(grown, "* wanting *.txt").Length;
+            }
+            catch (Exception caughtOne) { wrong.Add("threw " + caughtOne.Message); }
+            finally
+            {
+                DateTime done = DateTime.UtcNow.AddSeconds(20);
+                while (DateTime.UtcNow < done && Keyless.Asking) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                SkinFolder = skinWas;
+                WearPersonality();
+                Keyless.On = onWas; Keyless.Send = sendWas; Keyless.OwnBrain = ownWas; Keyless.Now = nowWas; Expansion.Folder = folderWas; Blends.Gated = gatedWas;
+                Keyless.ForgetAsks();
+                foreach (KeyValuePair<Keyless.Engine, object[]> one in engines)
+                {
+                    one.Key.Fails = (int)one.Value[0]; one.Key.WaitUntil = (DateTime)one.Value[1]; one.Key.Held = (bool)one.Value[2]; one.Key.LimitSaid = (bool)one.Value[3];
+                    lock (one.Key.Sent) { one.Key.Sent.Clear(); one.Key.Sent.AddRange((List<DateTime>)one.Value[4]); }
+                }
+            }
+            if (wrong.Count > 0) throw new Exception("The grow ask under another model went wrong: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS grow asks under another model: " + asks + " asks; background and talk style sent, none of a two-word name, its parts, id, author or heard as, nested names guarding nothing, a named line shown as %herName% with its cue; cued replies kept; an ask queued before a model swap dropped; a possessive, a source, a two-letter name and a gated word each leave their section out; an old kept copy given the sections once, whole and in its line endings, their edit counted, one taken out left out of file and ask; broken replies keep no broken line, a quoted line kept whole; a two-letter stop-word name and a loose skin.json's root fields still guarded, nested ones not, a bad escape read as written; a credit phrase guarded whole; a cue-word name leaving its cue; an ask dropped on its own thread not counted; no sections, no background lines; " + piles + " piles, each model's its own and hers her old one; %herName% said as the worn name");
+        }
+
+        // Every check-in path under another model: none of her lines, memes or slang, the pack's own when it has them,
+        // the plain set when it has none; Capri worn keeps hers and never says a plain one.
+        private void SmokeWornCheckIns(List<string> checks, string output)
+        {
+            string skinWas = SkinFolder, nickWas = Brain.Nickname, chosenWas = Personalities.Chosen;
+            bool heldWas = Personalities.HeldPlain;
+            Func<bool> unpickedWas = Brain.Unpicked;
+            System.Text.RegularExpressions.Regex hersOnly = Moments.HersOnly;
+            List<string> wrong = new List<string>();
+            string[] moments = { Moments.Attention, Moments.CameBack, Moments.Ignored, Moments.Lonely, Moments.MissesYou, Moments.WantsUp, Moments.WantsPat, Moments.Peckish, Moments.Hungry, Moments.ScrollTooLong, ActLines.MissedYou };
+            List<string> careHeadings = new List<string>(Care.Names) { Care.WorkBreak, "Bored noticed", "Bored ignored", "Water + Stretch", "Water + Look away", "Stretch + Look away", "Water + Stretch + Look away", "Water + Meals", "Water + Game break", "Stretch + Game break", "Look away + Game break", "Stretch + Look away + Game break" };
+            // Her lines: moments.md as she has it and as built, check-ins.md as she has it and as built, and her memes for them.
+            HashSet<string> raw = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string heading in moments) foreach (string line in Moments.Lines(heading) ?? new string[0]) raw.Add(line.Trim());
+            foreach (KeyValuePair<string, string[]> pool in LineFile.Parsed(Moments.Defaults)) foreach (string line in pool.Value) raw.Add(line.Trim());
+            List<string> careTexts = new List<string> { CareLines.Defaults };
+            try { if (careLines != null && File.Exists(careLines.Kept)) careTexts.Add(File.ReadAllText(careLines.Kept)); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            foreach (string text in careTexts)
+                foreach (string row in text.Replace("\r\n", "\n").Split('\n'))
+                    if (row.Trim().StartsWith("- ", StringComparison.Ordinal)) raw.Add(row.Trim().Substring(2).Trim());
+            // A meme of hers for the ask, as the other side has: so a meme due has one to bring.
+            string linesWas = null, testMeme = "[playful] A meme of hers for wanting attention, zqm1.";
+            try
+            {
+                if (!string.IsNullOrEmpty(Sayings.Kept) && File.Exists(Sayings.Kept))
+                {
+                    linesWas = File.ReadAllText(Sayings.Kept);
+                    File.WriteAllText(Sayings.Kept, linesWas + "\n\n## " + Sayings.InContextPrefix + "she wants attention\n\n" + testMeme + "\n");
+                }
+            }
+            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            HashSet<string> memes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string meme in new[] { "she wants attention", "you ignore her", "she wants a pat", "she is hungry", "it is bedtime", "you come back" })
+                foreach (string line in Sayings.Pool(Sayings.InContextPrefix + meme) ?? new string[0]) { raw.Add(line.Trim()); memes.Add(line.Trim()); }
+            foreach (string line in ActLines.Lines(ActLines.MissedYou) ?? new string[0]) raw.Add(line.Trim());
+            foreach (string line in Doomscroll.NudgeLines) raw.Add(line.Trim());
+            foreach (string pool in new[] { "funny", "flirting first" }) foreach (string line in Sayings.Pool(pool) ?? new string[0]) raw.Add(line.Trim());
+            int hersCount = raw.Count;
+            // The plain set: every heading there, each line cue-led, none of hers, no slang or her name.
+            HashSet<string> plainSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string heading in moments.Concat(careHeadings))
+            {
+                string[] plainOnes = Moments.Plain(heading);
+                if (plainOnes.Length < 3) wrong.Add("the plain set has " + plainOnes.Length + " lines for " + heading);
+                foreach (string line in plainOnes)
+                {
+                    plainSet.Add(line.Trim());
+                    System.Text.RegularExpressions.Match cue = Voice.Cue.Match(line);
+                    if (!cue.Success || cue.Index != 0) wrong.Add("a plain line without its cue: " + line);
+                    if (hersOnly.IsMatch(line) || raw.Contains(line.Trim())) wrong.Add("a plain line is hers: " + line);
+                }
+            }
+            string standin = Path.Combine(output, "worn-checkins");
+            int said = 0, packOwn = 0, hersWorn = 0, timed = 0, memesDue = 0, grownPassed = 0;
+            bool memeUnderHer = false;
+            TimeSpan offsetWas = SimTime.Offset;
+            long fedWas = preferences.FedAt, askedWas = preferences.HungerAskedAt;
+            double wantedWas = wantedAt, lonelyWas = lonelySaidAt, hungerWas = hungerSaidAt;
+            Func<string, string, string, string[], string[]> grownWas = Personalities.Grown;
+            Action unsay = Sayings.HeldSaid();
+            // A meme made due: her funny timer run out and three days on, so any meme of hers would come now.
+            Action memeDue = delegate { Sayings.Rested("sys:funny", 0); SimTime.Advance(TimeSpan.FromDays(4)); memesDue++; };
+            Action putBack = delegate
+            {
+                SimTime.Reset();
+                SimTime.Advance(offsetWas);
+                preferences.FedAt = fedWas;
+                preferences.HungerAskedAt = askedWas;
+                wantedAt = wantedWas;
+                lonelySaidAt = lonelyWas;
+                hungerSaidAt = hungerWas;
+                Personalities.Grown = grownWas;
+                unsay();
+                Sayings.Rested("sys:funny", 0);
+            };
+            Action putLinesBack = delegate { try { if (linesWas != null) File.WriteAllText(Sayings.Kept, linesWas); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } };
+            HashSet<string> saidHers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                Directory.CreateDirectory(standin);
+                string personality = Path.Combine(standin, Brain.PersonalityName);
+                File.WriteAllText(personality, "<!--\nname=Standin\n-->\n");
+                Brain.Unpicked = delegate { return false; };
+                Brain.Nickname = "";
+                // No personality or mood on top, so what is said is the pack's or the plain set's alone.
+                Personalities.HeldPlain = true;
+                SkinFolder = standin;
+                WearPersonality();
+                if (Brain.CapriWorn) wrong.Add("the stand-in pack worn counted as Capri");
+                // Her lines as another model would say them, slang taken out, so a reworded one of hers is still found.
+                HashSet<string> hers = new HashSet<string>(raw, StringComparer.OrdinalIgnoreCase);
+                foreach (string line in raw) hers.Add(Them.Fill(line).Trim());
+                Action<string, string> heard = delegate(string where, string line)
+                {
+                    said++;
+                    if (string.IsNullOrWhiteSpace(line)) { if (wrong.Count < 16) wrong.Add(where + " said nothing"); return; }
+                    if (hers.Contains(line.Trim())) { saidHers.Add(where); if (wrong.Count < 16) wrong.Add(where + " said her line \"" + line + "\""); }
+                    else if (hersOnly.IsMatch(line) && wrong.Count < 16) wrong.Add(where + " said \"" + line + "\"");
+                };
+                // 1. A stand-in pack with no check-in sections: the plain set on every path.
+                for (int time = 0; time < 20; time++)
+                {
+                    heard("the ask", AskLine());
+                    heard("noticed", AnsweredLine(true, false));
+                    heard("ignored", AnsweredLine(false, false));
+                    heard("bored noticed", AnsweredLine(true, true));
+                    heard("bored ignored", AnsweredLine(false, true));
+                }
+                foreach (string heading in careHeadings) for (int time = 0; time < 4; time++) heard(heading, CareCheck(heading));
+                foreach (CareKind kind in Enum.GetValues(typeof(CareKind))) for (int time = 0; time < 4; time++) heard("care " + kind, CareLine(kind));
+                foreach (string heading in moments) foreach (string line in Moments.WornPool(heading, Moments.Lines(heading) ?? new string[0])) heard(heading, Them.Fill(line));
+                foreach (bool hungry in new[] { false, true }) foreach (string line in HungerPool(hungry)) heard(hungry ? "hungry" : "peckish", Them.Fill(line));
+                // Her timed check-ins with their clocks run out and a meme due each time: no meme, none of hers.
+                for (int time = 0; time < 6; time++)
+                {
+                    double now = clock.Elapsed.TotalSeconds;
+                    memeDue(); heard("the ask, a meme due", AskLine());
+                    memeDue(); heard("bedtime, a meme due", CareLine(CareKind.Late));
+                    memeDue(); wantedAt = -1; string wanted = WantedLine(now, false, 36000000);
+                    memeDue(); lonelySaidAt = -1; string lonely = LonelyLine(now, false, 36000000);
+                    memeDue(); preferences.FedAt = (SimTime.UtcNow - TimeSpan.FromHours(8)).Ticks; preferences.HungerAskedAt = 0; hungerSaidAt = -1; string hunger = HungerLine(now, false);
+                    memeDue(); heard("welcome back, a meme due", BackLine());
+                    foreach (KeyValuePair<string, string> one in new[] { new KeyValuePair<string, string>("wanted", wanted), new KeyValuePair<string, string>("lonely", lonely), new KeyValuePair<string, string>("hunger", hunger) })
+                        if (one.Value != null) { timed++; heard(one.Key + ", a meme due", one.Value); }
+                    memeDue();
+                    string funny = FunnyLine(), flirt = Moments.WornPick(Moments.FlirtFirst, Sayings.FlirtFirst);
+                    if (funny != null && (raw.Contains(funny.Trim()) || hersOnly.IsMatch(funny)) && wrong.Count < 16) wrong.Add("her silly line or meme under the stand-in: " + funny);
+                    if (flirt != null && wrong.Count < 16) wrong.Add("a flirty opener under a stand-in with none of its own: " + flirt);
+                }
+                // A line that was only choom, and the scroll nudge.
+                for (int time = 0; time < 10; time++) heard("a line of only choom", Them.Fill("Choom."));
+                // Grown lines pass only without her words.
+                Personalities.Grown = delegate(string u, string a, string s, string[] pool) { List<string> more = new List<string>(pool ?? new string[0]) { "[happily] Preem, choom, truly preem.", "[softly] A grown line of the stand-in's." }; return more.ToArray(); };
+                string[] grownPool = Moments.WornPool(Moments.Attention, null);
+                Personalities.Grown = grownWas;
+                grownPassed = Array.FindAll(grownPool, row => row.IndexOf("grown line of the stand-in", StringComparison.Ordinal) >= 0).Length;
+                if (grownPassed == 0 || Array.Exists(grownPool, row => row.IndexOf("Preem, choom", StringComparison.Ordinal) >= 0)) wrong.Add("grown lines under the stand-in: " + string.Join(" / ", grownPool));
+                if (said < 200) wrong.Add("only " + said + " check-in lines tried");
+                // 2. The stand-in with its own lines for the ask and for being ignored while bored: those, never the plain ones.
+                // A pack of its own, since a worn pack's personality is kept the first time and not read again.
+                string own = Path.Combine(output, "worn-checkins-own");
+                Directory.CreateDirectory(own);
+                File.WriteAllText(Path.Combine(own, Brain.PersonalityName), File.ReadAllText(personality));
+                File.AppendAllText(Path.Combine(own, Brain.PersonalityName), "\n## " + Moments.Attention + "\n[softly] A paper fox's own ask, one.\n[softly] A paper fox's own ask, two.\n[softly] A paper fox's own ask, three.\n\n## Bored ignored\n[sighing] A paper fox's own sulk, one.\n[sighing] A paper fox's own sulk, two.\n[sighing] A paper fox's own sulk, three.\n");
+                SkinFolder = own;
+                WearPersonality();
+                for (int time = 0; time < 40; time++)
+                    foreach (string line in new[] { AskLine(), AnsweredLine(false, true) })
+                    {
+                        heard("the stand-in's own", line);
+                        if (line != null && line.IndexOf("paper fox's own", StringComparison.Ordinal) >= 0) packOwn++;
+                        else if (line != null && plainSet.Contains(line.Trim()) && wrong.Count < 16) wrong.Add("a plain line over the stand-in's own: " + line);
+                    }
+                if (packOwn == 0) wrong.Add("the stand-in's own check-in lines were never said");
+            }
+            catch (Exception) { putLinesBack(); throw; }
+            finally
+            {
+                SkinFolder = skinWas;
+                WearPersonality();
+                Brain.Nickname = nickWas;
+                Personalities.Chosen = chosenWas;
+                Personalities.HeldPlain = heldWas;
+                Brain.Unpicked = unpickedWas;
+                putBack();
+            }
+            // 3. Capri worn: hers, never a plain one.
+            if (!Brain.CapriWorn) wrong.Add("Capri was not worn again after the stand-in");
+            for (int time = 0; time < 20; time++)
+                foreach (string line in new[] { AskLine(), AnsweredLine(true, false), AnsweredLine(false, false), AnsweredLine(true, true), AnsweredLine(false, true), CareCheck(Care.Names[time % Care.Names.Length]) })
+                {
+                    if (line == null) continue;
+                    if (plainSet.Contains(line.Trim()) && wrong.Count < 16) wrong.Add("Capri worn said a plain line: " + line);
+                    else if (raw.Contains(line.Trim()) || raw.Contains(line.Replace("choom", "").Trim())) hersWorn++;
+                }
+            if (hersWorn == 0) wrong.Add("Capri worn said none of her own check-in lines");
+            // Under her a meme made due does come, so the stand-in's none above is the rule, not a quiet timer.
+            try
+            {
+                for (int time = 0; time < 8 && !memeUnderHer; time++) { memeDue(); string asked = AskLine(); memeUnderHer = asked != null && memes.Contains(asked.Trim()); }
+                if (!memeUnderHer) wrong.Add("no meme came under Capri with one due, so the stand-in's check proves nothing");
+            }
+            finally { putBack(); putLinesBack(); }
+            if (wrong.Count > 0) throw new Exception("A check-in under another model: " + string.Join("; ", wrong.ToArray()));
+            checks.Add("PASS check-ins under another model: " + said + " lines across the ask, noticed and ignored (bored and not), every check-in heading, every care kind and the lonely, wanted and hunger pools say none of her " + hersCount + " lines or memes and no slang; " + plainSet.Count + " plain lines, each cue-led; the stand-in's own lines said " + packOwn + " times over the plain ones; with a meme made due " + memesDue + " times, the ask, bedtime, welcome back and " + timed + " timed lonely, wanted and hunger lines brought none, nor her silly lines or flirty openers; a line of only choom and the scroll nudge none of hers; grown lines passed " + grownPassed + " without her words and none with; Capri worn said " + hersWorn + " of hers, no plain one, and a meme when due (" + memeUnderHer + ")");
         }
 
         // Growth, Extras and Mix opened and closed quickly ten times each with her bubble up: nothing after a close may reach

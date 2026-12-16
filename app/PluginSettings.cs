@@ -22,9 +22,21 @@ namespace CapriDesktop
         // A file changed outside her cog: her warning, in a box over her first window, on its own thread.
         internal static Action<string> Tampered = Warn;
 
+#if !CROSS
+        // Her main window, so a warning from a worker finds the window to show over on its own thread.
+        internal static System.Windows.Forms.Control WarnOn;
+#endif
+
         private static void Warn(string said)
         {
 #if !CROSS
+            System.Windows.Forms.Control home = WarnOn;
+            if (home != null && home.IsHandleCreated && home.InvokeRequired)
+            {
+                try { home.BeginInvoke((System.Windows.Forms.MethodInvoker)delegate { Warn(said); }); }
+                catch (InvalidOperationException) { }
+                return;
+            }
             System.Windows.Forms.Form over = null;
             foreach (System.Windows.Forms.Form open in System.Windows.Forms.Application.OpenForms) { over = open; break; }
             if (over == null || over.IsDisposed || Displays.Test || Array.IndexOf(Environment.GetCommandLineArgs(), "--smoke-test") >= 0) return;

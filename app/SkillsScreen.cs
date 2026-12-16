@@ -235,14 +235,65 @@ namespace CapriDesktop
             return brain;
         }
 
+        // The Windows game job already armed Esc. Arming again here would erase an interrupt
+        // that arrived while the saved graphs were loading.
+        private bool live;
+        private long nextCheck;
+
+        private string workshopTitle;
+        internal void StartPlay(string title)
+        {
+            workshopTitle = title;
+            live = true;
+            nextCheck = clock.ElapsedMilliseconds + 1000;
+            Runner.Each = PlayTick;
+            Start();
+        }
+
+        private void PlayTick()
+        {
+            if (ended) return;
+            if (!Computer.ReflexOn() || Computer.Interrupted || !SkillsGuard.Alive(Window) || SkillsGuard.Front() != Window ||
+                (workshopTitle != null && Computer.WindowCaption(Window) != workshopTitle))
+            {
+                Stop("game no longer active");
+                return;
+            }
+            // One periodic check shared by all graphs, even while a long model turn is in progress.
+            if (clock.ElapsedMilliseconds >= nextCheck)
+            {
+                string refusal = AntiCheat.PlayRefusal();
+                if (refusal != null) { Stop(refusal); return; }
+                nextCheck = clock.ElapsedMilliseconds + 1000;
+            }
+            Hands.Due();
+        }
+
+        // Return recent detector labels as observations. OCR stays in the screen-reading path.
+        internal string Observations()
+        {
+            if (ended || SkillsGuard.Front() != Window) return "";
+            StringBuilder words = new StringBuilder();
+            int count = 0;
+            foreach (SkillsSighting sight in Eyes.Labels())
+            {
+                if (!Regex.IsMatch(sight.Label ?? "", @"\A[a-zA-Z0-9_ -]{1,40}\z")) continue;
+                words.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
+                    " {0} ({1:0}%, centre {2:0},{3:0})", sight.Label, sight.Score * 100,
+                    sight.X + sight.Width / 2, sight.Y + sight.Height / 2);
+                if (++count == 8) break;
+            }
+            return count == 0 ? "" : "\nLocal detections in screen pixels, observations only:" + words;
+        }
+
         // Arms the stop key's watch as her hands' turns do, then starts the clock. A stop can't fall between the check and
         // the start: a job stopped first never starts, and one stopped after is in the list for it to find.
         internal void Start()
         {
-            Computer.Arm();
+            if (!live) Computer.Arm();
             lock (gate)
             {
-                if (ended) return;
+                if (ended || (live && (Computer.Interrupted || !Computer.ReflexOn()))) return;
                 SkillsJobs.Add(this);
                 // Her eyes' detector on the card, held while the job runs.
                 if (SkillsCard.Use) { card = SkillsCard.Take(); Eyes.Detectors.Add(card); }
@@ -287,10 +338,12 @@ namespace CapriDesktop
         {
             if (Computer.Interrupted) { Stop("the stop key"); return "stop: the stop key"; }
             if (ended) return "stop: " + Why;
+            if (live && !Computer.ReflexOn()) return "stop: Instant reflex is off";
             if (!SkillsGuard.Alive(Window)) { Stop("its window closed"); return "stop: its window closed"; }
             if (SkillsGuard.Hers(Window)) { Stop("it is her own window"); return "stop: it is her own window"; }
             if (SkillsGuard.Front() != Window) { lock (gate) acts.Clear(); Hands.LetGoAll(); return "pause: its window isn't in front"; }
             if (!acting) return null;
+            if (workshopTitle != null && Computer.WindowCaption(Window) != workshopTitle) return "stop: player changed";
             if (Computer.HerOwnActing) return "busy: her hands are in use";
             lock (gate)
             {

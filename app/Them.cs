@@ -5,8 +5,8 @@ using System.Text.RegularExpressions;
 
 namespace CapriDesktop
 {
-    // Fills her lines' tokens from me.md: %gender% (boy or girl, else a pet name of theirs), %userPetName% (what she calls
-    // them), %neonPetName% (what they call her), %he% %them% %their% %is% %name% %mate% %bits%; %boy%, %petname%, %capriPetName% old names.
+    // Fills her lines' tokens: from me.md %gender% %userPetName% %neonPetName% %he% %them% %their% %is% %name% %mate% %bits%
+    // (and old %boy% %petname% %capriPetName%); %herName% is the worn model's name.
     internal static class Them
     {
         private static readonly object gate = new object();
@@ -24,18 +24,25 @@ namespace CapriDesktop
 
         internal static string Watched { get { lock (gate) return path; } }
 
-        // Replaces the tokens in a line she is about to say, and Capri in it with her personality's name.
-        internal static string Fill(string line)
+        // Replaces the tokens in a line she is about to say, and Capri in it with her personality's name. Another model's
+        // line loses Capri's Night City slang before its tokens go in; own is false for someone else's words read out.
+        internal static string Fill(string line, bool own = true)
         {
             if (string.IsNullOrEmpty(line)) return line;
             line = Brain.AsHer(line);
-            if (line.IndexOf('%') < 0) return line;
+            if (own) line = Brain.Unslanged(line, Brain.Nickname);
+            return line.IndexOf('%') < 0 ? line : Filled(line);
+        }
+
+        private static string Filled(string line)
+        {
             Fresh();
             lock (gate)
             {
                 string said = line;
                 // Boy or girl only; anyone else is called one of their pet names, never "good they".
                 string gender = boy.Length > 0 ? boy : Pet;
+                said = Swap(said, "%herName%", Brain.HerName);
                 said = Swap(said, "%gender%", gender);
                 said = Swap(said, "%boy%", gender);
                 said = Swap(said, "%neonPetName%", CapriPet);
@@ -88,6 +95,11 @@ namespace CapriDesktop
             "partner", "buddy", "tiger", "genius", "weirdo", "menace to society", "chaos engine",
             "problem", "handful", "danger", "trooper", "operator", "ringleader", "firecracker"
         };
+
+        // Her neutral pool without Capri's slang, for another model.
+        private static readonly string[] PlainMates = Array.FindAll(Mates, one => one != "choom" && one != "choomba" && one != "preem one");
+
+        private static string Neutral() { string[] from = Brain.Slangy ? Mates : PlainMates; return from[dice.Next(from.Length)]; }
 
         private static readonly Random dice = new Random();
 
@@ -208,7 +220,7 @@ namespace CapriDesktop
                 lock (gate)
                 {
                     if (fond != null && fond.Length > 0 && dice.Next(3) > 0) return fond[dice.Next(fond.Length)];
-                    return Mates[dice.Next(Mates.Length)];
+                    return Neutral();
                 }
             }
         }
@@ -237,7 +249,7 @@ namespace CapriDesktop
                 lock (gate)
                 {
                     if (fond != null && fond.Length > 0) return fond[dice.Next(fond.Length)];
-                    return Mates[dice.Next(Mates.Length)];
+                    return Neutral();
                 }
             }
         }

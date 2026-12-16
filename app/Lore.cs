@@ -186,13 +186,13 @@ namespace CapriDesktop
         // megabytes. Her stories work the same at any size otherwise.
         internal const long MostEditable = 262144;
 
-        // ---------- The pack beside the installer ----------
-        // Her stories live in lore.md beside Capri-Setup.exe, not the exe, so the exe stays the same. Setup merges it
-        // by heading once per pack: their rewrites and deletions stand.
+        // ---------- The pack her stories come in ----------
+        // Her stories come in her model pack's lore.md, laid into her own file by heading once per pack: their rewrites
+        // and deletions stand.
         internal const string PackName = "lore.md";
         internal const string PackMark = "lore.pack";
 
-        // Where the pack sits: beside her exe, which is where setup puts it.
+        // Where the pack sits: her pack's folder, set once the mods are read; null without her pack.
         internal static string PackPath;
 
         // The six moods a story can carry, and which of hers picks each. Hers from the other side come from whatever
@@ -220,8 +220,8 @@ namespace CapriDesktop
             try { return StoryMoodFor == null ? null : StoryMoodFor(hers); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
         }
 
-        // Each story's mood, from the "> mood:" line under its heading: hers first, then the pack beside her exe, so a
-        // lore.md laid before the tags existed still gets them.
+        // Each story's mood, from the "> mood:" line under its heading: hers first, then her pack's, so a lore.md laid
+        // before the tags existed still gets them.
         private static Dictionary<string, string> moodsRead;
         private static long moodsStamp = -1;
 
@@ -303,7 +303,7 @@ namespace CapriDesktop
         internal static int Laid()
         {
             int added = LaidBase();
-            // Numbered packs beside her exe go into the numbered file of the same name beside hers.
+            // Numbered packs in her pack's folder go into the numbered file of the same name beside hers.
             try
             {
                 if (string.IsNullOrEmpty(PackPath) || string.IsNullOrEmpty(Kept) || string.IsNullOrEmpty(PackMarked)) return added;
@@ -523,7 +523,10 @@ namespace CapriDesktop
             if (worn != null || Brain.HerName == Brain.DefaultName) return all;
             HashSet<string> stock = new HashSet<string>(StringComparer.Ordinal);
             string shipped = Text;
-            try { if (PackPath != null && File.Exists(PackPath)) shipped += "\n" + File.ReadAllText(PackPath); } catch (IOException) { }
+            bool packThere = false;
+            try { if (PackPath != null && File.Exists(PackPath)) { shipped += "\n" + File.ReadAllText(PackPath); packThere = true; } } catch (IOException) { }
+            // Without her pack to tell its pieces from theirs, none of her file is told for another model.
+            if (!packThere) return new string[0];
             foreach (KeyValuePair<string, List<string>> one in Pieces(shipped)) stock.Add(one.Key + "\n" + string.Join("\n", one.Value.ToArray()));
             List<string> kept = new List<string>();
             foreach (string one in all)

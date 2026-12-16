@@ -146,8 +146,7 @@ namespace CapriDesktop
         {
             private sealed class Line { internal bool Section; internal string Id, Name, Owner; internal Rectangle Bounds; }
 
-            // The row picked, by its id ("s:" a section's, an app's own): Up and Down pick, Ctrl with them moves it, as
-            // Ctrl and an arrow move a tile on TOOLS.
+            // The row picked, by its id ("s:" a section's, an app's own): Up and Down pick, Ctrl with them moves it.
             internal string Picked;
             internal event Action PickedChanged;
 

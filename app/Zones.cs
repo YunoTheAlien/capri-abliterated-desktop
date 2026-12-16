@@ -209,7 +209,7 @@ namespace CapriDesktop
             try
             {
                 Brain.SenpaiOn = false;
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 File.WriteAllText(first, "# Packfirst\r\n\r\nMine.\r\n");
                 string file = Path.Combine(output, "packtest" + Mods.Extension);
                 File.WriteAllText(file, "{\"format\":1,\"id\":\"packtest\",\"name\":\"Pack test\",\"version\":\"1\",\"author\":\"Smoke\",\"description\":\"A test.\","
@@ -223,12 +223,12 @@ namespace CapriDesktop
                 if (File.ReadAllText(first).IndexOf("Mine.", StringComparison.Ordinal) < 0) throw new Exception("A mod wrote over a personality that was there first.");
                 string other = Personalities.SenpaiPathOf("Packother");
                 if (other != null && File.Exists(other)) throw new Exception("A mod's senpai personality was written with the switch off.");
-                foreach (Mod one in mods.All.ToArray()) mods.Remove(one);
+                mods.Clear();
                 if (File.Exists(pack) || File.Exists(mood)) throw new Exception("Removing the mod left its personality or mood behind.");
                 if (!File.Exists(first)) throw new Exception("Removing the mod took a personality it never wrote.");
                 if (!mainframe.ImportMod(file)) throw new Exception("The pack mod was not taken in a second time.");
                 File.AppendAllText(pack, "Edited.\r\n");
-                foreach (Mod one in mods.All.ToArray()) mods.Remove(one);
+                mods.Clear();
                 if (!File.Exists(pack)) throw new Exception("Removing the mod took a personality somebody had edited.");
                 checks.Add("PASS a mod's personalities and moods are written when it is on and taken away when it is not, an edited one stays, one that was there first is never written over, and a senpai one waits for the switch");
             }
@@ -273,7 +273,7 @@ namespace CapriDesktop
             };
             try
             {
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 if (string.IsNullOrEmpty(zone)) throw new Exception("Her moments pool has no zone name, so nothing could claim it.");
                 if (Zones.Claimed(zone) != null) throw new Exception("A zone was taken before any mod claimed it.");
                 string[] hers = Moments.Lines(Moments.PopIn);
@@ -299,7 +299,7 @@ namespace CapriDesktop
                 if (!mainframe.ImportMod(write("zoneone", first, other))) throw new Exception("A zone mod that moved to another zone was refused: " + mainframe.ModStatusText);
                 if (Zones.Claimed(other) == null) throw new Exception("A zone mod did not take the zone it moved to.");
                 if (Zones.Claimed(zone) != null || !says(hers)) throw new Exception("A zone mod that stopped claiming a zone kept holding it.");
-                foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+                mods.Clear();
                 checks.Add("PASS mod zones: a mod that changes which zone it claims lets the old one go, so a zone cannot be left held by a mod no longer asking for it");
 
                 if (!mainframe.ImportMod(write("zoneone", first, zone))) throw new Exception("The first zone mod was refused the third time.");
@@ -345,7 +345,7 @@ namespace CapriDesktop
             finally
             {
                 mainframe.ModAsk = askWas;
-                foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+                mods.Clear();
                 Zones.DropAll();
                 // Her own code mods it stopped, laid again and running, so no check after it finds them gone.
                 ModsBack();
@@ -377,7 +377,7 @@ namespace CapriDesktop
                 string named = files[at, 0], path = files[at, 1];
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
                 read++;
-                foreach (KeyValuePair<string, string[]> pool in LineFile.PoolsForTest(File.ReadAllText(path)))
+                foreach (KeyValuePair<string, string[]> pool in LineFile.Parsed(File.ReadAllText(path)))
                 {
                     if (pool.Value == null) continue;
                     pooled++;
@@ -394,7 +394,7 @@ namespace CapriDesktop
             // since a bare "#" would put the preamble in scope and a title matching a section name would make it
             // readable.
             string made = "# Rainy days\n\n>! A note.\n\n" + CapriDesktop.Notes.ResetKey + ": 0\n\n## rainy days\n\npuzzles\n";
-            Dictionary<string, string[]> got = LineFile.PoolsForTest(made);
+            Dictionary<string, string[]> got = LineFile.Parsed(made);
             string[] right;
             if (!got.TryGetValue("rainy days", out right) || right == null || right.Length != 1 || right[0] != "puzzles")
                 throw new Exception("Her reader did not keep the preamble out of a section whose name repeats the title: "

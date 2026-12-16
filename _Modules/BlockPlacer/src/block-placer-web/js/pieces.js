@@ -157,9 +157,9 @@ export function ovenPiece(name = 'Oven') {
       { kind: 'place', name: 'Inside', inside: true, cells: [[0, 1, 0]], face: 4, facing: 0 }],
   };
 }
-// Its two states: the door shut and open flat.
-export const OVEN_STATES = [{ name: 'Shut', v: { door: [0, 0, 0] } }, { name: 'Open', v: { door: [90, 0, 0] } }];
-// Its two clips, made as the animation maker makes them: the door open (down to flat) and shut, once each.
+// Its two states: the door closed and open flat.
+export const OVEN_STATES = [{ name: 'Closed', v: { door: [0, 0, 0] } }, { name: 'Open', v: { door: [90, 0, 0] } }];
+// Its two clips, made as the animation maker makes them: the door open (down to flat) and close, once each.
 export const OVEN_CLIPS = [
   { name: 'open', kind: 'once', frames: 6, fps: 12, keys: { door: [{ f: 0, v: [0, 0, 0], ease: 'ease in-out' }, { f: 6, v: [90, 0, 0], ease: 'ease in-out' }] } },
   { name: 'close', kind: 'once', frames: 6, fps: 12, keys: { door: [{ f: 0, v: [90, 0, 0], ease: 'ease in-out' }, { f: 6, v: [0, 0, 0], ease: 'ease in-out' }] } },
@@ -242,23 +242,23 @@ export function gatePiece(name = 'Gate') {
   return {
     name, kind: 'Build', size: [6, 4, 1], icon: 'gate', version: 1, cells, bits,
     joints: [hinge('left leaf', 'body', [5, 0, 0], left, [-90, 0]), hinge('right leaf', 'body', [1, 0, 0], leaf(1), [0, 90]), hinge('side door', 'left leaf', [4, 0, 0], door, [-90, 0])],
-    zones: [{ kind: 'use', name: 'Gate', cells: left.concat(leaf(1)), face: 5, facing: 2, plays: 'open gate', then: 'shut gate' },
-      { kind: 'use', name: 'Side door', cells: door, face: 5, facing: 2, plays: 'open door', then: 'shut door' }],
+    zones: [{ kind: 'use', name: 'Gate', cells: left.concat(leaf(1)), face: 5, facing: 2, plays: 'open gate', then: 'close gate' },
+      { kind: 'use', name: 'Side door', cells: door, face: 5, facing: 2, plays: 'open door', then: 'close door' }],
   };
 }
 export const GATE_CLIPS = [
-  clipOf('open gate', Object.assign(turnKey('left leaf', 0, -90, 12), turnKey('right leaf', 0, 90, 12)), 12), clipOf('shut gate', Object.assign(turnKey('left leaf', -90, 0, 12), turnKey('right leaf', 90, 0, 12)), 12),
-  clipOf('open door', turnKey('side door', 0, -90)), clipOf('shut door', turnKey('side door', -90, 0)),
+  clipOf('open gate', Object.assign(turnKey('left leaf', 0, -90, 12), turnKey('right leaf', 0, 90, 12)), 12), clipOf('close gate', Object.assign(turnKey('left leaf', -90, 0, 12), turnKey('right leaf', 90, 0, 12)), 12),
+  clipOf('open door', turnKey('side door', 0, -90)), clipOf('close door', turnKey('side door', -90, 0)),
 ];
 
-export const GATE_STATES = [{ name: 'Shut', v: { 'left leaf': [0, 0, 0], 'right leaf': [0, 0, 0] } }, { name: 'Open', v: { 'left leaf': [0, -90, 0], 'right leaf': [0, 90, 0] } }];
+export const GATE_STATES = [{ name: 'Closed', v: { 'left leaf': [0, 0, 0], 'right leaf': [0, 0, 0] } }, { name: 'Open', v: { 'left leaf': [0, -90, 0], 'right leaf': [0, 90, 0] } }];
 
 // A control console: a stone desk under 6 buttons, 2 rows of 3, read left to right from the front, each a Press zone on
 // its cell's front face. One panel face for all; a cap stands proud of it by its sink depth (one bit if it only
 // lights). One of each look: sink, light, sink and light, 2 bits deep, and a toggle that lights.
 export const CONSOLE_BUTTONS = [
-  { name: 'Curtains open', colour: 0x3cb45a, sink: true, depth: 1 }, { name: 'Curtains half', colour: 0xe0b030, light: true }, { name: 'Curtains shut', colour: 0xd04040, sink: true, light: true, depth: 1 },
-  { name: 'Door 40', colour: 0x3c78d8, sink: true, depth: 2 }, { name: 'Door shut', colour: 0x8a5ad0, sink: true, light: true, depth: 1 }, { name: 'Gate', colour: 0xe07a28, toggle: true, light: true, sink: true, depth: 1 },
+  { name: 'Curtains open', colour: 0x3cb45a, sink: true, depth: 1 }, { name: 'Curtains half', colour: 0xe0b030, light: true }, { name: 'Curtains closed', colour: 0xd04040, sink: true, light: true, depth: 1 },
+  { name: 'Door 40', colour: 0x3c78d8, sink: true, depth: 2 }, { name: 'Door closed', colour: 0x8a5ad0, sink: true, light: true, depth: 1 }, { name: 'Gate', colour: 0xe07a28, toggle: true, light: true, sink: true, depth: 1 },
 ];
 export function consolePiece(name = 'Console') {
   const cells = [[0, 0, 0, 'stone', 0], [1, 0, 0, 'stone', 0], [2, 0, 0, 'stone', 0]], bits = [], zones = [];

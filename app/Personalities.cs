@@ -789,6 +789,12 @@ namespace CapriDesktop
                 {
                     string[] mine = pool;
                     pool = grown(under, active, set, pool);
+                    // Grown under her: another model passes only the ones with none of her words.
+                    if (pool != null && !ReferenceEquals(pool, mine) && !Brain.CapriWorn)
+                    {
+                        HashSet<string> kept = new HashSet<string>(mine ?? new string[0], StringComparer.OrdinalIgnoreCase);
+                        pool = Array.FindAll(pool, row => kept.Contains(row ?? "") || !Moments.HersOnly.IsMatch(row ?? ""));
+                    }
                     // The grown ones named for their pool, so her log says where each came from and they go undressed.
                     if (pool != null && !ReferenceEquals(pool, mine))
                     {

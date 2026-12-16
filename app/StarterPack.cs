@@ -202,7 +202,7 @@ namespace CapriDesktop
                     Dictionary<string, string> stocked = Pairs(Path.Combine(data, "mods", StockedFile));
                     if (!stocked.ContainsKey("neoni") || stocked.ContainsKey("tamagotchi")) wrong.Add("stocked.txt: " + string.Join(", ", new List<string>(stocked.Keys).ToArray()));
                     if (File.ReadAllText(kept) != "theirs") wrong.Add("a picture already there was laid over");
-                    foreach (string name in pictureNames) if (!File.Exists(Path.Combine(pictures, name))) wrong.Add("Neoni's " + name + " wasn't laid");
+                    foreach (string name in pictureNames) if (!ModWeb.Has(pictures, name)) wrong.Add("Neoni's " + name + " wasn't laid");
                     if (Directory.Exists(under) && Directory.GetFiles(under, "*", SearchOption.AllDirectories).Length > 0) wrong.Add("downloads were left behind");
                     // The next start: only the pet game wanted; one taken out stays out.
                     File.Delete(list.All.Find(mod => mod.File.Id == "screensaver").Path);

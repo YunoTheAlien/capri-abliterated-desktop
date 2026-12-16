@@ -71,7 +71,7 @@ namespace CapriDesktop
             }
             ThreadPool.QueueUserWorkItem(delegate
             {
-                try { Warm(joined); }
+                try { using (AskPace.Live(live)) Warm(joined); }
                 catch (Exception caughtOne) { Brain.Caught(caughtOne); }
                 finally { lock (gate) { if (!live) busy = false; flying.Remove(joined); } }
             });

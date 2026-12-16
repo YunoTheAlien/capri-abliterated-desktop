@@ -108,7 +108,7 @@ namespace CapriDesktop
         // clip goes on underneath, so everything asking what she is doing still sees her sleep, her perch and so on.
         private string slotKey;
         private Clip[] slotParts;
-        private Clip slotNow;
+        private Clip slotNow, slotTalk;
         private double slotStart;
         private readonly List<Clip> slotMade = new List<Clip>();
 
@@ -137,7 +137,7 @@ namespace CapriDesktop
             if (states.Count == 0) return;
             List<Mods.SkinMove> always = new List<Mods.SkinMove>(), turns = new List<Mods.SkinMove>();
             foreach (Mods.SkinMove move in Mods.MovesNow)
-                if (Array.Exists(move.When, state => states.Contains(state))) (move.Rotation ? turns : always).Add(move);
+                if ((!move.Seated || clip == perch) && Array.Exists(move.When, state => states.Contains(state))) (move.Rotation ? turns : always).Add(move);
             Mods.SkinMove picked = always.Count > 0 ? always[moveDice.Next(always.Count)] : null;
             if (picked == null && turns.Count > 0) { int roll = moveDice.Next(turns.Count + 1); if (roll < turns.Count) picked = turns[roll]; }
             if (picked == null) return;
@@ -147,6 +147,12 @@ namespace CapriDesktop
             parts.Add(picked.In.Key != null ? Clip.Move(picked.Name + "/in", picked.In.Key, picked.In.Value, picked.Fps, false, like) : null);
             for (int w = 0; w < picked.Works.Count; w++) parts.Add(Clip.Move(w == 0 ? picked.Name : picked.Name + "/" + (w + 1), picked.Works[w].Key, picked.Works[w].Value, picked.Fps, picked.Loop, like));
             foreach (Clip part in parts) if (part != null) { part.Load(false); slotMade.Add(part); }
+            if (picked.Talk != null)
+            {
+                slotTalk = Clip.Move(picked.Name + "_talk", picked.Talk, picked.Frames, picked.Fps, true, like);
+                slotMade.Add(slotTalk);
+                slotTalk.Warm(false);
+            }
             slotParts = parts.ToArray();
             slotNow = slotParts[0] ?? slotParts[1 + moveDice.Next(slotParts.Length - 1)];
             slotStart = now;
@@ -171,6 +177,11 @@ namespace CapriDesktop
                 else { slotNow = slotParts[1 + moveDice.Next(slotParts.Length - 1)]; slotStart = now; index = 0; }
             }
             cell = slotNow.CellAt(Math.Min(index, slotNow.Ticks - 1));
+            if (slotTalk != null && TalkingNow)
+            {
+                slotTalk.Load(false);
+                return slotTalk;
+            }
             return slotNow;
         }
 
@@ -180,6 +191,7 @@ namespace CapriDesktop
             slotMade.Clear();
             slotParts = null;
             slotNow = null;
+            slotTalk = null;
             slotKey = null;
         }
 

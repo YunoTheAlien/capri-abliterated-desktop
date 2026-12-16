@@ -602,6 +602,11 @@ namespace CapriDesktop
 
         private static string Short(string text) { return text.Length > 40 ? text.Substring(0, 40) : text; }
 
+#if CHECKS
+        // A check's way in: one ask as the hub sends it.
+        internal static string PostFor(string url, string json, string key = null) { int status; return Post(url, "openai", key, json, 10, out status); }
+#endif
+
         // A request carrying nothing of hers: no app name, version or repo, only what the provider needs.
         private static string Post(string url, string format, string key, string json, int waitSeconds, out int status)
         {
@@ -618,6 +623,8 @@ namespace CapriDesktop
             else if (key != null) request.Headers["Authorization"] = "Bearer " + key;
             byte[] bytes = new UTF8Encoding(false).GetBytes(json);
             request.ContentLength = bytes.Length;
+            // A link with no key is a keyless brain: paced, and at the short, live pace, as another program waits on it.
+            if (key == null) AskPace.Before(url, true);
             using (Stream into = request.GetRequestStream()) into.Write(bytes, 0, bytes.Length);
             HttpWebResponse response;
             try { response = (HttpWebResponse)request.GetResponse(); }

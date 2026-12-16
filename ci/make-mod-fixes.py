@@ -1,6 +1,6 @@
 # Makes assets/mod-fixes.json: our fix for each of upstream's store mods by its file's SHA-256, from the adaption layer's
 # verdicts. None of their text goes in beyond a step's anchors. MOD_UPSTREAM: their mods; MOD_ADAPTED: the adapted folder.
-import hashlib, json, os, re, sys
+import hashlib, json, os, re, sys, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 UP = os.environ.get("MOD_UPSTREAM") or os.path.join(ROOT, "agents", "mods-survey", "lachydotmcg-capri-mods-0ba7a7d", "mods")
@@ -190,7 +190,15 @@ def sha(path):
 
 
 def version(path):
-    t = open(path, encoding="utf-8", errors="replace").read(6000)
+    # A model pack is a zip: only its skin.json is read, never its personality or lore.
+    if path.endswith(".capri-skin"):
+        try:
+            with zipfile.ZipFile(path) as skin:
+                t = skin.read("skin.json").decode("utf-8", "replace")
+        except (OSError, KeyError, zipfile.BadZipFile):
+            return None
+    else:
+        t = open(path, encoding="utf-8", errors="replace").read(6000)
     v = re.search(r'(?m)^(?://\s*)?version:\s*(\S+)', t) or re.search(r'"version"\s*:\s*"([^"]+)"', t)
     return v.group(1) if v else None
 

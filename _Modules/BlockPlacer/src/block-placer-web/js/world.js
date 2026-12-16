@@ -108,7 +108,8 @@ export const FLOW_FILL = [0.04, 0.03, 0.02, 0.01];
 export const flowSection = (i, n) => (i === 1 ? 4 : i === 2 ? 3 : i === n && n >= 4 ? 1 : 2);
 const FOOT_TURNS = [[0, -1, 0, 0], [0, 1, 0, 12], [1, 0, 0, 6], [-1, 0, 0, 8], [0, 0, 1, 4], [0, 0, -1, 5]];
 export const footTurn = d => { const t = FOOT_TURNS.find(f => f[0] === d[0] && f[1] === d[1] && f[2] === d[2]); return t ? t[3] : 0; };
-export const GROWS_ON = { cactus: ['redsand'], dry_shrub: ['redsand'], kelp: ['sand'], blueberry_bush_ripe: ['grass'] };
+const forageGround = ['sand','gravel_dirt','snow','redsand','stone_snow','grass','permafrost','permafrost_stones','permafrost_moss'];
+export const GROWS_ON = { rock: forageGround, fallen_branch: forageGround, cactus: ['redsand'], dry_shrub: ['redsand'], kelp: ['sand'], blueberry_bush_ripe: ['grass'] };
 for (const n of ['mushroom_red', 'mushroom_brown', 'mushroom_tan', 'grass_brown', 'grass_tan', 'grass1', 'grass2', 'grass3', 'grass4', 'wheat1', 'wheat2',
   'wheat3', 'wheat4', ...FERNS, ...FLOWERS]) GROWS_ON[n] = ['grass'];
 for (const n of MARRAM) GROWS_ON[n] = ['sand'];
@@ -118,6 +119,9 @@ export class World {
   constructor(seed, blocks, opts) {
     this.seed = seed >>> 0;
     this.flat = !!(opts && opts.flat);
+    this.forage = !this.flat && opts?.forage === true;
+    this.vines = !this.flat && opts?.vines === true;
+    this.terrain = !this.flat && opts?.terrain === 'riverside-v1' ? 'riverside-v1' : undefined;
     this.blocks = blocks;
     this.chunks = new Map();
     this.changedChunks = new Set();
@@ -125,6 +129,8 @@ export class World {
     // Which way a placed block lies, 1 to 23 (six facings, four spins each); 0 (as drawn) is not kept.
     this.facing = new Map();
     this.built = new Set();
+    // Trees planted by hand and their current growth stage (trees.js).
+    this.trees = new Map();
     this.changed = [];
     const noise = (name, f, fractal) => {
       const n = new FastNoiseLite(childSeed(this.seed, name));
@@ -133,6 +139,7 @@ export class World {
       return n;
     };
     this.noise = { ground: noise('ground', 0.012, true), hills: noise('hills', 0.004), caves: noise('caves', 0.06), heat: noise('heat', 0.006), wet: noise('wet', 0.008) };
+    this.river = noise('river-course', 0.009);
     this.columns = new Map();
     this.rocks = new Map();
     this.geodes = new Map();
@@ -144,9 +151,25 @@ export class World {
   // A hash of a cell and a salt: the same seed always makes the same choice there.
   hash(x, y, z, salt) { return (Math.imul(x * 73856093 ^ y * 19349663 ^ z * 83492791 ^ salt ^ this.seed, 2654435761) >>> 0) / 4294967296; }
 
+  // A continuous watercourse with an accessible floodplain near the starting bank.
+  // One cached cross-section serves the columns in each row while generating a chunk.
+  riverSection(z) {
+    if (this.riverRow?.z !== z) this.riverRow = {
+      z, centre: 64 + 34 * this.river.GetNoise(0, z) + 9 * this.river.GetNoise(0, z * 2.7),
+      width: 5.5 + 1.8 * this.river.GetNoise(182, z)
+    };
+    return this.riverRow;
+  }
+
   surface(x, z) {
     const n = this.noise.ground.GetNoise(x, z), big = this.noise.hills.GetNoise(x, z);
-    return Math.round(SEA + 2 + n * 7 + Math.max(0, big) * 14);
+    const highland = SEA + 2 + n * 7 + Math.max(0, big) * 14;
+    if (!this.terrain) return Math.round(highland);
+    const river = this.riverSection(z), bank = Math.abs(x - river.centre) - river.width;
+    if (bank < 0) return SEA - 1 - Math.floor(Math.min(3,-bank*.65));
+    const meadow = SEA + Math.min(4, bank*.25) + n*Math.min(2,bank*.12);
+    const t = Math.min(1,bank/29), blend = t*t*(3-2*t);
+    return Math.round(meadow*(1-blend) + highland*blend);
   }
 
   // What a column is: its ground's height, its biome and what grows on it. Kept a while, as pieces above and below ask too.
@@ -162,6 +185,10 @@ export class World {
     // Clay in patches under shallow water. Permafrost under all the snow, and on the row below it, where no snow lies,
     // bare, mossy or stony in patches with grass between.
     if (skin === 'sand' && top < SEA && top >= SEA - 4 && this.hash(x >> 2, 0, z >> 2, 51) < 0.22) skin = 'clay';
+    if (this.terrain && skin === 'sand' && top >= SEA - 2) {
+      const river = this.riverSection(z);
+      if (Math.abs(Math.abs(x-river.centre)-river.width) < 4 && damp > 0) skin = 'gravel_dirt';
+    }
     const frost = top >= SNOW - 4 && !dry, p = this.hash(x >> 2, 0, z >> 2, 53);
     if (frost && top === SNOW - 4) skin = p < 0.3 ? 'permafrost_moss' : p < 0.5 ? 'permafrost' : p < 0.65 ? 'permafrost_stones' : skin;
     let grows = null, tree = null, lily = false;
@@ -198,6 +225,11 @@ export class World {
     else if (hot > 0.25 && depth >= 2 && depth <= 8 && this.hash(x >> 2, 0, z >> 2, 73) < 0.35) { skin = pick(REEF, 37); if (r < 0.4 && depth >= 3) grows = { block: pick(CORALS, 41), tall: 1 }; }
     else if (hot < 0.1 && skin === 'sand' && depth >= 3 && depth <= 8 && this.hash(x >> 3, 0, z >> 3, 75) < 0.35) { if (r < 0.3) grows = { block: 'kelp', tall: 1 + Math.floor(this.hash(x, 0, z, 29) * (depth - 2)) }; }
     else if (hot <= 0.25 && depth >= 1 && depth <= 2 && this.hash(x >> 2, 0, z >> 2, 77) < 0.25 && r < 0.35) lily = true;
+    if (this.forage && top >= SEA && !tree && !grows && forageGround.includes(skin)) {
+      const loose = this.hash(x, 0, z, 117);
+      if (loose < (skin === 'gravel_dirt' ? 0.13 : 0.048)) grows = { block: 'rock', tall: 1 };
+      else if (loose > 0.957) grows = { block: 'fallen_branch', tall: 1 };
+    }
     c = { top, dry, cold, frost, hot, skin, grows, tree, lily };
     if (this.columns.size > 40000) this.columns.clear();
     this.columns.set(k, c);
@@ -360,16 +392,19 @@ export class World {
       const col = this.column(tx, tz);
       if (!col.tree) continue;
       const crown = col.top + col.tree.tall, leaf = this.id(col.tree.leaf), shape = col.tree.shape, apple = this.id('apple_hanging');
+      const hang = this.vines && !shape && !col.tree.apples && this.blocks.byName.vine;
       for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = -3; dy <= 1; dy++) {
         if (dx === 0 && dz === 0 && dy < 1) continue;
         // A pine's crown narrows to a point; a bush is a small mound round its stem; the rest are round.
         const across = Math.hypot(dx, dz), side = Math.abs(dx) + Math.abs(dz);
-        if (shape === 'cone' ? across > [2.5, 2.2, 1.5, 1, 0][dy + 3] : shape === 'bush' ? dy < 0 || side > 1 : dy < -1 || side + Math.abs(dy) > 3) continue;
+        // At the outer edge under an ordinary broadleaf crown, never through a neighbouring trunk.
+        const vine = hang && dy === -2 && side === 2 && this.hash(tx+dx,crown,tz+dz,93)<0.12;
+        if (!vine && (shape === 'cone' ? across > [2.5, 2.2, 1.5, 1, 0][dy + 3] : shape === 'bush' ? dy < 0 || side > 1 : dy < -1 || side + Math.abs(dy) > 3)) continue;
         const x = tx + dx, y = crown + dy, z = tz + dz;
         if (x < cx * CHUNK || x >= cx * CHUNK + CHUNK || z < cz * CHUNK || z >= cz * CHUNK + CHUNK || y < y0 || y >= y0 + CHUNK) continue;
         const i = ((y - y0) * CHUNK + (z - cz * CHUNK)) * CHUNK + (x - cx * CHUNK);
         // An apple tree's apples hang in the lowest leaves.
-        if (c[i] === AIR) c[i] = col.tree.apples && dy === -1 && this.hash(x, y, z, 79) < 0.2 ? apple : leaf;
+        if (c[i] === AIR) c[i] = vine ? hang.id : col.tree.apples && dy === -1 && this.hash(x, y, z, 79) < 0.2 ? apple : leaf;
       }
     }
     this.chunks.set(k, c);
@@ -401,6 +436,14 @@ export class World {
     if (Math.abs(x) > CAP || Math.abs(y) > CAP || Math.abs(z) > CAP) return AIR;
     const w = this.where(x, y, z);
     return this.chunk(w.cx, w.cy, w.cz)[w.i];
+  }
+
+  // A page-frame read that must never make terrain. Movement, aiming and the minimap use this while the worker is
+  // preparing the next piece; undefined means that piece is not ready yet. Editing and explicit generation use get.
+  peek(x, y, z) {
+    if (Math.abs(x) > CAP || Math.abs(y) > CAP || Math.abs(z) > CAP) return AIR;
+    const w = this.where(x, y, z), c = this.chunks.get(this.key(w.cx, w.cy, w.cz));
+    return c ? c[w.i] : undefined;
   }
 
   // The blueprint world's floor stays as it is.
@@ -469,20 +512,25 @@ export class World {
   // Only changed pieces are saved, as the cells that differ from the seed's.
   save() {
     const edits = [];
+    const fresh = this.changedChunks.size ? new World(this.seed, this.blocks, this) : null;
     for (const k of this.changedChunks) {
       const c = this.chunks.get(k); if (!c) continue;
-      const fresh = new World(this.seed, this.blocks, { flat: this.flat }), [cx, cy, cz] = k.split(',').map(Number), f = fresh.chunk(cx, cy, cz);
+      const [cx, cy, cz] = k.split(',').map(Number), f = fresh.chunk(cx, cy, cz);
       for (let i = 0; i < c.length; i++) if (c[i] !== f[i]) edits.push([k, i, c[i]]);
     }
     const bits = [];
     for (const [cell, grid] of this.bits) bits.push([cell, Array.from(grid)]);
     // Blocks by name (version 3), so blocks added to the page later never change what a save holds.
-    return { seed: this.seed, version: 3, flat: this.flat || undefined, names: this.blocks.list.map(b => b.name), edits, bits, materials: materialsSaved(), facing: [...this.facing] };
+    return { seed: this.seed, version: 3, flat: this.flat || undefined, terrain: this.terrain, forage: this.forage || undefined, vines: this.vines || undefined, names: this.blocks.list.map(b => b.name), edits, bits, materials: materialsSaved(), facing: [...this.facing], trees: this.trees.size ? [...this.trees] : undefined };
   }
 
   load(data) {
-    this.chunks.clear(); this.bits.clear(); this.built.clear(); this.changedChunks.clear(); this.facing.clear();
+    this.chunks.clear(); this.bits.clear(); this.built.clear(); this.changedChunks.clear(); this.facing.clear(); this.trees.clear();
     if (data.version !== 2 && data.version !== 3) return;
+    this.forage = !this.flat && data.forage === true;
+    this.vines = !this.flat && data.vines === true;
+    this.terrain = !this.flat && data.terrain === 'riverside-v1' ? data.terrain : undefined;
+    this.columns.clear(); this.rocks.clear(); this.geodes.clear();
     const since = this.blocks.byName[SINCE_V2].id;
     const idOf = data.version === 3 ? data.names.map(n => this.blocks.byName[n] ? this.blocks.byName[n].id : this.id('stone')) : null;
     for (const [k, i, n] of data.edits || []) {
@@ -495,5 +543,6 @@ export class World {
     const known = n => !!this.blocks.byName[n];
     for (const [cell, grid] of data.bits || []) { this.bits.set(cell, materialsIn(Uint32Array.from(grid), data.materials, known)); this.built.add(cell); }
     for (const [cell, f] of data.facing || []) this.facing.set(cell, f);
+    for (const [cell, t] of data.trees || []) if (typeof cell === 'string' && t && typeof t === 'object') this.trees.set(cell, Object.assign({}, t));
   }
 }

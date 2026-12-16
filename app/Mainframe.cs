@@ -353,6 +353,8 @@ namespace CapriDesktop
         // the old bottom could not be scrolled to at all. Never shorter than the number it replaces.
         private int pageTall;
         private int wheel;
+        // The band under TOOLS that holds her own keys.
+        private Head mainBand;
         // A wheel turn glides the page to where it's headed over a few frames, instead of jumping a row at a time (Lachy).
         private const double GlideMs = 140;
         private readonly Clock.Frames glide = new Clock.Frames("settings glide") { Interval = Clock.PanelMs };
@@ -716,8 +718,8 @@ namespace CapriDesktop
             installNote = Caption("", 28, InstallAt + 2, Font, White);
             installNote.Visible = false;
             int v = VoiceHeight;
-            Lower(Section("CAPRI >", 0, 184 + v));
-            // Shorter than a band's other keys and level with CAPRI, so its lit rim stays off the band's teal rule (Lachy).
+            mainBand = Lower(Section("MAIN >", 0, 184 + v));
+            // Shorter than a band's other keys and level with MAIN, so its lit rim stays off the band's teal rule (Lachy).
             support = Lower(Make("Support", 268, 183 + v, 88, 18, delegate { capri.OpenSupport(); }));
             support.Heart = true;
             support.AccessibleName = "Support Neon: opens our repo page in your browser";
@@ -1420,13 +1422,12 @@ namespace CapriDesktop
 
         private void ShowGameNotes()
         {
-            using (Form dialog = new Form())
+            using (Form dialog = new FramedWindow())
             {
                 dialog.Text = "Game controls";
                 dialog.AutoScaleMode = AutoScaleMode.Dpi;
                 dialog.StartPosition = FormStartPosition.CenterParent;
                 dialog.ShowInTaskbar = false;
-                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
                 dialog.MaximizeBox = dialog.MinimizeBox = false;
                 dialog.BackColor = Ground;
                 dialog.ForeColor = White;
@@ -1512,12 +1513,11 @@ namespace CapriDesktop
         // Memory vault, under HABITS: her notes can live in their Obsidian vault.
         private void ShowMemoryVault()
         {
-            using (Form dialog = new Form())
+            using (Form dialog = new FramedWindow())
             {
                 dialog.SuspendLayout();
                 dialog.AutoScaleMode = AutoScaleMode.None;
                 dialog.Text = "Obsidian memory vault";
-                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
                 dialog.MaximizeBox = false;
                 dialog.MinimizeBox = false;
                 dialog.ShowInTaskbar = false;
@@ -2397,6 +2397,8 @@ namespace CapriDesktop
         private void Place()
         {
             bool main = !paged && !modded && !setuped;
+            // TOOLS going off: a glide or swipe on its tiles ends first, so none is left on the page that shows.
+            if (!main || petShown) SwipeEnd();
             // Another page puts Tamagotchi mode away and her back on the desktop.
             if (petShown && !main) { petShown = false; capri.PetDock(false); if (petWell != null) petWell.Take(null); }
             foreach (KeyValuePair<Control, int> entry in mainLeft)
@@ -2790,9 +2792,10 @@ namespace CapriDesktop
             }
         }
 
-        // The mouse bog fix: a drag moved the Mainframe on every mouse step, faster than the screen shows,
-        // so moves queued and held the mouse. Each now waits a frame and goes to the mouse. Where it was held:
+        // A drag moves no faster than its screen. DWM keeps it in step while healthy; a slow DWM answer hands the drag to
+        // the screen clock, so the window thread never waits several frames, and DWM gets it back once it keeps up.
         private Point grabbed;
+        private readonly FramePace moveFrames = new FramePace();
         internal Func<Point> MouseAt = delegate { return Cursor.Position; };
 
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -2801,23 +2804,432 @@ namespace CapriDesktop
         // Whether the left mouse button is down; the checks' drags stand in for it.
         internal static Func<bool> LeftHeld = delegate { return (MouseButtons & MouseButtons.Left) != 0; };
 
-        // WM_MOVING: the box Windows means to move the Mainframe to, replaced with one where the mouse is after the next frame.
-        private void PaceMove(ref Message message) { Paced(ref message, MouseAt, grabbed); }
+        internal enum DragPacing { Compositor, Clock, Held }
+
+        // Drags and page glides use the compositor while it keeps up with the refresh clock.
+        internal sealed class FramePace : IDisposable
+        {
+            private long period, next;
+            private Rectangle screen;
+            private Point last;
+            private bool began, compositor, used;
+            private Func<long> ticks = System.Diagnostics.Stopwatch.GetTimestamp;
+            private Func<int> flush = Flush;
+            private Action<long> doze;
+            private Func<Point, long> periodAt = PeriodAt;
+            private Func<long> composed = Composed;
+            // Clock steps since the compositor was last looked at, and its frame count and time then.
+            private int clockSteps, retryGap = 30;
+            private long composedFrom, composedAt;
+            private bool handedBack, timerFailed;
+            private IntPtr timer;
+
+            internal FramePace() { doze = Doze; }
+
+            internal double Milliseconds { get { return period * 1000.0 / System.Diagnostics.Stopwatch.Frequency; } }
+
+            // Beats this movement paced by the clock, for the slide's line.
+            internal int ClockBeats { get; private set; }
+
+            internal void Begin(Point at)
+            {
+                period = periodAt(at);
+                screen = Screen.FromPoint(at).Bounds;
+                next = 0;
+                last = Point.Empty;
+                began = compositor = true;
+                used = false;
+                clockSteps = ClockBeats = 0;
+                retryGap = 30;
+                handedBack = false;
+            }
+
+            // The newest mouse place when a beat is due; extra moves inside a clock beat keep the last box.
+            internal Point Move(Point at, Point grabbedAt, out long waited, out DragPacing pacing)
+            {
+                if (!began) Begin(at);
+                RefreshPeriod(at);
+                used = true;
+                Point wanted = new Point(at.X - grabbedAt.X, at.Y - grabbedAt.Y);
+                waited = 0;
+                if (compositor)
+                {
+                    long from = ticks();
+                    int answer = flush();
+                    long now = ticks();
+                    waited = Math.Max(0, now - from);
+                    last = wanted;
+                    if (Slow(answer, waited)) ToClock(now);
+                    pacing = DragPacing.Compositor;
+                    return last;
+                }
+                long clock = ticks();
+                if (clock >= next)
+                {
+                    last = wanted;
+                    Advance(clock);
+                    pacing = DragPacing.Clock;
+                    Retry(clock);
+                }
+                else pacing = DragPacing.Held;
+                return last;
+            }
+
+            // A held clock-paced move can be short of the pointer when the button comes up; the final place never is.
+            internal bool Finish(Point at, Point grabbedAt, out Point put)
+            {
+                put = new Point(at.X - grabbedAt.X, at.Y - grabbedAt.Y);
+                bool moved = used;
+                began = used = handedBack = false;
+                retryGap = 30;
+                return moved;
+            }
+
+            // The page glide has its own thread, so its clock fallback may sleep without holding any window.
+            internal void Wait(Point at)
+            {
+                if (!began) Begin(at);
+                RefreshPeriod(at);
+                if (compositor)
+                {
+                    long from = ticks();
+                    int answer = flush();
+                    long now = ticks(), waited = Math.Max(0, now - from);
+                    if (Slow(answer, waited)) ToClock(now);
+                    return;
+                }
+                while (true)
+                {
+                    long left = next - ticks();
+                    if (left <= 0) break;
+                    doze(left);
+                }
+                long beat = ticks();
+                Advance(beat);
+                ClockBeats++;
+                Retry(beat);
+            }
+
+            // A compositor answer too late for its beat; the first one after a handback that is late again doubles the gap.
+            private bool Slow(int answer, long waited)
+            {
+                bool slow = answer != 0 || waited > period + period / 2;
+                if (handedBack && slow) retryGap = Math.Min(240, retryGap * 2);
+                handedBack = false;
+                return slow;
+            }
+
+            private void ToClock(long now)
+            {
+                compositor = false;
+                next = now + period;
+                clockSteps = 0;
+                composedFrom = composed();
+                composedAt = now;
+            }
+
+            // Every retry gap of clock steps the compositor's own count is read, never waited on: frames for most refreshes
+            // since means it keeps up again, and the next step is its.
+            private void Retry(long now)
+            {
+                if (++clockSteps < retryGap) return;
+                long frames = composed();
+                double beats = (double)(now - composedAt) / period;
+                if (frames >= 0 && composedFrom >= 0 && beats > 0 && frames - composedFrom >= beats * 0.8) compositor = handedBack = true;
+                clockSteps = 0;
+                composedFrom = frames;
+                composedAt = now;
+            }
+
+            // The pump's wait to its beat, on a high-resolution timer: its own thread, never a window's.
+            private void Doze(long left)
+            {
+                long hundreds = Math.Max(1, left * 10000000L / System.Diagnostics.Stopwatch.Frequency);
+                if (timer == IntPtr.Zero && !timerFailed)
+                {
+                    try { timer = CreateWaitableTimerExW(IntPtr.Zero, null, 0x2, 0x1F0003); } catch (EntryPointNotFoundException) { }
+                    timerFailed = timer == IntPtr.Zero;
+                }
+                long due = -hundreds;
+                if (timer != IntPtr.Zero && SetWaitableTimer(timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false) && WaitForSingleObject(timer, 100) != 0xFFFFFFFF) return;
+                System.Threading.Thread.Sleep((int)Math.Max(1, Math.Ceiling(hundreds / 10000.0)));
+            }
+
+            public void Dispose()
+            {
+                if (timer != IntPtr.Zero) CloseHandle(timer);
+                timer = IntPtr.Zero;
+            }
+
+            // Frames the compositor has put together so far, or -1.
+            private static long Composed()
+            {
+                try
+                {
+                    Timing timing = new Timing { Size = Marshal.SizeOf(typeof(Timing)) };
+                    return DwmGetCompositionTimingInfo(IntPtr.Zero, ref timing) == 0 ? (long)timing.Frame : -1;
+                }
+                catch (DllNotFoundException) { return -1; }
+                catch (EntryPointNotFoundException) { return -1; }
+            }
+
+            private void Advance(long now)
+            {
+                if (next <= 0) next = now + period;
+                else
+                {
+                    next += period;
+                    if (next <= now) next += ((now - next) / period + 1) * period;
+                }
+            }
+
+            private void RefreshPeriod(Point at)
+            {
+                if (screen.Contains(at)) return;
+                screen = Screen.FromPoint(at).Bounds;
+                period = periodAt(at);
+            }
+
+            private static int Flush()
+            {
+                try { return DwmFlush(); }
+                catch (DllNotFoundException) { return -1; }
+                catch (EntryPointNotFoundException) { return -1; }
+            }
+
+            private static long PeriodAt(Point at)
+            {
+                Screen display = Screen.FromPoint(at);
+                Mode mode = new Mode { Size = (short)Marshal.SizeOf(typeof(Mode)) };
+                double hz = EnumDisplaySettings(display.DeviceName, -1, ref mode) && mode.Frequency > 1 ? mode.Frequency : 60;
+                return Math.Max(System.Diagnostics.Stopwatch.Frequency / 1000, (long)Math.Round(System.Diagnostics.Stopwatch.Frequency / hz));
+            }
+
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool EnumDisplaySettings(string device, int which, ref Mode mode);
+            [DllImport("dwmapi.dll")] private static extern int DwmGetCompositionTimingInfo(IntPtr window, ref Timing timing);
+            [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr CreateWaitableTimerExW(IntPtr attributes, string name, uint flags, uint access);
+            [DllImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWaitableTimer(IntPtr timer, ref long due, int period, IntPtr routine, IntPtr argument, [MarshalAs(UnmanagedType.Bool)] bool resume);
+            [DllImport("kernel32.dll")] private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+            [DllImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool CloseHandle(IntPtr handle);
+
+#pragma warning disable 649
+            // DWM_TIMING_INFO: packed, read only as far as its frame count, but the whole of it is asked for.
+            [StructLayout(LayoutKind.Sequential, Pack = 1)]
+            private struct Timing
+            {
+                internal int Size;
+                internal uint RefreshNum, RefreshDen;
+                internal ulong RefreshPeriod;
+                internal uint ComposeNum, ComposeDen;
+                internal ulong VBlank, Refreshes;
+                internal uint DxRefresh;
+                internal ulong Composed, Frame;
+                internal uint DxPresent;
+                internal ulong RefreshFrame, FrameSubmitted;
+                internal uint DxPresentSubmitted;
+                internal ulong FrameConfirmed;
+                internal uint DxPresentConfirmed;
+                internal ulong RefreshConfirmed;
+                internal uint DxRefreshConfirmed;
+                internal ulong FramesLate;
+                internal uint FramesOutstanding;
+                internal ulong FrameDisplayed, QpcFrameDisplayed, RefreshFrameDisplayed, FrameComplete, QpcFrameComplete, FramePending, QpcFramePending;
+                internal ulong FramesDisplayed, FramesComplete, FramesPending, FramesAvailable, FramesDropped, FramesMissed;
+                internal ulong RefreshNextDisplayed, RefreshNextPresented, RefreshesDisplayed, RefreshesPresented, RefreshStarted;
+                internal ulong PixelsReceived, PixelsDrawn, BuffersEmpty;
+            }
+
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            private struct Mode
+            {
+                [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] internal string Device;
+                internal short SpecVersion, DriverVersion, Size, DriverExtra;
+                internal int Fields, X, Y, Orientation, FixedOutput;
+                internal short Color, Duplex, YResolution, TrueType, Collate;
+                [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] internal string Form;
+                internal short LogPixels;
+                internal int Bits, Wide, High, Flags, Frequency, IcmMethod, IcmIntent, Media, Dither, Reserved1, Reserved2, PanningWide, PanningHigh;
+            }
+#pragma warning restore 649
+
+#if CHECKS
+            // A two-frame compositor answer changes this pacer to the clock. One move inside that beat is held, the next
+            // beat takes the newest place, and the page pump stays on the clock until a retry is due.
+            internal string FallbackCheck()
+            {
+                Func<long> ticksWas = ticks;
+                Func<int> flushWas = flush;
+                Action<long> dozeWas = doze;
+                Func<Point, long> periodWas = periodAt;
+                long now = 1000000, testPeriod = Math.Max(1000, System.Diagnostics.Stopwatch.Frequency / 100);
+                int flushed = 0, slept = 0;
+                try
+                {
+                    ticks = delegate { return now; };
+                    periodAt = delegate { return testPeriod; };
+                    flush = delegate { flushed++; now += testPeriod * 2; return 0; };
+                    doze = delegate(long left) { slept++; now += Math.Max(1, left); };
+                    Point grip = new Point(10, 10), firstAt = new Point(110, 110), secondAt = new Point(150, 130), thirdAt = new Point(180, 150), lastAt = new Point(210, 170);
+                    Begin(firstAt);
+                    long waited;
+                    DragPacing firstWay, heldWay, clockWay;
+                    Point first = Move(firstAt, grip, out waited, out firstWay);
+                    now += testPeriod / 2;
+                    Point held = Move(secondAt, grip, out waited, out heldWay);
+                    now += testPeriod / 2;
+                    Point clocked = Move(thirdAt, grip, out waited, out clockWay);
+                    if (flushed != 1 || firstWay != DragPacing.Compositor || heldWay != DragPacing.Held || clockWay != DragPacing.Clock)
+                        return "the slow compositor used " + flushed + " waits and paced " + firstWay + ", " + heldWay + ", " + clockWay;
+                    if (first != new Point(100, 100) || held != first || clocked != new Point(170, 140))
+                        return "the clock fallback put its moves at " + first + ", " + held + ", " + clocked;
+                    now += testPeriod / 2;
+                    Move(lastAt, grip, out waited, out heldWay);
+                    Point finished = Point.Empty;
+                    if (heldWay != DragPacing.Held || !Finish(lastAt, grip, out finished) || finished != new Point(200, 160) || slept != 0)
+                        return "the clock fallback finished at " + finished + " after " + heldWay + " with " + slept + " sleeps";
+                    Begin(firstAt);
+                    Wait(firstAt);
+                    Wait(firstAt);
+                    if (flushed != 2 || slept == 0) return "the page pump used " + flushed + " compositor waits and " + slept + " clock waits";
+                    return null;
+                }
+                finally
+                {
+                    ticks = ticksWas;
+                    flush = flushWas;
+                    doze = dozeWas;
+                    periodAt = periodWas;
+                    began = used = false;
+                }
+            }
+
+            // Retry the compositor after 30 ticks. Repeated delays double the interval up to 240 ticks.
+            internal string RetryCheck()
+            {
+                Func<long> ticksWas = ticks;
+                Func<int> flushWas = flush;
+                Action<long> dozeWas = doze;
+                Func<Point, long> periodWas = periodAt;
+                Func<long> composedWas = composed;
+                long now = 1000000, testPeriod = Math.Max(1000, System.Diagnostics.Stopwatch.Frequency / 100), frames = 0;
+                int flushed = 0, slept = 0, perBeat = 0;
+                try
+                {
+                    ticks = delegate { return now; };
+                    periodAt = delegate { return testPeriod; };
+                    composed = delegate { return frames; };
+                    doze = delegate(long left) { slept++; now += left; };
+                    flush = delegate { flushed++; now += testPeriod * 4; return 0; };
+                    Point grip = new Point(10, 10), at = new Point(100, 100);
+                    long waited;
+                    DragPacing way;
+                    Begin(at);
+                    Move(at, grip, out waited, out way);
+                    Func<int, int> beats = delegate(int count)
+                    {
+                        int clocked = 0;
+                        for (int i = 0; i < count; i++) { now += testPeriod; frames += perBeat; Move(at, grip, out waited, out way); if (way == DragPacing.Clock) clocked++; }
+                        return clocked;
+                    };
+                    perBeat = 0;
+                    if (beats(30) != 30 || flushed != 1) return "a compositor still behind took the pace back after 30 clock steps (" + flushed + " waits)";
+                    perBeat = 1;
+                    beats(30);
+                    flush = delegate { flushed++; now += testPeriod / 2; return 0; };
+                    now += testPeriod;
+                    Move(at, grip, out waited, out way);
+                    if (way != DragPacing.Compositor || flushed != 2) return "a compositor keeping up again didn't get the pace back after 30 clock steps (" + way + ", " + flushed + " waits)";
+                    for (int i = 0; i < 10; i++) { now += testPeriod; Move(at, grip, out waited, out way); if (way != DragPacing.Compositor) return "a compositor keeping to its refresh lost the pace at step " + i; }
+                    Func<int> slow = delegate { flushed++; now += testPeriod * 4; return 0; };
+                    Func<int, string> handback = delegate(int gap)
+                    {
+                        int before = flushed;
+                        beats(gap - 1);
+                        if (flushed != before) return "the compositor was tried again before " + gap + " clock steps";
+                        beats(1);
+                        now += testPeriod;
+                        Move(at, grip, out waited, out way);
+                        return flushed == before + 1 ? null : "the compositor wasn't tried again after " + gap + " clock steps";
+                    };
+                    flush = slow;
+                    now += testPeriod;
+                    Move(at, grip, out waited, out way);
+                    foreach (int gap in new int[] { 30, 60, 120, 240, 240 })
+                    {
+                        string fault = handback(gap);
+                        if (fault != null) return fault;
+                    }
+                    Point put;
+                    Finish(at, grip, out put);
+                    Begin(at);
+                    if (retryGap != 30) return "a new movement kept a retry gap of " + retryGap + " clock steps";
+                    Move(at, grip, out waited, out way);
+                    string again = handback(30);
+                    if (again != null) return "after a new movement " + again;
+                    if (slept != 0) return "a window's drag slept " + slept + " times";
+                    return null;
+                }
+                finally
+                {
+                    ticks = ticksWas;
+                    flush = flushWas;
+                    doze = dozeWas;
+                    periodAt = periodWas;
+                    composed = composedWas;
+                    began = used = handedBack = false;
+                    retryGap = 30;
+                }
+            }
+
+            // The pump's real wait: 30 clock beats on a thread of their own keep to the screen's refresh through the
+            // high-resolution timer.
+            internal static string DozeCheck()
+            {
+                string fault = null;
+                System.Threading.Thread beats = new System.Threading.Thread(delegate()
+                {
+                    using (FramePace pace = new FramePace())
+                    {
+                        Point at = Screen.PrimaryScreen.Bounds.Location;
+                        pace.Begin(at);
+                        long from = pace.ticks();
+                        pace.ToClock(from);
+                        for (int i = 0; i < 30; i++) pace.Wait(at);
+                        double ratio = (double)(pace.ticks() - from) / (pace.period * 30);
+                        if (pace.timerFailed || pace.timer == IntPtr.Zero) fault = "the pump's high-resolution timer wasn't made, its beats slept";
+                        else if (pace.ClockBeats != 30) fault = "30 waits gave " + pace.ClockBeats + " clock beats";
+                        else if (ratio < 0.8 || ratio > 1.25) fault = "30 dozed beats took " + ratio.ToString("0.00") + " of the refresh (" + pace.Milliseconds.ToString("0.0") + " ms)";
+                    }
+                });
+                beats.IsBackground = true;
+                beats.Name = "Doze check";
+                beats.Start();
+                if (!beats.Join(5000)) return "30 dozed beats were still waiting after 5 seconds";
+                return fault;
+            }
+#endif
+        }
+
+        // WM_MOVING: the box Windows asks for is replaced by this screen-paced drag's latest place.
+        private void PaceMove(ref Message message) { Paced(ref message, MouseAt, grabbed, moveFrames); }
 
         // The same for any window of hers dragged by the mouse, through DragPace.
-        internal static void Paced(ref Message message, Func<Point> mouse, Point grabbed)
+        internal static void Paced(ref Message message, Func<Point> mouse, Point grabbed, FramePace frames)
         {
-            if (DwmFlush() != 0) System.Threading.Thread.Sleep(8);
             MoveBox asked = (MoveBox)System.Runtime.InteropServices.Marshal.PtrToStructure(message.LParam, typeof(MoveBox));
             Point at = mouse();
-            int left = at.X - grabbed.X, top = at.Y - grabbed.Y;
+            long waited;
+            DragPacing pacing;
+            Point put = frames.Move(at, grabbed, out waited, out pacing);
+            int left = put.X, top = put.Y;
+            DragSteps.Step(waited, put, pacing);
             System.Runtime.InteropServices.Marshal.StructureToPtr(new MoveBox { Left = left, Top = top, Right = left + asked.Right - asked.Left, Bottom = top + asked.Bottom - asked.Top }, message.LParam, false);
             message.Result = new IntPtr(1);
         }
 
         private void HandleMessage(ref Message message)
         {
-            if (message.Msg == 0x0231) { Point at = MouseAt(); grabbed = new Point(at.X - Left, at.Y - Top); }
+            if (message.Msg == 0x0231) { Point at = MouseAt(); grabbed = new Point(at.X - Left, at.Y - Top); moveFrames.Begin(at); DragSteps.Begin(); }
             // Only a drag by the mouse is paced: moved by the keyboard (Alt+Space, Move) the box Windows asked for stands.
             if (message.Msg == 0x0216 && windowMoving && LeftHeld()) { PaceMove(ref message); return; }
             if (message.Msg == 0x007E || message.Msg == 0x02E0) Panels.Forget();
@@ -2834,11 +3246,18 @@ namespace CapriDesktop
             }
             base.WndProc(ref message);
             if (message.Msg == 0x0047 && loaded && !sizing) SizeTrap.Check(this, "The Mainframe", Regrow);
-            if (message.Msg == 0x0084 && message.Result == new IntPtr(1)) message.Result = new IntPtr(2);
+            // Her ground moves her, but for the tiles' room on the front page: a press there swipes them.
+            if (message.Msg == 0x0084 && message.Result == new IntPtr(1) && !SwipesAt(new Point(unchecked((short)(message.LParam.ToInt64() & 0xFFFF)), unchecked((short)((message.LParam.ToInt64() >> 16) & 0xFFFF)))))
+                message.Result = new IntPtr(2);
             if (message.Msg == 0x001A && loaded) { Rezoom(Wanted()); ShowFrameSize(); }
             // A drag let go: the monitor she ended on is checked once, whatever the two-second wait said.
             if (message.Msg == 0x0231) WindowMoving(true);
-            if (message.Msg == 0x0232) WindowMoving(false);
+            if (message.Msg == 0x0232)
+            {
+                Point put;
+                if (moveFrames.Finish(MouseAt(), grabbed, out put) && Location != put) Location = put;
+                WindowMoving(false);
+            }
             if (message.Msg == 0x0232 && loaded) CheckScreen(true);
         }
 
@@ -3127,6 +3546,7 @@ namespace CapriDesktop
         {
             float nextUnit = DeviceScale() * TextScale() * next;
             if (!loaded || sizing || (Math.Abs(nextUnit - unit) < 0.005f && Math.Abs(next - zoom) < 0.005f && shownFallback == layoutFallback)) return;
+            SwipeEnd();
             DismissHint();
             languageMenu.Close();
             sizing = true;
@@ -3768,6 +4188,8 @@ namespace CapriDesktop
             if (form == null) return 1f;
             Mainframe main = form as Mainframe;
             if (main != null) return main.Unit();
+            FramedWindow framed = form as FramedWindow;
+            if (framed != null) return framed.FrameScale;
             ProviderSheet provider = form as ProviderSheet;
             SecuritySheet guarded = form as SecuritySheet;
             LayersSheet layers = form as LayersSheet;
@@ -6177,13 +6599,18 @@ namespace CapriDesktop
             // An open menu takes the wheel before the page does (Ashy).
             if (MenuLook.Wheel(m)) return true;
             // A wheel turn over Mainframe belongs to it, including at either end of the page (Lachy).
-            if (m.Msg == 0x020A)
+            if (m.Msg == 0x020A || m.Msg == 0x020E)
             {
                 Control wheelOver = Control.FromChildHandle(m.HWnd);
                 if (wheelOver != null && wheelOver.FindForm() == this)
                 {
                     ComboBox choice = wheelOver as ComboBox;
                     if (choice != null && choice.DroppedDown) return false;
+                    // On the front page it moves between TOOLS' sections, or tilted turns the page; a control that
+                    // scrolls itself keeps it.
+                    if (ToolsFront && ScrollsItself(wheelOver)) return false;
+                    if (ToolsFront) { WheelTools(unchecked((short)((m.WParam.ToInt64() >> 16) & 0xFFFF)), m.Msg == 0x020E, Environment.TickCount); return true; }
+                    if (m.Msg == 0x020E) return false;
                     ScrollWheel(unchecked((short)((m.WParam.ToInt64() >> 16) & 0xFFFF)));
                     return true;
                 }
@@ -7065,6 +7492,8 @@ namespace CapriDesktop
             private bool dimmed;
             internal bool Dimmed { get { return dimmed; } set { dimmed = value; Invalidate(); } }
             internal bool Loud;
+            // Its words while dimmed, when not the usual grey: the amount box's Give stays a dim rose.
+            internal Color? DimInk;
             internal bool Picked;
             // A light rather than a button: lit at half strength, like a dashboard lamp, so it never reads as a choice made.
             internal bool Lamp;
@@ -7092,8 +7521,14 @@ namespace CapriDesktop
             private bool hot;
             private bool down;
 
-            internal Key()
+            internal Key() : this(false) { }
+#if CHECKS
+            internal void PressCaption() { OnClick(EventArgs.Empty); }
+#endif
+
+            internal Key(bool caption)
             {
+                if (caption) SetStyle(ControlStyles.Selectable, false);
                 SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true);
                 BackColor = Ground;
                 Cursor = Cursors.Hand;
@@ -7197,7 +7632,7 @@ namespace CapriDesktop
                 }
                 bool lit = hot || (Focused && ShowFocusCues);
                 Color face, rim, ink;
-                if (!Enabled || Dimmed) { face = Field; rim = Neon.Tone(52, 22, 32); ink = Neon.Tone(112, 94, 104); }
+                if (!Enabled || Dimmed) { face = Field; rim = Neon.Tone(52, 22, 32); ink = DimInk ?? Neon.Tone(112, 94, 104); }
                 else if (Picked && Lamp) { face = Toward(Field, Cyan, 0.5f); rim = face; ink = White; }
                 else if (Picked) { face = hot ? Neon.Tone(160, 248, 251) : Cyan; rim = face; ink = OnInk; }
                 else if (Accent == Cyan) { face = down ? Neon.Tone(18, 62, 67) : hot ? Neon.Tone(13, 45, 49) : Deep; rim = lit ? Cyan : Loud ? DeepEdge : Neon.Tone(28, 84, 92); ink = Cyan; }
@@ -7410,7 +7845,7 @@ namespace CapriDesktop
             }
         }
 
-        internal sealed class NoteWindow : Form, LookWindow
+        internal sealed class NoteWindow : FramedWindow
         {
             private readonly WrittenNote note;
             private readonly TextBox draft;
@@ -7419,7 +7854,7 @@ namespace CapriDesktop
             private bool discard;
             private SlimBar draftBar;
 
-            internal NoteWindow(WrittenNote page, string title)
+            internal NoteWindow(WrittenNote page, string title) : base(true)
             {
                 note = page;
                 Text = title;
@@ -7427,7 +7862,6 @@ namespace CapriDesktop
                 StartPosition = FormStartPosition.CenterParent;
                 ShowInTaskbar = false;
                 MinimizeBox = false;
-                Neon.NeverFullScreen(this);
                 BackColor = Ground;
                 ForeColor = White;
                 Font = Look.Mono(10f, FontStyle.Regular, GraphicsUnit.Point);
@@ -7480,7 +7914,7 @@ namespace CapriDesktop
             }
         }
 
-        internal sealed class PopWindow : Form, LookWindow
+        internal sealed class PopWindow : FramedWindow
         {
             private readonly Companion capri;
             private readonly NumericUpDown low, high;
@@ -7493,7 +7927,6 @@ namespace CapriDesktop
                 AutoScaleMode = AutoScaleMode.Dpi;
                 StartPosition = FormStartPosition.CenterParent;
                 ShowInTaskbar = false;
-                FormBorderStyle = FormBorderStyle.FixedDialog;
                 MaximizeBox = MinimizeBox = false;
                 BackColor = Ground;
                 ForeColor = White;

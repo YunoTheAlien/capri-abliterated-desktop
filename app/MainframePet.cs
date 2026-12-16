@@ -11,7 +11,7 @@ namespace CapriDesktop
     internal sealed partial class Mainframe
     {
         // Five buttons across the well's and rings' width, as tall as before.
-        private const int PetRing = 48, PetTile = 74, PetTileWide = 58, PetTileGap = 9;
+        private const int PetRing = 48, PetNeedWide = 58, PetNeedTall = 64, PetTile = 74, PetTileWide = 58, PetTileGap = 9;
         private readonly List<KeyValuePair<Control, int>> petLeft = new List<KeyValuePair<Control, int>>();
         private Key petBack;
         private Label petPoints;
@@ -33,14 +33,15 @@ namespace CapriDesktop
             petBack.AccessibleName = "Back to TOOLS";
             petPoints = Caption("", 28, ToolsTop + 28, Font, Neon.Points);
             int wellBottom = PetTilesTop - 12;
-            petWell = new PetWell { Bounds = new Rectangle(28, PetWellTop, 264, wellBottom - PetWellTop), Font = Font };
+            petWell = new PetWell { Bounds = new Rectangle(28, PetWellTop, 252, wellBottom - PetWellTop), Font = Font };
             petWell.AccessibleName = "Her, in Tamagotchi mode";
             Controls.Add(petWell);
-            int span = wellBottom - PetWellTop - PetRing;
+            // One column beside the well, the first need at its top, the last one's boxes on the line her feet stand on.
+            int span = wellBottom - 13 - PetNeedTall - PetWellTop;
             for (int i = 0; i < PetStats.Names.Length; i++)
             {
                 string need = PetStats.Names[i];
-                PetRingControl ring = new PetRingControl { Need = need, Bounds = new Rectangle(308, PetWellTop + i * span / (PetStats.Names.Length - 1), PetRing, PetRing) };
+                PetRingControl ring = new PetRingControl { Need = need, Bounds = new Rectangle(296, PetWellTop + i * span / (PetStats.Names.Length - 1), PetNeedWide, PetNeedTall) };
                 ring.AccessibleName = Cap(need);
                 petRings.Add(ring);
                 Controls.Add(ring);
@@ -49,7 +50,7 @@ namespace CapriDesktop
             for (int i = 0; i < petTiles.Length; i++)
             {
                 int at = i;
-                petTiles[i] = new ToolTile { Bounds = new Rectangle(28 + i * (PetTileWide + PetTileGap), PetTilesTop, PetTileWide, PetTile), Font = Font, Text = actions[i, 0] };
+                petTiles[i] = new ToolTile { Bounds = new Rectangle(28 + i * (PetTileWide + PetTileGap), PetTilesTop, PetTileWide, PetTile), Font = Font, Text = actions[i, 0], Seated = true };
                 petTiles[i].Shown = new Tool { Id = "pet:" + actions[i, 1], Short = actions[i, 0], Full = actions[i, 0], Icon = actions[i, 1] };
                 petTiles[i].AccessibleName = actions[i, 0];
                 petTiles[i].Opened += delegate { PetAction(at); };
@@ -71,6 +72,7 @@ namespace CapriDesktop
         internal void ShowPetMode(bool on)
         {
             if (on == petShown) return;
+            SwipeEnd();
             if (on && capri.GamingDocked) return;
             if (on && (paged || modded || setuped)) return;
             petShown = on;
@@ -186,9 +188,67 @@ namespace CapriDesktop
             Point under = new Point(0, tile.Height);
             if (at == 0 || at == 1) ListFrom(capri.PetList(at == 0 ? "feed" : "gift"), tile, under);
             else if (at == 2) { foreach (ToolStripItem one in capri.NeedItems("cleanliness")) if (one.Available && one.Enabled) { one.PerformClick(); break; } }
-            else if (at == 3) ListFrom(capri.TouchList(), tile, under);
-            else MiniChoices().Show(tile, under);
+            else if (at == 3) { ToolStripMenuItem touch = capri.TouchList(); ListOf(touch.DropDownItems, tile, under, touch); }
+            else PetDropped(MiniChoices(), null).Show(tile, under);
         }
+
+        // The last list a pet tile or ring dropped, let go as the next one drops, or as it closes if still showing then:
+        // each is made as it opens. A list made for it (Touch's places) goes with it.
+        private ContextMenuStrip petListLast;
+
+        private ContextMenuStrip PetDropped(ContextMenuStrip list, IDisposable owner)
+        {
+            if (petListLast != null && petListLast != list && !petListLast.IsDisposed && !petListLast.Visible) petListLast.Dispose();
+            petListLast = list;
+            if (owner != null) list.Disposed += delegate { owner.Dispose(); };
+            list.Closed += delegate
+            {
+                if (list != petListLast && !list.IsDisposed && IsHandleCreated) BeginInvoke((Action)delegate { if (list != petListLast && !list.IsDisposed) list.Dispose(); });
+            };
+#if CHECKS
+            petOwnerLast = owner;
+#endif
+            return list;
+        }
+
+#if CHECKS
+        // For the probes: a pet tile's or a strip ring's list dropped, then closed; false when none dropped.
+        internal bool ProbePetList(int tile, string ring)
+        {
+            ContextMenuStrip was = petListLast;
+            if (tile >= 0) PetAction(tile);
+            else foreach (PetRingControl one in stripRings) if (one.Need == ring) { RingChoices(one); break; }
+            bool dropped = petListLast != null && petListLast != was;
+            if (PetListShown != null) PetListShown.Close();
+            if (petListLast != null && petListLast.Visible) petListLast.Close();
+            return dropped;
+        }
+
+        private IDisposable petOwnerLast;
+
+        // For the probes: Touch's list dropped while the one before still shows; once both close, the first and its
+        // places are gone. Null when so, else what stayed.
+        internal string ProbePetListReplaced()
+        {
+            PetAction(3);
+            ContextMenuStrip first = petListLast;
+            ToolStripMenuItem places = petOwnerLast as ToolStripMenuItem;
+            if (first == null || places == null) return "Touch dropped no list";
+            // A menu item's IsDisposed never turns true here; its Disposed event does fire.
+            bool placesGone = false;
+            places.Disposed += delegate { placesGone = true; };
+            if (!first.Visible) first.Show(this, Point.Empty);
+            if (!first.Visible) return "Touch's first list didn't show";
+            PetAction(3);
+            if (petListLast == first) return "Touch's second list wasn't made";
+            if (first.Visible) first.Close();
+            if (petListLast.Visible) petListLast.Close();
+            for (int i = 0; i < 20 && !first.IsDisposed; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(10); }
+            if (!first.IsDisposed) return "a list replaced while showing stayed after closing";
+            if (!placesGone) return "a list replaced while showing kept its Touch places";
+            return null;
+        }
+#endif
 
         // Her Feed or Give gift list as Play's is: her own dropdown under the tile, each choice pressing hers, so it opens at
         // the tile and never where her body last stood.
@@ -220,9 +280,9 @@ namespace CapriDesktop
             return choice;
         }
 
-        private void ListOf(System.Collections.IEnumerable items, Control tile, Point under)
+        private void ListOf(System.Collections.IEnumerable items, Control tile, Point under, IDisposable owner = null)
         {
-            ContextMenuStrip list = Dropdown();
+            ContextMenuStrip list = PetDropped(Dropdown(), owner);
             foreach (ToolStripItem one in items)
             {
                 if (!one.Available) continue;
@@ -422,7 +482,8 @@ namespace CapriDesktop
             }
         }
 
-        // One need: its picture in a ring filled to its level, red under her low mark; her tip card shows what raises it.
+        // One need: its picture over five boxes, each a fifth of its level, the last part filled, red under her low mark;
+        // her tip card shows what raises it.
         internal sealed class PetRingControl : Control
         {
             internal string Need;
@@ -440,21 +501,32 @@ namespace CapriDesktop
             protected override void OnPaint(PaintEventArgs e)
             {
                 Graphics g = e.Graphics;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.Clear(Neon.Ground);
-                float s = Width / (float)PetRing, thick = 4 * s;
-                RectangleF round = new RectangleF(thick / 2 + 1, thick / 2 + 1, Width - thick - 2, Height - thick - 2);
-                using (Brush fill = new SolidBrush(Neon.Well)) g.FillEllipse(fill, round);
-                using (Pen track = new Pen(Neon.Edge, 1)) g.DrawEllipse(track, round);
-                using (Pen arc = new Pen(Low ? Neon.Hot : Neon.Cyan, thick))
-                    if (Level > 0) g.DrawArc(arc, round, -90, 360f * Math.Min(100, Level) / 100f);
-                float icon = 24 * s;
+                float s = Width / (float)PetNeedWide, icon = 68 * s, tall = 8 * s, top = Height - tall;
+                // Seated by its own drawing: the lowest drawn row 3 over the boxes, whatever room its art leaves below.
+                string kind = Picture(Need);
+                RectangleF ink = ToolIcon.Ink(kind);
                 GraphicsState state = g.Save();
-                g.TranslateTransform((Width - icon) / 2, (Height - icon) / 2);
-                ToolIcon.Draw(g, Need, icon, false, Neon.Well);
+                g.TranslateTransform((Width - icon) / 2, top - 3 * s - ink.Bottom * icon);
+                ToolIcon.Draw(g, kind, icon, false, Neon.Ground);
                 g.Restore(state);
+                float between = 3 * s, box = (Width - 1 - 4 * between) / 5f;
+                using (Brush well = new SolidBrush(Neon.Well))
+                using (Brush lit = new SolidBrush(Low ? Neon.Hot : Neon.Cyan))
+                using (Pen track = new Pen(Neon.Edge, 1))
+                    for (int k = 0; k < 5; k++)
+                    {
+                        RectangleF cell = new RectangleF(k * (box + between), top, box, tall - 1);
+                        g.FillRectangle(well, cell);
+                        float part = Math.Max(0, Math.Min(1, (Level - 20f * k) / 20f));
+                        if (part > 0) g.FillRectangle(lit, cell.X, cell.Y, cell.Width * part, cell.Height);
+                        g.DrawRectangle(track, cell.X, cell.Y, cell.Width, cell.Height);
+                    }
                 AccessibleDescription = Level + " of 100" + (Low ? ", low" : "");
             }
+
+            // The food need shows the plain feed bowl; the gauge bowl's own circle would sit inside the ring.
+            internal static string Picture(string need) { return need == "fullness" ? "feed" : need; }
         }
     }
 }

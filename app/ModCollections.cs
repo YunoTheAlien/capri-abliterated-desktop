@@ -325,7 +325,7 @@ namespace CapriDesktop
             List<string> wrong = new List<string>();
             try
             {
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 preferences.ModCollections = new List<string> { set + "\t" };
                 preferences.ModCollectionInUse = set;
                 preferences.ModPartPicks = null;
@@ -402,7 +402,7 @@ namespace CapriDesktop
             {
                 mainframe.CloseConflicts();
                 mainframe.ConflictPutAway();
-                foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+                mods.Clear();
                 try { string folder = Path.Combine(mods.Folder, "collections"); if (Directory.Exists(folder)) Directory.Delete(folder, true); } catch (IOException caughtOne) { Brain.Caught(caughtOne); }
                 preferences.ModCollections = collectionsWas;
                 preferences.ModPartPicks = picksWas;
@@ -475,7 +475,7 @@ namespace CapriDesktop
             string useWas = preferences.ModCollectionInUse;
             try
             {
-                foreach (Mod old in live.All.ToArray()) live.Remove(old);
+                live.Clear();
                 preferences.ModCollections = new List<string> { "Sorted\t" };
                 preferences.ModCollectionInUse = "Sorted";
                 string dropped = Path.Combine(live.Folder, "first" + Mods.Extension);
@@ -501,7 +501,7 @@ namespace CapriDesktop
             finally
             {
                 mainframe.ConflictPutAway();
-                foreach (Mod left in live.All.ToArray()) live.Remove(left);
+                live.Clear();
                 preferences.ModCollections = collectionsWas;
                 preferences.ModCollectionInUse = useWas;
                 SavePreferences();

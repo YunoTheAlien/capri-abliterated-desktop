@@ -335,8 +335,8 @@ namespace CapriDesktop
                     growthSheet.DrawToBitmap(shot, new Rectangle(Point.Empty, shot.Size));
                     using (Bitmap cut = Outlined(shot, growthSheet)) cut.Save(Path.Combine(output, "growth-radar-moods.png"), System.Drawing.Imaging.ImageFormat.Png);
                 }
-                bool tile = Tools().Exists(tool => tool.Id == "growth" && tool.Section == "capri" && tool.Icon == "radar");
-                if (!tile) wrong.Add("no Growth tile in CAPRI with the radar icon");
+                bool tile = Tools().Exists(tool => tool.Id == "growth" && tool.Section == "capri" && tool.Icon == "growth");
+                if (!tile) wrong.Add("no Growth tile in Main with the growth-circuit icon");
             }
             finally
             {
@@ -346,7 +346,7 @@ namespace CapriDesktop
                 GrowthNames = namesWas;
             }
             if (wrong.Count > 0) throw new Exception("Growth went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS Growth (381): a Growth tile with a radar icon in CAPRI; its window lists her personalities, or her moods, by number, name and points on her side only, the other side's points never shown; the radar fills her growth points and draws each spoke's grown lines by their files' size, only numbers round it; uncrowded (growth-radar.png, growth-radar-moods.png)");
+            checks.Add("PASS Growth (381): a Growth tile with a growth-circuit icon in Main; its window lists her personalities, or her moods, by number, name and points on her side only, the other side's points never shown; the radar fills her growth points and draws each spoke's grown lines by their files' size, only numbers round it; uncrowded (growth-radar.png, growth-radar-moods.png)");
         }
 #endif
     }

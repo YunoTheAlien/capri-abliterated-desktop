@@ -178,7 +178,7 @@ namespace CapriDesktop
             {
                 stage = 1;
                 nextAt = scrolled + gap;
-                line = Pick(NudgeLines);
+                line = Pick(Moments.WornPool(Moments.ScrollTooLong, NudgeLines));
                 return DoomMove.Nudge;
             }
             if (stage == 1)

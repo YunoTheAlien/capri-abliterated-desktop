@@ -2,24 +2,44 @@
 // is also a call (window.placer and the host's messages), so she places, builds and learns as you do.
 import * as THREE from './shared/three.module.min.js';
 import { World, GROWS_ON, footTurn, FLOW_FILL, flowSection, CHUNK, AIR, BITS, SEA, SNOW, FLOOR, MATTER, materialId, materialName, withMaterial, materialsIn, materialsSaved, materialsDrop } from './world.js';
-import { FACES, TURNS, turnCorner, lightOf, PER_ROW, SIDES, meshCells, farMesh, primaryColour } from './mesher.js';
-import { buildBlocks } from './blocks.js';
+import { FACES, TURNS, turnCorner, lightOf, PER_ROW, SIDES, meshCells, farMesh, primaryColour, fieldMesh, meshModelGrid } from './mesher.js';
+import { buildBlocks, blockIcon } from './blocks.js';
 import { KENNEY, TINT, ROCK_NAMES, GEM_NAMES, CAVE_NAMES } from './kenney.js';
 import { Painter } from './shared/painter.js';
 import { LooksDrawer } from './looksdrawer.js';
-import { makeWindow, escHeld } from './shared/win.js';
+import { makeWindow, escHeld, windowPlace } from './shared/win.js';
 import { QuickPick } from './quickpick.js';
 import { GROW } from './grow.js';
-import { lowestY, GROUND_SLACK, jointKindChecks, STOCK_BODY, makeBody, bodyPose, legDrop, makeCreature, CREATURES, figureChecks, makeAnimator, makeStill, STOCK_CLIPS, clipChecks, drives, samplePose, below, widestAxis, keepAbove, groundChecks, goneBy, KIND_RENAMED, kindNow } from './figure.js';
+import { lowestY, GROUND_SLACK, jointKindChecks, STOCK_BODY, ADVENTURER_BODY, makeBody, bodyPose, legDrop, makeCreature, CREATURES, figureChecks, makeAnimator, makeStill, STOCK_CLIPS, clipChecks, drives, samplePose, below, widestAxis, keepAbove, groundChecks, goneBy, KIND_RENAMED, kindNow } from './figure.js';
 import { makeMaker } from './animate.js';
-import { WEARABLES, wearGrid, wearPoints, wearFit, fitPose, FIT_POSES, wearIcon } from './wear.js';
+import { WEARABLES, ADVENTURER_OUTFIT, MODEL_COMPONENT, wearGrid, wearPoints, wearFit, fitPose, FIT_POSES, wearIcon, slotList } from './wear.js';
+import { atlasIcon, atlasSheetOf, atlasImg, atlasFill, RESOURCE_IDS } from './item-atlas.js';
 import { makeWearing } from './wearing.js';
+import { placeholderWear, PLAYER_GEAR, TAME_GEAR, tameArmour, BAG_GEAR, BAG_STACKS, NEARBY_CHEST, standInChest, KIT_CHEST, KIT_ITEMS } from './placeholders.js';
+import { makeHome } from './home.js';
+import { makeBuild } from './build.js';
+import { TANK, CAPACITY, INITIAL_CHARGE, packedTank, tankItems, CANISTERS, FIELD_EXCHANGE, tankExchange } from './field-matter.js';
+import { SUPPLIES, supplyGrid } from './field-supplies.js';
+import { makeStrikes, forgePreview } from './strikes.js';
+import { HAMMERS, FIELD_TOOLS, fieldAction, fieldToolGeometry, fieldToolMaterial, poseFieldTool, strokeDuration } from './field-tools.js';
+import { makeWorkshop } from './workshop.js';
+import {makeMedia} from './media.js';
+import {openDriveMenu} from './drive-menu.js';
+import {computer,online,cardsOf,sockets} from './computers.js';
+import { furniture, coarseGrid } from './bench-art.js';
+import { MACHINES, MILL_ITEMS } from './mill-models.js';
+import { SPOT_COST, RECIPES, ingredients, stoneSpot, FOOTBRIDGE, BRIDGE_KEY, MAX_SPAN, timberSpan } from './workstations.js';
+import { toolIcon } from './item-icons.js';
 import { makeGrass, grassChecks } from './grass.js';
-import { PART_ITEMS, partGrid, thickPicture, partChecks } from './parts.js';
+import { makeGrowth, treeShape, STAGES as TREE_STAGES } from './trees.js';
+import { PART_ITEMS, partGrid, partChecks } from './parts.js';
+import { harvestRules, harvestGuide, auditHarvest } from './harvest.js';
+import { makeSampler } from './prospect.js';
 import { makeBrain, newGraph, newId, NODES, setsOf, limbPattern, limbsOf, OTHER_PART, upgradeGraph, addUpgrade, CAPTURE_SECONDS, graphChecks, guardGraph, ovenGraph, panelGraph, consoleGraph, controllerGraph } from './graph.js';
 import { pieceSpec, posedCells, zoneSpot, zoneCell, snapPose, compose, KITCHEN, itemGrid, itemIcon, ovenPiece, OVEN_CLIPS, OVEN_STATES, pieceChecks, ZONE_COLOURS, AHEAD, zoneName, curtainsPiece, CURTAIN_STATES, doorPiece, DOOR_CLIPS, panelPiece, gatePiece, GATE_CLIPS, GATE_STATES, consolePiece, CONSOLE_BUTTONS } from './pieces.js';
 import { makeBlueprinting } from './blueprints/editor.js';
-import { makeSpawner, FISH_TYPES, fishItem, habitatOf, siteOf, SPAWN, KINDS, DENS } from './spawning.js';
+import { makeSpawner, FISH_TYPES, fishItem, habitatOf, siteOf, SPAWN, KINDS, DENS, COMPANY, UNDER, companyOf, lifeOf, weightOn } from './spawning.js';
+import { makeFishBody, FISH_SHAPES } from './fish.js';
 import { actionWord, zoneWords, actionClip, clipFits } from './actions.js';
 
 const params = new URLSearchParams(location.search);
@@ -48,6 +68,21 @@ function tintFace(c, hex) {
   for (let i = 0; i < px.length; i += 4) { const grey = px[i]; for (let k = 0; k < 3; k++) px[i + k] = Math.min(255, Math.round(grey * col[k] / mean)); }
   g.putImageData(d, 0, 0);
 }
+const allowsFaceAlpha = b => !!(b.alpha || b.cutout || b.plant || b.liquid || b.flat || b.marker);
+// A texture supplied as a cut-out picture must not punch accidental holes through a full cube. Composite every
+// translucent pixel over that face's own average colour; deliberately cut-out/flat/liquid blocks keep their alpha.
+function opaqueFace(c) {
+  const g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+  const avg = [0, 0, 0]; let n = 0;
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3] >= 128) { avg[0] += px[i]; avg[1] += px[i + 1]; avg[2] += px[i + 2]; n++; }
+  for (let k = 0; k < 3; k++) avg[k] = n ? Math.round(avg[k] / n) : 0;
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3] < 255) {
+    const a = px[i + 3] / 255;
+    for (let k = 0; k < 3; k++) px[i + k] = Math.round(px[i + k] * a + avg[k] * (1 - a));
+    px[i + 3] = 255;
+  }
+  g.putImageData(d, 0, 0);
+}
 async function takeFaces() {
   // The one-file build carries its faces inside it (window.placerFaces); the page reads its textures folder.
   const inside = window.placerFaces;
@@ -69,15 +104,31 @@ async function takeFaces() {
         const im = await load(file); if (!im) continue;
         const c = document.createElement('canvas'); c.width = c.height = 64; c.getContext('2d').drawImage(im, 0, 0, 64, 64);
         if (b.tint || TINT[b.name]) tintFace(c, b.tint || TINT[b.name]);
+        if (!allowsFaceAlpha(b)) opaqueFace(c);
         made.set(file, c);
       }
       b.faces[part] = made.get(file); b.faceFiles[part] = file;
     }
-    b.icon = (b.faces.front || b.faces.side).toDataURL();
+    b.icon = blockIcon(b);
   }
 }
 await takeFaces();
-let world = new World(Number(params.get('seed')) || 48213, blocks);
+function faceAlpha(pic) {
+  const data = pic.getContext('2d').getImageData(0, 0, pic.width, pic.height).data;
+  let clear = 0, partial = 0;
+  for (let i = 3; i < data.length; i += 4) { if (data[i] === 0) clear++; else if (data[i] < 255) partial++; }
+  return { clear, partial, pixels: data.length / 4 };
+}
+function blockFaceReport() {
+  return blocks.list.filter(b => b.faces && !b.hidden).map(b => {
+    const faces = {};
+    for (const side of Object.keys(SIDE_OF)) faces[side] = faceAlpha(b.faces[side] || b.faces[SIDE_OF[side]]);
+    const allowsAlpha = allowsFaceAlpha(b);
+    return { name: b.name, label: b.label, allowsAlpha, faces };
+  });
+}
+const solidFaceIssues = () => blockFaceReport().filter(b => !b.allowsAlpha && Object.values(b.faces).some(f => f.clear || f.partial));
+let world = new World(Number(params.get('seed')) || 48213, blocks, { forage: true, vines:true, terrain: params.get('terrain') === 'classic' ? undefined : 'riverside-v1' });
 // Creatures in the world (spawning.js): zones rolled ahead of the player off one due list, made near, put away far,
 // dens built from the world's own blocks (kept as the world's, not as built).
 const spawnHost = {
@@ -85,13 +136,21 @@ const spawnHost = {
   place(kind, x, z, heading, rec) {
     const id = placer.creature(kind, x, z, heading); if (id == null) return null;
     const c = creatureList.get(id); c.spawned = true;
-    if (rec) { if (Number.isFinite(rec.hp) && rec.hp > 0) c.hp = rec.hp; if (rec.name) c.name = String(rec.name); if (rec.graph) c.graphName = String(rec.graph); }
+    if (rec) {
+      if (Number.isFinite(rec.hp) && rec.hp > 0) c.hp = rec.hp;
+      if (rec.name) c.name = String(rec.name);
+      if (rec.graph) c.graphName = String(rec.graph);
+      if (rec.ownGraph) c.graph = clone(rec.ownGraph);
+      if (rec.tame && tamed.has(rec.tame)) { const r = tamed.get(rec.tame); c.tame = r.tid; c.name = r.name; r.id = id; tameDress(r, id); }
+    }
     return id;
   },
   alive(id) { const c = creatureList.get(id); return !!c && !(c.rag && c.rag.dead); },
+  lead(id, to, spread) { return herdLead(id, to, spread); },
+  tamed(id) { const c = creatureList.get(id); return !!(c && c.tame); },
   at(id) { const c = creatureList.get(id); return c ? { x: c.walker.x, z: c.walker.z, heading: c.walker.heading } : null; },
-  record(id) { const c = creatureList.get(id); return c ? { hp: c.hp != null ? c.hp : null, name: c.name || '', graph: c.graphName || '' } : null; },
-  putAway(id) { const rec = this.record(id); placer.creatureGone(id); return rec; },
+  record(id) { const c = creatureList.get(id); return c ? { hp: c.hp != null ? c.hp : null, name: c.name || '', graph: c.graphName || '', ownGraph: c.graph || null, tame: c.tame || null } : null; },
+  putAway(id) { const rec = this.record(id), c = creatureList.get(id); if (c && c.tame && tamed.has(c.tame)) tameWorn(tamed.get(c.tame)); placer.creatureGone(id); return rec; },
   ground: (x, z) => world.column(x, z).top,
   // A den's ground: away from the start, with no build or tree on it.
   free(x, z) {
@@ -158,7 +217,7 @@ function tiled(mat) {
   mat.customProgramCacheKey = () => 'tiled';
   return mat;
 }
-const chunkMat = { solid: tiled(solidMat.clone()), clear: tiled(clearMat.clone()), cut: tiled(cutMat.clone()) };
+const chunkMat = { field: new THREE.MeshLambertMaterial({vertexColors:true}), solid: tiled(solidMat.clone()), clear: tiled(clearMat.clone()), cut: tiled(cutMat.clone()) };
 // Far ground: plain colours, no pictures.
 const farMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -166,6 +225,7 @@ const canvas = document.getElementById('world');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: params.has('still') });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 const scene = new THREE.Scene();
+const strikes=makeStrikes(scene,()=>particlesOn());
 scene.background = new THREE.Color(0x86b8dc);
 // Pieces near are drawn whole; far ground out to FAR pieces is drawn coarse, the fog closing in before its edge.
 const VIEW = 3, FAR = 10, FOG_NEAR = 40, FOG_FAR = FAR * CHUNK + 4;
@@ -264,7 +324,7 @@ try {
 } catch (e) { chunker = null; }
 // Each block's face tiles and plain colour, and what kind it is, as the worker needs them.
 function blocksMessage(kind) {
-  const info = blocks.list.map(b => ({ liquid: !!b.liquid, alpha: !!b.alpha, cutout: !!b.cutout, plant: !!b.plant, flat: !!b.flat, marker: !!b.marker, wet: !!b.wet, floats: !!b.floats, autumn: leafTones(b) }));
+  const info = blocks.list.map(b => ({ name: b.name, liquid: !!b.liquid, alpha: !!b.alpha, cutout: !!b.cutout, plant: !!b.plant, flat: !!b.flat, marker: !!b.marker, wet: !!b.wet, floats: !!b.floats, autumn: leafTones(b) }));
   const tiles = blocks.list.map(b => SIDES.map((_, side) => tileOf(b.id, side)));
   const colours = blocks.list.map(b => {
     if (b.primary) return b.primary;
@@ -285,7 +345,7 @@ function chunkPut(k) { if (chunker) chunker.postMessage(Object.assign({ kind: 'p
 const farBits = new Map();
 let farSeed = null;
 function seedWorld() {
-  if (!farSeed || farSeed.seed !== world.seed || farSeed.flat !== world.flat) farSeed = new World(world.seed, blocks, { flat: world.flat });
+  if (!farSeed || farSeed.seed !== world.seed || farSeed.flat !== world.flat || farSeed.forage !== world.forage || farSeed.vines !== world.vines || farSeed.terrain !== world.terrain) farSeed = new World(world.seed, blocks, world);
   return farSeed;
 }
 // Leaves placed by hand (767): an autumn mix of red, orange and brown, as tints of the leaves' own picture.
@@ -332,7 +392,7 @@ function chunksReset() {
   for (const m of farMeshes.values()) { scene.remove(m); m.geometry.dispose(); }
   farMeshes.clear(); farBits.clear();
   for (const [cell, grid] of world.bits) farBits.set(cell, primaryColour(grid, BITS));
-  if (chunker) chunker.postMessage(Object.assign(blocksMessage('world'), { seed: world.seed, flat: world.flat, markers: markersOn(), pieces: [...world.changedChunks].map(chunkPiece), bits: [...farBits] }));
+  if (chunker) chunker.postMessage(Object.assign(blocksMessage('world'), { seed: world.seed, flat: world.flat, terrain: world.terrain, forage: world.forage, vines: world.vines, markers: markersOn(), pieces: [...world.changedChunks].map(chunkPiece), bits: [...farBits] }));
 }
 function chunkAnswer(m) {
   if (m.kind === 'made') {
@@ -370,6 +430,24 @@ function nearPiece(cx, cy, cz, spare) {
 // Bits: each cell with a grid is one mesh of its bits' open faces, each bit its own colour.
 const bitMeshes = new Map();
 const bitMat = new THREE.MeshLambertMaterial({ vertexColors: true }), flatBitMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+const detailGeometries = new Map();
+function sharedGridGeometry(q) {
+  const geo=new THREE.BufferGeometry();
+  // Translate a copy. Main-thread chunks still need the uncentred positions.
+  geo.setAttribute('position',new THREE.BufferAttribute(q.p.slice(),3));
+  geo.setAttribute('normal',new THREE.BufferAttribute(q.n,3));
+  geo.setAttribute('color',new THREE.BufferAttribute(q.c,3));
+  geo.setIndex(new THREE.BufferAttribute(q.i,1));
+  geo.translate(-.5,-.5,-.5);
+  geo.userData.sharedWorkshop=true;
+  return geo;
+}
+function workshopGeometry(name,layer='all') {
+  const key=name+'/'+layer;
+  if(!detailGeometries.has(key))detailGeometries.set(key,sharedGridGeometry(fieldMesh(name,layer)));
+  return detailGeometries.get(key);
+}
+const wearCellMat = new THREE.LineBasicMaterial({ color: 0x21160f, transparent: true, opacity: 0.08, depthWrite: false });
 function bitGeometry(grid, ox, oy, oz, open) {
   const p = [], c = [], idx = [], s = 1 / BITS, col = new THREE.Color();
   for (let by = 0; by < BITS; by++) for (let bz = 0; bz < BITS; bz++) for (let bx = 0; bx < BITS; bx++) {
@@ -391,16 +469,49 @@ function bitGeometry(grid, ox, oy, oz, open) {
   g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
+// Optional close-view cell seams for a finer player skin. The item still has one solid surface and one mesh; these
+// short lines only make its independently sized cells readable without imposing that size on blocks or other models.
+function bitCellLines(grid, ox, oy, oz, step = 1) {
+  const p = [], s = 1 / BITS, pairs = [[0, 1], [1, 2], [2, 3], [3, 0]];
+  step = Math.max(1, Math.round(Number(step) || 1));
+  for (let by = 0; by < BITS; by++) for (let bz = 0; bz < BITS; bz++) for (let bx = 0; bx < BITS; bx++) {
+    const cell = [bx, by, bz], value = grid[bitAt(bx, by, bz)]; if (!value) continue;
+    for (const F of FACES) {
+      const nx = bx + F.d[0], ny = by + F.d[1], nz = bz + F.d[2];
+      if (nx >= 0 && ny >= 0 && nz >= 0 && nx < BITS && ny < BITS && nz < BITS && grid[bitAt(nx, ny, nz)]) continue;
+      const lift = s * 0.02;
+      for (const [a, b] of pairs) {
+        const ca = F.c[a], cb = F.c[b], normal = F.d.findIndex(v => v), along = ca.findIndex((v, i) => v !== cb[i]), across = [0, 1, 2].find(i => i !== normal && i !== along);
+        const boundary = cell[across] + ca[across], side = cell.slice(); side[across] += ca[across] ? 1 : -1;
+        const inSide = side.every(v => v >= 0 && v < BITS), beside = inSide ? grid[bitAt(...side)] : 0;
+        const outSide = side.map((v, i) => v + F.d[i]), inOut = outSide.every(v => v >= 0 && v < BITS), besideCovered = inOut && grid[bitAt(...outSide)];
+        if (boundary % step && beside && beside === value && !besideCovered) continue;
+        for (const k of [ca, cb]) p.push(ox + (bx + k[0]) * s + F.d[0] * lift,
+          oy + (by + k[1]) * s + F.d[1] * lift, oz + (bz + k[2]) * s + F.d[2] * lift);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return g;
+}
 function meshBits(cell) {
   const old = bitMeshes.get(cell);
-  if (old) { scene.remove(old); old.geometry.dispose(); bitMeshes.delete(cell); }
+  if (old) { scene.remove(old); if (!old.geometry.userData.sharedWorkshop) old.geometry.dispose(); bitMeshes.delete(cell); }
   const grid = world.bits.get(cell);
   farBit(cell, grid);
   if (!grid) return;
   const [x, y, z] = cell.split(',').map(Number);
   // A bit's face at the cell's edge shows unless a whole block covers it.
-  const open = d => { const n = world.get(x + d[0], y + d[1], z + d[2]), nd = blocks.list[n]; return n === AIR || !!(nd.liquid || nd.alpha || nd.plant || nd.cutout || nd.marker); };
-  const m = new THREE.Mesh(bitGeometry(grid, x, y, z, open), bitMat);
+  const open = d => { const n = world.get(x + d[0], y + d[1], z + d[2]), nd = blocks.list[n]; return n === AIR || !!(nd.liquid || nd.alpha || nd.plant || nd.cutout || nd.marker || furniture(nd.name)); };
+  const rec=pieceList.get(pieceAt.get(cell)), item=rec?.shop?.item;
+  const layer=item==='drive_clutch' && rec.shop.open?'open':'all';
+  const m = new THREE.Mesh(MACHINES.has(item)?workshopGeometry(item,layer):bitGeometry(grid,x,y,z,open), bitMat);
+  if(MACHINES.has(item)){
+    m.position.set(x+.5,y+.5,z+.5);
+    m.rotation.y=(rec.shop.turn||0)*Math.PI/2;
+  }
+  if(computer(rec))for(const card of cardsOf(rec))m.add(new THREE.Mesh(workshopGeometry(item,card),bitMat));
+  if(item==='crt_display' && workshop.devices.screenSource(rec))m.add(new THREE.Mesh(workshopGeometry(item,'on'),bitMat));
+  if(item==='anvil' && rec.shop.hits)refreshAnvil(rec,m);
   scene.add(m); bitMeshes.set(cell, m);
 }
 
@@ -411,6 +522,12 @@ function bitsOf(id, f = 0) {
   const key = id + ':' + f;
   if (asBits.has(key)) return asBits.get(key);
   const b = blocks.list[id], px = {};
+  if(furniture(b.name)){
+    const mat=materialId(b.name);
+    const out=turnGrid(coarseGrid(b.name).map(rgb=>rgb?withMaterial(rgb&0xffffff,mat):0),f);
+    asBits.set(key,out);
+    return out;
+  }
   for (const side of Object.keys(SIDE_OF)) { const pic = b.faces[side] || b.faces[SIDE_OF[side]]; px[side] = { d: pic.getContext('2d').getImageData(0, 0, pic.width, pic.height).data, w: pic.width }; }
   const grid = new Uint32Array(BITS * BITS * BITS), E = BITS - 1, mat = materialId(b.name);
   for (let y = 0; y < BITS; y++) for (let z = 0; z < BITS; z++) for (let x = 0; x < BITS; x++) {
@@ -447,8 +564,11 @@ const keys = new Set();
 const KEY_DEFAULTS = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', run: 'ShiftLeft', crouch: 'ControlLeft',
   mode: 'KeyQ', turning: 'KeyR', undo: 'KeyZ', redo: 'KeyC', editHere: 'KeyF', upMore: 'PageDown', upLess: 'Delete', acrossMore: 'Home',
   acrossLess: 'End', alongMore: 'Insert', alongLess: 'PageUp', hand: 'Digit0', slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', slot4: 'Digit4',
-  slot5: 'Digit5', slot6: 'Digit6', slot7: 'Digit7', slot8: 'Digit8', slot9: 'Digit9', inventory: 'KeyE', blocks: 'Tab', blueprints: 'KeyB' };
-const binds = Object.assign({}, KEY_DEFAULTS, (() => { try { return JSON.parse(localStorage.getItem('placer.keys') || '{}') || {}; } catch (e) { return {}; } })());
+  slot5: 'Digit5', slot6: 'Digit6', slot7: 'Digit7', slot8: 'Digit8', slot9: 'Digit9', inventory: 'KeyE', blocks: 'Tab', throw: 'KeyQ' };
+const binds = Object.assign({}, KEY_DEFAULTS);
+keysSettle((() => { try { return JSON.parse(localStorage.getItem('placer.keys') || '{}') || {}; } catch (e) { return {}; } })());
+// Saved bindings from removed actions (notably the old B = Blueprints shortcut) do not remain live by accident.
+for (const key of Object.keys(binds)) if (!(key in KEY_DEFAULTS)) delete binds[key];
 const keyIs = (e, what) => e.code === binds[what];
 // A key as it is written on a keycap: Q, 1, Left Shift, Page Down.
 const keyLabel = code => String(code || '').replace(/^Key|^Digit/, '').replace(/^(Shift|Control|Alt)(Left|Right)$/, (m, k, s) => s + ' ' + (k === 'Control' ? 'Ctrl' : k)).replace(/([a-z])([A-Z])/g, '$1 $2');
@@ -461,7 +581,10 @@ function collides(p) {
   for (let x = Math.floor(x0); x <= Math.floor(x1); x++)
     for (let y = Math.floor(y0); y <= Math.floor(y1); y++)
       for (let z = Math.floor(z0); z <= Math.floor(z1); z++) {
-        const b = world.get(x, y, z), d = blocks.list[b];
+        // An unready worker piece is a temporary wall. That pauses travel at its edge instead of making a whole chunk
+        // on the page thread and presenting the pause as frozen movement or a pull backwards.
+        const b = world.peek(x, y, z); if (b === undefined) return true;
+        const d = blocks.list[b];
         if (b !== AIR && !d.liquid && !d.marker && !d.plant) return true;
         // A cell of bits stops you only where its bits are, so a box with holes can be walked into.
         const g = world.bits.get(x + ',' + y + ',' + z); if (!g) continue;
@@ -477,7 +600,7 @@ function inPlayer(x, y, z, size) {
 }
 const physics = { on: !params.has('still') };
 const sky = { bg: new THREE.Color(0x86b8dc), fog: new THREE.Color(0xa8c9e0) }, deep = new THREE.Color(0x1f5f75);
-const wet = (x, y, z) => { const b = world.get(Math.floor(x), Math.floor(y), Math.floor(z)); return b !== AIR && !!(blocks.list[b].liquid || blocks.list[b].wet) && y - Math.floor(y) < 0.88; };
+const wet = (x, y, z) => { const b = world.peek(Math.floor(x), Math.floor(y), Math.floor(z)); return b !== undefined && b !== AIR && !!(blocks.list[b].liquid || blocks.list[b].wet) && y - Math.floor(y) < 0.88; };
 // One body's step, the player's or hers. held names the controls down: KeyW, KeyS, KeyA, KeyD, Space, ShiftLeft, and
 // Crouch (hers only), which walks slowly and never off the edge of what she stands on.
 function stepBody(b, held, dt, walk = true) {
@@ -554,7 +677,9 @@ function pointAt(max = 7, eyes = camera.position, turn = camera.rotation) {
   for (let t = 0; t < max * BITS;) {
     const c = cellOfBit(at);
     if (c[0] !== cell[0] || c[1] !== cell[1] || c[2] !== cell[2]) { from = cell; cell = c; }
-    const b = world.get(c[0], c[1], c[2]);
+    const b = world.peek(c[0], c[1], c[2]);
+    // The chunk worker will fill this in. Looking across its boundary must not generate it synchronously.
+    if (b === undefined) return null;
     // Water and level markers are passed through unless the same is in hand: then they can be cleared and built against.
     let hit = b !== AIR && (!blocks.list[b].liquid || b === heldId()) && !(blocks.list[b].marker && !markersOn());
     if (!hit) { const g = world.bits.get(c.join(',')); if (g) { const l = localOfBit(at); hit = !!g[bitAt(l[0], l[1], l[2])]; } }
@@ -566,15 +691,15 @@ function pointAt(max = 7, eyes = camera.position, turn = camera.rotation) {
   return null;
 }
 
-// The nine bars of nine: the one in use is large, the next above and below small; Shift and the wheel move between them.
+// The nine bars of nine: the one in use shown, its page lit over it; Shift and the wheel move between them.
+// A new survival session starts with every slot empty. Checks fill their own fixture instead of changing that default.
+const TOOL = -1, HAND = 9, EMPTY = -1000;
 const bars = [];
 const order = ['planks', 'cobble', 'flagstone', 'brick', 'glass', 'grass', 'dirt', 'stone', 'sand', 'snow', 'log', 'leaves', 'water'];
-for (let b = 0; b < 9; b++) bars.push(Array.from({ length: 9 }, (_, i) => blocks.byName[order[(b * 9 + i) % order.length]].id));
+for (let b = 0; b < 9; b++) bars.push(Array(9).fill(EMPTY));
+const barsStartedEmpty = bars.every(row => row.every(id => id === EMPTY));
 // The colour bits tool: a bar slot that places single bits of one solid colour on and against normal blocks; Shift+right click changes its colour.
-const TOOL = -1;
-bars[0][8] = TOOL;
 // The empty hand: a tenth slot at the side of every bar. Holding it, nothing is placed and nothing shows where you look.
-const HAND = 9, EMPTY = -1000;
 // Q's modes; bits are placed with the colour bits tool, not a mode.
 const MODES = ['block', 'flat', 'down'];
 // Creative: a switch at the foot of the Tab window's side column, and what it allows under it: undo and redo, zoop (a
@@ -628,25 +753,43 @@ function markersChanged() {
   for (const k of redo) { const [cx, cy, cz] = k.split(',').map(Number); if (meshes.has(k)) meshChunk(cx, cy, cz); }
   drawMap();
 }
-function setHeld(id) { if (state.slot === HAND) state.slot = state.last || 0; bars[state.bar][state.slot] = id; }
+function setHeld(id) { if (state.slot === HAND) state.slot = state.last || 0; return barPut({ kind: 'catalog', value: id }, state.bar, state.slot); }
 // Items held in the bar as blocks are, ids from ITEM on, and what goes in the bag: Kenney's pictures (CC0,
 // textures/kenney/CREDITS.txt).
 const ITEM = 10000;
 const picUrl = f => window.placerFaces ? window.placerFaces[f] : 'textures/' + f;
-const items = [{ name: 'rod', label: 'Fishing rod', folder: 'Tools', file: 'kenney/items/fishingPole.png', held: 'kenney/items/fishingPole_held.png' },
-  { name: 'pickaxe', label: 'Pickaxe', folder: 'Tools', file: 'kenney/items/pick_iron.png' },
-  { name: 'axe', label: 'Axe', folder: 'Tools', file: 'kenney/items/axe_iron.png' },
-  { name: 'shovel', label: 'Shovel', folder: 'Tools', file: 'kenney/items/shovel_iron.png' },
-  { name: 'wand', label: 'Wand', folder: 'Tools', file: 'kenney/items/hammer_gold.png' }];
-for (const it of items) it.icon = picUrl(it.file);
+// The HUD and Storage share the hide, inset and row art from the Home master in both builds.
+for (const finish of ['hide', 'panel', 'row', 'panel-rim', 'slot-rim']) {
+  document.documentElement.style.setProperty('--earth-' + finish, 'url("' + picUrl('home/' + finish + '.png') + '")');
+}
+const items = [{ name: 'rod', label: 'Fishing rod', folder: 'Tools' },
+  { name: 'pickaxe', label: 'Pickaxe', folder: 'Tools' },
+  { name: 'axe', label: 'Axe', folder: 'Tools' },
+  { name: 'shovel', label: 'Shovel', folder: 'Tools' },
+  { name: 'wand', label: 'Builder Hammer', folder: 'Tools' }];
+for (const it of items) it.icon = toolIcon(it.name);
 for (const k of Object.keys(KITCHEN)) items.push({ name: k, label: KITCHEN[k].label, folder: 'Tools', kitchen: true, icon: itemIcon(k) });
-// Foods: held in the hand from the bag to be eaten, not picked from Tab.
-for (const [name, label] of [['fish', 'Fish'], ['fish_cooked', 'Cooked fish']]) items.push({ name, label, folder: 'Food', food: true, icon: picUrl('kenney/items/' + name + '.png') });
+// Foods are held from the Bag rather than picked from Creative. Their common table also supplies survival values.
+const BASIC_FOODS = {
+  fish: { label: 'Fish', value: 2, icon: picUrl('kenney/items/fish.png') },
+  fish_cooked: { label: 'Cooked fish', value: 5, icon: picUrl('kenney/items/fish_cooked.png') },
+  apple: { label: 'Apple', value: 4, icon: picUrl('kenney/apple.png') },
+  bread: { label: 'Bread', value: 5, icon: simpleFoodIcon('bread') },
+  berries: { label: 'Berries', value: 2, icon: simpleFoodIcon('berries') },
+  carrot: { label: 'Carrot', value: 3, icon: simpleFoodIcon('carrot') }
+};
+for (const [name, f] of Object.entries(BASIC_FOODS)) items.push({ name, label: f.label, folder: 'Food', food: true, icon: f.icon });
 for (const type of Object.keys(FISH_TYPES)) items.push({ name: fishItem(type), label: FISH_TYPES[type].label, folder: 'Food', food: true, icon: fishIcon(type) });
 // The Editor (Medium 14, _Check/1971): programs pieces, names them and connects them.
 const EDITOR = ITEM + items.length;
 items.push({ name: 'editor', label: 'Editor', folder: 'Tools', icon: editorIcon() });
+for (const [name,label] of [['stone_hatchet','Stone hatchet'],['stone_pick','Stone pick']]) {
+  items.push({name, label, folder:'Tools', icon:toolIcon(fieldAction(name))});
+}
+items.push({name:'garden_shears',label:PART_ITEMS.garden_shears.label,folder:'Tools',icon:''});
 const itemOf = id => id >= ITEM ? items[id - ITEM] : null;
+const stockTools = new Map(items.filter(it=>it.folder === 'Tools').map(it=>[it.name,it]));
+const barIdsByName = new Map(items.map((it,i)=>[it.name,ITEM+i]));
 // Its picture (1971): a teal slate, a dark screen with a red and a blue bar joined by a white stroke, a gold dial on
 // a short stalk, two dark keys; 64 px.
 function editorIcon() {
@@ -662,8 +805,54 @@ function editorIcon() {
   box(41, 40, 8, 5, '#1b1d22', 2); box(51, 40, 8, 5, '#1b1d22', 2);
   return c.toDataURL('image/png');
 }
-const catches = { fish: { label: 'Fish', icon: picUrl('kenney/items/fish.png') }, fish_cooked: { label: 'Cooked fish', icon: picUrl('kenney/items/fish_cooked.png') }, bark: { label: 'Bark', icon: barkIcon() } };
+const catches = { bark: { label: 'Bark', icon: barkIcon() } };
+for (const [name, f] of Object.entries(BASIC_FOODS)) catches[name] = { label: f.label, icon: f.icon };
 for (const type of Object.keys(FISH_TYPES)) catches[fishItem(type)] = { label: FISH_TYPES[type].label, icon: fishIcon(type) };
+// Stable inventory records for loose resources. Besides supplying the shared atlas icon, these records make ore and
+// common-piece loot drawable; lootOf deliberately omits an item that has neither a record nor a placeable block.
+const RESOURCE_ITEMS = {
+  coal: 'Coal', raw_iron: 'Raw iron', raw_browniron: 'Raw brown iron', raw_copper: 'Raw copper', raw_tin: 'Raw tin',
+  raw_silver: 'Raw silver', raw_gold: 'Raw gold', diamond: 'Diamond', emerald: 'Emerald', ruby: 'Ruby', flint: 'Flint',
+  fibre: 'Fibre', glass_shard: 'Glass shard', ice_shard: 'Ice shard', iron_bit: 'Iron bit', loose_brick: 'Loose brick',
+  shell: 'Shell', moss: 'Moss', iron_ingot: 'Iron ingot', copper_ingot: 'Copper ingot', tin_ingot: 'Tin ingot',
+  silver_ingot: 'Silver ingot', gold_ingot: 'Gold ingot', iron_nugget: 'Iron nugget', copper_nugget: 'Copper nugget',
+  tin_nugget: 'Tin nugget', silver_nugget: 'Silver nugget', gold_nugget: 'Gold nugget'
+};
+// The atlas catalog is the item registry's source of truth. Explicit labels above preserve established spelling;
+// later resources get the common-tongue form of their stable id without another list that can go stale.
+for (const name of RESOURCE_IDS) if (!RESOURCE_ITEMS[name]) RESOURCE_ITEMS[name] = name.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
+// A material atlas can also contain a placeable block. Its world faces supply the
+// portrait everywhere, including Storage, instead of a second, flat item record.
+for (const [name, label] of Object.entries(RESOURCE_ITEMS)) if (!blocks.byName[name]) catches[name] = { label, icon: '' };
+const CRAFT_ITEMS = {
+  field_tool_roll: 'Field tool roll',
+  cross_peen_hammer: 'Cross-peen hammer', rounding_hammer: 'Rounding hammer', sledgehammer: 'Sledgehammer',
+  blacksmith_tongs: 'Blacksmith tongs', hot_cut_chisel: 'Hot-cut chisel', metal_punch: 'Metal punch', fuller_tool: 'Fuller tool',
+  swage_block: 'Swage block', hand_file: 'Hand file', anvil: 'Anvil', forge_hearth: 'Forge hearth', double_bellows: 'Double bellows',
+  crucible: 'Crucible', quench_pail: 'Quench pail', grindstone: 'Grindstone', waterwheel_trip_hammer: 'Waterwheel trip hammer',
+  casting_mould: 'Casting mould', bench_vise: 'Bench vice', wooden_bucket: 'Wooden bucket', iron_pail: 'Iron pail',
+  water_bucket: 'Water bucket', milk_pail: 'Milk pail', matter_canister_empty: 'Empty matter canister',
+  matter_canister_half: 'Half-full matter canister', matter_canister_full: 'Full matter canister',
+  matter_storage_tank: 'Matter storage tank', matter_spewer: 'Matter spewer'
+};
+for (const [name, label] of Object.entries(CRAFT_ITEMS)) catches[name] = { label, icon: '' };
+for (const [name,charge] of tankItems) if (charge) catches[name] = {label:'Matter storage tank ('+charge+'/'+CAPACITY+')', icon:''};
+for (const units of [1,3]) catches[CANISTERS[units]] = {label:'Matter canister ('+units+'/4)',icon:''};
+const supplyModel = name => tankItems.has(name) ? TANK : name;
+function simpleFoodIcon(name) {
+  const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  if (name === 'bread') {
+    g.fillStyle = '#9a5f27'; g.fillRect(5, 10, 23, 15); g.fillStyle = '#d99b4d'; g.fillRect(6, 7, 20, 16); g.fillStyle = '#f1c979'; g.fillRect(8, 9, 16, 12);
+    g.fillStyle = '#a66b2f'; for (const x of [11, 17, 23]) g.fillRect(x, 8, 2, 6);
+  } else if (name === 'berries') {
+    g.fillStyle = '#3f792d'; g.fillRect(14, 4, 4, 10); g.fillRect(9, 7, 14, 3); g.fillStyle = '#6652a8';
+    for (const [x, y] of [[9, 13], [16, 11], [22, 14], [12, 20], [19, 20]]) { g.fillRect(x - 4, y - 4, 8, 8); g.fillStyle = '#8a72cc'; g.fillRect(x - 2, y - 3, 2, 2); g.fillStyle = '#6652a8'; }
+  } else {
+    g.fillStyle = '#4f8a37'; g.fillRect(13, 3, 4, 9); g.fillRect(8, 5, 7, 4); g.fillRect(17, 5, 7, 4);
+    g.fillStyle = '#e9772c'; for (let y = 10; y < 28; y++) g.fillRect(9 + Math.floor((y - 10) / 4), y, 14 - Math.floor((y - 10) / 2), 1);
+  }
+  return c.toDataURL('image/png');
+}
 // A fish's picture by its type: its body and belly colours and its marks (spots, stripes, bands, a lure, whiskers); 64 px.
 function fishIcon(type) {
   fishIcon.made = fishIcon.made || new Map(); if (fishIcon.made.has(type)) return fishIcon.made.get(type);
@@ -690,7 +879,11 @@ function barkIcon() {
   return c.toDataURL();
 }
 // What a bag entry shows: a catch or a drop by its own picture, a block by its face.
-const bagLook = name => catches[name] || (blocks.byName[name] ? { label: blocks.byName[name].label || name, icon: blocks.byName[name].icon } : { label: name, icon: '' });
+const media=makeMedia(grid=>{
+  const geometry=sharedGridGeometry(meshModelGrid(grid)).center();
+  return {geometry,icon:geometryPicture(geometry,112,[1.2,1.3,2.6])};
+},name=>heldMeshes.delete(barIdsByName.get(name)));
+const bagLook = name => media.look(name) || catches[name] || (blocks.byName[name] ? { label: blocks.byName[name].label || name, icon: blocks.byName[name].icon } : { label: name, icon: '' });
 // The item menu's state: the piece it is open on, its side's tab and search, an item being dragged.
 const itemMenu = { id: null, tab: 'bag', q: '', drag: null, root: null };
 const bag = [];
@@ -699,37 +892,107 @@ const pieceList = new Map(), pieceAt = new Map();
 // Entities (chapter 60): the next refID and the piece a connection waits on; kinds read from piece names.
 const ENTITY_KINDS = [[/oven|stove|pot|grill/i, 'Cooking']];
 const entities = { next: 1, from: null };
-bars[0][7] = ITEM;
+function fillCheckBars() {
+  for (let b = 0; b < bars.length; b++) for (let i = 0; i < bars[b].length; i++) bars[b][i] = blocks.byName[order[(b * 9 + i) % order.length]].id;
+  bars[0][7] = ITEM; bars[0][8] = TOOL;
+}
+if (params.has('checks') || params.has('still')) fillCheckBars();
 const state = { wand: Number(localStorage.getItem('placer.wand') || 0) || blocks.byName.planks.id, drag: localStorage.getItem('placer.drag') === '1', grid: localStorage.getItem('placer.grid') === '1', bar: 0, slot: 0, mode: 'block', colour: 0x8a5a2b, tool: Number(localStorage.getItem('placer.tool') || 0xe0466c), turning: false, facing: 0 };
 const hexOf = n => '#' + (n >>> 0 & 0xffffff).toString(16).padStart(6, '0');
 function slotLook(el, id) {
-  if (id === TOOL) { el.style.backgroundImage = 'none'; el.style.backgroundColor = hexOf(state.tool); el.classList.add('tool'); }
+  if (id === EMPTY) { el.style.backgroundImage = 'none'; el.style.backgroundColor = ''; el.classList.add('empty'); }
+  else if (id === TOOL) { el.style.backgroundImage = 'none'; el.style.backgroundColor = hexOf(state.tool); el.classList.add('tool'); }
   else { el.style.backgroundImage = 'url(' + (id <= -2 ? pieceOf(id).icon : id >= ITEM ? itemOf(id).icon : blocks.list[id].icon) + ')'; el.style.backgroundColor = ''; }
-  if (id >= ITEM && itemOf(id).name === 'wand' && state.wand !== null && blocks.list[state.wand]) { const w = document.createElement('i'); w.className = 'wandblock'; w.style.backgroundImage = 'url(' + blocks.list[state.wand].icon + ')'; el.appendChild(w); }
+  const wandBp = id >= ITEM && itemOf(id).name === 'wand' && wandStructure();
+  if (id >= ITEM && itemOf(id).name === 'wand' && (wandBp || state.wand !== null && blocks.list[state.wand])) { const w = document.createElement('i'); w.className = 'wandblock'; w.style.backgroundImage = 'url(' + (wandBp ? wandBp.icon : blocks.list[state.wand].icon) + ')'; el.appendChild(w); }
+}
+// Save shortcut targets by name. Runtime item indices depend on which item packs and blueprints have been opened.
+function saveHotbar() {
+  const target = id => {
+    if (id === EMPTY) return null;
+    if (id === TOOL) return {bitsTool:true};
+    if (id <= -2) return {grid:Array.from(pieceOf(id).grid)};
+    if (id < ITEM) return blocks.list[id]?.name || null;
+    const it = itemOf(id); return it?.bp ? {blueprint:it.bp,stock:it.stockKey} : it?.name || null;
+  };
+  return {rows:bars.map(row => row.map(target)), page:state.bar, slot:state.slot, hand:itemOf(state.handItem)?.name || null};
+}
+function loadHotbar(savedBar,materials) {
+  if (!Array.isArray(savedBar?.rows)) return;
+  function resolve(ref) {
+    if (typeof ref === 'string') return barIdOf(ref) ?? EMPTY;
+    if (ref?.bitsTool) return TOOL;
+    if (Array.isArray(ref?.grid) && ref.grid.length === BITS**3) {
+      const grid = materialsIn(Uint32Array.from(ref.grid),materials,knownMaterial);
+      const i = pieces.findIndex(p => p.grid.every((v,k)=>v===grid[k]));
+      return i < 0 ? addPiece(grid) : -2-i;
+    }
+    if (ref?.blueprint?.name && Array.isArray(ref.blueprint.size) && Array.isArray(ref.blueprint.cells) && Array.isArray(ref.blueprint.bits)) return blueprintItem(ref.blueprint,ref.stock);
+    return EMPTY;
+  }
+  bars.forEach((row,b) => row.forEach((_,i) => {row[i] = resolve(savedBar.rows[b]?.[i]);}));
+  state.bar = Number.isInteger(savedBar.page) && bars[savedBar.page] ? savedBar.page : 0;
+  state.slot = Number.isInteger(savedBar.slot) && savedBar.slot >= 0 && savedBar.slot <= HAND ? savedBar.slot : 0;
+  const hand = items.findIndex(it => it.name === savedBar.hand && (it.food || it.kitchen || it.name === 'editor'));
+  state.handItem = hand >= 0 ? ITEM+hand : null;
+}
+// Shortcuts stay assigned after the last item is used. Distinguish an
+// empty supply from one remaining item without re-scanning Storage per slot.
+let barCountsWere = '';
+function barCounts(now) {
+  const ids = bars[state.bar], stock = new Map();
+  if (!isCreative() && !bpWorld.on) {
+    for (const id of ids) {
+      const item = itemOf(id);
+      const name = item ? !item.bp && item.name : blocks.list[id]?.name;
+      if (name) stock.set(name, 0);
+    }
+    if (stock.size) for (const {item} of bag) {
+      const n = stock.get(item);
+      if (n !== undefined) stock.set(item, n + 1);
+    }
+  }
+  const counts = ids.map(id => {
+    const item = itemOf(id), n = stock.get(item?.name ?? blocks.list[id]?.name);
+    if (n > 1) return String(n);
+    // Creative tools and blueprint targets can be used independently of the bag.
+    const consumed = !item || item.shortcut || item.food || item.kitchen ||
+      item.name === 'stone_hatchet' || item.name === 'stone_pick' || item.name === 'garden_shears';
+    return n === 0 && consumed ? '0' : '';
+  });
+  const key = state.bar + ':' + counts.join(',');
+  if (!now && key === barCountsWere) return;
+  barCountsWere = key;
+  document.querySelectorAll('#bar > div:not(.hand)').forEach((d, i) => {
+    d.classList.toggle('depleted', counts[i] === '0');
+    let b = d.querySelector(':scope > b');
+    if (!counts[i]) { b?.remove(); return; }
+    if (!b) d.appendChild(b = document.createElement('b'));
+    b.textContent = counts[i];
+  });
 }
 function drawBars() {
   const big = document.getElementById('bar'); big.innerHTML = '';
-  document.querySelector('#mode b:not(.rk)').textContent = keyLabel(binds.mode); document.querySelector('#mode .rk').textContent = keyLabel(binds.turning);
   if (state.slot !== HAND) state.last = state.slot;
   markersChanged();
   bars[state.bar].forEach((id, i) => {
     const d = document.createElement('div'); d.className = i === state.slot ? 'on' : '';
-    slotLook(d, id);
-    d.innerHTML = '<span>' + escHtml(keyLabel(binds['slot' + (i + 1)])) + '</span>' + (id === TOOL ? '<i class="bitglyph"></i>' : ''); dropOn(d, state.bar, i); big.appendChild(d);
+    d.innerHTML = '<span>' + escHtml(keyLabel(binds['slot' + (i + 1)])) + '</span>' + (id === TOOL ? '<i class="bitglyph"></i>' : '');
+    if (id !== EMPTY) {
+      const name = id >= ITEM ? itemOf(id).name : blocks.list[id]?.name;
+      if (name) d.dataset.item = name;
+      d.title = id >= ITEM ? itemOf(id).label : blocks.list[id]?.label || 'Custom piece';
+    }
+    slotLook(d, id); barDragOf(d, state.bar, i); dropOn(d, state.bar, i); big.appendChild(d);
   });
   const hand = document.createElement('div'); hand.className = 'hand' + (state.slot === HAND ? ' on' : '');
   hand.innerHTML = '<span>' + escHtml(keyLabel(binds.hand)) + '</span><svg width="22" height="24" viewBox="0 0 22 24"><path d="M6 13V5.5a1.5 1.5 0 0 1 3 0V11M9 11V3.5a1.5 1.5 0 0 1 3 0V11M12 11V4.5a1.5 1.5 0 0 1 3 0V12M15 12V7.5a1.5 1.5 0 0 1 3 0V15c0 4-3 7-7 7s-6-2-7.5-5L2 13.5a1.4 1.4 0 0 1 2.3-1.6L6 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   if (state.handItem != null) { hand.innerHTML = '<span>' + escHtml(keyLabel(binds.hand)) + '</span>'; hand.style.backgroundImage = 'url(' + itemOf(state.handItem).icon + ')'; hand.classList.add('item'); }
   big.appendChild(hand);
-  for (const [el, b] of [['barUp', (state.bar + 8) % 9], ['barDown', (state.bar + 1) % 9]]) {
-    const row = document.getElementById(el); row.innerHTML = '';
-    bars[b].forEach((id, n) => { const i = document.createElement('i'); slotLook(i, id); dropOn(i, b, n); row.appendChild(i); });
-  }
-  const dots = document.getElementById('barDots'); dots.innerHTML = '';
-  for (let i = 0; i < 9; i++) { const d = document.createElement('i'); if (i === state.bar) d.className = 'on'; dots.appendChild(d); }
+  // The page gems over the bar, the page shown lit.
+  const gems = document.getElementById('barDots'); gems.innerHTML = bars.map((_, i) => atlasImg('gui/hotbar-hud', i === state.bar ? 'page_active' : 'page_inactive', i === state.bar ? 'on' : '')).join(''); atlasFill(gems);
+  barCounts(true);
   if (!fillsNow()) state.mode = 'block';
-  for (const s of document.querySelectorAll('#mode span[data-mode]')) { s.className = s.dataset.mode === state.mode ? 'on' : ''; s.hidden = s.dataset.mode !== 'block' && !fillsNow(); }
-  document.getElementById('turnTag').className = state.turning ? 'on' : '';
   heldShow();
 }
 
@@ -764,14 +1027,19 @@ function step(from, to, side, by) {
 }
 
 // Her calls, the same actions as the mouse; each says what it did, for her log and for what she learns.
+let workSavePending = false;
 const placer = {
+  gatherSurface, claimFieldKit, placeFieldTank, useFieldTank, craftFromPack, prepareWorkSpot, workAt, placeMachine, machineAction, machineView, planFootbridge, contributeMaterial, helpBuildSite,
+  constructionSites: () => holos.map(h => ({ name: h.bp.name, at: [h.at.ox, h.at.oy, h.at.oz], left: holoLeft(h) })),
   undo(by) { return step(undos, redos, 'before', by); },
   redo(by) { return step(redos, undos, 'after', by); },
   place(x, y, z, name, by) { return record([[x, y, z], [x, y - 1, z]], () => {
     const b = blocks.byName[name]; if (!b || world.bits.has(x + ',' + y + ',' + z) || world.get(x, y, z) !== AIR && !blocks.list[world.get(x, y, z)].liquid) return false;
     // A wet plant goes only into water, a floating one only on it.
     if (b.wet && world.get(x, y, z) !== waterId() || b.floats && world.get(x, y - 1, z) !== waterId()) return false;
+    if (name === 'sapling' && !/^(grass|dirt)$/.test(blocks.list[world.get(x, y - 1, z)].name)) return false;
     if (!setBlock(x, y, z, b, by)) return false;
+    if (name === 'sapling' && !world.flat) growth.plant(x, y, z);
     // Grass under a placed block turns to dirt (the owner); a plant, a marker or water on it leaves it grass.
     if (world.get(x, y - 1, z) === blocks.byName.grass.id && !b.plant && !b.marker && !b.liquid) world.set(x, y - 1, z, blocks.byName.dirt.id, by);
     remesh(x, y, z); remesh(x, y - 1, z); worldTouched('place', x, y, z); tell({ did: 'place', x, y, z, block: name, by: by || 'you' }); return true;
@@ -969,6 +1237,15 @@ const placer = {
   },
   // Grass that can spread: how many cells, how many waiting, the last step's work.
   grass() { return { cells: grass.size(), waiting: grass.waiting(), work: grass.work() }; },
+  // Video switches are kept outside a world. Particle makers must ask particles before making their effect.
+  video(set) { return videoSet(set); },
+  // Planted trees keep their rolled stage time and variable rate. Grow moves one on immediately; normal play uses the
+  // due queue. Tools and future light updates change one record, while rules changes the saved world profile.
+  planted() { return [...world.trees].map(([cell, t]) => ({ cell, stage: TREE_STAGES[t.stage], kind: t.kind || 'oak', wait: t.wait, left: t.left, rate: growth.rate(cell), conditions: growth.conditions(cell) })); },
+  grow(x, y, z) { return growDone(growth.grow(x + ',' + y + ',' + z)); },
+  plantRate(x, y, z, rate) { return growth.rate(x + ',' + y + ',' + z, rate); },
+  plantWake(x, y, z) { return growth.wake(x + ',' + y + ',' + z); },
+  plantRules(set) { return growth.rules(set); },
   // A part item shown for a picture: laid as bits a few blocks ahead, one lying beside it, the player standing back;
   // its picture given back. Null takes what was shown away.
   partShow(name, view) {
@@ -996,7 +1273,7 @@ const placer = {
   // A part's picture rendered again from its bits, as after its bits change.
   // The shown part's drop held at one turn (radians) for a picture; none, spinning again.
   partSpin(a) { const l = partShown.length && partShown[0][1]; if (!l) return false; if (Number.isFinite(a)) l.spinAt = a; else delete l.spinAt; return true; },
-  partRender(name) { partsMade.delete(String(name)); const part = partOf(String(name)); return part ? part.icon : null; },
+  partRender(name) { return partOf(String(name))?.icon || null; },
   // A block's hardness by name, as breaking reads it.
   hardness(name) { return hardnessOf(String(name)); },
   // Loot lying in the world: its kind, its count and where.
@@ -1004,6 +1281,12 @@ const placer = {
   // A cell's wear: its block, the kind its break began as, its stage of how many, how much of the stage is left (0 to
   // 1), and the seconds a whole break takes with its own tool and by hand; null with nothing there to break.
   health(x, y, z) {
+    const cell=[x,y,z].join();
+    if(world.bits.has(cell)){
+      const f=fixtureAt(x,y,z,cell),r=wear.get(cell),chain={tool:f.tool,hard:f.requires?1:.5};
+      return {block:f.item || f.label,first:f.label,stage:0,stages:1,tool:f.tool,seconds:toolSeconds(chain,f.tool),
+        hand:f.requires?null:handSeconds(chain),left:1-(r?.fixture?.grid===f.grid?r.done:0)};
+    }
     const id = world.get(x, y, z), b = blocks.list[id], r = wear.get(x + ',' + y + ',' + z), st = r && r.now === id ? r : b && id !== AIR ? stageOf(b) : null;
     if (!st) return null;
     const i = st.i, floor = st.chain.stages[i][1], end = i + 1 < st.chain.stages.length ? st.chain.stages[i + 1][1] : 1, done = r && r.now === id ? r.done : floor;
@@ -1065,7 +1348,7 @@ const placer = {
   // eyes reading the world can leave them out. Read-only.
   panelBoxes() {
     const dpr = window.devicePixelRatio || 1, out = [];
-    for (const id of ['map', 'barUp', 'bar', 'barKeys', 'barDown', 'mode', 'bpbar', 'fishbar', 'ring', 'toast', 'says', 'paused', 'blocks', 'painter', 'quick', 'anim', 'bpw']) {
+    for (const id of ['map', 'barDots', 'bar', 'bpbar', 'fishbar', 'ring', 'toast', 'says', 'paused', 'blocks', 'painter', 'quick', 'anim', 'bpw']) {
       const el = document.getElementById(id);
       if (!el || el.hidden) continue;
       const look = getComputedStyle(el), r = el.getBoundingClientRect();
@@ -1078,19 +1361,36 @@ const placer = {
   sides() { return Object.assign({}, creatureSides); },
   // The face atlas: tiles in use and its room.
   atlas() { return atlasUse(); },
-  save() { const d = world.save(); d.bag = bag.slice(); d.kept = keptKinds(); d.pieces = piecesSaved(); d.entNext = entities.next; d.clamps = [...kindClamps]; d.grass = grass.save(wearClock); d.wearing = wearingSaved(); d.spawns = spawner.save(); if (!world.flat) { d.name = mapName; d.life = lifeSaved(); } return d; },
+  // Every placed block face's alpha use. A solid face with clear pixels is a rendering fault.
+  blockFaces() { return blockFaceReport(); },
+  save() { const d = world.save(); d.lootPiles = savedPiles(); d.media = media.save(); d.bag = bag.map(record => ({...record})); d.storage = {pack:state.backpack, bags:[...carried], clothing:[...clothes]}; d.hotbar = saveHotbar(); d.fieldKit = world.fieldKit === true; d.kept = keptKinds(); d.pieces = piecesSaved(); d.entNext = entities.next; d.clamps = [...kindClamps]; d.grass = grass.save(wearClock); d.growthRules = growth.rules(); d.wearing = wearingSaved(); d.spawns = spawner.save(); d.tames = tamesSaved(); d.chests = chestsSaved(); d.holos = holosSaved(); if (!world.flat) { d.name = mapName; d.life = lifeSaved(); } return d; },
   load(data, savedBlocks) {
     for (const made of savedBlocks || []) addBlock(made, true);
     if (!data) { drawBars(); return true; }
-    spawner.clear(); world = new World(data.seed, blocks, { flat: !!data.flat }); world.load(data); spawner.load(data.spawns); bag.splice(0, bag.length, ...(data.bag || [])); piecesLoad(data.pieces, data.entNext, data.materials);
+    if (her.build?.site) placer.herStop();
+    const fresh = !data.flat && !data.pieces && !data.bag && !data.tames; testKit.loads++;
+    media.load(data.media);
+    // Stand-ins named anywhere in the save are known before the bag, chests, tames or worn slots read them.
+    if (/"ph_/.test(JSON.stringify([data.bag, data.chests, data.tames, data.wearing, data.lootPiles, data.media]))) standInsKnown();
+    spawner.clear(); world = new World(data.seed, blocks, { flat: !!data.flat }); world.load(data); growth.rules(data.growthRules || {}, true); tamesLoad(data.tames); spawner.load(data.spawns); for (const o of thrown.slice()) thrownGone(o); bag.splice(0, bag.length, ...(data.bag || []).map(record => ({...record}))); piecesLoad(data.pieces, data.entNext, data.materials); holosLoad(data.holos);
     kindClamps.clear(); for (const [k, cl] of Array.isArray(data.clamps) ? data.clamps : []) if (typeof k === 'string' && cl) kindClamps.set(k.replace(/^[^/]+/, kindNow), cl);
     if (data.name && !data.flat) mapName = data.name;
     // The blueprint world leaves her health as it was; a world loaded brings its own.
     if (!data.flat) lifeLoad(data.life);
-    chunksReset(); keepKinds(data.kept); grass.load(data.grass, wearClock); wearingLoad(data.wearing);
-    for (const [cell, m] of [...bitMeshes]) { scene.remove(m); m.geometry.dispose(); bitMeshes.delete(cell); }
+    chunksReset(); keepKinds(data.kept); grass.load(data.grass, wearClock); state.backpack = 0; wearingLoad(data.wearing); restoreContainers(data.storage);
+    for (const [cell, m] of [...bitMeshes]) { scene.remove(m); if (!m.geometry.userData.sharedWorkshop) m.geometry.dispose(); bitMeshes.delete(cell); }
     for (const cell of [...world.bits.keys()]) meshBits(cell);
-    Object.assign(player.pos, world.spawn(8, 8)); keepChunks(true); drawMap(); return true;
+    Object.assign(player.pos, world.spawn(8, 8)); keepChunks(true); drawMap(); chestsLoad(data.chests);
+    restorePiles(data.lootPiles);
+    if (data.hotbar) loadHotbar(data.hotbar,data.materials);
+    else if (!data.flat && !params.has('checks') && !params.has('still')) {
+      bars.forEach(row=>row.fill(EMPTY)); state.slot=0; state.bar=0; state.handItem=null;
+    }
+    world.fieldKit = data.fieldKit === true;
+    if (fresh && !params.has('checks')) claimFieldKit();
+    drawBars();
+    if (fresh && (!params.has('checks') || testKit.test) && !testKit.quiet) testKitStart();
+    return true;
   },
   paint(made, by) { made.by = by || 'you'; if (made.bits && !made.materials) made.materials = materialsSaved(); const b = addBlock(made); if (!b) return null; saved.push(made); tell({ did: 'save block', block: made, by: made.by }); return b.name; },
   blocks() { return blocks.list.filter(b => b.faces && !b.hidden).map(b => ({ name: b.name, label: b.label, folder: b.folder })); },
@@ -1120,14 +1420,16 @@ const HER_ONCE = ['turn', 'look', 'slot', 'place', 'use'];
 const HER_QUEUE = 64, HER_LONGEST = 10, HER_REACH = 5, HER_TALL = 1.8;
 const her = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0, ground: false, bump: false, held: new Set(), queue: [], doing: null, slot: 0, on: false, look: 'body', phase: 0, stride: 0, goal: null, build: null };
 const HER_BUILD_MOST = 512, HER_BUILD_EVERY = 0.3, HER_WALK_LONGEST = 20;
+const HER_COLOURS = {};
 const herBody = makeBody(STOCK_BODY);
 herBody.root.visible = false; scene.add(herBody.root);
 const herBoard = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.1, side: THREE.DoubleSide }));
 herBoard.visible = false; scene.add(herBoard);
 // The player's own figure in its own look, drawn only in the WEARING view; held in a fit there like hers.
-const PLAYER_COLOURS = { hair: '#6a4426', top: '#d8d4c8', bottom: '#565e3c' };
-const playerBody = makeBody(STOCK_BODY);
-playerBody.root.visible = false; playerBody.tint(PLAYER_COLOURS); scene.add(playerBody.root);
+const HUMAN_SKIN = '#efc39e';
+const PLAYER_COLOURS = { hair: '#6a4426', top: '#d8c9ad', bottom: '#3e4656', shoes: '#2b211b' };
+const playerBody = makeBody(ADVENTURER_BODY);
+playerBody.root.visible = false; playerBody.tint(Object.assign({ skin: HUMAN_SKIN }, PLAYER_COLOURS)); scene.add(playerBody.root);
 let playerFit = null;
 // A figure stands by its legs' turn; with parts grown in bits, bits under its feet are what it stands on.
 function grownStand(body, groundY) {
@@ -1208,7 +1510,12 @@ function herAim(dt) {
   }
   if (!b || (b.wait -= dt) > 0) return;
   const c = b.todo[0];
-  if (!c) { her.build = null; tell({ did: 'her', act: 'build', name: b.name, placed: b.placed, done: true, by: 'her' }); return; }
+  if (!c) {
+    her.build = null;
+    const done = !b.site || b.placed > 0;
+    if (!done && holos.includes(b.site) && holoLeftAny(b.site)) toast('Companion could not fit a material');
+    tell({ did: 'her', act: 'build', name: b.name, placed: b.placed, done, by: 'her' }); return;
+  }
   const dx = c.x + 0.5 - her.pos.x, dz = c.z + 0.5 - her.pos.z;
   if (Math.hypot(dx, dz) > HER_REACH - 1) { her.goal = { x: c.x + 0.5, z: c.z + 0.5, near: HER_REACH - 2, left: HER_WALK_LONGEST }; return; }
   her.yaw = Math.atan2(-dx, -dz); b.todo.shift(); b.wait = HER_BUILD_EVERY;
@@ -1250,7 +1557,10 @@ function herMove(dt) {
 const pointLib = new Map();
 function pointsOn(body, kind) {
   if (!pointLib.has(kind)) { pointLib.set(kind, null); readFile('animations', kind, data => { if (data && Array.isArray(data.points)) pointLib.set(kind, data.points); }); }
-  const list = pointLib.get(kind); if (!list) return;
+  const saved = pointLib.get(kind); if (!saved) return;
+  // Human animation packs written before zoned armour do not erase the standard equipment anchors. A pack can still
+  // replace any one by supplying the same name; missing ones inherit the current character contract.
+  const list = kind === 'body' ? saved.concat(ADVENTURER_BODY.points.filter(p => !saved.some(q => q.name === p.name))) : saved;
   for (const p of body.points()) if (!list.some(q => q.name === p.name)) body.dropPoint(p.name);
   for (const p of list) body.setPoint(p.name, p);
 }
@@ -1262,7 +1572,55 @@ function wearerOf(who) {
 }
 // A worn thing's own bits on one wearer (painted in the editor), else its stock ones.
 const wornBitsOwn = new Map();
-function wearMesh(name, wk) { const grid = wornBitsOwn.get(wk + '|' + name) || wearGrid(name); return grid ? new THREE.Mesh(bitGeometry(grid, -0.5, -0.5, -0.5, () => true), bitMat) : null; }
+// Blueprint detail components stay separate from the painted bit skin. A component is one meaningful tree node with
+// freely sized geometry; quarter/half/three-quarter blocks are dimensions, not extra attachment items. Near views can
+// use its wedge/chamfer, while its stored proxy remains a plain full box for later distance LOD batching.
+function wearComponentGeometry(spec) {
+  let g;
+  if (spec.shape === 'wedge') {
+    const v = [-.5,-.5,-.5, .5,-.5,-.5, -.5,-.5,.5, .5,-.5,.5, -.5,.5,-.5, .5,.5,-.5];
+    g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    g.setIndex([0,2,3,0,3,1, 0,1,5,0,5,4, 0,4,2,4,3,2, 1,3,5, 4,5,3]);
+  } else if (spec.shape === 'frame') {
+    const s = new THREE.Shape(); s.moveTo(-.5, -.5); s.lineTo(.5, -.5); s.lineTo(.5, .5); s.lineTo(-.5, .5); s.closePath();
+    const hole = new THREE.Path(), inset = Math.max(0.12, Math.min(0.4, Number(spec.inset) || 0.27));
+    hole.moveTo(-inset, -inset); hole.lineTo(-inset, inset); hole.lineTo(inset, inset); hole.lineTo(inset, -inset); hole.closePath(); s.holes.push(hole);
+    g = new THREE.ExtrudeGeometry(s, { depth: 1, steps: 1, bevelEnabled: true, bevelSegments: 1, bevelSize: 0.04, bevelThickness: 0.04 }); g.translate(0, 0, -0.5);
+  } else if (spec.shape === 'chamfer') {
+    const b = Math.max(0.02, Math.min(0.42, Number(spec.bevel) || 0.14)), s = new THREE.Shape();
+    s.moveTo(-.5 + b, -.5); s.lineTo(.5 - b, -.5); s.lineTo(.5, -.5 + b); s.lineTo(.5, .5 - b);
+    s.lineTo(.5 - b, .5); s.lineTo(-.5 + b, .5); s.lineTo(-.5, .5 - b); s.lineTo(-.5, -.5 + b); s.closePath();
+    g = new THREE.ExtrudeGeometry(s, { depth: 1, steps: 1, bevelEnabled: true, bevelSegments: 1, bevelSize: b * 0.35, bevelThickness: b * 0.35 }); g.translate(0, 0, -0.5);
+  } else g = new THREE.BoxGeometry(1, 1, 1);
+  if (g.index) g = g.toNonIndexed(); g.computeVertexNormals();
+  const base = new THREE.Color(spec.colour == null ? 0x8a5a32 : spec.colour), n = g.getAttribute('normal'), colours = [];
+  for (let i = 0; i < n.count; i++) { const shade = Math.max(0.62, Math.min(1.12, 0.88 + n.getY(i) * 0.14 + n.getZ(i) * 0.05 - n.getX(i) * 0.025)); colours.push(base.r * shade, base.g * shade, base.b * shade); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3)); return g;
+}
+function wearComponent(spec) {
+  const near = wearComponentGeometry(spec), proxy = spec.shape && spec.shape !== 'box' ? wearComponentGeometry(Object.assign({}, spec, { shape: 'box' })) : near;
+  const m = new THREE.Mesh(near, flatBitMat), at = spec.at || [0, 0, 0], turn = spec.turn || [0, 0, 0], size = spec.size || [1, 1, 1];
+  m.name = spec.name || spec.id || 'Detail'; m.userData.wearPart = { id: spec.id || m.name, name: m.name };
+  m.userData.modelComponent = { shape: spec.shape || 'box', resolution: MODEL_COMPONENT.resolutions.includes(spec.resolution) ? spec.resolution : 16, proxy: 'box', edge: spec.shape === 'chamfer' || spec.shape === 'frame' ? 'chamfer' : spec.shape === 'wedge' ? 'slope' : 'square' };
+  m.position.set(...at); m.rotation.set(turn[0] * Math.PI / 180, turn[1] * Math.PI / 180, turn[2] * Math.PI / 180, 'YXZ'); m.scale.set(...size);
+  if (proxy !== near) { const eye = new THREE.Vector3(), here = new THREE.Vector3(), set = Number(localStorage.getItem('placer.modelDetailRange')), range = Number(spec.detailRange) || (set > 0 ? set : MODEL_COMPONENT.detailRange); m.onBeforeRender = (renderer, scene, camera) => {
+    m.geometry = camera.getWorldPosition(eye).distanceTo(m.getWorldPosition(here)) <= range ? near : proxy;
+  }; }
+  for (const child of spec.children || []) m.add(wearComponent(child));
+  return m;
+}
+// Bit geometry already bakes a gentle face value into its vertex colours. Worn pieces use that authored value once;
+// applying Lambert again made centre-facing hair/scarf/armour collapse into near-black bands in the character view.
+function wearMesh(name, wk) {
+  const grid = wornBitsOwn.get(wk + '|' + name) || wearGrid(name); if (!grid) return null;
+  const mesh = new THREE.Mesh(bitGeometry(grid, -0.5, -0.5, -0.5, () => true), flatBitMat), scale = WEARABLES[name].scale || 1;
+  mesh.userData.wearName = WEARABLES[name].label || name;
+  mesh.userData.modelComponent = { shape: 'bits', resolution: WEARABLES[name].resolution || 16, proxy: 'box', edge: 'square' };
+  if (WEARABLES[name].cellLines) { const lines = new THREE.LineSegments(bitCellLines(grid, -0.5, -0.5, -0.5, WEARABLES[name].cellLines), wearCellMat); lines.name = 'wearCellLines'; mesh.add(lines); }
+  for (const component of WEARABLES[name].components || []) mesh.add(wearComponent(component));
+  if (Array.isArray(scale)) mesh.scale.set(...scale); else mesh.scale.setScalar(scale);
+  return mesh;
+}
 // A thing worn on the points it fits (a pair on both, keyed name:point), the wearer's offset kept from before.
 const wornOwn = new Map();
 const wornKeys = (body, name) => body.wornList().map(w => w.key).filter(k => k === name || k.startsWith(name + ':'));
@@ -1300,7 +1658,9 @@ Object.assign(placer, {
   wear: (who, name) => wearThing(who, String(name)),
   unwear(who, name) { const w = wearerOf(who); return !!w && wornKeys(w.body, String(name)).map(k => w.body.unwear(k)).some(Boolean); },
   worn(who) { const w = wearerOf(who); return w ? w.body.wornList() : null; },
-  wearOffset(who, key, at, turn) { const w = wearerOf(who); return w ? w.body.wearOffset(String(key), at === undefined ? undefined : at === null ? null : { at, turn }) : null; },
+  wearOffset(who, key, at, turn, scale, parts) { const w = wearerOf(who); return w ? w.body.wearOffset(String(key), at === undefined ? undefined : at === null ? null : { at, turn, scale, parts }) : null; },
+  wearParts(who, key) { const w = wearerOf(who); return w ? w.body.wearParts(String(key)) : []; },
+  wearPart(who, key, id, at, turn, scale) { const w = wearerOf(who); return w ? w.body.wearPart(String(key), String(id), at === undefined ? undefined : { at, turn, scale }) : null; },
   fitHold: (who, pose) => fitHold(who, pose == null ? null : String(pose)),
   fitConfirm: who => fitConfirm(who),
   fitPoses: () => FIT_POSES.slice(),
@@ -1362,7 +1722,7 @@ Object.assign(placer, {
       }
       her.goal = null; her.build = { name: bp.name || name, todo: herBuildOf(bp, at.x, at.y, at.z), placed: 0, wait: 0 };
     };
-    const kept = items.find(it => it.bp && it.label === safeName(name));
+    const kept = items.find(it => it.bp && !it.stockKey && !it.gone && it.label === safeName(name));
     if (kept) start(kept.bp); else readFile('blueprints', safeName(name), start);
     return true;
   },
@@ -1414,7 +1774,7 @@ Object.assign(placer, {
   // Her body's colours as they are now, by part.
   herTint() {
     const now = {};
-    for (const key of ['skin', 'hair', 'top', 'bottom', 'shoes']) now[key] = herBody.colour(key);
+    for (const key of ['skin', 'hair', 'top', 'bottom', 'shoes']) now[key] = key === 'hair' ? (HER_COLOURS.hair || null) : herBody.colour(key);
     return now;
   },
   // Her body's colours by part (skin, hair, top, bottom, shoes), each a #rrggbb.
@@ -1422,7 +1782,9 @@ Object.assign(placer, {
     if (!colours || typeof colours !== 'object') return false;
     const good = {};
     for (const key of ['skin', 'hair', 'top', 'bottom', 'shoes']) if (typeof colours[key] === 'string' && /^#[0-9a-f]{6}$/i.test(colours[key])) good[key] = colours[key];
-    herBody.tint(good); return Object.keys(good).length > 0;
+    Object.assign(HER_COLOURS, good); herBody.tint(good);
+    if (good.hair) { const hair = [...wornSlotsOf('her').entries()].find(([slot]) => slot.includes(':Hair:')); if (hair) tintWorn('her', hair[1], good.hair); }
+    return Object.keys(good).length > 0;
   },
   // Her walk held still at a point in its step (0 to 360 degrees, 90 the widest), for a look at it; null lets it go.
   herStep(at) {
@@ -1450,6 +1812,161 @@ function depthAt(x, z, y, climb) {
   if (open(world.get(cx, cy - 1, cz))) return open(world.get(cx, cy - 2, cz)) ? Infinity : 0;
   return 0;
 }
+// Room for a body: its rest pose measured once per kind on a fresh body; how many cells tall it stands, half
+// its width, and how many cells round its own it needs clear.
+const roomOfKind = new Map(), roomBox = new THREE.Box3();
+// Test switches for the checks' controls: no body room, no paths, or steps read as walls.
+const ROAM_OFF = params.get('roam') || '';
+function roomOf(c) {
+  if (c.room) return c.room;
+  const w = c.walker, k = w.kind || 'body';
+  let r = roomOfKind.get(k);
+  if (!r) {
+    const fresh = w.kind && CREATURES[w.kind] ? makeFigure(w.kind) : null, root = (fresh || w).body.root;
+    const turn = root.rotation.y; root.rotation.y = 0; root.updateMatrixWorld(true);
+    roomBox.setFromObject(root); root.rotation.y = turn; root.updateMatrixWorld(true);
+    const half = Math.max(roomBox.max.x - root.position.x, root.position.x - roomBox.min.x, 0.2);
+    r = { half, cells: Math.max(1, Math.ceil(roomBox.max.y - roomBox.min.y - 0.2)), rad: Math.max(0, Math.ceil(half - 0.5)) };
+    if (ROAM_OFF === 'nofit') Object.assign(r, { half: 0, cells: 0, rad: 0 });
+    roomOfKind.set(k, r);
+  }
+  // The way ahead as the walker reads it: water past its legs, a wall or a drop, or no room over the ground for its body.
+  c.room = r; if ('room' in w) w.room = ROAM_OFF === 'nowide' ? 0 : r.half;
+  c.depth = (x, z, y, climb) => { const d = depthAt(x, z, y, climb); return d || climb || !Number.isNaN(standOn(Math.floor(x), Math.floor(z), Math.round(y), r.cells)) ? d : Infinity; };
+  return r;
+}
+// A cell read without making terrain: the piece it is in kept between reads, undefined where none is made yet.
+let peekChunk = null, peekCx = 0, peekCy = 0, peekCz = 0, peekHave = false;
+function roomPeek(x, y, z) {
+  const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK), cz = Math.floor(z / CHUNK);
+  if (!peekHave || cx !== peekCx || cy !== peekCy || cz !== peekCz) { peekCx = cx; peekCy = cy; peekCz = cz; peekHave = true; peekChunk = world.chunks.get(world.key(cx, cy, cz)) || null; }
+  return peekChunk ? peekChunk[((y - cy * CHUNK) * CHUNK + (z - cz * CHUNK)) * CHUNK + (x - cx * CHUNK)] : undefined;
+}
+const roomOpen = b => b === AIR || (b !== undefined && !!(blocks.list[b].plant || blocks.list[b].marker));
+// The level a body stands on at a column from a level near it: the same, one up or one down, NaN for a wall, a drop,
+// a piece not made yet or no room over the ground for as many cells as it is tall.
+function standOn(cx, cz, cy, cells) {
+  let at = cy;
+  if (!roomOpen(roomPeek(cx, cy, cz))) { if (ROAM_OFF === 'stepwall') return NaN; at = cy + 1; }
+  else if (roomOpen(roomPeek(cx, cy - 1, cz))) { if (roomOpen(roomPeek(cx, cy - 2, cz)) || roomPeek(cx, cy - 2, cz) === undefined) return NaN; at = cy - 1; }
+  for (let k = at; k < at + Math.max(1, cells); k++) if (!roomOpen(roomPeek(cx, k, cz))) return NaN;
+  return at;
+}
+// A cell a body fits on: water no deeper than it wades, its own column and each within its reach standing within a
+// step of it (a climber any level it holds); NaN if not.
+let roomWater = -1;
+function fitOn(x, z, y, r, wade, climb) {
+  const cx = Math.floor(x), cz = Math.floor(z), cy = Math.round(y);
+  if (roomWater < 0) roomWater = blocks.byName.water.id;
+  let n = 0;
+  for (let k = cy; roomPeek(cx, k, cz) === roomWater && n < 16; k++) n++;
+  for (let k = cy - 1; roomPeek(cx, k, cz) === roomWater && n < 16; k--) n++;
+  if (n) return n - 0.12 > wade ? NaN : cy;
+  if (climb) return roomPeek(cx, cy, cz) === undefined ? NaN : cy;
+  const at = standOn(cx, cz, cy, r.cells); if (Number.isNaN(at) || !r.rad) return at;
+  for (let dx = -r.rad; dx <= r.rad; dx++) for (let dz = -r.rad; dz <= r.rad; dz++) if ((dx || dz) && Number.isNaN(standOn(cx + dx, cz + dz, at, r.cells))) return NaN;
+  return at;
+}
+// A straight way at its size: a cell each block along it fitting, from the level where it stands.
+function wayFits(c, tx, tz) {
+  const r = roomOf(c), w = c.walker, n = Math.ceil(Math.hypot(tx - w.x, tz - w.z));
+  let y = w.y;
+  for (let k = 1; k <= n; k++) { y = fitOn(w.x + (tx - w.x) * k / n, w.z + (tz - w.z) * k / n, y, r, w.wade, w.climb); if (Number.isNaN(y)) return false; }
+  return true;
+}
+// A wander spot where the body fits and the way there is clear at its size: six tries in the circle, else none.
+const ROAM = { tries: 6, reach: 32, nodes: 1500, replan: 1, moved: 2, plans: 2, planned: 0 };
+function roamSpot(c, home, radius, rand) {
+  for (let k = 0; k < ROAM.tries; k++) {
+    const a = rand() * Math.PI * 2, d = radius * Math.sqrt(rand()), x = home[0] + Math.cos(a) * d, z = home[2] + Math.sin(a) * d;
+    if (wayFits(c, x, z)) return [x, home[1], z];
+  }
+  return null;
+}
+// A path at its size on the cells within its reach, searched best first up to a number of cells, in reused buffers;
+// each cell's fit worked out once a search.
+const PATH_SIDE = ROAM.reach * 2 + 1, PATH_CELLS = PATH_SIDE * PATH_SIDE, PATH_HEAP = 8 * ROAM.nodes + 1;
+const pathG = new Float32Array(PATH_CELLS), pathF = new Float32Array(PATH_CELLS), pathFrom = new Int32Array(PATH_CELLS), pathLevel = new Float32Array(PATH_CELLS);
+const pathMark = new Uint32Array(PATH_CELLS), pathShut = new Uint32Array(PATH_CELLS), pathHeap = new Int32Array(PATH_HEAP);
+const pathFitMark = new Uint32Array(PATH_CELLS), pathFitAt = new Float32Array(PATH_CELLS);
+let pathRun = 0, planLeft = ROAM.plans, pathGX = 0, pathGZ = 0, pathSize = 0, pathOX = 0, pathOZ = 0, pathRoom = null, pathWalker = null;
+const PATH_STEPS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+function pathH(i) { const dx = Math.abs(i % PATH_SIDE - pathGX), dz = Math.abs(Math.floor(i / PATH_SIDE) - pathGZ); return Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz); }
+function pathUp(i) { while (i > 0) { const p = (i - 1) >> 1; if (pathF[pathHeap[p]] <= pathF[pathHeap[i]]) break; const t = pathHeap[p]; pathHeap[p] = pathHeap[i]; pathHeap[i] = t; i = p; } }
+function pathDown(i) {
+  for (;;) {
+    const a = 2 * i + 1, b = a + 1; let m = i;
+    if (a < pathSize && pathF[pathHeap[a]] < pathF[pathHeap[m]]) m = a;
+    if (b < pathSize && pathF[pathHeap[b]] < pathF[pathHeap[m]]) m = b;
+    if (m === i) return;
+    const t = pathHeap[m]; pathHeap[m] = pathHeap[i]; pathHeap[i] = t; i = m;
+  }
+}
+function pathFit(j, from) {
+  if (pathFitMark[j] === pathRun) return pathFitAt[j];
+  pathFitMark[j] = pathRun;
+  return (pathFitAt[j] = fitOn(pathOX + j % PATH_SIDE + 0.5, pathOZ + Math.floor(j / PATH_SIDE) + 0.5, from, pathRoom, pathWalker.wade, pathWalker.climb));
+}
+// The goal reached when a cell within one of it fits; else the cell got closest to it. False when it can get no nearer.
+function pathPlan(c, tx, tz) {
+  const r = roomOf(c), w = c.walker; ROAM.planned++;
+  pathOX = Math.floor(w.x) - ROAM.reach; pathOZ = Math.floor(w.z) - ROAM.reach; pathRoom = r; pathWalker = w;
+  pathGX = Math.max(0, Math.min(PATH_SIDE - 1, Math.floor(tx) - pathOX)); pathGZ = Math.max(0, Math.min(PATH_SIDE - 1, Math.floor(tz) - pathOZ));
+  const run = ++pathRun, start = ROAM.reach * PATH_SIDE + ROAM.reach;
+  let seen = 0, best = start, end = -1;
+  pathSize = 0; pathMark[start] = run; pathG[start] = 0; pathF[start] = pathH(start); pathFrom[start] = -1; pathLevel[start] = w.y; pathHeap[pathSize++] = start;
+  while (pathSize && seen < ROAM.nodes) {
+    const i = pathHeap[0]; pathHeap[0] = pathHeap[--pathSize]; pathDown(0);
+    if (pathShut[i] === run) continue;
+    pathShut[i] = run; seen++;
+    const hi = pathH(i); if (hi < pathH(best)) best = i;
+    if (hi < 1.5) { end = i; break; }
+    const ix = i % PATH_SIDE, iz = (i - ix) / PATH_SIDE;
+    for (let q = 0; q < 8; q++) {
+      const dx = PATH_STEPS[q][0], dz = PATH_STEPS[q][1], cost = PATH_STEPS[q][2];
+      const nx = ix + dx, nz = iz + dz; if (nx < 0 || nz < 0 || nx >= PATH_SIDE || nz >= PATH_SIDE) continue;
+      const j = nz * PATH_SIDE + nx; if (pathShut[j] === run) continue;
+      if (dx && dz && (Number.isNaN(pathFit(iz * PATH_SIDE + nx, pathLevel[i])) || Number.isNaN(pathFit(nz * PATH_SIDE + ix, pathLevel[i])))) continue;
+      const at = pathFit(j, pathLevel[i]); if (Number.isNaN(at)) continue;
+      const g = pathG[i] + cost;
+      if ((pathMark[j] === run && g >= pathG[j]) || pathSize >= PATH_HEAP) continue;
+      pathMark[j] = run; pathG[j] = g; pathF[j] = g + pathH(j); pathFrom[j] = i; pathLevel[j] = at; pathHeap[pathSize++] = j; pathUp(pathSize - 1);
+    }
+  }
+  if (end < 0) end = best;
+  if (end === start) return false;
+  // The cells back from the end, kept as x, z pairs in the creature's own list, the first to walk to first.
+  const way = c.way || (c.way = { xz: new Float32Array(ROAM.nodes * 2), n: 0, at: 0, to: [0, 0], age: 0, failed: false });
+  let n = 0; for (let i = end; i !== -1 && i !== start; i = pathFrom[i]) n++;
+  way.n = n; way.at = 0;
+  for (let i = end, k = n - 1; i !== -1 && i !== start; i = pathFrom[i], k--) { way.xz[2 * k] = pathOX + i % PATH_SIDE + 0.5; way.xz[2 * k + 1] = pathOZ + Math.floor(i / PATH_SIDE) + 0.5; }
+  return pathH(end) < 1.5 ? 'goal' : 'near';
+}
+// Going after someone (a chase, a tame following): straight when the way fits or it is far, else on a path at its
+// size, planned again as the target moves or each second, and a failed plan not tried again sooner.
+function chaseGo(c, tx, tz, speed) {
+  const w = c.walker, d = Math.hypot(tx - w.x, tz - w.z);
+  if (ROAM_OFF === 'nopath' || d > ROAM.reach || wayFits(c, tx, tz)) { if (c.way) c.way.n = 0; w.go(Math.atan2(tx - w.x, tz - w.z), speed); return 'straight'; }
+  const way = c.way, moved = way && Math.hypot(way.to[0] - tx, way.to[1] - tz) > ROAM.moved;
+  const stale = !way || moved || way.age > ROAM.replan || (!way.failed && (!way.n || way.at >= way.n));
+  if (stale && planLeft > 0) {
+    planLeft--;
+    const got = pathPlan(c, tx, tz), p = c.way || (c.way = { xz: new Float32Array(ROAM.nodes * 2), n: 0, at: 0, to: [0, 0], age: 0, failed: false });
+    if (!got) p.n = 0;
+    p.to[0] = tx; p.to[1] = tz; p.age = 0; p.failed = got !== 'goal';
+  }
+  const p = c.way;
+  // None found: straight on through the step guard, so it never stands frozen.
+  if (!p || !p.n || p.at >= p.n) { w.go(Math.atan2(tx - w.x, tz - w.z), speed); return 'direct'; }
+  while (p.at < p.n - 1 && Math.hypot(p.xz[2 * p.at] - w.x, p.xz[2 * p.at + 1] - w.z) < 0.9) p.at++;
+  // A cell or two further on taken straight when the way to it fits.
+  for (let k = Math.min(p.n - 1, p.at + 3); k > p.at; k--) if (wayFits(c, p.xz[2 * k], p.xz[2 * k + 1])) { p.at = k; break; }
+  w.go(Math.atan2(p.xz[2 * p.at] - w.x, p.xz[2 * p.at + 1] - w.z), speed);
+  return 'path';
+}
+// The plans a frame may make, and a creature's own way check made the first time it steps.
+function roamFrame() { planLeft = ROAM.plans; peekHave = false; }
+const depthOf = c => (c.room ? c.depth : (roomOf(c), c.depth));
 // A creature's clips put on, then each leg they leave alone reaching its foot again from where the body went.
 function clipOn(c) { c.anim.apply(); if (c.walker.settle && !c.seat) c.walker.settle(c.anim.driven()); }
 // A creature's pose kept on top of the ground it stands on (her figure and anyone seated keep their own).
@@ -1478,9 +1995,10 @@ const groundProbe = {
   }
 };
 function creatureTick(dt) {
+  roamFrame();
   for (const c of creatureList.values()) {
     if (c.rag) { if (!c.held) ragTurn(c, dt); continue; }
-    if (!c.held) { if (c.brain) c.brain.tick(dt); if (!c.seat) c.walker.step(dt, depthAt, groundProbe); recoilStep(c, dt); c.anim.step(dt); }
+    if (!c.held) { if (c.brain) c.brain.tick(dt); if (!c.seat) c.walker.step(dt, depthOf(c), groundProbe); recoilStep(c, dt); c.anim.step(dt); if (c.way) c.way.age += dt; }
     if (c.anim.busy()) clipOn(c);
     if (c.fit) c.walker.body.pose(c.fit.v);
     grounded(c);
@@ -1491,11 +2009,18 @@ function creatureTick(dt) {
 // A creature's or a piece's clips, one source for the game and the animation maker: the ones made in the maker for its
 // kind (its animations file) over the seed ones of the same name, the stock clips or a sample piece's own.
 const clipLib = new Map(), clipSeeds = new Map();
+// Player-facing piece terms use common wording. Old saved graphs, states, clips and zones are translated in memory.
+const commonPieceName = name => ({ Shut: 'Closed', 'shut gate': 'close gate', 'shut door': 'close door', 'Curtains shut': 'Curtains closed', 'Door shut': 'Door closed' }[name] || name);
+function commonGraphTerms(g) {
+  if (!g || !Array.isArray(g.pages)) return g;
+  for (const p of g.pages) for (const n of p.nodes || []) for (const k of Object.keys(n.set || {})) if (typeof n.set[k] === 'string') n.set[k] = commonPieceName(n.set[k]);
+  return g;
+}
 const clipSeed = kind => STOCK_CLIPS[kind] || clipSeeds.get(kind) || [];
 function clipsOf(kind) {
   if (!clipLib.has(kind)) {
     clipLib.set(kind, clipSeed(kind).slice());
-    readFile('animations', kind, data => { if (data && Array.isArray(data.clips)) clipLib.set(kind, clipSeed(kind).filter(c => !data.clips.some(m => m.name === c.name)).concat(data.clips)); });
+    readFile('animations', kind, data => { if (data && Array.isArray(data.clips)) { const old = data.clips.map(c => Object.assign({}, c, { name: commonPieceName(c.name) })); clipLib.set(kind, clipSeed(kind).filter(c => !old.some(m => m.name === c.name)).concat(old)); } });
   }
   return clipLib.get(kind);
 }
@@ -1506,7 +2031,7 @@ function statesOf(kind) {
   if (!stateLib.has(kind)) {
     const seed = stateSeeds.get(kind) || [];
     stateLib.set(kind, seed.slice());
-    readFile('animations', kind, data => { if (data && Array.isArray(data.poses)) stateLib.set(kind, seed.filter(p => !data.poses.some(m => m.name === p.name)).concat(data.poses.filter(p => p && p.name && p.v))); });
+    readFile('animations', kind, data => { if (data && Array.isArray(data.poses)) { const old = data.poses.filter(p => p && p.name && p.v).map(p => Object.assign({}, p, { name: commonPieceName(p.name) })); stateLib.set(kind, seed.filter(p => !old.some(m => m.name === p.name)).concat(old)); } });
   }
   return stateLib.get(kind);
 }
@@ -1612,7 +2137,7 @@ Object.assign(placer, {
     for (let t = 0; t < seconds - 1e-9; t += 1 / 30) {
       const dt = Math.min(1 / 30, seconds - t);
       if (c.rag) { ragTurn(c, dt); continue; }
-      c.walker.step(dt, free ? null : depthAt, free ? null : groundProbe); recoilStep(c, dt); c.anim.step(dt);
+      roamFrame(); c.walker.step(dt, free ? null : depthOf(c), free ? null : groundProbe); recoilStep(c, dt); c.anim.step(dt); if (c.way) c.way.age += dt;
       if (c.anim.busy()) clipOn(c);
       grounded(c);
     }
@@ -1629,6 +2154,7 @@ Object.assign(placer, {
   },
   creatureGone(id) {
     const c = creatureList.get(id); if (!c) return false;
+    if (c.rave) raveEnd(id, c, false);
     capture.drop(id, true);
     scene.remove(c.walker.body.root); if (c.twin) scene.remove(c.twin.root);
     return creatureList.delete(id);
@@ -2108,7 +2634,7 @@ const labelShot = { ids: [] };
 placer.labelScene = (what, arg) => {
   if (what === 'gone') { for (const id of labelShot.ids) placer.creatureGone(id); labelShot.ids = []; return true; }
   if (what === 'hold') { for (const id of labelShot.ids) { const c = creatureList.get(id); if (c) c.held = true; } return true; }
-  if (what === 'world') { placer.labelScene('gone'); return placer.load({ seed: Number(arg) }); }
+  if (what === 'world') { placer.labelScene('gone'); testKit.quiet = true; try { return placer.load({ seed: Number(arg) }); } finally { testKit.quiet = false; } }
   if (what !== 'put' || !arg || !Array.isArray(arg.stand) || !Array.isArray(arg.put)) return null;
   placer.labelScene('gone');
   const [x, z, turn, look] = arg.stand;
@@ -2173,7 +2699,7 @@ function stateScene(what) {
   }
   if (what === 'reset') {
     const r = pieceList.get(ids.gate); if (!r) return null;
-    for (const [j, c] of [['side door', 'shut door'], ['left leaf', 'shut gate']]) if ((r.pose[j] || [0, 0, 0])[1]) { placer.piecePlay(ids.gate, c); run(14); }
+    for (const [j, c] of [['side door', 'close door'], ['left leaf', 'close gate']]) if ((r.pose[j] || [0, 0, 0])[1]) { placer.piecePlay(ids.gate, c); run(14); }
     r.useNext = {}; return { pose: r.pose };
   }
   const at = { small: [5, 0], leaf: [3, 1], post: [2, 1] }[what];
@@ -2460,8 +2986,9 @@ function creatureTurn(c, dt) {
     ragTurn(c, dt); if (c.twin) twinOf(c);
     c.last = sim.time; c.lastStep = sim.steps; c.wake = false; c.from = null; return;
   }
-  if (c.brain) c.brain.tick(dt);
-  for (let left = dt, k = 0; left > 1e-9 && k < TURN_PARTS; k++) { const d = Math.min(left, TURN_PART); c.walker.step(d, depthAt, groundProbe); recoilStep(c, d); c.anim.step(d); left -= d; }
+  if (!c.rave && !tameSteer(c) && !herdSteer(c, dt) && c.brain) c.brain.tick(dt);
+  for (let left = dt, k = 0; left > 1e-9 && k < TURN_PARTS; k++) { const d = Math.min(left, TURN_PART); c.walker.step(d, depthOf(c), groundProbe); recoilStep(c, d); c.anim.step(d); left -= d; }
+  if (c.way) c.way.age += dt;
   if (c.anim.busy()) clipOn(c);
   if (c.twin) twinOf(c);
   c.last = sim.time; c.lastStep = sim.steps; c.wake = false;
@@ -2500,7 +3027,7 @@ function fallMeshes(parts, size) {
   const src = { get: (x, y, z) => at.get(cellKey(x, y, z)) || AIR, facing: (x, y, z) => turned.get(cellKey(x, y, z)) || 0, info: blocks.list, tile: tileOf, markers: false };
   for (let cy = 0; cy * CHUNK < size[1]; cy++) for (let cz = 0; cz * CHUNK < size[2]; cz++) for (let cx = 0; cx * CHUNK < size[0]; cx++) made.push(...partMeshes(meshCells(src, cx, cy, cz, CHUNK, true)));
   for (const p of parts) if (p.g) {
-    const open = dd => { const n = src.get(p.d[0] + dd[0], p.d[1] + dd[1], p.d[2] + dd[2]), nd = blocks.list[n]; return n === AIR || !!(nd.liquid || nd.alpha || nd.plant || nd.cutout || nd.marker); };
+    const open = dd => { const n = src.get(p.d[0] + dd[0], p.d[1] + dd[1], p.d[2] + dd[2]), nd = blocks.list[n]; return n === AIR || !!(nd.liquid || nd.alpha || nd.plant || nd.cutout || nd.marker || furniture(nd.name)); };
     made.push(new THREE.Mesh(bitGeometry(p.g, ...p.d, open), bitMat));
   }
   return made;
@@ -2625,9 +3152,16 @@ function worldMoves() {
 // world's spawn with the bag kept. All on the world's step but the fall, read as the player lands.
 const LIFE = { food: 20, breath: 10, fallSafe: 3, drain: 1 / 90, run: 1 / 30, swim: 1 / 40, breakCost: 0.1, fedAt: 16, healEvery: 4, healCost: 0.5, starveEvery: 5, lavaEvery: 0.5, lavaHarm: 2, keep: 8, forget: 600, kinds: 4 };
 const lifeMost = () => KIND_HEALTH.body;
-const life = { hp: null, food: LIFE.food, breath: LIFE.breath, t: 0, heal: 0, starve: 0, sting: LIFE.lavaEvery, choke: 0, top: null, ate: [], hold: false, force: false };
+const life = { hp: null, food: LIFE.food, breath: LIFE.breath, level: 1, xp: 0, skills: 0, t: 0, heal: 0, starve: 0, sting: LIFE.lavaEvery, choke: 0, top: null, ate: [], hold: false, force: false };
+const xpNeed = level => 80 + Math.max(0, level - 1) * 40;
+function lifeGainXp(n) {
+  if (!(n > 0)) return life.xp;
+  life.xp += n;
+  while (life.xp >= xpNeed(life.level)) { life.xp -= xpNeed(life.level); life.level++; life.skills++; }
+  lifeDraw(); return life.xp;
+}
 // What each food gives, in food points of 20.
-const FOODS = { fish: 2, fish_cooked: 5, apple: 4, bread: 5, berries: 2, carrot: 3 };
+const FOODS = Object.fromEntries(Object.entries(BASIC_FOODS).map(([name, f]) => [name, f.value]));
 for (const type of Object.keys(FISH_TYPES)) FOODS[fishItem(type)] = 2;
 const creativeOn = () => localStorage.getItem('placer.creative') === '1';
 const lifeOn = () => life.force || (!life.hold && !creativeOn() && !bpWorld.on && !flight.on && !params.has('still') && !document.body.classList.contains('filming'));
@@ -2635,6 +3169,31 @@ const lifeHp = () => (life.hp == null ? (life.hp = lifeMost()) : life.hp);
 const liquidAt = (x, y, z) => { const b = world.get(Math.floor(x), Math.floor(y), Math.floor(z)); return b === AIR ? null : blocks.list[b].liquid ? blocks.list[b].name : blocks.list[b].wet ? 'water' : null; };
 // A red edge on the screen as harm lands; no blood.
 const hurtEdge = document.createElement('div'); hurtEdge.id = 'hurt'; document.body.appendChild(hurtEdge);
+const lifeHud = document.createElement('div'); lifeHud.id = 'lifehud';
+// Health, hunger and armour as rings of ten from the HUD sheet, breath beside them only while short; EXP a bar below.
+const LIFE_RINGS = [['health', 'health', [78, 196, 86]], ['food', 'hunger', [229, 169, 58]], ['armour', 'armour', [86, 150, 220]], ['breath', null, [112, 185, 220]]];
+lifeHud.innerHTML = '<div class="rings">' + LIFE_RINGS.map(([name, icon]) => '<div class="ring" data-life="' + name + '">' + (icon ? atlasImg('gui/hotbar-hud', icon) : '<b>&#9675;</b>') + '<em></em></div>').join('')
+  + '</div><div class="xp" data-life="experience">' + atlasImg('gui/hotbar-hud', 'experience') + '<b>EXP</b><i></i></div>';
+atlasFill(lifeHud); document.body.appendChild(lifeHud);
+const youArmour = () => [...wornSlotsOf('you').values()].reduce((n, item) => n + (((WEARABLES[item] || {}).stats || {}).armour || 0), 0);
+// A ring's colour slides toward red as it empties.
+const ringTint = (base, v) => 'rgb(' + base.map((c, k) => Math.round(c + ([214, 58, 52][k] - c) * (1 - v / 10))).join(',') + ')';
+function lifeDraw() {
+  lifeHud.hidden = !lifeOn(); if (lifeHud.hidden) return;
+  const armour = youArmour();
+  const values = { health: [lifeHp(), lifeMost()], food: [life.food, LIFE.food], armour: [armour, Math.max(10, armour)], breath: [life.breath, LIFE.breath], experience: [life.xp, xpNeed(life.level)] };
+  // Each part written only when what it shows changes, the step calling this every frame.
+  for (const [name, [value, most]] of Object.entries(values)) {
+    const el = lifeHud.querySelector('[data-life="' + name + '"]'), hide = name === 'breath' && value >= most - 0.001;
+    const title = (name === 'experience' ? 'Level ' + life.level + ' experience' : name[0].toUpperCase() + name.slice(1)) + ' ' + Math.ceil(value) + ' / ' + most;
+    const v = name === 'experience' ? Math.round(Math.max(0, Math.min(1, value / most)) * 100) : Math.max(0, Math.min(10, Math.ceil(value / most * 10 - 1e-9)));
+    const key = hide + '|' + title + '|' + v; if (el.dataset.was === key) continue; el.dataset.was = key; el.hidden = hide; el.title = title;
+    if (name === 'experience') { el.querySelector('i').style.setProperty('--fill', v + '%'); continue; }
+    const tint = ringTint(LIFE_RINGS.find(r => r[0] === name)[2], v), seg = [];
+    for (let s = 0; s < 10; s++) seg.push((s < v ? tint : '#3a332e') + ' ' + (s * 36 + 2) + 'deg ' + (s * 36 + 34) + 'deg', 'transparent ' + (s * 36 + 34) + 'deg ' + (s * 36 + 38) + 'deg');
+    el.style.background = 'conic-gradient(transparent 0deg 2deg,' + seg.join(',') + ')'; el.querySelector('em').textContent = v + '/10';
+  }
+}
 function lifeHarm(n, why) {
   if (!lifeOn() || n <= 0) return;
   life.hp = Math.max(0, lifeHp() - n);
@@ -2682,25 +3241,85 @@ function eat(name) {
   if (FOODS[name] == null || life.food >= LIFE.food) return 0;
   const got = foodWorth(name); life.food = Math.min(LIFE.food, life.food + got); life.ate.push({ name, t: life.t });
   tell({ did: 'ate', item: name, got: +got.toFixed(2), by: 'you' });
+  lifeDraw();
   return got;
 }
 // Health, breath, food and the diet's memory as the world keeps them; a world without them starts whole and fed.
-const lifeSaved = () => ({ hp: lifeHp(), food: life.food, breath: life.breath, t: life.t, ate: life.ate.map(a => ({ name: a.name, t: a.t })) });
+const lifeSaved = () => ({ hp: lifeHp(), food: life.food, breath: life.breath, level: life.level, xp: life.xp, skills: life.skills, t: life.t, ate: life.ate.map(a => ({ name: a.name, t: a.t })) });
 function lifeLoad(v) {
   const num = (x, lo, hi, d) => (typeof x === 'number' && isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d);
   v = v && typeof v === 'object' ? v : {};
-  Object.assign(life, { hp: num(v.hp, 1, lifeMost(), lifeMost()), food: num(v.food, 0, LIFE.food, LIFE.food), breath: num(v.breath, 0, LIFE.breath, LIFE.breath), t: num(v.t, 0, 1e12, 0), heal: 0, starve: 0, choke: 0, top: null });
+  Object.assign(life, { hp: num(v.hp, 1, lifeMost(), lifeMost()), food: num(v.food, 0, LIFE.food, LIFE.food), breath: num(v.breath, 0, LIFE.breath, LIFE.breath), level: Math.floor(num(v.level, 1, 9999, 1)), xp: num(v.xp, 0, 1e12, 0), skills: Math.floor(num(v.skills, 0, 1e9, 0)), t: num(v.t, 0, 1e12, 0), heal: 0, starve: 0, choke: 0, top: null });
   life.ate = (Array.isArray(v.ate) ? v.ate : []).filter(a => a && FOODS[a.name] != null && typeof a.t === 'number').slice(-LIFE.keep).map(a => ({ name: a.name, t: a.t }));
 }
 // The food in the hand eaten, the next of it from the bag taken into the hand.
+// From a bar slot, one comes out of the bag, as the bar is only a shortcut to it.
 function eatHeld() {
-  const it = itemOf(state.handItem); if (!it || !it.food || !eat(it.name)) return false;
-  const i = bag.findIndex(c => c.item === it.name); if (i >= 0) bag.splice(i, 1); else handHold(null);
+  const it = itemOf(heldId()); if (!it || !it.food) return false;
+  const i = bag.findIndex(c => c.item === it.name);
+  if (state.slot !== HAND) { if (i < 0 || !eat(it.name)) return false; bag.splice(i, 1); drawBars(); return true; }
+  if (!eat(it.name)) return false;
+  if (i >= 0) bag.splice(i, 1); else handHold(null);
   return true;
 }
+// Eating takes holding the right button a moment: one eaten each time it fills, none while full. Letting go, the
+// mouse freed, the page left or another slot picked stops it.
+const EAT_TIME = 1.2, eating = { on: false, t: 0, at: '' };
+function eatStart() {
+  const it = itemOf(heldId()); if (!it || !it.food) return false;
+  if (life.food >= LIFE.food) { toast('You are full'); return false; }
+  if (state.slot !== HAND && !bag.some(c => c.item === it.name)) { toast('None left'); return false; }
+  eating.on = true; eating.t = 0; eating.at = state.bar + ':' + state.slot; return true;
+}
+function eatTick(dt) {
+  if (!eating.on) return;
+  const it = itemOf(heldId()); if (!it || !it.food || lockedEl() !== canvas || eating.at !== state.bar + ':' + state.slot) { eating.on = false; return; }
+  if ((eating.t += dt) < EAT_TIME) return;
+  eating.t = 0; if (!eatHeld()) { eating.on = false; toast(life.food >= LIFE.food ? 'You are full' : 'None left'); }
+}
+addEventListener('mouseup', e => { if (e.button === 2) eating.on = false; });
+addEventListener('blur', () => { eating.on = false; });
+document.addEventListener('pointerlockchange', () => { if (lockedEl() !== canvas) eating.on = false; });
+
+// The placed-block comparison used by the interface check: twenty-four real world meshes on stepped stands, with a
+// matching name grid. Pages cover every visible placeable block and keep water, growth and falling still for the shot.
+const blockCompare = { saved: null };
+placer.blockComparison = page => {
+  const root = document.getElementById('blockcompare');
+  if (page == null) {
+    if (!blockCompare.saved) return false;
+    const kept = blockCompare.saved; blockCompare.saved = null;
+    placer.load(kept.world); player.pos.copy(kept.pos); player.vel.set(0, 0, 0); player.yaw = kept.yaw; player.pitch = kept.pitch;
+    physics.on = kept.physics; fall.hold = kept.fall; waterSim.hold = kept.water; life.hold = kept.life; spawner.on(kept.spawns);
+    document.body.classList.remove('block-comparison'); root.hidden = true; root.innerHTML = ''; move(0); keepChunks(true); drawMap(); return true;
+  }
+  const all = blocks.list.filter(b => b.faces && !b.hidden && !b.marker), per = 24, pages = Math.ceil(all.length / per);
+  page = Math.max(0, Math.min(pages - 1, Math.floor(Number(page) || 0)));
+  if (!blockCompare.saved) blockCompare.saved = { world: placer.save(), pos: player.pos.clone(), yaw: player.yaw, pitch: player.pitch,
+    physics: physics.on, fall: fall.hold, water: waterSim.hold, life: life.hold, spawns: spawner.on() };
+  placer.load({ seed: 73727, flat: true });
+  physics.on = false; fall.hold = waterSim.hold = life.hold = true; spawner.on(false); player.vel.set(0, 0, 0);
+  const list = all.slice(page * per, page * per + per), ground = blocks.byName.flagstone.id, water = blocks.byName.water.id;
+  const base = Math.floor(world.spawn(0, 0).y);
+  list.forEach((b, i) => {
+    const col = i % 6, row = Math.floor(i / 6), x = (col * 2) - 5, y = base + row, z = -row * 3;
+    for (let py = base - 1; py < y; py++) world.set(x, py, z, ground, 'test');
+    if (b.floats) world.set(x, y - 1, z, water, 'test');
+    world.set(x, y, z, b.id, 'test');
+  });
+  player.pos.set(0, base + 4.4, 12); player.yaw = 0; player.pitch = 0.23; player.eye = 1.6;
+  chunksReset(); keepChunks(true); move(0); drawMap();
+  document.body.classList.add('block-comparison'); root.hidden = false; root.innerHTML = '';
+  const head = document.createElement('div'); head.className = 'ch'; head.innerHTML = '<span>PLACED BLOCK COMPARISON</span><span>PAGE ' + (page + 1) + ' / ' + pages + '</span>'; root.appendChild(head);
+  const grid = document.createElement('div'); grid.className = 'cg';
+  list.forEach((b, i) => { const label = document.createElement('span'); label.textContent = (page * per + i + 1) + '. ' + b.label; grid.appendChild(label); });
+  root.appendChild(grid);
+  return { page, pages, names: list.map(b => b.name), solidAlphaIssues: solidFaceIssues().map(b => b.name) };
+};
 function simStep() {
   // Counted in whole steps, so a turn's time is the same however long the world has run.
   sim.steps++; sim.time = sim.steps * SIM_DT;
+  roamFrame();
   const from = performance.now(), px = player.pos.x, pz = player.pos.z, pcx = Math.floor(px / CHUNK), pcz = Math.floor(pz / CHUNK);
   const seen = { near: 0, turns: 0, asleep: 0, frozen: 0, woken: 0, ms: 0, order: [] }, far = [];
   for (const [id, c] of creatureList) {
@@ -2755,7 +3374,7 @@ Object.assign(placer, {
   // its mean and worst ms since last set; with lod false every creature steps every time (for measuring the two ways).
   sim(set) {
     if (set && typeof set === 'object' && 'lod' in set) { sim.lod = !!set.lod; sim.cost = { steps: 0, ms: 0, worst: 0 }; for (const c of creatureList.values()) c.sleepTill = 0; }
-    return Object.assign({ steps: sim.steps, time: sim.time, lod: sim.lod, stepMean: sim.cost.steps ? sim.cost.ms / sim.cost.steps : 0, stepWorst: sim.cost.worst }, sim.seen);
+    return Object.assign({ steps: sim.steps, time: sim.time, lod: sim.lod, herds: sim.herds || null, stepMean: sim.cost.steps ? sim.cost.ms / sim.cost.steps : 0, stepWorst: sim.cost.worst }, sim.seen);
   },
 });
 // Creatures spread round the player for checks and measures, the same spots each time: a quarter near, half far and
@@ -2772,6 +3391,22 @@ function herd(n, graph) {
     }
   }
   return ids;
+}
+// The same spots in led groups of five, each on its own graph: a herd, a pack, a flock and a small group in turn,
+// each member told to keep within its kind's spread of its leader.
+function herdGroups(n) {
+  const kinds = ['threeHorn', 'raptor', 'flyer', 'chicken'], ids = [], heads = [];
+  const put = (kind, x, z, turn) => { const id = placer.creature(kind, x, z, turn); if (id == null) return null; ids.push(id); return creatureList.get(id); };
+  for (let g = 0; g * 5 < n; g++) {
+    const band = g % 4, a = g * 2.399963, r = band === 0 ? 8 + (g % 7) * 2 : band === 3 ? 90 + (g % 5) * 10 : 28 + (g % 6);
+    const kind = kinds[g % 4], spread = KINDS[kind].size === 's' ? SPAWN.spreadSmall : SPAWN.spreadBig;
+    let head = null;
+    for (let k = 0; k < 6 && !head; k++) head = put(kind, player.pos.x + Math.cos(a) * (r + k), player.pos.z + Math.sin(a) * (r + k), (g * 37) % 360);
+    if (!head) continue;
+    const hid = ids[ids.length - 1]; heads.push(hid);
+    for (let m = 1; m < 5 && ids.length < n; m++) { const c = put(kind, head.walker.x + Math.cos(m * 1.6) * 1.5, head.walker.z + Math.sin(m * 1.6) * 1.5, (g * 37 + m * 50) % 360); if (c) herdLead(ids[ids.length - 1], hid, spread); }
+  }
+  return { ids, heads };
 }
 Object.assign(placer, {
   herd(n, graph) { return herd(Math.max(0, Math.min(400, Number(n) || 0)), typeof graph === 'string' ? graph : ''); },
@@ -2837,6 +3472,19 @@ function simChecks() {
   if (!a.slept) wrong.push('a standing one waiting out its wait was still stepped');
   if (a.at !== b.at) wrong.push('two runs differ');
   if (a.most > 16) wrong.push('one step in a hundred of two hundred creatures took ' + a.most.toFixed(1) + ' ms or more, the worst ' + a.worst.toFixed(1));
+  // Two hundred in forty led groups on their own graphs: the step held the same, the near members kept by their leaders.
+  sim.lod = true; sim.cursor = 0;
+  const g = herdGroups(200), took = [], led = g.ids.map(id => creatureList.get(id)).filter(c => c && c.lead != null);
+  for (let k = 0; k < 300; k++) { simStep(); took.push(sim.seen.ms); }
+  const near = led.filter(c => { const l = creatureList.get(c.lead); return l && Math.hypot(l.walker.x - player.pos.x, l.walker.z - player.pos.z) <= NEAR_BLOCKS - 4; });
+  const strays = near.filter(c => { const l = creatureList.get(c.lead); return Math.hypot(l.walker.x - c.walker.x, l.walker.z - c.walker.z) > c.leadSpread * 2.5; }).length;
+  for (const id of g.ids) placer.creatureGone(id);
+  sim.lod = lodWas; took.sort((p, q) => p - q);
+  const gMost = took[Math.floor(took.length * 0.99)];
+  sim.herds = { count: g.ids.length, groups: g.heads.length, near: near.length, strays, most: +gMost.toFixed(2), worst: +took[took.length - 1].toFixed(2) };
+  if (g.ids.length < 190 || g.heads.length < 38) wrong.push('only ' + g.ids.length + ' creatures in ' + g.heads.length + ' groups set down');
+  if (gMost > 16) wrong.push('one step in a hundred of two hundred in groups took ' + gMost.toFixed(1) + ' ms or more');
+  if (near.length < 10 || strays) wrong.push(strays + ' of ' + near.length + ' near members strayed past their spread');
   return wrong;
 }
 
@@ -2854,7 +3502,7 @@ const maker = makeMaker({
     return { walker, body: walker.body, anim: makeAnimator(walker.body), gone() { scene.remove(walker.body.root); } };
   },
   show(on) {
-    for (const id of ['bars', 'map', 'cross', 'her']) { const e = document.getElementById(id); if (e) e.style.visibility = on ? '' : 'hidden'; }
+    for (const id of ['bars', 'hbBand', 'lifehud', 'map', 'cross', 'her']) { const e = document.getElementById(id); if (e) e.style.visibility = on ? '' : 'hidden'; }
     if (on) backToGame(); else document.getElementById('paused').hidden = true;
   },
 });
@@ -2878,6 +3526,7 @@ function graphsListed() {
   }
 }
 function attachGraph(g) {
+  commonGraphTerms(g);
   graphLib.set(g.name, g);
   for (const id of creatureList.keys()) brainFor(id);
   for (const rec of pieceList.values()) pieceBrain(rec);
@@ -2885,7 +3534,8 @@ function attachGraph(g) {
 // The graph a creature runs: the one named for it, else the one set to its kind; a new brain only when that changes.
 function brainFor(id) {
   const c = creatureList.get(id); if (!c) return null;
-  const g = (c.graphName && graphLib.get(c.graphName)) || [...graphLib.values()].find(g => g.kind && g.kind === c.walker.kind) || null;
+  const tame = c.tame && tamed.has(c.tame) ? tamed.get(c.tame) : null;
+  const g = (tame && tame.graph) || c.graph || (c.graphName && graphLib.get(c.graphName)) || [...graphLib.values()].find(g => g.kind && g.kind === c.walker.kind) || null;
   if (!g) { c.brain = null; return null; }
   if (!c.brain || c.brain.graph !== g) { c.brain = makeBrain(g, graphHost, id); c.brain.captured = capture.picks().includes(id); c.brain.woke = () => { c.wake = true; }; c.sleepTill = 0; }
   return c.brain;
@@ -2913,7 +3563,17 @@ function partsOffOf(joints, parts) {
 }
 const graphHost = {
   pos: posOf,
-  go(id, to, speed) { const c = creatureList.get(id); if (!c || !to || !c.walker.go) return; c.walker.go(Math.atan2(to[0] - c.walker.x, to[2] - c.walker.z), speed); },
+  // Told to go to a spot; going after someone (a chase, a follow), round what it can't fit through to reach them.
+  go(id, to, speed, after) {
+    const c = creatureList.get(id); if (!c || !to || !c.walker.go) return;
+    if (after != null && c.walker.steer) chaseGo(c, to[0], to[2], speed); else c.walker.go(Math.atan2(to[0] - c.walker.x, to[2] - c.walker.z), speed);
+  },
+  // A wander spot where its body fits and the way there is clear (null none, undefined can't tell); how long its way
+  // has been shut.
+  spot(id, home, radius, rand) { const c = creatureList.get(id); return c && c.walker.steer ? roamSpot(c, home, radius, rand) : undefined; },
+  blocked(id) { const c = creatureList.get(id); return c && c.walker.blocked || 0; },
+  // A creature kept near another, as a group's member near its leader; null lets it go.
+  lead(id, to, spread) { return herdLead(id, to == null ? null : to, spread); },
   halt(id) { const c = creatureList.get(id); if (c && c.walker.halt) c.walker.halt(); },
   face(id, to, deg) { const c = creatureList.get(id); if (!c || !c.walker.face) return; c.walker.face(to ? Math.atan2(to[0] - c.walker.x, to[2] - c.walker.z) : c.walker.heading + (deg || 0) * Math.PI / 180); },
   say(id, text, secs) { const c = creatureList.get(id); if (!c) return; c.said = { text, until: performance.now() + secs * 1000 }; tell({ did: 'say', by: nameOf(id), text }); },
@@ -2976,6 +3636,248 @@ const capture = (() => {
     glowing: id => !!(creatureList.get(id) || {}).glow,
   };
 })();
+
+// ---- Tames (the Character window's Tames tab) ----
+// A tame record follows a creature between spawn zones and keeps its name, behaviour, condition and own graph.
+const TAME = { seen: 100, near: 3, close: 1.8, run: 8, modes: ['sit', 'wander', 'follow'], hunger: 10, armour: 10, every: 0.5 };
+// Normal play may make a tame only after the soul-crystal capture has validated it. The private authority keeps
+// fixtures useful without leaving the old console shortcut as a way around that unfinished play mechanic.
+const TAME_CAPTURED = Symbol('validated soul-crystal capture');
+const tamed = new Map(), tameState = { next: 1, t: 0, order: '', pick: null, q: '', sort: 'near' };
+const tameSeenMat = new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.5, depthTest: false, depthWrite: false });
+const tameMost = kind => KIND_HEALTH[kind] || KIND_HEALTH_ELSE;
+const tameLive = r => { const c = r && r.id != null && creatureList.get(r.id); return c && c.tame === r.tid ? c : null; };
+function tameMake(id, o = {}, authority) {
+  if (authority !== TAME_CAPTURED) return null;
+  const c = creatureList.get(id); if (!c) return null;
+  if (c.tame && tamed.has(c.tame)) return tamed.get(c.tame);
+  const tid = tameState.next++, kind = c.walker.kind;
+  const num = (v, most) => Math.max(0, Math.min(most, Math.round(Number.isFinite(v) ? v : most)));
+  const r = { tid, kind, name: String(o.name || c.name || creatureLabel(kind)).slice(0, 30), mode: TAME.modes.includes(o.mode) ? o.mode : 'follow',
+    hunger: num(o.hunger, TAME.hunger), armour: num(o.armour ?? 0, TAME.armour), wild: !!c.spawned, id, x: c.walker.x, y: c.walker.y || 0, z: c.walker.z,
+    hp: healthOf(c), seen: false, graph: o.graph || c.graph || null };
+  c.tame = tid; c.name = r.name; c.graph = null; c.brain = null; tamed.set(tid, r); brainFor(id); return r;
+}
+function tamesSync() {
+  for (const r of [...tamed.values()]) {
+    if (r.fish) { const f = tameFish(r); if (!f) tamed.delete(r.tid); else { r.x = f.pos.x; r.y = f.pos.y; r.z = f.pos.z; } continue; }
+    const c = tameLive(r); if (!c) { r.id = null; continue; }
+    if (c.rag && c.rag.dead) { tameRelease(r.tid); continue; }
+    r.x = c.walker.x; r.y = c.walker.y || 0; r.z = c.walker.z; r.hp = healthOf(c);
+  }
+}
+// A fish in a tank is a tame too: its record keeps its kind of fish and its swimmer (sid), with no mode, rings or graph.
+function fishTame(f, rec) {
+  const tid = rec && Number.isFinite(rec.tid) && !tamed.has(rec.tid) ? rec.tid : tameState.next++;
+  tameState.next = Math.max(tameState.next, tid + 1);
+  const r = { tid, kind: 'fish', fish: true, type: f.type, sid: f.id, by: f.by, name: String(f.name || FISH_TYPES[f.type].label).slice(0, 30), mode: 'wander',
+    hunger: 0, armour: 0, wild: false, id: null, x: f.pos.x, y: f.pos.y, z: f.pos.z, hp: null, seen: false, graph: null };
+  f.tame = tid; f.name = r.name; tamed.set(tid, r); return r;
+}
+const tameFish = r => r && r.fish ? swimmers.find(f => f.id === r.sid && f.tame === r.tid) || null : null;
+const tameAway = r => Math.hypot(r.x - player.pos.x, r.z - player.pos.z);
+function tamesList() { tamesSync(); return [...tamed.values()].sort((a, b) => tameAway(a) - tameAway(b) || a.tid - b.tid); }
+// A tame's picture and kind: a tank fish's own, else its creature's.
+const tameIcon = r => r.fish ? fishIcon(r.type) : creatureIcon(r.kind);
+const tameKind = r => r.fish ? (FISH_TYPES[r.type] ? FISH_TYPES[r.type].label : 'Fish') : creatureLabel(r.kind);
+function tamesView() {
+  const q = tameState.q.trim().toLowerCase(), list = tamesList().filter(r => !q || r.name.toLowerCase().includes(q) || tameKind(r).toLowerCase().includes(q));
+  if (tameState.sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name) || a.tid - b.tid);
+  else if (tameState.sort === 'kind') list.sort((a, b) => tameKind(a).localeCompare(tameKind(b)) || a.name.localeCompare(b.name));
+  return list;
+}
+function tameName(tid, name) {
+  const r = tamed.get(tid), s = String(name || '').trim().slice(0, 30); if (!r || !s) return false;
+  r.name = s; const c = tameLive(r); if (c) c.name = s; const f = tameFish(r); if (f) f.name = s; return true;
+}
+function tameMode(tid) {
+  const r = tamed.get(tid); if (!r || r.fish) return null;
+  r.mode = TAME.modes[(TAME.modes.indexOf(r.mode) + 1) % TAME.modes.length];
+  const c = tameLive(r); if (c && r.mode === 'sit') c.walker.halt(); return r.mode;
+}
+function tameSeen(tid, on) { const r = tamed.get(tid); if (!r) return false; r.seen = on == null ? !r.seen : !!on; tameGlow(r); return r.seen; }
+function tameRelease(tid) {
+  const r = tamed.get(tid); if (!r) return false;
+  // A tank fish let go leaves the world with its record; a creature walks on wild.
+  const f = tameFish(r); if (f) { f.tame = null; swimGone(f); }
+  r.seen = false; tameGlow(r); const c = tameLive(r);
+  if (c) { c.tame = null; c.graph = r.graph || null; c.brain = null; brainFor(r.id); }
+  tamed.delete(tid); return true;
+}
+// Highlighted tames draw in gold over walls while they remain within 100 blocks.
+function tameGlow(r) {
+  const c = r.id != null && creatureList.get(r.id); if (!c) return;
+  const show = r.seen && tamed.has(r.tid) && tameAway(r) <= TAME.seen;
+  if (show && !c.seenGlow) c.seenGlow = c.walker.body.solids.map(m => { const o = new THREE.Mesh(m.geometry, tameSeenMat); o.renderOrder = 990; o.userData.glow = true; m.add(o); return o; });
+  if (!show && c.seenGlow) { for (const o of c.seenGlow) if (o.parent) o.parent.remove(o); c.seenGlow = null; }
+}
+// Sit holds still, Follow walks toward the player, and Wander gives control back to the graph.
+function tameSteer(c) {
+  const r = c.tame && tamed.get(c.tame); if (!r || r.mode === 'wander') return false;
+  if (r.mode === 'sit') { c.walker.halt(); return true; }
+  const dx = player.pos.x - c.walker.x, dz = player.pos.z - c.walker.z, d = Math.hypot(dx, dz);
+  if (d > TAME.near) chaseGo(c, player.pos.x, player.pos.z, d > TAME.run ? 2 : 1); else if (d < TAME.close) c.walker.halt();
+  return true;
+}
+// A group's member keeps near its leader: past its spread it walks back, running when far, until well inside it;
+// near, its own graph leads it. A leader gone or tamed, or a member tamed, lets it go.
+function herdLead(id, to, spread) {
+  const c = creatureList.get(id); if (!c) return false;
+  c.lead = to != null && to !== id && creatureList.has(to) ? to : null; c.leadSpread = Math.max(1, Number(spread) || 4); c.leadPull = false; c.leadRest = 0; return c.lead != null;
+}
+// A graph chasing or fleeing keeps on: the pull waits for it.
+const HERD_KEEP = new Set(['follow', 'flee']);
+function herdBusy(c) {
+  const b = c.brain; if (!b || !b.threads) return false;
+  for (const t of b.threads) if (!t.done && t.wait) for (const p of b.graph.pages || []) for (const n of p.nodes || []) if (n.id === t.cur) { if (HERD_KEEP.has(n.type)) return true; break; }
+  return false;
+}
+// A pull that gets no closer for three seconds (water, a wall, a drop) lets go, the graph its own for ten.
+function herdSteer(c, dt = 0) {
+  if (c.lead == null || c.tame || c.rag) return false;
+  const l = creatureList.get(c.lead); if (!l || (l.rag && l.rag.dead) || l.tame) { c.lead = null; c.leadPull = false; return false; }
+  const dx = l.walker.x - c.walker.x, dz = l.walker.z - c.walker.z, d = Math.hypot(dx, dz);
+  if (c.leadRest > 0) c.leadRest -= dt;
+  if (d > c.leadSpread && !c.leadPull && !(c.leadRest > 0)) { c.leadPull = true; c.leadBest = d; c.leadStuck = 0; }
+  else if (d < c.leadSpread * 0.6) c.leadPull = false;
+  if (!c.leadPull) return false;
+  if (herdBusy(c)) { c.leadPull = false; return false; }
+  if (!(d >= c.leadBest - 0.5)) { c.leadBest = d; c.leadStuck = 0; } else if ((c.leadStuck = (c.leadStuck || 0) + dt) > 3) { c.leadPull = false; c.leadRest = 10; return false; }
+  c.walker.go(Math.atan2(dx, dz), d > c.leadSpread * 2.5 ? 2 : 1); return true;
+}
+function tameEdit(tid) { const r = tamed.get(tid), c = tameLive(r); return !!c && creatureEditorOpen(r.id, r); }
+function tamesSaved() {
+  tamesSync();
+  return [...tamed.values()].map(r => r.fish ? { tid: r.tid, kind: 'fish', fish: true, type: r.type, by: r.by, name: r.name, x: +r.x.toFixed(2), y: +r.y.toFixed(2), z: +r.z.toFixed(2) }
+    : { tid: r.tid, kind: r.kind, name: r.name, mode: r.mode, hunger: r.hunger, armour: r.armour, wild: r.wild,
+      x: +r.x.toFixed(2), y: +r.y.toFixed(2), z: +r.z.toFixed(2), hp: r.hp, seen: r.seen, graph: r.graph, worn: tameWorn(r) });
+}
+// A tame's worn gear, slot, item and shown, kept with its record and put back on whenever it is made again.
+function tameWorn(r) { if (tameLive(r)) r.worn = [...wornSlotsOf(r.id)].map(([slot, item]) => [slot, item, wornShownOf(r.id).get(slot) !== false]); return r.worn || []; }
+// A thing with no point on this body to hang from is still in its slot, as the kit dressed it.
+function tameDress(r, id) {
+  for (const [slot, item, shown] of Array.isArray(r.worn) ? r.worn : []) if (typeof slot === 'string' && WEARABLES[item]) { placer.wear(id, item); wornSlotsOf(id).set(slot, item); wornShownOf(id).set(slot, shown !== false); }
+  wornVisibility(id);
+}
+function tamesLoad(list) {
+  for (const r of [...tamed.values()]) { const c = tameLive(r); r.seen = false; tameGlow(r); if (c) { c.tame = null; if (!r.wild) placer.creatureGone(r.id); } }
+  tamed.clear(); tameState.next = 1;
+  // Every fish goes with the world it swam in; a saved tank fish comes back in its tank, as its record.
+  for (const f of swimmers.slice()) swimGone(f);
+  for (const s of Array.isArray(list) ? list : []) {
+    if (s && s.fish && FISH_TYPES[s.type] && Number.isFinite(s.tid)) {
+      const at = new THREE.Vector3(Number(s.x) || 0, Number(s.y) || 0, Number(s.z) || 0), tank = tankOf(Math.floor(at.x), Math.floor(at.y), Math.floor(at.z), (a, b, c) => world.get(a, b, c));
+      if (tank) swimAdd(s.type, at, tank, s.by, s); continue;
+    }
+    if (!s || typeof s.kind !== 'string' || !Number.isFinite(s.tid)) continue;
+    const r = { tid: s.tid, kind: s.kind, name: String(s.name || creatureLabel(s.kind)).slice(0, 30), mode: TAME.modes.includes(s.mode) ? s.mode : 'follow',
+      hunger: Number(s.hunger) || 0, armour: Number(s.armour) || 0, wild: !!s.wild, id: null, x: Number(s.x) || 0, y: Number(s.y) || 0, z: Number(s.z) || 0,
+      hp: s.hp, seen: !!s.seen, graph: s.graph || null, worn: Array.isArray(s.worn) ? s.worn.filter(w => Array.isArray(w)) : [] };
+    tamed.set(r.tid, r); tameState.next = Math.max(tameState.next, r.tid + 1);
+    if (!r.wild) {
+      const id = placer.creature(r.kind, r.x, r.z, 0), c = id != null && creatureList.get(id);
+      if (c) { c.tame = r.tid; c.name = r.name; if (Number.isFinite(r.hp) && r.hp > 0) c.hp = r.hp; r.id = id; brainFor(id); tameDress(r, id); }
+    }
+  }
+}
+
+function ringHtml(what, have, most) {
+  const pct = most > 0 ? Math.max(0, Math.min(100, have / most * 100)) : 0;
+  return '<span class="conditionOne ' + what + '" data-ring="' + what + '"><i style="--condition:' + pct + '%">'
+    + atlasImg('gui/stats-condition', what === 'health' ? 'max_health' : what, 'ci')
+    + '<em>' + Math.round(have) + '/' + most + '</em></i><small>' + what.charAt(0).toUpperCase() + what.slice(1) + '</small></span>';
+}
+const MODE_WORD = { sit: 'Sit', wander: 'Wander', follow: 'Follow' };
+function tameCard(r) {
+  return '<button class="tame' + (r.tid === tameState.pick ? ' on' : '') + (r.seen ? ' seen' : '') + '" data-tid="' + r.tid + '" data-do="select"><img src="' + tameIcon(r) + '" alt=""><span class="th"><b>' + escHtml(r.name) + '</b><em>' + escHtml(tameKind(r)) + '</em><small data-distance>' + Math.round(tameAway(r)) + ' blocks</small></span>' + (r.fish ? '' : '<i>' + atlasImg('gui/tame-actions', r.mode, 'tameTagIcon') + MODE_WORD[r.mode] + '</i>') + '</button>';
+}
+// A tame wearing nothing shows its empty Neck, Back and Body places.
+const TAME_EMPTY_SLOTS = [['tame_neck', 'Neck'], ['tame_back', 'Back'], ['tame_body', 'Body']];
+function tameGearHtml(r) {
+  const slots = r.id != null ? wornSlotsOf(r.id) : new Map(), rows = [...slots.values()].slice(0, 3);
+  return rows.length ? rows.map(item => { const L = itemLook(item); return '<span><i style="background-image:url(' + L.icon + ')"></i><b>' + escHtml(L.label) + '</b></span>'; }).join('') : TAME_EMPTY_SLOTS.map(([cell, word]) => '<span class="none"><i>' + atlasImg('gui/tame-zones-gear', cell, 'tameSlotPic') + '</i><b>' + word + '</b></span>').join('');
+}
+function tameFocus(r) {
+  // A tank fish: its picture and name, no mode and nothing to edit.
+  if (r.fish) return '<main class="tameFocus" data-tid="' + r.tid + '"><header class="th"><button class="pen" data-do="rename" title="Rename" aria-label="Rename">' + atlasImg('gui/common-actions', 'edit', 'tamePenIcon') + '</button><b>' + escHtml(r.name) + '</b><small>' + escHtml(tameKind(r)) + ' · <span data-distance>' + Math.round(tameAway(r)) + ' blocks</span></small></header><div class="tamePortrait"><img src="' + tameIcon(r) + '" alt=""></div></main>';
+  const most = tameMost(r.kind), hp = r.hp != null ? r.hp : most, away = Math.round(tameAway(r));
+  return '<main class="tameFocus" data-tid="' + r.tid + '"><header class="th"><button class="pen" data-do="rename" title="Rename" aria-label="Rename">' + atlasImg('gui/common-actions', 'edit', 'tamePenIcon') + '</button><b>' + escHtml(r.name) + '</b><small>' + escHtml(creatureLabel(r.kind)) + ' · <span data-distance>' + away + ' blocks</span></small></header><div class="tamePortrait"><img src="' + creatureIcon(r.kind) + '" alt=""></div><div class="tameModes">' + TAME.modes.map(mode => '<button data-do="setMode" data-mode="' + mode + '"' + (r.mode === mode ? ' class="gold"' : '') + '>' + atlasImg('gui/tame-actions', mode, 'tameActionIcon') + MODE_WORD[mode] + '</button>').join('') + '</div><label class="tameHighlight"><input type="checkbox" data-do="seen"' + (r.seen ? ' checked' : '') + '> Highlight through walls <small>Within 100 blocks</small></label><div class="tameEdit"><button data-do="edit">' + atlasImg('gui/tame-actions', 'edit_looks', 'tameActionIcon') + 'Edit looks</button><button data-do="blueprint">' + atlasImg('gui/tame-actions', 'blueprint', 'tameActionIcon') + 'Blueprint</button></div><p>Creative can edit any creature</p></main>';
+}
+function tameFacts(r) {
+  if (r.fish) return '<aside class="tameFacts" data-tid="' + r.tid + '"><strong>CURRENT</strong><dl><dt>Distance</dt><dd data-distance>' + Math.round(tameAway(r)) + ' blocks</dd></dl><div class="tameEnd solo"><button class="rel" data-do="release">' + atlasImg('gui/tame-actions', 'release', 'tameActionIcon') + 'Release</button></div></aside>';
+  const most = tameMost(r.kind), hp = r.hp != null ? r.hp : most, away = Math.round(tameAway(r));
+  return '<aside class="tameFacts" data-tid="' + r.tid + '"><strong>CONDITION</strong><div class="rings">' + ringHtml('health', Math.ceil(hp), most) + ringHtml('hunger', r.hunger, TAME.hunger) + ringHtml('armour', r.armour, TAME.armour) + '</div><strong>CURRENT</strong><dl><dt>Mode</dt><dd>' + MODE_WORD[r.mode] + '</dd><dt>Distance</dt><dd data-distance>' + away + ' blocks</dd><dt>Side</dt><dd>Ally</dd><dt>Home</dt><dd>Unset</dd></dl><strong>EQUIPMENT</strong><div class="tameGear">' + tameGearHtml(r) + '</div><button class="tameEquipment" data-do="equipment">Open equipment</button><div class="tameEnd"><button data-do="call">' + atlasImg('gui/tame-actions', 'call', 'tameActionIcon') + 'Call</button><button class="rel" data-do="release">' + atlasImg('gui/tame-actions', 'release', 'tameActionIcon') + 'Release</button></div></aside>';
+}
+function drawTames() {
+  const el = document.getElementById('tameList'); if (!el) return;
+  const list = tamesView(); if (!list.some(r => r.tid === tameState.pick)) tameState.pick = list[0] ? list[0].tid : null;
+  const picked = list.find(r => r.tid === tameState.pick); tameState.order = list.map(r => r.tid).join(',');
+  el.innerHTML = picked ? '<div class="tameMaster"><aside class="tameRail"><strong>YOUR TAMES · ' + list.length + '</strong><div>' + list.map(tameCard).join('') + '</div></aside>' + tameFocus(picked) + tameFacts(picked) + '</div>' : '<div class="tameEmpty"><img data-atlas="tools/special-magic-utility#soul_crystal_pedestal" alt="Soul crystal on a pedestal"><b>No tames found</b><span>Capture a creature with a soul crystal first, or clear the search.</span></div>'; atlasFill(el);
+}
+const tamesShown = () => wearing.shown() && wearing.who() === 'you' && wearing.tab() === 'tames';
+// A painted picture that arrives after Tames drew goes into the picked tame's gear row, the list left where it was.
+function tameGearRedraw() {
+  const g = document.querySelector('#tameList .tameGear'), r = g && tamesView().find(x => x.tid === tameState.pick);
+  if (r) { g.innerHTML = tameGearHtml(r); atlasFill(g); }
+}
+function tamesTick(dt) {
+  for (const r of tamed.values()) if (r.seen) tameGlow(r);
+  if (!tamesShown() || (tameState.t += dt) < TAME.every) return; tameState.t = 0;
+  const el = document.getElementById('tameList'); if (!el || el.querySelector('.th input')) return;
+  const list = tamesView(); if (list.map(r => r.tid).join(',') !== tameState.order) { drawTames(); return; }
+  for (const r of list) for (const node of el.querySelectorAll('[data-tid="' + r.tid + '"] [data-distance]')) node.textContent = Math.round(tameAway(r)) + ' blocks';
+  const r = tamed.get(tameState.pick), box = el.querySelector('.tameFacts .rings');
+  if (r && !r.fish && box) { const most = tameMost(r.kind); box.innerHTML = ringHtml('health', Math.ceil(r.hp != null ? r.hp : most), most) + ringHtml('hunger', r.hunger, TAME.hunger) + ringHtml('armour', r.armour, TAME.armour); }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#tameList [data-do]'), card = b && b.closest('[data-tid]'); if (!card) return;
+  const tid = Number(card.dataset.tid), r = tamed.get(tid); if (!r) return;
+  if (b.dataset.do === 'select') { tameState.pick = tid; drawTames(); return; }
+  if (b.dataset.do === 'rename') {
+    const name = card.querySelector('.th b'), box = document.createElement('input'); box.value = r.name; box.maxLength = 30; box.spellcheck = false; name.replaceWith(box); box.focus(); box.select();
+    let done = false; const end = keep => { if (done) return; done = true; if (keep) tameName(tid, box.value); drawTames(); };
+    box.addEventListener('keydown', k => { k.stopPropagation(); if (k.key === 'Enter') end(true); else if (k.key === 'Escape') end(false); }); box.addEventListener('blur', () => end(true)); return;
+  }
+  if (b.dataset.do === 'equipment') { if (r.id != null) wearing.open(r.id, 'equipment'); else toast('That tame is not nearby'); return; }
+  if (b.dataset.do === 'edit') { tameEdit(tid); return; }
+  if (b.dataset.do === 'blueprint') { toast('Creature blueprinting opens from the Editor'); return; }
+  if (b.dataset.do === 'call') { if (tameAway(r) > TAME.seen) toast(r.name + ' is too far away to call'); else { r.mode = 'follow'; toast('Called ' + r.name); } }
+  else if (b.dataset.do === 'setMode') { r.mode = TAME.modes.includes(b.dataset.mode) ? b.dataset.mode : r.mode; const c = tameLive(r); if (c && r.mode === 'sit') c.walker.halt(); }
+  else if (b.dataset.do === 'seen') tameSeen(tid); else if (b.dataset.do === 'release') tameRelease(tid); else if (b.dataset.do === 'mode') tameMode(tid);
+  drawTames();
+});
+document.addEventListener('input', e => { if (e.target.id !== 'tameSearch') return; tameState.q = e.target.value; drawTames(); });
+document.addEventListener('change', e => { if (e.target.id !== 'tameSort') return; tameState.sort = e.target.value; drawTames(); });
+Object.assign(placer, {
+  // Reserved until todo 54 supplies the thrown crystal, power check, capture state and pedestal route.
+  tame() { return null; },
+  untame(tid) { return tameRelease(Number(tid)); },
+  tames() { return tamesList().map(r => ({ tid: r.tid, id: r.id, kind: r.kind, name: r.name, mode: r.mode, distance: tameAway(r) })); },
+});
+// Stable stand-ins for focused checks and the approved Tames picture.
+function tameStandIns() {
+  const made = [], px = player.pos.x, pz = player.pos.z;
+  for (const [kind, away, opts, hp] of [['fox', 6, { name: 'Rusty', mode: 'follow', hunger: 8, armour: 2 }, null], ['ferret', 14, { name: 'Bean', mode: 'wander', hunger: 2 }, 1], ['chicken', 61, { name: 'Dot', mode: 'sit', hunger: 9 }, null]]) {
+    const id = placer.creature(kind, px + away, pz + 0.5, 0); if (id == null) continue;
+    const r = tameMake(id, opts, TAME_CAPTURED); if (hp != null) { creatureList.get(id).hp = hp; r.hp = hp; } made.push(id);
+  }
+  return made;
+}
+const tameShot = { ids: [], was: null };
+placer.tameScene = what => {
+  for (const id of tameShot.ids) { const c = creatureList.get(id); if (c && c.tame) tameRelease(c.tame); if (creatureList.has(id)) placer.creatureGone(id); }
+  tameShot.ids = [];
+  if (what === 'clear') {
+    wearing.open(null); if (tameShot.was && tameShot.was.who) wearing.open(tameShot.was.who, tameShot.was.tab); tameShot.was = null; return true;
+  }
+  if (!tameShot.was) tameShot.was = { who: wearing.who(), tab: wearing.tab() };
+  tameShot.ids = tameStandIns(); const first = creatureList.get(tameShot.ids[0]); if (first) tameSeen(first.tame, true);
+  if (what === 'many') for (let i = 0; i < 5; i++) {
+    const id = placer.creature('chicken', player.pos.x + 24 + i * 3, player.pos.z + 4, 0);
+    if (id != null) { tameMake(id, { name: 'Hen ' + (i + 1), mode: 'wander', hunger: 10 - i * 2 }, TAME_CAPTURED); tameShot.ids.push(id); }
+  }
+  wearing.open('you', 'tames'); return tameShot.ids.length;
+};
 // What creatures say: a bubble over each for its time.
 const saysEl = document.getElementById('says');
 function saysTick() {
@@ -3000,7 +3902,10 @@ function chatDraw() {
 }
 function consoleLine(text) { consoleTotal++; consoleLines.push(text); if (consoleLines.length > 50) consoleLines.shift(); }
 const blueprinting = makeBlueprinting({
-  makeWindow, creatureKinds: ['body', 'spider', 'chicken', 'fox', 'ferret'], inventoryKey: () => binds.inventory,
+  payNodes: spendNodeMatter,
+  makeWindow, home: () => home.show(true),
+  crumbs: '<button data-a="home" title="Home" aria-label="Home">' + atlasImg('gui/navigation', 'home') + '</button><i>&rsaquo;</i><span class="equipCrumbHere" title="Blueprinting" aria-label="Blueprinting">' + atlasImg('gui/navigation', 'blueprinting') + '</span>',
+  creatureKinds: ['body', 'spider', 'chicken', 'fox', 'ferret'], inventoryKey: () => binds.inventory,
   // A pick's list from the world: clips, joints, a piece's states, presses and joints, pieces near, blocks, slots.
   choices(from, n, kind) {
     const k = kind || 'body', ref = n.set.piece, list = {
@@ -3024,15 +3929,15 @@ const blueprinting = makeBlueprinting({
   joints(kind) { if (!jointsOfKind.has(kind)) jointsOfKind.set(kind, [...makeFigure(kind).body.joints.keys()]); return jointsOfKind.get(kind); },
   blocks: () => blocks.list.filter(b => b && b.name && b.name !== 'air' && !b.item).map(b => b.name),
   capture, nameOf, project: id => projectOf(id),
-  show(on) {
+  show(on, toHome) {
     for (const id of ['cross']) { const e = document.getElementById(id); if (e) e.style.visibility = on ? '' : 'hidden'; }
-    if (on) backToGame(); else { if (lockedEl()) lockLet(); document.getElementById('paused').hidden = true; }
+    if (on) { if (!toHome) backToGame(); } else { if (lockedEl()) lockLet(); document.getElementById('paused').hidden = true; }
   },
 });
 {
   const b = document.createElement('button'); b.textContent = 'Blueprinting'; b.id = 'bpGraphs';
   b.onclick = () => blueprinting.open(); document.getElementById('bpbar').insertBefore(b, document.getElementById('bpLeave'));
-  window.placerGraphs = blueprinting;
+  window.placerGraphs = blueprinting; atlasFill(document.querySelector('#bpw .wt'));
   // The guard graph for the self-test's pictures.
   blueprinting.sample = guardGraph;
   document.addEventListener('pointerlockchange', () => { if (blueprinting.on && lockedEl()) lockLet(); });
@@ -3141,6 +4046,7 @@ function pieceIndex(rec) {
   for (const k of rec.keys) pieceAt.set(k, rec.id);
 }
 function pieceForget(rec) {
+  if (rec.shop) workshop.forget(rec);
   for (const k of rec.keys || []) if (pieceAt.get(k) === rec.id) pieceAt.delete(k);
   for (const o of [rec.playing, rec.standing]) if (o) scene.remove(o.holder);
   for (const [cid, c] of creatureList) if (c.seat && c.seat.piece === rec.id) placer.sitOn(cid, null);
@@ -3165,6 +4071,8 @@ function pieceLaid(bp, at) {
 // Its graph: its own once saved with the Editor, else the one set to its kind; a brain of its own on a host that knows
 // pieces.
 function pieceBrain(rec) {
+  if(rec.shop?.item==='magi_terminal' && !rec.shop.board){rec.brain=null;return null;}
+  if(computer(rec) && !online(rec)){rec.brain=null;return null;}
   const g = rec.graph || [...graphLib.values()].find(g => g.kind && g.kind === rec.kind) || null;
   if (!g) { rec.brain = null; return null; }
   if (!rec.brain || rec.brain.graph !== g) rec.brain = makeBrain(g, pieceHost, rec.id);
@@ -3213,6 +4121,7 @@ function entSend(id, target, text, kind, type) {
   const k = String(kind || '').trim().toLowerCase(), ty = String(type || '').trim().toLowerCase(); let n = 0;
   for (const r of linksOf(rec)) {
     if ((k && entKind(r).toLowerCase() !== k) || (ty && r.name.toLowerCase() !== ty)) continue;
+    if (workshop.signal(rec,r,t)) n++;
     const brain = pieceBrain(r); if (brain) { brain.event('message', { text: t, 'from name': from, kind: entKind(rec), refID: rec.refId }); n++; }
   }
   return n;
@@ -3229,6 +4138,8 @@ function editorClick(rec, shift) {
 // Its graph (its kind's copied the first time) held in Blueprinting on a copy, its name beside it; Save keeps both on
 // the piece, closing without it drops the edits.
 function editorOpen(rec) {
+  if (computer(rec) && !online(rec)) {toast(workshop.devices.status(rec));return false;}
+  if (rec?.shop?.item==='magi_terminal' && !rec.shop.board) {toast('Insert a blank magi-circuit');return false;}
   if (!rec) return false;
   const kindGraph = [...graphLib.values()].find(g => g.kind && g.kind === rec.kind);
   blueprinting.hold(clone(rec.graph || kindGraph || newGraph(rec.name, rec.kind)), {
@@ -3236,6 +4147,8 @@ function editorOpen(rec) {
     // Saved: the piece runs the copy, its flags kept where the copy still has them.
     save(graph, name) {
       const was = rec.brain && rec.brain.vars;
+      if (rec.shop && pieceList.get(rec.id)!==rec) return;
+      workSavePending = true;
       rec.graph = clone(graph); rec.label = String(name || '').trim().slice(0, 30); rec.brain = null; pieceBrain(rec);
       if (was && rec.brain) for (const [k, v] of was) if (rec.brain.vars.has(k)) rec.brain.vars.set(k, v);
       itemMenuDraw();
@@ -3243,6 +4156,31 @@ function editorOpen(rec) {
     link() { entities.from = rec.id; },
   });
   return true;
+}
+// The same held Editor for a creature or tame: its name and graph are saved back to that creature record.
+function creatureEditorOpen(id, tame) {
+  const c = creatureList.get(id); if (!c) return false;
+  if (!isCreative() && !(c.tame && tamed.has(c.tame))) { toast('Only tamed creatures can be edited outside Creative'); return false; }
+  const r = tame || (c.tame && tamed.get(c.tame)) || null, kind = c.walker.kind;
+  const own = (r && r.graph) || c.graph || (c.graphName && graphLib.get(c.graphName));
+  const kindGraph = [...graphLib.values()].find(g => g.kind && g.kind === kind), name = (r && r.name) || c.name || creatureLabel(kind);
+  blueprinting.hold(clone(own || kindGraph || newGraph(name, kind)), {
+    name,
+    html: '<span class="en"><b>' + escHtml(name) + '</b><i>' + escHtml(creatureLabel(kind) + ' ' + id) + '</i></span>',
+    save(graph, nextName) {
+      const kept = String(nextName || name).trim().slice(0, 30) || name;
+      if (r) { r.graph = clone(graph); tameName(r.tid, kept); }
+      else { c.graph = clone(graph); c.graphName = ''; c.name = kept; }
+      c.brain = null; brainFor(id);
+    },
+  });
+  return true;
+}
+// B is the contextual Editor shortcut. The graph library remains on its named toolbar button.
+function contextEditorOpen() {
+  const cr = creatureLooked(); if (cr != null) return creatureEditorOpen(cr);
+  const rec = pieceLookedAt(); if (rec) return editorOpen(rec);
+  toast('Aim at a creature or built item to edit'); return false;
 }
 // The connect card (_Check/1973): the piece aimed at, then Connect to the piece waiting, and Cancel.
 const linkCard = { el: null, id: null };
@@ -3322,7 +4260,8 @@ function pieceSetAngle(id, joint, angles) {
 // A named state (771 A): the piece goes to its saved pose at once, as a frame label is gone to. Only a Collider clip
 // stops or pushes, so a state never does.
 function pieceState(id, name) {
-  const rec = pieceList.get(id), s = rec && statesOf(rec.kind).find(p => p.name === name); if (!s) return false;
+  name = commonPieceName(name);
+  const rec = pieceList.get(id), s = rec && statesOf(rec.kind).find(p => commonPieceName(p.name) === name); if (!s) return false;
   const keys = {};
   for (const j of rec.joints || []) { const v = s.v[j.name]; if (Array.isArray(v)) keys[j.name] = [{ f: 0, v: ((rec.pose || {})[j.name] || [0, 0, 0]).slice(), ease: 'ease in-out' }, { f: 1, v: v.slice(0, 3), ease: 'ease in-out' }]; }
   if (!piecePlay(id, { name: 'state ' + name, kind: 'once', frames: 1, fps: 12, keys, exact: true })) return false;
@@ -3340,7 +4279,7 @@ function pieceAmount(id, joint, amount) {
 // last quarter it stood free on, telling the world it hit; on its way it pushes the player and creatures aside.
 function piecePlay(id, name, off) {
   const rec = pieceList.get(id); if (!rec || rec.playing) return false;
-  const clip = name && typeof name === 'object' ? name : clipsOf(rec.kind).find(c => c.name === name); if (!clip) return false;
+  const clip = name && typeof name === 'object' ? name : clipsOf(rec.kind).find(c => commonPieceName(c.name) === commonPieceName(name)); if (!clip) return false;
   const bp = pieceBp(rec), secs = clip.frames / (clip.fps || 12), end = Object.assign({}, rec.pose, samplePose(clip, secs)); delete end.anchor;
   for (const j of off || []) { if (rec.pose && rec.pose[j]) end[j] = rec.pose[j]; else delete end[j]; }
   let pose = clip.exact ? end : snapPose(end), next = posedCells(bp, pose).filter(c => c.part !== 'body'), stop = null;
@@ -3434,6 +4373,9 @@ function standingAt() {
   return best;
 }
 function pieceTick(dt) {
+  workshop.tick(dt);
+  if(rowMenu.el?.updateFire && !rowMenu.el.hidden)rowMenu.el.updateFire();
+  stepMachines(dt);
   for (const rec of pieceList.values()) {
     if (rec.brain) rec.brain.tick(dt);
     if (rec.presses) pressTick(rec, dt);
@@ -3463,9 +4405,32 @@ function piecePush(rec, p) {
 function pieceBreak(x, y, z, by) {
   const rec = pieceOfCell(x, y, z); if (!rec) return false;
   if (rec.playing) return true;
+  if (rec.shop?.drive?.items?.length) {toast('Eject the loaded drive before packing');return true;}
+  if (rec.shop?.board && rec.graph) {toast('Use the machine menu to pack this board');return true;}
   const cells = rec.keys.map(k => k.split(',').map(Number));
   record(cells, () => { for (const c of cells) { world.fill(...c, null, by); meshBits(c.join(',')); remesh(...c); } return true; });
-  pieceForget(rec); tell({ did: 'break piece', piece: rec.name, x, y, z, by: by || 'you' });
+  const pileStart=lying.length;
+  pieceForget(rec); chestSpill(rec);
+  if (rec.shop && MACHINES.has(rec.shop.item)) {
+    dropOf(rec.shop.item,by,[x,y,z]);
+    if (rec.shop.board) dropOf('circuit_board',by,[x,y,z]);
+    const returned=new Map();
+    for(const id of workshop.returns(rec))returned.set(id,(returned.get(id)||0)+1);
+    for(const [id,count] of returned)dropOf(id,by,[x,y,z],count);
+    workSavePending=true; drawBars();
+  }
+  if (rec.tankCharge != null) {
+    const item = packedTank(checkCharge(rec.tankCharge));
+    if (bagRoomFor(item)) bag.push({item,by:by || 'you',at:Date.now()}); else layLoot(item,by,[x,y,z],1,LOOT_WAIT);
+    workSavePending = true; drawBars();
+  }
+  // Spread separate drops within this cell so the case cannot hide every card.
+  const count=lying.length-pileStart;
+  if(count>1)for(let i=0;i<count;i++){
+    const pile=lying[pileStart+i],angle=i*2.399963,r=.4*Math.sqrt((i+1)/count);
+    pile.pos.x+=Math.cos(angle)*r;pile.pos.z+=Math.sin(angle)*r;pile.mesh.position.copy(pile.pos);
+  }
+  tell({ did: 'break piece', piece: rec.name, x, y, z, by: by || 'you' });
   return true;
 }
 // The place zone whose painted face (a cell of the piece and the way it looks, in the world) is this one.
@@ -3677,16 +4642,96 @@ pieceHost.interact = graphHost.interact;
 for (const k of Object.keys(KITCHEN)) catches[k] = { label: KITCHEN[k].label, icon: itemIcon(k) };
 // Worn things are carried in the bag, one to a cell, and put on in the WEARING window.
 for (const [k, w] of Object.entries(WEARABLES)) catches[k] = { label: w.label, icon: wearIcon(k) };
+// The painted atlas picture that replaces an item's older one: tools by their metal, food and utility items by their
+// stable id, worn things by their family and cell. Items without one keep the picture they had.
+const ATLAS_ITEMS = { editor: ['tools/special-magic-utility', 'editor_handheld'], wand: ['tools/gold', 'hammer'],
+  stone_pick: ['tools/stone','pickaxe'], stone_hatchet: ['tools/stone','axe'],
+  pot: ['tools/cooking-implements', 'stock_pot'], kettle: ['tools/cooking-implements', 'copper_kettle'], pan: ['tools/cooking-implements', 'frying_pan'],
+  pickaxe: ['tools/iron', 'pickaxe'], axe: ['tools/iron', 'axe'], shovel: ['tools/iron', 'shovel'], rod: ['tools/utility', 'fishing_rod'],
+  fish: ['food/protein-dairy', 'raw_fish'], fish_cooked: ['food/protein-dairy', 'cooked_fish'] };
+function atlasOf(name) {
+  if (PART_ITEMS[name] || name === 'apple' || name === 'berries') return null;
+  if (tankItems.has(name)) return ['tools/containers-matter',TANK];
+  if (name === CANISTERS[1] || name === CANISTERS[3]) return ['tools/containers-matter',CANISTERS[2]];
+  if (ATLAS_ITEMS[name]) return ATLAS_ITEMS[name];
+  const w = WEARABLES[name]; if (w && w.sheet) return w.sheet; if (w && w.atlas) return ['wearables/' + w.atlas[0], w.atlas[1]];
+  const sheet = (catches[name] || items.some(i => i.name === name)) && atlasSheetOf(name); return sheet ? [sheet, name] : null;
+}
+// Asked once per item, the first time something shows it; the older picture stays until its sheet has loaded, then
+// every open screen that shows it is drawn again.
+const atlasAsked = new Set();
+function atlasLook(name) {
+  if (atlasAsked.has(name)) return; atlasAsked.add(name);
+  const at = atlasOf(name); if (!at) return;
+  atlasIcon(at[0], at[1]).then(icon => {
+    if (!icon) return;
+    if (catches[name]) catches[name].icon = icon;
+    const i = items.findIndex(it => it.name === name); if (i >= 0) { items[i].icon = icon; heldMeshes.delete(ITEM + i); }
+    iconsRedraw();
+  });
+}
+// One redraw for a batch of pictures arriving together.
+let iconsRedrawSoon = 0;
+function iconsRedraw() {
+  if (iconsRedrawSoon) return;
+  iconsRedrawSoon = requestAnimationFrame(() => {
+    iconsRedrawSoon = 0; drawBars(); itemMenuDraw();
+    if (!document.getElementById('blocks').hidden) openBlocks(true);
+    if (wearing.shown()) wearing.draw();
+    if (tamesShown()) tameGearRedraw();
+    // The fishing bar's fish and the rod in hand were drawn from the older pictures at start.
+    document.querySelector('#fishbar i').style.backgroundImage = 'url(' + catches.fish.icon + ')';
+    if (rodTex.image && rodTex.image.src !== items[0].icon) { const im = new Image(); im.onload = () => { rodTex.image = im; rodTex.needsUpdate = true; }; im.src = items[0].icon; }
+  });
+}
+// The items the bars and Creative show from the start ask for theirs at once; a few small sheets.
+for (const it of items) atlasLook(it.name);
+atlasFill(document.querySelector('#blocks .screenNav'));
 // What a slot or the bag can hold, by name: a catch, a kitchen item or a block, with its label and picture.
 function itemLook(name) {
-  if (catches[name]) return catches[name];
+  if(media.has(name))return media.look(name);
+  const tool = stockTools.get(name);
+  if (tool) return tool;
+  if (catches[name]) { atlasLook(name); return catches[name]; }
   const b = blocks.byName[name]; return b && b.faces && !b.hidden ? { label: b.label, icon: b.icon } : null;
+}
+// Bar entries reference the same inventory names as Storage. Slot rules belong to the receiving machine or equipment zone.
+function barIdOf(name) {
+  const b = blocks.byName[name]; if (b && b.faces && !b.hidden) return b.id;
+  if (barIdsByName.has(name)) {
+    const id=barIdsByName.get(name);
+    if(itemOf(id)?.portable){
+      if(!media.has(name))return null;
+      const {label,icon}=itemLook(name);Object.assign(itemOf(id),{label,icon});
+    }
+    return id;
+  }
+  if (!Object.hasOwn(catches, name) && !media.has(name)) return null;
+  const look = itemLook(name), id = ITEM + items.length;
+  items.push({ name, label: look.label, icon: look.icon, shortcut: true, portable:media.has(name) });
+  barIdsByName.set(name,id); return id;
 }
 // How many of one item a bag cell or a hidden slot holds as one stack: worn items 1, throwables 24, tools 16 while
 // unused, blocks, parts, food and the rest 64.
 function stackSize(name) {
+  if(media.has(name))return 1;
   const it = items.find(i => i.name === name);
-  return !it ? (WEARABLES[name] ? 1 : 64) : it.worn ? 1 : it.thrown ? 24 : it.folder === 'Tools' ? 16 : 64;
+  if (tankItems.has(name) || (CANISTERS.indexOf(name) > 0 && CANISTERS.indexOf(name) < 4) || WEARABLES[name] || it?.worn) return 1;
+  return it?.thrown ? 24 : it?.folder === 'Tools' ? 16 : 64;
+}
+function bagItemFacts(name) {
+  const it = items.find(one => one.name === name), block = blocks.byName[name], rows = media.facts(name);
+  if (name === 'wood_chest') rows.push(['Storage',WOOD_CHEST_SLOTS+' stacks']);
+  if (name === 'gravel') rows.push(['Work table','Clay, calcite or quartz']);
+  if (fieldAction(name)==='pickaxe') rows.push(['Right-click','Sample exposed rock']);
+  if (name === 'garden_shears') rows.push(['Use','Clip wool and plants intact']);
+  if (it && it.food) rows.push(['Nourishment', (BASIC_FOODS[name] || {}).value || 'Food']);
+  if (FIELD_TOOLS.has(name)) rows.push(['Use', HAMMERS.has(name)?'Hammering':{pickaxe:'Mining',axe:'Chopping',shovel:'Digging'}[fieldAction(name)]]);
+  if (block && block.faces && !block.hidden) rows.push(['Placeable', 'Yes']);
+  if (tankItems.has(name)) rows.push(['Stored matter',tankItems.get(name) + ' / ' + CAPACITY]);
+  if (CANISTERS.includes(name)) rows.push(['Stored matter',CANISTERS.indexOf(name) + ' / ' + (CANISTERS.length-1)]);
+  rows.push(['Stack limit', stackSize(name)]);
+  return rows;
 }
 // A list of item names as stacks, in the order first met: each name split into full stacks and what is left.
 function stacksOf(names) {
@@ -3695,6 +4740,39 @@ function stacksOf(names) {
   return out;
 }
 const bagStacks = () => stacksOf(bag.filter(c => itemLook(c.item)).map(c => c.item));
+// While a window is open its bag cells keep their places: a stack gone leaves its cell empty, a new one takes the first
+// empty cell of its kind (catalog kind, side folder). A new sort starts it afresh; all go once no window shows.
+const bagHold = new Map();
+function heldStacks(key, stacks, kind = () => '') {
+  if (key.startsWith('catalog:')) for (const k of [...bagHold.keys()]) if (k !== key && k.startsWith('catalog:')) bagHold.delete(k);
+  const was = bagHold.get(key);
+  let out = stacks;
+  if (was) {
+    // An item whose held cells still add up to what is carried keeps each cell's own count (one thrown from the cell
+    // under the mouse comes off that cell); otherwise its stacks are laid into its cells afresh.
+    const left = new Map(), total = new Map(), kept = new Map();
+    for (const s of stacks) { if (!left.has(s.item)) left.set(s.item, []); left.get(s.item).push(s); total.set(s.item, (total.get(s.item) || 0) + s.n); }
+    for (const w of was) if (!w.hole) kept.set(w.item, (kept.get(w.item) || 0) + w.n);
+    const asHeld = item => kept.get(item) === total.get(item);
+    for (const item of [...left.keys()]) if (asHeld(item)) left.delete(item);
+    out = was.map(w => { if (w.hole) return { item: w.item, n: 0, hole: true }; if (asHeld(w.item)) return { item: w.item, n: w.n }; const q = left.get(w.item); return q && q.length ? q.shift() : { item: w.item, n: 0, hole: true }; });
+    for (const s of [...left.values()].flat()) { const i = out.findIndex(o => o.hole && kind(o.item) === kind(s.item)); if (i >= 0) out[i] = s; else out.push(s); }
+  }
+  bagHold.set(key, out.map(s => ({ item: s.item, n: s.n, hole: !!s.hole })));
+  return out.map((s, i) => Object.assign({}, s, { at: key + ':' + i }));
+}
+// Every hold let go once no window shows.
+function bagHoldTick() { if (bagHold.size && !wearing.shown() && !itemMenuShown()) bagHold.clear(); }
+// One thrown from a held cell comes off that cell, its place empty at none.
+function bagHoldTake(at) {
+  const i = String(at).lastIndexOf(':'), list = bagHold.get(String(at).slice(0, i)), w = list && list[+String(at).slice(i + 1)];
+  if (w && !w.hole && --w.n <= 0) w.hole = true;
+}
+// A cell thrown whole: its place stays empty, so the rest of its item keeps to its other cells.
+function bagHoldGone(at) {
+  const i = String(at).lastIndexOf(':'), list = bagHold.get(String(at).slice(0, i)), w = list && list[+String(at).slice(i + 1)];
+  if (w) w.hole = true;
+}
 const pieceItemCell = (rec, zone) => pieceCell(rec, zoneCell(zoneSpot(pieceBp(rec), rec.zones[zone], rec.pose)));
 function pieceItemPut(id, zone, item, by, fromHand) {
   const rec = pieceList.get(id), zn = rec && rec.zones[zone]; if (!zn || zn.kind !== 'place' || rec.playing || rec.items[zone] || !itemLook(item)) return false;
@@ -3729,7 +4807,7 @@ function pieceItemTake(id, zone, by, into) {
   delete rec.items[zone];
   if (Array.isArray(into)) layLoot(item, who, into, 1, LOOT_WAIT);
   else if (into === 'ground') layLoot(item, who, cell);
-  else if (by === 'player' && into !== 'bag' && state.slot === HAND && state.handItem == null) handHold(item); else bag.push({ item, by: who, at: Date.now() });
+  else if (!(by === 'player' && into !== 'bag' && state.slot === HAND && state.handItem == null && handHold(item))) bag.push({ item, by: who, at: Date.now() });
   tell({ did: 'item taken', piece: rec.name, item, by: who });
   itemMenuDraw(rec);
   return item;
@@ -3775,6 +4853,61 @@ const storeGroups = () => storeParts().reduce((out, x) => { const g = out.find(o
 const itemFolder = name => ((items.find(i => i.name === name) || blocks.byName[name] || {}).folder || '');
 // The stacks laid into the parts: each pack with a kind takes its own kind first, then the backpack, Body and the
 // other packs take the rest in turn; the last part takes any over.
+function restoreContainers(saved) {
+  carried.clear(); clothes.clear(); bagHold.clear();
+  if (!saved) return;
+  if (!state.backpack && Number.isSafeInteger(saved.pack) && saved.pack >= 0) state.backpack = saved.pack;
+  for (const [name,c] of (Array.isArray(saved.bags) ? saved.bags.filter(Array.isArray) : [])) if (typeof name === 'string' && Number.isSafeInteger(c?.size) && c.size > 0)
+    carried.set(name,{size:c.size,takes:typeof c.takes === 'string' ? c.takes : ''});
+  for (const [name,n] of (Array.isArray(saved.clothing) ? saved.clothing.filter(Array.isArray) : [])) if (typeof name === 'string' && Number.isSafeInteger(n) && n > 0) clothes.set(name,n);
+}
+// Group real inventory records once per Storage action. Hand-placed stacks get their chosen space first.
+function carriedLayout() {
+  const parts = storeParts().map(p => ({...p, list:[], records:new Map(), used:0}));
+  const byName = new Map(parts.map(p => [p.name,p]));
+  const byItem = new Map();
+  for (const record of bag) {
+    if (!byItem.has(record.item)) byItem.set(record.item, []);
+    byItem.get(record.item).push(record);
+  }
+  const rest = [];
+  function place(part, item, records, limit, overflow = false) {
+    const target = part.records.get(item) || [], before = Math.ceil(target.length / limit);
+    const room = (part.size - part.used + before) * limit - target.length;
+    const count = overflow ? records.length : Math.min(records.length, Math.max(0, room));
+    if (count) {
+      for (let i = 0; i < count; i++) target.push(records[i]);
+      part.used += Math.ceil(target.length / limit) - before;
+      part.records.set(item,target);
+    }
+    return records.slice(count);
+  }
+  for (const [item,records] of byItem) {
+    if (!itemLook(item)) continue;
+    const limit = stackSize(item), pinned = new Map(), loose = [];
+    for (const record of records) {
+      const part = byName.get(record.container);
+      if (!part) { loose.push(record); continue; }
+      if (!pinned.has(part)) pinned.set(part,[]);
+      pinned.get(part).push(record);
+    }
+    for (const [part,group] of pinned) for (const record of place(part,item,group,limit)) loose.push(record);
+    if (loose.length) rest.push({item,limit,loose});
+  }
+  for (const entry of rest) {
+    const {item,limit} = entry, folder = itemFolder(item);
+    const preferred = parts.filter(p => p.takes && p.takes === folder);
+    const order = new Set([...preferred,byName.get('Backpack'),...parts]);
+    let records = entry.loose;
+    for (const part of order) if (part && records.length) records = place(part,item,records,limit);
+    if (records.length) place(parts[0],item,records,limit,true);
+  }
+  for (const part of parts) for (const [item,records] of part.records) {
+    const limit = stackSize(item);
+    for (let i = 0; i < records.length; i += limit) part.list.push({item,n:Math.min(limit,records.length-i)});
+  }
+  return parts;
+}
 function storeLaid(stacks) {
   const parts = storeParts().map(x => Object.assign(x, { list: [] })), rest = [];
   for (const s of stacks) { const x = parts.find(x => x.takes && x.takes === itemFolder(s.item) && x.list.length < x.size); if (x) x.list.push(s); else rest.push(s); }
@@ -3804,9 +4937,10 @@ function itemMenuBuild() {
   r.addEventListener('dragstart', e => {
     const t = e.target.closest('[data-item], .slot'); if (!t) return;
     itemMenu.drag = t.dataset.item ? { item: t.dataset.item, src: t.dataset.src, n: Number(t.dataset.n) || 1 } : { zone: Number(t.dataset.zone) };
+    if (t.dataset.item && t.dataset.src === 'bag') barOffer(t.dataset.item, 'bag');
     e.dataTransfer.setData('text/plain', 'placer'); e.dataTransfer.effectAllowed = 'move'; tip.hidden = true;
   });
-  r.addEventListener('dragend', () => { itemMenu.drag = null; for (const d of r.querySelectorAll('.drop')) d.classList.remove('drop'); });
+  r.addEventListener('dragend', () => { itemMenu.drag = null; dragging = null; for (const d of r.querySelectorAll('.drop')) d.classList.remove('drop'); });
   r.addEventListener('dragover', e => {
     const d = itemMenu.drag; if (!d) return;
     const slot = e.target.closest('.slot'), inv = e.target.closest('.inv');
@@ -3825,8 +4959,8 @@ function itemMenuBuild() {
     const t = e.shiftKey && e.target.closest('[data-item], .slot[draggable]'); if (!t) return;
     e.preventDefault(); e.stopPropagation(); itemMenuShift(t.dataset.item ? { item: t.dataset.item, src: t.dataset.src, n: Number(t.dataset.n) || 1 } : { zone: Number(t.dataset.zone) });
   }, true);
-  document.addEventListener('dragover', e => { if (itemMenu.drag && !e.target.closest('#imenu')) e.preventDefault(); });
-  document.addEventListener('drop', e => { const d = itemMenu.drag; if (!d || e.target.closest('#imenu')) return; e.preventDefault(); itemMenu.drag = null; itemMenuOut(d); });
+  document.addEventListener('dragover', e => { if (itemMenu.drag && offWindows(e.target)) e.preventDefault(); });
+  document.addEventListener('drop', e => { const d = itemMenu.drag; if (e.defaultPrevented || !d || !offWindows(e.target)) return; e.preventDefault(); itemMenu.drag = null; itemMenuOut(d); });
   const cv = r.querySelector('.cv');
   cv.addEventListener('click', e => {
     const rec = pieceList.get(itemMenu.id), u = e.target.closest('[data-unlink]'), b = e.target.closest('button');
@@ -3865,15 +4999,44 @@ const atEnd = (c, j, pose) => { const v = clipEnd(c, j), p = (pose && pose[j]) |
 // The axis a joint turns on: the first whose limits are not shut.
 const turnAxis = j => { const l = j.limits || []; const i = [0, 1, 2].find(a => l[a] && l[a][0] !== l[a][1]); return i == null ? 0 : i; };
 // The bag as Body and Packs, searched: its cells and its foot, for the item menu and the BAG window.
-function storeSide(q) {
+function storeSide(q, sortBy, onlyKind, grouped = true, source = null, sourcePart) {
   const hit = name => !q || ((itemLook(name) || {}).label || '').toLowerCase().includes(q);
-  const cell = (name, n) => { const L = itemLook(name); return '<i draggable="true" data-item="' + escHtml(name) + '" data-src="bag" data-n="' + n + '" data-tip="' + escHtml(L.label) + '"' + (hit(name) ? '' : ' class="dim"') + ' style="background-image:url(' + L.icon + ')">' + (n > 1 ? '<b>' + n + '</b>' : '') + '</i>'; };
-  const stacks = bagStacks(), groups = storeGroups(), room = groups.reduce((n, g) => n + g.size, 0), laid = storeLaid(stacks);
+  const cell = (name, n, src = 'data-src="bag"', at = '') => { const L = itemLook(name); return '<i draggable="true" data-item="' + escHtml(name) + '" ' + src + ' data-n="' + n + '"' + (at ? ' data-at="' + escHtml(at) + '"' : '') + ' data-tip="' + escHtml(L.label) + '"' + (hit(name) ? '' : ' class="dim"') + ' style="background-image:url(' + L.icon + ')">' + (n > 1 ? '<b>' + n + '</b>' : '') + '</i>'; };
+  const held = (s, src) => (s.hole ? '<i class="empty"></i>' : cell(s.item, s.n, src, s.at)), full = list => list.filter(s => !s.hole);
+  // A chest as the source: its things in the middle, the bag's containers still at the left.
+  const own = bagStacks(), ch = source && storageAt(source), groups = storeGroups();
+  const partsWithItems = carriedLayout();
+  const laid = bag.some(c => c.container) ? partsWithItems.map(p => ({...p,list:heldStacks('side:' + p.name,p.list,itemFolder)})) : storeLaid(heldStacks('side',own,itemFolder));
+  const active = !ch && sourcePart !== undefined && (partsWithItems.find(p=>p.name===sourcePart) ||
+    partsWithItems.find(p=>p.name==='Backpack') || partsWithItems[0]);
+  const stacks = ch ? chestStacks(ch) : active ? active.list : own;
+  const room = ch ? ch.size : active ? active.size : groups.reduce((n,g)=>n+g.size,0);
+  const catSrc = ch ? 'data-src="chest" data-chest="' + escHtml(source) + '"' : undefined;
   // A pack with a kind marks its empty slots, named in their tip.
-  const cells = x => x.list.map(s => cell(s.item, s.n)).join('') + ('<i class="empty' + (x.takes ? ' kind" data-tip="' + escHtml(x.name + ', ' + x.takes) : '') + '"></i>').repeat(Math.max(0, x.size - x.list.length));
-  const side = groups.map(g => { const mine = laid.filter(x => x.group === g.name), n = mine.reduce((k, x) => k + x.list.length, 0);
-    return '<div class="sh">' + escHtml(g.name) + '<span>' + n + ' / ' + g.size + '</span></div><div class="g6">' + mine.map(cells).join('') + '</div>'; }).join('');
-  return { side, foot: q ? stacks.filter(s => hit(s.item)).length + ' found' : Math.min(stacks.length, room) + ' / ' + room };
+  const cells = x => x.list.map(s => held(s)).join('') + ('<i class="empty' + (x.takes ? ' kind" data-tip="' + escHtml(x.name + ', ' + x.takes) : '') + '"></i>').repeat(Math.max(0, x.size - x.list.length));
+  const info = groups.map(g => { const mine = laid.filter(x => x.group === g.name), used = mine.reduce((k, x) => k + full(x.list).length, 0); return { name: g.name, size: g.size, used, mine }; });
+  const side = info.map(g => '<div class="sh">' + escHtml(g.name) + '<span>' + g.used + ' / ' + g.size + '</span></div><div class="g6">' + g.mine.map(cells).join('') + '</div>').join('');
+  // Storage's main Bag screen follows the 2188 master: things are read by kind in the middle while their real
+  // containers remain listed at the left. The old side stays intact because the smaller item menu uses it.
+  const kinds = new Map(), kindOf = item => {
+    const folder = itemFolder(item);
+    if (folder === 'Food') return 'Food';
+    if (folder === 'Tools') return 'Tools';
+    if (Object.hasOwn(RESOURCE_ITEMS,item) || PART_ITEMS[item] || blocks.byName[item]?.faces || /ore|stone|wood|block|material|resource/i.test(folder)) return 'Materials';
+    return 'General';
+  };
+  const catalogStacks = stacks.slice();
+  if (sortBy === 'name') catalogStacks.sort((a, b) => itemLook(a.item).label.localeCompare(itemLook(b.item).label));
+  if (sortBy === 'kind') catalogStacks.sort((a, b) => ['General', 'Materials', 'Food', 'Tools'].indexOf(kindOf(a.item)) - ['General', 'Materials', 'Food', 'Tools'].indexOf(kindOf(b.item)) || itemLook(a.item).label.localeCompare(itemLook(b.item).label));
+  if (sortBy === 'recent') catalogStacks.reverse();
+  const heldCatalog = heldStacks('catalog:' + [source || active?.name || '', sortBy, onlyKind || '', grouped].join('|'), catalogStacks, kindOf);
+  for (const stack of heldCatalog) { const kind = kindOf(stack.item); if (!kinds.has(kind)) kinds.set(kind, []); kinds.get(kind).push(stack); }
+  const order = ['General', 'Materials', 'Food', 'Tools'], groupedCatalog = order.filter(kind => kinds.has(kind)).map(kind => {
+    const list = kinds.get(kind);
+    return '<section data-bagkind="' + kind.toLowerCase() + '"' + (onlyKind && onlyKind !== 'all' && onlyKind !== kind.toLowerCase() ? ' hidden' : '') + '><div class="sh">' + kind.toUpperCase() + '</div><div class="g6">' + list.map(s => held(s, catSrc)).join('') + '</div></section>';
+  }).join(''), flatStacks = heldCatalog.filter(stack => !onlyKind || onlyKind === 'all' || kindOf(stack.item).toLowerCase() === onlyKind), flatMost = Math.max(8, Math.ceil(flatStacks.length / 8) * 8), flatCatalog = '<section class="bagFlat"><div class="g6">' + flatStacks.map(s => held(s, catSrc)).join('') + '<i class="empty"></i>'.repeat(Math.max(0, flatMost - flatStacks.length)) + '</div></section>', catalog = grouped && groupedCatalog ? groupedCatalog : flatCatalog;
+  const parts = partsWithItems.map(p => ({name:p.name,size:p.size,used:p.list.length,takes:p.takes || 'General'}));
+  return { side, catalog, parts, activePart:active?.name, groups: info.map(({ name, size, used }) => ({ name, size, used })), foot: q ? stacks.filter(s => hit(s.item)).length + ' found' : Math.min(stacks.length, room) + ' / ' + room };
 }
 function itemMenuDraw(only) {
   const m = itemMenu, r = m.root; if (!r || r.hidden || (only && only.id !== m.id)) return;
@@ -3950,15 +5113,15 @@ function itemMenuShift(d) {
   else rec.zones.forEach((z, i) => { if (moved < (d.n || 1) && z.kind === 'place' && !z.hidden && !rec.items[i] && itemMenuPut(i, d.item, d.src)) moved++; });
   itemMenuDraw(); return moved;
 }
-// Dragged out of the window: a slot's item, or a bag stack whole, on the ground two cells ahead of the player, lying a
+// Dragged out of the window: a slot's item, or a bag stack whole, thrown the way the player looks, lying where it lands a
 // moment before it is picked up again. All blocks drops nothing.
 function itemMenuOut(d) {
-  const rec = pieceList.get(itemMenu.id), at = [Math.floor(player.pos.x - Math.sin(player.yaw) * 2), Math.floor(player.pos.y + 1), Math.floor(player.pos.z - Math.cos(player.yaw) * 2)];
+  const rec = pieceList.get(itemMenu.id);
   let n = 0;
-  if (d.zone != null) n = rec && pieceItemTake(rec.id, d.zone, 'player', at) ? 1 : 0;
+  if (d.zone != null) { const item = rec && pieceItemTake(rec.id, d.zone, 'player', 'bag'); const i = item ? bag.map(c => c.item).lastIndexOf(item) : -1; if (i >= 0) { bag.splice(i, 1); throwItem(item); n = 1; } }
   else if (d.src === 'bag') {
     for (let i = bag.length - 1; i >= 0 && n < (d.n || 1); i--) if (bag[i].item === d.item) { bag.splice(i, 1); n++; }
-    if (n) layLoot(d.item, 'you', at, n, LOOT_WAIT);
+    if (n) throwItem(d.item, 'you', n);
   }
   itemMenuDraw(); return n;
 }
@@ -3978,7 +5141,7 @@ function jointLimitsSet(rec, name, lim) {
 function piecesSaved() {
   for (const rec of pieceList.values()) if (rec.playing) pieceSettle(rec);
   return [...pieceList.values()].map(r => ({ id: r.id, name: r.name, ref: r.ref, refId: r.refId, label: r.label || '', links: r.links || [], graph: r.graph || null, origin: r.origin, q: r.q, size: r.size, joints: r.joints, zones: r.zones, slots: r.slots || [], held: r.held || {}, cells: r.cells, bits: r.bits, pose: r.pose, items: r.items, clamps: r.clamps || null, locks: r.locks || null,
-    standing: r.standing ? r.standing.lifted.map(l => ({ from: l.c.from, part: l.c.part, rest: l.rest, block: l.b !== AIR ? blocks.list[l.b].name : null, grid: l.grid ? Array.from(l.grid) : null, rides: !!l.rides, zone: l.zone })) : null }));
+    shop: r.shop ? clone(r.shop) : undefined, tankCharge: r.tankCharge, standing: r.standing ? r.standing.lifted.map(l => ({ from: l.c.from, part: l.c.part, rest: l.rest, block: l.b !== AIR ? blocks.list[l.b].name : null, grid: l.grid ? Array.from(l.grid) : null, rides: !!l.rides, zone: l.zone })) : null }));
 }
 function piecesLoad(list, next, mats) {
   for (const rec of [...pieceList.values()]) pieceForget(rec);
@@ -3987,6 +5150,8 @@ function piecesLoad(list, next, mats) {
   for (let r of Array.isArray(list) ? list : []) {
     if (!r || !Array.isArray(r.cells) || !Array.isArray(r.origin)) continue;
     r = clone(r); slotsOf(r); if (mats) bitsMaterials({ bits: r.bits, materials: mats });
+    for (const z of r.zones || []) { if (z.name) z.name = commonPieceName(z.name); if (z.plays) z.plays = commonPieceName(z.plays); if (z.then) z.then = commonPieceName(z.then); }
+    commonGraphTerms(r.graph);
     const rec = Object.assign({ pose: {}, items: {}, joints: [], zones: [], bits: [], slots: [], held: {} }, clone(r), { kind: pieceKind(r.name), standing: null });
     if (Array.isArray(r.standing)) {
       const lifted = r.standing.map(s => ({ c: { from: s.from, part: s.part }, rest: s.rest, b: s.block && blocks.byName[s.block] ? blocks.byName[s.block].id : AIR, grid: s.grid ? materialsIn(Uint32Array.from(s.grid), mats, knownMaterial) : null, rides: s.rides, zone: s.zone }));
@@ -3994,6 +5159,8 @@ function piecesLoad(list, next, mats) {
     }
     if (!rec.ref) rec.ref = refFor(rec.name);
     pieceIds = Math.max(pieceIds, rec.id); pieceList.set(rec.id, rec); pieceIndex(rec); entNew(rec); pieceBrain(rec);
+    if(rec.shop)workshop.restore(rec);
+    if(rec.shop?.item==='anvil')refreshAnvil(rec);
   }
   entities.next = Math.max(entities.next, Number(next) || 1);
 }
@@ -4170,7 +5337,7 @@ Object.assign(placer, {
   },
   // The player's view turned (degrees, as where() gives them).
   view(turn, look) { if (Number.isFinite(turn)) player.yaw = -turn * Math.PI / 180; if (Number.isFinite(look)) player.pitch = Math.max(-1.5, Math.min(1.5, look * Math.PI / 180)); return placer.where(); },
-  give(item, n = 1, by) { if (!itemLook(item)) return 0; for (let i = 0; i < Math.max(1, Math.min(64, n | 0)); i++) bag.push({ item, by: by || 'you', at: Date.now() }); return placer.bag()[item]; },
+  give(item, n = 1, by) { if (media.has(item) || !itemLook(item)) return 0; for (let i = 0; i < Math.max(1, Math.min(64, n | 0)); i++) bag.push({ item, by: by || 'you', at: Date.now() }); return placer.bag()[item]; },
   pieceTools(on, tool) { if (tool) pieceEdit.tool = tool; pieceEditOn(on !== false); return pieceEdit.on; },
   // Her body (or a body creature) on a piece's sit or lie zone: the clip for its words (or as asked) played to the end,
   // its seat or its back on the zone's spot, facing the zone's arrow; the clip's name. Back on its feet with seat null.
@@ -4218,7 +5385,26 @@ function listFiles() {
   const all = stored();
   for (const kind of Object.keys(files)) files[kind] = Object.entries(all[kind] || {}).map(([name, f]) => ({ name, saved: f.saved, bytes: JSON.stringify(f.data).length, size: f.data && f.data.size, kind: f.data && f.data.kind, icon: f.data && f.data.icon }));
   if (savesShown()) drawSaves();
-  graphsListed();
+  graphsListed(); blueprintsListed();
+}
+// Saved structures become items as their files are listed, each file read once, so Build still has them after a reload.
+// A file gone from the list takes its structure out; a list that came while the self-test ran is asked again after.
+const bpRead = new Map();
+let bpWait = null;
+function blueprintsListed(inTest = false) {
+  if (testing && !inTest) { if (!bpWait) bpWait = setInterval(() => { if (testing) return; clearInterval(bpWait); bpWait = null; listFiles(); }, 500); return; }
+  const listed = new Set(files.blueprints.map(f => f.name));
+  if (!inTest) for (const [name, label] of bpRead) if (!listed.has(name)) { const it = items.find(x => x.bp && !x.stockKey && x.label === label); if (it) it.gone = true; bpRead.delete(name); }
+  for (const f of files.blueprints) {
+    if (bpRead.has(f.name)) continue;
+    const it = items.find(x => x.bp && !x.stockKey && safeName(x.label) === f.name);
+    if (it) { it.gone = false; bpRead.set(f.name, it.label); continue; }
+    bpRead.set(f.name, f.name);
+    readFile('blueprints', f.name, d => {
+      if (!d || !Array.isArray(d.cells)) { bpRead.delete(f.name); return; }
+      if (!d.name) d.name = f.name; itemOf(blueprintItem(d)).gone = false; bpRead.set(f.name, d.name); buildWin.redraw(); drawBars();
+    });
+  }
 }
 const waitingFor = new Map();
 // A bit's material read back from a file by the file's own names list; the list then becomes this session's.
@@ -4248,14 +5434,15 @@ function writeFile(kind, name, data) {
   if (useHost()) tell({ did: 'write file', kind, name, data }); else { store(kind, name, data); listFiles(); }
 }
 function fromHost(m) {
-  if (m.files) { for (const kind of Object.keys(files)) files[kind] = m.files[kind] || []; if (savesShown()) drawSaves(); graphsListed(); return true; }
+  if (m.files) { for (const kind of Object.keys(files)) files[kind] = m.files[kind] || []; if (savesShown()) drawSaves(); graphsListed(); blueprintsListed(); return true; }
   if (m.file) { const k = m.file.kind + '/' + m.file.name, then = waitingFor.get(k); waitingFor.delete(k); if (then) then(m.file.data || null); return true; }
   return false;
 }
 
 // A map: saved by name, loaded, or a new one made from a fresh seed (the open one saved first).
-function saveMap(name) { mapName = safeName(name); writeFile('worlds', mapName, placer.save()); toast('Saved ' + mapName); }
+function saveMap(name) { sceneEndsForSave(); mapName = safeName(name); writeFile('worlds', mapName, placer.save()); toast('Saved ' + mapName); }
 function loadMap(name, then) {
+  sceneEndsForSave();
   readFile('worlds', name, data => {
     if (!data) { toast('No map ' + name); return; }
     placer.load(data); mapName = name; savedCount = world.changed.length; if (!testing) tell({ did: 'save world', world: placer.save() });
@@ -4264,16 +5451,18 @@ function loadMap(name, then) {
   });
 }
 function newMap(name) {
+  sceneEndsForSave();
   saveMap(mapName);
-  placer.load({ seed: (Math.random() * 4294967295) >>> 0, version: 3, names: [], edits: [], name: safeName(name) });
+  placer.load({ seed: (Math.random() * 4294967295) >>> 0, version: 3, terrain: 'riverside-v1', forage: true, vines:true, names: [], edits: [], name: safeName(name) });
   saveMap(name); if (!testing) tell({ did: 'save world', world: placer.save() });
 }
 
 // Blueprints in hand: items, each its own slot id, placed as one object.
-function blueprintItem(data) {
+const designKey = it => it.stockKey || it.label;
+function blueprintItem(data, stockKey = null) {
   const icon = (blocks.byName[data.icon] || blocks.byName.planks).icon;
-  let i = items.findIndex(it => it.bp && it.label === data.name);
-  if (i < 0) { items.push({ name: 'blueprint', label: data.name, folder: 'Blueprints', bp: data, icon }); i = items.length - 1; }
+  let i = items.findIndex(it => it.bp && (it.stockKey || null) === stockKey && it.label === data.name);
+  if (i < 0) { items.push({ name: 'blueprint', label: data.name, folder: 'Blueprints', bp: data, icon, stockKey }); i = items.length - 1; }
   else Object.assign(items[i], { bp: data, icon });
   heldMeshes.delete(ITEM + i);
   pieceKnown(data);
@@ -4340,35 +5529,875 @@ function blueprintSpot(bp, hit) {
   const q = quarterOf(state.facing), [w, h, d] = bp.size, W = q % 2 ? d : w, D = q % 2 ? w : d;
   return { q, W, h, D, ox: hit.x - Math.floor((W - 1) / 2), oy: hit.y + 1, oz: hit.z - Math.floor((D - 1) / 2) };
 }
-function layBlueprint(bp, at, by) {
+// Where each block and each cell of bits of a blueprint lands at a spot.
+function blueprintCells(bp, at) {
   const { q, W, D, ox, oy, oz } = at, [w, , d] = bp.size;
   const spot = p => { const r = TURNS[q]([p[0] - (w - 1) / 2, 0, p[2] - (d - 1) / 2]); return [ox + Math.round(r[0] + (W - 1) / 2), oy + p[1], oz + Math.round(r[2] + (D - 1) / 2)]; };
-  const blocksAt = bp.cells.map(spot), bitsAt = bp.bits.map(spot);
+  return { blocksAt: bp.cells.map(spot), bitsAt: bp.bits.map(spot) };
+}
+// One block ('b') or cell of bits ('g') of a blueprint laid where it lands, turned as placed; false on the world's floor.
+function blueprintCellLay(bp, q, kind, i, [x, y, z], by) {
+  if (world.floor(y)) return false;
+  if (kind === 'b') {
+    const c = bp.cells[i], b = blocks.byName[c[3]]; if (!b) return false;
+    world.set(x, y, z, AIR, by); world.set(x, y, z, b.id, by);
+    const f = TURNED[q][c[4]]; if (f) world.turn(x, y, z, f, by);
+    return true;
+  }
+  const c = bp.bits[i], f = TURNED[q][c[3]];
+  world.set(x, y, z, AIR, by); world.fill(x, y, z, turnGrid(unturnGrid(Uint32Array.from(c[4]), c[3]), f), by);
+  if (f) world.turn(x, y, z, f, by);
+  return true;
+}
+// Laid cells drawn again: their chunks and the chunks beside, their bits, the minimap.
+function meshLaid(cells) {
+  const chunks = new Set(cells.map(([x, y, z]) => [Math.floor(x / CHUNK), Math.floor(y / CHUNK), Math.floor(z / CHUNK)].join(',')));
+  for (const k of chunks) { const [cx, cy, cz] = k.split(',').map(Number); for (const [dx, dy, dz] of [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) meshChunk(cx + dx, cy + dy, cz + dz); }
+  for (const [x, y, z] of cells) if (world.bits.has(x + ',' + y + ',' + z)) meshBits(x + ',' + y + ',' + z);
+  drawMap();
+}
+// A structure whole in the world: its piece starts when it has joints, zones or slots.
+function blueprintWhole(bp, at, by) {
+  if (!bpWorld.on && ((bp.joints || []).length || (bp.zones || []).length || (bp.slots || []).length)) pieceLaid(bp, at);
+  tell({ did: 'place blueprint', name: bp.name, x: at.ox, y: at.oy, z: at.oz, by: by || 'you' });
+}
+function layBlueprint(bp, at, by) {
+  const { q } = at, { blocksAt, bitsAt } = blueprintCells(bp, at);
   return record(blocksAt.concat(bitsAt), () => {
-    const chunks = new Set(), cells = [];
-    const touch = ([x, y, z]) => { chunks.add([Math.floor(x / CHUNK), Math.floor(y / CHUNK), Math.floor(z / CHUNK)].join(',')); cells.push(x + ',' + y + ',' + z); };
-    bp.cells.forEach((c, i) => {
-      const [x, y, z] = blocksAt[i], b = blocks.byName[c[3]]; if (!b || world.floor(y)) return;
-      world.set(x, y, z, AIR, by); world.set(x, y, z, b.id, by);
-      const f = TURNED[q][c[4]]; if (f) world.turn(x, y, z, f, by);
-      touch(blocksAt[i]);
-    });
-    bp.bits.forEach((c, i) => {
-      const [x, y, z] = bitsAt[i]; if (world.floor(y)) return;
-      const f = TURNED[q][c[3]];
-      world.set(x, y, z, AIR, by); world.fill(x, y, z, turnGrid(unturnGrid(Uint32Array.from(c[4]), c[3]), f), by);
-      if (f) world.turn(x, y, z, f, by);
-      touch(bitsAt[i]);
-    });
+    const cells = [];
+    bp.cells.forEach((c, i) => { if (blueprintCellLay(bp, q, 'b', i, blocksAt[i], by)) cells.push(blocksAt[i]); });
+    bp.bits.forEach((c, i) => { if (blueprintCellLay(bp, q, 'g', i, bitsAt[i], by)) cells.push(bitsAt[i]); });
     if (!cells.length) return false;
-    for (const k of chunks) { const [cx, cy, cz] = k.split(',').map(Number); for (const [dx, dy, dz] of [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) meshChunk(cx + dx, cy + dy, cz + dz); }
-    for (const cell of cells) if (world.bits.has(cell)) meshBits(cell);
-    drawMap();
-    if (!bpWorld.on && ((bp.joints || []).length || (bp.zones || []).length || (bp.slots || []).length)) pieceLaid(bp, at);
-    tell({ did: 'place blueprint', name: bp.name, x: ox, y: oy, z: oz, by: by || 'you' });
+    meshLaid(cells);
+    blueprintWhole(bp, at, by);
     return true;
   });
 }
+
+// Holograms (855, 897): outside Creative a structure is a light cyan hologram, paid from the bag by a right click, then
+// scanned up from the ground into the world; a left click drops it with the payment back.
+const holos = [], holosWaiting = [], holoBusy = new Set(), HOLO_REACH = 7, HOLO_NEAR = 24;
+let holoAt = 0, holoWhy = '';
+// Matter (764, 855): bits naming no material, paid by common blocks only: stone kinds 0.8, wood 0.5, dirt kinds 0.3.
+const MATTER_STONE = /^(stone|cobble|cobble_mossy|cobble_desert|rock|rock_moss|fence_stone|stone_(dirt|grass|sand|snow)|greystone_sand|redstone|redstone_sand|andesite|basalt|basalt_columnar|diorite|gabbro|gneiss|marble|granite_[a-z]+|limestone_[a-z]+)$/;
+const MATTER_WOOD = /^(log|log_stripped|planks|planks_[a-z]+|trunk_[a-z]+|fence_wood)$/;
+const MATTER_DIRT = /^(dirt|grass|dirt_sand|dry_dirt|dry_grass|gravel_dirt|grass_brown|grass_tan|permafrost|permafrost_stones|permafrost_moss|litter_[a-z]+)$/;
+const matterRate = name => { const b = blocks.byName[name]; if (!b || !b.faces) return 0; return MATTER_STONE.test(name) ? 0.8 : MATTER_WOOD.test(name) ? 0.5 : MATTER_DIRT.test(name) ? 0.3 : 0; };
+// What a structure costs: a whole block one of itself; its bits added up by material over the whole structure, one of
+// that material for each full cell's worth, rounded up; bits naming none, and each joint a cell's worth, as matter.
+const JOINT_MATTER = 1;
+function bpNeeds(bp) {
+  const items = {}, bits = new Map(), CELL = BITS * BITS * BITS; let matter = 0;
+  for (const c of bp.cells) if (blocks.byName[c[3]]) items[c[3]] = (items[c[3]] || 0) + 1;
+  for (const c of bp.bits) for (const v of c[4]) {
+    if (!v) continue;
+    const m = v >>> 24, name = m && m !== MATTER ? materialName(m) : 'matter';
+    if (name === 'matter' || !blocks.byName[name]) matter++; else bits.set(name, (bits.get(name) || 0) + 1);
+  }
+  for (const [name, n] of bits) items[name] = (items[name] || 0) + Math.ceil(n / CELL);
+  return { items, matter: Math.round((matter / CELL + (bp.joints || []).length * JOINT_MATTER) * 100) / 100 };
+}
+// A spot read back: its turn and corner whole numbers, its size from the structure's own.
+function holoSpot(bp, at) {
+  if (!at || ![at.q, at.ox, at.oy, at.oz].every(Number.isInteger) || at.q < 0 || at.q > 3) return null;
+  const [w, h, d] = bp.size; return { q: at.q, W: at.q % 2 ? d : w, h, D: at.q % 2 ? w : d, ox: at.ox, oy: at.oy, oz: at.oz };
+}
+// A payment read back: known blocks only, whole counts, each line at most what a structure its size could need. What
+// it needs is kept, matter by its total over the kinds; the rest is given back.
+const holoPaidFor = (p, bp) => {
+  const need = bpNeeds(bp), most = bp.size[0] * bp.size[1] * bp.size[2], items = {}, matter = {}, back = { items: {}, matter: {} };
+  const line = part => Object.entries(part && typeof part === 'object' ? part : {}).filter(([k, n]) => blocks.byName[k] && Number.isInteger(n) && n > 0);
+  for (const [k, n] of line(p && p.items)) { const c = Math.min(n, most), keep = Math.min(c, need.items[k] || 0); if (keep) items[k] = keep; if (c > keep) back.items[k] = c - keep; }
+  let sum = 0;
+  for (const [k, n] of line(p && p.matter)) {
+    const rate = matterRate(k), c = Math.min(n, rate > 0 ? Math.ceil(most / rate) : most), keep = rate > 0 && sum < need.matter ? Math.min(c, Math.ceil((need.matter - sum) / rate - 1e-9)) : 0;
+    sum += keep * rate; if (keep) matter[k] = keep; if (c > keep) back.matter[k] = c - keep;
+  }
+  return { items, matter, back };
+};
+function holoLay(bp, at, label, paid, quiet) {
+  const { blocksAt, bitsAt } = blueprintCells(bp, at), cells = [];
+  bp.cells.forEach((c, i) => { const b = blocks.byName[c[3]]; if (b && !world.floor(blocksAt[i][1])) cells.push({ kind: 'b', i, p: blocksAt[i], id: b.id }); });
+  bp.bits.forEach((c, i) => { if (!world.floor(bitsAt[i][1])) cells.push({ kind: 'g', i, p: bitsAt[i] }); });
+  holoWhy = 'nothing to lay there';
+  if (!cells.length) return null;
+  const keys = new Set(cells.map(c => c.p.join(',')));
+  holoWhy = 'overlaps';
+  if (holos.some(o => [...keys].some(k => o.keys.has(k))) || [...keys].some(k => pieceAt.has(k))) { if (!quiet) toast('Overlaps another build'); return null; }
+  holoWhy = '';
+  const h = { bp, label, at, cells, keys, need: bpNeeds(bp), paid: null, scan: null, checkAt: 0, u: { value: -1e6 }, trash: [] };
+  const got = holoPaidFor(paid, bp); h.paid = { items: got.items, matter: got.matter }; holoPaidBack(got.back);
+  holos.push(h); holoDraw(h);
+  if (!holoLeftAny(h)) holoBusy.add(h);
+  if (!quiet) workSavePending = true;
+  if (!quiet) tell({ did: 'lay hologram', name: bp.name, x: at.ox, y: at.oy, z: at.oz, by: 'you' });
+  return h;
+}
+// Its own blocks and bits twice: light cyan above the scan line, as built below it; and the line itself.
+const HOLO_LOOK = '\tif ( vHoloY < holoScan ) discard;\n\tfloat holoL = dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) );\n'
+  + '\tfloat holoS = 0.6 + 0.4 * step( 0.5, fract( vHoloY * 16.0 ) );\n'
+  + '\tgl_FragColor = vec4( mix( vec3( 0.62, 0.95, 1.0 ), vec3( 0.95, 1.0, 1.0 ), holoL ), 0.3 * holoS * gl_FragColor.a );\n#include <dithering_fragment>';
+function holoMat(src, built, u, trash) {
+  const m = src.clone();
+  Object.assign(m, built ? { transparent: false, opacity: 1, depthWrite: true } : { transparent: true, opacity: 1, depthWrite: false });
+  m.onBeforeCompile = shader => {
+    shader.uniforms.holoScan = u;
+    shader.vertexShader = 'varying float vHoloY;\n' + shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n\tvec4 holoW = vec4( transformed, 1.0 );\n#ifdef USE_INSTANCING\n\tholoW = instanceMatrix * holoW;\n#endif\n\tvHoloY = ( modelMatrix * holoW ).y;');
+    shader.fragmentShader = 'uniform float holoScan;\nvarying float vHoloY;\n' + shader.fragmentShader.replace('#include <dithering_fragment>',
+      built ? '\tif ( vHoloY > holoScan ) discard;\n#include <dithering_fragment>' : HOLO_LOOK);
+  };
+  m.customProgramCacheKey = () => built ? 'holoBuilt' : 'holoLook';
+  trash.push(m);
+  return m;
+}
+function holoDraw(h) {
+  holoUndraw(h);
+  const g = new THREE.Group(), built = new THREE.Group(), byBlock = new Map(), m4 = new THREE.Matrix4(), { q, W, D, ox, oy, oz } = h.at;
+  for (const c of h.cells) {
+    if (c.kind === 'b') { if (!byBlock.has(c.id)) byBlock.set(c.id, []); byBlock.get(c.id).push(c); continue; }
+    const s = h.bp.bits[c.i], geo = bitGeometry(turnGrid(unturnGrid(Uint32Array.from(s[4]), s[3]), TURNED[q][s[3]]), c.p[0], c.p[1], c.p[2], () => true);
+    h.trash.push(geo);
+    const look = new THREE.Mesh(geo, holoMat(ghostBitMat, false, h.u, h.trash)); look.renderOrder = 10; g.add(look);
+    built.add(new THREE.Mesh(geo, holoMat(ghostBitMat, true, h.u, h.trash)));
+  }
+  for (const [id, list] of byBlock) {
+    const src = ghostOf(id), mats = built => { const all = (Array.isArray(src.material) ? src.material : [src.material]).map(m => holoMat(m, built, h.u, h.trash)); return Array.isArray(src.material) ? all : all[0]; };
+    for (const [into, done] of [[g, false], [built, true]]) {
+      const inst = new THREE.InstancedMesh(src.geometry, mats(done), list.length);
+      list.forEach((c, i) => {
+        const f = TURNED[q][h.bp.cells[c.i][4]], axes = [0, 1, 2].map(k => new THREE.Vector3(...TURNS[f]([k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0])));
+        m4.makeBasis(axes[0], axes[1], axes[2]); m4.setPosition(c.p[0] + 0.5, c.p[1] + 0.5, c.p[2] + 0.5); inst.setMatrixAt(i, m4);
+      });
+      if (!done) inst.renderOrder = 10;
+      inst.frustumCulled = false; into.add(inst); h.trash.push(inst);
+    }
+  }
+  const ring = new THREE.BufferGeometry().setFromPoints([[0, 0], [W, 0], [W, D], [0, D]].map(([x, z]) => new THREE.Vector3(ox + x, 0, oz + z)));
+  const line = new THREE.LineLoop(ring, holoLineMat); line.visible = false; line.renderOrder = 11; h.trash.push(ring);
+  built.visible = false; g.add(built, line); scene.add(g);
+  Object.assign(h, { look: g, built, line });
+}
+const holoLineMat = new THREE.LineBasicMaterial({ color: 0xc8fbff, transparent: true, opacity: 0.95, depthWrite: false });
+function holoUndraw(h) { if (h.look) scene.remove(h.look); for (const t of h.trash) t.dispose(); h.look = h.built = h.line = null; h.trash = []; }
+function holoGone(h) { holoUndraw(h); holoBusy.delete(h); const i = holos.indexOf(h); if (i >= 0) holos.splice(i, 1); }
+// What it still needs, by name and in matter.
+function holoLeft(h) {
+  const items = {}; for (const [name, n] of Object.entries(h.need.items)) if ((h.paid.items[name] || 0) < n) items[name] = n - (h.paid.items[name] || 0);
+  const matter = Object.entries(h.paid.matter).reduce((s, [name, n]) => s + matterRate(name) * n, 0);
+  return { items, matter: Math.max(0, Math.round((h.need.matter - matter) * 100) / 100) };
+}
+const holoLeftAny = h => { const left = holoLeft(h); return Object.keys(left.items).length > 0 || left.matter > 0; };
+// A standing body (the player's or hers) in its whole box.
+const holoHasBody = (h, p) => { const { W, h: H, D, ox, oy, oz } = h.at; return p.x + 0.3 > ox && p.x - 0.3 < ox + W && p.y + 1.7 > oy && p.y < oy + H && p.z + 0.3 > oz && p.z - 0.3 < oz + D; };
+const holoHasPlayer = h => holoHasBody(h, player.pos);
+// The creatures whose bodies stand in its box, by name: each body's own box in the world, its length and float too.
+const holoBodyBox = new THREE.Box3(), holoBox = new THREE.Box3();
+function holoCreatures(h) {
+  const { W, h: H, D, ox, oy, oz } = h.at, out = new Set(); holoBox.min.set(ox, oy, oz); holoBox.max.set(ox + W, oy + H, oz + D);
+  for (const c of creatureList.values()) {
+    const w = c.walker; if (Math.abs(w.x - ox - W / 2) > W / 2 + 12 || Math.abs(w.z - oz - D / 2) > D / 2 + 12) continue;
+    const root = w.body.root; root.updateMatrixWorld(true);
+    holoBodyBox.setFromObject(root).expandByScalar(-0.01);
+    if (!holoBodyBox.isEmpty() && holoBodyBox.intersectsBox(holoBox)) out.add(c.name || creatureLabel(w.kind || 'body'));
+  }
+  return out;
+}
+// Its state in short: what it needs, the blocks, creatures or her body in its cells, or the player inside; empty when it
+// can build.
+function holoState(h) {
+  const left = holoLeft(h), parts = Object.entries(left.items).map(([name, n]) => ((blocks.byName[name] || {}).label || name) + ' ' + n);
+  if (left.matter > 0) parts.push('Matter ' + left.matter);
+  if (parts.length) return 'Needs ' + parts.join(', ');
+  const blockers = new Set();
+  for (const c of h.cells) {
+    const [x, y, z] = c.p, v = world.get(x, y, z);
+    if (world.bits.has(x + ',' + y + ',' + z)) blockers.add('Bits'); else if (v !== AIR && !blocks.list[v].liquid) blockers.add(blocks.list[v].label || blocks.list[v].name);
+  }
+  for (const name of holoCreatures(h)) blockers.add(name);
+  if (her.on && holoHasBody(h, her.pos)) blockers.add('Her');
+  if (blockers.size) return 'Blocked by ' + [...blockers].join(', ');
+  return holoHasPlayer(h) ? 'Standing in it' : '';
+}
+// Paid in full and clear: the scan starts; else, said, what holds it.
+function holoReady(h, say) {
+  if (h.scan) return '';
+  const state = holoState(h);
+  if (!holoLeftAny(h)) holoBusy.add(h);
+  if (!state) { h.scan = { y: h.at.oy }; h.u.value = h.at.oy; h.built.visible = h.line.visible = true; holoLineAt(h); }
+  else if (say) toast(state);
+  return state;
+}
+function workDistance(pos, x, y, z) {
+  return Math.hypot(pos.x - x - 0.5, pos.y + 1 - y - 0.5, pos.z - z - 0.5);
+}
+function workReach(x, y, z, by) {
+  if (bpWorld.on || ![x, y, z].every(Number.isSafeInteger)) return false;
+  const actor = by === 'her' ? (her.on && her) : by === 'you' && player;
+  return actor && workDistance(actor.pos, x, y, z) <= HER_REACH;
+}
+function workSurface(x, y, z) {
+  const rec = pieceOfCell(x, y, z);
+  if (rec) {
+    const at = holoSpot(rec, { q: rec.q, ox: rec.origin[0], oy: rec.origin[1], oz: rec.origin[2] });
+    for (const zone of rec.zones) if (zone.kind === 'use' && zone.station && zone.cells?.length) {
+      const cells = blueprintCells({ size: rec.size, cells: zone.cells, bits: [] }, at).blocksAt;
+      if (cells.some(p => p[0] === x && p[1] === y && p[2] === z)) return zone.station;
+    }
+    return null;
+  }
+  return blocks.list[world.get(x, y, z)].name === 'table' ? 'bench' : null;
+}
+function spendIngredients(selected, stock = bag) {
+  for (let i = stock.length - 1; i >= 0; i--) if (selected.has(i)) stock.splice(i, 1);
+}
+// Drafts are paid from portable canisters, draining partial ones first. All inputs and changed stacks
+// are checked together so a failed payment leaves both the draft and its fuel intact.
+function spendNodeMatter(cost) {
+  if (cost === 0 || isCreative()) return true;
+  if (!Number.isSafeInteger(cost) || cost < 0) return false;
+  const outside = bpWorld.on && bpWorld.outside, stock = outside ? outside.world.bag : bag;
+  const used = new Set(), outputs = [];
+  let left = cost;
+  for (let charge=1;charge<CANISTERS.length && left>0;charge++) {
+    for (let i=0;i<stock.length && left>0;i++) if (stock[i].item === CANISTERS[charge]) {
+      const spent = Math.min(charge,left);
+      used.add(i); outputs.push(CANISTERS[charge-spent]); left -= spent;
+    }
+  }
+  if (left) { toast('Needs '+cost+' matter in carried canisters'); return false; }
+  if (!roomAfter(used,outputs,stock,outside ? outside.room : undefined)) { toast('Make room in Storage for the used canisters'); return false; }
+  spendIngredients(used,stock); for (const item of outputs) stock.push({item,by:'you',at:Date.now()});
+  drawBars(); workSavePending = true; return true;
+}
+function claimFieldKit() {
+  if (bpWorld.on || world.flat || world.fieldKit) return false;
+  const kit = ['matter_spewer', packedTank(INITIAL_CHARGE)];
+  if (!roomAfter(new Set(),kit)) { toast('Make room in Storage for the starter kit'); return false; }
+  for (const item of kit) bag.push({item,by:'field kit',at:Date.now()});
+  world.fieldKit = true; workSavePending = true;
+  toast('Empty hand: right-click loose stones and fallen branches. Shift + right-click ground to make a crafting spot.');
+  return true;
+}
+const checkCharge = value => Number.isSafeInteger(value) ? Math.min(CAPACITY,Math.max(0,value)) : 0;
+function placeFieldTank(x,y,z,item) {
+  if (!workReach(x,y,z,'you') || !tankItems.has(item) || !world.solid(x,y,z)) return false;
+  const index = bag.findIndex(e => e.item === item), at = [x,y+1,z], key = at.join(',');
+  if (index < 0 || world.get(...at) !== AIR || world.bits.has(key) || pieceAt.has(key) ||
+      holos.some(h => h.keys.has(key)) || inPlayer(...at,1) || (her.on && herIn(...at))) return false;
+  const bp = { name:'Matter storage tank', size:[1,1,1], cells:[], bits:[[0,0,0,0,Array.from(supplyGrid(TANK))]],
+    joints:[], zones:[{name:'Tank controls',kind:'use',station:'matter',cells:[[0,0,0]]}] };
+  if (!layBlueprint(bp,holoSpot(bp,{q:0,ox:x,oy:y+1,oz:z}),'you')) return false;
+  const rec = pieceOfCell(...at); rec.tankCharge = tankItems.get(item);
+  bag.splice(index,1); drawBars(); workSavePending = true; toast('Tank placed. Use the matter spewer to form supplies.'); return true;
+}
+function useFieldTank(x,y,z,id) {
+  if (!workReach(x,y,z,'you')) return false;
+  const rec = pieceOfCell(x,y,z); if (!rec || rec.tankCharge == null) return false;
+  if (id === 'pack') return pieceBreak(x,y,z,'you');
+  const entry = FIELD_EXCHANGE.find(r => r.id === id);
+  if (!entry) return false;
+  const rule = tankExchange(entry,bag,checkCharge(rec.tankCharge));
+  if (rule.reason) { toast(rule.reason); return false; }
+  if (!bag.some(e => e.item === 'matter_spewer')) { toast('Carry the matter spewer to use the tank'); return false; }
+  const next = checkCharge(rec.tankCharge) + rule.change, used = ingredients(bag,rule.inputs || []);
+  if (!used) { toast('Needs '+costText(rule.inputs)); return false; }
+  if (next < 0 || next > CAPACITY) { toast(next < 0 ? 'The tank needs more matter' : 'The tank needs more room'); return false; }
+  if (!roomAfter(used,rule.output ? [rule.output] : [])) { toast('Make room in Storage'); return false; }
+  spendIngredients(used); rec.tankCharge = next;
+  if (rule.output) bag.push({item:rule.output,at:Date.now(),by:'you'});
+  drawBars(); workSavePending = true; toast(rule.label+' · Tank '+next+'/'+CAPACITY); return true;
+}
+function fieldTankMenu(hit) {
+  if (!hit) return false;
+  const {x,y,z} = hit, rec = pieceOfCell(x,y,z);
+  if (!rec || rec.tankCharge == null || !workReach(x,y,z,'you')) return false;
+  const rows = FIELD_EXCHANGE.map(r => [r.label+(r.change == null ? '' : ' ('+(r.change>0?'+':'')+r.change+' matter)'),() => useFieldTank(x,y,z,r.id)]);
+  rows.push(['Pack tank · '+checkCharge(rec.tankCharge)+'/'+CAPACITY+' matter', () => useFieldTank(x,y,z,'pack')]);
+  return rowMenuOpen(rows);
+}
+// Hand gathering is separate from block damage. The decoration is consumed only after all its drops fit.
+const HAND_GATHER = {
+  rock: [['rocks',2]], rock_moss: [['rocks',2],['moss',1]],
+  fallen_branch: [['stick',2],['bark',1]], dry_shrub: [['stick',2]],
+  apple_hanging: [['apple',1]], blueberry_bush_ripe: [['berries',2]]
+};
+function gatherSurface(x,y,z, by = 'you') {
+  if (!workReach(x,y,z,by) || pieceOfCell(x,y,z)) return false;
+  const name = blocks.list[world.get(x,y,z)]?.name, drops = HAND_GATHER[name];
+  if (!drops) return false;
+  const outputs = drops.flatMap(([item,count]) => Array(count).fill(item));
+  if (!roomAfter(new Set(),outputs)) { toast('Make room in Storage'); return false; }
+  const next = name === 'blueberry_bush_ripe' ? blocks.byName.blueberry_bush.id : AIR;
+  if (!world.set(x,y,z,next,by)) return false;
+  remesh(x,y,z); worldTouched('gather',x,y,z);
+  for (const item of outputs) bag.push({item,by,at:Date.now()});
+  drawBars(); workSavePending = true; toast('Gathered ' + drops.map(([n,c]) => c+' '+bagLook(n).label).join(' + '));
+  tell({did:'gather', source:name, by, x,y,z, drops}); return true;
+}
+function roomAfter(used, outputs, stock = bag, room = storeGroups().reduce((sum,g) => sum+g.size,0)) {
+  const names = stock.filter((entry,i) => !used.has(i) && itemLook(entry.item)).map(entry => entry.item);
+  return stacksOf(names.concat(outputs)).length <= room;
+}
+function prepareWorkSpot(x, y, z, by = 'you') {
+  if (!workReach(x, y, z, by)) return false;
+  const above = y + 1, key = [x, above, z].join(',');
+  if (!world.solid(x, y, z) || world.bits.has([x,y,z].join(',')) || world.get(x, above, z) !== AIR ||
+      world.bits.has(key) || pieceAt.has(key) || holos.some(h => h.keys.has(key)) ||
+      inPlayer(x, above, z, 1) || (her.on && herIn(x, above, z))) return false;
+  const used = ingredients(bag, SPOT_COST);
+  if (!used) { toast('Collect ' + costText(SPOT_COST)); return false; }
+  const bp = stoneSpot(), spot = holoSpot(bp, { q: 0, ox: x, oy: above, oz: z });
+  if (!layBlueprint(bp, spot, by)) return false;
+  spendIngredients(used); drawBars(); workSavePending = true;
+  tell({ did: 'prepare work spot', x, y: above, z, by });
+  return true;
+}
+function costText(inputs) {
+  return inputs.map(input => input.count + ' ' + (input.label || itemLook(input.items[0])?.label || input.items[0])).join(' + ');
+}
+// Moving faces replace the matching static mesh only during a working cycle.
+const movingMachines=new Map();
+function machineMove(rec,phase) {
+  const item=rec.shop.item, k=rec.origin.join();
+  if(!['windmill','watermill','waterwheel_trip_hammer','large_gear','small_gear','double_bellows'].includes(item)) return;
+  const block=bitMeshes.get(k);
+  if(!block) return;
+  let m=movingMachines.get(rec);
+  if(!m) {
+    const meshFor=layer=>{
+      const part=new THREE.Mesh(workshopGeometry(item,layer),bitMat);
+      part.rotation.y=block.rotation.y;
+      return part;
+    };
+    const blower=item==='double_bellows';
+    const head=meshFor(blower?'cap':'rotor'),base=item.endsWith('_gear')?null:meshFor('base');
+    head.position.set(...rec.origin).addScalar(.5);scene.add(head);
+    if(base){base.position.copy(head.position);scene.add(base);}
+    m={head,base,angle:0};movingMachines.set(rec,m);
+    if(blower){
+      m.folds=meshFor('folds');m.folds.position.copy(head.position);scene.add(m.folds);
+    }
+  }
+  block.visible=false;m.life=.22;
+  if(m.folds){
+    const depth=.175*(1-Math.cos(phase*4*Math.PI));
+    m.folds.scale.y=1-depth;
+    m.folds.position.y=rec.origin[1]+.5-depth*.25;
+    m.head.position.y=rec.origin[1]+.5-depth*15/32;
+  }
+  else if(item==='waterwheel_trip_hammer') m.head.position.y=rec.origin[1]+.5+(1-Math.pow(Math.cos(Math.PI*phase),8))*.09;
+  else m.rate=phase;
+}
+function machineStop(rec) {
+  const m=movingMachines.get(rec);
+  if(!m) return;
+  scene.remove(m.head);if(m.base)scene.remove(m.base);if(m.folds)scene.remove(m.folds);
+  const block=bitMeshes.get(rec.origin.join());
+  if(block)block.visible=true;
+  movingMachines.delete(rec);
+}
+function stepMachines(dt) {
+  for(const [rec,m] of movingMachines) {
+    if((m.life-=dt)<=0) {machineStop(rec);continue;}
+    if(m.rate) m.head.rotation.z+=m.rate*dt*Math.PI*2;
+  }
+}
+const driveMenu={
+  canStore:id=>!media.isDrive(id),
+  drives:rec=>workshop.devices.drives(rec),limit:stackSize,room:bagRoomCount,look:itemLook,tip:toast,
+  carried(){
+    const counts=new Map();
+    for(const {item} of bag)counts.set(item,(counts.get(item)||0)+1);
+    return counts;
+  },
+  transfer(item,n,deposit){
+    if(deposit){
+      const selected=ingredients(bag,[{items:[item],count:n}]);
+      if(!selected)return false;
+      spendIngredients(selected);
+    } else {
+      if(bagRoomCount(item)<n)return false;
+      for(let i=0;i<n;i++)bag.push({item,by:'you',at:Date.now()});
+    }
+    return true;
+  },
+  changed(){bagHold.clear();workSavePending=true;drawBars();},
+  show(rows){rowMenuOpen(rows);return rowMenu.el;},position:positionRows
+};
+// Machines use the placement index. A full pieceOfCell lookup may fetch terrain.
+const workshopPiece=at=>pieceList.get(pieceAt.get(at.join()));
+const workshop=makeWorkshop({
+  media,used:items=>stacksOf(items).length,
+  carriedMedia:()=>new Set(bag.filter(e=>media.has(e.item)).map(e=>e.item)),
+  clearShortcut(item){
+    const id=barIdsByName.get(item);
+    if(id!==undefined)for(const row of bars)for(let i=0;i<row.length;i++)if(row[i]===id)row[i]=EMPTY;
+    bagHold.clear();drawBars();
+  },
+  network:rec=>openDriveMenu(driveMenu,rec), brain:pieceBrain,
+  local:workshopPiece,at:(...at)=>workshopPiece(at),
+  loaded:(x,y,z)=>!bpWorld.on && nearPiece(Math.floor(x/CHUNK),Math.floor(y/CHUNK),Math.floor(z/CHUNK),0),
+  inStorageRange:(x,y,z)=>workDistance(player.pos,x,y,z)<=CHEST_REACH,
+  openStorage:()=>wearing.open('you','bag'), repaint:rec=>meshBits(rec.origin.join()),
+  label:id=>itemLook(id).label, limit:stackSize,
+  reserve(inputs,count){
+    const loads=[];
+    while(loads.length<count){
+      const selected=ingredients(bag,inputs);
+      if(!selected)break;
+      loads.push([...selected].map(i=>bag[i].item));
+      spendIngredients(selected);
+    }
+    if(loads.length){bagHold.clear();drawBars();}
+    return loads;
+  },
+  made(rec,r){
+    const [x,y,z]=rec.origin;
+    tell({did:'craft',by:'machine',recipe:r.id,x,y,z,item:r.output[0],count:r.output[1]});
+  },
+  load(inputs){
+    const selected=ingredients(bag,inputs);
+    if(!selected)return false;
+    spendIngredients(selected);drawBars();return true;
+  },
+  receive(items){
+    if(!roomAfter(new Set(),items)){toast('Make room in Storage');return false;}
+    const at=Date.now();
+    for(const item of items)bag.push({item,at,by:'you'});
+    drawBars();return true;
+  },
+  reach:(x,y,z)=>workReach(x,y,z,'you'),distance:(x,y,z)=>workDistance(player.pos,x,y,z),
+  water:(x,y,z)=>world.get(x,y,z)===waterId(),
+  clear:(x,y,z)=>world.get(x,y,z)===AIR && !world.bits.has([x,y,z].join()),
+  has:name=>bag.some(e=>e.item===name), hasInputs:r=>!!ingredients(bag,r.inputs),
+  take(name) {const index=bag.findIndex(e=>e.item===name);if(index<0)return false;bag.splice(index,1);drawBars();return true;},
+  finish:(rec,r)=>finishCraft(r,'you',rec.origin), missing:r=>toast('Needs '+costText(r.inputs)),
+  move:machineMove,stop:machineStop,tip:toast,changed:()=>{workSavePending=true;},
+  audio:()=>audio ||= new AudioContext(),sounds:()=>video.machineSounds && !document.hidden,
+  nearby:()=>[...pieceList.values()],link:(a,b)=>a.links.includes(b.refId)?linkDrop(a,b):linkMake(a,b),
+  edit:editorOpen,write(rec,graph){rec.graph=graph; rec.brain=null;pieceBrain(rec);},
+  run:rec=>pieceBrain(rec)?.event('interact',{by:'player'})
+});
+function placeMachine(x,y,z,item,facing=0) {
+  const turn=(facing|0)&3;
+  const stacking=item==='rack_server' && pieceOfCell(x,y,z)?.shop?.item===item;
+  if(!MACHINES.has(item) || !workReach(x,y,z,'you') || (!stacking && !world.solid(x,y,z))) return false;
+  const index=bag.findIndex(e=>e.item===item),at=[x,y+1,z],key=at.join();
+  if(index<0 || world.get(...at)!==AIR || world.bits.has(key) || pieceAt.has(key) || holos.some(h=>h.keys.has(key)) ||
+      inPlayer(...at,1) || (her.on && herIn(...at))) return false;
+  const bp={name:MILL_ITEMS[item].label,size:[1,1,1],cells:[],bits:[[0,0,0,0,Array.from(turnGrid(partGrid(item),turn))]],
+    joints:[],zones:[{name:'Work surface',kind:'use',station:item,cells:[[0,0,0]]}]};
+  if(!layBlueprint(bp,holoSpot(bp,{q:0,ox:x,oy:y+1,oz:z}),'you')) return false;
+  const rec=pieceOfCell(...at);
+  rec.shop={item,gear:0,turn};
+  if(item==='wood_chest')chests.set(key,{name:rec.name,size:WOOD_CHEST_SLOTS,items:[]});
+  workshop.restore(rec);
+  if(computer(rec)){pieceBrain(rec);workshop.devices.repaint(rec);}
+  else meshBits(key);
+  bag.splice(index,1);drawBars();workSavePending=true;return true;
+}
+function machineView(x,y,z) {
+  const rec=pieceOfCell(x,y,z);
+  if(!rec?.shop) return null;
+  return {...clone(rec.shop),board:workshop.read(rec),active:workshop.active(rec),waiting:workshop.waiting(rec),
+    online:online(rec),display:rec.shop.item==='crt_display' && !!workshop.devices.screenSource(rec)};
+}
+function machineAction(x,y,z,action,target) {
+  const rec=pieceOfCell(x,y,z);
+  if(!workReach(x,y,z,'you')) return false;
+  if(action==='menu') return workMenu({x,y,z});
+  if(!rec?.shop) return false;
+  return workshop.program(rec,action,Array.isArray(target)?pieceOfCell(...target):null);
+}
+function workAt(x, y, z, id, by = 'you') {
+  if (!workReach(x, y, z, by)) return false;
+  return craftRecipe(workSurface(x,y,z),id,by,[x,y,z]);
+}
+const packReady = () => state.backpack > 0 && bag.some(e => e.item === 'field_tool_roll');
+function craftFromPack(id) {
+  return !bpWorld.on && packReady() && craftRecipe('pack',id,'you');
+}
+function craftRecipe(surface,id,by,point = []) {
+  const recipe = RECIPES.find(r => r.id === id && r.stations.includes(surface));
+  if (!recipe) return false;
+  if (recipe.drive) {
+    const rec=pieceOfCell(...point);
+    if(by!=='you' || !workshop.hand(rec,recipe))return false;
+    if(rec.shop.item==='anvil'){
+      refreshAnvil(rec);
+      const [x,y,z]=point;
+      strikes.burst({x,y,z},'hammer',!rec.shop.hits);
+    }
+    return true;
+  }
+  return finishCraft(recipe,by,point);
+}
+function finishCraft(recipe,by,point) {
+  const [x,y,z]=point, id=recipe.id;
+  const used = ingredients(bag, recipe.inputs);
+  if (!used) { toast('Needs ' + costText(recipe.inputs)); return false; }
+  const [item, count] = recipe.output, output = Array(count).fill(item);
+  if (!roomAfter(used, output)) {
+    toast('Make room in Storage'); return false;
+  }
+  spendIngredients(used); const at = Date.now();
+  for (const name of output) bag.push({ item: name, at, by });
+  drawBars(); workSavePending = true;
+  toast(item==='stone_pick'?'Stone pick ready · Right-click rock to sample it':
+    'Made ' + count + ' ' + (itemLook(item)?.label || bagLook(item).label));
+  tell({ did: 'craft', recipe: id, x, y, z, item, count, by });
+  return true;
+}
+// Containers and work surfaces take priority over placement. Shift still builds against a face.
+function openInventoryTarget(hit,held) {
+  if(!hit)return false;
+  const {x,y,z}=hit,rec=pieceOfCell(x,y,z),shop=rec?.shop;
+  const key=rec?.origin.join();
+  const chest=key && chests.has(key);
+  if(!chest && !shop && rec?.tankCharge==null && !workSurface(x,y,z))return false;
+  if(!workReach(x,y,z,'you')){toast('Move closer');return true;}
+  if(chest){wearing.open('you','bag',key);return true;}
+  if(rec?.tankCharge!=null)return fieldTankMenu(hit);
+  // A matching card is a direct interaction, as is a portable program.
+  if(computer(rec) && (sockets.includes(held) || held==='circuit_board' || media.has(held)))return false;
+  if(shop?.item==='magi_terminal' && media.has(held))return false;
+  workMenu(hit);return true;
+}
+function workMenu(hit,advanced=false) {
+  if (!hit || !workReach(hit.x, hit.y, hit.z, 'you')) return false;
+  const {x,y,z}=hit, surface=workSurface(x,y,z), rec=pieceOfCell(x,y,z);
+  if(!surface) return false;
+  const section=r=>r.computing?'computers':!!r.workshop;
+  // A loaded press spends its own stock. Bag recipes would show false
+  // shortages and offer actions for jobs the press cannot change to.
+  const bin=rec?.shop?.item==='waterwheel_trip_hammer' && rec.shop.stock;
+  const rows=bin?[]:RECIPES.filter(r=>r.stations.includes(surface) && (surface!=='bench' || section(r)===advanced)).map(r=>[
+    r.label+' · '+costText(r.inputs)+' → '+r.output[1]+' '+itemLook(r.output[0]).label,
+    ()=>{
+      const offset=rowMenu.el.scrollTop;
+      workAt(x,y,z,r.id);
+      if(advanced || surface==='anvil' || surface==='crucible') {workMenu(hit,advanced);rowMenu.el.scrollTop=offset;}
+    },r.output[0],r
+  ]);
+  if(surface==='bench'){
+    rows.unshift([advanced?'Back to table':'Workshop',()=>workMenu(hit,!advanced),'anvil']);
+    if(!advanced)rows.splice(1,0,['Computers',()=>workMenu(hit,'computers'),'computer_case']);
+  }
+  if(rec?.shop) {
+    if(rec.shop.item==='wood_chest'){
+      const key=rec.origin.join();
+      rows.push(['Open Storage',()=>{
+        if(pieceList.get(rec.id)===rec && workReach(x,y,z,'you') && chests.has(key))wearing.open('you','bag',key);
+      },'wood_chest']);
+    }
+    for(const [title,action,icon,job] of workshop.controls(rec)) rows.push([title,()=>{
+      if(pieceList.get(rec.id)!==rec || !workReach(x,y,z,'you')) return;
+      action();
+      if(!['Edit Blueprint','Open Storage','Run program','Magi-storage','Start up to four batches'].includes(title) && !title.startsWith('Turn crank')) workMenu(hit);
+    },icon,job]);
+    const pack=()=>{
+      if(pieceList.get(rec.id)!==rec || !workReach(x,y,z,'you')) return;
+      if(rec.shop.drive?.items.length){toast('Eject the loaded drive before packing');return;}
+      if(rec.shop.item==='wood_chest' && chests.get(rec.origin.join())?.items.length){
+        toast('Empty the chest before packing');return;
+      }
+      rec.graph=null;
+      pieceBreak(x,y,z,'you');
+    };
+    rows.push(['Pack '+rec.name,()=>rec.shop.board && rec.graph?
+      rowMenuOpen([['Keep program',()=>workMenu(hit)],['Erase program and pack all parts',pack]]):pack()]);
+  }
+  if(!rows.length) return false;
+  rowMenuOpen(rows);
+  if(advanced || rec?.shop || surface==='bench' || surface==='stone') {
+    const menu=rowMenu.el, header=document.createElement('div');
+    header.className='workshopHead';
+    const board=computer(rec) && !rec.graph?null:workshop.image(rec),img=document.createElement('img');
+    const book=advanced==='computers'?'computer_case':advanced?'anvil':surface==='stone'?'rocks':'table';
+    img.src=board || itemLook(rec?.shop?.item || book).icon;
+    const title=document.createElement('span');
+    const heading=advanced==='computers'?'Computers':advanced?'Workshop':'Work table';
+    title.textContent=computer(rec)?rec.name+' '+rec.refId:rec?.name || heading;
+    if(computer(rec)){
+      const sub=document.createElement('small');sub.textContent=workshop.devices.status(rec);title.append(sub);
+    }
+    const blower=rec?.shop?.item==='double_bellows';
+    if(blower || bin || (rec?.shop?.item==='waterwheel_trip_hammer' && workshop.status(rec))){
+      const sub=document.createElement('small');
+      const loaded=bin && RECIPES.find(r=>r.id===rec.shop.selected);
+      const counts=loaded && document.createElement('small');
+      if(counts)title.append(counts);
+      const updateStatus=()=>{
+        if(counts)counts.textContent=itemLook(loaded.output[0]).label+' · '+bin.batches+' ready · '+bin.output+' made';
+        sub.textContent=workshop.waiting(rec)?'Part of the drive is out of range':
+          blower?workshop.air.status(rec):workshop.status(rec);
+      };
+      updateStatus();title.append(sub);
+      const wasActive=workshop.active(rec);
+      let progress=-1;
+      menu.updateFire=()=>{
+        if(pieceList.get(rec.id)!==rec || !workReach(x,y,z,'you')){rowMenuOpen(null);return;}
+        if(wasActive!==workshop.active(rec)){workMenu(hit);return;}
+        const now=workshop.waiting(rec)?-2:bin?bin.batches:Math.floor((rec.shop.fire?.progress||0)*100);
+        if(wasActive && now!==progress){updateStatus();progress=now;}
+      };
+    }
+    header.append(img,title);
+    menu.prepend(header);
+    // Costs use carried stacks only. Count once when opening or refreshing
+    // the menu, even for the long lists of acceptable ores and crystals.
+    const carriedCounts=new Map();
+    for(const {item} of bag)carriedCounts.set(item,(carriedCounts.get(item)||0)+1);
+    for(const button of menu.querySelectorAll('[data-row]')) {
+      const [title,action,item,r]=rows[+button.dataset.row]; if(!item) continue;
+      const icon=document.createElement('img');icon.src=itemLook(item).icon;icon.alt='';
+      if(!r){button.prepend(icon);continue;}
+      const label=document.createElement('span'),cost=document.createElement('small');
+      const hits=surface==='anvil' && rec?.shop?.selected===r.id ? rec.shop.hits : 0;
+      label.textContent=r.label+(r.output[1]>1?' × '+r.output[1]:'')+(hits?' · '+hits+' / '+r.strikes:'');
+      const tips=[];
+      for(const input of r.inputs){
+        const need=input.count, have=input.items.reduce((sum,id)=>sum+(carriedCounts.get(id)||0),0);
+        const names=input.items.map(id=>itemLook(id)?.label||id);
+        const name=input.label||names[0], amount=document.createElement('b');
+        if(cost.childNodes.length)cost.append(' + ');
+        amount.className=have>=need?'enough':'short';
+        amount.textContent=have+'/'+need;
+        amount.setAttribute('aria-label',have+' carried, '+need+' needed');
+        cost.append(amount,' '+name);
+        tips.push(name+' · '+have+' carried, '+need+' needed'+(names.length>1?' ('+names.join(', ')+')':''));
+      }
+      button.title=tips.join('\n');
+      label.append(cost);
+      if(r.id==='grow-chip' && !r.inputs[0].items.some(id=>carriedCounts.has(id))){
+        const hint=document.createElement('small');
+        hint.textContent='Use a pick to sample rock or sift quartz at the work table.';
+        label.append(hint);
+      }
+      button.replaceChildren(icon,label);
+    }
+    positionRows(menu);
+  }
+  return true;
+}
+function fitMaterial(h, by) {
+  if (!holos.includes(h) || !h.cells.some(c => workReach(...c.p, by))) return false;
+  const left = holoLeft(h).items, index = bag.findIndex(e => left[e.item] > 0);
+  if (index < 0) { toast('No matching material in Storage'); return false; }
+  const name = bag.splice(index, 1)[0].item;
+  h.paid.items[name] = (h.paid.items[name] || 0) + 1;
+  drawBars(); workSavePending = true;
+  tell({ did: 'pay hologram', name: h.bp.name, paid: 1, item: name, left: holoLeft(h), by });
+  holoReady(h, true); return true;
+}
+// Survey at the bank's walking height on request. Price only the water cells under the deck.
+function surveyBridge(x,y,z,yaw) {
+  const eastWest = Math.abs(Math.sin(yaw)) > Math.abs(Math.cos(yaw));
+  const step = Math.sign(eastWest ? -Math.sin(yaw) : -Math.cos(yaw));
+  const point = (along,side) => eastWest ? [x+step*along,z+side] : [x+side,z+step*along];
+  const water = (cx,cz) => world.get(cx,y,cz) === waterId();
+  const clear = (cx,cz) => !world.solid(cx,y+1,cz) && !world.solid(cx,y+2,cz);
+  const shore = (cx,cz) => world.solid(cx,y,cz) && clear(cx,cz) && !world.bits.has([cx,y,cz].join(','));
+  if (!water(...point(1,0))) return null;
+  let length = 0;
+  while (!shore(...point(length+1,0))) {
+    const next = point(length+1,0);
+    if (length >= MAX_SPAN || !water(...next) || !clear(...next)) return {error:'Choose a clear, narrower crossing'};
+    length++;
+  }
+  // Prefer the side with more water. Existing dry shoreline stays in place.
+  let best;
+  for (const side of [1,-1]) {
+    const rows = [];
+    for (let i=1; i<=length; i++) {
+      const next = point(i,side);
+      if (water(...next) && clear(...next)) rows.push(3);
+      else if (shore(...next)) rows.push(side===1 ? 1 : 2);
+      else break;
+    }
+    if (rows.length !== length) continue;
+    if (step < 0) rows.reverse();
+    const bp = timberSpan({eastWest,rows});
+    const [ox,oz] = point(step > 0 ? 1 : length, Math.min(0,side));
+    if (!best || bp.cells.length > best.bp.cells.length) best = {bp,at:holoSpot(bp,{q:0,ox,oy:y,oz})};
+  }
+  return best || {error:'Choose a clear spot along the bank'};
+}
+function planFootbridge(x,y,z,by = 'you',yaw = by === 'her' ? her.yaw : player.yaw) {
+  if (!workReach(x,y,z,by) || !world.solid(x,y,z) || isCreative() || !Number.isFinite(yaw)) return false;
+  const span = surveyBridge(x,y,z,yaw);
+  if (span?.error) { toast(span.error); return false; }
+  if (!span) return !!structureLay(items.find(it => it.stockKey === BRIDGE_KEY), {x,y,z});
+  const site = holoLay(span.bp,span.at,BRIDGE_KEY);
+  if (site) toast('Crossing planned · ' + span.bp.cells.length + ' boards · Shift + right-click the span');
+  return !!site;
+}
+function contributeMaterial(x, y, z, by = 'you') {
+  const h = holos.find(h => h.at.ox === x && h.at.oy === y && h.at.oz === z);
+  return !!h && fitMaterial(h, by);
+}
+function helpBuildSite(x, y, z) {
+  const h = holos.find(h => h.at.ox === x && h.at.oy === y && h.at.oz === z);
+  if (!h || !her.on || bpWorld.on || !h.cells.some(c => workReach(...c.p, 'you') || workReach(...c.p, 'her'))) return false;
+  if (her.goal || her.build || her.doing || her.queue.length) { toast('Companion is busy'); return false; }
+  const left = holoLeft(h).items;
+  if (!bag.some(e => left[e.item] > 0)) { toast('No matching material in Storage'); return false; }
+  const point = h.cells.reduce((best, c) => workDistance(her.pos, ...c.p) < workDistance(her.pos, ...best.p) ? c : best).p;
+  her.build = { name: h.bp.name, site: h, placed: 0, wait: 0, todo: [{ x: point[0], y: point[1], z: point[2], put: () => fitMaterial(h, 'her') }] };
+  return true;
+}
+function firstBuildMenu() {
+  if (bpWorld.on || isCreative()) return false;
+  const h = holoLooked();
+  if (h) {
+    const rows = [['Fit one material from Storage', () => fitMaterial(h, 'you')]];
+    if (h.label === BRIDGE_KEY) {
+      const needed = holoLeft(h).items.planks || 0;
+      const available = Math.min(needed,placer.bag().planks || 0);
+      const nearby = () => holos.includes(h) && h.cells.some(c => workReach(...c.p,'you'));
+      if (available) rows.unshift(['Fit ' + available + ' of ' + needed + ' boards', () => { if (nearby()) holoPay(h); }]);
+      rows.push(['Cancel bridge and return boards', () => { if (nearby()) holoDrop(h); }]);
+    }
+    if (her.on) rows.push(['Ask companion to fit one', () => helpBuildSite(h.at.ox, h.at.oy, h.at.oz)]);
+    else if (!host) rows.push(['Invite companion', () => placer.herEnter()]);
+    return rowMenuOpen(rows);
+  }
+  const hit = pointAt(HER_REACH);
+  if (!hit || !hit.from || hit.from[1] !== hit.y + 1 || !world.solid(hit.x, hit.y, hit.z)) return false;
+  const yaw = player.yaw, span = surveyBridge(hit.x,hit.y,hit.z,yaw);
+  const bridge = span?.bp ? 'Plan river crossing · ' + span.bp.cells.length + ' boards' : 'Plan timber footbridge · 8 boards';
+  return rowMenuOpen([['Make stone crafting spot · ' + costText(SPOT_COST), () => prepareWorkSpot(hit.x, hit.y, hit.z)],
+    ...(packReady() ? RECIPES.filter(r=>r.stations.includes('pack')).map(r=>[r.label+' · field roll · '+costText(r.inputs),()=>craftFromPack(r.id)]) : []),
+    ...(!world.fieldKit ? [['Claim starter matter kit', () => claimFieldKit()]] : []),
+    [span?.error || bridge, () => planFootbridge(hit.x,hit.y,hit.z,'you',yaw)]]);
+}
+function holoPay(h) {
+  const take = name => { const i = bag.findIndex(e => e.item === name); if (i < 0) return false; bag.splice(i, 1); return true; };
+  let paid = 0;
+  for (const [name, n] of Object.entries(h.need.items)) while ((h.paid.items[name] || 0) < n && take(name)) { h.paid.items[name] = (h.paid.items[name] || 0) + 1; paid++; }
+  // Matter from common blocks no hologram still needs by name: the one covering the rest with the fewest taken, else
+  // one of the richest kind held and again.
+  const wanted = new Set(holos.flatMap(o => Object.keys(holoLeft(o).items)));
+  while (holoLeft(h).matter > 0) {
+    const rest = holoLeft(h).matter, counts = placer.bag(), fits = Object.keys(counts).filter(k => counts[k] > 0 && !wanted.has(k) && matterRate(k) > 0);
+    const takes = k => Math.ceil(rest / matterRate(k) - 1e-9);
+    const whole = fits.filter(k => counts[k] >= takes(k)).sort((a, b) => takes(a) - takes(b) || counts[b] - counts[a] || a.localeCompare(b))[0];
+    const name = whole || fits.sort((a, b) => matterRate(b) - matterRate(a) || counts[b] - counts[a] || a.localeCompare(b))[0];
+    if (!name || !take(name)) break;
+    h.paid.matter[name] = (h.paid.matter[name] || 0) + 1; paid++;
+  }
+  if (paid) { drawBars(); workSavePending = true; }
+  tell({ did: 'pay hologram', name: h.bp.name, paid, left: holoLeft(h), by: 'you' });
+  holoReady(h, true);
+  return paid;
+}
+function holoRefund(h) { holoPaidBack(h.paid); h.paid = { items: {}, matter: {} }; }
+// Back to the bag a whole line at a time, as much as it has room for; the rest at the player's feet, never lost.
+// How many more of a name the bag takes, read as bagRoomFor reads one.
+function bagRoomCount(name) {
+  if (bag.some(record => record.container)) {
+    const limit = stackSize(name);
+    return carriedLayout().reduce((sum,p) => {
+      const remainder = (p.records.get(name)?.length || 0) % limit;
+      return sum + Math.max(0,p.size-p.used)*limit + (remainder ? limit-remainder : 0);
+    },0);
+  }
+  const size = stackSize(name), have = itemLook(name) ? bag.filter(c => c.item === name).length % size : 0, free = storeGroups().reduce((n, g) => n + g.size, 0) - bagStacks().length;
+  return free < 0 ? 0 : free * size + (have ? size - have : 0);
+}
+function holoPaidBack(paid) {
+  const at = Date.now(), feet = [Math.floor(player.pos.x), Math.floor(player.pos.y), Math.floor(player.pos.z)];
+  for (const part of [paid.items, paid.matter]) for (const [name, n] of Object.entries(part)) {
+    const fit = Math.min(n, bagRoomCount(name));
+    for (let k = 0; k < fit; k += 8192) bag.push(...Array.from({ length: Math.min(8192, fit - k) }, () => ({ item: name, by: 'you', at })));
+    if (n > fit) layLoot(name, 'you', feet, n - fit);
+  }
+  drawBars();
+}
+function holoDrop(h) { workSavePending = true; holoRefund(h); holoGone(h); tell({ did: 'drop hologram', name: h.bp.name, x: h.at.ox, y: h.at.oy, z: h.at.oz, by: 'you' }); }
+// In Creative a hologram is made whole at once and free, as Creative lays one; what was paid goes back.
+function holoWhole(h) { holoRefund(h); holoGone(h); layBlueprint(h.bp, h.at, 'you'); }
+// Built only when still clear at the top; held there, said, if anything came into it.
+function holoBuilt(h) {
+  const state = holoState(h); if (state) { h.held = state; return false; }
+  const laid = [];
+  for (const c of h.cells) if (blueprintCellLay(h.bp, h.at.q, c.kind, c.i, c.p, 'you')) laid.push(c.p);
+  holoGone(h);
+  if (laid.length) { meshLaid(laid); workSavePending = true; }
+  blueprintWhole(h.bp, h.at, 'you');
+  return true;
+}
+function holoLineAt(h) { h.line.position.y = h.scan.y + 0.01; }
+// The hologram aimed at: its own cells along the view within reach, walked cell by cell as the block pick does, past
+// the eye's cell and before the block hit.
+function holoLooked() {
+  if (!holos.length) return null;
+  const o = camera.position, d = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), hit = pointAt();
+  const stop = hit ? hit.x + ',' + hit.y + ',' + hit.z : null, v = [o.x, o.y, o.z], dv = [d.x, d.y, d.z];
+  const at = v.map(Math.floor), step = dv.map(Math.sign), tDelta = dv.map(x => (x ? Math.abs(1 / x) : Infinity));
+  const tMax = [0, 1, 2].map(i => (step[i] > 0 ? (at[i] + 1 - v[i]) * tDelta[i] : step[i] < 0 ? (v[i] - at[i]) * tDelta[i] : Infinity));
+  for (let t = 0, first = true; t <= HOLO_REACH; first = false) {
+    const k = at.join(',');
+    if (k === stop) return null;
+    if (!first) for (const h of holos) if (h.keys.has(k)) return h;
+    const a = tMax[0] < tMax[1] ? (tMax[0] < tMax[2] ? 0 : 2) : (tMax[1] < tMax[2] ? 1 : 2);
+    t = tMax[a]; tMax[a] += tDelta[a]; at[a] += step[a];
+  }
+  return null;
+}
+// Each frame, only holograms paid in full: waiting for their cells to clear (looked at twice a second while near), or
+// scanning upward over two seconds or a second a layer, waiting while anything stands in them.
+function holoTick(now) {
+  const dt = Math.max(0, Math.min(0.1, (now - holoAt) / 1000)); holoAt = now;
+  for (const h of [...holoBusy]) {
+    if (!holos.includes(h)) { holoBusy.delete(h); continue; }
+    const near = Math.hypot(player.pos.x - (h.at.ox + h.at.W / 2), player.pos.z - (h.at.oz + h.at.D / 2)) < HOLO_NEAR;
+    if (now - h.checkAt >= 500) { h.checkAt = now; h.held = near ? holoState(h) : 'far'; }
+    if (!h.scan) { if (!h.held) holoReady(h); continue; }
+    if (h.held) continue;
+    h.scan.y = Math.min(h.at.oy + h.at.h, h.scan.y + dt * h.at.h / Math.max(2, h.at.h));
+    h.u.value = h.scan.y; holoLineAt(h);
+    if (h.scan.y >= h.at.oy + h.at.h && !holoBuilt(h)) h.checkAt = now;
+  }
+}
+const holosSaved = () => holos.map(h => ({ label: h.label, ...(h.label === BRIDGE_KEY && h.bp.span ? {span:clone(h.bp.span)} : {}), at: { q: h.at.q, ox: h.at.ox, oy: h.at.oy, oz: h.at.oz }, paid: clone(h.paid) })).concat(holosWaiting.map(w => clone(w)));
+// Read back with the world: one that can't be laid is skipped, told and its payment given back; one whose structure is
+// missing waits for it. Gives what was skipped, and why.
+function holosLoad(list) {
+  const skipped = [];
+  for (const h of holos.slice()) holoGone(h);
+  holosWaiting.length = 0;
+  for (const w of Array.isArray(list) ? list : []) {
+    if (!w || typeof w !== 'object') continue;
+    const it = typeof w.label === 'string' ? items.find(it => it.bp && !it.gone && designKey(it) === w.label) : null;
+    if (it || typeof w.label !== 'string' || !w.at) holoFromSaved(w, it, skipped); else holosWaiting.push({ label: w.label, at: w.at, paid: w.paid });
+  }
+  return skipped;
+}
+function holoFromSaved(w, it, skipped) {
+  if (it?.stockKey === BRIDGE_KEY && w.span) {
+    const bp = timberSpan(w.span);
+    if (!bp) { skipped.push({name:w.label,why:'Invalid bridge dimensions'}); return; }
+    it = {...it,bp};
+  }
+  const at = it ? holoSpot(it.bp, w.at) : null;
+  if (at && holoLay(it.bp, at, w.label, w.paid, true)) return;
+  const why = at ? holoWhy : 'its spot can\'t be read', name = String(w.label || '');
+  if (it) { const got = holoPaidFor(w.paid, it.bp); holoPaidBack({ items: got.items, matter: got.matter }); holoPaidBack(got.back); }
+  skipped.push({ name, why });
+  tell({ did: 'skip hologram', name, why });
+}
+function holosWaitingTry() {
+  const skipped = [];
+  for (const w of holosWaiting.slice()) {
+    const it = items.find(it => it.bp && !it.gone && designKey(it) === w.label); if (!it) continue;
+    holosWaiting.splice(holosWaiting.indexOf(w), 1); holoFromSaved(w, it, skipped);
+  }
+  return skipped;
+}
+// A structure laid by the hammer or from the bar: whole in Creative, a hologram otherwise.
+function structureLay(it, hit) { const at = blueprintSpot(it.bp, hit); return isCreative() ? layBlueprint(it.bp, at, 'you') : holoLay(it.bp, at, designKey(it)); }
 // A blueprint as a house for Neoni, as placer.house sends one.
 function houseOfBlueprint(bp) {
   const cells = [], levels = new Set();
@@ -4384,7 +6413,7 @@ const practice = { world: null, name: '' }, PRACTICE_REACH = 32;
 function enterBlueprint(name, then) {
   name = safeName(name);
   readFile('blueprints', name, data => {
-    if (!bpWorld.on) bpWorld.outside = { world: placer.save(), x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw, pitch: player.pitch };
+    if (!bpWorld.on) bpWorld.outside = { world: placer.save(), room: storeGroups().reduce((sum,g)=>sum+g.size,0), x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw, pitch: player.pitch };
     bpWorld.on = true; bpWorld.name = name;
     placer.load({ seed: world.seed, version: 3, flat: true, names: [], edits: [] });
     if (data) { layBlueprint(data, { q: 0, W: data.size[0], h: data.size[1], D: data.size[2], ox: -Math.floor(data.size[0] / 2), oy: FLOOR + 1, oz: -Math.floor(data.size[2] / 2) }, 'you'); }
@@ -4404,7 +6433,8 @@ function enterBlueprint(name, then) {
 function saveBlueprint() {
   const data = blueprintOf(bpWorld.name);
   if (!data) { toast('Nothing built'); return null; }
-  writeFile('blueprints', bpWorld.name, data); blueprintItem(data); toast('Saved ' + bpWorld.name);
+  writeFile('blueprints', bpWorld.name, data); const at = blueprintItem(data); toast('Saved ' + bpWorld.name);
+  home.made({ label: data.name, icon: itemOf(at).icon, route: 'build', mode: 'structures', key: 's:' + data.name });
   pieceKnown(data);
   return data;
 }
@@ -4443,7 +6473,7 @@ function blueprintMeshes(bp) {
   for (let cy = 0; cy * CHUNK < H; cy++) for (let cz = 0; cz * CHUNK < D; cz++) for (let cx = 0; cx * CHUNK < W; cx++)
     for (const m of partMeshes(meshCells(src, cx, cy, cz, CHUNK, true))) { unbake(m.geometry); made.push(m); }
   for (const [x, y, z, , grid] of bp.bits) {
-    const open = d => { const n = src.get(x + d[0], y + d[1], z + d[2]), nd = blocks.list[n]; return n === AIR || !!(nd.liquid || nd.alpha || nd.plant || nd.cutout || nd.marker); };
+    const open = d => { const n = src.get(x + d[0], y + d[1], z + d[2]), nd = blocks.list[n]; return n === AIR || !!(nd.liquid || nd.alpha || nd.plant || nd.cutout || nd.marker || furniture(nd.name)); };
     made.push(new THREE.Mesh(unbake(bitGeometry(Uint32Array.from(grid), x, y, z, open)), bitMat));
   }
   return made;
@@ -4523,7 +6553,7 @@ function viewsHere() {
 }
 document.getElementById('bpViews').onclick = () => { viewsHere(); backToGame(); };
 
-// The Creative switch and its parts, at the foot of the Saves side; the parts greyed while it is off.
+// Creative and its parts live in Settings; the dependent parts are greyed while Creative is off.
 function setCreative(part, on) {
   if (part === 'on') { try { if (on) localStorage.setItem('placer.creative', '1'); else localStorage.removeItem('placer.creative'); } catch (e) {} }
   else if (part in creative) { creative[part] = !!on; try { localStorage.setItem('placer.creativeParts', JSON.stringify(creative)); } catch (e) {} }
@@ -4556,7 +6586,6 @@ function drawSaves() {
     d.onclick = () => { state.saveKind = k; state.savePick = null; drawSaves(); };
     side.appendChild(d);
   }
-  drawCreative(side);
   if (kind === 'exports') { seenExports = files.exports.map(f => f.name); try { localStorage.setItem('placer.seenExports', JSON.stringify(seenExports)); } catch (e) {} }
   const box = document.getElementById('saveName'), row = document.getElementById('saveRow');
   box.value = state.savePick || (kind === 'worlds' ? mapName : kind === 'blueprints' ? 'New blueprint' : '');
@@ -4594,19 +6623,59 @@ function drawSaves() {
 // Dragging from Tab onto any slot of the three bars (a filled slot takes the new one); a click still fills the slot in
 // use. A blueprint row is read from its file as it drops.
 let dragging = null;
-function dragOf(el, id) {
+function dragOf(el, id, source) {
   el.draggable = true;
-  el.ondragstart = e => { dragging = id; e.dataTransfer.setData('text/plain', 'placer'); e.dataTransfer.effectAllowed = 'copy'; };
+  if (source && source.kind) el.dataset.barSource = source.kind;
+  el.ondragstart = e => {
+    dragging = typeof id === 'function' ? { kind: 'resolve', resolve: id } : Object.assign({ kind: 'catalog', value: id }, source || {});
+    e.dataTransfer.setData('text/plain', 'placer'); e.dataTransfer.effectAllowed = dragging.kind === 'catalog' || dragging.kind === 'resolve' ? 'copy' : 'move';
+  };
   el.ondragend = () => { dragging = null; };
+}
+// A filled bar cell is a real drag source. Moving it onto another cell swaps the two instead of copying the id and
+// leaving a duplicate behind. Tools and items picked from Tab are unique shortcuts: picking one already on a bar
+// relocates it. Blocks may deliberately appear on more than one bar. The bag stays the authoritative item count;
+// putting one of its entries on a bar adds the selection shortcut and does not mint or consume an inventory item.
+const uniqueBarEntry = id => id === TOOL || id >= ITEM || id <= -2;
+function barEntry(id, exceptBar, exceptSlot) {
+  for (let b = 0; b < bars.length; b++) for (let i = 0; i < bars[b].length; i++)
+    if ((b !== exceptBar || i !== exceptSlot) && bars[b][i] === id) return { bar: b, slot: i };
+  return null;
+}
+function barPut(source, bar, slot, value) {
+  if (!source || !bars[bar] || slot < 0 || slot >= bars[bar].length) return false;
+  const id = value == null ? source.value : value;
+  if (id == null || id === EMPTY) return false;
+  let from = source.kind === 'bar' ? { bar: source.bar, slot: source.slot } : null;
+  if (!from && uniqueBarEntry(id)) from = barEntry(id, bar, slot);
+  if (from && (!bars[from.bar] || from.slot < 0 || from.slot >= bars[from.bar].length)) return false;
+  if (from && from.bar === bar && from.slot === slot) return true;
+  const displaced = bars[bar][slot];
+  bars[bar][slot] = id;
+  if (from) bars[from.bar][from.slot] = displaced;
+  return true;
+}
+// A stack dragged from the bag or a chest, offered to the bars while it is dragged, or nothing with no bar id. A
+// chest's stack comes into the bag as it lands, as much as the bag has room for.
+function barOffer(name, src, chest, n) {
+  const id = name ? barIdOf(name) : null;
+  dragging = id != null ? { kind: 'bag', value: id, item: name, src: src || 'bag', chest, n: n || 1 } : null;
+  return dragging != null;
+}
+function barDragOf(el, bar, slot) {
+  const id = bars[bar][slot];
+  if (id === EMPTY) return;
+  dragOf(el, id, { kind: 'bar', bar, slot });
 }
 function dropOn(el, bar, i) {
   el.ondragover = e => { if (dragging === null) return; e.preventDefault(); el.classList.add('drop'); };
   el.ondragleave = () => el.classList.remove('drop');
   el.ondrop = e => {
     e.preventDefault(); el.classList.remove('drop');
-    const id = dragging; dragging = null; if (id === null) return;
-    const put = v => { bars[bar][i] = v; drawBars(); if (!document.getElementById('blocks').hidden) openBlocks(true); };
-    if (typeof id === 'function') id(put); else put(id);
+    const source = dragging; dragging = null; if (source === null) return;
+    if (source.src === 'chest' && !chestMove(source.chest, source.item, source.n, true)) { toast('Bag is full'); return; }
+    const put = v => { if (!barPut(source, bar, i, v)) return; workSavePending = true; drawBars(); if (!document.getElementById('blocks').hidden) openBlocks(true); if (wearing.shown()) wearing.draw(); };
+    if (source.kind === 'resolve') source.resolve(put); else put(source.value);
   };
 }
 
@@ -4683,7 +6752,8 @@ function drawMap() {
     const x = px + dx, z = pz + dz;
     let col = null, fade = 1;
     for (let y = py + 2; y >= py - 3; y--) {
-      const b = world.get(x, y, z);
+      const b = world.peek(x, y, z);
+      if (b === undefined) continue;
       if (b === AIR || blocks.list[b].plant || blocks.list[b].marker && !markersOn()) continue;
       const c = blocks.list[b].faces.top.getContext('2d').getImageData(4, 4, 1, 1).data;
       col = 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; fade = y > py ? 0.45 : y < py - 1 ? 0.55 : 1; break;
@@ -4700,34 +6770,82 @@ function drawMap() {
 // leaves it as it was), kept between visits; Skins history, how many days the looks history keeps a step.
 const KEY_GROUPS = [
   ['Move', [['forward', 'Move forward'], ['back', 'Move back'], ['left', 'Move left'], ['right', 'Move right'], ['jump', 'Jump'], ['run', 'Run'], ['crouch', 'Crouch']]],
-  ['Build', [['mode', 'Block, Fill or Clear'], ['turning', 'Turn on place'], ['undo', 'Undo'], ['redo', 'Redo'], ['editHere', 'Edit here']]],
+  ['Build', [['mode', 'Block, Fill or Clear'], ['throw', 'Throw'], ['turning', 'Turn on place'], ['undo', 'Undo'], ['redo', 'Redo'], ['editHere', 'Edit here']]],
   ['Turn', [['upMore', 'Turn up +'], ['upLess', 'Turn up -'], ['acrossMore', 'Turn across +'], ['acrossLess', 'Turn across -'], ['alongMore', 'Turn along +'], ['alongLess', 'Turn along -']]],
   ['Bar', [['hand', 'Hand']].concat([1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ['slot' + n, 'Slot ' + n]))],
-  ['Windows', [['inventory', 'Inventory'], ['blocks', 'Blocks and saves'], ['blueprints', 'Blueprints']]]];
-const settingsAt = { view: 'Keybinds', wait: null };
+  ['Windows', [['inventory', 'Inventory'], ['blocks', 'Blocks and saves']]]];
+const settingsAt = { view: 'Keybinds', wait: null, taken: null };
+const VIDEO_DEFAULTS = Object.freeze({ shadows: false, particles: true, machineSounds:true });
+let video = Object.assign({}, VIDEO_DEFAULTS);
+try { const kept = JSON.parse(localStorage.getItem('placer.video') || '{}'); if (kept && typeof kept === 'object') for (const k of Object.keys(VIDEO_DEFAULTS)) if (typeof kept[k] === 'boolean') video[k] = kept[k]; } catch (e) {}
+function videoSet(set) {
+  if (set && typeof set === 'object') {
+    for (const k of Object.keys(VIDEO_DEFAULTS)) if (typeof set[k] === 'boolean') video[k] = set[k];
+    renderer.shadowMap.enabled = video.shadows; sun.castShadow = video.shadows;
+    try { localStorage.setItem('placer.video', JSON.stringify(video)); } catch (e) {}
+  }
+  return Object.assign({}, video);
+}
+const particlesOn = () => video.particles;
+videoSet(video);
 escHeld.now = () => !!settingsAt.wait && !document.getElementById('keysBody').hidden && !document.getElementById('blocks').hidden;
 function keysSave() {
   const changed = {}; for (const k of Object.keys(KEY_DEFAULTS)) if (binds[k] !== KEY_DEFAULTS[k]) changed[k] = binds[k];
   try { if (Object.keys(changed).length) localStorage.setItem('placer.keys', JSON.stringify(changed)); else localStorage.removeItem('placer.keys'); } catch (e) {}
   drawBars();
 }
-// A key given to one thing: the thing that had it takes the old key, so no two share one.
-function keyBind(what, code) {
+// A key given to one thing: what had it takes the old key, but only Throw and Block share one; an old key its partner
+// keeps sends the moved one to its own default if free, else the key is not given.
+function keyShares(a, b) { return (a === 'throw' && b === 'mode') || (a === 'mode' && b === 'throw'); }
+function keyMove(what, code) {
   if (!(what in KEY_DEFAULTS) || !code) return false;
-  const other = Object.keys(binds).find(k => k !== what && binds[k] === code); if (other) binds[other] = binds[what];
-  binds[what] = code; keysSave(); return true;
+  const old = binds[what], names = Object.keys(binds), moved = names.filter(k => k !== what && binds[k] === code && !keyShares(what, k));
+  const kept = names.some(k => k !== what && binds[k] === old), free = c => c !== code && !names.some(k => k !== what && binds[k] === c);
+  const to = moved.map(k => (!kept ? old : free(KEY_DEFAULTS[k]) ? KEY_DEFAULTS[k] : null));
+  if (to.includes(null)) return false;
+  moved.forEach((k, i) => { binds[k] = to[i]; });
+  binds[what] = code; return true;
+}
+function keyBind(what, code) { if (!keyMove(what, code)) return false; keysSave(); return true; }
+// Saved keys laid over the defaults one at a time, as a key change is; one that cannot be given keeps its default.
+function keysSettle(saved) {
+  Object.assign(binds, KEY_DEFAULTS);
+  for (const [k, c] of Object.entries(saved || {})) if (k in KEY_DEFAULTS && typeof c === 'string' && c !== KEY_DEFAULTS[k]) keyMove(k, c);
 }
 function keysReset() { Object.assign(binds, KEY_DEFAULTS); settingsAt.wait = null; keysSave(); }
 // The key pressed while a Keybinds row waits: bound to it, or with Esc nothing changed.
 function keyWaiting(e) {
   if (!settingsAt.wait || document.getElementById('keysBody').hidden || document.getElementById('blocks').hidden) return false;
   e.preventDefault(); e.stopPropagation();
-  if (e.code !== 'Escape') keyBind(settingsAt.wait, e.code);
+  if (e.code !== 'Escape' && !keyBind(settingsAt.wait, e.code)) { settingsAt.taken = settingsAt.wait; clearTimeout(settingsAt.takenTimer); settingsAt.takenTimer = setTimeout(() => { settingsAt.taken = null; drawSettings(); }, 1500); }
   settingsAt.wait = null; drawSettings(); return true;
 }
 function drawSettings() {
   const side = document.getElementById('setKinds'), main = document.getElementById('setMain'); side.innerHTML = '';
-  for (const v of ['Keybinds', 'Skins history']) { const d = document.createElement('div'); d.textContent = v; d.className = v === settingsAt.view ? 'sel' : ''; d.onclick = () => { settingsAt.view = v; settingsAt.wait = null; drawSettings(); }; side.appendChild(d); }
+  for (const v of ['Keybinds', 'Video', 'Sound', 'Creative', 'Skins history', 'Player']) { const d = document.createElement('div'); d.textContent = v; d.className = v === settingsAt.view ? 'sel' : ''; d.onclick = () => { settingsAt.view = v; settingsAt.wait = null; drawSettings(); }; side.appendChild(d); }
+  if (settingsAt.view === 'Sound') {
+    main.innerHTML = '<div class="list keys"><div class="h"><span>SOUND</span><span>SETTING</span></div>'
+      + '<div class="r"><span>Machine sounds</span><span><button data-machines>' + (video.machineSounds ? 'On' : 'Off') + '</button></span></div></div>';
+    main.querySelector('[data-machines]').onclick=()=>{videoSet({machineSounds:!video.machineSounds});drawSettings();};
+    return;
+  }
+  if (settingsAt.view === 'Video') {
+    main.innerHTML = '<div class="list keys"><div class="h"><span>VIDEO</span><span>SETTING</span></div>'
+      + '<div class="r"><span>Shadows</span><span><button data-video="shadows">' + (video.shadows ? 'On' : 'Off') + '</button></span></div>'
+      + '<div class="r"><span>Particles</span><span><button data-video="particles">' + (video.particles ? 'On' : 'Off') + '</button></span></div></div>';
+
+    for (const b of main.querySelectorAll('[data-video]')) b.onclick = () => { videoSet({ [b.dataset.video]: !video[b.dataset.video] }); drawSettings(); };
+    return;
+  }
+  if (settingsAt.view === 'Player') {
+    main.innerHTML = '<div class="list keys"><div class="h"><span>PLAYER</span><span>SETTING</span></div><div class="r"><span>Test kit</span><span><button data-kit>' + (testKit.on ? 'On' : 'Off') + '</button></span></div></div>';
+    main.querySelector('[data-kit]').onclick = () => { testKitSet(!testKit.on); drawSettings(); };
+    return;
+  }
+  if (settingsAt.view === 'Creative') {
+    main.innerHTML = '<div class="settingsCreative"><div class="list keys"><div class="h"><span>CREATIVE</span><span></span></div><div class="creativeHere"></div></div></div>';
+    drawCreative(main.querySelector('.creativeHere')); return;
+  }
   if (settingsAt.view === 'Skins history') {
     main.innerHTML = '<div class="list keys keepdays"><div class="h"><span>SKINS HISTORY</span><span></span></div><div class="r"><span>Keep undo and redo for</span><span class="days"><input id="looksDays" spellcheck="false" value="' + looksDays() + '"><span>days</span></span></div></div>';
     const box = document.getElementById('looksDays');
@@ -4735,7 +6853,7 @@ function drawSettings() {
     return;
   }
   main.innerHTML = KEY_GROUPS.map(([group, rows]) => '<div class="list keys"><div class="h"><span>' + group.toUpperCase() + '</span><span>KEY</span></div>'
-    + rows.map(([what, label]) => '<div class="r"><span>' + escHtml(label) + '</span><span><button data-bind="' + what + '"' + (settingsAt.wait === what ? ' class="gold">Press a key' : '>' + escHtml(keyLabel(binds[what]))) + '</button></span></div>').join('') + '</div>').join('')
+    + rows.map(([what, label]) => '<div class="r"><span>' + escHtml(label) + '</span><span><button data-bind="' + what + '"' + (settingsAt.wait === what ? ' class="gold">Press a key' : '>' + (settingsAt.taken === what ? 'Taken' : escHtml(keyLabel(binds[what])))) + '</button></span></div>').join('') + '</div>').join('')
     + '<div class="foot"><button data-reset>Reset to default</button></div>';
   for (const b of main.querySelectorAll('[data-bind]')) b.onclick = () => { settingsAt.wait = settingsAt.wait === b.dataset.bind ? null : b.dataset.bind; drawSettings(); };
   main.querySelector('[data-reset]').onclick = () => { keysReset(); drawSettings(); };
@@ -4753,6 +6871,11 @@ function openBlocks(show) {
   if (show && lockedEl()) lockLet();
   if (!show) return;
   for (const t of document.querySelectorAll('#blockTabs span')) t.className = t.dataset.tab === (state.tab || 'all') ? 'on' : '';
+  // Save & load and Settings are Home's screens: their own title and breadcrumb, no block tabs.
+  const own = { saves: ['SAVE & LOAD', 'gui/home-directory', 'save_load', 'Save & load'], settings: ['SETTINGS', 'gui/build-directory', 'settings', 'Settings'] }[state.tab] || ['BLOCKS', 'gui/build-directory', 'blocks', 'Blocks'];
+  const here = document.getElementById('blocksHere'); document.getElementById('blocksTitle').textContent = own[0];
+  here.innerHTML = atlasImg(own[1], own[2]); here.title = own[3]; here.setAttribute('aria-label', own[3]); atlasFill(document.querySelector('#blocks .wt'));
+  document.getElementById('blocks').classList.toggle('homeScreen', state.tab === 'saves' || state.tab === 'settings');
   document.getElementById('blockBody').hidden = state.tab === 'saves' || state.tab === 'settings'; document.getElementById('savesBody').hidden = state.tab !== 'saves';
   document.getElementById('keysBody').hidden = state.tab !== 'settings';
   if (state.tab === 'saves') { drawSaves(); return; }
@@ -4787,7 +6910,7 @@ function openBlocks(show) {
     grid.appendChild(d);
   }
   items.forEach((it, i) => {
-    if (it.bp || it.food || (state.folder && state.folder !== 'All' && it.folder !== state.folder) || (q && !it.label.toLowerCase().includes(q))) return;
+    if (it.bp || it.food || it.shortcut || (state.folder && state.folder !== 'All' && it.folder !== state.folder) || (q && !it.label.toLowerCase().includes(q))) return;
     const d = document.createElement('div'); d.style.backgroundImage = 'url(' + it.icon + ')'; d.innerHTML = '<span>' + it.label + '</span>';
     if (heldId() === ITEM + i) d.className = 'on';
     d.onclick = () => { setHeld(ITEM + i); drawBars(); openBlocks(true); }; dragOf(d, ITEM + i);
@@ -4795,8 +6918,10 @@ function openBlocks(show) {
   });
   if (state.folder === 'Bag') for (const [name, n] of Object.entries(placer.bag())) {
     const look = itemLook(name) || bagLook(name), d = document.createElement('div'); d.style.backgroundImage = 'url(' + look.icon + ')'; d.innerHTML = '<span>' + look.label + ' x' + n + '</span>';
+    const barId = barIdOf(name); if (barId != null) dragOf(d, barId, { kind: 'bag', item: name });
     // A kitchen item or a food clicked in the bag goes into the hand, one held there before back into the bag.
-    if (KITCHEN[name] || FOODS[name] != null) d.onclick = () => { const i = bag.findIndex(c => c.item === name); if (i < 0) return; bag.splice(i, 1); if (state.handItem != null) bag.push({ item: itemOf(state.handItem).name, by: 'you', at: Date.now() }); handHold(name); openBlocks(true); };
+    if (name === 'sapling') d.onclick = () => { setHeld(blocks.byName.sapling.id); drawBars(); openBlocks(true); };
+    else if (KITCHEN[name] || FOODS[name] != null) d.onclick = () => { const i = bag.findIndex(c => c.item === name); if (i < 0) return; bag.splice(i, 1); if (state.handItem != null) bag.push({ item: itemOf(state.handItem).name, by: 'you', at: Date.now() }); handHold(name); openBlocks(true); };
     grid.appendChild(d);
   }
 }
@@ -4816,7 +6941,7 @@ function addBlock(made, quiet) {
   if (!b) { b = { id: blocks.list.length, name: made.name }; blocks.list.push(b); blocks.byName[made.name] = b; }
   Object.assign(b, { label: made.label, folder: made.by === 'her' ? 'Hers' : 'My blocks', use: made.use, pixels: made.pixels, by: made.by, bits: made.bits && made.bits.length === BITS * BITS * BITS ? materialsIn(Uint32Array.from(made.bits), made.materials, knownMaterial) : null });
   b.faces = {}; for (const side of Object.keys(made.pixels)) b.faces[side] = faceOf(made.pixels[side]);
-  b.faces.side = b.faces.front; b.faces.bottom = b.faces.under; b.icon = b.faces.front.toDataURL();
+  b.faces.side = b.faces.front; b.faces.bottom = b.faces.under; b.icon = b.bits && b.bits.some(Boolean) ? bitsPicture(b.bits) : blockIcon(b);
   lay(b); atlasTex.needsUpdate = true; b.plainColour = null;
   // Made of bits, it shows from afar in its primary colour: kept with the block, worked out once for older ones.
   const kept = Array.isArray(made.primary) && made.primary.length === 3 && made.primary.every(v => v >= 0 && v <= 1);
@@ -4841,13 +6966,17 @@ function editHere(hit = pointAt(), bits = false) {
 }
 // Shift+right click with the colour bits tool opens it as the tool's own (bits): its colours are the tool's, and a Minimal view box swaps
 // it for the small picker.
-let bitsEdit = false, looks = null;
-function openPainter(start, here = null, bits = false) {
-  editing = here; bitsEdit = bits;
+// Shut without a save, the editor goes back where it was opened from: Home, Build, or the Tab list when neither.
+let bitsEdit = false, looks = null, painterFrom = null;
+const painterBack = () => { if (painterFrom === 'home') home.show(true); else if (painterFrom === 'build') buildWin.show(true); else openBlocks(true); };
+function openPainter(start, here = null, bits = false, back = null) {
+  editing = here; bitsEdit = bits; painterFrom = back;
   document.getElementById('blocks').hidden = true; painterRoot.hidden = false; document.getElementById('dim').hidden = false;
   if (!painter) painter = new Painter(painterRoot, {
     recent: colours.recent, presets: colours.presets, built: () => { if (looks) looks.attach(); },
-    close: () => { painterRoot.hidden = true; bitsEdit = false; if (editing) { editing = null; backToGame(); } else openBlocks(true); },
+    crumbs: '<button data-crumb="home" title="Home" aria-label="Home">' + atlasImg('gui/navigation', 'home') + '</button><i>&rsaquo;</i><span class="equipCrumbHere" title="Block editor" aria-label="Block editor">' + atlasImg('tools/special-magic-utility', 'editor_handheld') + '</span>',
+    home: () => { painterRoot.hidden = true; bitsEdit = false; editing = null; home.show(true); },
+    close: () => { painterRoot.hidden = true; bitsEdit = false; if (editing) { editing = null; backToGame(); } else painterBack(); },
     save: (made, recent, presets) => {
       const fromBits = bitsEdit; bitsEdit = false;
       if (editing) {
@@ -4859,11 +6988,13 @@ function openPainter(start, here = null, bits = false) {
       made.primary = made.bits && made.bits.length === BITS * BITS * BITS ? primaryColour(made.bits, BITS) : undefined;
       if (made.bits) made.materials = materialsSaved();
       try { localStorage.setItem('placer.blocks', JSON.stringify(saved)); localStorage.setItem('placer.colours', JSON.stringify({ recent, presets })); } catch (e) {}
-      const b = addBlock(made); if (!b) return; if (!fromBits) setHeld(b.id); drawBars(); tell({ did: 'save block', block: made });
-      painterRoot.hidden = true; if (fromBits) backToGame(); else openBlocks(true);
+      const b = addBlock(made); if (!b) return; if (!fromBits) heldBesideHammer(b.id); drawBars(); tell({ did: 'save block', block: made });
+      home.made({ label: b.label, icon: b.icon, route: 'build', mode: 'blocks', key: 'b:' + b.name });
+      painterRoot.hidden = true; if (fromBits) backToGame(); else { buildWin.set({ mode: 'blocks', own: 'mine', cat: 'All', q: '', pick: 'b:' + b.name }); buildWin.show(true); }
     },
     export: made => tell({ did: 'export block', file: made.name + '.block.json', block: made })
   });
+  atlasFill(painterRoot.querySelector('.wt'));
   if (!painter.bitsBox) {
     const used = painter.used.bind(painter); painter.used = c => { used(c); if (bitsEdit) quick.opts.picked(c); };
     const row = painterRoot.querySelector('[data-drag]').closest('.row'), box = document.createElement('label');
@@ -4908,7 +7039,109 @@ function openQuick() { if (lockedEl()) lockLet(); document.getElementById('dim')
 document.getElementById('openPainter').onclick = () => { const b = blocks.list[heldId()]; openPainter(b && b.pixels ? b : null); };
 document.getElementById('search').addEventListener('input', () => openBlocks(true));
 document.querySelector('[data-close=blocks]').onclick = () => { openBlocks(false); backToGame(); };
+document.querySelector('[data-crumb=blocksHome]').onclick = () => { openBlocks(false); home.show(true); };
 makeWindow(document.getElementById('blocks'), () => { openBlocks(false); backToGame(); });
+// Tab is also the screen directory. These routes share E's Storage window instead of making parallel versions of
+// Equipment or Tames, and close Tab before handing focus to the chosen screen.
+for (const b of document.querySelectorAll('#blocks [data-screen]')) b.onclick = () => {
+  openBlocks(false);
+  if (b.dataset.screen === 'home') home.show(true);
+  else if (b.dataset.screen === 'storage') wearing.open('you', 'bag');
+  else if (b.dataset.screen === 'equipment') wearing.open('you', 'equipment');
+  else if (b.dataset.screen === 'tames') wearing.open('you', 'tames');
+  else if (b.dataset.screen === 'model') { wearing.open('you', 'bag'); wearing.model(); }
+  else if (b.dataset.screen === 'blueprints') blueprinting.open();
+};
+// HOME, the screen Tab opens: every menu screen by its route, the player's card, condition rings and the things made
+// last. Screens not made yet (Advancements, Mods) have no route and show dimmed.
+const blocksTab = (tab, kind) => () => { state.tab = tab; if (kind) state.saveKind = kind; openBlocks(true); };
+const home = makeHome({
+  makeWindow,
+  routes: { equipment: () => wearing.open('you', 'equipment'), storage: () => wearing.open('you', 'bag'), tames: () => wearing.open('you', 'tames'),
+    build: () => buildWin.show(true), model: () => { wearing.open('you', 'bag'); wearing.model(); }, skins: () => { wearing.open('you', 'equipment'); const z = document.querySelector('#wearw [data-zone="Skin"]'); if (z) z.click(); },
+    painter: () => openPainter(null, null, false, 'home'), blueprints: () => blueprinting.open(), continue: () => {}, saves: blocksTab('saves'), worlds: blocksTab('saves', 'worlds'),
+    settings: blocksTab('settings') },
+  player: () => ({ name: wearing.setName ? wearing.setName() || 'Explorer' : 'Explorer', level: life.level, xp: life.xp, need: xpNeed(life.level), picture: playerPortrait() }),
+  condition: () => {
+    const armour = youArmour();
+    return ringHtml('health', Math.ceil(lifeHp()), lifeMost()) + ringHtml('hunger', life.food, LIFE.food) + ringHtml('armour', armour, Math.max(10, armour));
+  },
+  grab: () => { document.getElementById('dim').hidden = false; if (lockedEl()) lockLet(); },
+  openMade(made) {
+    if (made.route === 'build') { buildWin.set({ mode: made.mode || 'blocks', own: 'all', cat: 'All', q: '', pick: made.key || null }); buildWin.show(true); }
+    else {
+      home.go(made.route);
+      if (made.route === 'skins' && made.who != null && made.who !== 'you' && creatureList.has(made.who)) wearing.open(made.who, 'equipment');
+      if (made.route === 'skins' && made.slot) wearing.select(made.slot);
+    }
+  },
+  isTab: e => keyIs(e, 'blocks'),
+  release: () => backToGame(),
+});
+// A lock granted late, after Home showed, is let go: Home keeps the mouse free.
+document.addEventListener('pointerlockchange', () => { if (home.shown() && lockedEl()) lockLet(); });
+// BUILD, the Builder Hammer's catalogue: every block, item and (in Creative) creature, or every saved structure, by
+// who made it. Survival's All is only what the bag carries; a chosen block or structure is what the hammer builds.
+// Held from Build or the Block editor, never over the Builder Hammer: with the hammer in hand the first empty slot of
+// the row takes it, and with none empty nothing is held.
+function heldBesideHammer(id) {
+  if (!wandInHand()) { setHeld(id); return true; }
+  const j = bars[state.bar].indexOf(EMPTY); if (j < 0) return false;
+  barPut({ kind: 'catalog', value: id }, state.bar, j); state.slot = j; return true;
+}
+function wandStructure() { return state.wandBp ? items.find(it => it.bp && !it.gone && designKey(it) === state.wandBp) || null : null; }
+function buildEntries(mode) {
+  const creative = isCreative(), carried = placer.bag(), out = [], onBar = id => bars.some(row => row.includes(id));
+  if (mode === 'structures') {
+    items.forEach((it, i) => {
+      if (!it.bp || it.gone) return;
+      const need = bpNeeds(it.bp), cost = Object.entries(need.items).sort((a, b) => b[1] - a[1]).map(([name, k]) => [(blocks.byName[name] || {}).label || name, (blocks.byName[name] || {}).icon, k]);
+      if (need.matter) cost.push(['Matter', blocks.byName.stone.icon, need.matter]);
+      out.push({ key: 's:' + designKey(it), label: it.label, icon: it.icon, cat: it.bp.kind || 'Build', own: it.stockKey ? 'stock' : it.bp.by === 'her' ? 'hers' : 'mine', kind: 'Structure', bar: ITEM + i, cost, buildable: true });
+    });
+    return out;
+  }
+  for (const b of blocks.list) {
+    if (!b.faces || b.hidden) continue;
+    const own = b.folder === 'Hers' ? 'hers' : b.folder === 'My blocks' ? 'mine' : 'stock';
+    out.push({ key: 'b:' + b.name, label: b.label, icon: b.icon, cat: own === 'stock' ? b.folder : 'Custom', own, kind: own === 'stock' ? 'Block' : 'Custom block', bar: b.id, name: b.name, count: carried[b.name] || 0, buildable: true });
+  }
+  out.push({ key: 't:bits', label: 'Colour bits tool', colour: hexOf(state.tool), cat: 'Tools', own: 'stock', kind: 'Tool', bar: TOOL, have: true });
+  items.forEach((it, i) => {
+    if (it.bp || it.food || it.shortcut) return;
+    out.push({ key: 'i:' + it.name, label: it.label, icon: it.icon, cat: it.folder, own: 'stock', kind: it.folder === 'Tools' ? 'Tool' : 'Item', bar: ITEM + i, name: it.name, count: carried[it.name] || 0, have: it.name === 'wand' || (it.folder === 'Tools' && (carried[it.name] > 0 || onBar(ITEM + i))) });
+  });
+  // The bag as its own category, never under All: what is carried, by its count.
+  for (const [name, n] of Object.entries(carried)) { const look = itemLook(name) || bagLook(name); out.push({ key: 'g:' + name, label: look.label, icon: look.icon, cat: 'Bag', own: 'stock', kind: 'Carried', bar: barIdOf(name), name, count: n, only: true }); }
+  if (creative) for (const k of Object.keys(CREATURES)) out.push({ key: 'c:' + k, label: creatureLabel(k), icon: creatureIcon(k), cat: 'Creatures', own: 'stock', kind: 'Creature', creature: k, buildable: true });
+  return out;
+}
+const buildWin = makeBuild({
+  makeWindow, entries: buildEntries, creative: () => isCreative(),
+  chosen: () => (wandStructure() ? 's:' + state.wandBp : blocks.list[state.wand] ? 'b:' + blocks.list[state.wand].name : null),
+  choose(e) {
+    if (e.creature) { buildWin.close(true); creaturePlace(e.creature); return null; }
+    if (e.kind === 'Structure') state.wandBp = e.key.slice(2); else { placer.wandBlock(e.name); state.wandBp = null; }
+    home.made({ label: e.label, icon: e.icon, route: 'build', mode: e.kind === 'Structure' ? 'structures' : 'blocks', key: e.key });
+    try { localStorage.setItem('placer.wandBp', state.wandBp || ''); } catch (err) {}
+    const slot = bars[state.bar].findIndex(id => id >= ITEM && itemOf(id) && itemOf(id).name === 'wand'); if (slot >= 0) state.slot = slot;
+    drawBars(); return true;
+  },
+  // A click holds a block, tool or item as the old grid did; from the bag a sapling is held, food or kitchen goes into the hand.
+  hold(e) {
+    if (e.key.startsWith('g:')) {
+      if (e.name === 'sapling') { if (!heldBesideHammer(blocks.byName.sapling.id)) return; }
+      else if (KITCHEN[e.name] || FOODS[e.name] != null) { const i = bag.findIndex(c => c.item === e.name); if (i < 0) return; bag.splice(i, 1); if (state.handItem != null) bag.push({ item: itemOf(state.handItem).name, by: 'you', at: Date.now() }); handHold(e.name); }
+      else if (e.bar == null || !heldBesideHammer(e.bar)) return;
+    } else if (!/^[bti]:/.test(e.key) || e.bar == null || !heldBesideHammer(e.bar)) return;
+    drawBars(); buildWin.redraw();
+  },
+  // Survival's carried blocks drag as bag shortcuts, which neither take nor make the item.
+  drag: (el, e) => dragOf(el, e.bar, (e.key.startsWith('g:') || !isCreative()) && e.count > 0 && e.name && carriedName(e.name) ? { kind: 'bag', item: e.name } : undefined),
+  home: () => home.show(true), isTab: e => keyIs(e, 'blocks'), grab: () => { document.getElementById('dim').hidden = false; if (lockedEl()) lockLet(); }, release: () => backToGame(),
+});
+const carriedName = name => !!placer.bag()[name];
+state.wandBp = (() => { try { return localStorage.getItem('placer.wandBp') || null; } catch (e) { return null; } })();
 
 // The held item in a small cube by the bar, seen from a corner, turning live to its facing.
 const heldCanvas = document.getElementById('heldc');
@@ -4944,9 +7177,21 @@ function heldMesh(id) {
   let m;
   if (id === TOOL) m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshLambertMaterial({ color: state.tool }));
   else if (id <= -2) m = new THREE.Mesh(bitGeometry(pieceOf(id).grid, -0.5, -0.5, -0.5, () => true), bitMat);
+  else if (id < ITEM && furniture(blocks.list[id]?.name)) m = new THREE.Mesh(workshopGeometry(blocks.list[id].name),bitMat);
+  else if (id < ITEM && blocks.list[id]?.bits) m = new THREE.Mesh(bitGeometry(blocks.list[id].bits,-0.5,-0.5,-0.5,()=>true),bitMat);
+  else if (SUPPLIES[supplyModel(id >= ITEM ? itemOf(id).name : blocks.list[id]?.name)]) {
+    const name = id >= ITEM ? itemOf(id).name : blocks.list[id].name;
+    m = new THREE.Mesh(bitGeometry(supplyGrid(supplyModel(name)), -0.5,-0.5,-0.5, () => true), bitMat);
+  }
+  else if (id >= ITEM && media.has(itemOf(id).name)) m = new THREE.Mesh(media.look(itemOf(id).name).geometry,bitMat);
+  else if (id >= ITEM && PART_ITEMS[itemOf(id).name]) m = new THREE.Mesh(partOf(itemOf(id).name).geometry, bitMat);
+  else if (id >= ITEM && FIELD_TOOLS.has(itemOf(id).name)) {
+    m = new THREE.Mesh(fieldToolGeometry(itemOf(id).name), fieldToolMaterial()); m.rotation.z = -0.48;
+    m.scale.setScalar(1.35);
+  }
   else if (id >= ITEM && itemOf(id).kitchen) m = new THREE.Mesh(bitGeometry(itemGrid(itemOf(id).name), -0.5, -0.5, -0.5, () => true), bitMat);
   else if (id >= ITEM) {
-    const t = new THREE.TextureLoader().load(itemOf(id).icon, () => { if (params.has('still')) heldRenderer.render(heldScene, heldCam); });
+    const t = new THREE.TextureLoader().load(itemOf(id).icon, () => { if (params.has('still')) heldDraw(); });
     t.colorSpace = THREE.SRGBColorSpace;
     m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide }));
     m.quaternion.copy(heldCam.quaternion);
@@ -4959,17 +7204,37 @@ function heldMesh(id) {
   heldMeshes.set(id, m);
   return m;
 }
+// The held preview drawn only while its square is shown.
+const heldDraw = () => { if (!heldCanvas.parentElement.hidden) heldRenderer.render(heldScene, heldCam); };
 function heldShow() {
   const id = heldId();
   held.clear();
-  if (id === EMPTY) { heldRenderer.render(heldScene, heldCam); return; }
+  const tool = id >= ITEM && itemOf(id)?.name;
+  handTool.visible = FIELD_TOOLS.has(tool); handRod.visible = tool === 'rod';
+  const supply = !handTool.visible && id !== EMPTY && id !== TOOL && (id < ITEM || !!SUPPLIES[supplyModel(tool)] || !!PART_ITEMS[media.base(tool)]);
+  if (handSupply.userData.id !== id) {
+    handSupply.userData.id = id; handSupply.clear();
+    if (supply) handSupply.add(heldMesh(id).clone());
+  }
+  handSupply.visible = supply;
+  handSupply.rotation.y = tool === 'matter_spewer' ? -1.18 : -0.48;
+  handSupply.position.set(Math.min(0.33, 0.20*camera.aspect), -0.22, -0.58);
+  if (stroke.tool !== tool) {
+    stroke.tool = tool; stroke.time = null;
+    if (handTool.visible) {
+      handBlade.geometry = fieldToolGeometry(tool);
+      handBlade.rotation.y = fieldAction(tool) === 'axe' ? Math.PI : 0;
+      poseFieldTool(handTool, tool, 0, camera.aspect);
+    }
+  }
+  if (id === EMPTY) { heldDraw(); return; }
   const m = heldMesh(id);
   if (id === TOOL) m.material.color.setHex(state.tool);
   held.add(m); if (id !== TOOL && id < ITEM) held.add(heldArrow, heldUp);
   const f = id === TOOL || id >= ITEM ? 0 : state.facing, axes = [0, 1, 2].map(i => new THREE.Vector3(...TURNS[f]([i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0])));
   heldWant.setFromRotationMatrix(new THREE.Matrix4().makeBasis(axes[0], axes[1], axes[2]));
-  if (typeof handRod !== 'undefined') handRod.visible = id >= ITEM && itemOf(id).name === 'rod';
-  if (params.has('still')) { held.quaternion.copy(heldWant); heldRenderer.render(heldScene, heldCam); }
+
+  if (params.has('still')) { held.quaternion.copy(heldWant); heldDraw(); }
 }
 // While turning, an arrow on the cell you'd place into shows the facing, seen through blocks and walls.
 const arrow = seeThrough(new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 1, 0x4ad9e8, 0.34, 0.24));
@@ -4988,7 +7253,14 @@ let ghostShown = null;
 function ghostOf(id) {
   if (ghosts.has(id)) return ghosts.get(id);
   let m;
-  if (id <= -2) m = new THREE.Mesh(bitGeometry(pieceOf(id).grid, -0.5, -0.5, -0.5, () => true), new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false }));
+  const machine=id>=ITEM && MACHINES.has(itemOf(id).name);
+  if (machine || furniture(blocks.list[id]?.name)) {
+    m=new THREE.Mesh(workshopGeometry(machine?itemOf(id).name:blocks.list[id].name),new THREE.MeshLambertMaterial({vertexColors:true,transparent:true,opacity:.45,depthWrite:false}));
+  }
+  else if (id <= -2 || blocks.list[id]?.bits || SUPPLIES[blocks.list[id]?.name]) {
+    const grid = id <= -2 ? pieceOf(id).grid : blocks.list[id].bits || supplyGrid(blocks.list[id].name);
+    m = new THREE.Mesh(bitGeometry(grid,-0.5,-0.5,-0.5,() => true), new THREE.MeshLambertMaterial({ vertexColors:true, transparent:true, opacity:0.45, depthWrite:false }));
+  }
   else {
     const b = blocks.list[id];
     const mat = side => { const t = new THREE.CanvasTexture(b.faces[side] || b.faces[SIDE_OF[side]]); t.magFilter = t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0.45, depthWrite: false, alphaTest: b.plant ? 0.05 : 0, side: b.plant ? THREE.DoubleSide : THREE.FrontSide }); };
@@ -5042,11 +7314,11 @@ function bpGhost(bp, q) {
 }
 
 // Tools (681 B, 682 A, _Check/1708): which tool is a block's own. Plants, wool and whatever has no tool here (water,
-// lava, level markers, painted blocks, cells of bits) clear at once; the rest break over a held press.
+// lava, level markers, painted blocks) clear at once; the rest break over a held press.
 const PICKAXE = /^(stone|cobble|flagstone|brick|brick_grey|glass|glass_clear|ice|oven|redstone|greystone_sand|obsidian|coral_brown|coral_orange|coral_skeleton)$|^(stone_|greystone_|redstone_(?!sand)|track_|cobble_)|^(andesite|basalt(_columnar)?|calcite(_grey|_orange)?|diorite|gabbro|geyserite|gneiss|granite_[a-z]+|limestone_[a-z]+|marble|mudstone|pumice|scoria|serpentine|shale|slate|soapstone|travertine(_yellow)?|tuff_[a-z]+)$/;
 const AXE = /^(log|planks|wood_red|table|fence_wood|fence_stone|cactus)$|^(trunk_|leaves|needles_|planks_|bush_leaves|acacia_bush_leaves|blueberry_bush)/;
 const SHOVEL = /^(grass|dirt|dirt_sand|sand|redsand|greysand|snow|gravel_dirt|redstone_sand|clay|dry_dirt|dry_grass)$|^(permafrost|litter_)/;
-// Gems, crystal stones, metal ores, crystals, flowstones and glow stones take the pickaxe too, and come away whole.
+// Gems, metal ores, crystals, flowstones and glow stones also take the pickaxe.
 const PICK_ALSO = new Set([...GEM_NAMES, 'crystal_yellow_block', ...CAVE_NAMES]);
 function toolFor(b) { return !b || b.pixels ? null : PICKAXE.test(b.name) || PICK_ALSO.has(b.name) ? 'pickaxe' : AXE.test(b.name) ? 'axe' : SHOVEL.test(b.name) ? 'shovel' : null; }
 // Breaking: a held press wears a block down and a click never takes it. By hand a whole break takes its tool's hand time
@@ -5078,48 +7350,70 @@ const CHAINS = [
   { tool: 'pickaxe', stages: [['stone', 0], ['cobble', 0.3], ['gravel_dirt', 0.6]] },
   { tool: 'shovel', stages: [['grass', 0], ['dirt', 0.5]] }
 ];
-// What a broken block gives by its matter: what always comes as [item, least, most], what may come as [item, least,
-// most, chance], or with two chances, from fresh grass to fully grown. An item counts once it is drawn.
-const ROCKY = [['rocks', 2, 4]], PARTS = {
-  grass: [['dirt', 1, 1], ['seeds', 1, 1, 0.05, 0.25], ['flower', 1, 1, 0.02, 0.1]],
-  dirt: [['dirt', 1, 1], ['worm', 1, 1, 0.05], ['small_stone', 1, 1, 0.1]], dirt_sand: [['dirt', 1, 1], ['worm', 1, 1, 0.05], ['small_stone', 1, 1, 0.1]],
-  dirt_snow: [['dirt', 1, 1], ['snowball', 1, 1, 0.5]], sand: [['sand', 1, 1], ['shell', 1, 1, 0.03]],
-  gravel_dirt: [['gravel_dirt', 1, 2], ['flint', 1, 1, 0.15]], snow: [['snowball', 2, 4]], ice: [['ice_shard', 1, 3]],
-  stone: ROCKY, cobble: ROCKY, flagstone: ROCKY, greystone: ROCKY, redstone: ROCKY, cobble_desert: ROCKY, cobble_mossy: [['rocks', 2, 4], ['moss', 1, 1, 0.5]], fence_stone: [['rocks', 1, 3]],
-  rock: [['rocks', 2, 4], ['flint', 1, 1, 0.1]], rock_moss: [['rocks', 2, 3], ['moss', 1, 1]], stone_dirt: [['rocks', 1, 2], ['dirt', 1, 1]],
-  stone_grass: [['rocks', 1, 2], ['seeds', 1, 1, 0.1]], stone_snow: [['rocks', 1, 2], ['snowball', 1, 1]],
-  stone_sand: [['sand', 1, 3], ['rocks', 1, 1]], redstone_sand: [['redsand', 1, 3], ['rocks', 1, 1]], greystone_sand: [['greysand', 1, 3], ['rocks', 1, 1]],
-  leaves: [['stick', 1, 2], ['sapling', 1, 1, 0.1], ['apple', 1, 1, 0.03], ['leaf_litter', 1, 1, 0.25]],
-  leaves_orange: [['stick', 1, 2], ['sapling', 1, 1, 0.1], ['leaf_litter', 1, 1, 0.25]],
-  cactus: [['cactus', 1, 1], ['cactus_fruit', 1, 1, 0.1]], wheat4: [['wheat', 1, 2], ['seeds', 1, 2]],
-  brick: [['loose_brick', 2, 4]], brick_grey: [['loose_brick', 2, 4]], glass: [['glass_shard', 2, 4]], glass_clear: [['glass_shard', 2, 4]],
-  fence_wood: [['stick', 2, 3]], table: [['planks', 2, 3], ['stick', 1, 2]], oven: [['rocks', 3, 5], ['raw_iron', 1, 1, 0.2]]
-};
-PARTS.leaves_solid = PARTS.leaves; PARTS.leaves_orange_solid = PARTS.leaves_orange;
-for (const n of ['log', 'trunk_white', 'trunk_mid']) PARTS[n] = [[n, 1, 1], ['bark', 1, 1, 0.2]];
-for (const n of ['grass1', 'grass2', 'grass3', 'grass4', 'grass_brown', 'grass_tan']) PARTS[n] = [['seeds', 1, 1, 0.15, 0.5], ['flower', 1, 1, 0.05, 0.15], ['fibre', 1, 1, 0.3]];
-for (const n of ['wheat1', 'wheat2', 'wheat3']) PARTS[n] = [['seeds', 1, 1]];
-for (const n of ['mushroom_brown', 'mushroom_red', 'mushroom_tan']) PARTS[n] = [[n, 1, 1], ['spores', 1, 1, 0.1]];
-for (const n of ['trunk_pine', 'trunk_jungle', 'trunk_acacia']) PARTS[n] = [[n, 1, 1], ['bark', 1, 1, 0.2]];
-for (const n of ['leaves_aspen', 'leaves_jungle', 'leaves_acacia', 'needles_pine', 'bush_leaves', 'acacia_bush_leaves', 'blueberry_bush']) { PARTS[n] = PARTS.leaves_orange; HARD[n] = HARD.leaves; }
-PARTS.blueberry_bush_ripe = [['stick', 1, 1], ['berries', 1, 3]]; HARD.blueberry_bush_ripe = HARD.leaves;
-for (const n of ['fern1', 'fern2', 'fern3', 'marram1', 'marram2', 'marram3', 'jungle_grass']) PARTS[n] = [['seeds', 1, 1, 0.15, 0.5], ['fibre', 1, 1, 0.3]];
-PARTS.dry_shrub = [['stick', 1, 2]]; PARTS.apple_hanging = [['apple', 1, 1]];
-// Rocks break to rocks; the soft ones go sooner, the hard ones later.
-for (const n of ROCK_NAMES) PARTS[n] = ROCKY;
 Object.assign(HARD, { pumice: 0.6, scoria: 0.8, tuff_beige: 0.8, tuff_grey: 0.8, tuff_red: 0.8, marble: 1.2, granite_black: 1.3, granite_blue: 1.3, granite_gray: 1.3,
   granite_green: 1.3, granite_pink: 1.3, granite_red: 1.3, granite_white: 1.3, granite_yellow: 1.3, basalt: 1.3, basalt_columnar: 1.3, gneiss: 1.3, diorite: 1.3, gabbro: 1.3 });
-for (const [ore, piece] of [['stone_coal', 'coal'], ['stone_iron', 'raw_iron'], ['stone_browniron', 'raw_browniron'], ['stone_gold', 'raw_gold'], ['stone_silver', 'raw_silver'], ['stone_diamond', 'diamond'], ['redstone_emerald', 'emerald'], ['greystone_ruby', 'ruby'], ['stone_copper', 'raw_copper'], ['stone_tin', 'raw_tin']])
-  for (const n of [ore, ore + '_alt']) PARTS[n] = [['rocks', 1, 2], [piece, 1, 1]];
-for (const n of ['track_straight', 'track_straight_alt', 'track_corner', 'track_corner_alt']) PARTS[n] = [['iron_bit', 1, 1], ['stick', 1, 1]];
+for (const n of ['leaves_aspen','leaves_jungle','leaves_acacia','needles_pine','bush_leaves','acacia_bush_leaves','blueberry_bush','blueberry_bush_ripe']) HARD[n]=HARD.leaves;
+const {parts:PARTS, clippedParts} = harvestRules(blocks);
+const usesParts = name => picks.loot === 'B' || clippedParts.has(name) || name==='apple_hanging';
+const itemHarvest = harvestGuide(blocks, PARTS, clippedParts, usesParts);
+const sampleRock=makeSampler(blocks,PARTS,RECIPES);
+function sampleMenu(hit,tool) {
+  if(!hit || world.flat || !workReach(hit.x,hit.y,hit.z,'you'))return false;
+  const {x,y,z}=hit,rock=blocks.list[world.peek(x,y,z)];
+  if(!rock || pieceOfCell(x,y,z) || toolFor(rock)!=='pickaxe' || !PARTS[rock.name]?.some(([id])=>id==='rocks' || id.startsWith('rough_')))return false;
+  if(!isCreative() && !bag.some(e=>e.item===tool)){toast('Carry a pick to sample rock');return true;}
+  if(!usesParts(rock.name)){toast('Sampling needs material drops');return true;}
+  const {radius,finds,partial}=sampleRock(world,x,y,z,player.yaw);
+  rowMenuOpen([['Close',null]]);
+  const card=document.createElement('section');
+  card.className='rockSample';
+  const line=(parent,tag,text)=>{
+    const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
+  };
+  const head=line(card,'header','Rock sample');
+  line(head,'small',radius+' blocks around this rock');
+  for(const f of finds){
+    const row=line(card,'div',''),look=itemLook(f.icon),icon=line(row,'img','');
+    if(look){icon.src=look.icon;icon.alt='';row.title=look.label;}
+    line(row,'b',f.name);
+    line(row,'span',f.trace || (partial?'Still loading':'No trace')).className=f.trace?'found':'';
+  }
+  line(card,'p',partial?'Some rock is still loading. Try again in a moment.':
+    !finds[2].trace?'No crystal nearby? Sift sand and gravel at the work table under Workshop.':
+    'Follow the trace and sample again. Mine the ore with left-click.');
+  rowMenu.el.prepend(card);positionRows(rowMenu.el);
+  return true;
+}
 // Grass's age, kept only for grass that can spread near where the player stays (grass.js), so its seeds and flowers
 // come likelier the longer it has grown; all other grass counts as grown.
 const grass = makeGrass(() => world);
+// A stage is applied as one world change and remeshed together. The first timed stage replaces the sapling with one log.
+const grownCells = [], growDone = r => { if (grownCells.length) remeshCells(grownCells.splice(0)); return r; };
+// Logical plant light is deliberately separate from rendered lights and shadows. It reads a short configurable column
+// only when a tree is scheduled or woken: solid cover stops sky light; cut-out/liquid cover reduces its numeric level.
+// A later day/night system can scale this value without creating a light or shadow object for each plant.
+function plantEnvironment(cell, t) {
+  const [x, y, z] = cell.split(',').map(Number), shape = treeShape(TREE_STAGES[t.stage] || TREE_STAGES[0], t.seed, t.kind), rules = growth.rules();
+  let top = y;
+  for (const c of shape.logs.concat(shape.leaves)) top = Math.max(top, y - 1 + c[1]);
+  let light = 15;
+  for (let yy = top + 1; yy <= top + rules.sky && light > 0; yy++) {
+    const b = blocks.list[world.get(x, yy, z)];
+    if (!b || b.id === AIR) continue;
+    if (b.plant || b.liquid) light--;
+    else if (b.alpha || b.cutout) light -= 2;
+    else light = 0;
+  }
+  return { light: Math.max(0, light) };
+}
+const growth = makeGrowth(() => world.trees,
+  (x, y, z) => { const b = blocks.list[world.get(x, y, z)]; return !b || b.id === AIR || b.plant && b.name !== 'sapling' ? 'air' : b.name; },
+  (x, y, z, name) => { if (world.set(x, y, z, name ? blocks.byName[name].id : AIR, 'world')) grownCells.push([x, y, z]); }, null, plantEnvironment);
 let lootDice = Math.random;
 function lootOf(name, cell, grown = name === 'grass' && cell ? grass.age(...cell.split(',').map(Number), wearClock) : 1) {
-  const back = [name === 'grass' ? 'dirt' : name], row = picks.loot === 'B' && PARTS[name];
+  const back = [name === 'grass' ? 'dirt' : name], row = usesParts(name) && PARTS[name];
   const drawn = row ? row.filter(([item]) => catches[item] || blocks.byName[item]) : [];
-  if (!drawn.length) return back;
+  if (!drawn.length) return clippedParts.has(name) ? [] : back;
   const out = [];
   for (const [item, least, most, low, high] of drawn) {
     if (low !== undefined && lootDice() >= (high === undefined ? low : low + (high - low) * grown)) continue;
@@ -5143,14 +7437,25 @@ function stageOf(b, from) {
 }
 // Worn cells: the kind the break began as, its chain and stage, how much of the whole is done, when it was last hit.
 const wear = new Map(), regrow = new Map();
-let wearClock = 0;
+let wearClock = 0, grassWake = 0, growthWorld = world, growthSeen = world.changed.length;
 const wearEnd = r => (r.i + 1 < r.chain.stages.length ? r.chain.stages[r.i + 1][1] : 1);
 const heldName = id => (id >= ITEM && itemOf(id) ? itemOf(id).name : null);
 // Loot: lying where it broke, or straight into the bag with its count shown there a moment.
-function dropOf(item, by, at) {
-  if (at && picks.lands === 'A') { layLoot(item, by || 'you', at); return; }
-  bag.push({ item, by: by || 'you', at: Date.now() }); tell({ did: 'drop', item, by: by || 'you' });
-  if (at) flashCount(item, at);
+function dropOf(item, by, at, n = 1) {
+  const who = by || 'you';
+  if (picks.lands === 'A') { layLoot(item, who, at, n); return; }
+  const fit = Math.min(n, bagRoomCount(item));
+  for (let i = 0; i < fit; i++) {
+    bag.push({ item, by: who, at: Date.now() });
+    tell({ did: 'drop', item, by: who });
+  }
+  if (fit) flashCount(item, at, fit);
+  if (fit < n) layLoot(item, who, at, n - fit, LOOT_WAIT);
+}
+function dropHarvest(name, cell, by, at) {
+  const amounts = new Map();
+  for (const item of lootOf(name, cell)) amounts.set(item, (amounts.get(item) || 0) + 1);
+  for (const [item,n] of amounts) dropOf(item, by, at, n);
 }
 // A short word drawn on the world, facing the view, over what is behind it.
 function wordSprite(text) {
@@ -5172,19 +7477,34 @@ function lootMat(item) {
   }
   return lootMats.get(item);
 }
-// Part items: built in bits, their picture rendered from the bits at one fixed angle on a clear ground, and that
-// picture made thick for when one lies in the world. Rendered again on asking.
-const partsMade = new Map(), ICON_PX = 64, THICK_PX = 32;
+// Build a part once. Held and loose meshes share centred voxel geometry. Storage and
+// the hotbar share a transparent portrait lit from above the same model.
+const partsMade = new Map(), ICON_PX = 64;
 let iconRenderer = null;
 function partOf(name) {
   if (partsMade.has(name)) return partsMade.get(name);
   const grid = PART_ITEMS[name] && partGrid(name); if (!grid) return null;
-  const framed = {}, made = { grid, icon: bitsPicture(grid, ICON_PX, undefined, framed) };
-  // A drop the size of its own bits where its part asks, else the fixed size.
-  made.thick = thickGeometry(bitsPicture(grid, ICON_PX, undefined, null, true), PART_ITEMS[name].asBits ? framed.span : 0.45);
-  partsMade.set(name, made); return made;
+  const mill=Object.hasOwn(MILL_ITEMS,name);
+  const geometry=mill?workshopGeometry(name):bitGeometry(grid,-.5,-.5,-.5,()=>true);
+  if(!mill)geometry.center();
+  const angle = name==='leaf_litter' || name==='bark' ? [1.2,1.95,2] : [1.2,1.1,2.2];
+  let portrait;
+  const made = {grid, geometry, get icon() { return portrait ??= geometryPicture(geometry,96,angle); }};
+  partsMade.set(name,made);
+  return made;
 }
-const partIcon = grid => bitsPicture(grid);
+for (const [name, part] of Object.entries(PART_ITEMS)) {
+  // Registration is cheap. An unseen ore should allocate neither a model nor a portrait.
+  catches[name] = {label:part.label, get icon() { return partOf(name).icon; }};
+  const it = items.find(i=>i.name===name);
+  if (it) it.icon=catches[name].icon;
+}
+for (const name of ['apple','berries']) {
+  const icon = bitsPicture(supplyGrid(name),96);
+  catches[name].icon = icon;
+  items.find(it=>it.name===name).icon = icon;
+}
+
 // A part's placed bits and its drop side by side on a stone pad, the player set to look at them.
 function partSide(name, part) {
   const x0 = Math.floor(player.pos.x) + 2, z = Math.floor(player.pos.z) + 3, y = world.spawn(x0, z).y;
@@ -5202,12 +7522,15 @@ function partSide(name, part) {
 }
 // Any 16 cubed grid of bits to a clear PNG (a data URL), px square, seen from the point given toward its middle and
 // framed to the bits' own box.
-// With out given, out.span is the width in blocks the picture covers.
-// Flat draws the bits' own colours unlit, for a drop the world light shades once.
-function bitsPicture(grid, px = ICON_PX, from = [1.2, 1.1, 2.2], out = null, flat = false) {
+function bitsPicture(grid, px = ICON_PX, from = [1.2, 1.1, 2.2]) {
+  const geometry = bitGeometry(grid, -0.5, -0.5, -0.5, () => true);
+  try { return geometryPicture(geometry,px,from); }
+  finally { geometry.dispose(); }
+}
+function geometryPicture(geometry,px,from) {
   if (!iconRenderer) { iconRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, preserveDrawingBuffer: true }); iconRenderer.setPixelRatio(1); }
   iconRenderer.setSize(px, px, false); iconRenderer.setClearColor(0x000000, 0);
-  const sc = new THREE.Scene(), mesh = new THREE.Mesh(bitGeometry(grid, -0.5, -0.5, -0.5, () => true), flat ? flatBitMat : bitMat);
+  const sc = new THREE.Scene(), mesh = new THREE.Mesh(geometry,bitMat);
   sc.add(mesh, new THREE.HemisphereLight(0xffffff, 0x556070, 1.4));
   const sun = new THREE.DirectionalLight(0xfff4e6, 1.3); sun.position.set(-1, 2, 1.5); sc.add(sun);
   // The fixed angle: from the front, a little to the right and above; framed to the bits' own box.
@@ -5218,11 +7541,13 @@ function bitsPicture(grid, px = ICON_PX, from = [1.2, 1.1, 2.2], out = null, fla
   for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) edge.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(cam.matrixWorldInverse));
   const half = Math.max(edge.max.x - edge.min.x, edge.max.y - edge.min.y) / 2 * 1.06, mx = (edge.max.x + edge.min.x) / 2, my = (edge.max.y + edge.min.y) / 2;
   Object.assign(cam, { left: mx - half, right: mx + half, top: my + half, bottom: my - half }); cam.updateProjectionMatrix();
-  if (out) out.span = half * 2;
   iconRenderer.render(sc, cam);
-  const url = iconRenderer.domElement.toDataURL('image/png');
-  mesh.geometry.dispose();
-  return url;
+  return iconRenderer.domElement.toDataURL('image/png');
+}
+for(const b of blocks.list) if(furniture(b.name)) b.icon=geometryPicture(workshopGeometry(b.name),96,[1.35,1.35,2.2]);
+catches.field_tool_roll.icon = bitsPicture(supplyGrid('field_tool_roll'),64);
+for (const name of Object.keys(SUPPLIES)) if (blocks.byName[name]?.plant) {
+  blocks.byName[name].icon = bitsPicture(supplyGrid(name),64);
 }
 // A creature kind's tile picture for the Creatures folder: one of it standing, seen as the block tiles are, made once.
 const creatureIcons = new Map();
@@ -5245,32 +7570,99 @@ function creatureIcon(kind, px = ICON_PX) {
   w.body.root.traverse(m => { if (m.geometry) m.geometry.dispose(); });
   return url;
 }
-function thickGeometry(url, size = 0.45) {
-  const geo = new THREE.BufferGeometry(), img = new Image();
-  img.onload = () => {
-    const c = document.createElement('canvas'); c.width = c.height = THICK_PX; const g = c.getContext('2d', { willReadFrequently: true });
-    g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, THICK_PX, THICK_PX);
-    const made = thickPicture(g.getImageData(0, 0, THICK_PX, THICK_PX).data, THICK_PX, THICK_PX, size, 0.05);
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(made.pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(made.nor, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(made.col, 3)); geo.computeBoundingSphere();
-  };
-  img.src = url;
-  return geo;
+// The player as worn now, head to waist from the front, for Home's card: the figure lent to a scene of its own for
+// one picture, then given back where it was.
+function playerPortrait(px = 256) {
+  if (!iconRenderer) { iconRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, preserveDrawingBuffer: true }); iconRenderer.setPixelRatio(1); }
+  iconRenderer.setSize(px, px, false); iconRenderer.setClearColor(0x000000, 0);
+  const root = playerBody.root, parent = root.parent, seen = root.visible, sc = new THREE.Scene(), sun = new THREE.DirectionalLight(0xfff4e6, 1.3);
+  try {
+    sc.add(root, new THREE.HemisphereLight(0xffffff, 0x556070, 1.4)); sun.position.set(-1, 2, 1.5); sc.add(sun); root.visible = true; root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root), h = box.max.y - box.min.y, mid = box.getCenter(new THREE.Vector3()); mid.y = box.max.y - h * 0.24;
+    const front = new THREE.Vector3(0.3, 0.12, 1).normalize().applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
+    const half = h * 0.22, cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.01, h * 10);
+    cam.position.copy(mid).addScaledVector(front, h * 3); cam.lookAt(mid); cam.updateMatrixWorld();
+    iconRenderer.render(sc, cam); return iconRenderer.domElement.toDataURL('image/png');
+  } finally { if (parent) parent.add(root); root.visible = seen; }
 }
-const thickMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const lootMesh = item => { const part = PART_ITEMS[item] && partOf(item); return part ? new THREE.Mesh(part.thick, thickMat) : new THREE.Mesh(lootPlane, lootMat(item)); };
+
+function lootMesh(item) {
+  if (FIELD_TOOLS.has(item)) {
+    const mesh = new THREE.Mesh(fieldToolGeometry(item), fieldToolMaterial());
+    mesh.scale.setScalar(0.46); mesh.rotation.z = -0.48; return mesh;
+  }
+  const b = blocks.byName[item];
+  if (SUPPLIES[supplyModel(item)] || (b?.faces && !b.hidden)) {
+    const id = barIdOf(item), mesh = heldMesh(id).clone();
+    mesh.scale.setScalar(SUPPLIES[supplyModel(item)] ? 0.55 : 0.32); return mesh;
+  }
+  if(media.has(item))return new THREE.Mesh(media.look(item).geometry,bitMat);
+  const part = PART_ITEMS[item] && partOf(item);
+  if(!part)return new THREE.Mesh(lootPlane,lootMat(item));
+  const drop=new THREE.Mesh(part.geometry,bitMat);
+  if(Object.hasOwn(MILL_ITEMS,item))drop.scale.setScalar(.38);
+  return drop;
+}
 // Loot dropped from the item menu waits a moment before it can be picked up again.
 const LOOT_WAIT = 2;
+// Keep ground stock with its world. Loading a save must not issue another drop event.
+function savedPiles() {
+  const piles=lying.map(l => ({item:l.item, by:l.by, n:l.n, pos:l.pos.toArray(), wait:Math.max(0,l.wait || 0)}));
+  // A save while a drive is airborne must still contain its one physical owner.
+  for(const t of thrown)if(media.has(t.item))piles.push({item:t.item,by:t.by,n:1,pos:t.pos.toArray(),wait:LOOT_WAIT});
+  return piles;
+}
+function restorePiles(rows) {
+  if (!Array.isArray(rows)) return;
+  for (const row of rows) {
+    if (typeof row?.item !== 'string' || !Number.isSafeInteger(row.n) || row.n < 1 ||
+        !Array.isArray(row.pos) || row.pos.length !== 3 || !row.pos.every(Number.isFinite) ||
+        !itemLook(row.item)) continue;
+    const wait = Number.isFinite(row.wait) ? Math.max(0,row.wait) : 0;
+    addPile(row.item, typeof row.by === 'string' ? row.by : 'you', new THREE.Vector3(...row.pos), row.n, wait);
+  }
+}
+function addPile(item, by, pos, n, wait) {
+  const pile = {item, by, n, wait, pos, mesh:lootMesh(item), tag:null};
+  pile.mesh.position.copy(pos);
+  scene.add(pile.mesh);
+  lying.push(pile);
+  if (n > 1) lyingCount(pile);
+}
 function layLoot(item, by, [x, y, z], n = 1, wait = 0) {
   const pos = new THREE.Vector3(x + 0.5, y + LIE, z + 0.5), near = lying.find(l => l.item === item && l.pos.distanceTo(pos) <= 1 + 1e-6);
   if (near) { near.n += n; near.wait = Math.max(near.wait || 0, wait); lyingCount(near); }
-  else { const l = { item, by, n, wait, pos, mesh: lootMesh(item), tag: null }; l.mesh.position.copy(pos); scene.add(l.mesh); lying.push(l); if (n > 1) lyingCount(l); }
+  else addPile(item, by, pos, n, wait);
   tell({ did: 'drop', item, by, lies: true });
 }
 function lyingCount(l) { dropSprite(l.tag); l.tag = l.n > 1 ? wordSprite(String(l.n)) : null; if (l.tag) { l.tag.position.y = 0.35; l.mesh.add(l.tag); } }
 function lyingGone(l) { const i = lying.indexOf(l); if (i >= 0) lying.splice(i, 1); dropSprite(l.tag); scene.remove(l.mesh); }
 const stopsLoot = (x, y, z) => { const id = world.get(x, y, z), d = blocks.list[id]; return world.bits.has(x + ',' + y + ',' + z) || id !== AIR && !!d && !d.liquid && !d.marker && !d.plant; };
+// One short notice covers the entire group, including several cards under one case.
+let lootNoticeAt=-Infinity;
+function collectPile(l) {
+  const n = Math.min(l.n, bagRoomCount(l.item));
+  if (n) {
+    for (let i=0; i<n; i++) bag.push({item:l.item, by:l.by, at:Date.now()});
+    workSavePending = true;
+    tell({did:'picked up', item:l.item, n, by:'you'});
+    l.n -= n;
+    if (!l.n) { lyingGone(l); return n; }
+    lyingCount(l);
+  }
+  l.wait=LOOT_WAIT;
+  return n;
+}
+function pickupNotice(count,full,manual=false){
+  if(count)barCounts();
+  if(!full && !count)return;
+  const now=performance.now();
+  if(!manual && !count && now<lootNoticeAt)return;
+  lootNoticeAt=now+5000;
+  toast((count?'Picked up '+count:'')+(count && full?' · ':'')+(full?'Storage full · Make room with E':''));
+}
 function lyingTick(dt) {
+  let total=0,full=false;
   for (const l of lying.slice()) {
     if (!lying.includes(l)) continue;
     l.mesh.rotation.y = l.spinAt === undefined ? l.mesh.rotation.y + dt * 2 : l.spinAt;
@@ -5283,16 +7675,241 @@ function lyingTick(dt) {
     if (l.wait > 0) { l.wait -= dt; continue; }
     const p = player.pos, near = Math.hypot(l.pos.x - p.x, l.pos.y - Math.max(p.y, Math.min(p.y + 1.7, l.pos.y)), l.pos.z - p.z);
     if (flight.on || near > breaking.pickReach) continue;
-    for (let i = 0; i < l.n; i++) bag.push({ item: l.item, by: l.by, at: Date.now() });
-    tell({ did: 'picked up', item: l.item, n: l.n, by: 'you' }); lyingGone(l);
+    total+=collectPile(l);
+    if(l.n && !l.warned){full=true;l.warned=true;}
   }
+  if(total || full)pickupNotice(total,full);
+}
+// ---- Thrown items, live fish and the crab's dance ----
+// Thrown, an item spins as its picture and lies where it lands; a fish landing in water swims as a live fish of its
+// kind, for good in a tank (water walled and floored by built blocks) as the thrower's tame. The numbers are here.
+const THROW = { speed: 9, up: 3, g: 20, spin: 9, wait: 0.6, reach: 4.5, fishSpeed: 1.1, fishFar: 96, fishLife: 300, fishMost: 64, tankMost: 2048, crabNear: 8, crabGive: 15, dance: 20, eat: 1 };
+const thrown = [], swimmers = [];
+let swimNext = 1;
+// A thrown item's fish kind: its own, a plain fish as carp; null for anything else.
+const fishOfItem = item => (item === 'fish' ? 'carp' : /^fish_/.test(item) && FISH_TYPES[item.slice(5)] ? item.slice(5) : null);
+// A drop counts as thrown only off every window, never on empty space inside one.
+// The bars count as a window: a thing dropped on them is set in a slot, never thrown.
+const offWindows = t => !(t && t.closest && (t.closest('.movable') || t.closest('#bars')));
+function throwItem(item, by = 'you', n = 1) {
+  const dir = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation), pos = camera.position.clone().addScaledVector(dir, 0.6), vel = dir.multiplyScalar(THROW.speed);
+  vel.y += THROW.up;
+  const mesh = lootMesh(item); mesh.position.copy(pos); scene.add(mesh);
+  thrown.push({ item, by, n, pos, vel, mesh, t: 0 });
+  tell({ did: 'throw', item, n, by });
+  return true;
+}
+// The food or kitchen item in the hand thrown, one or a whole stack with the bag's own; the next of it from the bag
+// taken into the hand.
+function throwHand(whole) {
+  const it = state.handItem != null ? itemOf(state.handItem) : null; if (!it || !(it.food || it.kitchen)) return 0;
+  let n = 1;
+  if (whole) for (let i = bag.length - 1; i >= 0 && n < stackSize(it.name); i--) if (bag[i].item === it.name) { bag.splice(i, 1); n++; }
+  throwItem(it.name, 'you', n);
+  const i = bag.findIndex(c => c.item === it.name); if (i >= 0) bag.splice(i, 1); else handHold(null);
+  return n;
+}
+// What a bag cell, a hotbar slot or the hand holds: the item, a whole throw's count and the cell's place.
+const barItemName = id => (id >= ITEM ? heldName(id) : id >= 0 && blocks.list[id] ? blocks.list[id].name : null);
+function throwSpot(el) {
+  const c = el && el.closest ? el.closest('#bagw [data-src="bag"][data-item], #imenu [data-src="bag"][data-item]') : null;
+  if (c) return { item: c.dataset.item, n: Number(c.dataset.n) || 1, at: c.dataset.at || null };
+  const d = el && el.closest ? el.closest('#bar > div') : null; if (!d) return null;
+  if (d.classList.contains('hand')) return state.handItem != null ? { hand: true, at: 'hand' } : null;
+  const i = [...document.querySelectorAll('#bar > div:not(.hand)')].indexOf(d), item = i < 0 ? null : barItemName(bars[state.bar][i]);
+  return item ? { item, n: stackSize(item), at: 'bar:' + i } : null;
+}
+// One thrown, or the whole stack; only what the bag holds, so Creative's endless blocks are never thrown.
+function throwFrom(s, whole) {
+  if (!s) return 0;
+  if (s.hand) return throwHand(whole);
+  const have = bag.filter(c => c.item === s.item).length, n = Math.min(have, whole ? s.n : 1, stackSize(s.item)); if (n < 1) return 0;
+  if (s.at) (whole ? bagHoldGone : bagHoldTake)(s.at);
+  return throwStack(s.item, n) ? n : 0;
+}
+// Q in the game: the hand's or the held slot's item, one or (with Shift) its stack.
+function throwHeld(whole) {
+  if (state.slot === HAND) return throwHand(whole) > 0;
+  const item = barItemName(heldId());
+  return !!item && throwFrom({ item, n: stackSize(item) }, whole) > 0;
+}
+// Q over a window: one from the stack under the mouse, Shift+Q the whole stack, held each cell passed once. The mouse
+// is kept as a place and read at the key, as a throw redraws the cells under it; either key let go ends it.
+let throwAt = null, throwSweep = null;
+const throwUnder = at => (at ? document.elementFromPoint(at[0], at[1]) : null);
+function throwPath(from, to) {
+  const steps = from ? Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 6)) : 1;
+  for (let i = from ? 1 : 0; i <= steps; i++) throwOver(throwUnder(from ? [from[0] + (to[0] - from[0]) * i / steps, from[1] + (to[1] - from[1]) * i / steps] : to), true);
+}
+function throwOver(el, whole) {
+  const s = throwSpot(el); if (!s) return 0;
+  if (throwSweep) { if (throwSweep.has(s.at)) return 0; throwSweep.add(s.at); }
+  const n = throwFrom(s, whole);
+  if (n) { if (wearing.shown()) wearing.draw(); itemMenuDraw(); barCounts(); }
+  return n;
+}
+function throwKey(e) {
+  const a = document.activeElement;
+  if (e.repeat || (a && (/^(INPUT|TEXTAREA)$/.test(a.tagName) || a.isContentEditable))) return false;
+  throwSweep = e.shiftKey ? new Set() : null;
+  return throwOver(throwUnder(throwAt), e.shiftKey) > 0;
+}
+function thrownTick(dt) {
+  const water = blocks.byName.water.id;
+  for (const o of thrown.slice()) {
+    o.t += dt; o.vel.y -= THROW.g * dt;
+    const next = o.pos.clone().addScaledVector(o.vel, dt), x = Math.floor(next.x), y = Math.floor(next.y), z = Math.floor(next.z), cell = world.peek(x, y, z), wet = cell === water;
+    // Every fish of the stack swims; in a tank each is a tame, in open water the oldest wild one makes way at the most.
+    if (wet && fishOfItem(o.item)) {
+      const tank = tankOf(x, y, z);
+      thrownGone(o); for (let i = 0; i < o.n; i++) { if (!tank) swimRoom(); swimAdd(fishOfItem(o.item), next, tank, o.by); }
+      continue;
+    }
+    if (cell === undefined || wet || stopsLoot(x, y, z) || next.y < -256 || o.t > 10) { thrownLand(o); continue; }
+    o.pos.copy(next); o.mesh.position.copy(o.pos); o.mesh.quaternion.copy(camera.quaternion); o.mesh.rotateZ(o.t * THROW.spin);
+  }
+}
+// A cell dragged off both windows: its own count thrown as one stack, never more than a stack or the bag holds.
+function throwStack(item, want) {
+  const n = Math.min(bag.filter(c => c.item === item).length, stackSize(item), Number(want) || stackSize(item)); if (n < 1) return false;
+  for (let i = bag.length - 1, left = n; i >= 0 && left; i--) if (bag[i].item === item) { bag.splice(i, 1); left--; }
+  return throwItem(item, 'you', n);
+}
+function thrownGone(o) { const i = thrown.indexOf(o); if (i >= 0) thrown.splice(i, 1); scene.remove(o.mesh); }
+function thrownLand(o) {
+  thrownGone(o);
+  const at = [Math.floor(o.pos.x), Math.floor(o.pos.y), Math.floor(o.pos.z)];
+  layLoot(o.item, o.by, at, o.n, THROW.wait);
+  if (fishOfItem(o.item)) { const l = lying.find(q => q.item === o.item && Math.abs(q.pos.x - at[0] - 0.5) < 1.01 && Math.abs(q.pos.z - at[2] - 0.5) < 1.01); if (l) crabFor(l); }
+}
+// Everything in the air landed now, for the checks.
+function thrownSettle() { for (let k = 0; k < 600 && thrown.length; k++) thrownTick(1 / 30); for (const o of thrown.slice()) thrownLand(o); return true; }
+// A right click on a lying item within reach picks it up, before anything else the click would do.
+function lootLookedPick() {
+  const o = camera.position, d = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation);
+  const candidates=[];
+  for(const l of lying){
+    const v=l.pos.clone().sub(o),t=v.dot(d);
+    if(t>0 && t<THROW.reach && v.addScaledVector(d,-t).length()<.35)candidates.push({l,t});
+  }
+  if(!candidates.length)return false;
+  candidates.sort((a,b)=>a.t-b.t);
+  for(const {l} of candidates){
+    const n=collectPile(l);
+    if(n){pickupNotice(n,!!l.n,true);return true;}
+  }
+  pickupNotice(0,true,true);return true;
+}
+// A tank: the water joined to a cell, walled and floored by built blocks all round (open above); null for open water
+// or a natural pool. Its cells come back to swim in. On the page frame it reads with peek: a piece not ready is no tank.
+function tankOf(x, y, z, look = (a, b, c) => world.peek(a, b, c)) {
+  const water = blocks.byName.water.id, seen = new Set(), list = [], todo = [[x, y, z]];
+  if (look(x, y, z) !== water) return null;
+  while (todo.length) {
+    const [a, b, c] = todo.pop(), k = a + ',' + b + ',' + c; if (seen.has(k)) continue; seen.add(k); list.push([a, b, c]);
+    if (list.length > THROW.tankMost) return null;
+    for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0], [0, 1, 0]]) {
+      const n = [a + dx, b + dy, c + dz], nk = n.join(','), at = look(...n);
+      if (at === undefined) return null;
+      if (at === water) { if (!seen.has(nk)) todo.push(n); continue; }
+      if (dy === 1) continue;
+      if (!world.built.has(nk) || !world.solid(...n)) return null;
+    }
+  }
+  return { cells: list, keys: seen };
+}
+function swimAdd(type, at, tank, by, rec) {
+  const body = makeFishBody(type), f = { id: swimNext++, type, body, pos: at.clone(), heading: Math.random() * Math.PI * 2, goal: null, tank, by: by || 'you', born: Date.now(), name: (rec && rec.name) || '', t: 0, speed: 0 };
+  body.root.position.copy(f.pos); scene.add(body.root); swimmers.push(f);
+  if (tank) { fishTame(f, rec); if (!rec) tell({ did: 'tamed', kind: 'fish', type, by: f.by }); }
+  return f;
+}
+function swimRoom() { const wild = swimmers.filter(f => !f.tank); if (wild.length >= THROW.fishMost) swimGone(wild.reduce((a, b) => (b.born < a.born ? b : a))); }
+function swimGone(f) { const i = swimmers.indexOf(f); if (i >= 0) swimmers.splice(i, 1); if (f.tame) tamed.delete(f.tame); scene.remove(f.body.root); f.body.dispose(); }
+// Where a fish swims next: a cell of its tank, or water within six blocks of it.
+function swimGoal(f) {
+  const water = blocks.byName.water.id;
+  if (f.tank) { const c = f.tank.cells[Math.floor(Math.random() * f.tank.cells.length)]; return new THREE.Vector3(c[0] + 0.2 + Math.random() * 0.6, c[1] + 0.25 + Math.random() * 0.5, c[2] + 0.2 + Math.random() * 0.6); }
+  for (let i = 0; i < 8; i++) { const g = f.pos.clone().add(new THREE.Vector3((Math.random() * 2 - 1) * 6, (Math.random() * 2 - 1) * 2, (Math.random() * 2 - 1) * 6)); if (world.peek(Math.floor(g.x), Math.floor(g.y), Math.floor(g.z)) === water) return g; }
+  return null;
+}
+// Each fish turns toward its goal and swims on, only through water; out of water it lies as its item. Outside a tank it
+// goes when far from the player or after five minutes.
+function swimTick(dt) {
+  const water = blocks.byName.water.id, now = Date.now(), p = player.pos;
+  for (const f of swimmers.slice()) {
+    if (!f.tank && (f.pos.distanceTo(p) > THROW.fishFar || now - f.born > THROW.fishLife * 1000)) { swimGone(f); continue; }
+    const here = world.peek(Math.floor(f.pos.x), Math.floor(f.pos.y), Math.floor(f.pos.z)); if (here === undefined) continue;
+    if (here !== water) { swimGone(f); layLoot(fishItem(f.type), f.by, [Math.floor(f.pos.x), Math.floor(f.pos.y), Math.floor(f.pos.z)]); continue; }
+    f.t += dt;
+    if (!f.goal || f.pos.distanceTo(f.goal) < 0.25) f.goal = Math.random() < 0.02 ? null : swimGoal(f);
+    if (f.goal) {
+      const to = f.goal.clone().sub(f.pos), want = Math.atan2(to.x, to.z), turn = Math.atan2(Math.sin(want - f.heading), Math.cos(want - f.heading));
+      f.heading += Math.sign(turn) * Math.min(Math.abs(turn), dt * 3);
+      f.speed = THROW.fishSpeed * Math.max(0.2, Math.cos(turn));
+      const step = Math.min(to.length(), f.speed * dt), next = f.pos.clone().add(new THREE.Vector3(Math.sin(f.heading) * step, Math.sign(to.y) * Math.min(Math.abs(to.y), step * 0.5), Math.cos(f.heading) * step));
+      if (world.peek(Math.floor(next.x), Math.floor(next.y), Math.floor(next.z)) === water && (!f.tank || f.tank.keys.has(Math.floor(next.x) + ',' + Math.floor(next.y) + ',' + Math.floor(next.z)))) f.pos.copy(next); else f.goal = null;
+    } else f.speed = 0;
+    f.body.root.position.copy(f.pos); f.body.root.rotation.y = f.heading; f.body.wag(f.t, f.speed);
+  }
+}
+
+// The crab's dance: the nearest free crab walks to the fish, takes it in its claws, dances (its stock clip) on the
+// spot, then eats it. One fish to a crab; a crab that can't reach it in 15 seconds lets it be.
+function crabFor(l) {
+  let best = null, bestD = THROW.crabNear;
+  for (const [id, c] of creatureList) {
+    if (c.walker.kind !== 'crab' || c.rave || c.rag || l.crab != null) continue;
+    const d = Math.hypot(c.walker.x - l.pos.x, c.walker.z - l.pos.z); if (d < bestD) { best = id; bestD = d; }
+  }
+  if (best == null) return null;
+  l.crab = best; creatureList.get(best).rave = { fish: l, phase: 'go', t: 0, held: null };
+  return best;
+}
+function raveTick(dt) {
+  for (const [id, c] of creatureList) {
+    const r = c.rave; if (!r) continue;
+    r.t += dt; const w = c.walker;
+    if (c.rag) { raveEnd(id, c, false); continue; }
+    if (r.phase === 'go') {
+      if (!lying.includes(r.fish) || r.t > THROW.crabGive) { raveEnd(id, c, false); continue; }
+      const dx = r.fish.pos.x - w.x, dz = r.fish.pos.z - w.z;
+      if (Math.hypot(dx, dz) > 0.9) { w.go(Math.atan2(dx, dz), 1); continue; }
+      w.halt(); lyingGone(r.fish);
+      // Held between the pincer and the jaw: a claw's length runs along its own x (figure parts are side, up, forward).
+      const claw = w.body.parts.get('rightClaw'), held = lootMesh(r.fish.item); held.scale.setScalar(2); held.userData.grip = new THREE.Vector3(1.45, 0.02, 0);
+      if (claw) claw.add(held); r.held = held; r.item = r.fish.item; facing(held);
+      r.phase = 'dance'; r.t = 0; placer.playClip(id, 'rave', 1);
+      tell({ did: 'crab dance', id, item: r.item });
+    } else if (r.phase === 'dance' && r.held) facing(r.held);
+    if (r.phase === 'dance' && r.t >= THROW.dance) {
+      placer.stopLayer(id, 1); placer.playClip(id, 'snap', 1); r.phase = 'eat'; r.t = 0;
+    } else if (r.phase === 'eat' && r.t >= THROW.eat) raveEnd(id, c, true);
+  }
+}
+// A held picture turned to face the camera whatever its holder does, as a thrown one flies, and drawn a little
+// toward the camera from its grip so the claw holding it never hides it.
+const faceQ = new THREE.Quaternion();
+function facing(m) {
+  if (!m.parent) return;
+  m.parent.getWorldQuaternion(faceQ); m.quaternion.copy(faceQ.invert().multiply(camera.quaternion));
+  if (m.userData.grip) { const at = m.parent.localToWorld(m.userData.grip.clone()); at.addScaledVector(camera.position.clone().sub(at).normalize(), 0.6); m.position.copy(m.parent.worldToLocal(at)); }
+}
+// A dance ended before the fish is eaten (the crab hurt or gone) drops the fish back where it lay.
+function raveEnd(id, c, ate, drop = !ate) {
+  const r = c.rave; c.rave = null; if (!r) return;
+  if (r.held && r.held.parent) r.held.parent.remove(r.held);
+  if (r.phase === 'dance') placer.stopLayer(id, 1);
+  if (r.fish) r.fish.crab = null;
+  if (drop && r.item && r.fish) { const p = r.fish.pos; layLoot(r.item, r.fish.by, [Math.floor(p.x), Math.floor(p.y - LIE + 1e-6), Math.floor(p.z)], r.fish.n || 1); }
+  if (ate) tell({ did: 'crab ate', id, item: r.item });
 }
 // Loot gone straight to the bag shows its count where it broke a moment, rising as it fades; more of the same adds on.
 const flashes = [];
-function flashCount(item, [x, y, z]) {
+function flashCount(item, [x, y, z], n = 1) {
   const cell = x + ',' + y + ',' + z, label = (blocks.byName[item] || catches[item] || { label: item }).label;
   let f = flashes.find(o => o.cell === cell && o.item === item);
-  if (f) { f.n++; dropSprite(f.s); } else { f = { cell, item, n: 0, y: y + 0.8 }; f.n = 1; flashes.push(f); }
+  if (f) { f.n += n; dropSprite(f.s); } else { f = { cell, item, n, y: y + 0.8 }; flashes.push(f); }
   f.left = 1.2; f.s = wordSprite('+' + f.n + ' ' + label); f.s.position.set(x + 0.5, f.y, z + 0.5); scene.add(f.s);
 }
 function flashTick(dt) {
@@ -5301,7 +7918,7 @@ function flashTick(dt) {
     if (f.left <= 0) { dropSprite(f.s); flashes.splice(flashes.indexOf(f), 1); }
   }
 }
-function lootTick(dt) { lyingTick(dt); flashTick(dt); }
+function lootTick(dt) { thrownTick(dt); lyingTick(dt); flashTick(dt); swimTick(dt); raveTick(dt); }
 // A cell turned to its next stage as one step to undo, keeping which way it faces.
 function stageCell(x, y, z, b, by) {
   return record([[x, y, z]], () => {
@@ -5326,13 +7943,13 @@ function wearOn(x, y, z, r, by) {
   if (r.done < 1 - 1e-9) return did;
   hideWear(r); wear.delete(cell);
   if (!placer.clear(x, y, z, by)) return did;
-  for (const item of lootOf(r.first, cell)) dropOf(item, by, [x, y, z]);
+  dropHarvest(r.first, cell, by, [x, y, z]);
   fell(x, y, z, by);
   return 'taken';
 }
 // Felling (767): a natural tree's log taken brings the tree down, its other logs and the seed's own leaves within three
-// blocks of its wood cleared into the bag, one step to undo. Leaves placed by hand stay.
-const WOOD = /^(log|log_stripped|trunk_white|trunk_pine|trunk_jungle|trunk_acacia)$/, LEAFY = /^(leaves|needles_|apple_hanging$)/;
+// blocks of its wood harvested together, one step to undo. Leaves placed by hand stay.
+const WOOD = /^(log|log_stripped|trunk_white|trunk_pine|trunk_jungle|trunk_acacia)$/, LEAFY = /^(leaves|needles_|vine$|apple_hanging$)/;
 function fell(x, y, z, by) {
   if (world.flat) return 0;
   const col = world.column(x, z), seed = seedWorld();
@@ -5345,34 +7962,108 @@ function fell(x, y, z, by) {
   }
   if (!cells.length) return 0;
   let logs = 0, leaves = 0;
+  const drops = new Map(), cleared = [], canopy = new Set();
   record(cells, () => {
     for (const [cx, cy, cz] of cells) {
       const name = blocks.list[world.get(cx, cy, cz)].name;
       if (!world.set(cx, cy, cz, AIR, by)) continue;
-      remesh(cx, cy, cz); dropOf(name, by, [cx, cy, cz]);
+      cleared.push([cx,cy,cz]);
       if (WOOD.test(name)) logs++; else leaves++;
+      // Roll one bundle per layer of foliage. Hanging fruit and wood pay per cell.
+      if (/^(leaves|needles_)/.test(name)) {
+        if (canopy.has(cy)) continue;
+        canopy.add(cy);
+      }
+      for (const item of lootOf(name)) drops.set(item,(drops.get(item)||0)+1);
     }
     return logs + leaves > 0;
   });
+  if (cleared.length) remeshCells(cleared);
+  // One pile per material at the cut, even for a large crown.
+  for (const [item,n] of drops) dropOf(item,by,[x,y,z],n);
   tell({ did: 'fell', x, y, z, logs, leaves, by: by || 'you' });
   return logs + leaves;
+}
+// Use the existing wear clock for assembled objects. Damage belongs to the exact placed
+// piece. A replacement at the same position never inherits its predecessor's progress.
+const timberParts=new Set(['wood_chest','watermill','windmill','small_gear','large_gear','double_bellows']);
+function fixtureAt(x,y,z,cell){
+  const rec=pieceOfCell(x,y,z);
+  const item=rec?.shop?.item;
+  const chest=rec && chests.has(rec.origin.join());
+  const tool=chest || timberParts.has(item)?'axe':'pickaxe';
+  return {rec,item,tool,requires:!!(chest || item || rec?.tankCharge!=null),
+    label:rec?.name || 'Custom block',grid:world.bits.get(cell)};
+}
+function wearFixture(x,y,z,cell,held,dt,by){
+  if(bpWorld.on || isCreative())return placer.clear(x,y,z,by)?'taken':null;
+  const grid=world.bits.get(cell);
+  let r=wear.get(cell);
+  if(!r || r.fixture?.grid!==grid || r.fixture.rec!==pieceOfCell(x,y,z)){
+    if(r)hideWear(r);
+    const fixture=fixtureAt(x,y,z,cell);
+    r={fixture,first:fixture.label,now:world.get(x,y,z),i:0,done:0,last:wearClock,
+      chain:{tool:fixture.tool,hard:fixture.requires?1:.5,stages:[[fixture.label,0]]}};
+    wear.set(cell,r);
+  }
+  const {requires,rec,tool}=r.fixture;
+  const valid=by==='her' || bag.some(e=>e.item===held);
+  const hammer=valid && HAMMERS.has(held),right=valid && fieldAction(held)===tool;
+  r.reason=rec?.shop?.drive?.items?.length?'Eject drive first':
+    rec?.shop?.board && rec.graph?'Eject program first':
+    rec?.playing?'In use':requires && !hammer && !right?(tool==='axe'?'Use axe or hammer':'Use pickaxe or hammer'):'';
+  if(r.reason)return 'blocked';
+  const secs=hammer || right?toolSeconds(r.chain,tool)*(held?.startsWith('stone_')?1.6:1):handSeconds(r.chain);
+  r.done=Math.min(1,r.done+Math.max(0,dt)/secs);
+  r.last=wearClock;
+  if(r.done<1-1e-9)return 'worn';
+  wear.delete(cell);
+  return placer.clear(x,y,z,by)?'taken':null;
+}
+
+function refreshAnvil(rec,mesh=bitMeshes.get(rec.origin.join())){
+  const r=RECIPES.find(r=>r.id===rec.shop.selected && r.stations.includes('anvil'));
+  forgePreview(mesh,r,rec.shop.hits,r && workshopGeometry(r.output[0]));
+}
+function forgeAim(hit) {
+  const rec=pieceList.get(pieceAt.get([hit.x,hit.y,hit.z].join()));
+  if(rec?.shop?.item!=='anvil')return;
+  const s=rec.shop,r=RECIPES.find(r=>r.id===s.selected && r.stations.includes('anvil'));
+  if(!r){strikes.show('Anvil',0,'Right-click to choose',true,true);return;}
+  const n=s.hits||0;
+  strikes.show(itemLook(r.output[0]).label+(r.output[1]>1?' × '+r.output[1]:''),n/r.strikes,n+' / '+r.strikes+' strikes',false,true);
 }
 // A cell worked dt seconds with what is held: 'taken', 'staged', 'worn', or null when nothing is there to break.
 function wearCell(x, y, z, held, dt, by) {
   const cell = x + ',' + y + ',' + z, id = world.get(x, y, z), b = blocks.list[id];
-  if (world.bits.has(cell)) return placer.clear(x, y, z, by) ? 'taken' : null;
+  if(world.bits.has(cell))return wearFixture(x,y,z,cell,held,dt,by);
   if (id === AIR || !b) return null;
+  if (held==='garden_shears' && clippedParts.has(b.name) && !world.floor(y) &&
+      (isCreative() || bag.some(entry=>entry.item===held))) {
+    const old = wear.get(cell);
+    if (!placer.clear(x,y,z,by)) return null;
+    if (old) { hideWear(old); wear.delete(cell); }
+    dropOf(b.name,by,[x,y,z]);
+    return 'taken';
+  }
   let r = wear.get(cell);
   if (!r || r.now !== id) {
     const st = stageOf(b);
-    if (!st) { if (!placer.clear(x, y, z, by)) return null; if (!b.liquid && !b.marker) for (const item of lootOf(b.name, cell)) dropOf(item, by, [x, y, z]); return 'taken'; }
+    if (!st) {
+      if (!placer.clear(x, y, z, by)) return null;
+      if (!b.liquid && !b.marker) dropHarvest(b.name, cell, by, [x, y, z]);
+      return 'taken';
+    }
     if (world.floor(y)) return null;
     if (r) hideWear(r);
     r = { first: b.name, chain: st.chain, i: st.i, done: st.chain.stages[st.i][1], now: id, last: wearClock, mesh: null, design: 1 + Math.floor(Math.random() * CRACK_DESIGNS) };
     wear.set(cell, r);
   }
-  const right = held === r.chain.tool || held === toolFor(b), secs = right ? toolSeconds(r.chain, held) : handSeconds(r.chain);
+  const missingTool = (held === 'stone_pick' || held === 'stone_hatchet') && !isCreative() && !bag.some(e => e.item === held);
+  const action = missingTool ? null : fieldAction(held), right = action === r.chain.tool || action === toolFor(b);
+  const secs = right ? toolSeconds(r.chain, action) * (action === held ? 1 : 1.6) : handSeconds(r.chain);
   const stuck = breaking.hands === 'floor' || breaking.hands === 'kind' && r.chain.tool === 'pickaxe' && (r.chain.hard || 1) >= 1;
+  r.reason=!right && stuck?'Use '+(r.chain.tool==='axe'?'an ':'a ')+r.chain.tool:'';
   r.done = Math.min(!right && stuck ? wearEnd(r) - 1e-6 : 1, r.done + Math.max(0, dt) / secs);
   r.last = wearClock;
   return wearOn(x, y, z, r, by);
@@ -5411,18 +8102,39 @@ function showWear(cell, r, lost) {
   if (!r.mesh) { const [x, y, z] = cell.split(',').map(Number); r.mesh = new THREE.Mesh(crackBox, crackMat(r.design, level)); r.mesh.renderOrder = 12; r.mesh.position.set(x + 0.5, y + 0.5, z + 0.5); scene.add(r.mesh); }
   r.mesh.material = crackMat(r.design, level);
 }
-// Each frame: cells left alone a while heal back toward their stage's start, never past it; grass broken to dirt grows
-// back when its time comes.
+// Damage healing follows the frame because its cracks are visible. Plant work does not: grass wakes at a slow shared
+// cadence, and its own queue remains empty until a nearby chunk or block change gives it something to reconsider.
+function growthLightChanges() {
+  if (growthWorld !== world) { growthWorld = world; growthSeen = 0; }
+  const changed = world.changed, rules = growth.rules(); let heard = 0;
+  while (growthSeen < changed.length && heard < rules.work) {
+    const c = changed[growthSeen++]; heard++;
+    if (c.by === 'world') continue;
+    for (const [cell, t] of world.trees) {
+      const [x, y, z] = cell.split(',').map(Number); if (x !== c.x || z !== c.z) continue;
+      const shape = treeShape(TREE_STAGES[t.stage] || TREE_STAGES[0], t.seed, t.kind); let top = y;
+      for (const part of shape.logs.concat(shape.leaves)) top = Math.max(top, y - 1 + part[1]);
+      if (c.y > top && c.y <= top + rules.sky) growth.wake(cell);
+    }
+  }
+}
 function wearTick(dt) {
   wearClock += dt;
-  grass.step(wearClock, { x: player.pos.x, y: player.pos.y, z: player.pos.z, flying: flight.on });
+  grassWake -= dt;
+  if (grassWake <= 0) {
+    grassWake = 0.5;
+    grass.step(wearClock, { x: player.pos.x, y: player.pos.y, z: player.pos.z, flying: flight.on });
+    growthLightChanges();
+  }
   for (const [cell, r] of wear) {
     const [x, y, z] = cell.split(',').map(Number), floor = r.chain.stages[r.i][1], end = wearEnd(r);
-    if (world.get(x, y, z) !== r.now) { hideWear(r); wear.delete(cell); continue; }
+    if (world.get(x, y, z) !== r.now || (r.fixture && (world.bits.get(cell)!==r.fixture.grid || r.fixture.rec!==pieceOfCell(x,y,z)))) {
+      hideWear(r);wear.delete(cell);continue;
+    }
     const resting = wearClock - r.last >= breaking.healAfter;
     if (resting && r.done > floor) r.done = breaking.healTime > 0 ? Math.max(floor, r.done - dt * (end - floor) / breaking.healTime) : floor;
     if (resting && r.done <= floor + 1e-9) { hideWear(r); if (r.i === 0 || breaking.left !== 'keeps') wear.delete(cell); continue; }
-    showWear(cell, r, (r.done - floor) / (end - floor));
+    if(!r.fixture)showWear(cell, r, (r.done - floor) / (end - floor));
   }
   for (const [cell, at] of regrow) {
     if (wearClock < at) continue;
@@ -5442,14 +8154,45 @@ function keepKinds(list) {
     wear.set(cell, { first, chain: st.chain, i: st.i, done: st.chain.stages[st.i][1], now: id, last: -Infinity, mesh: null, design: 1 + Math.floor(Math.random() * CRACK_DESIGNS) });
   }
 }
-function wearReset() { for (const r of wear.values()) hideWear(r); wear.clear(); regrow.clear(); for (const l of lying.slice()) lyingGone(l); }
+function wearReset() { strikes.reset(); for (const r of wear.values()) hideWear(r); wear.clear(); regrow.clear(); for (const l of lying.slice()) lyingGone(l); }
 // The left button held in Block mode: what the crosshair points at is worn each frame until it is let go.
-const holdBreak = { on: false };
-addEventListener('mouseup', e => { if (e.button === 0) holdBreak.on = false; });
-document.addEventListener('pointerlockchange', () => { if (lockedEl() !== canvas) holdBreak.on = false; });
+const holdBreak = { on:false, nextChip:0 };
+function endStrike(){holdBreak.on=false;holdBreak.nextChip=0;}
+addEventListener('mouseup', e => { if (e.button === 0) endStrike(); });
+document.addEventListener('pointerlockchange', () => { if (lockedEl() !== canvas) endStrike(); });
+addEventListener('blur',()=>{
+  endStrike();keys.clear();bitDrag=null;dragBox.visible=false;strikes.reset();
+  if(!params.has('checks') && !params.has('still') && !windowOpen() && !buildWin.shown()
+    && !document.body.classList.contains('filming'))home.show(true);
+});
+function mineHit(hit,dt){
+  const {x,y,z}=hit,cell=[x,y,z].join(),name=heldName(heldId());
+  const prev=wear.get(cell),before=prev?.done || 0;
+  const result=wearCell(x,y,z,name,dt,'you'),r=wear.get(cell);
+  if(result==='taken'){
+    strikes.burst(hit,prev?.chain.tool,true);
+    if(prev?.fixture)endStrike();
+    if(prev)strikes.show(prev.first,1);
+    return;
+  }
+  if(!r)return;
+  strikes.show(r.first,r.done,r.reason,!!r.reason);
+  if(!r.reason && r.done>before && (holdBreak.nextChip-=dt)<=0){
+    strikes.burst(hit,r.chain.tool);
+    holdBreak.nextChip=handTool.visible?strokeDuration(name):.38;
+  }
+}
 function holdTick(dt) {
-  if (!holdBreak.on || lockedEl() !== canvas) return;
-  const hit = pointAt(); if (hit) wearCell(hit.x, hit.y, hit.z, heldName(heldId()), dt, 'you');
+  strikes.tick(dt);
+  const hit=holdBreak.on && lockedEl()===canvas ? pointAt() : null;
+  if(hit)mineHit(hit,dt);
+  if (!handTool.visible) return;
+  if (stroke.time == null && hit) stroke.time = 0;
+  if (stroke.time == null) return;
+  stroke.time += dt;
+  const duration = strokeDuration(stroke.tool);
+  if (stroke.time >= duration) stroke.time = hit ? stroke.time % duration : null;
+  poseFieldTool(handTool, stroke.tool, (stroke.time || 0) / duration, camera.aspect);
 }
 // Drag with the colour bits tool (on from its Shift+right click menu) or the wand: pressed on a face, a rectangle on that face's layer
 // follows the crosshair, 64 a side at most, in bits or (the wand) whole blocks; let go, left takes them away and right
@@ -5527,6 +8270,7 @@ function aim() {
   bitDragMove(); planeGrid.visible = false;
   const id = heldId();
   const hit = lockedEl() === canvas || params.has('still') ? pointAt() : null;
+  if(hit && !holdBreak.on && heldName(id)==='cross_peen_hammer')forgeAim(hit);
   outline.visible = ghostBit.visible = false;
   if (ghostShown) { ghostShown.visible = false; ghostShown = null; }
   if (fillGhost) fillGhost.visible = false;
@@ -5544,6 +8288,14 @@ function aim() {
     const bp = itemOf(id).bp, at = blueprintSpot(bp, hit);
     bpBox.scale.set(at.W + 0.02, at.h + 0.02, at.D + 0.02); bpBox.position.set(at.ox + at.W / 2, at.oy + at.h / 2, at.oz + at.D / 2); bpBox.visible = true;
     bpGhostShown = bpGhost(bp, at.q); bpGhostShown.position.set(at.ox, at.oy, at.oz); bpGhostShown.visible = true;
+  }
+  if(hit && id>=ITEM && MACHINES.has(itemOf(id).name) && hit.from?.[1]===hit.y+1 && workReach(hit.x,hit.y,hit.z,'you')){
+    const [x,y,z]=hit.from;
+    if(world.peek(x,y,z)===AIR && !world.bits.has(hit.from.join()) && !inPlayer(x,y,z,1)){
+      const g=ghostOf(id);
+      g.rotation.y=(state.facing&3)*Math.PI/2;
+      g.position.set(x+.5,y+.5,z+.5);g.visible=true;ghostShown=g;
+    }
   }
   if (!hit || id >= ITEM || id === EMPTY) return;
   let cell = [hit.x, hit.y, hit.z];
@@ -5587,6 +8339,272 @@ function colourFor(id, bx, by, bz) {
   return v || state.colour;
 }
 
+let throwCost = '';
+// Throwing on a floor of its own in the air beside the player: Q, a drag out, landing and stacking, both pick ups, a
+// fish into a tank and into a pool, the crab's dance. The world, the bag and the player put back after.
+function throwChecks() {
+  const wrong = [], keep = { bag: bag.slice(), slot: state.slot, hand: state.handItem, pos: player.pos.clone(), yaw: player.yaw, pitch: player.pitch, mode: state.mode, lying: new Set(lying), swim: new Set(swimmers), held: waterSim.hold, binds: { ...binds } };
+  waterSim.hold = true;
+  const X = Math.floor(player.pos.x) + 40, Z = Math.floor(player.pos.z), was = new Map();
+  let Y = SEA; for (let x = X - 6; x <= X + 14; x++) for (let z = Z - 8; z <= Z + 8; z++) Y = Math.max(Y, world.column(x, z).top); Y += 8;
+  const put = (x, y, z, name, built) => { const k = x + ',' + y + ',' + z; if (!was.has(k)) was.set(k, [world.get(x, y, z), world.built.has(k)]); world.set(x, y, z, name === 'air' ? AIR : blocks.byName[name].id, 'test'); if (!built) world.built.delete(k); };
+  for (let x = X - 6; x <= X + 14; x++) for (let z = Z - 8; z <= Z + 8; z++) { put(x, Y - 2, z, 'stone'); put(x, Y - 1, z, 'stone'); for (let y = Y; y <= Y + 5; y++) put(x, y, z, 'air'); }
+  // A tank of glass, its water two deep; a pool dug in the natural floor.
+  for (let x = X + 8; x <= X + 12; x++) for (let z = Z - 2; z <= Z + 2; z++) for (let y = Y - 1; y <= Y + 2; y++) put(x, y, z, x > X + 8 && x < X + 12 && z > Z - 2 && z < Z + 2 && y >= Y ? (y <= Y + 1 ? 'water' : 'air') : y === Y + 2 ? 'air' : 'glass', true);
+  for (let x = X + 2; x <= X + 3; x++) for (let z = Z + 4; z <= Z + 5; z++) put(x, Y - 1, z, 'water');
+  const stand = () => { Object.assign(player.pos, { x: X + 0.5, y: Y, z: Z + 0.5 }); player.vel.set(0, 0, 0); player.yaw = -Math.PI / 2; player.pitch = 0; move(0); };
+  const cods = () => bag.filter(c => c.item === 'fish_cod').length, laid = item => lying.filter(l => l.item === item && !keep.lying.has(l));
+  const key = code => { dispatchEvent(new KeyboardEvent('keydown', { code })); dispatchEvent(new KeyboardEvent('keyup', { code })); };
+  try {
+    // Keys: Throw onto Space or Block onto E is refused (Q would go to a third thing); Throw onto a free key moves alone.
+    Object.assign(binds, KEY_DEFAULTS);
+    if (keyBind('throw', 'Space') || keyBind('mode', 'KeyE') || binds.jump !== 'Space' || binds.inventory !== 'KeyE' || binds.throw !== 'KeyQ') wrong.push('keys: a third thing on Q');
+    if (!keyBind('throw', 'KeyG') || binds.mode !== 'KeyQ' || binds.throw !== 'KeyG') wrong.push('keys: Throw moved alone');
+    Object.assign(binds, KEY_DEFAULTS);
+    // Jump moved off Space, then Throw onto Jump's key: Jump goes back to its own Space, Block keeps Q.
+    keyBind('jump', 'KeyJ');
+    if (!keyBind('throw', 'KeyJ') || binds.jump !== 'Space' || binds.mode !== 'KeyQ' || binds.throw !== 'KeyJ') wrong.push('keys: no fall back to the own default: ' + [binds.jump, binds.mode, binds.throw]);
+    // Older saves settled: none puts three on one key, and only Throw and Block share.
+    for (const saved of [{ jump: 'KeyQ', mode: 'Space' }, { inventory: 'KeyQ' }, { throw: 'Space' }, { mode: 'KeyE', inventory: 'KeyQ' }]) {
+      keysSettle(saved); const on = {};
+      for (const [k, c] of Object.entries(binds)) (on[c] = on[c] || []).push(k);
+      if (Object.values(on).some(l => l.length > 2 || (l.length === 2 && !keyShares(l[0], l[1])))) wrong.push('keys: save ' + JSON.stringify(saved) + ' settled to ' + JSON.stringify(on));
+    }
+    Object.assign(binds, KEY_DEFAULTS);
+    // Q: the held fish thrown, the next from the bag into the hand, the build mode left as it was; its picture spins.
+    stand(); bag.length = 0; bag.push({ item: 'fish_cod', by: 'you', at: 0 }, { item: 'fish_cod', by: 'you', at: 0 }); bag.splice(0, 1); handHold('fish_cod');
+    key('KeyQ');
+    const o = thrown[0], inHand = itemOf(state.handItem);
+    if (thrown.length !== 1 || !o || o.item !== 'fish_cod' || !inHand || inHand.name !== 'fish_cod' || cods() !== 0 || state.mode !== keep.mode) wrong.push('Q throw: ' + [thrown.length, inHand && inHand.name, cods(), state.mode]);
+    if (o) { const from = o.pos.clone(); thrownTick(1 / 30); thrownTick(1 / 30); if (o.pos.distanceTo(from) < 0.3 || o.mesh.quaternion.angleTo(camera.quaternion) < 0.3) wrong.push('flying spinning'); }
+    key('KeyQ');
+    if (state.handItem != null || thrown.length !== 2) wrong.push('the last thrown empties the hand');
+    thrownSettle();
+    const two = laid('fish_cod');
+    if (two.length !== 1 || two[0].n !== 2 || two[0].pos.y < Y) wrong.push('landed and stacked: ' + two.map(l => l.n + '@' + l.pos.y.toFixed(1)).join(' '));
+    // Picked up by walking over it, once it has waited.
+    if (two[0]) { Object.assign(player.pos, { x: two[0].pos.x, y: Y, z: two[0].pos.z }); two[0].wait = 0; lyingTick(0.01); if (laid('fish_cod').length || cods() !== 2) wrong.push('walked over: ' + cods()); }
+    // A drag off the window thrown; a drop inside a window is not off it.
+    stand(); const outN = itemMenuOut({ item: 'fish_cod', src: 'bag', n: 2 }); thrownSettle();
+    const win = document.querySelector('.movable');
+    if (outN !== 2 || laid('fish_cod').length !== 1 || laid('fish_cod')[0].n !== 2 || cods() !== 0) wrong.push('dragged out: ' + outN);
+    if (!offWindows(canvas) || (win && offWindows(win))) wrong.push('off the window only');
+    // A right click on it picks it up.
+    const l = laid('fish_cod')[0];
+    if (l) { Object.assign(player.pos, { x: l.pos.x - 2, y: Y, z: l.pos.z }); move(0); camera.lookAt(l.pos); if (!lootLookedPick() || cods() !== 2) wrong.push('right click pick up'); }
+    // A dragged cell: its own count thrown (6 of 70), never more than a stack (64 of 64 asked 100).
+    stand(); for (const l of laid('fish_cod')) lyingGone(l);
+    bag.length = 0; for (let i = 0; i < 70; i++) bag.push({ item: 'fish_cod', by: 'you', at: 0 });
+    throwStack('fish_cod', 6); const six = thrown[thrown.length - 1] || {}, after6 = cods(); throwStack('fish_cod', 100); const full = thrown[thrown.length - 1] || {};
+    if (six.n !== 6 || after6 !== 64 || full.n !== 64 || cods() !== 0) wrong.push('one stack thrown: ' + [six.n, after6, full.n, cods()]);
+    thrownSettle(); for (const l of laid('fish_cod')) lyingGone(l); bag.length = 0;
+    // Q in the game: one of the held slot's block or tool from the bag; nothing when the bag has none (Creative's
+    // endless blocks). Shift+Q: the hand's whole stack with the bag's own.
+    const barWas = bars[state.bar].slice(), tool = items.findIndex(it => it.folder === 'Tools' && !it.worn && it.name !== 'wand' && it.name !== 'editor'), n0 = thrown.length;
+    const keyS = (code, shiftKey, up = true) => { dispatchEvent(new KeyboardEvent('keydown', { code, shiftKey })); if (up) dispatchEvent(new KeyboardEvent('keyup', { code, shiftKey })); };
+    for (let i = 0; i < 3; i++) bag.push({ item: 'planks', by: 'you', at: 0 }, { item: items[tool].name, by: 'you', at: 0 });
+    bars[state.bar][0] = blocks.byName.planks.id; bars[state.bar][1] = ITEM + tool; state.slot = 0; drawBars(); stand();
+    key('KeyQ'); state.slot = 1; key('KeyQ');
+    const has = item => bag.filter(c => c.item === item).length;
+    if (thrown.length !== n0 + 2 || has('planks') !== 2 || has(items[tool].name) !== 2) wrong.push('Q throws one of a block and a tool: ' + [thrown.length - n0, has('planks'), has(items[tool].name)]);
+    bag.length = 0; state.slot = 0; key('KeyQ');
+    if (thrown.length !== n0 + 2) wrong.push('Q throws nothing the bag lacks');
+    for (let i = 0; i < 10; i++) bag.push({ item: 'fish_cod', by: 'you', at: 0 });
+    handHold('fish_cod'); keyS('KeyQ', true);
+    if ((thrown[thrown.length - 1] || {}).n !== 11 || cods() !== 0 || state.handItem != null) wrong.push('Shift+Q throws the hand stack: ' + (thrown[thrown.length - 1] || {}).n);
+    thrownSettle(); for (const it of ['planks', items[tool].name, 'fish_cod']) for (const l of laid(it)) lyingGone(l);
+    // Over the BAG: Q over a cell throws one, Shift+Q its whole stack; held while the mouse moves, each cell it enters
+    // once. Emptied cells stay where they were while the window is open, and the hold goes when it shuts.
+    const fill = () => { bag.length = 0; for (let i = 0; i < 70; i++) bag.push({ item: 'fish_cod', by: 'you', at: 0 }); for (let i = 0; i < 5; i++) bag.push({ item: 'fish_clownfish', by: 'you', at: 0 }); for (let i = 0; i < 10; i++) bag.push({ item: 'planks', by: 'you', at: 0 }); };
+    const cellsNow = () => [...document.querySelectorAll('#bagw [data-bagkind] .g6 > i')].map(c => (c.dataset.item ? c.dataset.item + 'x' + c.dataset.n : '-'));
+    const cellOf = (item, n) => document.querySelector('#bagw [data-bagkind] [data-src="bag"][data-item="' + item + '"]' + (n ? '[data-n="' + n + '"]' : ''));
+    const mid = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const moveTo = ([clientX, clientY]) => (document.elementFromPoint(clientX, clientY) || document.body).dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX, clientY, shiftKey: !!throwSweep }));
+    const over = el => { if (el) moveTo(mid(el)); };
+    const point = el => { const was = throwSweep; throwSweep = null; over(el); throwSweep = was; };
+    fill(); bagHold.clear(); wearing.open('you', 'bag'); wearing.draw();
+    const c0 = cellsNow(), t0 = thrown.length;
+    // Q over the 64 cell: one off that cell, the 6 beside it left as it was.
+    const at64 = c0.indexOf('fish_codx64'), sameBut = (a, i, v) => a.map((c, k) => (k === i ? v : c)).join();
+    point(cellOf('fish_cod', 64)); key('KeyQ');
+    const c1 = cellsNow();
+    if (thrown.length !== t0 + 1 || (thrown[thrown.length - 1] || {}).n !== 1 || cods() !== 69 || at64 < 0 || c1.join() !== sameBut(c0, at64, 'fish_codx63')) wrong.push('Q over a cell: ' + [thrown.length - t0, cods(), c1.join(' ')]);
+    // Q again with the mouse not moved: the cell under it was drawn anew, and it still throws from it.
+    key('KeyQ'); if (thrown.length !== t0 + 2 || cods() !== 68 || cellsNow().join() !== sameBut(c0, at64, 'fish_codx62')) wrong.push('Q twice with the mouse still: ' + [thrown.length - t0, cods(), cellsNow().join(' ')]);
+    point(cellOf('fish_cod', 62)); keyS('KeyQ', true);
+    const c2 = cellsNow();
+    if ((thrown[thrown.length - 1] || {}).n !== 62 || cods() !== 6 || at64 < 0 || c2[at64] !== '-' || c2.length !== c1.length || c2.filter((c, i) => i !== at64 && c !== c1[i] && !/^fish_cod/.test(c1[i])).length) wrong.push('Shift+Q over a cell: ' + [cods(), c1.join(' '), '>', c2.join(' ')]);
+    const t2 = thrown.length; point(cellOf('fish_clownfish')); keyS('KeyQ', true, false);
+    over(cellOf('planks')); over(cellOf('fish_cod')); const swept = cellsNow(); over(document.querySelector('#bagw [data-bagkind] .g6 > i.empty'));
+    dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyQ', shiftKey: true }));
+    const c3 = cellsNow(), gone = c2.map((c, i) => (c !== '-' && c3[i] === '-' ? i : -1)).filter(i => i >= 0);
+    if (thrown.length !== t2 + 3 || bag.length !== 0 || gone.length !== 3 || c3.length !== c2.length || swept.join() !== c3.join() || throwSweep) wrong.push('held Shift+Q sweep: ' + [thrown.length - t2, bag.length, gone.length, c3.join(' ')]);
+    wearing.open(null); bagHoldTick(); fill(); wearing.open('you', 'bag'); wearing.draw();
+    if (cellsNow().join() !== c0.join()) wrong.push('the hold goes when the window shuts: ' + cellsNow().join(' '));
+    // A fast pass: held Shift+Q, one move from the row's first cell to its last throws every cell between.
+    const row = [...document.querySelectorAll('#bagw [data-bagkind] .g6')].find(g => g.querySelectorAll('[data-src="bag"]').length === 3);
+    const rowCells = row ? [...row.querySelectorAll('[data-src="bag"]')] : [], t5 = thrown.length;
+    if (rowCells.length === 3) {
+      const ends = [mid(rowCells[0]), mid(rowCells[rowCells.length - 1])];
+      point(rowCells[0]); keyS('KeyQ', true, false); moveTo(ends[1]);
+      dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyQ', shiftKey: true }));
+      if (thrown.length - t5 !== rowCells.length) wrong.push('a fast pass over a row: ' + (thrown.length - t5) + ' of ' + rowCells.length);
+    } else wrong.push('no row of three cells to pass over');
+    // A sweep left held as the window shuts, or past a blur, throws nothing more: not a hotbar stack under the mouse.
+    point(cellOf('planks')); keyS('KeyQ', true, false); const t7 = thrown.length, hot = document.querySelector('#bar > div:not(.hand)');
+    wearing.open(null); over(hot);
+    if (thrown.length !== t7 || throwSweep) wrong.push('a sweep after the window shut: ' + (thrown.length - t7));
+    wearing.open('you', 'bag'); wearing.draw(); point(cellOf('fish_clownfish')); keyS('KeyQ', true, false); dispatchEvent(new Event('blur'));
+    if (throwSweep) wrong.push('a sweep kept past a blur');
+    dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyQ', shiftKey: true })); wearing.open(null); bagHoldTick();
+    // A new sort drops the old order's empty cells; the hold starts afresh under it.
+    wearing.open(null); bagHoldTick(); fill(); wearing.open('you', 'bag'); wearing.draw();
+    point(cellOf('planks')); keyS('KeyQ', true);
+    const sorter = document.querySelector('#bagw [data-a="bagSort"]');
+    if (sorter) { sorter.focus(); sorter.value = 'name'; sorter.dispatchEvent(new Event('change')); sorter.focus(); sorter.value = 'kind'; sorter.dispatchEvent(new Event('change')); }
+    const resorted = cellsNow();
+    bagHold.clear(); wearing.draw(); const fresh = cellsNow();
+    if (!sorter || resorted.join() !== fresh.join()) wrong.push('a sort back keeps old empty cells: ' + resorted.join(' ') + ' / ' + fresh.join(' '));
+    if (document.activeElement === sorter) wrong.push('the sort keeps the keys after a change');
+    point(cellOf('fish_clownfish')); const t6 = thrown.length; key('KeyQ');
+    if (thrown.length !== t6 + 1) wrong.push('Q after a sort change');
+    // Q over a hotbar slot with the window open: one of its item. A short page puts the window over the bar, so it is
+    // cut to end above the bar for this throw and given back after.
+    fill(); wearing.draw();
+    const ww = document.getElementById('wearw'), wwH = ww.style.height;
+    ww.style.height = Math.max(120, document.getElementById('bars').getBoundingClientRect().top - ww.getBoundingClientRect().top - 8) + 'px';
+    const shown = [...document.querySelectorAll('#bar > div:not(.hand)')].findIndex(d => { const e = document.elementFromPoint(...mid(d)); return e && e.closest('#bar > div') === d; });
+    if (shown >= 0) { bars[state.bar][shown] = blocks.byName.planks.id; drawBars(); }
+    const t4 = thrown.length; if (shown >= 0) { point(document.querySelectorAll('#bar > div:not(.hand)')[shown]); key('KeyQ'); }
+    if (shown < 0 || thrown.length !== t4 + 1 || has('planks') !== 9) wrong.push('Q over a hotbar slot: ' + [shown, thrown.length - t4, has('planks')]);
+    ww.style.height = wwH;
+    wearing.open(null); bagHoldTick(); throwAt = null; thrownSettle(); for (const it of ['planks', 'fish_cod', 'fish_clownfish']) for (const l of laid(it)) lyingGone(l);
+    bars[state.bar].splice(0, barWas.length, ...barWas); bag.length = 0; drawBars();
+    // Into the tank: a live fish of its kind, a tame, kept past five minutes and through a save; it swims only in the tank.
+    stand(); throwItem('fish_clownfish'); const t = thrown[thrown.length - 1]; t.pos.set(X + 10.5, Y + 2.5, Z + 0.5); t.vel.set(0, -1, 0); thrownSettle();
+    const f = swimmers.find(s => !keep.swim.has(s) && s.type === 'clownfish');
+    if (!f || !f.tank || laid('fish_clownfish').length || !tamesList().some(m => m.fish && m.sid === f.id && m.type === 'clownfish')) wrong.push('into the tank: ' + (f ? 'no tank' : 'no fish'));
+    if (f) {
+      // Its card in the Tames tab: the fish's picture, its name, no mode; picked, no modes or rings beside it.
+      const fr = [...tamed.values()].find(r => r.fish && r.sid === f.id); wearing.open('you', 'tames');
+      if (fr) { tameState.pick = fr.tid; drawTames(); }
+      const card = fr && document.querySelector('#tameList .tameRail [data-tid="' + fr.tid + '"]');
+      if (!card || !card.querySelector('img') || card.querySelector('i') || document.querySelector('#tameList .tameFocus [data-do="setMode"]')
+        || document.querySelector('#tameList .tameFacts .rings')) wrong.push('the tank fish in the Tames tab');
+      wearing.open(null);
+      let out = 0; f.born -= (THROW.fishLife + 60) * 1000;
+      for (let i = 0; i < 120; i++) { swimTick(0.05); if (!f.tank.keys.has(Math.floor(f.pos.x) + ',' + Math.floor(f.pos.y) + ',' + Math.floor(f.pos.z))) out++; }
+      if (!swimmers.includes(f) || out) wrong.push('stays in its tank (' + out + ' out)');
+      const kept = JSON.parse(JSON.stringify(tamesSaved())); tamesLoad(kept);
+      if (!swimmers.some(s => s.type === 'clownfish' && s.tank)) wrong.push('tank fish not kept');
+      // Released, the tank fish leaves the tank.
+      const back = [...tamed.values()].find(r => r.fish && r.type === 'clownfish');
+      if (!back || !tameRelease(back.tid) || swimmers.some(s => s.type === 'clownfish' && !keep.swim.has(s))) wrong.push('released fish still swims');
+    }
+    // A pool in the natural floor is no tank; a fish there goes after its time.
+    if (tankOf(X + 2, Y - 1, Z + 4) !== null) wrong.push('a natural pool taken for a tank');
+    const wild = swimAdd('cod', new THREE.Vector3(X + 2.5, Y - 0.5, Z + 4.5), null, 'you'); wild.born -= (THROW.fishLife + 1) * 1000; swimTick(0.05);
+    if (swimmers.includes(wild)) wrong.push('open water fish kept past its time');
+    // The crab: a thrown fish landing beside it taken in its claws, 20 seconds of dancing, then eaten.
+    const clip = (STOCK_CLIPS.crab || []).find(c => c.name === 'rave');
+    if (!clip || clip.kind !== 'loop' || !clip.keys.anchor || !clip.keys.leftShoulder) wrong.push('no rave clip');
+    const crab = placer.creature('crab', X + 4.5, Z - 4.5, 0), c = crab != null && creatureList.get(crab);
+    if (!c) wrong.push('no crab');
+    else {
+      throwItem('fish_cod'); const g = thrown[thrown.length - 1]; g.pos.set(c.walker.x, Y + 1.5, c.walker.z); g.vel.set(0, -1, 0); thrownSettle();
+      const r = c.rave; raveTick(0.1);
+      const dancing = !!r && r.phase === 'dance' && c.anim.playing().some(([n, name]) => n === 1 && name === 'rave') && !!r.held && !!r.held.parent && !laid('fish_cod').length;
+      if (!dancing) wrong.push('crab takes the fish and dances: ' + (r ? r.phase : 'never went'));
+      raveTick(THROW.dance - 1); if (!c.rave || c.rave.phase !== 'dance') wrong.push('stopped dancing before 20 seconds');
+      raveTick(1.1); raveTick(THROW.eat + 0.1);
+      if (c.rave || (r && r.held && r.held.parent)) wrong.push('fish not eaten');
+      // A crab gone mid-dance leaves the fish lying again, free for the next crab.
+      throwItem('fish_cod'); const h = thrown[thrown.length - 1]; h.pos.set(c.walker.x, Y + 1.5, c.walker.z); h.vel.set(0, -1, 0); thrownSettle(); raveTick(0.1);
+      const mid = c.rave && c.rave.phase === 'dance'; placer.creatureGone(crab); const back = laid('fish_cod');
+      if (!mid || back.length !== 1 || back[0].n !== 1) wrong.push('fish lost when the crab went mid-dance');
+      for (const l of back) lyingGone(l);
+    }
+    // A crab gone while it walks to a fish: the fish no longer kept for it.
+    const walker = placer.creature('crab', X + 4.5, Z - 4.5, 0), w2 = walker != null && creatureList.get(walker);
+    if (w2) {
+      throwItem('fish_cod'); const k = thrown[thrown.length - 1]; k.pos.set(w2.walker.x + 3, Y + 1.5, w2.walker.z); k.vel.set(0, -1, 0); thrownSettle(); raveTick(0.01);
+      const l = laid('fish_cod')[0], going = !!w2.rave && w2.rave.phase === 'go' && l && l.crab === walker;
+      placer.creatureGone(walker);
+      if (!going || !l || l.crab != null || !lying.includes(l)) wrong.push('the fish still kept for a crab gone mid-walk');
+      if (l) lyingGone(l);
+    }
+    // At the most, the oldest wild fish makes way and nothing lies as loot; fish into a tank are all tames past it.
+    const mostWas = THROW.fishMost;
+    try {
+      for (const s of swimmers.slice()) if (!keep.swim.has(s)) swimGone(s);
+      THROW.fishMost = 3;
+      const pool = () => swimmers.filter(s => !keep.swim.has(s) && !s.tank);
+      throwItem('fish_cod', 'you', 2); let p = thrown[thrown.length - 1]; p.pos.set(X + 2.5, Y + 0.5, Z + 4.5); p.vel.set(0, -1, 0); thrownSettle();
+      const firstTwo = pool().map(s => s.id);
+      throwItem('fish_cod', 'you', 2); p = thrown[thrown.length - 1]; p.pos.set(X + 2.5, Y + 0.5, Z + 4.5); p.vel.set(0, -1, 0); thrownSettle();
+      const now = pool().map(s => s.id);
+      if (now.length !== 3 || now.includes(firstTwo[0]) || !now.includes(firstTwo[1]) || laid('fish_cod').length) wrong.push('wild fish at the most: ' + now + ' after ' + firstTwo + ', ' + laid('fish_cod').length + ' lying');
+      throwItem('fish_clownfish', 'you', 5); p = thrown[thrown.length - 1]; p.pos.set(X + 10.5, Y + 2.5, Z + 0.5); p.vel.set(0, -1, 0); thrownSettle();
+      const tanked = swimmers.filter(s => !keep.swim.has(s) && s.tank && s.tame);
+      if (tanked.length !== 5 || pool().length !== 3) wrong.push('tank fish past the most: ' + tanked.length + ' tames, ' + pool().length + ' wild');
+    } finally { THROW.fishMost = mostWas; }
+    for (const s of swimmers.slice()) if (!keep.swim.has(s)) swimGone(s);
+    // A frame's cost with the most wild fish swimming against none, its slowest but one in a hundred.
+    const frames = () => { const took = []; for (let i = 0; i < 120; i++) { const t0 = performance.now(); swimTick(1 / 60); renderer.render(scene, camera); took.push(performance.now() - t0); } took.sort((a, b) => a - b); return took[Math.floor(took.length * 0.99)]; };
+    stand(); camera.lookAt(X + 2.5, Y - 0.5, Z + 4.5);
+    const none = frames();
+    for (let i = 0; i < THROW.fishMost; i++) swimAdd(['cod', 'tuna', 'clownfish', 'eel'][i % 4], new THREE.Vector3(X + 2.2 + (i % 8) * 0.08, Y - 0.5, Z + 4.2 + Math.floor(i / 8) * 0.1), null, 'you');
+    const most = frames();
+    throwCost = 'fish frame p99 ' + most.toFixed(1) + ' ms with ' + THROW.fishMost + ' fish, ' + none.toFixed(1) + ' ms with none';
+    for (const s of swimmers.slice()) if (!keep.swim.has(s)) swimGone(s);
+  } finally {
+    for (const o of thrown.slice()) thrownGone(o);
+    for (const l of lying.slice()) if (!keep.lying.has(l)) lyingGone(l);
+    for (const s of swimmers.slice()) if (!keep.swim.has(s)) swimGone(s);
+    for (const [k, [id, built]] of was) { const [x, y, z] = k.split(',').map(Number); world.set(x, y, z, id, 'test'); if (built) world.built.add(k); else world.built.delete(k); }
+    remeshCells([...was.keys()].map(k => k.split(',').map(Number)));
+    bag.length = 0; bag.push(...keep.bag); state.slot = keep.slot; state.handItem = keep.hand; state.mode = keep.mode;
+    player.pos.copy(keep.pos); player.yaw = keep.yaw; player.pitch = keep.pitch; player.vel.set(0, 0, 0); waterSim.hold = keep.held; move(0);
+    Object.assign(binds, keep.binds); keysSave();
+  }
+  return wrong;
+}
+// Pictures to look at: the 16 fish as the 2D items lying ('items') or as live fish ('fish'), side on in four rows;
+// the crab alone by a lying fish ('crab'), dancing with it at a time in seconds ('dance', t). 'clear' takes it away.
+const throwShot = { things: [], bodies: [], crab: null };
+function throwScene(what, arg) {
+  for (const m of throwShot.things) { if (m.parent) m.parent.remove(m); } throwShot.things = [];
+  for (const b of throwShot.bodies) b.dispose(); throwShot.bodies = [];
+  if (what === 'clear') { if (throwShot.crab != null) { const c = creatureList.get(throwShot.crab); if (c) raveEnd(throwShot.crab, c, false, false); placer.creatureGone(throwShot.crab); } throwShot.crab = null; beastScene('clear'); return true; }
+  if (what === 'items' || what === 'fish') {
+    if (!beastShot.site && !beastScene('build')) return null;
+    for (const id of Object.values(beastShot.ids)) placer.creatureGone(id); beastShot.ids = {};
+    const s = beastShot.site, types = Object.keys(FISH_TYPES);
+    types.forEach((type, i) => {
+      const x = s.X + 6.7 + ((i % 4) - 1.5) * 1.45, y = s.Y + 0.55 + (3 - Math.floor(i / 4)) * 0.62, z = s.Z - 2.5;
+      const body = what === 'fish' ? makeFishBody(type) : null, m = body ? body.root : lootMesh(fishItem(type)); if (body) throwShot.bodies.push(body);
+      if (what === 'fish') m.rotation.y = -Math.PI / 2; else m.scale.setScalar(1.3);
+      m.position.set(x, y, z); scene.add(m); throwShot.things.push(m);
+      const w = wordSprite(FISH_TYPES[type].label); w.scale.set(0.9, 0.18, 1); w.position.set(x, y - 0.26, z); scene.add(w); throwShot.things.push(w);
+    });
+    ragShot.cam = [new THREE.Vector3(s.X + 6.7, s.Y + 1.5, s.Z - 6.6), new THREE.Vector3(s.X + 6.7, s.Y + 1.45, s.Z - 2.5)];
+    return types.length;
+  }
+  if (what === 'crab') {
+    if (!beastShot.site && !beastScene('build')) return null;
+    beastScene('stage', 'crab'); throwShot.crab = beastShot.one; const c = creatureList.get(throwShot.crab); if (!c) return null;
+    layLoot('fish_cod', 'you', [Math.floor(c.walker.x) + 1, beastShot.site.Y, Math.floor(c.walker.z)]); const l = lying[lying.length - 1]; l.spinAt = 0.6;
+    throwShot.fish = l; return true;
+  }
+  if (what === 'dance') {
+    const id = throwShot.crab, c = id != null && creatureList.get(id); if (!c) return null;
+    if (!c.rave || c.rave.phase === 'go') { const l = throwShot.fish; if (l && lying.includes(l)) { l.pos.set(c.walker.x, l.pos.y, c.walker.z); l.crab = id; c.rave = { fish: l, phase: 'go', t: 0, held: null }; raveTick(0); } }
+    if (!c.rave) return null;
+    c.rave.t = 0; placer.playClip(id, 'rave', 1); placer.creatureStep(id, Number(arg) || 0.5); if (c.rave.held) facing(c.rave.held); const at = o => o ? o.getWorldPosition(new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, claw = c.walker.body.parts.get('rightClaw'), tip = claw ? claw.localToWorld(new THREE.Vector3(1.66, 0.18, 0)).toArray().map(v => +v.toFixed(2)) : null; return { playing: c.anim.playing(), held: !!(c.rave.held && c.rave.held.parent), heldAt: at(c.rave.held && c.rave.held.parent ? c.rave.held : null), clawAt: at(claw), tipAt: tip, crabAt: [c.walker.x, c.walker.z].map(v => +v.toFixed(2)), lying: lying.filter(l => l.item === 'fish_cod').map(l => l.pos.toArray().map(v => +v.toFixed(2)) + (l.mesh.parent ? '' : ' nomesh')), cam: camera.position.toArray().map(v => +v.toFixed(2)) };
+  }
+  return null;
+}
+placer.throwScene = (what, arg) => throwScene(String(what), arg);
 // The spawner's step: off in the blueprint world, with still, and until a real key or click, so a page run by
 // checks stays as it was.
 let spawnWoke = false;
@@ -5594,6 +8612,205 @@ addEventListener('keydown', e => { if (e.isTrusted) spawnWoke = true; }, true);
 addEventListener('mousedown', e => { if (e.isTrusted) spawnWoke = true; }, true);
 function spawnTick(dt) { if (spawnWoke && !params.has('still') && !bpWorld.on) spawner.tick(dt, player.pos); }
 
+// Room to walk on a floor beside the player, put back after: crowns, trunks, steps, water, drops, pockets,
+// tree lines, wander spots and give-ups, and a tame following, each at its own size.
+function roamChecks() {
+  const wrong = [], seen = roamChecks.seen = {};
+  const X = Math.floor(player.pos.x) + 6, Y = Math.floor(player.pos.y), Z = Math.floor(player.pos.z), was = [];
+  const stone = blocks.byName.stone.id, leaves = blocks.byName.leaves.id, log = blocks.byName.log.id, water = blocks.byName.water.id, ids = [];
+  const lay = (x, y, z, b) => world.set(x, y, z, b, 'test');
+  for (let x = X - 3; x <= X + 36; x++) for (let z = Z - 17; z <= Z + 17; z++) for (let y = Y - 5; y <= Y + 8; y++) was.push([x, y, z, world.get(x, y, z)]);
+  const floor = () => { for (let x = X - 3; x <= X + 36; x++) for (let z = Z - 17; z <= Z + 17; z++) for (let y = Y - 5; y <= Y + 8; y++) lay(x, y, z, y < Y ? stone : AIR); roamFrame(); };
+  const put = (kind, x, z) => { const id = placer.creature(kind, x, z, 90, true); if (id == null) return null; ids.push(id); const c = creatureList.get(id); c.walker.place(x, Y, z, Math.PI / 2); return c; };
+  const idOf = c => [...creatureList].find(([, o]) => o === c)[0];
+  const run = (c, secs, each) => { const id = idOf(c); for (let t = 0; t < secs; t += 1 / 30) { each(c, t); placer.creatureStep(id, 1 / 30); } };
+  const ahead = (c, tx, tz) => c.walker.go(Math.atan2(tx - c.walker.x, tz - c.walker.z), 1);
+  const gone = () => { for (const id of ids.splice(0)) placer.creatureGone(id); };
+  const spotWas = graphHost.spot, wanderG = 'Roam wander', tidsWas = new Set(tamed.keys()), standWas = [player.pos.x, player.pos.y, player.pos.z];
+  try {
+    // A low crown: leaves two and three over the floor across the way, open ground under them.
+    floor(); for (let x = X + 10; x <= X + 16; x++) for (let z = Z - 13; z <= Z + 13; z++) { lay(x, Y + 2, z, leaves); lay(x, Y + 3, z, leaves); }
+    const horn = put('threeHorn', X + 2.5, Z + 0.5), hen = put('chicken', X + 8.5, Z + 4.5);
+    if (!horn || !hen) wrong.push('no test creatures'); else {
+      seen.room = { threeHorn: Object.assign({}, roomOf(horn)), chicken: Object.assign({}, roomOf(hen)) };
+      let under = 0; run(horn, 12, c => { ahead(c, X + 30, Z + 0.5); if (world.get(Math.floor(c.walker.x), Y + 2, Math.floor(c.walker.z)) === leaves) under += 1 / 30; });
+      let henUnder = 0; run(hen, 20, c => { ahead(c, X + 22, Z + 4.5); if (world.get(Math.floor(c.walker.x), Y + 2, Math.floor(c.walker.z)) === leaves) henUnder += 1 / 30; });
+      seen.crown = { hornUnder: +under.toFixed(2), henUnder: +henUnder.toFixed(2), henX: +(hen.walker.x - X).toFixed(1) };
+      if (under > 0.5) wrong.push('a three-horn ' + under.toFixed(1) + ' s under a crown its back does not clear');
+      if (hen.walker.x < X + 13 || henUnder < 3) wrong.push('a chicken not on under a low crown (' + (hen.walker.x - X).toFixed(1) + ', ' + henUnder.toFixed(1) + ' s under)');
+    }
+    gone();
+    // Trunks two apart across the way: a chicken passes between them.
+    floor(); for (let z = Z - 15; z <= Z + 15; z += 2) for (let y = Y; y <= Y + 3; y++) lay(X + 10, y, z, log);
+    const hen2 = put('chicken', X + 6.5, Z + 0.5);
+    if (hen2) { run(hen2, 20, c => ahead(c, X + 16, Z + 0.5)); seen.trunks = +(hen2.walker.x - X).toFixed(1); if (hen2.walker.x < X + 12) wrong.push('a chicken not between trunks two apart (' + (hen2.walker.x - X).toFixed(1) + ')'); }
+    gone();
+    // Trunks three apart, no crown: a gap a trex's legs pass but its body does not, so only its width stops it.
+    floor(); for (let z = Z - 16; z <= Z + 17; z += 3) for (let y = Y; y <= Y + 5; y++) lay(X + 10, y, z, log);
+    const rex = put('trex', X + 4.5, Z + 1);
+    if (rex) { let most = 0; run(rex, 15, c => { ahead(c, X + 20, Z + 1); most = Math.max(most, c.walker.x - X); }); seen.trunksWide = { most: +most.toFixed(1), half: +roomOf(rex).half.toFixed(2) }; if (most > 10.5) wrong.push('a trex through trunks three apart its body is wider than (' + most.toFixed(1) + ')'); }
+    gone();
+    // One-block steps up a slope: walked up, and a wander spot up them picked with a clear way.
+    floor(); for (let x = X + 8; x <= X + 36; x++) { const top = Math.min(4, Math.floor((x - X - 8) / 3) + 1); for (let z = Z - 17; z <= Z + 17; z++) for (let y = Y; y < Y + top; y++) lay(x, y, z, stone); }
+    const horn2 = put('threeHorn', X + 2.5, Z + 0.5);
+    if (horn2) {
+      let k = 0; const rand = () => ((k = (k * 9301 + 49297) % 233280) / 233280);
+      const spot = roamSpot(horn2, [X + 13.5, Y + 2, Z + 0.5], 3, rand);
+      run(horn2, 15, c => ahead(c, X + 30, Z + 0.5));
+      seen.steps = { x: +(horn2.walker.x - X).toFixed(1), up: +(horn2.walker.y - Y).toFixed(1), spot: !!spot };
+      if (!spot) wrong.push('no wander spot up one-block steps');
+      if (horn2.walker.x < X + 18 || horn2.walker.y < Y + 2.5) wrong.push('a three-horn not up one-block steps (' + (horn2.walker.x - X).toFixed(1) + ', ' + (horn2.walker.y - Y).toFixed(1) + ')');
+    }
+    gone();
+    // Water past its wading and a drop of two: no fit; a pool it wades and a step down of one: a fit.
+    floor();
+    for (let x = X + 10; x <= X + 13; x++) for (let z = Z - 2; z <= Z + 2; z++) for (let y = Y - 4; y < Y; y++) lay(x, y, z, water);
+    for (let x = X + 20; x <= X + 23; x++) for (let z = Z - 2; z <= Z + 2; z++) { lay(x, Y - 1, z, AIR); lay(x, Y - 2, z, AIR); }
+    for (let x = X + 28; x <= X + 31; x++) for (let z = Z - 2; z <= Z + 2; z++) lay(x, Y - 1, z, AIR);
+    const horn6 = put('threeHorn', X + 2.5, Z + 0.5);
+    if (horn6) {
+      const r = roomOf(horn6), w = horn6.walker, f = (x, z) => fitOn(x, z, Y, r, w.wade, false);
+      seen.ground = { deep: f(X + 11.5, Z + 0.5), drop: f(X + 21.5, Z + 0.5), step: f(X + 29.5, Z + 0.5), wade: +w.wade.toFixed(2) };
+      if (!Number.isNaN(seen.ground.deep)) wrong.push('water four deep a fit for a three-horn');
+      if (!Number.isNaN(seen.ground.drop)) wrong.push('a drop of two a fit');
+      if (seen.ground.step !== Y - 1) wrong.push('a step down of one not a fit (' + seen.ground.step + ')');
+    }
+    gone();
+    // Angry from inside a pocket of trunks open behind it, its target ahead past the far wall: it charges round, not
+    // into the wall.
+    const pocket = () => { floor(); for (let y = Y; y <= Y + 3; y++) { for (let z = Z - 6; z <= Z + 6; z++) lay(X + 12, y, z, log); for (let x = X + 2; x <= X + 12; x++) { lay(x, y, Z - 6, log); lay(x, y, Z + 6, log); } } };
+    pocket();
+    const horn3 = put('threeHorn', X + 8.5, Z + 0.5);
+    if (horn3) {
+      const how = {}; let near = Infinity, against = 0;
+      run(horn3, 40, c => {
+        const r = chaseGo(c, X + 20.5, Z + 0.5, 1.2); how[r] = (how[r] || 0) + 1;
+        near = Math.min(near, Math.hypot(c.walker.x - X - 20.5, c.walker.z - Z - 0.5));
+        if (c.walker.x > X + 9.5 && c.walker.x < X + 12 && Math.abs(c.walker.z - Z) < 6) against += 1 / 30;
+      });
+      seen.pocket = { near: +near.toFixed(1), against: +against.toFixed(1), how };
+      if (near > 3) wrong.push('an angry three-horn not round a pocket of trunks to its target (' + near.toFixed(1) + ' off)');
+      if (against > 4) wrong.push('an angry three-horn ' + against.toFixed(1) + ' s pressed on the trunks');
+      // Follow through the host goes the same way: a path made.
+      horn3.walker.place(X + 8.5, Y, Z + 0.5, Math.PI / 2); if (horn3.way) Object.assign(horn3.way, { n: 0, age: 9, failed: false });
+      roamFrame(); graphHost.go(idOf(horn3), [X + 20.5, Y, Z + 0.5], 1, 'player');
+      if (!horn3.way || !horn3.way.n) wrong.push('Follow through the host not on a path round the trunks');
+    }
+    gone();
+    // A tame following its owner out of the same pocket: on a path round it, with no give-up.
+    pocket();
+    const pet = put('threeHorn', X + 8.5, Z + 0.5);
+    if (pet) {
+      const rec = tameMake(idOf(pet), { name: 'Roam', mode: 'follow' }, TAME_CAPTURED);
+      Object.assign(player.pos, { x: X + 20.5, y: Y, z: Z + 0.5 });
+      let near = Infinity; run(pet, 40, c => { tameSteer(c); near = Math.min(near, Math.hypot(c.walker.x - X - 20.5, c.walker.z - Z - 0.5)); });
+      seen.tame = { near: +near.toFixed(1), tame: !!rec };
+      if (!rec || near > TAME.near + 1.5) wrong.push('a tame not following its owner round a pocket of trunks (' + near.toFixed(1) + ' off)');
+    }
+    Object.assign(player.pos, { x: standWas[0], y: standWas[1], z: standWas[2] });
+    gone();
+    // Angry behind a tree line (trunks under a low crown, open at one end), its target past it: round the end on a path
+    // at its size, never under the crown it does not clear.
+    const treeLine = () => { floor(); for (let z = Z - 15; z <= Z + 5; z++) for (let x = X + 11; x <= X + 13; x++) { lay(x, Y + 2, z, leaves); lay(x, Y + 3, z, leaves); if (x === X + 12 && (z - Z + 15) % 3 === 0) { lay(x, Y, z, log); lay(x, Y + 1, z, log); } } };
+    treeLine();
+    const horn4 = put('threeHorn', X + 3.5, Z - 3.5);
+    if (horn4) {
+      let near = Infinity, under = 0;
+      run(horn4, 40, c => {
+        chaseGo(c, X + 22.5, Z - 3.5, 1.2); near = Math.min(near, Math.hypot(c.walker.x - X - 22.5, c.walker.z - Z + 3.5));
+        if (world.get(Math.floor(c.walker.x), Y + 2, Math.floor(c.walker.z)) === leaves) under += 1 / 30;
+      });
+      seen.angry = { near: +near.toFixed(1), under: +under.toFixed(1) };
+      if (near > 3 || under > 0.5) wrong.push('an angry three-horn not round a tree line to its target (' + near.toFixed(1) + ' off, ' + under.toFixed(1) + ' s under the crown)');
+    }
+    gone();
+    // Its target beside a lone trunk, where its body can't stand: a plan a second at most, and it ends close.
+    floor(); for (let y = Y; y <= Y + 3; y++) lay(X + 15, y, Z, log); for (let z = Z - 3; z <= Z + 3; z++) for (let y = Y; y <= Y + 3; y++) lay(X + 10, y, z, log);
+    const horn7 = put('threeHorn', X + 3.5, Z + 0.5);
+    if (horn7) {
+      const from = ROAM.planned; let near = Infinity;
+      run(horn7, 20, c => { chaseGo(c, X + 14.5, Z + 0.5, 1.2); near = Math.min(near, Math.hypot(c.walker.x - X - 14.5, c.walker.z - Z - 0.5)); });
+      seen.beside = { plans: ROAM.planned - from, near: +near.toFixed(1) };
+      if (ROAM.planned - from > 22) wrong.push(ROAM.planned - from + ' plans in 20 s for a target its body cannot reach');
+      if (near > 2) wrong.push('a three-horn not within two of a target beside a trunk (' + near.toFixed(1) + ')');
+    }
+    gone();
+    // Wander through the host in a pocket of trunks: spots asked of it; one past the far wall gives up after two
+    // seconds shut and asks again.
+    pocket();
+    graphLib.set(wanderG, { name: wanderG, kind: '', vars: [], events: [], pages: [{ kind: 'state', name: 'Main', wires: [{ from: [1, ''], to: [2, ''] }],
+      nodes: [{ id: 1, type: 'state', x: 0, y: 0, set: { loop: true } }, { id: 2, type: 'wander', x: 0, y: 0, set: { radius: 4, 'gives up after': 0 } }] }] });
+    const roamer = put('threeHorn', X + 7.5, Z + 0.5);
+    if (roamer) {
+      const id = idOf(roamer); let asked = 0, shut = 0;
+      graphHost.spot = (who, home, radius, rand) => { asked++; return who === id && shut ? [X + 20.5, Y, Z + 0.5] : spotWas(who, home, radius, rand); };
+      roamer.graphName = wanderG; brainFor(id);
+      run(roamer, 6, c => { if (c.brain) c.brain.tick(1 / 30); });
+      seen.wander = { asked };
+      if (!asked) wrong.push('Wander not asking the host for a spot');
+      asked = 0; shut = 1; roamer.walker.place(X + 8.5, Y, Z + 0.5, Math.PI / 2); let most = 0;
+      run(roamer, 10, c => { if (c.brain) c.brain.tick(1 / 30); most = Math.max(most, c.walker.blocked || 0); });
+      seen.wander.shutAsks = asked; seen.wander.blocked = +most.toFixed(1);
+      if (asked < 2) wrong.push('Wander not giving up a spot behind a wall (' + asked + ' asks in 10 s)');
+    }
+  } finally {
+    graphHost.spot = spotWas; graphLib.delete(wanderG);
+    Object.assign(player.pos, { x: standWas[0], y: standWas[1], z: standWas[2] });
+    for (const id of ids) placer.creatureGone(id);
+    for (const tid of [...tamed.keys()]) if (!tidsWas.has(tid)) tamed.delete(tid);
+    for (const [x, y, z, b] of was) world.set(x, y, z, b, 'test');
+    roamFrame();
+  }
+  return wrong;
+}
+// A picture of room to walk: a tree line beside the player, a three-horn going after a spot past it the old way (feet
+// only, straight at it) or the new way (body room, a path); its trail laid on the screen. 'build', 'run', 'clear'.
+const roamShot = { cam: null, was: null, site: null };
+function roamScene(what, how) {
+  if (what === 'build') {
+    if (roamShot.was) roamScene('clear');
+    const X = Math.floor(player.pos.x) + 4, Y = Math.floor(player.pos.y), Z = Math.floor(player.pos.z), was = [], pieces = new Set();
+    const grass = blocks.byName.grass.id, dirt = blocks.byName.dirt.id, leaves = blocks.byName.leaves.id, log = blocks.byName.log.id;
+    for (let x = X; x <= X + 26; x++) for (let z = Z - 13; z <= Z + 13; z++) for (let y = Y - 2; y <= Y + 16; y++) {
+      const line = x >= X + 11 && x <= X + 13 && z <= Z + 5, trunk = x === X + 12 && z <= Z + 5 && (z - Z + 13) % 3 === 0;
+      const b = y === Y - 2 ? dirt : y === Y - 1 ? grass : trunk && y <= Y + 2 ? log : line && (y === Y + 2 || y === Y + 3) ? leaves : AIR;
+      was.push([x, y, z, world.get(x, y, z)]); world.set(x, y, z, b, 'test');
+      pieces.add(Math.floor(x / CHUNK) + ',' + Math.floor(y / CHUNK) + ',' + Math.floor(z / CHUNK));
+    }
+    for (const k of pieces) { const [cx, cy, cz] = k.split(',').map(Number); meshChunk(cx, cy, cz); }
+    const id = placer.creature('threeHorn', X + 3.5, Z - 3.5, 90, true);
+    roamShot.was = { cells: was, pieces }; roamShot.site = { X, Y, Z, id, to: [X + 22.5, Z - 3.5] };
+    roamShot.cam = [new THREE.Vector3(X + 13, Y + 17, Z + 12), new THREE.Vector3(X + 13, Y, Z - 2)];
+    document.body.classList.add('filming');
+    return { X, Y, Z, id };
+  }
+  if (what === 'run') {
+    const s = roamShot.site, c = s && creatureList.get(s.id); if (!c) return null;
+    const w = c.walker, trail = [], old = how === 'before';
+    w.place(s.X + 3.5, s.Y, s.Z - 3.5, Math.PI / 2); if (c.way) c.way.n = 0;
+    for (let t = 0; t < 30; t += 1 / 30) {
+      roamFrame();
+      if (old) w.go(Math.atan2(s.to[0] - w.x, s.to[1] - w.z), 1); else chaseGo(c, s.to[0], s.to[1], 1);
+      w.step(1 / 30, old ? depthAt : depthOf(c), groundProbe); c.anim.step(1 / 30); if (c.anim.busy()) clipOn(c); grounded(c); if (c.way) c.way.age += 1 / 30;
+      if (trail.length < 400 && Math.round(t * 30) % 6 === 0) trail.push([w.x, s.Y + 0.1, w.z]);
+      if (Math.hypot(w.x - s.to[0], w.z - s.to[1]) < 1.5) break;
+    }
+    camera.position.copy(roamShot.cam[0]); camera.lookAt(roamShot.cam[1]); camera.updateMatrixWorld();
+    const r = renderer.domElement.getBoundingClientRect(), v = new THREE.Vector3();
+    const px = p => { v.set(p[0], p[1], p[2]).project(camera); return [Math.round((v.x + 1) / 2 * r.width), Math.round((1 - v.y) / 2 * r.height)]; };
+    return { trail: trail.map(px), to: px([s.to[0], s.Y + 0.1, s.to[1]]), end: [+(w.x - s.X).toFixed(1), +(w.z - s.Z).toFixed(1)], off: +Math.hypot(w.x - s.to[0], w.z - s.to[1]).toFixed(1) };
+  }
+  if (what === 'clear') {
+    const s = roamShot.site; if (s && s.id != null) placer.creatureGone(s.id);
+    if (roamShot.was) {
+      for (const [x, y, z, b] of roamShot.was.cells) world.set(x, y, z, b, 'test');
+      for (const k of roamShot.was.pieces) { const [cx, cy, cz] = k.split(',').map(Number); meshChunk(cx, cy, cz); }
+    }
+    roamShot.was = roamShot.site = roamShot.cam = null; document.body.classList.remove('filming'); return true;
+  }
+  return null;
+}
+placer.roamScene = (what, how) => roamScene(String(what), String(how || ''));
 // Creature spawning on a clock of its own, so a day passes in a moment: sites, kinds by ground, the due list, ranges,
 // fish, made near and put away far, a den, kept with the world. Leaves the world and its creatures as they were.
 function spawnChecks() {
@@ -5609,29 +8826,105 @@ function spawnChecks() {
     at: id => made.get(id) || null, record: () => ({ hp: 3 }), putAway(id) { made.delete(id); return { hp: 3 }; }, build: cells => cells.flatMap(([x, y, z]) => [x, y, z]), free: () => true });
   const sp = makeSpawner(fake), zs = [];
   for (let a = 2; a < 6; a++) for (let b = 2; b < 6; b++) zs.push(sp.roll(a, b));
+  // Groups: one kind each with one leader, its size in the kind's range unless the zone's room ran out, its members
+  // round the leader; no eldritch kind on the surface.
+  const groupKinds = new Map();
   for (const z of zs) {
-    if (z.slots.filter(s => KINDS[s.kind].size === 's').length > 4) wrong.push('more than 4 small in zone ' + z.zx + ',' + z.zz);
+    const small = z.slots.filter(s => KINDS[s.kind].size === 's').length, groups = new Map();
+    const room = z.den && z.den.type ? S.smallMost : Math.min(S.smallMost, lifeOf(habitatOf(world, Math.floor((z.zx + 0.5) * S.zone), Math.floor((z.zz + 0.5) * S.zone))).most);
+    if (small > room) wrong.push(small + ' small in zone ' + z.zx + ',' + z.zz + ', room ' + room);
+    for (const s of z.slots) {
+      if (UNDER.has(s.kind)) wrong.push(s.kind + ' on the surface');
+      if (s.group) { if (!groups.has(s.group)) groups.set(s.group, []); groups.get(s.group).push(s); } else if (s.lead) wrong.push('a lone ' + s.kind + ' as a leader');
+    }
+    for (const [g, list] of groups) {
+      const kind = list[0].kind, c = COMPANY[kind], heads = list.filter(s => s.lead), spread = KINDS[kind].size === 's' ? S.spreadSmall : S.spreadBig;
+      const short = c && list.length < c[1] && (KINDS[kind].size !== 's' || small < room);
+      if (!c || short || list.length > c[2] || heads.length !== 1 || list.some(s => s.kind !== kind)) wrong.push('group ' + g + ': ' + list.length + ' ' + kind + ', ' + heads.length + ' leading');
+      else {
+        for (const s of list) if (Math.hypot(s.x - heads[0].x, s.z - heads[0].z) > spread + 1) wrong.push(kind + ' ' + Math.round(Math.hypot(s.x - heads[0].x, s.z - heads[0].z)) + ' from its leader');
+        groupKinds.set(kind, (groupKinds.get(kind) || 0) + list.length);
+      }
+    }
     for (const s of z.slots) {
       const k = KINDS[s.kind], ok = k.den ? z.den && z.den.type === k.den && Math.hypot(s.x - z.den.x, s.z - z.den.z) <= 16 : k.lands.includes(habitatOf(world, Math.floor(s.x), Math.floor(s.z)));
       if (!ok) wrong.push(s.kind + ' off its ground at ' + Math.floor(s.x) + ',' + Math.floor(s.z));
+      if (!k.den) {
+        const sx = Math.floor(s.x), sz = Math.floor(s.z), col = world.column(sx, sz);
+        if (col.tree || world.spawn(sx, sz).y > col.top + 1) wrong.push(s.kind + ' rolled onto a tree at ' + sx + ',' + sz);
+      }
     }
+  }
+  // Counted per kind: every grouped member once, three kinds or more keeping company over the sixteen zones.
+  const groupedAll = zs.reduce((n, z) => n + z.slots.filter(s => s.group).length, 0), counted = [...groupKinds.values()].reduce((a, b) => a + b, 0);
+  if (groupKinds.size < 3 || counted !== groupedAll) wrong.push('group kinds counted ' + JSON.stringify([...groupKinds]) + ' of ' + groupedAll + ' grouped');
+  // Rates by ground: a hundred zones rolled, the small groups per zone ordered as the ground's table orders them, and
+  // herds likelier on plains and savanna than in woods and pines.
+  {
+    const rs = makeSpawner(fake), per = new Map(), herds = { open: [0, 0], shut: [0, 0] };
+    for (let a = 0; a < 10; a++) for (let b = 0; b < 10; b++) {
+      const zx = -40 + a * 7, zz = -40 + b * 7, z = rs.roll(zx, zz), land = habitatOf(world, Math.floor((zx + 0.5) * S.zone), Math.floor((zz + 0.5) * S.zone));
+      if (!per.has(land)) per.set(land, []); per.get(land).push(new Set(z.slots.filter(s => KINDS[s.kind].size === 's').map((s, i) => s.group || 'one' + i)).size);
+    }
+    const mean = l => l.reduce((x, y) => x + y, 0) / l.length, tableMean = land => (lifeOf(land).small[0] + lifeOf(land).small[1]) / 2;
+    const lands = [...per].filter(([, l]) => l.length >= 4);
+    for (const [la, l1] of lands) for (const [lb, l2] of lands) if (tableMean(la) - tableMean(lb) >= 1.5 && !(mean(l1) > mean(l2))) wrong.push(la + ' rolled ' + mean(l1).toFixed(1) + ' small groups a zone, not over ' + lb + ' ' + mean(l2).toFixed(1));
+    if (lands.length < 2) wrong.push('rates: only ' + lands.length + ' grounds with four zones');
+    const sparse = lands.filter(([l]) => ['pines', 'frost', 'snow', 'desert'].includes(l)), open = per.get('meadow');
+    if (!open || open.length < 4 || !sparse.length || sparse.some(([, l]) => !(mean(open) > mean(l) + 0.8))) wrong.push('meadow not livelier than the cold and dry grounds: ' + JSON.stringify([...per].map(([l, v]) => l + ' ' + mean(v).toFixed(1))));
+    if (!(weightOn('threeHorn', 'meadow') > weightOn('threeHorn', 'woods') && weightOn('raptor', 'jungle') > weightOn('raptor', 'meadow') && weightOn('crab', 'shore') > KINDS.crab.weight && weightOn('threeHorn', 'pines') === 0)) wrong.push('company by ground: herds, packs and crabs not where they belong');
+    rs.clear(); spawnChecks.rates = Object.fromEntries([...per].map(([l, v]) => [l, +mean(v).toFixed(2) + ' x' + v.length]));
   }
   const z0 = zs.find(z => z.slots.length);
   if (!z0) wrong.push('nothing rolled over 16 zones');
   else {
     // Made near, killed, emptied for 10 to 40 minutes, refilled; every zone rerolled after a day.
     const s = z0.slots[0];
-    sp.tick(1, { x: s.x + 1, z: s.z + 1 });
+    const focus = { x: s.x + 1, z: s.z + 1 };
+    sp.tick(1, focus);
     if (s.id == null || !made.has(s.id)) wrong.push('not made near');
     else {
-      made.delete(s.id); sp.tick(1, { x: s.x + 1, z: s.z + 1 });
+      made.delete(s.id); sp.tick(1, focus);
       if (s.id != null || !(s.refill >= T.t + S.refillMin && s.refill <= T.t + S.refillMax)) wrong.push('gone not emptied for 10 to 40 minutes');
       T.t += S.refillMax + 1; sp.due(T.t);
       if (s.refill) wrong.push('not refilled');
     }
     const rolls = z0.rolls; T.t += S.reroll + 1; sp.due(T.t);
     if (z0.rolls !== rolls + 1) wrong.push('no reroll after a day');
-    for (const [id, c] of made) if (Math.hypot(c.x - s.x, c.z - s.z) > S.live + 2) wrong.push('made ' + Math.round(Math.hypot(c.x - s.x, c.z - s.z)) + ' away');
+    for (const [id, c] of made) if (Math.hypot(c.x - focus.x, c.z - focus.z) > S.live + 2) wrong.push('made ' + Math.round(Math.hypot(c.x - focus.x, c.z - focus.z)) + ' away');
+  }
+  // Made near, a group's members are led by its leader; the leader gone, by the first member still here.
+  const led = new Map(), tamedIds = new Set(), lh = Object.assign(Object.create(fake), { lead(id, to) { led.set(id, to); return true; }, tamed: id => tamedIds.has(id) }), sg = makeSpawner(lh);
+  let head = null, zh = null;
+  for (let a = 2; a < 6 && !head; a++) for (let b = 2; b < 6 && !head; b++) { zh = sg.roll(a, b); head = zh.slots.find(s => s.lead) || null; }
+  if (!head) wrong.push('no group rolled over 16 zones');
+  else {
+    const list = zh.slots.filter(s => s.group === head.group);
+    for (let i = 0; i < 80 && list.some(s => s.id == null); i++) sg.tick(1, { x: head.x + 1, z: head.z + 1 });
+    const rest = list.filter(s => s !== head);
+    if (list.some(s => s.id == null) || led.get(head.id) != null || rest.some(s => led.get(s.id) !== head.id)) wrong.push('a ' + head.kind + ' group not led by its leader');
+    else {
+      made.delete(head.id); sg.tick(1, { x: head.x + 1, z: head.z + 1 }); sg.tick(1, { x: head.x + 1, z: head.z + 1 });
+      const first = rest[0];
+      if (led.get(first.id) != null || rest.slice(1).some(s => led.get(s.id) !== first.id)) wrong.push('a ' + head.kind + ' group not led on with its leader gone');
+      // A tamed member neither leads nor is led: the next wild one leads.
+      if (rest.length >= 2) {
+        tamedIds.add(first.id); sg.tick(1, { x: head.x + 1, z: head.z + 1 });
+        if (rest.slice(2).some(s => led.get(s.id) !== rest[1].id) || led.get(rest[1].id) != null) wrong.push('a ' + head.kind + ' group still led by its tamed one');
+        tamedIds.delete(first.id);
+      }
+      // A member gone comes back within its spread of the group's head as it stands now (a block's middle from it),
+      // also when the leader comes back in the same pass; tried many times, so a lucky spot can't pass it.
+      const back = rest[rest.length - 1], spread = KINDS[back.kind].size === 's' ? S.spreadSmall : S.spreadBig;
+      for (let k = 0; k < 30; k++) {
+        for (let i = 0; i < 80 && list.some(s => s.id == null); i++) sg.tick(1, { x: head.x + 1, z: head.z + 1 });
+        if (head.id != null) made.delete(head.id);
+        made.delete(back.id); sg.tick(1, { x: head.x + 1, z: head.z + 1 }); T.t += S.refillMax + 1; sg.due(T.t);
+        const now = rest.find(s => s !== back && s.id != null && made.has(s.id)), hp = now && made.get(now.id);
+        if (!hp || back.refill || Math.hypot(back.x - hp.x, back.z - hp.z) > spread + 0.75) { wrong.push('a ' + back.kind + ' refilled ' + (hp ? Math.round(Math.hypot(back.x - hp.x, back.z - hp.z)) : '?') + ' from its group'); break; }
+      }
+    }
+    sg.clear();
   }
   // Standing, everything within 320; moving east, a zone 450 ahead but none 450 behind.
   const at = { x: 75, z: 75 }, still = sp.wanted(at, null).map(([a, b]) => a + ',' + b), going = sp.wanted(at, { x: 1, z: 0 }).map(([a, b]) => a + ',' + b);
@@ -5671,6 +8964,33 @@ function spawnChecks() {
     }
   }
   real.clear();
+  // A member past its spread walks back to its leader, running when far off, on until well inside it, then let go.
+  const hx = Math.floor(player.pos.x) + 8, hz = Math.floor(player.pos.z) + 8, mb = spawnHost.place('chicken', hx, hz, 0), steer = [], speeds = [];
+  if (mb == null) wrong.push('no chicken made for the lead');
+  else {
+    const m = creatureList.get(mb), go = m.walker.go;
+    m.walker.go = (h, sp) => speeds.push(sp);
+    for (const [off, pull] of [[12, false], [3, true], [1, true]]) {
+      const la = spawnHost.place('chicken', m.walker.x + off, m.walker.z, 0); if (la == null) { steer.push('none'); continue; }
+      herdLead(mb, la, 4); m.leadPull = pull;
+      const d = Math.round(Math.hypot(creatureList.get(la).walker.x - m.walker.x, creatureList.get(la).walker.z - m.walker.z)); steer.push(d, herdSteer(m));
+      placer.creatureGone(la);
+    }
+    const ledSay = JSON.stringify([steer, speeds]);
+    // A tamed leader lets its member go; a graph chasing or fleeing keeps on; a pull getting no closer lets go.
+    const la = spawnHost.place('chicken', m.walker.x + 12, m.walker.z, 0), lc = la != null && creatureList.get(la), more = [];
+    if (lc) {
+      herdLead(mb, la, 4); lc.tame = -1; more.push(herdSteer(m, 0.1), m.lead); lc.tame = null;
+      const brainWas = m.brain; herdLead(mb, la, 4);
+      m.brain = { graph: { pages: [{ nodes: [{ id: 5, type: 'flee' }] }] }, threads: [{ done: false, wait: () => false, cur: 5 }], tick() {} };
+      more.push(herdSteer(m, 0.1)); m.brain = brainWas;
+      herdLead(mb, la, 4); let k = 0; while (herdSteer(m, 0.5) && k < 20) k++;
+      more.push(k, m.leadRest > 0, herdSteer(m, 0.5)); placer.creatureGone(la);
+    }
+    m.walker.go = go; placer.creatureGone(mb);
+    if (ledSay !== '[[12,true,3,true,1,false],[2,1]]') wrong.push('a member not led back: ' + ledSay);
+    if (JSON.stringify(more) !== '[false,null,false,6,true,false]') wrong.push('a member led by a tame, pulled off a flight, or stuck pulling: ' + JSON.stringify(more));
+  }
   // A den: built from the world's blocks a little way from the start, not counted as built; then taken away.
   const was = new Map(), denHost = Object.assign(Object.create(host), { build(cells) { for (const [x, y, z] of cells) for (const yy of [y, y + 1]) { const k = x + ',' + yy + ',' + z; if (!was.has(k)) was.set(k, world.get(x, yy, z)); } return spawnHost.build.call(this, cells); } });
   const dens = makeSpawner(denHost); let den = null;
@@ -5684,7 +9004,7 @@ function spawnChecks() {
   const back = [];
   for (const [k, id] of was) { const [x, y, z] = k.split(',').map(Number); world.set(x, y, z, id, 'test'); world.built.delete(k); back.push([x, y, z]); }
   if (back.length) remeshCells(back);
-  spawnChecks.seen = Object.assign({}, real.seen, { dens: den ? den.type : null, zones: zs.length });
+  spawnChecks.seen = Object.assign({}, real.seen, { dens: den ? den.type : null, zones: zs.length, groups: Object.fromEntries(groupKinds), rates: spawnChecks.rates });
   return wrong;
 }
 // Fishing: right click with the rod into water casts; the float bobs until a bite dips it, with a sound; a click in
@@ -5706,10 +9026,16 @@ const fishLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new TH
 bobber.visible = fishLine.visible = false; scene.add(bobber, fishLine);
 // The rod in hand: Kenney's fishing pole at the lower right of the view while it's held, drawn over the world, the stick
 // alone (its hanging line and hook cut off; the toolbar keeps the whole rod); the line leaves from its tip once cast.
-const rodTex = new THREE.TextureLoader().load(picUrl(items[0].held)); rodTex.colorSpace = THREE.SRGBColorSpace;
+const rodTex = new THREE.TextureLoader().load(items[0].icon); rodTex.colorSpace = THREE.SRGBColorSpace;
 const handRod = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ map: rodTex, transparent: true, alphaTest: 0.1, depthTest: false, depthWrite: false }));
 handRod.position.set(0.4, -0.2, -0.6); handRod.renderOrder = 1000; handRod.visible = false;
-camera.add(handRod); scene.add(camera);
+const handTool = new THREE.Group(), handBlade = new THREE.Mesh(undefined, fieldToolMaterial());
+const stroke = { tool: null, time: null };
+handBlade.position.y = 0.15; handTool.add(handBlade);
+handTool.scale.setScalar(0.52); handTool.visible = false;
+const handSupply = new THREE.Group();
+handSupply.rotation.set(0.1, -0.48, -0.08); handSupply.scale.setScalar(0.25);
+camera.add(handRod, handTool, handSupply); scene.add(camera);
 const ROD_TIP = new THREE.Vector3(0.475, -0.075, -0.6);
 function castAt() {
   const o = camera.position, d = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation), water = blocks.byName.water.id;
@@ -5845,19 +9171,36 @@ addEventListener('keydown', e => {
   if (keyWaiting(e)) return;
   if (useCardShown()) { if (e.code === 'Escape') useCardOpen(null); return; }
   if (rowMenuShown()) { if (e.code === 'Escape') rowMenuOpen(null); return; }
-  if (wearing.shown()) { if (keyIs(e, 'inventory') && !e.repeat && document.activeElement.tagName !== 'INPUT') wearing.open(null); return; }
+  if (wearing.shown()) {
+    if ((keyIs(e, 'inventory') || keyIs(e, 'blocks')) && !e.repeat && document.activeElement.tagName !== 'INPUT') {
+      e.preventDefault(); if (keyIs(e, 'blocks')) home.left({ bag: 'storage', equipment: 'equipment', tames: 'tames' }[wearing.tab()]); else home.unfollow();
+      wearing.open(null); if (keyIs(e, 'blocks')) backToGame();
+    }
+    if (keyIs(e, 'throw')) throwKey(e);
+    return;
+  }
+  if (itemMenuShown() && keyIs(e, 'throw')) throwKey(e);
   if (!painterRoot.hidden || itemMenuShown()) return;
   if (maker.on) { maker.key(e); return; }
-  // E opens the character screen over Blueprints or the Tab list too, unless a text field has the keys.
-  if (keyIs(e, 'inventory') && !e.repeat && !typing() && (blueprinting.on || !document.getElementById('blocks').hidden)) { wearing.open('you'); return; }
+  // E opens Storage over Blueprints or the Tab list too, unless a text field has the keys.
+  if (keyIs(e, 'inventory') && !e.repeat && !typing() && (blueprinting.on || home.shown() || buildWin.shown() || !document.getElementById('blocks').hidden)) { home.close(false); buildWin.close(false); home.unfollow(); wearing.open('you'); return; }
   if (blueprinting.on) return;
-  if (keyIs(e, 'blueprints') && !e.repeat && document.getElementById('blocks').hidden && quickRoot.hidden) { blueprinting.open(); return; }
   if (!quickRoot.hidden) { if (e.code === 'Escape' || keyIs(e, 'inventory')) { quickRoot.hidden = true; backToGame(); } return; }
-  if (keyIs(e, 'blocks')) { e.preventDefault(); const show = document.getElementById('blocks').hidden; openBlocks(show); if (!show) backToGame(); return; }
-  if (!document.getElementById('blocks').hidden) return;
-  if (keyIs(e, 'inventory') && !e.repeat) { wearing.open('you'); return; }
+  // Tab shuts whichever menu screen is open, else reopens the last one (Home the first time).
+  if (keyIs(e, 'blocks')) {
+    e.preventDefault();
+    const open = home.shown() || buildWin.shown() || !document.getElementById('blocks').hidden || wearing.shown();
+    if (open) {
+      if (wearing.shown()) home.left({ bag: 'storage', equipment: 'equipment', tames: 'tames' }[wearing.tab()]); else if (buildWin.shown()) home.left('build'); else home.unfollow();
+      home.close(false); buildWin.close(false); openBlocks(false); if (wearing.shown()) wearing.open(null); backToGame();
+    } else home.reopen();
+    return;
+  }
+  if (!document.getElementById('blocks').hidden || home.shown() || buildWin.shown()) return;
+  if (keyIs(e, 'inventory') && !e.repeat) { home.unfollow(); wearing.open('you'); return; }
   keys.add(e.code);
   if (keyIs(e, 'crouch') && !e.repeat) player.crouch = !player.crouch;
+  if (keyIs(e, 'throw') && !e.repeat && !(keyIs(e, 'mode') && fillsNow()) && throwHeld(e.shiftKey)) return;
   if (keyIs(e, 'mode')) placer.mode(fillsNow() ? MODES[(MODES.indexOf(state.mode) + 1) % MODES.length] : 'block');
   if (keyIs(e, 'turning') && !e.repeat) { state.turning = !state.turning; drawBars(); }
   // A key pair turns the block in hand; with Shift, the block pointed at.
@@ -5876,7 +9219,7 @@ addEventListener('keydown', e => {
   for (let n = 1; n <= 9; n++) if (keyIs(e, 'slot' + n)) { state.slot = n - 1; drawBars(); }
   if (keyIs(e, 'hand')) { state.slot = HAND; drawBars(); }
 });
-addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('keyup', e => { keys.delete(e.code); if (keyIs(e, 'throw') || e.key === 'Shift') throwSweep = null; });
 addEventListener('wheel', e => {
   if (itemMenuShown() || wearing.shown() || !document.getElementById('blocks').hidden || maker.on || blueprinting.on) return;
   const d = Math.sign(e.deltaY);
@@ -5904,18 +9247,24 @@ function backToGame() {
     if (asked && asked.catch) asked.catch(() => showPaused());
   } catch (e) { showPaused(); }
 }
-function windowOpen() { return itemMenuShown() || wearing.shown() || rowMenuShown() || useCardShown() || !document.getElementById('blocks').hidden || !painterRoot.hidden || !quickRoot.hidden || maker.on || blueprinting.on; }
+function windowOpen() { return home.shown() || itemMenuShown() || wearing.shown() || rowMenuShown() || useCardShown() || !document.getElementById('blocks').hidden || !painterRoot.hidden || !quickRoot.hidden || maker.on || blueprinting.on; }
 function showPaused() { document.getElementById('paused').hidden = !!lockedEl() || windowOpen() || params.has('still'); }
 document.addEventListener('pointerlockchange', showPaused);
 document.addEventListener('pointerlockerror', showPaused);
-// The click-in guard: however the mouse was lost (Esc, Alt+Tab, another window), the click that brings it back only
-// brings it back; nothing is placed, cleared, cut or cast until the next one.
-let lockedAt = 0;
-document.addEventListener('pointerlockchange', () => { if (lockedEl() === canvas) lockedAt = performance.now(); });
-addEventListener('blur', showPaused);
 // A check's sent moves carry their spot, not always a movement: the look is taken from the last spot, and a jump over
 // half the view is the sender wrapping round inside it.
 const lookFrom = { x: null, y: null, raw: null };
+// The click-in and look-in guard: however the mouse was lost (Esc, Alt+Tab, another window), the click that brings it
+// back only brings it back. Some browsers also deliver the close button's queued mouse delta after pointer lock returns;
+// settle briefly and discard the first locked movement so that delta cannot throw the view skyward.
+const LOOK_SETTLE = 120;
+let lockedAt = 0, lookArmed = false;
+document.addEventListener('pointerlockchange', () => {
+  lockedAt = performance.now(); lookArmed = false;
+  lookFrom.x = lookFrom.y = null; lookFrom.raw = null;
+});
+addEventListener('blur', showPaused);
+addEventListener('blur', () => { throwSweep = null; });
 function moved(e) {
   if (!params.has('checks')) return [e.movementX, e.movementY];
   const was = lookFrom.x === null ? [e.clientX, e.clientY] : [lookFrom.x, lookFrom.y];
@@ -5927,12 +9276,16 @@ function moved(e) {
 }
 window.lookFrom = lookFrom;
 addEventListener('mousemove', e => {
+  const was = throwAt; throwAt = [e.clientX, e.clientY];
+  if (throwSweep && (!e.shiftKey || lockedEl() || !(wearing.shown() || itemMenuShown()))) throwSweep = null;
+  if (throwSweep) throwPath(was, throwAt);
   const [mx, my] = moved(e);
   if (lockedEl() !== canvas) return;
+  if (performance.now() - lockedAt < LOOK_SETTLE || !lookArmed) { if (performance.now() - lockedAt >= LOOK_SETTLE) lookArmed = true; return; }
   player.yaw -= mx * 0.0025; player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - my * 0.0025));
 });
 addEventListener('mousedown', e => {
-  if (lockedEl() !== canvas || performance.now() - lockedAt < 100) return;
+  if (lockedEl() !== canvas || performance.now() - lockedAt < LOOK_SETTLE) return;
   if (e.button === 1) e.preventDefault();
   act(e.button, e.shiftKey);
 });
@@ -5941,6 +9294,8 @@ function act(button, shift) {
   const e = { button };
   // The piece tools in the blueprint world take both clicks.
   if (pieceEdit.on && bpWorld.on && (button === 0 || button === 2)) { pieceClick(); return; }
+  if (button===2 && !shift && !editorInHand() && openInventoryTarget(pointAt(),heldName(heldId())))return;
+  if (button === 2 && !shift && lootLookedPick()) return;
   if (button === 1) {
     // The colour bits tool takes the colour pointed at; any other tool keeps its slot, so nothing is added to the bar.
     const inHand = heldId();
@@ -5952,6 +9307,7 @@ function act(button, shift) {
     placer.copy(near.x, near.y, near.z); return;
   }
   const inHand = heldId();
+  if (handTool.visible && stroke.time == null && (button===0 || (button===2 && heldName(inHand)==='wand')))stroke.time=0;
   // The rod: right click casts; any click while the line is in reels it.
   if (inHand >= ITEM && itemOf(inHand).name === 'rod' && fishing.on) { reel(); return; }
   // The Editor at a piece: its menu with Connected, its graph, or the connect card.
@@ -5960,29 +9316,96 @@ function act(button, shift) {
   if (button === 2 && shift && inHand >= ITEM && itemOf(inHand).name === 'rod') { rowMenuOpen([['Bait: none', null]]); return; }
   // At a piece a right click takes back an item set on it or uses it, whatever is in hand; Shift+right click places
   // or uses what is held instead, as in other block games.
+  // Food takes the right click before a looked-at piece, so the thing under the crosshair cannot swallow the eat action.
+  if (button === 2 && inHand >= ITEM && itemOf(inHand).food) { eatStart(); return; }
+  if (heldName(inHand)==='cross_peen_hammer' && !shift) {
+    const hit=pointAt(HER_REACH), rec=hit && pieceOfCell(hit.x,hit.y,hit.z);
+    if(rec?.shop?.item==='anvil') {
+      if(button===0 && rec.shop.selected) workAt(...rec.origin,rec.shop.selected);
+      else workMenu(hit);
+      return;
+    }
+  }
+  if(button===2 && !shift && media.has(heldName(inHand))){
+    const hit=pointAt(HER_REACH), rec=hit && pieceOfCell(hit.x,hit.y,hit.z);
+    if(rec?.shop)workshop.program(rec,heldName(inHand));
+    return;
+  }
+  if(button===2 && !shift && (sockets.includes(heldName(inHand)) || heldName(inHand)==='circuit_board')) {
+    const hit=pointAt(HER_REACH), rec=hit && pieceOfCell(hit.x,hit.y,hit.z), item=heldName(inHand);
+    if(computer(rec)){
+      if(item==='circuit_board')workshop.program(rec,'insert');
+      else if(!rec.shop.cards?.[item])workshop.devices.change(rec,item);
+      else toast('That slot is occupied');
+      return;
+    }
+  }
+  if (button === 2 && !shift && MACHINES.has(heldName(inHand))) {
+    const hit=pointAt(HER_REACH);
+    if (hit?.from?.[1]!==hit?.y+1 || !placeMachine(hit.x,hit.y,hit.z,heldName(inHand),state.facing)) toast('Use the top of clear, solid ground');
+    return;
+  }
+  if (button === 2 && !shift && (inHand === EMPTY || tankItems.has(heldName(inHand)) || heldName(inHand) === 'matter_spewer')) {
+    const hit = pointAt(HER_REACH);
+    if (fieldTankMenu(hit)) return;
+    if (tankItems.has(heldName(inHand)) && hit?.from?.[1] === hit?.y + 1) {
+      placeFieldTank(hit.x,hit.y,hit.z,heldName(inHand)); return;
+    }
+    if (heldName(inHand) === 'matter_spewer') { toast('Place your matter tank on the ground, then use the spewer on it'); return; }
+  }
+  if (button === 2 && !shift && inHand === EMPTY) {
+    const hit = pointAt(HER_REACH);
+    if (hit && HAND_GATHER[blocks.list[world.get(hit.x,hit.y,hit.z)]?.name]) {
+      gatherSurface(hit.x,hit.y,hit.z); return;
+    }
+    if (workMenu(hit)) return;
+  }
   if (button === 2 && !shift && rightUse()) return;
+  if (button===2 && !shift && fieldAction(heldName(inHand))==='pickaxe' && sampleMenu(pointAt(HER_REACH),heldName(inHand)))return;
   // Shift+right click on her with an empty hand: a menu of one row opening her body and clothing.
   if (button === 2 && shift && inHand === EMPTY && herLooked()) { rowMenuOpen([['Change body and clothing', () => wearing.open('her')]]); return; }
-  // The same on a creature that is tamed or neutral; an enemy one could wander off, so it is never opened.
-  if (button === 2 && shift && inHand === EMPTY) { const cr = creatureLooked(); if (cr != null && lookable(cr)) { rowMenuOpen([['Change body and clothing', () => wearing.open(cr)]]); return; } }
+  // A creature's rename and graph use the same Editor. Neutral and tamed creatures can also hold still for clothing.
+  if (button === 2 && shift && inHand === EMPTY) {
+    const cr = creatureLooked();
+    if (cr != null) {
+      const c = creatureList.get(cr), rows = [];
+      if (isCreative() || (c && c.tame && tamed.has(c.tame))) rows.push(['Edit and rename', () => creatureEditorOpen(cr)]);
+      if (lookable(cr)) rows.push(['Change body and clothing', () => wearing.open(cr)]);
+      if (rows.length) { rowMenuOpen(rows); return; }
+    }
+  }
   // Shift+right click with an empty hand at a piece opens its item menu; with the bits tool, the bits painter.
   if (button === 2 && shift && inHand === EMPTY && itemMenuOpen(pieceLookedAt())) return;
+  if (button === 2 && shift && inHand === EMPTY && firstBuildMenu()) return;
   if (button === 2 && shift && inHand === TOOL) { openBits(); return; }
+  // The Builder Hammer: Shift+right click opens Build; a right click lays the structure chosen there, if one is.
+  if (button === 2 && shift && wandInHand()) { home.opened('build'); buildWin.show(true, true); return; }
+  // A right click on a hologram pays into it (in Creative makes it whole), a left click drops it; outside Creative a
+  // structure is laid as one.
+  if ((button === 0 || button === 2) && wandInHand()) { const h = holoLooked(); if (h) { if (button === 0) holoDrop(h); else if (isCreative()) holoWhole(h); else holoPay(h); return; } }
+  if (button === 2 && wandInHand() && wandStructure()) { const hit = pointAt(); if (hit) structureLay(wandStructure(), hit); return; }
   // The wand: left held clears, right held builds, over the rectangle of whole blocks dragged out on the face pressed.
   if (button === 2 && fillBlock() != null) { const hit = pointAt(); if (hit && hit.from) placer.fillWith(state.mode, hit.from[0], hit.from[1], hit.from[2], blocks.list[fillBlock()].name); return; }
-  if (inHand >= ITEM && itemOf(inHand).name === 'wand') { const hit = pointAt(); if (hit && (button === 0 || button === 2)) bitDragStart(hit, button === 0, true); return; }
+  if (inHand >= ITEM && itemOf(inHand).name === 'wand' && (button!==0 || isCreative() || bpWorld.on)) {
+    const hit=pointAt();
+    if(hit && hit.from)bitDragStart(hit,button===0,true);
+    return;
+  }
   // A left press at a creature nearer than the block pointed at hurts it, by what is in hand.
   if (button === 0 && inHand !== TOOL) { const cr = creatureLooked(); if (cr != null) { placer.hurt(cr, harmOf(heldName(inHand)), [player.pos.x, player.pos.y + 1, player.pos.z], 'player'); return; } }
   // A left press in Block mode starts wearing what it points at; what clears at once goes now.
-  if (button === 0 && inHand !== TOOL) { holdBreak.on = true; const hit = pointAt(); if (hit) wearCell(hit.x, hit.y, hit.z, heldName(inHand), 0, 'you'); return; }
-  // A food in hand: a right click eats it.
-  if (inHand >= ITEM && itemOf(inHand).food) { if (button === 2) eatHeld(); return; }
+  if (button === 0 && inHand !== TOOL) {
+    holdBreak.on=true;
+    const hit=pointAt();
+    if(hit)mineHit(hit,0);
+    return;
+  }
   // The empty hand or a kitchen item: a right click uses a piece, gives a place zone the item, or takes one back.
   if (inHand === EMPTY || (inHand >= ITEM && itemOf(inHand).kitchen)) { if (button === 2) handUse(); return; }
   if (inHand >= ITEM && itemOf(inHand).name === 'rod') { if (button === 2) cast(); return; }
   const hit = pointAt(); if (!hit) return;
   const id = heldId();
-  if (id >= ITEM && itemOf(id).bp) { if (e.button === 2) layBlueprint(itemOf(id).bp, blueprintSpot(itemOf(id).bp, hit), 'you'); return; }
+  if (id >= ITEM && itemOf(id).bp) { if (e.button === 2) structureLay(itemOf(id), hit); return; }
   if (id >= ITEM) return;
   if (id !== TOOL) {
     if (e.button === 0) placer.clear(hit.x, hit.y, hit.z);
@@ -5993,7 +9416,15 @@ function act(button, shift) {
       else {
         // A crystal or flowstone placed without a turn stands up from the face it was placed against.
         const f = state.facing || (blocks.list[id].footed ? footTurn([hit.x - x, hit.y - y, hit.z - z]) : 0);
-        record([[x, y, z], [x, y - 1, z]], () => placer.place(x, y, z, blocks.list[id].name) && (!f || placer.turn(x, y, z, f)));
+        const name = blocks.list[id].name, costsItem = !bpWorld.on && !isCreative();
+        const paidFrom = costsItem ? bag.findIndex(entry => entry.item === name) : -1;
+        if (costsItem && paidFrom < 0) { toast('No ' + (blocks.list[id].label || name) + ' in Storage'); return; }
+        const placed = record([[x, y, z], [x, y - 1, z]], () => {
+          if (!placer.place(x, y, z, name)) return false;
+          if (f) placer.turn(x, y, z, f);
+          return true;
+        });
+        if (placed && costsItem) { bag.splice(paidFrom, 1); workSavePending = true; drawBars(); }
       }
     }
   } else if (id === TOOL && state.drag && (e.button === 0 || e.button === 2)) bitDragStart(hit, e.button === 0);
@@ -6019,37 +9450,115 @@ function rowMenuOpen(rows) {
     el.addEventListener('click', e => { const b = e.target.closest('[data-row]'); if (!b) return; const f = rowMenu.picks[+b.dataset.row]; el.hidden = true; if (f) f(); if (!windowOpen()) backToGame(); });
     addEventListener('mousedown', e => { if (rowMenuShown() && !el.contains(e.target)) rowMenuOpen(null); }, true);
   }
+  rowMenu.el.updateFire=null;
   const was = rowMenuShown(); rowMenu.el.hidden = !rows;
   if (!rows) { rowMenu.picks = []; if (was && !windowOpen()) backToGame(); return false; }
   rowMenu.picks = rows.map(r => r[1]);
   rowMenu.el.innerHTML = rows.map((r, i) => '<button data-row="' + i + '">' + escHtml(r[0]) + '</button>').join('');
-  Object.assign(rowMenu.el.style, { left: (innerWidth / 2 + 12) + 'px', top: (innerHeight / 2 + 20) + 'px' });
+  rowMenu.el.scrollTop = 0;
+  positionRows(rowMenu.el);
   if (lockedEl()) lockLet();
   return true;
 }
-// WEARING (the player's figure) and BODY AND CLOTHING (hers): what each wears slot by slot, put on from the bag.
+function positionRows(menu) {
+  const left=Math.min(innerWidth/2+12,innerWidth-menu.offsetWidth-12);
+  const top=Math.min(innerHeight/2+20,innerHeight-menu.offsetHeight-12);
+  Object.assign(menu.style,{left:left+'px',top:top+'px'});
+}
+// Storage: Equipment, Bag and Tames, with an optional separate Character model window.
 const wornSlots = new Map(), wornSlotsOf = who => { const k = String(who); if (!wornSlots.has(k)) wornSlots.set(k, new Map()); return wornSlots.get(k); };
+const wornShown = new Map(), wornShownOf = who => { const k = String(who); if (!wornShown.has(k)) wornShown.set(k, new Map()); return wornShown.get(k); };
+// Equipment may suppress another slot without emptying it. The item remains remembered and returns as soon as the
+// suppressing armour is removed; this is used by helmets over Hair and is shared by future optional body wearables.
+function wornVisibility(who) {
+  const w = wearerOf(who); if (!w) return;
+  const slots = wornSlotsOf(who), items = [...slots.values()], hidden = new Set(items.flatMap(item => (WEARABLES[item] && WEARABLES[item].hides) || []));
+  const replaced = new Set();
+  for (const [slot, item] of slots) for (const key of wornKeys(w.body, item)) {
+    const shown = !hidden.has(WEARABLES[item].slot) && wornShownOf(who).get(slot) !== false, obj = w.body.wornObject(key);
+    if (obj) obj.visible = shown;
+    if (shown) for (const zone of WEARABLES[item].replaces || []) replaced.add(zone);
+  }
+  w.body.replace(replaced);
+}
 function tipsOn(r) {
   let tip = document.getElementById('imTip'); if (!tip) { tip = document.createElement('div'); tip.id = 'imTip'; tip.hidden = true; document.body.appendChild(tip); }
   r.addEventListener('mouseover', e => { const t = e.target.closest('[data-tip]'); tip.hidden = !t; if (!t) return; const b = t.getBoundingClientRect(); tip.textContent = t.dataset.tip; tip.style.left = (b.right + 4) + 'px'; tip.style.top = (b.bottom + 2) + 'px'; });
   r.addEventListener('mouseleave', () => { tip.hidden = true; });
 }
 const wearing = makeWearing({
-  scene, canvas, placer, makeWindow, itemLook, storeSide, toast, slotsOf: wornSlotsOf, tips: tipsOn,
+  scene, canvas, placer, makeWindow, itemLook, itemKind: name => media.has(name) ? (media.isDrive(name)?'Loaded drive':'Magi-circuit') : itemFolder(name) || (RESOURCE_ITEMS[name] || PART_ITEMS[name] ? 'Material' : blocks.byName[name]?.faces ? 'Block' : 'Item'), itemFacts: bagItemFacts,
+  itemHarvest(name){
+    const held=media.contents(name);
+    if(!held)return itemHarvest(name);
+    held.rows=held.rows.filter(row=>itemLook(row.item));
+    return held;
+  },
+  itemUses: name => [...RECIPES,...FIELD_EXCHANGE].filter(r => r.inputs?.some(input => input.items.includes(name))).map(r => r.label), storeSide, toast, slotsOf: wornSlotsOf, tips: tipsOn,
+  // Its Home breadcrumbs open Home; sets and skins it saves head Home's recent ones.
+  home: () => home.show(true), made: entry => home.made(entry),
+  bagItems: () => bag.filter(c => itemLook(c.item)).map(c => c.item),
+  setProfile(who) {
+    if (who === 'you') return 'character';
+    if (who === 'her') return 'model';
+    const tame = [...tamed.values()].find(r => r.id === who), creature = typeof who === 'number' ? creatureList.get(who) : null;
+    return 'tame:' + String(tame ? tame.kind : creature && creature.walker ? creature.walker.kind : 'creature');
+  },
+  equipmentTrail(who) {
+    if (typeof who !== 'number') return ['Storage'];
+    const tame = [...tamed.values()].find(r => r.id === who), creature = creatureList.get(who), name = tame && (tame.name || tame.kind) || creature && (creature.name || creature.walker && creature.walker.kind) || 'Creature';
+    return ['Storage', 'Tames', name];
+  },
+  equipmentSetCheck(take, give) {
+    const items = bag.filter(c => itemLook(c.item)).map(c => c.item);
+    for (const item of take) { const at = items.indexOf(item); if (at < 0) return { ok: false, reason: 'Missing ' + ((itemLook(item) || {}).label || item) + ' from the bag' }; items.splice(at, 1); }
+    items.push(...give); const room = storeGroups().reduce((n, g) => n + g.size, 0);
+    return stacksOf(items).length <= room ? { ok: true } : { ok: false, reason: 'Not enough bag room to change sets' };
+  },
+  bagCanTake: item => bagRoomFor(item),
+  // Nearby chests and what they hold, for Storage and Equipment.
+  nearby: () => chestsNear().map(({ key, ch, digital, wooden }) => ({ key, name: ch.name, size: ch.size, used: chestStacks(ch).length,
+    note: digital?'Magi-drive':ch.name === KIT_CHEST.name ? 'Test kit' : 'Chest',
+    icon: digital?itemLook('storage_drive').icon:wooden?itemLook('wood_chest').icon:blocks.byName[ch.name.toLowerCase()]?.icon || chestPicture() })),
+  nearItems: () => chestsNear().flatMap(({ ch }) => ch.items.filter(n => itemLook(n))),
+  chestTake, chestGive, chestMove, transferStack,
+  slotShown(who, slot, on) {
+    const shown = wornShownOf(who);
+    if (on === undefined) return shown.get(slot) !== false;
+    shown.set(slot, !!on); wornVisibility(who); return shown.get(slot);
+  },
+  progress: () => ({ level: life.level, xp: life.xp, next: xpNeed(life.level), skills: life.skills, health: lifeMost(), carry: BAG_SLOTS }),
+  condition(who) {
+    if (who === 'you') return { health: [Math.ceil(lifeHp()), lifeMost()], hunger: [Math.ceil(life.food), LIFE.food], armour: [0, 10] };
+    if (typeof who === 'number') {
+      const c = creatureList.get(who), t = [...tamed.values()].find(r => r.id === who), kind = t ? t.kind : c && c.walker && c.walker.kind, most = kind ? tameMost(kind) : 10;
+      return { health: [Math.ceil(c && c.hp != null ? c.hp : most), most], hunger: [Math.ceil(t ? t.hunger : TAME.hunger), TAME.hunger], armour: [Math.ceil(t ? t.armour : 0), TAME.armour] };
+    }
+    return { health: [lifeMost(), lifeMost()], hunger: [LIFE.food, LIFE.food], armour: [0, 10] };
+  },
   wearer: who => wearerOf(who),
-  figureAt(who) { return who === 'you' ? { at: player.pos.clone(), yaw: player.yaw } : who === 'her' && her.on ? { at: her.pos.clone(), yaw: her.yaw } : null; },
+  figureAt(who) {
+    if (who === 'you') return { at: player.pos.clone(), yaw: player.yaw };
+    if (who === 'her' && her.on) return { at: her.pos.clone(), yaw: her.yaw };
+    const c = typeof who === 'number' ? creatureList.get(who) : null;
+    return c ? { at: new THREE.Vector3(c.walker.x, c.walker.y || 0, c.walker.z), yaw: c.walker.heading || 0 } : null;
+  },
+  tabChanged: tab => { if (tab === 'tames') drawTames(); },
   bagTake(item) { const i = bag.findIndex(c => c.item === item); if (i < 0) return false; bag.splice(i, 1); return true; },
   bagGive(item) { bag.push({ item, by: 'you', at: Date.now() }); return true; },
+  throwOut: throwStack,
+  offWindows,
+  barOffer,
   // A worn pack on the player is the bag's backpack, its slots its own.
-  worn(who, item, on) { const n = WEARABLES[item] && WEARABLES[item].carries; if (who === 'you' && n) { state.backpack = on ? n : 0; itemMenuDraw(); } },
+  worn(who, item, on) { const n = WEARABLES[item] && WEARABLES[item].carries; if (who === 'you' && n) { state.backpack = on ? n : 0; itemMenuDraw(); } wornVisibility(who); },
   // A creature in the window holds still until it shuts, as it stood before.
   shown(who) {
     const tip = document.getElementById('imTip'); if (tip) tip.hidden = true;
     const was = creatureList.get(lookStill.id); if (was) was.held = lookStill.held; lookStill.id = null;
     const c = typeof who === 'number' ? creatureList.get(who) : null; if (c) { lookStill.id = who; lookStill.held = c.held; c.held = true; }
   },
-  // Shut over Blueprints or the Tab list, back to that window rather than the game.
-  released: () => { if (!blueprinting.on && document.getElementById('blocks').hidden) backToGame(); },
+  // Close over Blueprints, the Tab list, Home or Build, back to that window rather than the game.
+  released: () => { if (!blueprinting.on && document.getElementById('blocks').hidden && !home.shown() && !buildWin.shown()) backToGame(); },
   wornBits(who, item) { const w = wearerOf(who); return (w && wornBitsOwn.get(w.key + '|' + item)) || wearGrid(item); },
   wornBitsOwn(who, item) { const w = wearerOf(who), b = w && wornBitsOwn.get(w.key + '|' + item); return b ? Uint32Array.from(b) : null; },
   // Painted bits kept for this wearer (none goes back to the stock bits), each worn piece of it rebuilt.
@@ -6057,17 +9566,21 @@ const wearing = makeWearing({
     const w = wearerOf(who); if (!w || !WEARABLES[item]) return false;
     if (bits) wornBitsOwn.set(w.key + '|' + item, Uint32Array.from(bits)); else wornBitsOwn.delete(w.key + '|' + item);
     const grid = wornBitsOwn.get(w.key + '|' + item) || wearGrid(item);
-    for (const k of wornKeys(w.body, item)) { const o = w.body.wornObject(k); if (o) { o.geometry.dispose(); o.geometry = bitGeometry(grid, -0.5, -0.5, -0.5, () => true); } }
+    for (const k of wornKeys(w.body, item)) {
+      const o = w.body.wornObject(k); if (!o) continue;
+      o.geometry.dispose(); o.geometry = bitGeometry(grid, -0.5, -0.5, -0.5, () => true);
+      const lines = o.getObjectByName('wearCellLines'); if (lines) { lines.geometry.dispose(); lines.geometry = bitCellLines(grid, -0.5, -0.5, -0.5, WEARABLES[item].cellLines); }
+    }
     return true;
   },
-  keepColours(who) { if (who === 'you') for (const k of Object.keys(PLAYER_COLOURS)) PLAYER_COLOURS[k] = playerBody.colour(k); },
+  keepColours(who) { if (who === 'you') { playerBody.tint({ skin: HUMAN_SKIN }); for (const k of Object.keys(PLAYER_COLOURS)) PLAYER_COLOURS[k] = playerBody.colour(k); } },
   lookOf: who => lookOf(who), lookSet: (who, look) => lookSet(who, look), looksDays: () => looksDays(),
   looksRead: (key, then) => readFile('looks', key, then), looksWrite: (key, data) => writeFile('looks', key, data),
 });
 // Kept with the world: what the player and she wear by slot and each worn thing's own offset.
 // A figure's looks as plain data (colours, leans, worn things' offsets and painted bits, grown parts) and set back from
 // it (worn things' bits by the looks window): the steps of the looks history.
-const LOOK_COLOURS = ['skin', 'hair', 'top', 'bottom', 'shoes'];
+const LOOK_COLOURS = ['hair', 'top', 'bottom', 'shoes'];
 function lookOf(who) {
   const w = wearerOf(who); if (!w) return null; const b = w.body, pre = w.key + '|';
   return { colours: Object.fromEntries(LOOK_COLOURS.map(k => [k, b.colour(k)])), leans: b.leans(), own: b.wornList().map(x => [x.key, x.own]),
@@ -6086,10 +9599,26 @@ function lookSet(who, look) {
 const looksDays = () => { const n = Number(localStorage.getItem('placer.looksDays')); return n > 0 ? n : 7; };
 function wearingSaved() {
   const slots = {}; for (const who of ['you', 'her']) if (wornSlotsOf(who).size) slots[who] = [...wornSlotsOf(who)];
-  const colours = {}; for (const k of ['skin', 'hair', 'top', 'bottom', 'shoes']) colours[k] = playerBody.colour(k);
+  const shown = {}; for (const who of ['you', 'her']) if (wornShownOf(who).size) shown[who] = [...wornShownOf(who)];
+  const colours = {}; for (const k of LOOK_COLOURS) colours[k] = playerBody.colour(k) || PLAYER_COLOURS[k] || null;
   // A part grown in bits keeps its chunks; a part never grown writes nothing.
   const parts = {}; for (const [who, b] of [['you', playerBody], ['her', herBody]]) { const n = b.grown(); if (n.length) parts[who] = n.map(name => [name, b.grown(name).saved()]); }
-  return { slots, leans: { you: playerBody.leans(), her: herBody.leans() }, own: [...wornOwn].filter(([k]) => /^(you|her)\|/.test(k)), bits: [...wornBitsOwn].filter(([k]) => /^(you|her)\|/.test(k)).map(([k, b]) => [k, Array.from(b)]), colours, parts };
+  return { defaults: 1, slots, shown, leans: { you: playerBody.leans(), her: herBody.leans() }, own: [...wornOwn].filter(([k]) => /^(you|her)\|/.test(k)), bits: [...wornBitsOwn].filter(([k]) => /^(you|her)\|/.test(k)).map(([k, b]) => [k, Array.from(b)]), colours, parts };
+}
+function defaultHair(who, item) {
+  const slot = 'left:Hair:0', slots = wornSlotsOf(who);
+  if ([...slots.keys()].some(k => k.includes(':Hair:'))) return false;
+  if (!placer.wear(who, item)) return false;
+  slots.set(slot, item); wornVisibility(who); return true;
+}
+const currentWearName = item => item === 'capri_hair' ? 'neon_hair' : item;
+const currentWearKey = key => String(key).replace(/\|capri_hair(?=[:|]|$)/g, '|neon_hair');
+function tintWorn(who, item, hex) {
+  item = currentWearName(item); const wk = String(who) + '|' + item, source = wornBitsOwn.get(wk) || wearGrid(item);
+  if (!source || !/^#[0-9a-f]{6}$/i.test(hex || '')) return false;
+  const rgb = parseInt(hex.slice(1), 16), grid = Uint32Array.from(source);
+  for (let i = 0; i < grid.length; i++) if (grid[i]) grid[i] = ((grid[i] & 0xff000000) | rgb) >>> 0;
+  wornBitsOwn.set(wk, grid); placer.unwear(who, item); placer.wear(who, item); wornVisibility(who); return true;
 }
 function wearingLoad(d) {
   if (wearing.shown()) wearing.open(null);
@@ -6097,26 +9626,240 @@ function wearingLoad(d) {
     const m = wornSlotsOf(who);
     for (const item of m.values()) { placer.unwear(who, item); if (who === 'you' && WEARABLES[item] && WEARABLES[item].carries) state.backpack = 0; }
     m.clear();
+    wornShownOf(who).clear();
   }
   for (const k of [...wornOwn.keys()]) if (/^(you|her)\|/.test(k)) wornOwn.delete(k);
   for (const k of [...wornBitsOwn.keys()]) if (/^(you|her)\|/.test(k)) wornBitsOwn.delete(k);
   for (const b of [playerBody, herBody]) { for (const [n] of b.leans()) b.lean(n, [0, 0, 0]); for (const n of b.grown()) b.grow(n, false); }
-  if (!d || typeof d !== 'object') return;
+  if (!d || typeof d !== 'object') { defaultHair('you', 'short_hair'); defaultHair('her', 'neon_hair'); return; }
   for (const [who, b] of [['you', playerBody], ['her', herBody]]) for (const [n, l] of Array.isArray(d.leans && d.leans[who]) ? d.leans[who] : []) if (typeof n === 'string' && Array.isArray(l)) b.lean(n, l);
-  for (const [k, b] of Array.isArray(d.bits) ? d.bits : []) if (typeof k === 'string' && /^(you|her)\|/.test(k) && Array.isArray(b) && b.length === BITS * BITS * BITS) wornBitsOwn.set(k, Uint32Array.from(b));
-  if (d.colours && typeof d.colours === 'object') { const good = {}; for (const k of ['skin', 'hair', 'top', 'bottom', 'shoes']) if (/^#[0-9a-f]{6}$/i.test(d.colours[k] || '')) good[k] = d.colours[k]; playerBody.tint(good); Object.assign(PLAYER_COLOURS, good); }
-  for (const [k, o] of Array.isArray(d.own) ? d.own : []) if (typeof k === 'string' && /^(you|her)\|/.test(k) && o && Array.isArray(o.at) && Array.isArray(o.turn)) wornOwn.set(k, o);
+  for (const [k, b] of Array.isArray(d.bits) ? d.bits : []) if (typeof k === 'string' && /^(you|her)\|/.test(k) && Array.isArray(b) && b.length === BITS * BITS * BITS) wornBitsOwn.set(currentWearKey(k), Uint32Array.from(b));
+  if (d.colours && typeof d.colours === 'object') { const good = {}; for (const k of LOOK_COLOURS) if (/^#[0-9a-f]{6}$/i.test(d.colours[k] || '')) good[k] = d.colours[k]; playerBody.tint(Object.assign({ skin: HUMAN_SKIN }, good)); Object.assign(PLAYER_COLOURS, good); }
+  for (const [k, o] of Array.isArray(d.own) ? d.own : []) if (typeof k === 'string' && /^(you|her)\|/.test(k) && o && Array.isArray(o.at) && Array.isArray(o.turn)) wornOwn.set(currentWearKey(k), o);
+  for (const who of ['you', 'her']) for (const [slot, on] of Array.isArray(d.shown && d.shown[who]) ? d.shown[who] : []) if (typeof slot === 'string') wornShownOf(who).set(slot, on !== false);
   // Grown parts after the colours, so a colour set never touches their saved bits.
   for (const [who, b] of [['you', playerBody], ['her', herBody]]) for (const one of Array.isArray(d.parts && d.parts[who]) ? d.parts[who] : [])
     if (Array.isArray(one) && typeof one[0] === 'string' && b.parts.has(one[0]) && Array.isArray(one[1])) { const g = b.grow(one[0], true); g.load(one[1]); g.remesh(); }
-  for (const who of ['you', 'her']) for (const [slot, item] of Array.isArray(d.slots && d.slots[who]) ? d.slots[who] : [])
+  for (const who of ['you', 'her']) for (const [slot, savedItem] of Array.isArray(d.slots && d.slots[who]) ? d.slots[who] : []) {
+    const item = currentWearName(savedItem);
     if (typeof slot === 'string' && WEARABLES[item] && placer.wear(who, item)) { wornSlotsOf(who).set(slot, item); if (who === 'you' && WEARABLES[item].carries) state.backpack = WEARABLES[item].carries; }
+  }
+  // Older worlds predate hair as a wearable. New worlds/saves can deliberately leave Hair empty.
+  if (d.defaults !== 1) { defaultHair('you', 'short_hair'); defaultHair('her', 'neon_hair'); }
+  wornVisibility('you'); wornVisibility('her');
 }
 Object.assign(placer, {
-  // The WEARING window on the player ('you') or her ('her'), null shuts it.
+  // Storage on the player ('you') or her ('her'), null closes it.
   wearing: who => wearing.open(who == null ? null : String(who)),
+  gainExp: n => lifeGainXp(Number(n) || 0),
 });
 window.placerWearing = wearing;
+
+// A deliberate visual fixture for hands-on Equipment review. It is never entered by an ordinary E/Tab route: the
+// reviewer asks for ?equipment=demo (or calls placerEquipmentDemo) and receives one coherent outfit, alternatives in
+// the bag and one nearby tame. This keeps test content out of survival starts and old saves.
+let equipmentDemoFilled = false;
+function equipmentDemo(showCharacter = true) {
+  const dress = (slot, item) => {
+    const slots = wornSlotsOf('you'), old = slots.get(slot); if (old === item) return true;
+    if (old) placer.unwear('you', old);
+    if (!placer.wear('you', item)) { if (old) placer.wear('you', old); return false; }
+    slots.set(slot, item); wornShownOf('you').set(slot, true); return true;
+  };
+  for (const [slot, item] of ADVENTURER_OUTFIT) dress(slot, item);
+  if (!equipmentDemoFilled) for (const item of ['leather_tunic', 'iron_breastplate', 'iron_breastplate', 'forest_tunic', 'hat']) bag.push({ item, by: 'equipment demo', at: Date.now() });
+  equipmentDemoFilled = true;
+  wornVisibility('you');
+  let testTame = tamesList().find(tame => tame.name === 'Trail Fox');
+  if (!testTame) {
+    const id = placer.creature('fox', player.pos.x + 4, player.pos.z + 1, 0) ?? placer.creature('fox');
+    if (id != null) testTame = tameMake(id, { name: 'Trail Fox', mode: 'follow', hunger: 8, armour: 2 }, TAME_CAPTURED);
+  }
+  wearing.open('you', 'equipment'); wearing.select('left:Body:0'); wearing.compare('iron_breastplate', 0); wearing.showCharacter(showCharacter);
+  return { outfit: ADVENTURER_OUTFIT.length, tame: testTame && testTame.tid, tameId: testTame ? testTame.id : null };
+}
+window.placerEquipmentDemo = equipmentDemo;
+// Stand-in gear on show: every slot of the player filled, the bag stocked and six tames wearing theirs, all with their
+// painted pictures, so Storage can be judged full. Nothing of it is found in the world; clear takes it all away.
+const gearShot = { on: false, tames: [], bagWas: null, packWas: 0, wornWas: null, shownWas: null, chest: null, editsFrom: 0, undo: null, kindWas: false };
+// While it is on, nothing is saved: the autosave and leaving are muted, and saving or loading a map ends it first.
+function savesMuted() { return gearShot.on; }
+function sceneEndsForSave() { if (savesMuted()) gearScene('clear'); }
+function gearScene(what) {
+  const slotOf = (who, kind) => slotList().find(s => s.takes === kind && !wornSlotsOf(who).has(s.key));
+  const dress = (who, kind, item) => {
+    const slot = slotOf(who, kind), key = slot && slot.key; if (!key || !WEARABLES[item]) return false;
+    placer.wear(who, item); wornSlotsOf(who).set(key, item); wornShownOf(who).set(key, true); return true;
+  };
+  const strip = who => { for (const item of wornSlotsOf(who).values()) placer.unwear(who, item); wornSlotsOf(who).clear(); };
+  if (gearShot.on) {
+    for (const id of gearShot.tames) { const c = creatureList.get(id); if (c && c.tame) tameRelease(c.tame); if (creatureList.has(id)) { strip(id); placer.creatureGone(id); } }
+    strip('you'); for (const [slot, item] of gearShot.wornWas) if (WEARABLES[item] && placer.wear('you', item)) wornSlotsOf('you').set(slot, item);
+    wornShownOf('you').clear(); for (const [slot, on] of gearShot.shownWas) wornShownOf('you').set(slot, on);
+    bag.length = 0; bag.push(...gearShot.bagWas); state.backpack = gearShot.packWas;
+    for (const name of Object.keys(WEARABLES)) if (WEARABLES[name].placeholder && !gearShot.kept) { delete WEARABLES[name]; delete catches[name]; }
+    if (gearShot.chest) {
+      const c = gearShot.chest, rec = pieceOfCell(...c); world.fill(...c, null, 'you'); meshBits(c.join(',')); remesh(...c); if (rec) pieceForget(rec);
+      const u = undos.indexOf(gearShot.undo); if (u >= 0) undos.splice(u, 1); if (!gearShot.kindWas) pieceKinds.delete(pieceKind('Oak chest'));
+      const cell = c.join(','); world.changed = world.changed.filter((e, i) => i < gearShot.editsFrom || [e.x, e.y, e.z].join(',') !== cell); savedCount = Math.min(savedCount, world.changed.length);
+    }
+    const near = document.querySelector('#wearw .bagNearby'); if (near) near.textContent = 'No nearby storage connected.';
+    Object.assign(gearShot, { on: false, tames: [], bagWas: null, wornWas: null, shownWas: null, chest: null, undo: null }); wornVisibility('you'); itemMenuDraw();
+  }
+  if (what === 'clear') { wearing.open(null); return true; }
+  const made = placeholderWear(WEARABLES);
+  for (const [name, w] of Object.entries(made)) { WEARABLES[name] = w; catches[name] = { label: w.label, icon: wearIcon(name) }; }
+  Object.assign(gearShot, { on: true, bagWas: bag.slice(), packWas: state.backpack, wornWas: [...wornSlotsOf('you')], shownWas: [...wornShownOf('you')], editsFrom: world.changed.length, kindWas: pieceKinds.has(pieceKind('Oak chest')) });
+  strip('you'); dress('you', 'Hair', 'adventurer_hair');
+  const material = typeof what === 'string' && made['ph_' + what.replace(/-/g, '_') + '_chest'] ? what : 'iron';
+  for (const [kind, , item] of PLAYER_GEAR(material)) dress('you', kind, item);
+  for (const item of [...wornSlotsOf('you').values()]) if (WEARABLES[item].carries) state.backpack = WEARABLES[item].carries;
+  for (const item of BAG_GEAR) bag.push({ item, by: 'stand-in gear', at: Date.now() });
+  for (const [item, n] of BAG_STACKS) for (let k = 0; k < n; k++) bag.push({ item, by: 'stand-in gear', at: Date.now() });
+  // The chest beside the player, and its card under Nearby in the bag.
+  // On the nearest dry, empty ground within a few blocks, so it never floats on water and clear leaves air as it was.
+  const px = Math.floor(player.pos.x), pz = Math.floor(player.pos.z); let at = null;
+  for (let r = 2; r < 8 && !at; r++) for (const [dx, dz] of [[r, 0], [0, -r], [-r, 0], [0, r], [r, -r], [-r, r]]) { const top = world.column(px + dx, pz + dz).top; if (top >= SEA && world.get(px + dx, top + 1, pz + dz) === AIR && !world.bits.has([px + dx, top + 1, pz + dz].join())) { at = [px + dx, top + 1, pz + dz]; break; } }
+  if (at && placer.piece(standInChest(), ...at, 0)) { gearShot.chest = at; gearShot.undo = undos[undos.length - 1] || null; }
+  wornVisibility('you');
+  TAME_GEAR.forEach(([kind, name, mode, hunger, armour, mat, pieces, gear], i) => {
+    const id = placer.creature(kind, player.pos.x + 5 + i * 9, player.pos.z + 1.5, 0); if (id == null) return;
+    tameMake(id, { name, mode, hunger, armour }, TAME_CAPTURED); gearShot.tames.push(id);
+    for (const slot of pieces) dress(id, slot, tameArmour(mat, slot));
+    for (const item of gear) dress(id, WEARABLES[item].slot, item);
+    wornVisibility(id);
+  });
+  // Opened as the demo opens: Chest picked and a bag alternative on its card, so the detail card is never empty.
+  itemMenuDraw(); wearing.open('you', 'equipment'); wearing.select('left:Body:0'); wearing.compare(material === 'gold' ? 'ph_diamond_chest' : 'ph_gold_chest', 0);
+  const near = document.querySelector('#wearw .bagNearby'), held = stacksOf(NEARBY_CHEST.holds.flatMap(([item, n]) => Array(n).fill(item))), first = itemLook(held[0].item);
+  const pct = Math.round(held.length / NEARBY_CHEST.size * 100), pic = (itemLook('planks') || first).icon;
+  if (near) near.innerHTML = '<div class="bagSourceCard"><i class="bagSourceIcon" style="background-image:url(' + escHtml(pic) + ')"></i><span><b>' + escHtml(NEARBY_CHEST.name) + '</b><em>' + held.length + ' / ' + NEARBY_CHEST.size + ' slots</em><u style="--used:' + pct + '%"></u><small>' + escHtml(first.label) + ' and more</small></span></div>';
+  return { worn: wornSlotsOf('you').size, bag: BAG_GEAR.length, tames: gearShot.tames.length, chest: gearShot.chest };
+}
+
+// Chests by cell: a name, a room in stacks and the things held, kept with the world; one within reach is Nearby
+// storage, and one broken drops what it held.
+const chests = new Map(), CHEST_REACH = 8, WOOD_CHEST_SLOTS = 16;
+const chestStacks = ch => stacksOf(ch.items.filter(n => itemLook(n)));
+const chestRoomFor = (ch, item) => stacksOf(ch.items.filter(n => itemLook(n)).concat(item)).length <= ch.size;
+function bagRoomFor(item) { return bagRoomCount(item) > 0; }
+function chestsNear() {
+  const out = workshop.devices.drives();
+  for (const [key, ch] of chests) {
+    const [x, y, z] = key.split(',').map(Number);
+    if (Math.hypot(x + 0.5 - player.pos.x, y - player.pos.y, z + 0.5 - player.pos.z) > CHEST_REACH) continue;
+    const rec=pieceOfCell(x,y,z);
+    if(rec)out.push({key,ch,wooden:rec.shop?.item==='wood_chest'});
+  }
+  return out;
+}
+const storageAt=key=>String(key).startsWith('drive-')?workshop.devices.drives().find(d=>d.key===key)?.ch:chests.get(key);
+// Up to n of a thing moved out of a chest into the bag, or the other way, while the other side has room: how many went.
+function chestMove(key, item, n, out) {
+  const ch = storageAt(key); if (!ch || !itemLook(item)) return 0;
+  if(!out && String(key).startsWith('drive-') && media.isDrive(item)){toast('Keep loaded drives in physical storage');return 0;}
+  let moved = 0;
+  for (; moved < Math.max(1, n | 0); moved++) {
+    if (out) { const i = ch.items.indexOf(item); if (i < 0 || !bagRoomFor(item)) break; ch.items.splice(i, 1); bag.push({ item, by: 'you', at: Date.now() }); }
+    else { const i = bag.findIndex(c => c.item === item); if (i < 0 || !chestRoomFor(ch, item)) break; bag.splice(i, 1); ch.items.push(item); }
+  }
+  if (moved) {drawBars();workSavePending=true;}
+  return moved;
+}
+// Destination buttons share this whole-stack transaction. A changed source, full box or distant chest leaves the stack intact.
+function transferStack(item, n, source, target) {
+  if (!Number.isInteger(n) || n < 1 || n > stackSize(item) || !itemLook(item)) return 'Choose a stack';
+  const parts = carriedLayout(), near = new Map(chestsNear().map(({key,ch}) => [key,ch]));
+  const sourceBox = near.get(source.chest), targetBox = near.get(target.chest);
+  if(targetBox && target.chest.startsWith('drive-') && media.isDrive(item))return 'Keep loaded drives in physical storage';
+  const sourcePart = parts.find(p => p.name === source.part), targetPart = parts.find(p => p.name === target.part);
+  if ((!sourceBox && !sourcePart) || (!targetBox && !targetPart)) return 'Container is out of reach';
+  if ((targetPart && targetPart === sourcePart) || (targetBox && targetBox === sourceBox)) return '';
+  const records = sourcePart?.records.get(item) || [];
+  const have = sourceBox ? sourceBox.items.filter(name => name === item).length : records.length;
+  if (have < n) return 'That stack has changed';
+  const limit = stackSize(item);
+  const used = targetBox ? chestStacks(targetBox).length : targetPart.used;
+  const count = targetBox ? targetBox.items.filter(name => name === item).length : targetPart.records.get(item)?.length || 0;
+  const room = ((targetBox || targetPart).size - used + Math.ceil(count/limit)) * limit - count;
+  if (room < n) return (targetBox || targetPart).name + ' has no room for this stack';
+  if (sourceBox) {
+    let left = n;
+    sourceBox.items = sourceBox.items.filter(name => {
+      if (name !== item || !left) return true;
+      left--; return false;
+    });
+  }
+  if (targetPart && sourcePart) {
+    for (const record of records.slice(0,n)) record.container = targetPart.name;
+  } else if (targetPart) {
+    const at = Date.now();
+    for (let i = 0; i < n; i++) bag.push({item,by:'you',at,container:targetPart.name});
+  } else {
+    if (sourcePart) {
+      const take = new Set(records.slice(0,n));
+      for (let i = bag.length - 1; i >= 0; i--) if (take.has(bag[i])) bag.splice(i,1);
+    }
+    for (let i = 0; i < n; i++) targetBox.items.push(item);
+  }
+  bagHold.clear(); workSavePending = true; drawBars();
+  return '';
+}
+// One thing taken from the nearest chest holding it, or given to the nearest with room.
+let chestPortrait;
+function chestPicture() { return chestPortrait ||= bitsPicture(standInChest().bits[0][4],64); }
+function chestTake(item) { for (const { ch } of chestsNear()) { const i = ch.items.indexOf(item); if (i >= 0) { ch.items.splice(i, 1); return true; } } return false; }
+function chestGive(item) { for (const { ch, digital } of chestsNear()) if (!(digital && media.isDrive(item)) && chestRoomFor(ch, item)) { ch.items.push(item); return true; } return false; }
+function chestSpill(rec) {
+  for (const k of rec.keys || []) {
+    const ch = chests.get(k); if (!ch) continue;
+    const n = new Map(); for (const item of ch.items) n.set(item, (n.get(item) || 0) + 1);
+    for (const [item, count] of n) if (itemLook(item)) layLoot(item, 'you', k.split(',').map(Number), count, LOOT_WAIT);
+    chests.delete(k);
+  }
+}
+const chestsSaved = () => [...chests].map(([key, ch]) => ({ key, name: ch.name, size: ch.size, items: ch.items.slice() }));
+function chestsLoad(list) {
+  chests.clear();
+  for (const c of Array.isArray(list) ? list : []) if (c && typeof c.key === 'string' && Array.isArray(c.items)) chests.set(c.key, { name: String(c.name || 'Chest'), size: Math.max(1, c.size | 0), items: c.items.filter(n => typeof n === 'string') });
+}
+// The test kit: on a new world, a Test chest beside spawn holding every stand-in, and six tames in their gear. On by
+// default in the one-file test page and off in the release; Settings, Player turns it on or off for the next new world.
+const testKit = { on: (() => { try { const v = localStorage.getItem('placer.testKit'); return v === null ? !!window.placerTestBuild : v === '1'; } catch (e) { return !!window.placerTestBuild; } })(), loads: 0, quiet: false, test: false };
+function testKitSet(on) { testKit.on = !!on; try { localStorage.setItem('placer.testKit', testKit.on ? '1' : '0'); } catch (e) {} return testKit.on; }
+// The stand-ins known by name, kept once known: for the kit and for any world holding one.
+function standInsKnown() {
+  gearShot.kept = true; if (WEARABLES.ph_iron_chest) return;
+  for (const [name, w] of Object.entries(placeholderWear(WEARABLES))) { WEARABLES[name] = w; catches[name] = { label: w.label, icon: wearIcon(name) }; }
+}
+function wearInto(who, kind, item) {
+  const slot = slotList().find(s => s.takes === kind && !wornSlotsOf(who).has(s.key)); if (!slot || !WEARABLES[item]) return false;
+  placer.wear(who, item); wornSlotsOf(who).set(slot.key, item); wornShownOf(who).set(slot.key, true); return true;
+}
+function testKitStart() {
+  if (!testKit.on || world.flat) return null;
+  standInsKnown();
+  const px = Math.floor(player.pos.x), pz = Math.floor(player.pos.z); let at = null;
+  for (let r = 2; r < 8 && !at; r++) for (const [dx, dz] of [[r, 0], [0, -r], [-r, 0], [0, r], [r, -r], [-r, r]]) {
+    const top = world.column(px + dx, pz + dz).top, cell = [px + dx, top + 1, pz + dz];
+    if (top >= SEA && world.get(...cell) === AIR && !world.bits.has(cell.join())) { at = cell; break; }
+  }
+  if (at && placer.piece(Object.assign(standInChest(), { name: KIT_CHEST.name }), ...at, 0)) chests.set(at.join(','), { name: KIT_CHEST.name, size: KIT_CHEST.size, items: KIT_ITEMS().filter(n => itemLook(n)) });
+  else at = null;
+  let tames = 0;
+  TAME_GEAR.forEach(([kind, name, mode, hunger, armour, mat, pieces, gear], i) => {
+    const id = placer.creature(kind, player.pos.x + 4 + i * 4, player.pos.z + 4, 0); if (id == null) return;
+    tameMake(id, { name, mode, hunger, armour }, TAME_CAPTURED); tames++;
+    for (const slot of pieces) wearInto(id, slot, tameArmour(mat, slot));
+    for (const item of gear) wearInto(id, WEARABLES[item].slot, item);
+    wornVisibility(id);
+  });
+  return { chest: at, tames };
+}
+// The standalone world receives the same field kit as a newly created host world.
+if (!host && !params.has('checks') && !params.has('still') && !params.has('equipment')) claimFieldKit();
+// The page opened alone with no world loaded starts a new world; in the app the host's world decides.
+setTimeout(() => { if (!host && !testKit.loads && !params.has('checks') && !params.has('equipment') && !params.has('still') && !world.changed.length) testKitStart(); }, 700);
 
 // Resizing the canvas clears it, so a still frame is drawn again after.
 function size() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (params.has('still')) renderer.render(scene, camera); }
@@ -6137,16 +9880,20 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000), took = now - last; last = now;
   if (!document.hidden) {
     if (flight.on) fly(dt, took); else move(dt);
-    if (ragShot.cam) { camera.position.copy(ragShot.cam[0]); camera.lookAt(ragShot.cam[1]); } holdTick(dt); wearTick(dt); spawnTick(dt); lootTick(dt); herTick(dt); simFrame(dt); maker.tick(dt); blueprinting.tick(); if (wearing.shown()) { playerFigure(); wearing.tick(); } saysTick(); entTagsTick(); keepChunks(); aim(); fishTick(now);
+    if (ragShot.cam) { camera.position.copy(ragShot.cam[0]); camera.lookAt(ragShot.cam[1]); } holdTick(dt); eatTick(dt); wearTick(dt); growDone(growth.tick(dt, player.pos)); spawnTick(dt); lootTick(dt); herTick(dt); simFrame(dt); maker.tick(dt); blueprinting.tick(); if (wearing.shown()) { playerFigure(); wearing.tick(); } bagHoldTick(); saysTick(); tamesTick(dt); entTagsTick(); lifeDraw(); keepChunks(); aim(); fishTick(now);
     if (climbing.film) filmClimb();
-    if (now - mapAt > 500) { drawMap(); mapAt = now; }
+    if (roamShot.cam) { camera.position.copy(roamShot.cam[0]); camera.lookAt(roamShot.cam[1]); }
+    if (now - mapAt > 500) { drawMap(); barCounts(); mapAt = now; }
+    holoTick(now); if (holosWaiting.length && now - mapAt < 20) holosWaitingTry();
     renderer.render(scene, camera); wearing.render();
-    held.quaternion.slerp(heldWant, Math.min(1, dt * 10)); heldRenderer.render(heldScene, heldCam);
+    held.quaternion.slerp(heldWant, Math.min(1, dt * 10)); heldDraw();
   }
   requestAnimationFrame(frame);
 }
+blueprintItem(FOOTBRIDGE, BRIDGE_KEY);
+pieceKnown(stoneSpot());
 chunksReset();
-keepChunks(true); drawBars(); move(0); drawMap();
+keepChunks(true); drawBars(); move(0); lifeDraw(); drawMap();
 if (params.has('still')) {
   // A still frame from a chosen place: x and z, up above the ground, and the blocks window open with ?tab.
   if (params.has('x')) { Object.assign(player.pos, world.spawn(Number(params.get('x')), Number(params.get('z') || 0))); player.pos.y += Number(params.get('up') || 0); keepChunks(true); }
@@ -6187,12 +9934,20 @@ if (params.has('still')) {
   setTimeout(() => { size(); window.ready = true; }, 300);
 } else requestAnimationFrame(frame);
 if (params.has('painter')) setTimeout(() => openPainter(), 400);
+// Visual-review route: the plain flag opens current data; demo installs the fixture, demo0 keeps its preview closed.
+if (params.has('equipment')) setTimeout(() => {
+  const mode = params.get('equipment'); if (mode === 'demo' || mode === 'demo0') {
+    equipmentDemo(mode !== 'demo0');
+    if (params.has('angle')) wearing.swivel(Number(params.get('angle')) || 0);
+  } else if (mode === 'gear') gearScene(params.get('material') || ''); else wearing.open('you', 'equipment');
+}, 450);
 tell({ did: 'open', seed: world.seed });
 // Saved to the host a little after each change, and on leaving: the seed and what was changed, never the whole world.
 let saveAt = 0, savedCount = 0;
-setInterval(() => { if (!bpWorld.on && world.changed.length !== savedCount && Date.now() - saveAt > 5000) { saveAt = Date.now(); savedCount = world.changed.length; tell({ did: 'save world', world: placer.save() }); } }, 2000);
-addEventListener('beforeunload', () => { if (bpWorld.on) saveBlueprint(); tell({ did: 'save world', world: bpWorld.on ? bpWorld.outside.world : placer.save() }); });
+setInterval(() => { if (!bpWorld.on && !savesMuted() && (workSavePending || world.changed.length !== savedCount) && Date.now() - saveAt > 5000) { saveAt = Date.now(); savedCount = world.changed.length; workSavePending = false; tell({ did: 'save world', world: placer.save() }); } }, 2000);
+addEventListener('beforeunload', () => { if (savesMuted()) return; if (bpWorld.on) saveBlueprint(); tell({ did: 'save world', world: bpWorld.on ? bpWorld.outside.world : placer.save() }); });
 for (const t of document.querySelectorAll('#blockTabs span')) t.onclick = () => {
+  if (t.dataset.tab === 'all' || t.dataset.tab === 'mine' || t.dataset.tab === 'hers') { openBlocks(false); buildWin.set({ mode: 'blocks', own: t.dataset.tab, cat: 'All' }); home.go('build'); return; }
   state.tab = t.dataset.tab;
   if (state.tab === 'all') state.folder = 'All'; else if (state.tab === 'mine') state.folder = 'My blocks'; else if (state.tab === 'hers') state.folder = 'Hers';
   if (state.tab === 'saves') listFiles();
@@ -6207,6 +9962,8 @@ function selfTest() {
   // Water and falls held still while the checks run, let go after with nothing left waiting.
   fall.hold = waterSim.hold = life.hold = true;
   const wrong = [], p = world.spawn(20, 20), x = 20, y = Math.floor(p.y) + 1, z = 20;
+  if (!barsStartedEmpty) wrong.push('new survival bars did not start empty');
+  fillCheckBars(); drawBars();
   if (!placer.place(x, y, z, 'brick', 'her') || world.get(x, y, z) !== blocks.byName.brick.id) wrong.push('place');
   const gx = 22, gy = world.spawn(gx, 20).y; world.set(gx, gy - 1, 20, blocks.byName.grass.id); placer.place(gx, gy, 20, 'planks', 'her');
   if (world.get(gx, gy - 1, 20) !== blocks.byName.dirt.id) wrong.push('grass under a block');
@@ -6355,6 +10112,39 @@ function selfTest() {
   // Grass that can spread: found from changes and new chunks only, nothing done in a still world, its step's cost.
   const grassed = grassChecks(World, blocks);
   for (const w of grassed.wrong) wrong.push('grass: ' + w);
+  // A planted sapling waits as a plant, then becomes a bare log before any stage with leaves.
+  const tx = Math.floor(player.pos.x) + 40, tz = Math.floor(player.pos.z) + 40, ty = Math.floor(player.pos.y) + 50, treeKey = tx + ',' + (ty + 1) + ',' + tz;
+  placer.place(tx, ty, tz, 'dirt', 'check');
+  if (!placer.place(tx, ty + 1, tz, 'sapling', 'check') || blocks.list[world.get(tx, ty + 1, tz)].name !== 'sapling') wrong.push('sapling not left as a sapling when planted');
+  const plantedTree = world.trees.get(treeKey), dueWas = plantedTree && plantedTree.due;
+  const openLight = growth.conditions(treeKey);
+  if (!plantedTree || plantedTree.wait < 120 || plantedTree.wait > 300 || !openLight || openLight.light !== 15) wrong.push('sapling did not keep its rolled 2 to 5 minute stage and logical sky light');
+  placer.place(tx, ty + 3, tz, 'stone', 'check'); growth.wake(treeKey);
+  const dark = growth.conditions(treeKey);
+  if (!dark || dark.light !== 0 || dark.rate !== 0 || plantedTree.due !== null) wrong.push('solid cover did not stop light-fed growth');
+  placer.clear(tx, ty + 3, tz, 'check'); growth.wake(treeKey);
+  const normalDue = plantedTree.due, fastRate = placer.plantRate(tx, ty + 1, tz, 2);
+  if (fastRate !== 2 || !(plantedTree.due < normalDue)) wrong.push('an individual plant rate did not shorten its remaining time');
+  placer.plantRate(tx, ty + 1, tz, 1);
+  growth.tick(5, { x: tx, y: ty + 1, z: tz });
+  if (!Number.isFinite(dueWas) || blocks.list[world.get(tx, ty + 1, tz)].name !== 'sapling') wrong.push('sapling grew before its stored due time');
+  if (plantedTree) { plantedTree.left = 0; plantedTree.due = 0; }
+  growth.tick(5, { x: tx + 1000, y: ty + 1, z: tz + 1000 });
+  if (blocks.list[world.get(tx, ty + 1, tz)].name !== 'sapling') wrong.push('due sapling grew while its area was far away');
+  growth.tick(5, { x: tx, y: ty + 1, z: tz }); growDone(true);
+  if (blocks.list[world.get(tx, ty + 1, tz)].name !== 'log') wrong.push('nearby due sapling not replaced by its starter log');
+  if (plantedTree.wait < 360 || plantedTree.wait > 900) wrong.push('taller tree stage did not roll 6 to 15 minutes');
+  let earlyLeaves = 0; for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) for (let dy = 1; dy <= 6; dy++) if (/^leaves/.test(blocks.list[world.get(tx + dx, ty + dy, tz + dz)].name)) earlyLeaves++;
+  if (earlyLeaves || [...world.trees.keys()].some(k => k === treeKey && blocks.list[world.get(tx, ty + 1, tz)].name === 'sapling')) wrong.push('starter log kept a sapling or leaves');
+  for (let stage = 2; stage < TREE_STAGES.length; stage++) if (!placer.grow(tx, ty + 1, tz)) wrong.push('tree not grown to ' + TREE_STAGES[stage]);
+  const grownTree = world.trees.get(treeKey);
+  if (!grownTree || grownTree.stage !== TREE_STAGES.length - 1) wrong.push('planted tree stages not kept');
+  for (let dx = -6; dx <= 6; dx++) for (let dz = -6; dz <= 6; dz++) for (let dy = 0; dy <= 14; dy++) world.set(tx + dx, ty + dy, tz + dz, AIR, 'check');
+  world.trees.delete(treeKey);
+  for (const w of auditHarvest(blocks,PARTS,name=>!!itemLook(name))) wrong.push('harvest: '+w);
+  // Solid blocks use their three faces in inventory. Cactus must read as a cube.
+  const cactus = blocks.byName.cactus;
+  if (!cactus.icon.startsWith('data:image/png') || cactus.icon === cactus.faces.side.toDataURL()) wrong.push('cactus inventory picture stayed a flat face');
   for (const w of partChecks()) wrong.push('parts: ' + w);
   for (const name of Object.keys(PART_ITEMS)) { const part = partOf(name); if (!part || !part.icon.startsWith('data:image/png')) wrong.push('parts: no picture for ' + name); }
   Object.assign(picks, picksWas); flashTick(10);
@@ -6533,10 +10323,20 @@ function selfTest() {
   const changedBefore = world.changed.length;
   dispatchEvent(new MouseEvent('mousedown', { button: 2 })); dispatchEvent(new MouseEvent('mousedown', { button: 0 }));
   if (world.changed.length !== changedBefore) wrong.push('a click while the mouse was out acted');
+  home.show(true); home.close(false);
   dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' }));
-  const tabOpened = !document.getElementById('blocks').hidden;
+  const tabOpened = home.shown();
   dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' }));
-  if (!tabOpened || !document.getElementById('blocks').hidden || !document.getElementById('dim').hidden) wrong.push('Tab opens and closes the blocks window');
+  if (!tabOpened || home.shown() || !document.getElementById('blocks').hidden || !document.getElementById('dim').hidden) wrong.push('Tab opens and closes Home');
+  const viewBeforeCloseMove = [player.yaw, player.pitch];
+  dispatchEvent(new MouseEvent('mousemove', { clientX: 20, clientY: 20, movementX: 280, movementY: -280 }));
+  dispatchEvent(new MouseEvent('mousemove', { clientX: 300, clientY: 300, movementX: 280, movementY: 280 }));
+  if (player.yaw !== viewBeforeCloseMove[0] || player.pitch !== viewBeforeCloseMove[1]) wrong.push('closing a window moved the view while pointer lock returned');
+  // Collision may ask whether a worker chunk is ready, but it must not make that chunk on the page thread.
+  const readyWorld = world, waitingWorld = new World(world.seed + 1, blocks);
+  let waitingBlocked = false;
+  try { world = waitingWorld; waitingBlocked = collides({ x: 0.5, y: SEA + 1, z: 0.5 }); } finally { world = readyWorld; }
+  if (!waitingBlocked || waitingWorld.chunks.size) wrong.push('travel into an unready chunk generated it on the page thread');
   // A swim, in a pool up in the air: water two deep, walls round it, a bank one block above the water.
   const sx = 40, sy = 200, sz = 0, stone = blocks.byName.stone.id, water = blocks.byName.water.id;
   for (let px = -2; px <= 7; px++) for (let pz = -2; pz <= 2; pz++) for (let py = sy; py <= sy + 8; py++) {
@@ -6714,6 +10514,11 @@ function selfTest() {
   painter.bits[bitAt(9, 15, 9)] = 0; const below = painter.bits[bitAt(9, 14, 9)];
   painter.endBox(painter.startBox({ bit: [9, 14, 9], out: [0, 1, 0] }, true));
   if (!painter.bits[bitAt(9, 15, 9)] || painter.bits[bitAt(9, 14, 9)] !== below) wrong.push('a right click with Drag adding the bit in front');
+  // Held, Edit's right drag over a full face adds the layer in front of it, not into the full layer pressed.
+  for (let x = 3; x <= 5; x++) for (let z = 3; z <= 5; z++) painter.bits[bitAt(x, 15, z)] = 0;
+  const onto = painter.startBox({ bit: [3, 14, 3], out: [0, 1, 0] }, true); onto.at -= 500; onto.end = [5, 15, 5]; painter.endBox(onto);
+  let laidOn = 0; for (let x = 3; x <= 5; x++) for (let z = 3; z <= 5; z++) if (painter.bits[bitAt(x, 15, z)]) laidOn++;
+  if (laidOn !== 9) wrong.push('a right drag with Drag adding a layer onto the face pressed (' + laidOn + ' of 9)');
   painter.load({ name: 'selftest_edit', label: 'selftest_edit', pixels: sides }); painter.tool = 'paint'; painter.turnTo('top'); painter.fit();
   const under = painter.hit(mid);
   if (under) { painter.bits[bitAt(...under.bit)] = 0xff123456; painter.remesh(); }
@@ -6777,14 +10582,15 @@ function selfTest() {
   openBlocks(true); document.activeElement.blur && document.activeElement.blur();
   dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e' }));
   const overTab = wearing.shown() && !tabWin.hidden;
-  const wearX = document.querySelector('#wearw .wt button.x'), wearEdit = document.querySelector('#wearw .wt [data-a="edit"]');
-  if (!wearX || !wearEdit || wearX.offsetHeight !== wearEdit.offsetHeight) wrong.push('the WEARING bar X a button like Edit');
+  const wearX = document.querySelector('#wearw .wt button.x'), wearEdit = document.querySelector('#wearw .wt [data-a="model"]');
+  const wearEditShown = wearEdit && wearEdit.offsetParent !== null;
+  if (!wearX || !wearEdit || wearX.offsetHeight < 1 || (wearEditShown && wearX.offsetHeight !== wearEdit.offsetHeight) || document.querySelector('#wearw .wt [data-a="edit"]')) wrong.push('the STORAGE bar Close control, the Model editor route when shown, and no duplicate Edit beside it');
   esc();
   const backTab = !wearing.shown() && !tabWin.hidden && !lockedEl();
   document.getElementById('search').focus(); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e' }));
   const tabTyped = wearing.shown(); if (tabTyped) wearing.open(null);
   document.getElementById('search').blur(); esc();
-  if (!overTab || !backTab || tabTyped || !tabWin.hidden) wrong.push('E opening the character screen over the Tab list (' + overTab + ', ' + backTab + ', ' + tabTyped + ')');
+  if (!overTab || !backTab || tabTyped || !tabWin.hidden) wrong.push('E opening Storage over the Tab list (' + overTab + ', ' + backTab + ', ' + tabTyped + ')');
   openPainter(); esc();
   if (!painterRoot.hidden || tabWin.hidden) wrong.push('Esc closing the block editor back to the Tab window');
   const bar = tabWin.querySelector('.wt'), at0 = tabWin.getBoundingClientRect();
@@ -6821,18 +10627,21 @@ function selfTest() {
   // move by its bound key; Shift+right click with the bits tool the painter, with the rod its menu.
   const keyDown = code => dispatchEvent(new KeyboardEvent('keydown', { code, key: code })), keyUp = code => dispatchEvent(new KeyboardEvent('keyup', { code, key: code }));
   const tap = code => { keyDown(code); keyUp(code); };
-  tap('KeyI'); const iNothing = !wearing.shown(); tap('KeyE'); const eOpens = wearing.shown(); tap('KeyE'); const eShuts = !wearing.shown();
+  tap('KeyI'); const iNothing = !wearing.shown();
+  tap('KeyB'); const bFree = !maker.on && !blueprinting.on && document.getElementById('bpw').hidden;
+  tap('KeyE'); const eOpens = wearing.shown(); tap('KeyE'); const eShuts = !wearing.shown();
   binds.inventory = 'KeyI'; tap('KeyE'); const eFree = !wearing.shown(); tap('KeyI'); const iBound = wearing.shown(); tap('KeyI'); binds.inventory = KEY_DEFAULTS.inventory;
   binds.forward = 'ArrowUp'; keys.add('ArrowUp'); const moved = heldMoves().has('KeyW') && !heldMoves().has('ArrowUp'); keys.delete('ArrowUp'); binds.forward = KEY_DEFAULTS.forward;
   const keySlotWas = state.slot, inSlot = bars[state.bar][state.slot === HAND ? state.last || 0 : state.slot]; setHeld(TOOL); act(2, true);
   const bitsShown = !painterRoot.hidden || !quickRoot.hidden; esc(); if (!quickRoot.hidden) esc();
   setHeld(ITEM + items.findIndex(i => i.name === 'rod')); act(2, true); const rodMenu = rowMenuShown() && rowMenu.el.textContent === 'Bait: none'; rowMenuOpen(null);
   setHeld(inSlot); state.slot = keySlotWas; drawBars();
-  if (!iNothing || !eOpens || !eShuts || !eFree || !iBound || !moved || !bitsShown || !rodMenu || wearing.shown()) wrong.push('the keys by what they do: ' + [iNothing, eOpens, eShuts, eFree, iBound, moved, bitsShown, rodMenu].join(' '));
+  if (!iNothing || !bFree || !eOpens || !eShuts || !eFree || !iBound || !moved || !bitsShown || !rodMenu || wearing.shown()) wrong.push('the keys by what they do: ' + [iNothing, bFree, eOpens, eShuts, eFree, iBound, moved, bitsShown, rodMenu].join(' '));
   // Settings: a Keybinds row waits for a key and takes it, the one that had it taking the old key; Esc changes nothing;
-  // Reset puts back every default; Looks keeps a whole number of days; Creatures only in creative, a click sets one down.
+  // Reset puts back every default; Video switches shadows and particles separately; Looks keeps a whole number of days;
+  // Creatures only in creative, a click sets one down.
   {
-    const keysWas = JSON.stringify(binds), creativeWas = localStorage.getItem('placer.creative'), daysWas = localStorage.getItem('placer.looksDays');
+    const keysWas = JSON.stringify(binds), creativeWas = localStorage.getItem('placer.creative'), daysWas = localStorage.getItem('placer.looksDays'), videoWas = localStorage.getItem('placer.video'), videoBefore = videoSet();
     const press = code => dispatchEvent(new KeyboardEvent('keydown', { code, key: code }));
     state.tab = 'settings'; settingsAt.view = 'Keybinds'; settingsAt.wait = null; openBlocks(true);
     const row = what => document.querySelector('#setMain [data-bind="' + what + '"]');
@@ -6842,6 +10651,13 @@ function selfTest() {
     const took = binds.forward === 'KeyS' && binds.back === 'KeyW' && JSON.parse(localStorage.getItem('placer.keys') || '{}').forward === 'KeyS' && row('forward').textContent === 'S' && !settingsAt.wait;
     row('jump').click(); press('Escape'); const escaped = binds.jump === 'Space' && !settingsAt.wait && !document.getElementById('blocks').hidden;
     document.querySelector('#setMain [data-reset]').click(); const reset = JSON.stringify(binds) === JSON.stringify(KEY_DEFAULTS) && localStorage.getItem('placer.keys') === null;
+    settingsAt.view = 'Video'; drawSettings(); const videoButtons = [...document.querySelectorAll('#setMain [data-video]')], videoShown = videoButtons.length === 2;
+    for (const b of videoButtons) b.click();
+    const videoChanged = video.shadows === !videoBefore.shadows && video.particles === !videoBefore.particles && renderer.shadowMap.enabled === video.shadows && particlesOn() === video.particles;
+    settingsAt.view='Sound'; drawSettings();
+    document.querySelector('#setMain [data-machines]').click();
+    if(video.machineSounds===videoBefore.machineSounds || video.shadows!==!videoBefore.shadows || video.particles!==!videoBefore.particles) wrong.push('machine sound switch');
+    videoSet(videoBefore); if (videoWas === null) localStorage.removeItem('placer.video'); else localStorage.setItem('placer.video', videoWas);
     settingsAt.view = 'Skins history'; drawSettings(); const box = document.getElementById('looksDays');
     box.value = '3'; box.onchange(); const daysSet = looksDays() === 3 && localStorage.getItem('placer.looksDays') === '3';
     box.value = '0'; box.onchange(); const daysKept = looksDays() === 3 && box.value === '3';
@@ -6855,7 +10671,7 @@ function selfTest() {
     for (const id of added) placer.creatureGone(id);
     if (creativeWas === null) localStorage.removeItem('placer.creative'); else localStorage.setItem('placer.creative', creativeWas);
     Object.assign(binds, JSON.parse(keysWas)); keysSave(); settingsAt.view = 'Keybinds'; state.tab = 'all'; state.folder = 'All'; openBlocks(false);
-    if (!shown || !waits || !took || !escaped || !reset || !daysSet || !daysKept || !hiddenOff || !pictured || !setDown) wrong.push('the Settings tab and the Creatures folder: ' + [shown, waits, took, escaped, reset, daysSet, daysKept, hiddenOff, pictured, setDown].join(' '));
+    if (!shown || !waits || !took || !escaped || !reset || !videoShown || !videoChanged || !daysSet || !daysKept || !hiddenOff || !pictured || !setDown) wrong.push('the Settings tab and the Creatures folder: ' + [shown, waits, took, escaped, reset, videoShown, videoChanged, daysSet, daysKept, hiddenOff, pictured, setDown].join(' '));
   }
   // Shift+right click with the colour bits tool: the full editor on the block pointed at in the tool's colour, a colour
   // picked there the tool's, Minimal view to the small picker and back; the Tab window's editor without the box.
@@ -6888,8 +10704,19 @@ function selfTest() {
   if (!wandDragged || wandDragged.lo[1] !== wy0 || wandDragged.size[1] !== 1 || planks() !== 12) wrong.push('a floor dragged with the wand (' + planks() + ')');
   placer.undo('her');
   if (planks() !== 0) wrong.push('the dragged floor undone in one step');
-  camera.rotation.set(-Math.PI / 2, 0, 0, 'YXZ'); act(0); bitDragEnd();
-  if (world.get(wx0, wy0 - 1, wz0) !== AIR) wrong.push('a click with the wand clears one');
+  camera.rotation.set(-Math.PI / 2, 0, 0, 'YXZ');
+  const builderMode=localStorage.getItem('placer.creative');
+  try {
+    localStorage.removeItem('placer.creative');
+    act(0);bitDragEnd();endStrike();
+    if(world.get(wx0,wy0-1,wz0)!==blocks.byName.stone.id)wrong.push('Builder Hammer cleared stone instantly in Survival');
+    localStorage.setItem('placer.creative','1');
+    act(0);bitDragEnd();
+    if(world.get(wx0,wy0-1,wz0)!==AIR)wrong.push('a click with the Builder Hammer clears one in Creative');
+  } finally {
+    if(builderMode==null)localStorage.removeItem('placer.creative');
+    else localStorage.setItem('placer.creative',builderMode);
+  }
   placer.undo('her');
   bars[0][6] = slotWas; state.wand = wandWas;
   placer.pick(0, 0);
@@ -6988,11 +10815,22 @@ function selfTest() {
   for (const w of piecesChecks()) wrong.push('jointed pieces: ' + w);
   for (const w of wearChecks()) wrong.push('worn things: ' + w);
   for (const w of bitMaterialChecks()) wrong.push('bit materials: ' + w);
+  for (const w of hotbarChecks()) wrong.push('the hotbars: ' + w);
   for (const w of wearingWindowChecks()) wrong.push('the WEARING window: ' + w);
+  for (const w of tameChecks()) wrong.push('the Tames tab: ' + w);
+  for (const w of gearSceneChecks()) wrong.push('Stand-in gear: ' + w);
+  for (const w of testKitChecks()) wrong.push('Test kit: ' + w);
+  for (const w of foodBarChecks()) wrong.push('Food on the bar: ' + w);
+  for (const w of homeChecks()) wrong.push('Home: ' + w);
+  for (const w of storageBoxChecks()) wrong.push('Storage size: ' + w);
+  for (const w of buildChecks()) wrong.push('Build: ' + w);
+  for (const w of holoChecks()) wrong.push('Holograms: ' + w);
   for (const w of statesChecks()) wrong.push('named states: ' + w);
   for (const w of consoleChecks()) wrong.push('press zones: ' + w);
   for (const w of editorChecks()) wrong.push('the Editor: ' + w);
   for (const w of spawnChecks()) wrong.push('creature spawning: ' + w);
+  try { for (const w of roamChecks()) wrong.push('room to walk: ' + w); } catch (e) { wrong.push('room to walk threw: ' + e.message); }
+  for (const w of throwChecks()) wrong.push('throwing: ' + w);
   try { const t0 = performance.now(); for (const w of fallChecks()) wrong.push('falling and flowing: ' + w); fall.ms = Math.round(performance.now() - t0); } catch (e) { fall.quiet = false; wrong.push('falling and flowing threw: ' + e.message); }
   try { for (const w of lifeChecks()) wrong.push('survival: ' + w); } catch (e) { life.force = false; wrong.push('survival threw: ' + e.message); }
   fall.queue.length = 0; waterSim.due.clear(); fall.hold = waterSim.hold = life.hold = false;
@@ -7007,6 +10845,10 @@ function selfTest() {
   // Every face has a tile of its own in the atlas, none laid past its last; a block saved over keeps its tiles.
   const tiles = atlasUse(), most = Math.max(...Object.values(slot)) + 1;
   if (tiles.used > tiles.size || most > tiles.size) wrong.push('the atlas overfull, ' + Math.max(tiles.used, most) + ' faces for ' + tiles.size + ' tiles');
+  const alphaIssues = solidFaceIssues();
+  if (alphaIssues.length) wrong.push('solid blocks with clear face pixels: ' + alphaIssues.map(b => b.name).join(' '));
+  const logSection = blocks.byName.trunk_mid, logFaces = blockFaceReport().find(b => b.name === 'trunk_mid');
+  if (!logSection || !logFaces || logSection.cutout || logSection.label !== 'Log section' || Object.values(logFaces.faces).some(f => f.clear || f.partial)) wrong.push('the log section was not a solid six-face block');
   const relaid = blocks.list.filter(b => b.pixels).pop();
   if (relaid) { lay(relaid); if (atlasUse().used !== tiles.used) wrong.push('a block saved over took new atlas tiles'); }
   // What a pass covers, one check's words a line, joined as they always were: a new check adds its own line, so
@@ -7038,6 +10880,10 @@ function selfTest() {
     'the click-in guard',
     'Tab in and out',
     'plants on their own ground',
+    'sapling, starter log, young and mature tree stages',
+    'new survival bars empty',
+    'solid placed-block faces opaque unless their block kind allows transparency',
+    'solid blocks as isometric inventory pictures',
     'rocks and gems in blobs in the stone',
     'geodes in layers round a hollow, crystals by their budding stones',
     'plants turning with their facing',
@@ -7114,7 +10960,7 @@ function selfTest() {
     'joint overrides (a limp arm swinging more walking and settling after, inside its limits, look-at on 2 over head keys on 1, halfway at 0.5, under them on 0, a fade, Hidden and back, set through the calls)',
     'the animation maker (rings on the joint O, ring axes on the part axes after three turns, keyed, held in limits, each joint O and one outer ball, a keyed joint driven alone, the anchor rings, the dock with its Layers tab, a folded limb group, the frames field, Frame and Snap, Blank, Copy, Paste and Mirror, a clip mirrored, a mark, a preset on a row and one kept, a joint previewed Limp, Weighted, Hidden and Keyed, the Overrides tab, a pose saved, renamed and keyed, a joint chip on a layer, Then, Play ticked, From frame 1, Walk with her)',
     'Blueprinting (a guard heard a noise, set its flags, walked to the spot, looked around through a function and went back to Patrol on its flag, a lower state refused, a state timer, a function output, for each, pick nearest, stepping one node at a time, a backup call reaching an ally in range and not one out of it, a Branch Selection sending a pressed zone out its matching option or Else, Damaged going down a Branch on its lock broken, an old Lock broken graph turned over, an endless loop stopped and logged, a 33rd run dropped; capture: 12 foxes with 2 picked logging alone, the last 5 minutes kept after 6, nothing with capture off, an 11th pick letting go of the oldest with its warning, kind_number and kind_Name names, Clear keeping the picks, a row let go, Remove all leaving 0 of 10, picked foxes glowing and let go not; boxes with INPUT and SETTINGS, plain wires each from its pin to its pin and none under a box, the Nodes tab folding every node by group with counts, a search, a pin tip and a node dragged onto the graph, the right-click menu folding the same way, the capture log below SETTINGS folded and opened by its LOG bar, Esc closing it)',
-    'jointed pieces (the oven as a body with its door on an O * joint, the door swung open a quarter turn and its zone with it, the stove top spot, a pose snapped to quarters, kitchen items of bits; set down as plain blocks with one record, Interact opening its door on its graph with the door lifted while it swings and laid flat after, shutting it, the door swung over a block leaving it be and standing apart, saved and loaded so and shut back, a Collider clip refused, a pot set on the stove top from the hand firing Item placed, taken back into the hand and set again, a taken spot refused, a block in hand taking the pot into the bag and opening the oven by a right click and placed on the pot by Shift+right click, the item menu (opened by Shift+right click with an empty hand on Stove top, Inside and Door with the Use zone of the door hidden, fish from the bag put inside and taken back, a taken slot refused, All blocks hidden outside Creative and searched in it, a fish stack moved in and out by Shift+click and dropped outside the window to lie ahead a moment, 70 stone and 20 pots as stacks of 64 and 6 and 16 and 4, storage in the bag tab as Body (pockets and a jacket of 4 slots in one count) and Packs (an 18 slot backpack, a potion bag and a toolbelt in one count, the toolbelt taking a pot first), nothing in it not exposed, the Branch exposed as one toggle reading Open while shut and Close while open, both clips exposed as their own buttons, the door Min and Max exposed and typed in, slots put, read and taken out to lie at the slot by the graph nodes, a slot kind read, a hidden slot of one stack taking two fish and refusing cooked fish with what is taken laid, an old Hidden Place zone made a slot), a creature using it, a pot on the door riding it open and back, saved and loaded, broken whole and undone as plain blocks, her body seated on the sit zone of a bench and up again, actions by animation name (a lie zone named Lay, Sleep seating her with one of her sleep or lay clips at random, picked, forced, her own when the bones do not fit; Sit on, Act on and Get up; the Use card naming the bed, lay a plain row and sleep a folder of random and its clips, each pick seating her so; the clip Name box tip), its joints and zones kept through the blueprint world with the tools drawing its O * and zones, a Use zone named and marked Shown or Hidden, a Place zone set to cook and always shown, a hidden slot made, sized, set to take food and cook and removed in the Slots tab, a clamp on the oven door alone holding Set joint angle, the Joint panel making a hinge on Y with a stretch, a top speed and its Max exposed kept in the blueprint, a Collider swing stopping at a block and pushing a fox aside, a lock on the stone oven door held, broken and mended with hits swinging the door, lock toughness by material (planks 1, stone 2, glass 0.6, sand 0.5), a fox neck hit, locked, broken and mended), worn things on attachment points (a backpack on her back riding her spine as it turns, boots on both feet, a hat and a ribbon, a fox pack and a ribbon on a fox), the fit holding her in a T pose and lying, an offset moving the pack kept for the next time and reset, the WEARING window (the player figure with eleven slots and six Extras beside BAG and no fit row, a pack refused on Head, the backpack put on Back from the bag carrying 18 and the hat on Head, the drawn view, Edit opening the block editor on the player in a T pose with the bag picked, its handles, Attach and size, Reset undoing a move, a pose held, a move and painted bits kept by Confirm back in the world, Model editor picking the upper torso and painting it, Close putting it back, saved and loaded with the move and paint, taken off into the bag, the one row menu opening BODY AND CLOTHING on her with the hat on her Head)',
+    'jointed pieces (the oven as a body with its door on an O * joint, the door swung open a quarter turn and its zone with it, the stove top spot, a pose snapped to quarters, kitchen items of bits; set down as plain blocks with one record, Interact opening its door on its graph with the door lifted while it swings and laid flat after, closing it, the door swung over a block leaving it be and standing apart, saved and loaded so and closed again, a Collider clip refused, a pot set on the stove top from the hand firing Item placed, taken back into the hand and set again, a taken spot refused, a block in hand taking the pot into the bag and opening the oven by a right click and placed on the pot by Shift+right click, the item menu (opened by Shift+right click with an empty hand on Stove top, Inside and Door with the Use zone of the door hidden, fish from the bag put inside and taken back, a taken slot refused, All blocks hidden outside Creative and searched in it, a fish stack moved in and out by Shift+click and dropped outside the window to lie ahead a moment, 70 stone and 20 pots as stacks of 64 and 6 and 16 and 4, storage in the bag tab as Body (pockets and a jacket of 4 slots in one count) and Packs (an 18 slot backpack, a potion bag and a toolbelt in one count, the toolbelt taking a pot first), nothing in it not exposed, the Branch exposed as one toggle reading Open while closed and Close while open, both clips exposed as their own buttons, the door Min and Max exposed and typed in, slots put, read and taken out to lie at the slot by the graph nodes, a slot kind read, a hidden slot of one stack taking two fish and refusing cooked fish with what is taken laid, an old Hidden Place zone made a slot), a creature using it, a pot on the door riding it open and back, saved and loaded, broken whole and undone as plain blocks, her body seated on the sit zone of a bench and up again, actions by animation name (a lie zone named Lay, Sleep seating her with one of her sleep or lay clips at random, picked, forced, her own when the bones do not fit; Sit on, Act on and Get up; the Use card naming the bed, lay a plain row and sleep a folder of random and its clips, each pick seating her so; the clip Name box tip), its joints and zones kept through the blueprint world with the tools drawing its O * and zones, a Use zone named and marked Shown or Hidden, a Place zone set to cook and always shown, a hidden slot made, sized, set to take food and cook and removed in the Slots tab, a clamp on the oven door alone holding Set joint angle, the Joint panel making a hinge on Y with a stretch, a top speed and its Max exposed kept in the blueprint, a Collider swing stopping at a block and pushing a fox aside, a lock on the stone oven door held, broken and mended with hits swinging the door, lock toughness by material (planks 1, stone 2, glass 0.6, sand 0.5), a fox neck hit, locked, broken and mended), worn things on attachment points (a backpack on her back riding her spine as it turns, boots on both feet, a hat and a ribbon, a fox pack and a ribbon on a fox), the fit holding her in a T pose and lying, an offset moving the pack kept for the next time and reset, the WEARING window (the player figure with eleven gear slots and fifteen accessory slots beside BAG and no fit row, a pack refused on Head, the backpack put on Back from the bag carrying 18 and the hat on Head, the drawn view, Edit opening the block editor on the player in a T pose with the bag picked, its handles, Attach and size, Reset undoing a move, a pose held, a move and painted bits kept by Confirm back in the world, Model editor picking the upper torso and painting it, Close putting it back, saved and loaded with the move and paint, taken off into the bag, the one row menu opening BODY AND CLOTHING on her with the hat on her Head)',
     'joint kinds (a hinge on its one axis, a slide that only slides, a ball stretching along its bone inside its range, one body clamped and let go, a Set override turning and stretching, a top speed holding a snap)',
     'joint clamps (one fox, all of its kind and one made after, its own let go back to its kind, the kind kept with the world)',
     'ragdolls (a fox killed on a deck tumbling off it and lying dead, a spider knocked into a wall kept out of it and getting up to walk on, one by the call let go, a small harm only hurting, no point deep in a block)',
@@ -7125,16 +10971,18 @@ function selfTest() {
     'lengths in mc and c (16mc to 1c, typed with either or bare in the field unit, the sink, a zone reach, a joint stretch and the Blueprinting ranges)',
     'hit chances (the empty hand 1, a knock, stagger or flinch by one roll likelier the bigger the hit, a stagger pushing back)',
     'named states (curtains to Half and Open standing apart and Closed laid back as blocks, a door set to 40 percent by the graph of its panel naming it and to 100 laid flat, the small door in a gate leaf opening alone and riding the leaf as the gate opens, a post asking on the Use card, a name on it played, a click off it closing it, a state saved on the States tab)',
-    'press zones (a console of six buttons pressed by a right click setting the curtains Open, Half and Closed, the door to 40 and shut and the gate open and shut through its graph of one Pressed into one Branch Selection, a 2mc cap sinking two layers as one part and springing back, a light only cap lit while pressed, the gate toggle staying in and lit until pressed again with on and off on its Pressed event, the oven door opened and shut by a right click on its Press zone)',
+    'press zones (a console of six buttons pressed by a right click setting the curtains Open, Half and Closed, the door to 40 and closed and the gate open and closed through its graph of one Pressed into one Branch Selection, a 2mc cap sinking two layers as one part and springing back, a light only cap lit while pressed, the gate toggle staying in and lit until pressed again with on and off on its Pressed event, the oven door opened and closed by a right click on its Press zone)',
     'falling and flowing (a water source spreading 7 cells with levels 1 to 7 and none past, drained when the source goes, held in a trench, falling off a ledge then spreading, sand placed in the air settling, a block placed floating staying, a beam cut from its pillar staying where it is)',
-    'survival (Left Ctrl keeping the player on a ledge and the eyes lower, a fall of 8 taking 5 and one of 3 none, breath lasting 10 seconds under water then 1 a second, lava 2 each half second, healing while fed, hunger draining faster running, starving never below 1, back at the world spawn at 0 with the bag kept, the same food giving less soon after and full again later, a fourth kind giving one more, eating from the hand with the next from the bag, health, breath, food and the diet saved with the world and loaded back)',
+    'survival (Left Ctrl keeping the player on a ledge and the eyes lower, a fall of 8 taking 5 and one of 3 none, breath lasting 10 seconds under water then 1 a second, lava 2 each half second, healing while fed, hunger draining faster running, starving never below 1, back at the world spawn at 0 with the bag kept, the same food giving less soon after and full again later, a fourth kind giving one more, every food in the Bag, eating by the real right-click path, the health display, health, breath, food and the diet saved with the world and loaded back)',
     'Play animation parts (an old list of limbs left out playing the same as the parts it became, a piece playing whole)',
     'standing keeping its turn and look',
-    'creature spawning (big sites 900 apart and bosses 2700, every kind on its own ground or at its den, the day reroll and the 10 to 40 minute refill off one due list, standing and moving ranges, fish by their water and the zone running out and back, creatures made near and put away far with their record, a den built from the world\'s blocks and not counted as built, kept with the world)',
+    'throwing (Q throwing the held fish and the next taken into the hand, a drag out of the window thrown and one dropped inside it not, the picture spinning in the air, landing and stacking, picked up by walking over and by a right click, a fish into a tank swimming as its kind and kept as a tame past five minutes and through a save, one in open water gone after its time, a natural pool no tank, a crab taking a thrown fish, dancing 20 seconds and eating it, a crab gone mid-walk or mid-dance leaving the fish lying, a dragged cell thrown as its own count up to a stack, the oldest wild fish making way at the most while tank fish all tame, a released tank fish gone, a key giving Q to no third action, a moved one taking its own default, an old save settled the same way)',
+    'creature spawning (big sites 900 apart and bosses 2700, every kind on its own ground and never a tree crown or at its den, the day reroll and the 10 to 40 minute refill off one due list, standing and moving ranges, fish by their water and the zone running out and back, creatures made near and put away far with their record, a den built from the world\'s blocks and not counted as built, kept with the world)',
+    'Home (Tab opening it the first time, every made screen a row and the unmade dimmed, a row opening its screen and Tab reopening that screen, Tab shutting an open screen, Home coming back from its breadcrumb, the recent list, the card and the rings)',
     'bit materials (a stone cut into keeping stone in its bits, a bit placed from a block keeping its block, painted keeping its material, material 200 kept whole and mapped back from a file list, a file list mapped to this session with an unknown name and old bits left matter, a blueprint read back the same way, the 255th kind cut in a session reading matter through a save and load)'
   ];
   passed.push(tiles.used + ' of ' + tiles.size + ' atlas tiles used');
-  return wrong.length ? 'SELFTEST FAIL ' + wrong.join(', ') : 'SELFTEST PASS ' + passed.join(', ') + '; ' + grassed.cost;
+  return wrong.length ? 'SELFTEST FAIL ' + wrong.join(', ') : 'SELFTEST PASS ' + passed.join(', ') + '; ' + grassed.cost + (throwCost ? '; ' + throwCost : '');
 }
 // Merged faces cover what single faces cover with fewer triangles; a block placed on a piece's edge draws that piece
 // and the one beside it again; the far ground has walls down to a lower neighbour.
@@ -7219,8 +11067,11 @@ function breakChecks(tx, ty, tz) {
   if (at() !== 'dirt') wrong.push('dirt grew back too soon');
   wearTick(breaking.regrow);
   if (at() !== 'grass') wrong.push('dirt from grass never grew back: ' + at());
+  // Grass still rolls seeds and flowers in whole-block mode. Check only this cut.
+  const beforeGrass = bag.length;
   placer.hold(tx, ty, tz, 'shovel', 0.9);
-  if (world.get(tx, ty, tz) !== AIR || !dropped().endsWith('dirt')) wrong.push('grass broken gave ' + dropped());
+  const grassDrop = bag.slice(beforeGrass).map(c => c.item).join(',');
+  if (world.get(tx, ty, tz) !== AIR || !/^dirt(,seeds)?(,flower)?$/.test(grassDrop)) wrong.push('grass broken gave ' + grassDrop);
   // Hand times: planks, sand and dirt at their own, sand whole.
   for (const [name, secs] of [['planks', 5], ['sand', 2.5], ['dirt', 2.5]]) {
     fresh(name);
@@ -7262,22 +11113,25 @@ function breakChecks(tx, ty, tz) {
   if (world.get(tx, ty, tz) !== AIR) wrong.push('wool stood a press');
   // Parts by matter: stone gives itself until its part is drawn, then rocks; what has no part gives itself.
   picks.loot = 'B';
+  const rocksWas = catches.rocks; delete catches.rocks;
   fresh('stone'); placer.hold(tx, ty, tz, 'pickaxe', 1.6);
   if (!dropped().endsWith('stone')) wrong.push('stone with its part not drawn gave ' + dropped());
-  const rocksWas = catches.rocks; catches.rocks = rocksWas || { label: 'Rocks', icon: '' };
+  if (rocksWas) catches.rocks = rocksWas;
   fresh('stone'); placer.hold(tx, ty, tz, 'pickaxe', 1.6);
   if (!dropped().endsWith('rocks')) wrong.push('stone by matter gave ' + dropped());
-  if (rocksWas) catches.rocks = rocksWas; else delete catches.rocks;
+  if (!rocksWas) delete catches.rocks;
   // Grass's seeds come likelier the longer it has grown; what is not drawn is left out of a mix.
   const seedsWas = catches.seeds, diceWas = lootDice; catches.seeds = seedsWas || { label: 'Seeds', icon: '' }; lootDice = () => 0.2;
   const young = lootOf('grass', null, 0), grown = lootOf('grass', null, 1);
+  lootDice = () => 0;
+  const bonus = lootOf('grass', null, 1);
+  if (bonus.join() !== 'dirt,seeds,flower') wrong.push('grass bonus roll gave ' + bonus.join());
   lootDice = diceWas; if (seedsWas) catches.seeds = seedsWas; else delete catches.seeds;
   if (young.join() !== 'dirt' || grown.join() !== 'dirt,seeds') wrong.push('grass by age gave ' + young.join() + ' young and ' + grown.join() + ' grown');
-  // A log gives itself, bark at times; leaves at times leave litter.
-  const litterWas = catches.leaf_litter; catches.leaf_litter = litterWas || { label: 'Leaf litter', icon: '' };
+  // A log gives itself, bark at times. Leaves give litter and sticks.
   lootDice = () => 0.1; const barked = lootOf('log', null), littered = lootOf('leaves', null);
   lootDice = () => 0.5; const bare = lootOf('log', null);
-  lootDice = diceWas; if (litterWas) catches.leaf_litter = litterWas; else delete catches.leaf_litter;
+  lootDice = diceWas;
   if (barked.join() !== 'log,bark' || bare.join() !== 'log') wrong.push('a log by matter gave ' + barked.join() + ' and ' + bare.join());
   if (!littered.includes('leaf_litter')) wrong.push('leaves by matter gave ' + littered.join());
   fresh('planks'); placer.hold(tx, ty, tz, 'axe', 1.3);
@@ -7327,7 +11181,7 @@ function fellChecks() {
   const after = ownLeaves(), got = bag.slice(bagWas).map(c => c.item);
   if (before < 8 || after > 0) wrong.push('its own leaves were ' + before + ', then ' + after);
   if (world.get(mine[0], mine[1], mine[2]) !== leaf) wrong.push('the placed leaf went with the tree');
-  if (got.filter(n => n === t.trunk || n === 'log_stripped').length !== t.tall || got.filter(n => LEAFY.test(n)).length < before) wrong.push('the bag got ' + got.join(','));
+  if (got.filter(n => n === t.trunk || n === 'log_stripped').length !== t.tall || got.some(n => LEAFY.test(n)) || !got.includes('stick') || !got.includes('leaf_litter')) wrong.push('the bag got ' + got.join(','));
   while (undos.length > undoWas) if (!placer.undo('test')) break;
   bag.length = bagWas; wearTick(60);
   if (world.get(t.x, t.top + 1, t.z) !== world.id(t.trunk) || world.get(mine[0], mine[1], mine[2]) !== AIR) wrong.push('undoing it left the tree down');
@@ -7616,7 +11470,7 @@ function consoleChecks() {
     const sank = rest2 === '64,64,0' && in2 === '0,0,64,64' && deep && Math.abs(dr.pose.door[1] - 36) < 0.01 && [0, 1, 2].map(z => layer('Door 40', z, true)).join() === rest2;
     press('Gate'); run(14); const t1 = look('Gate'), on = t1.on && t1.lit && t1.k === 1 && gr.pose['left leaf'][1] === -90 && gr.pose['right leaf'][1] === 90;
     press('Gate'); run(14); const t2 = look('Gate'), off = !t2.on && !t2.lit && t2.k === 0 && Math.abs(gr.pose['left leaf'][1]) < 0.01 && Math.abs(gr.pose['right leaf'][1]) < 0.01;
-    press('Door shut'); run(14); press('Curtains shut'); run(14);
+    press('Door closed'); run(14); press('Curtains closed'); run(14);
     const shut = Math.abs(dr.pose.door[1]) < 0.01 && cr.state === 'Closed';
     if (!open || !half || !sank || !on || !off || !shut) wrong.push('the console buttons: ' + [open, half, sank, rest2, in2, on, off, shut].join(' ') + ' ' + JSON.stringify([cr.pose, dr.pose, gr.pose]));
   }
@@ -7663,10 +11517,15 @@ function editorChecks() {
     editorClick(a, true); const held = blueprinting.on && !!blueprinting.held && blueprinting.st.graph !== kindGraph && !a.graph;
     blueprinting.add('say', 300, 1000); blueprinting.close();
     const dropped = !a.graph && kindGraph.pages[0].nodes.length === kindNodes && !blueprinting.held;
+    const fuelBefore = bag.slice(); bag.push({item:'matter_canister_full',by:'test'});
     editorClick(a, true); blueprinting.add('say', 300, 1000);
     const bq = q => document.querySelector('#bpw [data-a="' + q + '"]');
     const flagBefore = !!(a.brain || pieceBrain(a)) && (a.brain.setVar('cooking', true), true);
     bq('hname').value = 'Kitchen oven'; bq('hsave').click();
+    const fuelAfterSave = JSON.stringify(placer.bag());
+    bq('hsave').click();
+    if (JSON.stringify(placer.bag()) !== fuelAfterSave) wrong.push('re-saving an existing node consumed matter');
+    bag.splice(0,bag.length,...fuelBefore);
     const flagKept = flagBefore && a.brain.vars.get('cooking') === true; a.brain.setVar('cooking', false);
     const saved = flagKept && !!a.graph && a.graph.pages[0].nodes.length === kindNodes + 1 && a.label === 'Kitchen oven' && !!a.brain && a.brain.graph === a.graph && kindGraph.pages[0].nodes.length === kindNodes;
     const lines2 = entHtml(a) === '<span class="en"><b>Kitchen oven</b><i>Cooking Oven ' + a.refId + '</i></span>';
@@ -7688,23 +11547,23 @@ function editorChecks() {
     itemMenu.root.querySelector('[data-unlink="' + d.refId + '"]').click();
     const unlinked = rows() === 2 && !a.links.includes(d.refId) && !d.links.includes(a.refId); itemMenuOpen(null); linkMake(a, d);
     // Send message: no filter, the kind, the kind and type; Message received with its text and sender.
-    const shut = () => { for (const r of [a, b]) { pieceState(r.id, 'Shut'); if (r.brain) r.brain.setVar('open', false); } run(3); };
+    const close = () => { for (const r of [a, b]) { pieceState(r.id, 'Closed'); if (r.brain) r.brain.setVar('open', false); } run(3); };
     const opened = r => JSON.stringify(r.pose) === '{"door":[90,0,0]}';
     const sent = [entSend(a.id, 'Network', 'Open', '', ''), (run(3), opened(b))];
     const got = b.brain && b.brain.lastOut.get(14), heard = !!got && got.text === 'Open' && got['from name'] === 'Kitchen oven' && got.kind === 'Cooking' && got.refID === a.refId;
-    shut(); sent.push(entSend(a.id, 'Network', 'Open', 'Cooking', ''), (run(3), opened(b)));
-    shut(); sent.push(entSend(a.id, 'Network', 'Open', 'cooking', 'Door'), entSend(a.id, 'Network', 'Open', 'Cooking', 'Oven'));
+    close(); sent.push(entSend(a.id, 'Network', 'Open', 'Cooking', ''), (run(3), opened(b)));
+    close(); sent.push(entSend(a.id, 'Network', 'Open', 'cooking', 'Door'), entSend(a.id, 'Network', 'Open', 'Cooking', 'Oven'));
     const fake = { host: pieceHost, self: a.id, set: q => ({ target: 'Network', kind: 'Cooking', type: 'Oven' })[q], in: () => 'Open', out(o) { fake.o = o; }, seen() {} };
     NODES.sendmsg.run(fake); run(3);
     const network = sent.join() === [linksOf(a).filter(r => r.brain).length, true, 1, true, 0, 1].join() && heard && fake.o.sent === 1 && opened(b);
-    shut();
+    close();
     entSend(a.id, 'Chat', 'Hello', '', ''); entSend(a.id, 'Console', 'Hi', '', '');
     const chatted = chat.lines[chat.lines.length - 1].text === 'Kitchen oven: Hello' && document.getElementById('chat').textContent.includes('Kitchen oven: Hello') && consoleLines[consoleLines.length - 1] === 'Kitchen oven: Hi';
     chat.lines.length = 0; chatDraw();
     // A controller: its button sending Open to every Cooking Oven connected; both open.
     k.zones[0].name = 'Ovens on'; k.graph = controllerGraph('Console', k.kind, 'Ovens on'); k.brain = null; pieceBrain(k);
     linkMake(k, b); placer.interact(...pieceZoneCells(k, 0)[0], 'player'); run(14);
-    const both = opened(a) && opened(b); shut();
+    const both = opened(a) && opened(b); close();
     // Kept with the world: names, refIDs, links and the piece's own graph.
     const want = JSON.stringify([a, b, d, k].map(r => [r.refId, r.label, r.links.slice().sort(), r.graph ? r.graph.pages[0].nodes.length : 0])), next = entities.next;
     placer.load(placer.save());
@@ -7824,10 +11683,22 @@ function lifeChecks() {
   fresh(); life.food = 0; const a = eat('fish'), b = eat('fish'), c = eat('fish'); eat('apple'); eat('bread'); const d = eat('carrot');
   life.t += LIFE.forget + 1; life.food = 0; const e = eat('fish');
   if (a !== 2 || !(Math.abs(b - 1.4) < 1e-9) || !(Math.abs(c - 0.8) < 1e-9) || d !== 4 || e !== 2) wrong.push('the varied diet: ' + [a, b, c, d, e].join(' '));
-  // Eating from the hand, the next from the bag.
+  for (const [name, f] of Object.entries(BASIC_FOODS)) if (!items.some(i => i.name === name && i.food) || !catches[name] || FOODS[name] !== f.value) wrong.push(name + ' missing from the Bag foods');
+  // Eating through the real right-click path, with another of the same food coming from the Bag.
   fresh(); life.food = 5; bag.length = 0; bag.push({ item: 'fish', by: 'you', at: 0 }); handHold('fish');
-  const ate1 = eatHeld(), still = itemOf(state.handItem) && itemOf(state.handItem).name, left = bag.length, ate2 = eatHeld();
+  const lockEat = lock.held; lock.held = canvas;
+  const beforeEat = life.food; act(2, false); const notYet = life.food === beforeEat; eatTick(EAT_TIME / 2); eatTick(EAT_TIME / 2); eating.on = false; lock.held = lockEat;
+  const ate1 = notYet && life.food > beforeEat, still = itemOf(state.handItem) && itemOf(state.handItem).name, left = bag.length, ate2 = eatHeld();
   if (!ate1 || still !== 'fish' || left !== 0 || !ate2 || state.handItem != null || !(life.food > 7)) wrong.push('eating from the hand: ' + [ate1, still, left, ate2, state.handItem].join(' '));
+  // The HUD's rings out of ten show current survival values, armour as worn.
+  fresh(); life.hp = Math.max(1, lifeMost() / 2); life.food = LIFE.food / 2; life.breath = LIFE.breath / 2; lifeDraw();
+  const hudRows = [...lifeHud.querySelectorAll('[data-life]')], ringSay = () => [...lifeHud.querySelectorAll('.ring')].filter(r => !r.hidden).map(r => r.dataset.life + ' ' + r.querySelector('em').textContent).join(',');
+  const worn = 'armour ' + Math.min(10, Math.ceil(youArmour() - 1e-9)) + '/10', tintOf = el => { const m = getComputedStyle(el).backgroundImage.match(/rgb\((\d+), (\d+)/); return m ? [+m[1], +m[2]] : [0, 0]; };
+  if (lifeHud.hidden || hudRows.length !== 5 || hudRows.some(row => row.hidden) || ringSay() !== 'health 5/10,food 5/10,' + worn + ',breath 5/10') wrong.push('health, hunger, armour, breath and experience display: ' + ringSay());
+  life.breath = LIFE.breath; life.hp = 1; lifeDraw();
+  if (ringSay() !== 'health 1/10,food 5/10,' + worn || !((c => c[0] > c[1] * 2)(tintOf(lifeHud.querySelector('.ring'))))) wrong.push('breath left out when full, or health not reddened as it runs low: ' + ringSay());
+  const hudStyle = getComputedStyle(lifeHud), hudPart = lifeHud.querySelector('.ring').getBoundingClientRect();
+  if (hudStyle.position !== 'fixed' || parseFloat(hudStyle.left) < 10 || parseFloat(hudStyle.bottom) < 10 || hudPart.width < 44 || hudPart.height < 44) wrong.push('the survival rings fixed at the lower left');
   // Saved with the world and loaded back.
   fresh(); Object.assign(life, { hp: 6, food: 11.5, breath: 4.25, t: 321 }); eat('apple'); eat('bread');
   const kept = JSON.stringify(lifeSaved()), saved = JSON.parse(JSON.stringify(placer.save()));
@@ -7838,7 +11709,7 @@ function lifeChecks() {
   bag.length = 0; bag.push(...was.bag); state.handItem = was.hand; state.slot = was.slot; drawBars();
   player.pos.copy(was.pos); player.vel.set(0, 0, 0); player.yaw = was.yaw; player.pitch = was.pitch; player.eye = was.eye; physics.on = was.phys;
   keys.clear(); for (const k of was.keys) keys.add(k); if (was.cre != null) localStorage.setItem('placer.creative', was.cre);
-  Object.assign(life, was.life); life.force = false; hurtEdge.classList.remove('on'); keepChunks(true);
+  Object.assign(life, was.life); life.force = false; hurtEdge.classList.remove('on'); lifeDraw(); keepChunks(true);
   return wrong;
 }
 // Worn things: her stock points; the backpack on back_ riding her spine as it turns; boots on both feet; the ribbon and
@@ -7875,6 +11746,33 @@ function wearChecks() {
   for (const k of ['backpack', 'boots', 'hat', 'ribbon']) placer.unwear('her', k);
   wornOwn.clear();
   if (wornNow()) wrong.push('all taken off: ' + wornNow());
+  // The approved explorer remains a high-detail editable stand-in assembled from nine ordinary removable items.
+  {
+    const body = makeBody(ADVENTURER_BODY), points = body.points().map(p => p.name), replaced = new Set(), keys = [];
+    const slots = new Set(), items = new Set(), head = ADVENTURER_BODY.joints.find(j => j.part.name === 'head').part.boxes;
+    const face = head.filter(b => b.zone === 'face'), headBlock = head.find(b => b.zone === 'head' && b.at[0] === 0);
+    const hem = (WEARABLES.padded_tunic.components || []).find(c => c.id === 'lower-hem'), tunicReplaces = WEARABLES.padded_tunic.replaces || [];
+    for (const [slot, item] of ADVENTURER_OUTFIT) {
+      const grid = wearGrid(item), filled = grid ? Array.from(grid).filter(Boolean) : [], colours = new Set(filled.map(v => v & 0xffffff));
+      const on = wearPoints(item, points);
+      if (slots.has(slot) || items.has(item) || !on || filled.length < 48 || colours.size < 3) wrong.push('the approved explorer item detailed once: ' + item + ' ' + filled.length + ' ' + colours.size);
+      slots.add(slot); items.add(item);
+      for (const point of on || []) {
+        const key = on.length > 1 ? item + ':' + point : item;
+        if (body.wear(key, point, new THREE.Group(), wearFit(item, 'body'))) keys.push(key);
+      }
+      for (const zone of WEARABLES[item].replaces || []) replaced.add(zone);
+    }
+    body.replace(replaced);
+    const hidden = body.solids.filter(m => m.userData.replaced).length;
+    for (const key of keys) body.unwear(key);
+    body.replace([]);
+    if (ADVENTURER_OUTFIT.length !== 9 || keys.length !== 13 || hidden < 12 || body.wornList().length || body.solids.some(m => m.userData.replaced)
+      || face.length !== 6 || face.some(b => b.at[1] < 0.19)) wrong.push('the approved explorer removable over the editable simple face: ' + [ADVENTURER_OUTFIT.length, keys.length, hidden, face.length].join(' '));
+    if (!headBlock || Math.abs(headBlock.size[0] - 0.41) > 0.0001 || face.some(b => Math.abs(b.at[0]) + b.size[0] / 2 > headBlock.size[0] / 2)
+      || !hem || hem.at[1] >= -hem.size[1] || tunicReplaces.some(name => /thigh|leg|shin|foot/i.test(name)))
+      wrong.push('the explorer narrow face and chest-owned lower tunic hem');
+  }
   return wrong;
 }
 function bitMaterialChecks() {
@@ -7910,27 +11808,121 @@ function bitMaterialChecks() {
   materialsDrop(kindsHad);
   return wrong;
 }
+// Bar regression: every visible row supplies drag sources, a move swaps rather than clones, selecting an existing
+// tool relocates its one shortcut, and a named bag block can be put on a bar without changing the bag's count.
+function hotbarChecks() {
+  const wrong = [], kept = bars.map(row => row.slice()), bagKept = bag.slice(), at = [state.bar, state.slot, state.last];
+  try {
+    for (const row of bars) row.fill(EMPTY);
+    const planks = blocks.byName.planks.id, stone = blocks.byName.stone.id, dirt = blocks.byName.dirt.id;
+    bars[0][0] = planks; bars[0][1] = stone;
+    if (!barPut({ kind: 'bar', bar: 0, slot: 0, value: planks }, 0, 1) || bars[0][0] !== stone || bars[0][1] !== planks) wrong.push('two main-row cells did not swap');
+    bars[8][2] = dirt;
+    if (!barPut({ kind: 'bar', bar: 0, slot: 1, value: planks }, 8, 2) || bars[0][1] !== dirt || bars[8][2] !== planks) wrong.push('a main and compact-row cell did not swap');
+    const rod = ITEM + items.findIndex(it => it.name === 'rod'), pickaxe = ITEM + items.findIndex(it => it.name === 'pickaxe');
+    bars[0][3] = rod; bars[0][4] = pickaxe;
+    if (!barPut({ kind: 'catalog', value: rod }, 0, 4) || bars[0][3] !== pickaxe || bars[0][4] !== rod || bars.flat().filter(id => id === rod).length !== 1) wrong.push('an existing tool was cloned instead of relocated');
+    bag.push({ item: 'stone', by: 'test', at: 0 }); const stones = bag.filter(x => x.item === 'stone').length;
+    if (barIdOf('stone') !== stone || !barPut({ kind: 'bag', item: 'stone', value: stone }, 0, 5) || bars[0][5] !== stone || bag.filter(x => x.item === 'stone').length !== stones) wrong.push('a bag block did not become a bar selection');
+    const bagCell = document.createElement('div'); dragOf(bagCell, stone, { kind: 'bag', item: 'stone' });
+    if (!bagCell.draggable || bagCell.dataset.barSource !== 'bag') wrong.push('a bag entry was not registered as a drag source');
+    state.bar = 0; state.slot = 0; drawBars();
+    if (!document.querySelector('#bar > div[draggable]')) wrong.push('the bar did not expose filled drag sources');
+    // The master look: one wood-backed row, no key hint, side rows or held square; its page gems over it, the page lit.
+    if (document.querySelector('#barUp,#barDown,#barKeys') || document.getElementById('hbBand').previousElementSibling !== canvas || !document.getElementById('mode').hidden || !/gradient/.test(getComputedStyle(document.getElementById('bar')).backgroundImage)) wrong.push('the bar not alone on its wood backing, or the band not straight over the world');
+    state.bar = 2; drawBars(); const gems = [...document.querySelectorAll('#barDots img')], big = document.querySelector('#bar > div').getBoundingClientRect();
+    if (gems.length !== bars.length || gems.findIndex(g => g.classList.contains('on')) !== 2 || gems.filter(g => g.classList.contains('on')).length !== 1 || gems.some(g => !/hotbar-hud#page_(in)?active/.test(g.dataset.atlas))) wrong.push('the page gems over the bar, page 3 lit');
+    if (Math.round(big.width) !== 55 || document.getElementById('barDots').getBoundingClientRect().bottom > document.getElementById('bar').getBoundingClientRect().top) wrong.push('the slots at 55 with the gems above them: ' + Math.round(big.width));
+    // Every slot takes a click at its middle at this width, nothing over it; the icons fill the slot.
+    const covered = [...document.querySelectorAll('#bar > div')].filter(d => { const r = d.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !at || at.closest('#bar > div') !== d; });
+    if (covered.length || !/^100%/.test(getComputedStyle(document.querySelector('#bar > div')).backgroundSize)) wrong.push(covered.length + ' slots covered at ' + innerWidth + ' wide, or icons not filling the slot: ' + getComputedStyle(document.querySelector('#bar > div')).backgroundSize);
+    // The Bag's count of a slot's item at its corner, over one only, and none in Creative.
+    const creWas = localStorage.getItem('placer.creative'), countAt = i => { const b = document.querySelectorAll('#bar > div')[i].querySelector(':scope > b'); return b ? b.textContent : ''; };
+    try {
+      localStorage.setItem('placer.creative', '0'); bag.length = 0; bag.push(...[1, 2, 3].map(() => ({ item: 'stone', by: 'test', at: 0 })), { item: 'planks', by: 'test', at: 0 });
+      bars[2].fill(EMPTY); bars[2][0] = stone; bars[2][1] = planks; drawBars();
+      const one = [countAt(0), countAt(1)].join(); bag.push({ item: 'stone', by: 'test', at: 0 }); barCounts(); const two = countAt(0);
+      localStorage.setItem('placer.creative', '1'); barCounts(); const cre = countAt(0);
+      if (one !== '3,' || two !== '4' || cre !== '') wrong.push('the Bag counts on the bar: ' + [one, two, cre].join(' / '));
+    } finally { if (creWas == null) localStorage.removeItem('placer.creative'); else localStorage.setItem('placer.creative', creWas); }
+  } finally {
+    bars.forEach((row, i) => row.splice(0, row.length, ...kept[i])); bag.length = 0; bag.push(...bagKept);
+    [state.bar, state.slot, state.last] = at; drawBars();
+  }
+  return wrong;
+}
 function wearingWindowChecks() {
   const wrong = [], bagKept = bag.slice(), packWas = state.backpack, keyOf = () => [...wornSlotsOf('you')].join(), E = wearing.ed, topWas = playerBody.colour('top');
+  if (!wornSlotsOf('you').has('left:Hair:0')) defaultHair('you', 'short_hair');
+  if (!wornSlotsOf('her').has('left:Hair:0')) defaultHair('her', 'neon_hair');
   bag.length = 0; placer.give('backpack'); placer.give('hat');
   wearing.open('you');
-  if (!wearing.shown() || document.querySelector('#wearw .tt').textContent !== 'WEARING' || document.getElementById('bagw').hidden || !document.querySelector('#wearw [data-a=model]') || document.querySelector('#wearw [data-at]')) wrong.push('WEARING and BAG opened on the player with no fit row');
-  if (wearing.slotsShown().length !== 17 || document.querySelector('#wearw .wx .xh').textContent !== '6 slots' || !document.querySelector('#wearw .wt [data-a=model]')) wrong.push('eleven slots and the six Extras: ' + wearing.slotsShown().length);
+  const storage = document.getElementById('wearw'), character = document.getElementById('charw'), bagPanel = document.getElementById('bagw');
+  if (!wearing.shown() || storage.querySelector('.tt').textContent !== 'STORAGE' || bagPanel.hidden || !character.hidden || !storage.querySelector('[data-a=model]') || !storage.querySelector('[data-a=character]')) wrong.push('Storage opening alone with Model editor and Show character');
+  wearing.showTab('equipment'); const equipShell = storage.querySelector('.equipShell');
+  const screenRoutes = document.querySelectorAll('#blocks .screenNav [data-screen]');
+  const oneEquipmentHeader = storage.classList.contains('equipmentMode') && getComputedStyle(storage.querySelector(':scope > .wt')).display === 'none' && !!storage.querySelector('.equipFigure') && !!storage.querySelector('.equipItemsTitle');
+  // With Stats unselected the figure takes the centre pane, its eight callouts in it, and the stats go.
+  wearing.showCharacter(true); const paneFigure = storage.querySelector('.equipFigure'), figureIn = !paneFigure.hidden && paneFigure.querySelectorAll('[data-charzone]').length === 8 && getComputedStyle(storage.querySelector('.equipStats')).display === 'none' && character.hidden;
+  wearing.showCharacter(false); const statsBack = paneFigure.hidden && getComputedStyle(storage.querySelector('.equipStats')).display !== 'none';
+  if (!figureIn || !statsBack) wrong.push('the figure in the Equipment centre pane in place of the stats, and back: ' + figureIn + ' ' + statsBack);
+  if (wearing.slotsShown().length !== 29 || storage.querySelectorAll('.equipZone').length !== 20 || !storage.querySelector('[data-zone="Skin"]') || storage.querySelector('.equipBody .equipTitle').textContent !== 'EQUIPMENT' || !storage.querySelector('.equipHeadMark .equipCrumbs') || screenRoutes.length !== 5 || screenRoutes[0].dataset.screen !== 'home' || !storage.querySelector('.equipCondition') || !oneEquipmentHeader || equipShell.scrollWidth > equipShell.clientWidth + 1) wrong.push('29 equipment slots, player zones including Head and Body forms, one Equipment header, preview control, compact breadcrumbs, five Tab routes and no horizontal scroll: ' + wearing.slotsShown().length + '/' + storage.querySelectorAll('.equipZone').length + '/' + oneEquipmentHeader + '/' + screenRoutes.length + '/' + equipShell.scrollWidth + '/' + equipShell.clientWidth);
+  if (!storage.querySelector('.equipSkins:not([hidden]) .skinTile.current')) wrong.push('the base model skin shelf disappeared with no saved skin');
+  // Equipment replaces Storage's hidden .wt with paneTitle, so that visible single header must still move the window.
+  const moveBar = storage.querySelector('.equipTitle'), move0 = storage.getBoundingClientRect(), oldMove = [storage.style.left, storage.style.top, storage.style.transform], boxesWas = ['placer.wearBox'].map(k => [k, localStorage.getItem(k)]);
+  // A window kept whole on the page moves only where there is room: toward the side with more of it.
+  const roomX = innerWidth - move0.right >= move0.left ? 11 : -11, roomY = innerHeight - move0.bottom >= move0.top ? 7 : -7;
+  moveBar.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: move0.left + 20, clientY: move0.top + 20, bubbles: true, cancelable: true }));
+  dispatchEvent(new MouseEvent('mousemove', { clientX: move0.left + 20 + roomX, clientY: move0.top + 20 + roomY })); dispatchEvent(new MouseEvent('mouseup'));
+  const move1 = storage.getBoundingClientRect(); Object.assign(storage.style, { left: oldMove[0], top: oldMove[1], transform: oldMove[2] });
+  for (const [k, v] of boxesWas) if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v);
+  const canX = Math.max(innerWidth - move0.right, move0.left) >= 5, canY = Math.max(innerHeight - move0.bottom, move0.top) >= 3;
+  if ((canX && Math.abs(move1.left - move0.left) < 5) || (canY && Math.abs(move1.top - move0.top) < 3) || (!canX && !canY)) wrong.push('the visible Equipment header did not move its window');
+  wearing.showTab('bag'); const bagList = bagPanel.querySelector('.sl');
+  if (!storage.querySelector('.ctabs [data-tab="bag"].on') || !storage.classList.contains('storageMode') || storage.classList.contains('equipmentMode') || getComputedStyle(storage.querySelector(':scope > .wt')).display === 'none' || !bagPanel.querySelector('.bagShell>.bagSources') || !bagPanel.querySelector('.bagShell>.bagDetail') || bagList.scrollWidth > bagList.clientWidth + 1 || bagPanel.classList.contains('movable') || storage.querySelectorAll(':scope > .wgrip').length !== 1) wrong.push('one movable Storage frame with its one header, three-column Bag and vertically wrapping item grid');
+  const routeButtonsHidden = getComputedStyle(storage.querySelector('.ctabs')).display === 'none', sortSelect = bagPanel.querySelector('[data-a="bagSort"]'), groupButton = bagPanel.querySelector('[data-a="bagGroup"]'), groupedHeads = bagList.querySelectorAll('section .sh').length, quickMoveIcons = bagPanel.querySelectorAll('.bagMoveIcon').length;
+  // Storage's detail carries no how-to lines: headings, names, values and short states only.
+  if (/double-click|drag out|Q to drop|Select an item/i.test(bagPanel.querySelector('.bagDetail').textContent)) wrong.push('Storage with a how-to line');
+  // Equipment and Character carry none either; the wear and stow line the approved masters show stays.
+  const headWas = wornSlotsOf('you').get('left:Head:0'); if (!headWas) { wornSlotsOf('you').set('left:Head:0', 'hat'); placer.wear('you', 'hat'); }
+  wearing.showTab('equipment'); wearing.select('left:Head:0'); let shownText = storage.textContent;
+  const skinZone = storage.querySelector('[data-zone="Skin"]'); if (skinZone) { skinZone.click(); shownText += storage.textContent; }
+  if (/double-click to stow|select a skin|wear or select|drag the figure/i.test(shownText + character.innerHTML)) wrong.push('Equipment or Character with a how-to line');
+  if (!headWas) { placer.unwear('you', 'hat'); wornSlotsOf('you').delete('left:Head:0'); } wearing.showTab('bag');
+  groupButton.click(); const flatGrid = groupButton.textContent === 'Flat' && bagList.querySelectorAll('section .sh').length === 0; groupButton.click();
+  if (!routeButtonsHidden || !sortSelect || sortSelect.options.length !== 3 || !groupButton || !groupedHeads || !flatGrid || !quickMoveIcons) wrong.push('Storage without duplicate route buttons, one three-way sort, a working Grouped/Flat grid and Quick Move icons');
+  wearing.showCharacter(true); wearing.tick(); wearing.render();
+  if (character.hidden || storage.hidden || storage.querySelector('[data-a=character]').textContent !== 'Hide character' || character.querySelectorAll(':scope > .wgrip').length !== 1 || character.querySelectorAll('[data-charzone]').length !== 8 || !(character.querySelector('.wv canvas').width > 0)) wrong.push('the separate optional Character model window with eight equipment callouts');
   if (wearing.put('left:Head:0', 'backpack')) wrong.push('a pack refused on Head');
   if (!wearing.put('right:Back:0', 'backpack') || state.backpack !== 18 || bag.some(c => c.item === 'backpack') || !placer.worn('you').some(w => w.key === 'backpack')) wrong.push('the backpack put on Back from the bag, carrying 18');
-  if (!wearing.put('left:Head:0', 'hat') || keyOf() !== 'right:Back:0,backpack,left:Head:0,hat') wrong.push('the hat on Head: ' + keyOf());
+  if (!wearing.put('left:Head:0', 'hat') || keyOf() !== 'left:Hair:0,short_hair,right:Back:0,backpack,left:Head:0,hat') wrong.push('the remembered hair, backpack and hat on their own slots: ' + keyOf());
+  if (playerBody.wornObject('short_hair').visible || !storage.querySelector('[data-zone="Hair"]').classList.contains('suppressed')) wrong.push('the hat hiding Hair without emptying its slot');
   wearing.tick(); wearing.render();
-  if (!(document.querySelector('#wearw .wv canvas').width > 0)) wrong.push('the view drawn');
+  if (!(document.querySelector('#charw .wv canvas').width > 0)) wrong.push('the separate character view drawn');
   wearing.select('right:Back:0'); wearing.edit();
   // The handles on for these checks, whatever the last opening kept; put back as it was before Close.
   const gimbalWas = E.gimbal(); E.gimbal(true);
-  if (!E.shown() || !document.getElementById('wearw').hidden || !playerFit || playerFit.name !== 'T pose' || playerBody.root.parent === scene) wrong.push('Edit opening the editor on the player held in a T pose');
+  if (!E.shown() || !document.getElementById('wearw').hidden || !playerFit || playerFit.name !== 'T pose' || playerBody.root.parent === scene || !document.querySelector('#wearEd .wt').textContent.startsWith('MODEL EDITOR') || !document.querySelector('#wearEd [data-a=resetPosition]') || document.querySelector('#wearEd [data-a=reset]').textContent !== 'Reset all') wrong.push('Model editor opening on the player with Reset position and Reset all');
   if (E.title() !== 'backpack' || !E.gizmo() || E.place().join() !== '0.00,0.00,0.00' || !/^\d+ \u00d7 \d+ \u00d7 \d+$/.test(E.size())) wrong.push('the bag picked with its handles, Attach and size: ' + E.title() + ' ' + E.place() + ' ' + E.size());
+  const packTree = E.parts('backpack'), flapHome = placer.wearPart('you', 'backpack', 'flap');
+  if (packTree.map(p => p.id + '@' + p.parent).join() !== 'root@null,flap@root,buckle@flap' || !flapHome) wrong.push('the connected backpack registered as a selectable parts tree: ' + packTree.map(p => p.id + '@' + p.parent));
+  if (packTree.map(p => p.resolution + ':' + p.shape).join() !== '16:bits,16:chamfer,32:frame') wrong.push('mixed 1/16 and 1/32 detail kept per blueprint part: ' + packTree.map(p => p.resolution + ':' + p.shape));
+  if (flapHome) {
+    const changedScale = [flapHome.scale[0] + 0.07, flapHome.scale[1], flapHome.scale[2]];
+    E.pick('backpack', 'flap'); placer.wearPart('you', 'backpack', 'flap', [0.05, 0.18, 0.49], [0, 12, 0], changedScale); E.draw();
+    const changed = E.wornTransform();
+    if (E.part() !== 'flap' || E.title() !== 'Flap' || E.detail() !== '1/16 block \u00b7 chamfer' || E.transform('resize') !== 'resize' || !changed || changed.at.join() !== '0.05,0.18,0.49' || changed.scale.join() !== changedScale.join()) wrong.push('a selected child part with its own move, turn, detail grid and free size');
+    E.resetPosition(); const snapped = placer.wearPart('you', 'backpack', 'flap');
+    if (snapped.at.join() !== flapHome.at.join() || snapped.turn.join() !== flapHome.turn.join() || snapped.scale.join() !== changedScale.join()) wrong.push('Reset position on one child keeping its resized shape');
+    E.transform('move'); E.pick('backpack');
+  }
   if (E.side('back') !== 'back' || E.side('front') !== 'front') wrong.push('the lit view button following the view');
-  placer.wearOffset('you', 'backpack', [0, -0.1, 0], [0, 0, 0]); E.draw();
+  placer.wearOffset('you', 'backpack', [0, -0.1, 0], [0, 0, 0], [1.2, 0.8, 1.1]); E.draw();
   if (E.place()[1] !== '-0.10') wrong.push('Attach following a move: ' + E.place());
-  E.reset();
-  if (placer.wearOffset('you', 'backpack').at.join() !== '0,0,0') wrong.push('Reset undoing the move');
+  if (!E.resetPosition() || placer.wearOffset('you', 'backpack').at.join() !== '0,0,0' || placer.wearOffset('you', 'backpack').scale.join() !== '1.2,0.8,1.1') wrong.push('Reset position snapping the wearable to its stock fit without losing size');
+  const resetAll = document.querySelector('#wearEd [data-a=reset]'); resetAll.click(); const resetArmed = resetAll.textContent === 'Confirm reset all' && resetAll.classList.contains('armed'); resetAll.click();
+  if (!resetArmed || resetAll.textContent !== 'Reset all' || placer.wearOffset('you', 'backpack').at.join() !== '0,0,0' || placer.wearOffset('you', 'backpack').scale.join() !== '1,1,1' || (flapHome && placer.wearPart('you', 'backpack', 'flap').scale.join() !== flapHome.scale.join())) wrong.push('Reset all requiring an in-window confirmation');
+  if (flapHome) placer.wearPart('you', 'backpack', 'flap', flapHome.at, flapHome.turn, [flapHome.scale[0] + 0.04, flapHome.scale[1], flapHome.scale[2]]);
   E.pose('sit');
   if (playerFit.name !== 'sit') wrong.push('a pose held');
   placer.wearOffset('you', 'backpack', [0, -0.1, 0], [0, 0, 0]);
@@ -7975,33 +11967,37 @@ function wearingWindowChecks() {
   E.tool('paint');
   // A part picked grows in bits: Edit adds out past its box, a drag lays a layer, Trim takes what floats, undo steps
   // back; the reach and the figure's limit hold, a colour key follows, the bits save; Close puts its box back.
-  const armBoxes = () => playerBody.parts.get('rightUpperArm').children.filter(m => m.isMesh && m.userData.colour !== undefined).length;
+  const armBoxes = () => playerBody.parts.get('rightUpperArm').children.filter(m => m.isMesh && m.userData.colour !== undefined).length, armStockBoxes = armBoxes();
   {
     const P = E.painter(), capWas = GROW.cap;
     E.pickPart('rightUpperArm');
     const g = E.grown(), stock = g ? g.total() : 0;
     const side = E.fitsSide();
-    if (side[0] > 0 || side[1] > 0 || !side[2]) wrong.push('the side panel fitting its column with Grow in it: ' + side.join());
-    if (!g || stock !== 20 || armBoxes() || E.size() !== '5 \u00d7 2 \u00d7 2' || !playerBody.solids.includes([...g.meshes.values()][0])) wrong.push('the arm picked as bits in place of its box: ' + stock + ' ' + E.size());
+    if (side[0] > 0 || !side[2]) wrong.push('the side panel fitting its width, with vertical scrolling available for Grow on short screens: ' + side.join());
+    if (!g || stock < 1 || armBoxes() || !/^\d+ \u00d7 \d+ \u00d7 \d+$/.test(E.size()) || !playerBody.solids.includes([...g.meshes.values()][0])) wrong.push('the detailed arm picked as bits in place of its boxes: ' + stock + ' ' + E.size());
     else {
       E.tool('edit'); P.brush = 1;
-      for (let i = 0; i < 40; i++) { P.keep(); P.use({ bit: [0, -5 - i, 0], out: [0, -1, 0] }, true); }
-      const grew = !!g.get(0, -45, 0) && g.total() === stock + 40 && g.meshes.size >= 3 && E.size() === '45 \u00d7 2 \u00d7 2';
-      P.step(P.undos, P.redos); const undone = !g.get(0, -45, 0) && !!g.get(0, -44, 0); P.step(P.redos, P.undos);
-      P.keep(); P.lay({ start: [4, -20, -3], end: [8, -20, 1], out: [0, 1, 0], more: true });
-      const laid = g.total() === stock + 65, trimmed = E.trim(), kept = g.total() === stock + 40 && !!g.get(0, -45, 0);
+      // Heights from the arm's own lowest bit, so the checks hold at any grow resolution.
+      const L = g.lo[1];
+      for (let i = 0; i < 40; i++) { P.keep(); P.use({ bit: [0, L - i, 0], out: [0, -1, 0] }, true); }
+      const grew = !!g.get(0, L - 40, 0) && g.total() === stock + 40 && g.meshes.size >= 3 && E.size().split(' \u00d7 ').some(n => +n >= 45);
+      P.step(P.undos, P.redos); const undone = !g.get(0, L - 40, 0) && !!g.get(0, L - 39, 0); P.step(P.redos, P.undos);
+      P.keep(); P.lay({ start: [4, L - 15, -3], end: [8, L - 15, 1], out: [0, 1, 0], more: true });
+      const laid = g.total() === stock + 65, trimmed = E.trim(), kept = g.total() === stock + 40 && !!g.get(0, L - 40, 0);
       if (!grew || !undone || !laid || trimmed !== 25 || !kept) wrong.push('Edit growing the arm 40 bits, undo, a laid layer and Trim taking only it: ' + [grew, undone, laid, trimmed, kept].join());
-      const r = GROW.reach, reach = g.set(0, -5 - r, 0, 0xff112233) && !g.set(0, -6 - r, 0, 0xff112233); g.set(0, -5 - r, 0, 0); g.remesh();
+      const r = GROW.reach, reach = g.set(0, L - r, 0, 0xff112233) && !g.set(0, L - 1 - r, 0, 0xff112233); g.set(0, L - r, 0, 0); g.remesh();
       const before = g.total(); GROW.cap = g.limits.count + 3;
-      for (let i = 0; i < 6; i++) { P.keep(); P.use({ bit: [-1, -5 - i, 0], out: [0, -1, 0] }, true); }
+      for (let i = 0; i < 6; i++) { P.keep(); P.use({ bit: [-1, L - i, 0], out: [0, -1, 0] }, true); }
       const capped = g.total() === before + 3 && E.say() === 'Bit limit reached'; GROW.cap = capWas;
       if (!reach || !capped) wrong.push('the reach and the bit limit holding: ' + reach + ' ' + capped + ' ' + E.say());
-      const topNow = playerBody.colour('top'), drawn = g.get(0, -30, 0); playerBody.tint({ top: '#123456' });
-      const followed = (g.get(0, -1, 0) & 0xffffff) === parseInt(playerBody.colour('top').slice(1), 16) && g.get(0, -30, 0) === drawn; playerBody.tint({ top: topNow });
+      const topNow = playerBody.colour('top'), topHex = parseInt(topNow.slice(1), 16), drawn = g.get(0, L - 25, 0), topBit = [];
+      for (let i = 0; i < g.stock.length && !topBit.length; i += 3) if ((g.get(g.stock[i], g.stock[i + 1], g.stock[i + 2]) & 0xffffff) === topHex) topBit.push(g.stock[i], g.stock[i + 1], g.stock[i + 2]);
+      playerBody.tint({ top: '#123456' });
+      const followed = topBit.length === 3 && (g.get(...topBit) & 0xffffff) === parseInt(playerBody.colour('top').slice(1), 16) && g.get(0, L - 25, 0) === drawn; playerBody.tint({ top: topNow });
       if (!followed) wrong.push('a grown part\'s stock bits taking its colour key, its drawn bits kept');
-      const one = (JSON.parse(JSON.stringify(wearingSaved())).parts.you || []).find(x => x[0] === 'rightUpperArm'), back = makeBody(STOCK_BODY), bg = back.grow('rightUpperArm', true);
+      const one = (JSON.parse(JSON.stringify(wearingSaved())).parts.you || []).find(x => x[0] === 'rightUpperArm'), back = makeBody(ADVENTURER_BODY), bg = back.grow('rightUpperArm', true);
       if (one) bg.load(one[1]);
-      if (!one || bg.total() !== g.total() || bg.get(0, -45, 0) !== g.get(0, -45, 0)) wrong.push('a grown part saved and loaded bit for bit');
+      if (!one || bg.total() !== g.total() || bg.get(0, L - 40, 0) !== g.get(0, L - 40, 0)) wrong.push('a grown part saved and loaded bit for bit');
     }
     E.tool('paint');
   }
@@ -8016,7 +12012,14 @@ function wearingWindowChecks() {
     };
     const spot = obj => { const at = centre(obj).project(P.camera), r = C.getBoundingClientRect(); return [r.left + (at.x + 1) / 2 * r.width, r.top + (1 - at.y) / 2 * r.height]; };
     // Where a part shows: down from its centre, which its hat may cover, to the first spot a press reaches it.
-    const shows = obj => { const [x, y] = spot(obj); for (let dy = 0; dy < 240; dy += 3) if (P.hit({ clientX: x, clientY: y + dy })) return [x, y + dy]; return [x, y]; };
+    const shows = (obj, grown) => {
+      const [x, y] = spot(obj), across = [0, -12, 12, -24, 24, -36, 36, -48, 48, -60, 60];
+      for (const dx of across) for (let dy = 0; dy < 240; dy += 3) {
+        const h = P.hit({ clientX: x + dx, clientY: y + dy });
+        if (h && (!grown || !grown.get(h.bit[0] + h.out[0], h.bit[1] + h.out[1], h.bit[2] + h.out[2]))) return [x + dx, y + dy];
+      }
+      return [x, y];
+    };
     const press = (obj, b, at) => {
       const [x, y] = at || spot(obj);
       C.dispatchEvent(new MouseEvent('mousedown', { button: b, clientX: x, clientY: y, bubbles: true, cancelable: true }));
@@ -8025,7 +12028,10 @@ function wearingWindowChecks() {
     E.gimbal(false); E.home(); E.tool('edit');
     E.pick('hat'); const hatWas = bits(), grownWas = playerBody.grown().join(), growOnHat = E.growShown(); press(playerBody.wornObject('hat'), 0);
     const onHat = bits() === hatWas - 1 && playerBody.grown().join() === grownWas;
-    E.pickPart('head'); const head = E.grown(), headWas = head ? head.total() : 0; press(null, 2, shows(playerBody.parts.get('head')));
+    E.pickPart('head'); const head = E.grown(), headWas = head ? head.total() : 0, hatObject = playerBody.wornObject('hat'), hatVisible = hatObject && hatObject.visible;
+    if (hatObject) hatObject.visible = false;
+    press(null, 2, shows(playerBody.parts.get('head'), head));
+    if (hatObject) hatObject.visible = hatVisible;
     const onHead = !!head && head.total() === headWas + 1;
     if (growOnHat || !E.growShown()) wrong.push('the Grow row only for a body part, not a worn piece: ' + growOnHat + ' ' + E.growShown());
     const viaHat = head ? head.total() : 0; press(playerBody.wornObject('hat'), 2);
@@ -8049,8 +12055,8 @@ function wearingWindowChecks() {
   }
   E.gimbal(gimbalWas);
   E.cancel();
-  if (playerBody.grown().length || armBoxes() !== 1) wrong.push('Close putting the grown arm back to its box');
-  if (E.shown() || !wearing.shown() || playerBody.colour('top') !== topWas || playerFit) wrong.push('Close putting the colour back and WEARING again');
+  if (playerBody.grown().length || armBoxes() !== armStockBoxes) wrong.push('Close putting the grown arm back to its detailed boxes');
+  if (E.shown() || !wearing.shown() || playerBody.colour('top') !== topWas || playerFit) wrong.push('Close putting the colour back and Storage again');
   const turnShown = () => [...document.querySelectorAll('#wearEd [data-t]')].map(i => i.value).join(' '), leanAt = () => playerBody.lean('rightShoulder').join();
   wearing.model();
   if (E.hide(true) !== false || E.hideSay() !== 'No part picked' || E.hidden() || document.querySelector('#wearEd [data-hide]').checked) wrong.push('Hide others with nothing picked saying so and staying off');
@@ -8072,23 +12078,32 @@ function wearingWindowChecks() {
     if (!(nearer > armFill) || !(panned > 0.05) || turned < 0.3 || E.fills() !== armFill) wrong.push('the wheel zooming, Hand panning and the right drag turning: ' + armFill + ' ' + nearer + ' ' + panned + ' ' + turned);
   }
   if (turnShown() !== '0\u00b0 0\u00b0 0\u00b0') wrong.push('a part at rest in the held pose reading 0: ' + turnShown());
+  const frameBefore = E.gimbalFrame().join(), hoverRing = E.gimbalHighlight({ axis: 0 });
+  if (!hoverRing || !E.gimbalHot() || E.gimbalHot().axis !== 0 || E.gimbalHot().active) wrong.push('the hovered rotation ring highlighted before dragging');
+  E.gimbalHighlight(null);
   E.turnPart(2, 20);
-  if (turnShown() !== '0\u00b0 0\u00b0 20\u00b0' || Math.round(playerBody.angle('rightShoulder')[2]) !== Math.round(fitPose('T pose').rightShoulder ? fitPose('T pose').rightShoulder[2] : 0)) wrong.push('a turned part reading its offset from the pose: ' + turnShown());
+  if (turnShown() !== '0\u00b0 0\u00b0 20\u00b0' || playerBody.lean('rightShoulder').join() !== '0,0,20' || E.gimbalFrame().join() === frameBefore) wrong.push('a turned part and its gimbal following the selected object: ' + turnShown());
   E.confirm(); wearing.open('you');
   if (leanAt() !== '0,0,20') wrong.push('Confirm keeping the turn as its offset from the pose: ' + leanAt());
   const saved = JSON.parse(JSON.stringify(wearingSaved())); wearingLoad(null);
-  if (placer.worn('you').length || state.backpack !== 0 || wornBitsOwn.size || playerBody.leans().length) wrong.push('all taken off by a load without');
+  if ((placer.worn('you') || []).map(x => x.key).join() !== 'short_hair' || state.backpack !== 0 || wornBitsOwn.size || playerBody.leans().length) wrong.push('a load without using only the default wearable hair');
   wearingLoad(saved);
-  if (keyOf() !== 'right:Back:0,backpack,left:Head:0,hat' || state.backpack !== 18 || placer.wearOffset('you', 'backpack').at.join() !== '0,-0.1,0' || !wornBitsOwn.has('you|backpack') || leanAt() !== '0,0,20' || !hatKept()) wrong.push('saved and loaded on the same slots with its move, its paint and the arm turn: ' + keyOf() + ' ' + leanAt());
+  const loadedFlap = placer.wearPart('you', 'backpack', 'flap');
+  if (keyOf() !== 'left:Hair:0,short_hair,right:Back:0,backpack,left:Head:0,hat' || state.backpack !== 18 || placer.wearOffset('you', 'backpack').at.join() !== '0,-0.1,0' || !wornBitsOwn.has('you|backpack') || leanAt() !== '0,0,20' || !hatKept() || (flapHome && (!loadedFlap || Math.abs(loadedFlap.scale[0] - flapHome.scale[0] - 0.04) > 1e-6))) wrong.push('saved and loaded on the same slots with its move, paint, child size and arm turn: ' + keyOf() + ' ' + leanAt());
   wearing.open('you');
   if (!wearing.takeOff('right:Back:0') || !bag.some(c => c.item === 'backpack') || state.backpack !== 0) wrong.push('the pack taken off into the bag');
-  wearing.takeOff('left:Head:0'); wearing.open(null);
+  if (!wearing.takeOff('left:Head:0') || !playerBody.wornObject('short_hair').visible) wrong.push('taking the hat off revealing the remembered Hair slot');
+  wearing.select('left:Hair:0'); wearing.edit();
+  const hairPainter = E.painter(), hairBit = hairPainter.bits.findIndex(Boolean), hairPaint = ((hairPainter.bits[hairBit] & 0xff000000) | 0x123456) >>> 0;
+  hairPainter.bits[hairBit] = hairPaint; hairPainter.remesh(); placer.wearOffset('you', 'short_hair', [0.3, 0.2, 0.1], [10, 20, 30]); E.draw();
+  if (!E.resetPosition() || placer.wearOffset('you', 'short_hair').at.join() !== '0,0,0' || placer.wearOffset('you', 'short_hair').turn.join() !== '0,0,0' || hairPainter.bits[hairBit] !== hairPaint) wrong.push('Reset position snapping Hair back without losing its edit');
+  E.cancel(); wearing.open(null);
   rowMenuOpen([['Change body and clothing', () => wearing.open('her')]]);
   const row = rowMenu.el.querySelector('button'); if (row) row.click();
   if (!wearing.shown() || document.querySelector('#wearw .tt').textContent !== 'BODY AND CLOTHING' || rowMenuShown()) wrong.push('the menu row opening BODY AND CLOTHING on her');
   if (!wearing.put('left:Head:0', 'hat') || !placer.worn('her').some(w => w.key === 'hat')) wrong.push('the hat on her Head');
   wearing.takeOff('left:Head:0'); wearing.open(null);
-  // A fox: the same row opens its window and holds it still till shut; an enemy kind is never opened.
+  // A fox: the same row opens its window and holds it still until closed; an enemy kind is never opened.
   const fox = placer.creature('fox', undefined, undefined, 0);
   if (fox != null) {
     wearing.open(fox); const still = creatureList.get(fox).held === true && wearing.shown() && document.querySelector('#wearw .tt').textContent === 'BODY AND CLOTHING';
@@ -8098,7 +12113,561 @@ function wearingWindowChecks() {
     placer.creatureGone(fox);
   } else wrong.push('a fox for its body and clothing');
   for (const k of [...wornOwn.keys()]) if (/^(you|her)\|/.test(k)) wornOwn.delete(k);
-  wornBitsOwn.clear(); playerBody.lean('rightShoulder', [0, 0, 0]); wornSlotsOf('you').clear(); wornSlotsOf('her').clear(); state.backpack = packWas; bag.length = 0; bag.push(...bagKept); itemMenuDraw();
+  wornBitsOwn.clear(); playerBody.lean('rightShoulder', [0, 0, 0]);
+  for (const who of ['you', 'her']) { for (const item of wornSlotsOf(who).values()) placer.unwear(who, item); wornSlotsOf(who).clear(); }
+  defaultHair('you', 'short_hair'); defaultHair('her', 'neon_hair'); state.backpack = packWas; bag.length = 0; bag.push(...bagKept); itemMenuDraw();
+  return wrong;
+}
+// STAND-IN GEAR: reached only by its page flag, never from the host; nothing saved while on; the chest a piece; and
+// clear puts back what was worn, shown and carried, the tames, the pack and the chest's cell.
+function gearSceneChecks() {
+  const wrong = [], wornWas = [...wornSlotsOf('you')].join(), shownWas = [...wornShownOf('you')].join(), bagWas = bag.map(c => c.item).join(), tamesWas = tamesList().length, editsWas = world.changed.length;
+  const packWas = state.backpack, undosWas = undos.length, kindWas = pieceKinds.has(pieceKind('Oak chest'));
+  if ('gearScene' in placer || 'gearScene' in window) wrong.push('the scene reachable from the host');
+  try {
+    const t0 = performance.now(), got = gearScene(''), took = performance.now() - t0;
+    if (!savesMuted() || got.worn < 16 || got.tames !== 6 || !bag.some(c => c.item === 'ph_gold_chest') || !Object.keys(WEARABLES).some(n => WEARABLES[n].placeholder)) wrong.push('the scene filled and saving muted: ' + JSON.stringify(got));
+    const rec = got.chest && pieceOfCell(...got.chest), card = document.querySelector('#wearw .bagNearby .bagSourceCard b');
+    if (!rec || !card || card.textContent !== 'Oak chest' || !document.querySelector('#wearw .bagNearby .bagSourceIcon')) wrong.push('the chest a piece with its Nearby card');
+    if (took > 1500) wrong.push('the scene built in ' + Math.round(took) + ' ms');
+    gearScene('clear');
+    const cell = got.chest ? got.chest.join() : '';
+    if (savesMuted() || [...wornSlotsOf('you')].join() !== wornWas || [...wornShownOf('you')].join() !== shownWas || bag.map(c => c.item).join() !== bagWas || tamesList().length !== tamesWas || state.backpack !== packWas) wrong.push('clear putting back what was worn, shown, carried, packed and tamed');
+    if (undos.length !== undosWas || pieceKinds.has(pieceKind('Oak chest')) !== kindWas) wrong.push('clear leaving the chest undo or kind');
+    gearScene(''); sceneEndsForSave(); if (savesMuted()) wrong.push('a map save not ending the scene first');
+    if (Object.keys(WEARABLES).some(n => WEARABLES[n].placeholder) || (got.chest && (world.get(...got.chest) !== AIR || world.bits.has(cell) || pieceOfCell(...got.chest)))) wrong.push('clear taking the stand-ins and the chest away');
+    if (world.changed.slice(editsWas).some(e => [e.x, e.y, e.z].join() === cell)) wrong.push('the chest\'s edits left to be saved');
+  } catch (e) { wrong.push('threw ' + e.message); if (gearShot.on) gearScene('clear'); }
+  return wrong;
+}
+// The test kit on a new world: its chest beside spawn holding every stand-in, shown Nearby in Storage, a stack moved
+// out and back, a chest coat worn from Equipment, six tames, the setting kept; then the world as it was.
+function testKitChecks() {
+  const wrong = [], kept = placer.save(), pos = player.pos.clone(), onWas = testKit.on, knownWas = !!WEARABLES.ph_iron_chest, keptWas = !!gearShot.kept, tamesWas = tamesList().length;
+  let storeWas = null; try { storeWas = localStorage.getItem('placer.testKit'); } catch (e) {}
+  const dbl = el => el && el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  try {
+    testKit.on = true; const got = testKitStart(), key = got && got.chest && got.chest.join(','), ch = key && chests.get(key), want = KIT_ITEMS().filter(n => itemLook(n));
+    if (!ch || !pieceOfCell(...got.chest) || ch.items.length !== want.length || chestStacks(ch).length > ch.size || ch.name !== KIT_CHEST.name) wrong.push('the chest beside spawn holding the kit: ' + JSON.stringify(got));
+    if (!got || got.tames !== 6 || tamesList().length !== tamesWas + 6) wrong.push('six tames at start: ' + (got && got.tames));
+    if (ch && !ch.items.includes('ph_diamond_feet') && WEARABLES.ph_diamond_feet) wrong.push('every material in every piece');
+    wearing.open('you', 'bag');
+    const card = document.querySelector('#bagw .bagNearby [data-chest="' + key + '"]'); if (card) card.click();
+    const head = document.querySelector('#bagw .bagInvHead>strong').textContent;
+    if (!card || !/^TEST CHEST · \d+ \/ 108$/.test(head)) wrong.push('Nearby showing the chest in the middle: ' + head);
+    const planks = () => bag.filter(c => c.item === 'planks').length;
+    dbl(document.querySelector('#bagw .inv [data-src="chest"][data-item="planks"]'));
+    if (planks() !== 64) wrong.push('a chest stack double-clicked into the bag: ' + planks());
+    const mine = document.querySelector('#bagw .bagSourceCards .bagSourceCard'); if (mine) mine.click();
+    dbl(document.querySelector('#bagw .inv [data-src="bag"][data-item="planks"]'));
+    if (planks() !== 0 || !ch || ch.items.filter(n => n === 'planks').length !== want.filter(n => n === 'planks').length) wrong.push('a bag stack double-clicked back into the chest: ' + planks());
+    wearing.open('you', 'equipment'); wearing.select('left:Body:0');
+    const row = document.querySelector('#wearw .eqCandidate[data-source="chest"]'), item = row && row.dataset.eqitem, tag = row && row.querySelector('em').textContent;
+    dbl(row);
+    if (!row || tag !== 'CHEST' || wornSlotsOf('you').get('left:Body:0') !== item || ch.items.includes(item) && ch.items.filter(n => n === item).length === want.filter(n => n === item).length) wrong.push('a chest coat worn from Equipment: ' + [item, tag, wornSlotsOf('you').get('left:Body:0')].join('/'));
+    // Kept through a save and a fresh page: the chest's things, the worn stand-in and the tames' gear.
+    const tameGear = () => [...tamed.values()].sort((a, b) => a.tid - b.tid).map(r => tameWorn(r).length).join(','), gearWas = tameGear(), heldWas = ch ? ch.items.length : 0;
+    const saved = JSON.parse(JSON.stringify(placer.save()));
+    for (const name of Object.keys(WEARABLES)) if (WEARABLES[name].placeholder) { delete WEARABLES[name]; delete catches[name]; }
+    placer.load(saved);
+    const ch2 = chests.get(key);
+    if (!ch2 || ch2.items.length !== heldWas) wrong.push('the chest kept through a save: ' + (ch2 && ch2.items.length) + ' of ' + heldWas);
+    if (wornSlotsOf('you').get('left:Body:0') !== item) wrong.push('the worn stand-in kept through a reload: ' + wornSlotsOf('you').get('left:Body:0'));
+    if (tameGear() !== gearWas || !/[1-9]/.test(gearWas)) wrong.push('the tames gear kept through a reload: ' + gearWas + ' / ' + tameGear());
+    // The kit only on a new world: a kept world and a label scene get none.
+    testKit.test = true;
+    placer.load(saved); if (chests.size !== 1 || tamesList().length !== tamesWas + 6) wrong.push('a kept world given another kit: ' + chests.size + ' ' + tamesList().length);
+    placer.labelScene('world', world.seed); if (chests.size) wrong.push('a label scene given the kit');
+    placer.labelScene('gone'); placer.load({ seed: world.seed }); if (chests.size !== 1 || tamesList().length !== 6) wrong.push('a new world without the kit: ' + chests.size + ' ' + tamesList().length);
+    testKit.test = false;
+    // A broken chest drops what it held.
+    const lyingWas = lying.length, kc = [...chests.keys()][0];
+    if (kc) pieceBreak(...kc.split(',').map(Number), 'you');
+    if (!kc || chests.size || lying.length <= lyingWas) wrong.push('a broken chest dropping what it held: ' + chests.size + ' ' + (lying.length - lyingWas));
+    for (const l of lying.slice(lyingWas)) lyingGone(l);
+    testKitSet(false); let stored = null; try { stored = localStorage.getItem('placer.testKit'); } catch (e) {}
+    if (testKit.on || stored !== '0') wrong.push('the Player setting turning it off');
+  } catch (e) { wrong.push('threw ' + e.message); }
+  testKit.test = false; wearing.open(null); placer.load(kept); player.pos.copy(pos); testKit.on = onWas;
+  try { if (storeWas === null) localStorage.removeItem('placer.testKit'); else localStorage.setItem('placer.testKit', storeWas); } catch (e) {}
+  gearShot.kept = keptWas;
+  if (!knownWas) for (const name of Object.keys(WEARABLES)) if (WEARABLES[name].placeholder) { delete WEARABLES[name]; delete catches[name]; }
+  if (chests.size || tamesList().length !== tamesWas) wrong.push('the world put back: ' + chests.size + ' chests, ' + tamesList().length + ' tames');
+  return wrong;
+}
+// Food dragged from Storage onto each slot of the three bars stays in that slot, and one from a chest comes into the
+// bag as it lands; the bars are never off the windows; held on a bar, food is eaten by holding the right button.
+function foodBarChecks() {
+  const wrong = [], barsWas = bars.map(b => b.slice()), bagWas = bag.slice(), slotWas = state.slot, handWas = state.handItem, foodWas = life.food, lockWas = lock.held;
+  lock.held = canvas;
+  const fishId = ITEM + items.findIndex(it => it.name === 'fish'), fishes = () => bag.filter(c => c.item === 'fish').length, ev = { preventDefault() {} };
+  const clear = () => { for (const b of bars) b.fill(EMPTY); state.handItem = null; drawBars(); };
+  try {
+    bag.push({ item: 'fish', by: 'you', at: 0 }, { item: 'fish', by: 'you', at: 0 });
+    for (const sel of ['#bar>div:not(.hand)']) {
+      const n = document.querySelectorAll(sel).length;
+      for (let k = 0; k < n; k++) {
+        clear(); barOffer('fish', 'bag'); document.querySelectorAll(sel)[k].ondrop(ev);
+        if (bars.flat().filter(id => id === fishId).length !== 1) { wrong.push('fish dropped on ' + sel + ' ' + k + ' not set there'); break; }
+      }
+    }
+    if (offWindows(document.querySelector('#bar>div'))) wrong.push('the bars counted off the windows, so a drop there is thrown');
+    clear(); chests.set('check', { name: 'Check', size: 4, items: ['fish'] }); const had = fishes();
+    barOffer('fish', 'chest', 'check', 1); document.querySelector('#bar>div').ondrop(ev);
+    if (fishes() !== had + 1 || chests.get('check').items.length || bars[state.bar][0] !== fishId) wrong.push('a fish from a chest dropped on the bar coming into the bag');
+    chests.delete('check');
+    clear(); bars[state.bar][0] = fishId; state.slot = 0; life.food = 5; drawBars();
+    const left = fishes(); act(2, false); const waiting = life.food === 5; eatTick(EAT_TIME / 2); eatTick(EAT_TIME / 2);
+    if (!waiting || !(life.food > 5) || fishes() !== left - 1) wrong.push('holding the right button with food on a bar: ' + [waiting, life.food, fishes()].join(' '));
+    eating.on = false; life.food = LIFE.food; act(2, false);
+    if (eating.on) wrong.push('eating started while full');
+    // Stopped by letting go, a window opening, leaving the page and another slot, even one holding food.
+    const kept = [];
+    for (const [name, stop] of [['letting go', () => dispatchEvent(new MouseEvent('mouseup', { button: 2 }))], ['a window', () => { wearing.open('you', 'bag'); wearing.open(null); }],
+      ['leaving the page', () => dispatchEvent(new Event('blur'))], ['another slot', () => { state.slot = 1; }]]) {
+      clear(); bars[state.bar][0] = bars[state.bar][1] = fishId; state.slot = 0; life.food = 5; lock.held = canvas; drawBars();
+      const on = eatStart(); stop(); eatTick(EAT_TIME); if (!on || eating.on || life.food !== 5) kept.push(name);
+    }
+    eating.on = false; lock.held = canvas;
+    if (kept.length) wrong.push('eating not stopped by ' + kept.join(', '));
+    // A real drag: Storage's own dragstart, the drop on a slot, the document's throw left out.
+    clear(); state.slot = 0; wearing.open('you', 'bag');
+    const cellEl = document.querySelector('#bagw .inv [data-src="bag"][data-item="fish"]'), dt = new DataTransfer(), slotEl = document.querySelector('#bar>div'), had2 = fishes(), lyingWas = lying.length + thrown.length;
+    if (cellEl) {
+      const de = type => new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt });
+      cellEl.dispatchEvent(de('dragstart')); slotEl.dispatchEvent(de('dragover')); slotEl.dispatchEvent(de('drop')); cellEl.dispatchEvent(de('dragend'));
+    }
+    wearing.open(null);
+    if (!cellEl || bars[state.bar][0] !== fishId || fishes() !== had2 || lying.length + thrown.length !== lyingWas) wrong.push('a real drag from Storage onto a slot: ' + [!!cellEl, bars[state.bar][0] === fishId, fishes(), had2].join(' '));
+  } catch (e) { wrong.push('threw ' + e.message); }
+  eating.on = false; chests.delete('check'); lock.held = lockWas;
+  bars.forEach((b, i) => b.splice(0, b.length, ...barsWas[i])); bag.splice(0, bag.length, ...bagWas); state.slot = slotWas; state.handItem = handWas; life.food = foodWas; drawBars();
+  return wrong;
+}
+// STORAGE, EQUIPMENT and TAMES (932, 935, 2380): each opens ending above the bar with nothing saved; one size or place
+// set by hand on any page shows on all three over a close and a reload, a plain click saving nothing; only pulled back.
+function storageBoxChecks() {
+  const wrong = [], root = document.getElementById('wearw'), KEY = 'placer.wearBox', KEYS = [KEY, 'placer.storageBox', 'placer.equipmentBox', 'placer.tamesBox'];
+  const was = KEYS.map(k => localStorage.getItem(k)), styleWas = root.getAttribute('style'), pinWas = root.dataset.pinned;
+  const fresh = () => { wearing.open(null); root.removeAttribute('style'); delete root.dataset.pinned; };
+  const show = (tab = 'bag') => { wearing.open('you', tab); windowPlace(root); };
+  const page = tab => { wearing.showTab(tab); windowPlace(root); };
+  const box = () => { const r = root.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
+  const onPage = () => { const r = root.getBoundingClientRect(); return r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5; };
+  const press = (el, dx, dy) => { const r = el.getBoundingClientRect(), x = r.left + 4, y = r.top + 4; el.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: x, clientY: y, bubbles: true, cancelable: true })); if (dx || dy) dispatchEvent(new MouseEvent('mousemove', { clientX: x + dx, clientY: y + dy })); dispatchEvent(new MouseEvent('mouseup')); };
+  const saved = () => localStorage.getItem(KEY), save = b => localStorage.setItem(KEY, JSON.stringify(b));
+  try {
+    for (const k of KEYS) localStorage.removeItem(k);
+    // Nothing saved: each page opened alone, and one after another, ends above the bar at the one size.
+    const bars = document.getElementById('bars').getBoundingClientRect(); let b0 = null;
+    for (const tab of ['bag', 'equipment', 'tames']) {
+      fresh(); show(tab); const b = box(); b0 = b0 || b;
+      if (b[1] + b[3] > bars.top) wrong.push(tab + ' opens over the bar at ' + innerWidth + 'x' + innerHeight + ': ' + (b[1] + b[3]) + ' past ' + Math.round(bars.top));
+      if (b.join() !== b0.join()) wrong.push(tab + ' opening at its own size: ' + b.join(' ') + ' against ' + b0.join(' '));
+    }
+    fresh(); show('equipment'); page('bag'); page('tames'); if (box().join() !== b0.join()) wrong.push('Tames after Equipment and Storage at another size: ' + box().join(' '));
+    // A hand resize taller and a move in Equipment: shown in Storage and Tames, kept over a close and over a reload.
+    fresh(); show('equipment'); const p0 = box(); press(root.querySelector(':scope>.wgrip'), -20, 24); press(root.querySelector('.equipBody .equipTitle'), -10, 6);
+    const p1 = box(); page('bag'); const pBag = box(); page('tames'); const pTames = box(); wearing.open(null); show(); const p2 = box(); fresh(); show('tames'); const p3 = box();
+    if (p1[3] !== p0[3] + 24 || p1[0] !== p0[0] - 10 || [pBag, pTames, p2, p3].some(p => p.join() !== p1.join())) wrong.push('an Equipment hand size and place on every page: ' + [p0, p1, pBag, pTames, p2, p3].map(p => p.join(' ')).join(' / '));
+    if (KEYS.slice(1).some(k => localStorage.getItem(k))) wrong.push('a hand size saved under a page key of its own');
+    // A box saved under the old Storage key is taken over once, and the old keys go.
+    const old = JSON.stringify({ left: 30, top: 40, width: 700, height: 420 }); localStorage.removeItem(KEY); localStorage.setItem('placer.storageBox', old); localStorage.setItem('placer.tamesBox', old);
+    wearing.boxFromOld(); const took = saved(); wearing.boxFromOld();
+    if (took !== old || saved() !== old || KEYS.slice(1).some(k => localStorage.getItem(k))) wrong.push('the old Storage box taken over once: ' + took + ' ' + saved());
+    // Saved past the page's right and bottom: pulled back by its corner, the saved box left as set; a plain click on
+    // its title saves nothing over it.
+    const far = { left: innerWidth - 100, top: innerHeight - 60, width: 600, height: 400 }; save(far); fresh(); show();
+    if (!onPage() || box()[2] !== 600 || box()[3] !== 400 || saved() !== JSON.stringify(far)) wrong.push('a box saved off the page pulled back, its size kept: ' + box().join(' '));
+    press(root.querySelector('.wt'), 0, 0); if (saved() !== JSON.stringify(far)) wrong.push('a plain click saving the pulled-back box: ' + saved());
+    // Saved larger than the page, and shorter than the window's least height: its drawn corner on the page.
+    for (const b of [{ left: 0, top: 0, width: innerWidth + 500, height: innerHeight + 500 }, { left: innerWidth - 310, top: innerHeight - 150, width: 300, height: 100 }]) {
+      save(b); fresh(); show(); if (!onPage()) wrong.push('a saved box ' + [b.width, b.height].join('x') + ' drawn off the page: ' + box().join(' '));
+    }
+    // A page resize: the moved style itself pulled back so its corner shows.
+    localStorage.removeItem(KEY); fresh(); show(); Object.assign(root.style, { left: innerWidth - 50 + 'px', top: innerHeight - 30 + 'px' }); dispatchEvent(new Event('resize'));
+    if (!onPage() || parseFloat(root.style.left) >= innerWidth - 50) wrong.push('a page resize leaving its corner off the page: ' + box().join(' ') + ' ' + root.style.left);
+  } catch (e) { wrong.push('threw ' + e.message); }
+  wearing.open(null); KEYS.forEach((k, n) => (was[n] == null ? localStorage.removeItem(k) : localStorage.setItem(k, was[n])));
+  if (styleWas == null) root.removeAttribute('style'); else root.setAttribute('style', styleWas);
+  if (pinWas) root.dataset.pinned = pinWas; else delete root.dataset.pinned;
+  return wrong;
+}
+// A menu window's rules: its title bar moves it, its corner grip is there to resize it, and Esc shuts it.
+function windowRules(root, shown) {
+  const wrong = [], bar = root.querySelector('.paneTitle'), was = root.getBoundingClientRect(), r = bar.getBoundingClientRect();
+  const x = r.left + 4, y = r.top + 4, at = (type, cx, cy) => new MouseEvent(type, { clientX: cx, clientY: cy, button: 0, bubbles: true });
+  bar.dispatchEvent(at('mousedown', x, y)); dispatchEvent(at('mousemove', x + 30, y + 20)); dispatchEvent(at('mouseup', x + 30, y + 20));
+  if (Math.abs(root.getBoundingClientRect().left - was.left - 30) > 1) wrong.push('its title bar moving it');
+  root.style.left = was.left + 'px'; root.style.top = was.top + 'px';
+  if (!root.querySelector(':scope>.wgrip')) wrong.push('its corner grip');
+  dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); if (shown()) wrong.push('Esc shutting it');
+  return wrong;
+}
+// HOME: Tab opens it, its rows open their screens, Tab shuts a screen and reopens it on the page it was left on, E
+// leaves that alone, the made things it lists open where they were made, and the host cannot open it.
+function homeChecks() {
+  const wrong = [], tab = () => dispatchEvent(new KeyboardEvent('keydown', { code: binds.blocks, bubbles: true })), root = () => document.getElementById('homew');
+  const eKey = () => dispatchEvent(new KeyboardEvent('keydown', { code: binds.inventory, bubbles: true })), recentWas = home.recentKept(), creativeWas = isCreative();
+  const shut = () => { home.close(false); buildWin.close(false); openBlocks(false); if (blueprinting.on) blueprinting.close(); if (wearing.shown()) wearing.open(null); };
+  try {
+    shut(); home.show(true); shut(); tab();
+    if (!home.shown() || root().querySelector('.equipTitle').textContent !== 'HOME' || root().querySelector('.homeFoot')) wrong.push('Tab opening Home, with no how-to line');
+    const rows = [...root().querySelectorAll('.homeCol>.homeRow')], off = rows.filter(b => b.disabled).map(b => b.dataset.home).join();
+    if (rows.length !== 14 || off !== 'advancements,mods') wrong.push('fourteen rows, Advancements and Mods dimmed: ' + rows.length + ' ' + off);
+    if (!root().querySelector('.homeCard b').textContent || !root().querySelector('.homePortrait').style.backgroundImage || root().querySelectorAll('.homeRings .conditionOne').length !== 3) wrong.push('the card and the three rings');
+    for (const w of windowRules(root(), () => home.shown())) wrong.push('Home window: ' + w);
+    home.show(true); const search = root().querySelector('.homeSearch input'); search.focus();
+    search.dispatchEvent(new KeyboardEvent('keydown', { code: binds.blocks, bubbles: true })); if (home.shown()) wrong.push('Tab shutting Home from its search field'); search.blur();
+    home.show(true); root().querySelector('[data-home="mods"]').click(); if (!home.shown()) wrong.push('a dimmed row opening something');
+    root().querySelector('[data-home="build"]').click();
+    if (home.shown() || !buildWin.shown()) wrong.push('Build opening from Home');
+    tab(); if (buildWin.shown() || home.shown()) wrong.push('Tab shutting Build');
+    tab(); if (!buildWin.shown()) wrong.push('Tab reopening Build, the last screen');
+    document.querySelector('#buildw [data-build="home"]').click();
+    if (!home.shown() || buildWin.shown()) wrong.push('Home from the breadcrumb on Build');
+    // Storage opened from Home and left on its Tames page comes back on Tames; its Home breadcrumb goes Home.
+    root().querySelector('[data-home="storage"]').click(); wearing.showTab('tames');
+    tab(); tab(); if (!wearing.shown() || wearing.tab() !== 'tames' || home.last() !== 'tames') wrong.push('Tab bringing back the page Storage was left on: ' + wearing.tab() + ' ' + home.last());
+    for (const tabName of ['bag', 'equipment', 'tames']) {
+      wearing.open('you', tabName); const crumb = [...document.querySelectorAll('#wearw [data-a="homeEquipment"]')].find(b => b.offsetParent);
+      if (crumb) crumb.click(); if (!home.shown() || wearing.shown() || lockedEl()) wrong.push('the Home breadcrumb on ' + tabName + ' opening Home, the mouse left free'); shut();
+    }
+    // Every screen from Home: Equipment's header, Home then the screen alone, controls at its sizes, and Home again
+    // from the first breadcrumb.
+    const heads = [['equipment', '#wearw .equipBody>.mh'], ['storage', '#wearw>.wt.mh'], ['tames', '#wearw .tamesTitle.mh'], ['build', '#buildw .mh'], ['model', '#wearEd .mh'], ['painter', '#painter .mh'], ['blueprints', '#bpw .mh'], ['saves', '#blocks .mh'], ['settings', '#blocks .mh']];
+    let master = null;
+    for (const [key, sel] of heads) {
+      shut(); home.show(true); root().querySelector('[data-home="' + key + '"]').click();
+      const h = document.querySelector(sel), steps = h ? [...h.querySelectorAll('.equipCrumbs>button,.equipCrumbs>span:not(.cr)')].filter(c => getComputedStyle(c).display !== 'none') : [];
+      const ctl = h && [...h.querySelectorAll('button,select')].find(c => !c.closest('.equipCrumbs') && c.offsetParent), look = h && [getComputedStyle(h.querySelector('.equipTitle')).font, steps.length && steps[1].getBoundingClientRect().height, ctl && ctl.getBoundingClientRect().height, ctl && getComputedStyle(ctl).fontSize].join();
+      if (!master) master = look;
+      if (!h || !h.offsetParent || steps.length !== 2 || !steps[0].querySelector('img[data-atlas="gui/navigation#home"]') || !steps[1].classList.contains('equipCrumbHere') || look !== master) wrong.push('the master header with Home then the screen on ' + key + ': ' + steps.length + ' ' + look + ' / ' + master);
+      let asked = false; const spy = () => { if (lockedEl()) asked = true; };
+      addEventListener('pointerlockchange', spy, true); if (steps[0]) steps[0].click(); removeEventListener('pointerlockchange', spy, true);
+      if (asked || lockedEl()) wrong.push('the Home breadcrumb on ' + key + ' asking for the mouse');
+      if (!home.shown() || (sel.startsWith('#wearEd') || sel.startsWith('#painter') ? !document.querySelector(sel.split(' ')[0]).hidden : false)) wrong.push('the Home breadcrumb on ' + key + ' opening Home');
+      if (!document.getElementById('wearEd')?.hidden) document.querySelector('#wearEd [data-close]').click();
+      if (!painterRoot.hidden) document.querySelector('#painter [data-close]').click();
+    }
+    shut(); home.show(true); root().querySelector('[data-home="blueprints"]').click();
+    const bpHead = document.querySelector('#bpw .mh'), bpIcons = [...bpHead.querySelectorAll('button.mhIco')].map(b => b.dataset.a + (b.querySelector('svg') && !b.textContent.trim() ? '' : '?')).join();
+    const bpLast = bpHead.querySelector('[data-a="close"]').getBoundingClientRect(), bpRight = bpHead.getBoundingClientRect().right, bpGap = bpHead.querySelector('[data-a="run"]').getBoundingClientRect().left - bpHead.querySelector('[data-a="watch"]').getBoundingClientRect().right;
+    if (bpIcons !== 'run,step,pause' || bpLast.right > bpRight || bpRight - bpLast.right > 20 || bpGap > 12) wrong.push('Blueprinting: Run, Step and Pause pictured, menus on the right, Close inside: ' + bpIcons);
+    shut();
+    // E opens Storage over Home, Build and Blueprinting without changing what Tab reopens.
+    home.go('tames'); shut();
+    for (const [name, open, stays] of [['Build', () => buildWin.show(true), 'tames'], ['Blueprinting', () => blueprinting.open(), 'tames'], ['Home', () => home.show(true), 'home']]) {
+      open(); eKey(); if (!wearing.shown() || home.last() !== stays) wrong.push('E over ' + name + ' opening Storage and leaving what Tab reopens: ' + home.last()); shut();
+    }
+    home.go('tames'); shut();
+    home.show(true); root().querySelector('[data-home="skins"]').click();
+    if (!wearing.shown() || !document.querySelector('#wearw .equipZone.on[data-zone="Skin"]')) wrong.push('Skin library opening the Skin area');
+    shut(); home.show(true); root().querySelector('.homeCard').click();
+    if (!wearing.shown() || wearing.tab() !== 'equipment') wrong.push('the card opening Player status');
+    if (!root().querySelector('[data-home="build"] img.gi[data-atlas="gui/home-directory#build"]')) wrong.push('the Home icons');
+    // Recent lists things made, newest first; one opens where it was made.
+    shut(); home.made({ label: 'Check trail set', atlas: ['gui/common-actions', 'wear_set'], route: 'equipment' }); home.made({ label: 'Planks', icon: blocks.byName.planks.icon, route: 'build', mode: 'blocks', key: 'b:planks' });
+    setCreative('on', true); home.show(true); const made = [...root().querySelectorAll('.homeRecent .homeRow')].map(b => b.title);
+    if (made.join() !== 'Planks,Check trail set') wrong.push('the made things in Recent: ' + made.join());
+    root().querySelector('.homeRecent [data-recent="0"]').click(); if (!buildWin.shown() || buildWin.state().pick !== 'b:planks') wrong.push('a recent block opening Build on it');
+    shut(); home.show(true); root().querySelector('.homeRecent [data-recent="1"]').click(); if (!wearing.shown() || wearing.tab() !== 'equipment') wrong.push('a recent set opening Equipment');
+    // The Block editor shuts back where it was opened from, and leaves what Tab reopens.
+    shut(); home.go('painter'); painter.opts.close(); if (!home.shown() || !painterRoot.hidden) wrong.push('the Block editor shutting back to Home');
+    shut(); home.go('tames'); shut(); openPainter(null, null, false, 'build'); painter.opts.close();
+    if (!buildWin.shown() || home.last() !== 'tames') wrong.push('the Block editor shutting back to Build with Tab unchanged: ' + home.last());
+    // A screen that cannot open falls back to the one it sits in, then Home; an item skin opens that item.
+    if (home.routeOf('skins') !== 'skins' || home.routeOf('nowhere') !== 'home') wrong.push('routes falling back to their parent, then Home');
+    shut(); home.made({ label: 'Gone check', atlas: ['gui/home-directory', 'build'], route: 'nowhere' }); home.show(true); root().querySelector('.homeRecent [data-recent="0"]').click();
+    if (!home.shown()) wrong.push('a recent thing with no screen keeping Home');
+    shut(); home.made({ label: 'Skin check', atlas: ['gui/home-directory', 'skin_library'], route: 'skins', slot: 'left:Head:0' }); home.show(true); root().querySelector('.homeRecent [data-recent="0"]').click();
+    if (!wearing.shown() || wearing.selected() !== 'left:Head:0') wrong.push('a recent item skin opening its item: ' + wearing.selected());
+    // The portrait is the worn look: a hat on changes it.
+    shut(); const hatSlot = 'left:Head:0', had = wornSlotsOf('you').get(hatSlot), hat = had || 'hat';
+    const hatOn = () => { wornSlotsOf('you').set(hatSlot, hat); return placer.wear('you', hat); }, hatOff = () => { placer.unwear('you', hat); wornSlotsOf('you').delete(hatSlot); };
+    if (had) hatOff(); const bare = playerPortrait();
+    if (!hatOn()) wrong.push('the portrait check not running: no hat put on');
+    else if (playerPortrait() === bare) wrong.push('the portrait showing the worn look');
+    if (!had) hatOff();
+    if ('home' in placer || 'build' in placer) wrong.push('Home or Build reachable from the host');
+  } catch (e) { wrong.push('threw ' + e.message); }
+  shut(); setCreative('on', creativeWas); home.keepRecent(recentWas); home.show(true); shut();
+  return wrong;
+}
+// Holograms (855, 897): the hammer's icon, costs and matter by kind, paying and dropping, what holds it, the scan and the
+// build at the top, overlaps, reading back with payments given back, waiting for a structure, Creative whole.
+function holoChecks() {
+  const wrong = [], creativeWas = isCreative(), rowWas = bars[0].slice(), at = state.slot, bpWas = state.wandBp, bagWas = bag.slice(), facingWas = state.facing;
+  const camWas = [camera.position.clone(), camera.rotation.clone()], posWas = player.pos.clone();
+  const hx = Math.floor(player.pos.x) + 10, hy = Math.floor(player.pos.y) + 40, hz = Math.floor(player.pos.z) + 10, column = [-1, 0, 1, 2, 3].map(k => [hx, hy + k, hz]);
+  const CELL = BITS * BITS * BITS, grid = new Array(CELL).fill(0);
+  for (let i = 0; i < CELL; i++) grid[i] = i < CELL / 2 ? (0x8a6a3a | (materialId('planks') << 24)) >>> 0 : (0x777777 | (MATTER << 24)) >>> 0;
+  const hut = { name: 'Holo test hut', kind: 'Hut', size: [1, 3, 1], icon: 'planks', version: 1, cells: [[0, 0, 0, 'planks', 0], [0, 1, 0, 'stone', 0]], bits: [[0, 2, 0, 0, grid]], joints: [], zones: [{ kind: 'sit', cells: [[0, 0, 0]], face: 0, facing: 1 }] };
+  blueprintItem(hut);
+  const hammer = ITEM + items.findIndex(it => it.name === 'wand'), hutItem = ITEM + items.findIndex(it => it.bp && it.label === 'Holo test hut'), bitsAt = hx + ',' + (hy + 2) + ',' + hz;
+  const unpiece = () => { const id = pieceAt.get(hx + ',' + hy + ',' + hz); if (id != null && pieceList.get(id)) pieceForget(pieceList.get(id)); };
+  const clear = () => { unpiece(); for (const [x, y, z] of column) { world.fill(x, y, z, null); world.set(x, y, z, AIR); } world.set(hx, hy - 1, hz, blocks.byName.stone.id); };
+  const look = () => { camera.position.set(hx + 0.5, hy + 5, hz + 0.5); camera.rotation.set(-Math.PI / 2, 0, 0, 'YXZ'); camera.updateMatrixWorld(); };
+  const hold = id => { bars[0][6] = id; placer.pick(0, 6); }, count = name => bag.filter(e => e.item === name).length, said = () => document.getElementById('toast').textContent;
+  const give = (name, n) => { for (let k = 0; k < n; k++) bag.push({ item: name, by: 'you', at: 0 }); }, run = ms => { for (let k = 0; k < ms / 100; k++) holoTick(holoAt + 100); };
+  try {
+    const icon = atlasOf('wand') || []; if (icon[0] !== 'tools/gold' || icon[1] !== 'hammer') wrong.push('the hammer icon: ' + icon.join('/'));
+    const rates = ['cobble', 'granite_red', 'planks_pine', 'trunk_white', 'fence_wood', 'dirt', 'stone_gold', 'glass', 'brick'].map(matterRate).join();
+    if (rates !== '0.8,0.8,0.5,0.5,0.5,0.3,0,0,0') wrong.push('matter by kind, stone, wood, dirt, never ores or made blocks: ' + rates);
+    setCreative('on', false); holosLoad([]); clear(); bag.length = 0; state.facing = 0;
+    const need = bpNeeds(hut), card = (buildEntries('structures').find(e => e.key === 's:Holo test hut') || {}).cost || [];
+    if (JSON.stringify(need) !== '{"items":{"planks":2,"stone":1},"matter":0.5}') wrong.push('costs by material with matter: ' + JSON.stringify(need));
+    if (card.map(c => c[2]).join() !== '2,1,0.5' || card[2][0] !== 'Matter') wrong.push('the Build card\'s costs: ' + JSON.stringify(card.map(c => [c[0], c[2]])));
+    state.wandBp = 'Holo test hut'; hold(hammer); look(); act(2);
+    let h = holos[0];
+    if (holos.length !== 1 || !h || !h.look || [0, 1, 2].some(k => world.get(hx, hy + k, hz) !== AIR)) wrong.push('a structure laid as a hologram: ' + holos.length);
+    if (collides({ x: hx + 0.5, y: hy, z: hz + 0.5 })) wrong.push('a hologram blocking walking');
+    if (holoLay(hut, h.at, 'Holo test hut') || holos.length !== 1 || said() !== 'Overlaps another build') wrong.push('an overlapping hologram refused: ' + holos.length + ' ' + said());
+    give('planks', 1); give('dirt', 1); act(2);
+    if (h.paid.items.planks !== 1 || h.paid.matter.dirt !== 1 || count('planks') || count('dirt') || h.scan || !said().startsWith('Needs ') || !said().includes('Matter 0.2'))
+      wrong.push('a part payment: ' + JSON.stringify(h.paid) + ' ' + said());
+    act(0); if (holos.length || count('planks') !== 1 || count('dirt') !== 1) wrong.push('a left click dropping it with the payment back: ' + [holos.length, count('planks'), count('dirt')]);
+    // Matter never from a name a hologram still needs; the kind covering the rest with the fewest taken; unpaid ones idle.
+    act(2); h = holos[0]; const h2 = holoLay(hut, { ...h.at, ox: hx + 3 }, 'Holo test hut', null, true); bag.length = 0;
+    give('planks', 3); give('stone', 1); holoPay(h);
+    if (h.paid.items.planks !== 2 || h.paid.matter.planks || count('planks') !== 1 || holoLeft(h).matter !== 0.5) wrong.push('a name another hologram needs kept from matter: ' + JSON.stringify(h.paid));
+    give('dirt', 2); give('cobble', 1); holoPay(h);
+    if (h.paid.matter.cobble !== 1 || h.paid.matter.dirt || count('dirt') !== 2 || holoLeftAny(h)) wrong.push('matter with the fewest taken: ' + JSON.stringify(h.paid.matter));
+    if (!h2 || holoBusy.has(h2) || !holoBusy.has(h)) wrong.push('only holograms paid in full in the work each frame');
+    // A claw's two joints cost matter: its blocks paid, the scan waits for the joints' matter.
+    holosLoad([]); bag.length = 0;
+    const claw = { name: 'Holo test claw', size: [1, 3, 1], cells: [[0, 0, 0, 'planks', 0], [0, 1, 0, 'planks', 0], [0, 2, 0, 'planks', 0]], bits: [], zones: [],
+      joints: [{ name: 'base', at: [0, 1, 0], cells: [[0, 1, 0], [0, 2, 0]] }, { name: 'tip', at: [0, 2, 0], cells: [[0, 2, 0]] }] };
+    const hc = holoLay(claw, { ...h.at, ox: hx + 6 }, 'Holo test claw', null, true); give('planks', 3); if (hc) holoPay(hc);
+    if (!hc || bpNeeds(claw).matter !== 2 * JOINT_MATTER || hc.scan || holoLeft(hc).matter !== 2 * JOINT_MATTER) wrong.push('a claw\'s two joints costing matter: ' + (hc && [bpNeeds(claw).matter, holoLeft(hc).matter, !!hc.scan]));
+    give('cobble', 3); if (hc) holoPay(hc);
+    if (!hc || !hc.scan || count('cobble')) wrong.push('the claw scanning once its joints\' matter is paid: ' + (hc && [holoLeft(hc).matter, !!hc.scan, count('cobble')]));
+    holosLoad([]); bag.length = 0; give('planks', 1); give('dirt', 1);
+    act(2); h = holos[0]; give('planks', 1); give('stone', 1); give('cobble', 1);
+    world.set(hx, hy + 1, hz, blocks.byName.grass.id); act(2);
+    if (!h || h.scan || holoLeftAny(h) || h.paid.matter.cobble !== 1 || !said().startsWith('Blocked by ')) wrong.push('paid in full but a block in its cells: ' + (h && JSON.stringify(h.paid)) + ' ' + said());
+    // Aimed at a block standing in its cells, a click is a plain swing; at its own empty cells, it is the hologram's.
+    camera.position.set(hx + 0.5, hy + 1.5, hz + 3.5); camera.rotation.set(0, 0, 0, 'YXZ'); camera.updateMatrixWorld();
+    const atBlocker = holoLooked(); world.set(hx, hy + 1, hz, AIR); const atCell = holoLooked(); world.set(hx, hy + 1, hz, blocks.byName.grass.id); look();
+    if (atBlocker || atCell !== h) wrong.push('a click on a block in its box taken by it, or its own cell missed: ' + [!!atBlocker, atCell === h]);
+    world.set(hx, hy + 1, hz, AIR); player.pos.set(hx + 0.5, hy, hz + 0.5); run(1000);
+    if (h.scan || holoState(h) !== 'Standing in it') wrong.push('the player inside holding it: ' + holoState(h));
+    camera.position.set(hx + 0.5, hy + 1.5, hz + 0.5); camera.rotation.set(0, 0, 0, 'YXZ'); camera.updateMatrixWorld();
+    if (holoLooked()) wrong.push('a click from inside its box taken by it');
+    player.pos.copy(posWas); run(1200);
+    if (!h.scan || !(h.scan.y > hy && h.scan.y < hy + 3) || !h.built.visible || !h.line.visible || !holos.includes(h)) wrong.push('the scan climbing: ' + (h.scan && h.scan.y - hy));
+    // Stepped into between looks as the scan reaches the top: held there, nothing laid, then built once clear.
+    h.checkAt = holoAt; h.held = ''; h.scan.y = hy + 2.99; player.pos.set(hx + 0.5, hy, hz + 0.5); run(100);
+    if (!holos.includes(h) || world.get(hx, hy, hz) !== AIR || h.held !== 'Standing in it') wrong.push('the player stepping in at the top: ' + [holos.includes(h), blocks.list[world.get(hx, hy, hz)].name, h.held]);
+    player.pos.copy(posWas);
+    // A body come in as the scan reaches the top: held there, nothing laid, said by name. A fox whole; only the far end
+    // of a trex, its middle outside; an ember wisp's floating body reaching up into it, its feet below; her body.
+    // Each on a hologram of its own: one built by a missed body is laid again, so one miss shows alone.
+    const hAt = h.at, hPaid = clone(h.paid), relay = () => { if (holos.includes(h)) return; clear(); h = holoLay(hut, hAt, 'Holo test hut', hPaid, true); holoReady(h); };
+    const atTop = () => { relay(); if (!h || !h.scan) return 'laid again, held: ' + (h ? holoState(h) : 'refused ' + holoWhy); h.checkAt = holoAt; h.held = ''; h.scan.y = hy + 2.99; run(100); return holos.includes(h) && world.get(hx, hy, hz) === AIR ? h.held : 'built'; };
+    const bodyIn = (kind, put) => { relay(); const id = placer.creature(kind), c = id != null && creatureList.get(id); if (!c) return 'none'; const fair = put(c), held = atTop(); placer.creatureGone(id); return fair ? held : 'unfair'; };
+    const endIn = c => {
+      const w = c.walker, at = z => { w.place(hx + 0.5, hy, z, 0); w.body.root.updateMatrixWorld(true); return new THREE.Box3().setFromObject(w.body.root); };
+      const b = at(hz + 40); at(hz + 40 - (b.min.z - (hz + 0.5))); return Math.abs(w.z - (hz + 0.5)) > roomOf(c).half + 0.5;
+    };
+    const floatIn = c => {
+      const w = c.walker, at = y => { w.place(hx + 0.5, y, hz + 0.5, 0); for (let k = 0; k < 4; k++) c.anim.step(0.05); w.body.root.updateMatrixWorld(true); return new THREE.Box3().setFromObject(w.body.root); };
+      const b = at(hy - 5), lift = b.min.y - (hy - 5), top = at(hy - 0.3 - lift).max.y; return (w.y || 0) < hy && top > hy + 0.05;
+    };
+    const bodies = [['fox', c => (c.walker.place(hx + 0.5, hy, hz + 0.5, 0), true), 'Fox'], ['trex', endIn, 'Trex'],
+      ['emberWisp', floatIn, 'Ember wisp']];
+    for (const [kind, put, name] of bodies) { const held = bodyIn(kind, put); if (held !== 'Blocked by ' + name) wrong.push('a body coming in at the top, ' + kind + ': ' + held); }
+    relay(); const herWas = [her.on, her.pos.clone()]; her.on = true; her.pos.set(hx + 0.5, hy, hz + 0.5); const herHeld = atTop(); her.on = herWas[0]; her.pos.copy(herWas[1]);
+    if (herHeld !== 'Blocked by Her') wrong.push('her body at the top: ' + herHeld);
+    run(4000);
+    const piece = pieceAt.get(hx + ',' + hy + ',' + hz);
+    if (holos.length || world.get(hx, hy, hz) !== blocks.byName.planks.id || world.get(hx, hy + 1, hz) !== blocks.byName.stone.id || !world.bits.has(bitsAt) || piece == null)
+      wrong.push('built at the top, the piece started: ' + [holos.length, blocks.list[world.get(hx, hy, hz)].name, world.bits.has(bitsAt), piece]);
+    clear(); bag.length = 0;
+    const skipped = holosLoad([{ label: 'Holo test hut', at: { q: 9, ox: hx, oy: hy, oz: hz }, paid: { items: { stone: 1 } } }, { label: 'Holo test hut', at: { q: 0, ox: hx + 3, oy: hy, oz: hz }, paid: { items: { planks: 1, stone: 'x' } } },
+      { label: 'Holo test hut', at: { q: 0, ox: hx + 3, oy: hy, oz: hz }, paid: { matter: { dirt: 2 } } }, { label: 'Holo test hut', paid: { items: { planks: 1 } } }, { label: 'Holo late hut', at: { q: 0, ox: hx + 6, oy: hy, oz: hz }, paid: { items: { planks: 1 } } }]);
+    if (skipped.map(k => k.why).join('/') !== 'its spot can\'t be read/overlaps/its spot can\'t be read' || count('stone') !== 1 || count('dirt') !== 2 || count('planks') !== 1)
+      wrong.push('skipped ones told why with their payment given back: ' + JSON.stringify(skipped) + ' ' + [count('stone'), count('dirt'), count('planks')]);
+    // A saved payment: known blocks and whole counts, each line at most what a structure its size could need; its need
+    // kept, matter by its total; the rest given back.
+    const odd = holoPaidFor({ items: { planks: 1e12, nothing_here: 5, stone: -2, sand: 4 }, matter: { dirt: 999, stone_gold: 3, cobble: 1.5 } }, hut);
+    if (JSON.stringify(odd) !== '{"items":{"planks":2},"matter":{"dirt":2},"back":{"items":{"planks":1,"sand":3},"matter":{"dirt":8,"stone_gold":3}}}') wrong.push('a saved payment kept to its need, the rest given back: ' + JSON.stringify(odd));
+    const total = holoPaidFor({ matter: { cobble: 1, dirt: 5 } }, hut);
+    if (JSON.stringify(total.matter) !== '{"cobble":1}' || total.back.matter.dirt !== 5) wrong.push('matter kept by its total over the kinds: ' + JSON.stringify(total));
+    // A refund of 200,000 at once: what the bag has room for in it, the rest at the player's feet.
+    const lyingPlanks = () => lying.filter(l => l.item === 'planks').reduce((n, l) => n + l.n, 0), bagAt = bag.length, lyAt = lyingPlanks(), t0 = performance.now();
+    holoPaidBack({ items: { planks: 200000 }, matter: {} }); const took = performance.now() - t0, inBag = bag.length - bagAt, onGround = lyingPlanks() - lyAt;
+    if (inBag + onGround !== 200000 || took > 500) wrong.push('a refund of 200,000 at once: ' + [inBag, onGround] + ' in ' + Math.round(took) + ' ms');
+    bag.length = bagAt; for (const l of lying.filter(l => l.item === 'planks')) lyingGone(l);
+    // A full bag: nothing of a refund lost, it lies at the player's feet.
+    bag.splice(0, bag.length, ...bag.filter(c => c.item !== 'planks')); for (let k = 0; k < 400 && bagRoomFor('planks'); k++) give('glass', 64);
+    const fullAt = count('planks'); holoPaidBack({ items: { planks: 5 }, matter: {} });
+    if (bagRoomFor('planks') || count('planks') !== fullAt || lyingPlanks() !== 5) wrong.push('a refund into a full bag lying at the feet: ' + [bagRoomFor('planks'), count('planks') - fullAt, lyingPlanks()]);
+    bag.length = bagAt; for (const l of lying.filter(l => l.item === 'planks')) lyingGone(l); drawBars();
+    // A corrupt entry naming no structure is dropped, nothing given; one saved with more than its need gives the rest back.
+    const plainAt = count('planks'); holosLoad([{ label: 7, at: { q: 0, ox: hx + 9, oy: hy, oz: hz }, paid: { items: { planks: 3 } } }, { label: 'Holo test hut', at: { q: 0, ox: hx + 12, oy: hy, oz: hz }, paid: { items: { planks: 3 } } }]);
+    const more = holos.find(o => o.at.ox === hx + 12);
+    if (!more || more.paid.items.planks !== 2 || count('planks') !== plainAt + 1) wrong.push('a corrupt entry dropped, a payment above its need given back: ' + [!!more, more && more.paid.items.planks, count('planks') - plainAt]);
+    holosLoad([]); bag.length = bagAt;
+    clear(); holosLoad([{ label: 'Holo test hut', at: { q: 9, ox: hx, oy: hy, oz: hz }, paid: { items: { stone: 1 } } }, { label: 'Holo test hut', at: { q: 0, ox: hx + 3, oy: hy, oz: hz }, paid: { items: { planks: 1, stone: 'x' } } },
+      { label: 'Holo late hut', at: { q: 0, ox: hx + 6, oy: hy, oz: hz }, paid: { items: { planks: 1 } } }]); bag.length = bagAt;
+    if (holosWaiting.length !== 1 || placer.save().holos.length !== 2) wrong.push('one with its structure missing waiting, and kept: ' + holosWaiting.length);
+    blueprintItem({ ...hut, name: 'Holo late hut' });
+    if (holosWaitingTry().length || holosWaiting.length || holos.length !== 2 || holos[1].paid.items.planks !== 1) wrong.push('the waiting one laid once its structure came: ' + [holosWaiting.length, holos.length]);
+    if (holos[1]) holoGone(holos[1]);
+    const d = placer.save();
+    if (holos.length !== 1 || holos[0].at.ox !== hx + 3 || holos[0].paid.items.planks !== 1 || 'stone' in holos[0].paid.items || !d.holos || d.holos[0].paid.items.planks !== 1) wrong.push('read back with its payment, a bad one skipped: ' + JSON.stringify(d.holos));
+    holosLoad([]); bars[0][5] = hutItem; placer.pick(0, 5); look(); act(2);
+    if (holos.length !== 1 || world.get(hx, hy, hz) !== AIR) wrong.push('a structure from the bar laid as a hologram outside Creative: ' + holos.length);
+    setCreative('on', true); hold(hammer); act(2);
+    if (holos.length || world.get(hx, hy, hz) !== blocks.byName.planks.id) wrong.push('Creative making a hologram whole at once: ' + holos.length);
+    clear(); act(2);
+    if (holos.length || world.get(hx, hy, hz) !== blocks.byName.planks.id || !world.bits.has(bitsAt)) wrong.push('Creative laying it whole: ' + holos.length);
+  } catch (e) { wrong.push('threw ' + e.message); }
+  holosLoad([]); clear(); world.set(hx, hy - 1, hz, AIR); meshLaid(column.concat([[hx, hy - 1, hz]]));
+  setCreative('on', creativeWas); bars[0].splice(0, 9, ...rowWas); state.slot = at; state.wandBp = bpWas; state.facing = facingWas; bag.splice(0, bag.length, ...bagWas);
+  camera.position.copy(camWas[0]); camera.rotation.copy(camWas[1]); player.pos.copy(posWas);
+  for (const label of ['Holo test hut', 'Holo late hut']) { const i = items.findIndex(it => it.bp && it.label === label); if (i >= 0) items.splice(i, 1); }
+  drawBars();
+  return wrong;
+}
+// BUILD: the hammer's Shift+right click opens it at Blocks, All in Creative; filters, the vertical-only grid, a chosen
+// block or structure for the hammer, Tab and E, and Survival's All holding only what is carried.
+function buildChecks() {
+  const wrong = [], key = code => dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true })), root = () => document.getElementById('buildw');
+  const creativeWas = isCreative(), rowWas = bars[0].slice(), barWas = state.bar, at = state.slot, wandWas = state.wand, wandKept = localStorage.getItem('placer.wand'), bpWas = state.wandBp, recentWas = home.recentKept();
+  const shut = () => { home.close(false); buildWin.close(false); openBlocks(false); if (wearing.shown()) wearing.open(null); };
+  blueprintItem({ name: 'Build test hut', kind: 'Hut', size: [1, 2, 1], icon: 'planks', version: 1, cells: [[0, 0, 0, 'planks', 0], [0, 1, 0, 'stone', 0]], bits: [] });
+  try {
+    setCreative('on', true); shut(); buildWin.set({ mode: 'structures', own: 'mine', cat: 'Hut' });
+    bars[0][6] = ITEM + items.findIndex(it => it.name === 'wand'); placer.pick(0, 6);
+    act(2, true);
+    const s = buildWin.state();
+    if (!buildWin.shown() || s.mode !== 'blocks' || s.own !== 'all' || home.last() !== 'build') wrong.push('the hammer opening Blocks, All: ' + JSON.stringify(s) + ' ' + home.last());
+    const tiles = buildWin.tiles(), grid = root().querySelector('.buildGrid');
+    if (!tiles.includes('b:planks') || !tiles.some(k => k.startsWith('c:')) || grid.scrollWidth > grid.clientWidth + 1) wrong.push('Creative blocks and creatures, no sideways scroll: ' + tiles.length + ' ' + grid.scrollWidth + '/' + grid.clientWidth);
+    if (root().querySelector('.equipTitle').textContent !== 'BUILD' || root().querySelector('.buildCreative').hidden || root().querySelectorAll('.buildCat').length < 3 || root().querySelector('.buildFoot, .buildTip')) wrong.push('the header, Creative and the categories, with no how-to lines');
+    for (const w of windowRules(root(), () => buildWin.shown())) wrong.push('Build window: ' + w);
+    buildWin.show(true); const search = root().querySelector('.buildSearch input'); search.focus();
+    search.dispatchEvent(new KeyboardEvent('keydown', { code: binds.blocks, bubbles: true })); if (buildWin.shown()) wrong.push('Tab shutting Build from its search field'); search.blur();
+    buildWin.show(true);
+    buildWin.set({ q: 'ston' }); if (!buildWin.tiles().length || [...root().querySelectorAll('.buildTile')].some(el => !el.title.toLowerCase().includes('ston'))) wrong.push('Search');
+    buildWin.set({ q: '', pick: 'b:stone' }); buildWin.choose();
+    if (buildWin.shown() || blocks.list[state.wand].name !== 'stone' || state.wandBp) wrong.push('Select for building a block: ' + blocks.list[state.wand].name);
+    key(binds.blocks); if (!buildWin.shown()) wrong.push('Tab reopening Build');
+    root().querySelector('[data-mode="structures"]').click();
+    if (!buildWin.tiles().includes('s:Build test hut') || buildWin.tiles().some(k => !k.startsWith('s:'))) wrong.push('Structures listing the saved ones: ' + buildWin.tiles().join());
+    buildWin.set({ pick: 's:Build test hut' });
+    if (root().querySelectorAll('.buildCost li').length !== 2) wrong.push('the structure\'s materials');
+    const chose = buildWin.choose(); if (state.wandBp !== 'Build test hut' || !document.querySelector('#bar .wandblock')) wrong.push('Select for building a structure: ' + chose + ' ' + state.wandBp + ' ' + buildWin.state().pick + ' ' + state.bar + '/' + state.slot);
+    key(binds.blocks); if (!buildWin.shown() || buildWin.state().mode !== 'structures') wrong.push('Tab keeping Structures');
+    key(binds.inventory); if (!wearing.shown() || buildWin.shown() || home.last() !== 'build') wrong.push('E from Build opening Storage and leaving Tab on Build');
+    // The search field clears with its filter; a click on a tile holds it; the bag is a category of its own.
+    const field = root().querySelector('.buildSearch input'); field.value = 'ston'; field.dispatchEvent(new Event('input')); buildWin.set({ q: '' });
+    if (field.value || buildWin.state().q) wrong.push('the search field cleared with its filter');
+    // With the hammer in hand a click holds into the row's first empty slot, or with none only picks; the hammer stays.
+    const hammer = ITEM + items.findIndex(it => it.name === 'wand'), inHand = () => { bars[0][6] = hammer; placer.pick(0, 6); };
+    shut(); bars[0][3] = EMPTY; inHand(); buildWin.show(true); buildWin.set({ mode: 'blocks', own: 'all', cat: 'All', q: '' });
+    root().querySelector('[data-entry="b:stone"]').click();
+    if (bars[0][6] !== hammer || state.slot !== 3 || heldId() !== blocks.byName.stone.id) wrong.push('a click on a tile holding it beside the hammer: ' + state.slot);
+    for (let j = 0; j < 9; j++) if (bars[0][j] === EMPTY) bars[0][j] = blocks.byName.planks.id;
+    inHand(); root().querySelector('[data-entry="b:dirt"]').click();
+    if (bars[0][6] !== hammer || heldId() !== hammer || buildWin.state().pick !== 'b:dirt') wrong.push('a full row: the click only picking, the hammer kept');
+    const sap = { item: 'sapling', by: 'you', at: Date.now() }; bag.push(sap); buildWin.set({ cat: 'Bag' });
+    if (!buildWin.tiles().includes('g:sapling') || buildWin.tiles().some(k => !k.startsWith('g:')) || !root().querySelector('[data-entry="g:sapling"] em')) wrong.push('the Bag category with its counts: ' + buildWin.tiles().join());
+    bars[0][3] = EMPTY; inHand(); root().querySelector('[data-entry="g:sapling"]').click();
+    if (heldId() !== blocks.byName.sapling.id || bars[0][6] !== hammer) wrong.push('a sapling from the bag held beside the hammer');
+    buildWin.set({ cat: 'All' }); if (buildWin.tiles().some(k => k.startsWith('g:'))) wrong.push('the bag kept out of All');
+    bag.splice(bag.indexOf(sap), 1);
+    // Saved structures come back from their files, as after a reload.
+    testing = true; writeFile('blueprints', 'Reload test hut', { name: 'Reload test hut', kind: 'Hut', size: [1, 1, 1], icon: 'planks', version: 1, cells: [[0, 0, 0, 'planks', 0]], bits: [] });
+    files.blueprints = files.blueprints.filter(f => f.name === 'Reload test hut'); blueprintsListed(true); blueprintsListed(true);
+    if (buildEntries('structures').filter(e => e.key === 's:Reload test hut').length !== 1) wrong.push('saved structures loaded from their files, each once');
+    testing = false;
+    // Survival lists only what is carried, under every filter: blocks in the bag, tools in the bag or on the bar.
+    shut(); setCreative('on', false); buildWin.show(true);
+    const carried = placer.bag(), onBar = id => bars.some(row => row.includes(id));
+    const has = k => k === 't:bits' || k === 'i:wand' ? true : k.startsWith('i:') ? carried[k.slice(2)] > 0 || onBar(ITEM + items.findIndex(it => it.name === k.slice(2))) : carried[k.slice(2)] > 0;
+    for (const own of ['all', 'mine', 'hers']) {
+      buildWin.set({ mode: 'blocks', own, cat: 'All', q: '' }); const loose = buildWin.tiles().filter(k => !has(k));
+      if (loose.length || buildWin.tiles().some(k => k.startsWith('c:'))) wrong.push('Survival ' + own + ' only what is carried: ' + loose.join());
+    }
+    buildWin.set({ own: 'all', cat: 'Tools' }); if (!buildWin.tiles().includes('i:wand') || !buildWin.tiles().includes('t:bits')) wrong.push('the hammer and the colour bits tool always under Tools');
+    if (!root().querySelector('.buildCreative').hidden) wrong.push('the Creative badge in Survival');
+  } catch (e) { wrong.push('threw ' + e.message); }
+  shut(); setCreative('on', creativeWas); bars[0].splice(0, 9, ...rowWas); state.bar = barWas; state.slot = at; state.wand = wandWas;
+  try { if (wandKept == null) localStorage.removeItem('placer.wand'); else localStorage.setItem('placer.wand', wandKept); } catch (e) {}
+  state.wandBp = bpWas; try { localStorage.setItem('placer.wandBp', bpWas || ''); } catch (e) {}
+  testing = true; store('blueprints', 'Reload test hut', null); testing = false; listFiles();
+  for (const name of ['Build test hut', 'Reload test hut']) { const i = items.findIndex(it => it.bp && it.label === name); if (i >= 0) items.splice(i, 1); }
+  buildWin.set({ mode: 'blocks', own: 'all', cat: 'All', q: '', pick: null }); home.keepRecent(recentWas); drawBars();
+  return wrong;
+}
+// Character's Tames tab: cards, actions, responsive frame, persistence and the Creative editing permission.
+function tameChecks() {
+  const wrong = [], made = [], creativeWas = isCreative(), root = document.getElementById('wearw');
+  try {
+    made.push(...tameStandIns()); const tids = made.map(id => (creatureList.get(id) || {}).tame).filter(Boolean);
+    wearing.open('you', 'tames'); const el = document.getElementById('tameList');
+    const cards = () => tids.map(tid => el.querySelector('[data-tid="' + tid + '"]'));
+    if (wearing.tab() !== 'tames' || root.querySelector('.tt').textContent !== 'STORAGE' || document.getElementById('tamesBody').hidden || !document.querySelector('#wearw .ctabs [data-tab="tames"].on') || cards().some(c => !c)) wrong.push('Tames selected inside Storage with one card per tame');
+    const names = cards().map(c => c && c.querySelector('.th b').textContent).join();
+    if (names !== 'Rusty,Bean,Dot') wrong.push('the three named cards: ' + names);
+    const rings = [...el.querySelectorAll('.tameFacts .conditionOne')].map(r => r.dataset.ring + ' ' + r.querySelector('em').textContent).join();
+    if (!root.classList.contains('tamesMode') || !el.querySelector('.tameMaster>.tameRail') || !el.querySelector('.tameMaster>.tameFocus') || !el.querySelector('.tameMaster>.tameFacts') || rings !== 'health 6/6,hunger 8/10,armour 2/10' || !el.querySelector('.tamePortrait img').src) wrong.push('the one-header, three-column Tames screen with its live tile and segmented health, hunger and armour indicators: ' + rings);
+    const actionIcons = [...el.querySelectorAll('.tameActionIcon')].map(img => img.dataset.atlas).join();
+    if (actionIcons !== 'gui/tame-actions#sit,gui/tame-actions#wander,gui/tame-actions#follow,gui/tame-actions#edit_looks,gui/tame-actions#blueprint,gui/tame-actions#call,gui/tame-actions#release') wrong.push('the seven registered Tames action pictures in their controls: ' + actionIcons);
+    const tags = cards().map(c => { const i = c && c.querySelector('.th~i'), img = i && i.querySelector('.tameTagIcon'); return img && img.dataset.atlas === 'gui/tame-actions#' + i.textContent.trim().toLowerCase(); });
+    if (tags.some(ok => !ok)) wrong.push('each card mode tag with its mode picture: ' + tags.join());
+    const pen = el.querySelector('.tameFocus .pen .tamePenIcon'), empty = [...el.querySelectorAll('.tameGear .none')].map(n => n.querySelector('.tameSlotPic').dataset.atlas.split('#')[1] + ' ' + n.textContent).join();
+    if (!pen || pen.dataset.atlas !== 'gui/common-actions#edit' || el.querySelector('.tameFocus .pen').textContent.trim()) wrong.push('the rename button with the edit picture');
+    if (empty !== 'tame_neck Neck,tame_back Back,tame_body Body' || /No equipment worn/.test(el.textContent)) wrong.push('an ungeared tame shows its empty Neck, Back and Body: ' + empty);
+    const gearRow = el.querySelector('.tameGear'), gearWas = gearRow.innerHTML; gearRow.innerHTML = ''; tameGearRedraw();
+    if (gearRow.innerHTML !== gearWas) wrong.push('the gear row drawn again when a picture arrives');
+    const tameEquipment = el.querySelector('.tameFacts [data-do="equipment"]'); if (tameEquipment) tameEquipment.click();
+    const tameZones = root.querySelectorAll('.equipZone').length, tameTitle = root.querySelector('.equipBody .equipTitle').textContent;
+    if (!tameEquipment || wearing.who() !== made[0] || wearing.tab() !== 'equipment' || tameZones !== 13 || tameTitle !== 'EQUIPMENT' || root.querySelectorAll('.tameCrumb:not([hidden])').length < 3) wrong.push('tame Equipment using its own zones and breadcrumb: ' + [!!tameEquipment, wearing.who(), tameZones, tameTitle].join('/'));
+    wearing.open('you', 'tames');
+
+    // Narrower Storage keeps the equipment shell vertical and never adds horizontal scrolling.
+    wearing.showTab('equipment'); const shell = root.querySelector('.equipShell'), before = { r: root.getBoundingClientRect(), rows: shell.scrollHeight, w: root.style.width };
+    root.style.width = Math.max(300, before.r.width - 120) + 'px'; const after = { rows: shell.scrollHeight, wide: shell.scrollWidth - shell.clientWidth };
+    if (after.rows < before.rows || after.wide > 1 || !root.querySelector('.equipCondition')) wrong.push('responsive vertical Equipment zones and condition strip: ' + [before.rows, after.rows, after.wide].map(Math.round).join('/'));
+    root.style.width = before.w; wearing.showTab('tames');
+
+    const setMode = mode => { const b = el.querySelector('.tameFocus [data-do="setMode"][data-mode="' + mode + '"]'); if (b) b.click(); return b && tamed.get(tids[0]).mode; };
+    const m1 = setMode('sit'), m2 = setMode('wander'), m3 = setMode('follow');
+    if (m1 !== 'sit' || m2 !== 'wander' || m3 !== 'follow') wrong.push('Sit, Wander and Follow controls: ' + [m1, m2, m3]);
+    const seen = el.querySelector('.tameFocus [data-do="seen"]'); if (seen) seen.click(); const fox = creatureList.get(made[0]);
+    if (!fox.seenGlow || !cards()[0].classList.contains('seen')) wrong.push('Highlight through walls');
+    cards()[1].click(); const rename = el.querySelector('.tameFocus [data-do="rename"]'); if (rename) rename.click(); const box = el.querySelector('.tameFocus input');
+    if (box) { box.value = 'Beanie'; box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); }
+    if (!box || tamed.get(tids[1]).name !== 'Beanie' || creatureList.get(made[1]).name !== 'Beanie') wrong.push('rename keeping the tame and creature name');
+
+    setCreative('on', false); const tameEd = tameEdit(tids[0]), bpRoot = document.getElementById('bpw');
+    const bpTitle = bpRoot && bpRoot.querySelector('[data-a="title"],.tt'), bpLink = bpRoot && bpRoot.querySelector('[data-a="hlink"]');
+    if (!tameEd || !blueprinting.on || !bpTitle || bpTitle.textContent !== 'EDITOR' || !bpLink || !bpLink.hidden) wrong.push('a tame opening the one Editor without New connection: ' + [tameEd, blueprinting.on, bpTitle && bpTitle.textContent, bpLink && bpLink.hidden].join('/'));
+    if (blueprinting.on) blueprinting.close();
+    const wild = placer.creature('fox', player.pos.x + 5, player.pos.z + 5, 0); if (wild != null) made.push(wild);
+    const gated = wild != null && placer.tame(wild) == null && !(creatureList.get(wild) || {}).tame;
+    const refused = wild != null && !creatureEditorOpen(wild) && !blueprinting.on;
+    setCreative('on', true); const allowed = wild != null && creatureEditorOpen(wild) && blueprinting.on;
+    if (blueprinting.on) blueprinting.close();
+    if (!gated || !refused || !allowed) wrong.push('normal taming gated by soul-crystal capture, only tames editable outside Creative, every creature editable inside it: ' + [gated, refused, allowed]);
+
+    const saved = placer.save().tames || [];
+    if (!saved.some(r => r.tid === tids[1] && r.name === 'Beanie' && r.mode === 'wander')) wrong.push('tames kept in the world save');
+    for (let i = 0; i < 6; i++) { const id = placer.creature('chicken', player.pos.x + 20 + i, player.pos.z + 3, 0); if (id != null) { tameMake(id, { name: 'Hen ' + (i + 1) }, TAME_CAPTURED); made.push(id); } }
+    drawTames(); const rail = el.querySelector('.tameRail>div'), cs = getComputedStyle(rail);
+    if (!(rail.scrollHeight > rail.clientHeight + 20) || rail.scrollWidth > rail.clientWidth || cs.overflowY !== 'auto') wrong.push('the Tames list scrolling vertically only');
+    const dotCard = el.querySelector('[data-tid="' + tids[2] + '"][data-do="select"]'); if (dotCard) dotCard.click();
+    const dot = el.querySelector('.tameFacts [data-do="release"]'); if (dot) dot.click();
+    if (!dot || tamed.has(tids[2]) || (creatureList.get(made[2]) || {}).tame) wrong.push('Release returning the creature to itself');
+  } finally {
+    if (blueprinting.on) blueprinting.close(); wearing.open(null);
+    for (const id of made) { const c = creatureList.get(id); if (c && c.tame) tameRelease(c.tame); if (creatureList.has(id)) placer.creatureGone(id); }
+    setCreative('on', creativeWas);
+  }
   return wrong;
 }
 function piecesChecks() {
@@ -8177,6 +12746,7 @@ function piecesChecks() {
     look(); act(2); run(0.1, 9);
     const opened = JSON.stringify(rec.pose) === '{"door":[90,0,0]}';
     placer.interact(bx, by + 1, bz, 'player'); run(0.1, 9);
+    if (!isCreative()) placer.give('stone', 1, 'you');
     placer.pieceItem(id, 0, 'pot'); look(); act(2, true);
     const placed = world.get(bx, by + 3, bz) === blocks.byName.stone.id && rec.items[0] === 'pot';
     placer.clear(bx, by + 3, bz);
@@ -8205,23 +12775,23 @@ function piecesChecks() {
     const fishSlot = mr.querySelector('.slot[data-zone="2"][draggable]'); if (fishSlot) fishSlot.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
     const shiftOut = !!fishSlot && !rec.items[2] && fishes() === fishN;
     // Dragged out of the window: the fish stack lies ahead, waiting before it can be picked up.
-    const outWas = lying.length, outN = itemMenuOut({ item: 'fish', src: 'bag', n: fishN }), outLaid = lying.slice(outWas).find(l => l.item === 'fish');
-    const dropped = outN === fishN && fishes() === 0 && !!outLaid && outLaid.n === fishN && outLaid.wait > 0;
+    const outWas = lying.length, outN = itemMenuOut({ item: 'fish', src: 'bag', n: fishN }), flew = thrown.length === 1 && thrownSettle(), outLaid = lying.slice(outWas).find(l => l.item === 'fish');
+    const dropped = flew && outN === fishN && fishes() === 0 && !!outLaid && outLaid.n === fishN && outLaid.wait > 0;
     if (outLaid) lyingGone(outLaid); for (let i = 0; i < fishN; i++) bag.push({ item: 'fish', by: 'you', at: 0 });
     // Stacks: 70 of a block as 64 and 6, 20 pots as 16 and 4.
     const bagKept = bag.slice(); bag.length = 0;
     for (let i = 0; i < 70; i++) bag.push({ item: 'stone', by: 'you', at: 0 }); for (let i = 0; i < 20; i++) bag.push({ item: 'pot', by: 'you', at: 0 });
-    itemMenuDraw(); const stackRead = JSON.stringify(bagStacks().map(s => s.n)), cellsRead = [...mr.querySelectorAll('.g6 [data-src="bag"]')].map(c => c.dataset.n).join();
-    bag.length = 0; bag.push(...bagKept); itemMenuDraw();
+    bagHold.clear(); itemMenuDraw(); const stackRead = JSON.stringify(bagStacks().map(s => s.n)), cellsRead = [...mr.querySelectorAll('.g6 [data-src="bag"]')].map(c => c.dataset.n).join();
+    bag.length = 0; bag.push(...bagKept); bagHold.clear(); itemMenuDraw();
     if (!shiftIn || !shiftOut || !dropped || stackRead !== '[64,6,16,4]' || cellsRead !== '64,6,16,4' || mr.querySelector('.ft').textContent.indexOf(' / ') < 0)
       wrong.push('stacks in the item menu: ' + [shiftIn, shiftOut, dropped, stackRead, cellsRead]);
     // Storage grouped: Body (pockets with a jacket's), then Packs (a backpack, a potion bag, a toolbelt); 20 stacks of
     // stone fill the backpack then Body, a pot going to the toolbelt first, or after the stone with none worn.
     const storePackWas = state.backpack, storeHeads = () => [...mr.querySelectorAll('.sl .sh')].map(h => h.textContent).join();
     bag.length = 0; for (let i = 0; i < 20 * 64; i++) bag.push({ item: 'stone', by: 'you', at: 0 });
-    state.backpack = 0; itemMenuDraw(); const storeBare = storeHeads();
-    bag.push({ item: 'pot', by: 'you', at: 0 }); state.backpack = 18; clothes.set('Jacket', 4); carried.set('Potion bag', { size: 4, takes: 'Potions' }); itemMenuDraw(); const storeLoose = [...mr.querySelectorAll('.sl .g6')][0].children[2].dataset.item;
-    carried.set('Toolbelt', { size: 4, takes: 'Tools' }); itemMenuDraw(); const storeGrouped = storeHeads(), storeFoot = mr.querySelector('.ft').textContent, storePacks = [...mr.querySelectorAll('.sl .g6')][1].children;
+    state.backpack = 0; bagHold.clear(); itemMenuDraw(); const storeBare = storeHeads();
+    bag.push({ item: 'pot', by: 'you', at: 0 }); state.backpack = 18; clothes.set('Jacket', 4); carried.set('Potion bag', { size: 4, takes: 'Potions' }); bagHold.clear(); itemMenuDraw(); const storeLoose = [...mr.querySelectorAll('.sl .g6')][0].children[2].dataset.item;
+    carried.set('Toolbelt', { size: 4, takes: 'Tools' }); bagHold.clear(); itemMenuDraw(); const storeGrouped = storeHeads(), storeFoot = mr.querySelector('.ft').textContent, storePacks = [...mr.querySelectorAll('.sl .g6')][1].children;
     const storeBelt = storePacks[22].dataset.item, storeKind = storePacks[18].className + ' ' + storePacks[18].dataset.tip;
     clothes.delete('Jacket'); carried.clear(); state.backpack = storePackWas; bag.length = 0; bag.push(...bagKept); itemMenuDraw();
     if (storeBare !== 'Body20 / 12' || storeGrouped !== 'Body2 / 16,Packs19 / 26' || storeFoot !== '21 / 42' || storeBelt !== 'pot' || storeLoose !== 'pot' || storeKind !== 'empty kind Potion bag, Potions')
@@ -8358,7 +12928,7 @@ function piecesChecks() {
       useCardOpen(null); node('getup', {});
     }
     const tipped = document.querySelector('#anim [data-a=name]');
-    if (!tipped || tipped.title !== 'random_wordOrNum will allow you to trigger many animations of random') wrong.push('the clip Name box tip');
+    if (!tipped || tipped.title) wrong.push('the clip Name box carries a how-to tip');
     own.splice(own.length - added.length, added.length); clipLib.delete('selftest_other');
     if (sl != null) placer.creatureGone(sl);
     if (did != null) placer.clear(bx, by, bz - 4);
@@ -8630,7 +13200,17 @@ function blueprintingChecks() {
     const row = bq('.ni'), rr = row.getBoundingClientRect(), cvr = bq('[data-a="cv"]').getBoundingClientRect(), before = blueprinting.st.page.nodes.length;
     row.dispatchEvent(at('mouseover', rr.left + 5, rr.top + 5));
     if (bq('[data-a="ntip"]').hidden || !bq('[data-a="ntip"] .d')) wrong.push('the tip with its pins');
-    row.dispatchEvent(at('mousedown', rr.left + 5, rr.top + 5)); dispatchEvent(at('mousemove', cvr.left + cvr.width / 2, cvr.top + cvr.height / 2)); dispatchEvent(at('mouseup', cvr.left + cvr.width / 2, cvr.top + cvr.height / 2));
+    const beforeFuel = bag.splice(0);
+    const dragNode = () => {
+      row.dispatchEvent(at('mousedown', rr.left+5, rr.top+5)); dispatchEvent(at('mousemove', cvr.left+cvr.width/2, cvr.top+cvr.height/2)); dispatchEvent(at('mouseup', cvr.left+cvr.width/2, cvr.top+cvr.height/2));
+    };
+    if (!isCreative()) {
+      dragNode();
+      if (blueprinting.st.page.nodes.length !== before) wrong.push('an unpaid node entered the graph');
+    }
+    bag.push({item:CANISTERS[4],by:'test'}); dragNode();
+    if (!isCreative() && bag[0]?.item !== CANISTERS[3]) wrong.push('one new node costs one matter from the carried canister');
+    bag.splice(0,bag.length,...beforeFuel);
     const added = blueprinting.st.page.nodes[blueprinting.st.page.nodes.length - 1];
     if (blueprinting.st.page.nodes.length !== before + 1 || added.type !== row.dataset.type) wrong.push('a node dragged from the tree onto the graph');
     else { blueprinting.st.page.nodes.pop(); blueprinting.draw(); }
@@ -8653,20 +13233,20 @@ function blueprintingChecks() {
     }
     if (spaced.length) wrong.push('every box on one spacing scale (' + spaced.slice(0, 4).join('; ') + ')');
     blueprinting.page(blueprinting.st.graph.pages[0].name);
-    const xb = bq('.wt button.x'), pb = bq('.wt [data-a="pause"]');
-    if (!xb || !pb || xb.offsetHeight !== pb.offsetHeight || getComputedStyle(xb).borderTopWidth !== getComputedStyle(pb).borderTopWidth) wrong.push('the bar X a button like Pause');
-    // E from inside Blueprints: the character screen over it, E again back to Blueprints; a text field keeps the key.
+    const xb = bq('.wt [data-a="close"]'), pb = bq('.wt [data-a="pause"]');
+    if (!xb || !pb || xb.textContent !== 'Close' || xb.offsetHeight !== pb.offsetHeight || getComputedStyle(xb).borderTopWidth !== getComputedStyle(pb).borderTopWidth) wrong.push('the bar Close a button like Pause');
+    // E from inside Blueprints: Storage over it, E again back to Blueprints; a text field keeps the key.
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     const iKey = t => t.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e', bubbles: true }));
     iKey(bq('[data-a="cv"]'));
     const overBp = wearing.shown() && blueprinting.on;
     iKey(bq('[data-a="cv"]'));
     nfind.focus(); iKey(nfind); const typed = wearing.shown(); nfind.blur();
-    if (!overBp || typed || wearing.shown() || !blueprinting.on || lockedEl()) wrong.push('E opening the character screen over it and shutting back to it (' + overBp + ', ' + typed + ')');
+    if (!overBp || typed || wearing.shown() || !blueprinting.on || lockedEl()) wrong.push('E opening Storage over it and closing back to it (' + overBp + ', ' + typed + ')');
     dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
     if (blueprinting.on || !document.getElementById('bpw').hidden) wrong.push('Esc closing it');
-    blueprinting.open(); bq('.wt button.x').click();
-    if (blueprinting.on || !document.getElementById('bpw').hidden) wrong.push('its X closing it');
+    blueprinting.open(); bq('.wt [data-a="close"]').click();
+    if (blueprinting.on || !document.getElementById('bpw').hidden) wrong.push('its Close closing it');
   }
   for (const id of ids) placer.creatureGone(id);
   graphLib.delete('selftest_guard');
@@ -8705,9 +13285,9 @@ function jointClampChecks() {
   return wrong;
 }
 // Creative off: Q keeps Block, Z undoes nothing, a drag stays one cell; on with Fills and the wand in hand, Q steps
-// the fills; the switch and its parts at the foot of the Tab window's side column, kept, the parts greyed while off.
+// the fills; its Settings page is kept and its dependent parts grey out while it is off.
 function creativeChecks() {
-  const wrong = [], was = placer.creative(), hand = [state.slot, state.handItem], key = code => { dispatchEvent(new KeyboardEvent('keydown', { code })); dispatchEvent(new KeyboardEvent('keyup', { code })); };
+  const wrong = [], was = placer.creative(), hand = [state.slot, state.handItem], viewWas = settingsAt.view, key = code => { dispatchEvent(new KeyboardEvent('keydown', { code })); dispatchEvent(new KeyboardEvent('keyup', { code })); };
   const qRun = () => { const seen = []; for (let i = 0; i < 3; i++) { key('KeyQ'); seen.push(state.mode); } return seen.join(','); };
   placer.creative('on', false);
   if (qRun() !== 'block,block,block') wrong.push('Q stepped the fills with Creative off');
@@ -8721,23 +13301,28 @@ function creativeChecks() {
   state.slot = HAND; state.handItem = ITEM + items.findIndex(it => it.name === 'wand');
   if (qRun() !== 'flat,down,block') wrong.push('Q with the wand and Fills: ' + qRun());
   if (localStorage.getItem('placer.creative') !== '1') wrong.push('Creative not kept where survival reads it');
-  // The Creative switch and its parts sit on the Saves side only, never in All blocks' folders.
+  // The Creative switch and its parts have their own Settings page, never the Saves or All-blocks side.
   const tabWas = state.tab;
   state.tab = 'all'; openBlocks(true);
   if (document.querySelector('#folders #creative')) wrong.push('the Creative switch in All blocks');
   state.tab = 'saves'; openBlocks(true);
-  const rows = [...document.querySelectorAll('#saveKinds #creative .cr')].map(r => r.dataset.part + (r.classList.contains('off') ? '-' : '') + (r.querySelector('.sw.on') ? '+' : ''));
-  if (rows.length !== 4 || rows[0] !== 'on+') wrong.push('the switch and its parts in the Saves side: ' + rows.join(' '));
+  if (document.querySelector('#saveKinds #creative')) wrong.push('the Creative switch still in Saves');
+  state.tab = 'settings'; settingsAt.view = 'Creative'; openBlocks(true);
+  const rows = [...document.querySelectorAll('#setMain #creative .cr')].map(r => r.dataset.part + (r.classList.contains('off') ? '-' : '') + (r.querySelector('.sw.on') ? '+' : ''));
+  if (rows.length !== 4 || rows[0] !== 'on+' || ![...document.querySelectorAll('#setKinds div')].some(d => d.textContent === 'Creative' && d.classList.contains('sel'))) wrong.push('the switch and its parts in Settings: ' + rows.join(' '));
   placer.creative('on', false);
   if ([...document.querySelectorAll('#creative .cr')].filter(r => r.classList.contains('off')).length !== 3) wrong.push('the parts not greyed with Creative off');
-  if (qRun() !== 'block,block,block' || document.querySelector('#mode span[data-mode="flat"]').hidden !== true) wrong.push('the Q box kept the fills with Creative off');
-  openBlocks(false); state.tab = tabWas; placer.clear(cx, cy, cz, 'test');
+  if (qRun() !== 'block,block,block' || document.querySelector('#mode b,#mode [data-mode],#turnTag')) wrong.push('the fills with Creative off or the old Q and R prompt still shown');
+  openBlocks(false); state.tab = tabWas; settingsAt.view = viewWas; placer.clear(cx, cy, cz, 'test');
   state.slot = hand[0]; state.handItem = hand[1];
   for (const part of ['undo', 'zoop', 'fills']) placer.creative(part, was[part]);
   placer.creative('on', was.on); placer.mode('block'); drawBars();
   return wrong;
 }
 // The self-test's time kept, and a throw anywhere in it reported with where it was, not lost.
+window.placerTamesTest = () => { const w = tameChecks(); return w.length ? 'TAMESTEST FAIL ' + w.join(', ') : 'TAMESTEST PASS'; };
+window.placerThrowTest = () => { const w = throwChecks(); return w.length ? 'THROWTEST FAIL ' + w.join(', ') : 'THROWTEST PASS'; };
+window.placerRoamTest = () => { const w = roamChecks(); return (w.length ? 'ROAMTEST FAIL ' + w.join(', ') : 'ROAMTEST PASS') + ' ' + JSON.stringify(roamChecks.seen); };
 window.placerSpawnTest = () => { const w = spawnChecks(); return w.length ? 'SPAWNTEST FAIL ' + w.join(', ') : 'SPAWNTEST PASS ' + JSON.stringify(spawnChecks.seen); };
 window.placerSelfTest = () => { const t0 = performance.now(), spawnWas = spawner.on(); spawner.clear(); spawner.on(false); try { return selfTest(); } catch (e) { return 'SELFTEST FAIL threw: ' + e.message + ' at ' + String(e.stack || '').split(String.fromCharCode(10)).slice(0, 4).join(' / '); } finally { spawner.on(spawnWas); fall.hold = waterSim.hold = fall.quiet = life.hold = life.force = false; fall.testMs = Math.round(performance.now() - t0); } };
 if (params.has('selftest')) setTimeout(() => console.log(selfTest()), 600);

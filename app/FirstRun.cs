@@ -2046,8 +2046,6 @@ namespace CapriDesktop
             setupDoneAt = clock.Elapsed.TotalSeconds;
             // Her voice comes after setup at the latest, unless they picked text only or No AI.
             if (!testing && FreeChatOn && !preferences.NoAi) GetFreeVoice();
-            // Her stories, held back until now so nothing but her ears came down before their choices.
-            if (!testing) FetchLore();
             if (!brainComing && brain.Model == null && !preferences.NoAi) mainframe.Restore();
         }
 

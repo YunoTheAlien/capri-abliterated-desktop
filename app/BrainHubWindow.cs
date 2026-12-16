@@ -318,11 +318,46 @@ namespace CapriDesktop
             }
         }
 
-        // Running while its plug-in is on, stopped when it's off: looked at on her one clock.
+        // Running while its plug-in is on, stopped when it's off: looked at on her one clock, with the Mainframe's starter
+        // tiles. The plug-in list reads every package from disk, so it is read off her window, which every drag waits on.
+        private int hubLooking;
+#if CHECKS
+        internal static Mods.StarterTiles HubLastRead;
+        internal static int HubSwitches;
+#endif
+
         private void HubTick()
         {
-            if (quitting || ModList == null) return;
-            bool on = ModList.HubOn;
+            Mods mods = ModList;
+            if (quitting || mods == null || Interlocked.Exchange(ref hubLooking, 1) == 1) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                // Not read, the hub and the Mainframe's tiles are left as they are.
+                Mods.StarterTiles read;
+                try { read = mods.TilesRead(); }
+                catch (Exception caughtOne) { Brain.Caught(caughtOne); OnWindow(delegate { hubLooking = 0; }); return; }
+#if CHECKS
+                HubLastRead = read;
+#endif
+                OnWindow(delegate { HubLooked(mods, read); });
+            });
+        }
+
+        // A read from before a plug-in write is dropped, the next look reads it again; a failed one switches nothing.
+        private void HubLooked(Mods mods, Mods.StarterTiles read)
+        {
+            hubLooking = 0;
+            if (read.Writes != mods.PluginWrites || read.Failed) return;
+            if (mainframe != null && !mainframe.IsDisposed) mainframe.StartersLooked(read);
+            HubSwitch(read.Hub);
+        }
+
+        private void HubSwitch(bool on)
+        {
+#if CHECKS
+            HubSwitches++;
+#endif
+            if (quitting) return;
             if (on && !Hub.Running)
             {
                 try { Hub.Start(); hubProblem = null; }
@@ -351,7 +386,8 @@ namespace CapriDesktop
                 }
             }
             catch (IOException error) { Brain.Log("brain hub", -1, error.Message); return; }
-            HubTick();
+            // Opened by them: read here, so the page opens on the hub already started.
+            if (ModList != null) HubSwitch(ModList.HubOn);
             mainframe.OpenModWeb("brainhub", "Brain hub", web, Path.Combine(Hub.Folder, "webview2"), "index.html", HubHeard, delegate { });
         }
 

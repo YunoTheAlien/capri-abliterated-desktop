@@ -44,23 +44,24 @@ function unpackRuns(text) {
 
 export class Grown {
   // limits: { reach, cap, count }, one for the whole figure, its count every grown part's bits together.
-  constructor(limits) {
-    this.limits = limits; this.chunks = new Map(); this.counts = new Map(); this.shared = new WeakSet();
+  // res: bits across one block; a part keeps the resolution it was grown at, chunks stay sixteen bits a side.
+  constructor(limits, res = C) {
+    this.limits = limits; this.res = res; this.chunks = new Map(); this.counts = new Map(); this.shared = new WeakSet();
     this.dirty = new Set(); this.meshes = new Map(); this.stock = []; this.lo = [0, 0, 0]; this.hi = [0, 0, 0];
-    this.space = new THREE.Group(); this.space.scale.setScalar(1 / C); this.space.userData.grown = this;
+    this.space = new THREE.Group(); this.space.scale.setScalar(1 / res); this.space.userData.grown = this;
     this.material = worldMat; this.solids = null; this.changes = 0; this.full = false;
   }
 
   // The part's own boxes filled in: a bit is in a box when its middle is; each takes its box's colour.
-  static fromBoxes(boxes, limits) {
-    const g = new Grown(limits), m = new THREE.Matrix4(), inv = new THREE.Matrix4(), p = new THREE.Vector3(), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  static fromBoxes(boxes, limits, res = C) {
+    const g = new Grown(limits, res), m = new THREE.Matrix4(), inv = new THREE.Matrix4(), p = new THREE.Vector3(), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const b of boxes) {
       m.compose(b.at, b.turn, new THREE.Vector3(1, 1, 1)); inv.copy(m).invert();
       const half = b.size.map(v => v / 2), box = new THREE.Box3();
       for (let i = 0; i < 8; i++) box.expandByPoint(p.set(i & 1 ? half[0] : -half[0], i & 2 ? half[1] : -half[1], i & 4 ? half[2] : -half[2]).applyMatrix4(m));
-      const from = box.min.toArray().map(v => Math.floor(v * C)), to = box.max.toArray().map(v => Math.ceil(v * C));
+      const from = box.min.toArray().map(v => Math.floor(v * res)), to = box.max.toArray().map(v => Math.ceil(v * res));
       for (let y = from[1]; y < to[1]; y++) for (let z = from[2]; z < to[2]; z++) for (let x = from[0]; x < to[0]; x++) {
-        p.set((x + 0.5) / C, (y + 0.5) / C, (z + 0.5) / C).applyMatrix4(inv);
+        p.set((x + 0.5) / res, (y + 0.5) / res, (z + 0.5) / res).applyMatrix4(inv);
         if (Math.abs(p.x) > half[0] || Math.abs(p.y) > half[1] || Math.abs(p.z) > half[2]) continue;
         if (!g.get(x, y, z)) g.stock.push(x, y, z);
         g.raw(x, y, z, (0xff000000 | b.colour) >>> 0);
@@ -212,11 +213,15 @@ export class Grown {
   }
 
   // Kept with the world: each chunk by its place, its bits as runs.
-  saved() { return [...this.chunks].map(([k, a]) => [k, packRuns(a)]); }
-  // The saved chunks over the stock bits: a chunk out of reach, a bad one or one over the limit is left out.
+  // A part finer than sixteen bits a block says so first; older readers pass over that entry.
+  saved() { const list = [...this.chunks].map(([k, a]) => [k, packRuns(a)]); if (this.res !== C) list.unshift(['res', this.res]); return list; }
+  // The saved chunks over the stock bits: a chunk out of reach, a bad one or one over the limit is left out. Bits
+  // saved at another resolution are scaled to this part's, so an older coarse edit keeps its shape.
   load(list) {
     for (const k of this.chunks.keys()) this.dirty.add(k);
     this.limits.count -= this.total(); this.chunks.clear(); this.counts.clear();
+    const mark = (Array.isArray(list) ? list : []).find(one => Array.isArray(one) && one[0] === 'res'), from = mark && Number.isInteger(mark[1]) && mark[1] > 0 ? mark[1] : C;
+    if (from !== this.res) { this.loadScaled(list, from); return; }
     for (const one of Array.isArray(list) ? list : []) {
       if (!Array.isArray(one) || typeof one[0] !== 'string' || !/^-?\d+,-?\d+,-?\d+$/.test(one[0]) || typeof one[1] !== 'string') continue;
       const [cx, cy, cz] = one[0].split(',').map(Number), a = unpackRuns(one[1]);
@@ -224,6 +229,19 @@ export class Grown {
       let n = 0; for (let i = 0; i < CC; i++) if (a[i]) n++;
       if (!n || this.limits.count + n > this.limits.cap) continue;
       this.chunks.set(one[0], a); this.counts.set(one[0], n); this.limits.count += n; this.dirty.add(one[0]);
+    }
+    this.changes++;
+  }
+  loadScaled(list, from) {
+    const f = this.res / from, n = Math.max(1, Math.round(f));
+    for (const one of list) {
+      if (!Array.isArray(one) || typeof one[0] !== 'string' || !/^-?\d+,-?\d+,-?\d+$/.test(one[0]) || typeof one[1] !== 'string') continue;
+      const [cx, cy, cz] = one[0].split(',').map(Number), a = unpackRuns(one[1]); if (!a) continue;
+      for (let i = 0; i < CC; i++) {
+        if (!a[i]) continue;
+        const x = Math.floor((cx * C + (i & 15)) * f), y = Math.floor((cy * C + (i >> 8)) * f), z = Math.floor((cz * C + ((i >> 4) & 15)) * f);
+        for (let dy = 0; dy < n; dy++) for (let dz = 0; dz < n; dz++) for (let dx = 0; dx < n; dx++) if (!this.set(x + dx, y + dy, z + dz, a[i])) { this.changes++; return; }
+      }
     }
     this.changes++;
   }

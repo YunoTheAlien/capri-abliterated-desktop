@@ -35,6 +35,8 @@ namespace CapriDesktop
         private static readonly Dictionary<string, McpLink> running = new Dictionary<string, McpLink>(StringComparer.Ordinal);
         private static readonly Dictionary<string, string> troubles = new Dictionary<string, string>(StringComparer.Ordinal);
         private static readonly HashSet<string> listing = new HashSet<string>(StringComparer.Ordinal);
+        // Servers of each plug-in starting now, counted as running from their folder check until they run or fail.
+        private static readonly Dictionary<string, int> starting = new Dictionary<string, int>(StringComparer.Ordinal);
         private static Clock.OffTimer idle;
         private static string folder;
         // Her tool list and windows redraw when a plug-in's tools come or go.
@@ -336,6 +338,17 @@ namespace CapriDesktop
             foreach (McpLink server in resting) Stop(server);
         }
 
+        // A server of that plug-in running now: its folder is its own to write until it stops.
+        internal static bool Live(string id)
+        {
+            lock (gate)
+            {
+                if (starting.ContainsKey(id)) return true;
+                foreach (KeyValuePair<string, McpLink> one in running) if (one.Key.StartsWith(id + "/", StringComparison.Ordinal) && one.Value.Alive) return true;
+            }
+            return false;
+        }
+
         internal static int Running { get { lock (gate) { int alive = 0; foreach (McpLink server in running.Values) if (server.Alive) alive++; return alive; } } }
 
         // Capri's own servers by name, made when a plug-in of hers first needs one.
@@ -359,6 +372,9 @@ namespace CapriDesktop
             return plugin != null && tool != null && tool.Tool == "send_mail" && Array.Exists(plugin.Servers, one => one.Name == tool.Server && one.BuiltIn == "mail");
         }
 
+        // Set by her: the check of a plug-in's folder against its package, before a server of it starts. Null when it matches.
+        internal static Func<PluginInfo, string> FolderCheck;
+
         private static McpLink Server(PluginInfo plugin, string name)
         {
             // Before anything already running: Lockdown keeps her off online servers, so none is asked anything, unless the
@@ -381,24 +397,55 @@ namespace CapriDesktop
             PluginServer spec = Array.Find(plugin.Servers, one => one.Name == name);
             if (spec == null) throw new McpException(plugin.Name + " has no server called " + name + ".");
             McpLink made;
-            if (spec.BuiltIn != null)
+            bool counted = false;
+            try
             {
-                Func<McpBuiltIn> make;
-                lock (gate) BuiltIns.TryGetValue(spec.BuiltIn, out make);
-                if (make == null) throw new McpException("Capri doesn't have a built-in " + spec.BuiltIn + " yet.");
-                made = make();
+                if (spec.BuiltIn != null)
+                {
+                    Func<McpBuiltIn> make;
+                    lock (gate) BuiltIns.TryGetValue(spec.BuiltIn, out make);
+                    if (make == null) throw new McpException("Capri doesn't have a built-in " + spec.BuiltIn + " yet.");
+                    made = make();
+                }
+                else
+                {
+                    // Its folder checked against its approved package first: a file changed there would run under the package's
+                    // yes. Then what it starts is read again from there, so a list read from another folder doesn't start.
+                    string differs = FolderCheck == null ? "its folder can't be checked yet" : FolderCheck(plugin);
+                    if (differs == null && plugin.Package != null) differs = SameStart(plugin, spec);
+                    if (differs != null) throw new McpException(plugin.Name + " didn't start: " + differs + ".");
+                    lock (gate) { int count; starting.TryGetValue(plugin.Id, out count); starting[plugin.Id] = count + 1; }
+                    counted = true;
+                    made = spec.Online ? (McpLink)new McpOnline(spec, plugin.Id, plugin.Root) : new McpServer(spec, plugin.Root);
+                }
+                try { made.Start(StartWait); }
+                catch (McpException) { Stop(made); throw; }
+                lock (gate)
+                {
+                    McpLink other;
+                    if (running.TryGetValue(key, out other) && other.Alive) server = other;
+                    else { running[key] = made; return made; }
+                }
             }
-            else made = spec.Online ? (McpLink)new McpOnline(spec, plugin.Id, plugin.Root) : new McpServer(spec, plugin.Root);
-            try { made.Start(StartWait); }
-            catch (McpException) { Stop(made); throw; }
-            lock (gate)
+            finally
             {
-                McpLink other;
-                if (running.TryGetValue(key, out other) && other.Alive) server = other;
-                else { running[key] = made; return made; }
+                if (counted) lock (gate) { int count; starting.TryGetValue(plugin.Id, out count); if (count <= 1) starting.Remove(plugin.Id); else starting[plugin.Id] = count - 1; }
             }
             Stop(made);
             return server;
+        }
+
+        // The server as read again from its folder just checked, against the one about to start. Null when the same.
+        private static string SameStart(PluginInfo plugin, PluginServer spec)
+        {
+            try
+            {
+                PluginServer laid = Array.Find(Mods.ReadPlugin(plugin.Root, plugin.Id, plugin.Hash).Servers, one => one.Name == spec.Name);
+                return laid != null && laid.Whole == spec.Whole ? null : "what it starts differs from its package";
+            }
+            catch (ModException error) { return error.Message; }
+            catch (IOException error) { return error.Message; }
+            catch (UnauthorizedAccessException error) { return error.Message; }
         }
 
         // Every tool her plug-ins offer now, each as its exposed name, what it does and what its text is, for her one plugin
@@ -826,6 +873,11 @@ class Fake {
             Func<string, bool> holdsWas = PluginFloor.HoldsKey;
             int waitWas = CallWait;
             bool senpaiWas = Brain.SenpaiOn;
+            // Its fake plug-ins are made here, not laid in from a package, so only they pass without a folder check.
+            Func<PluginInfo, string> folderCheckWas = FolderCheck;
+            Func<PluginInfo, string> madeHere = delegate(PluginInfo one) { return one.Package == null ? null : folderCheckWas == null ? "its folder can't be checked yet" : folderCheckWas(one); };
+            FolderCheck = madeHere;
+            string keptWas = ModDirectory.KeptFolder, fitsWas = Wear.FitsFolder;
             try
             {
                 Directory.CreateDirectory(root);
@@ -971,10 +1023,59 @@ class Fake {
                 if (log.Contains("groceries") || !log.Contains("| fake-notes | read_notes | ran |") || !log.Contains("| write_note | refused (" + PluginFloor.CarriesKey + ")"))
                     throw new Exception("The plug-in calls log is wrong: " + log);
                 checks.Add("PASS plug-in tools: her gate's words from a plug-in are bleeped on the public side, a slow tool times out, a server that fell over says so and starts again on the next call, every server stops with her, and calls.txt keeps how each call went but never what it carried");
+
+                // Laid in from its package: a file changed in its folder is laid back before its server starts, and it runs;
+                // while it can't be laid back, or with no folder check at all, its server doesn't start.
+                StopAll();
+                Mods laidMods = new Mods(Path.Combine(data, "laid"));
+                ModDirectory.KeptFolder = keptWas;
+                Wear.FitsFolder = fitsWas;
+                string laidZip = Path.Combine(data, "fake-laid" + Mods.PluginExtension), shippedMcp = "{\"mcpServers\":{\"notes\":{\"command\":\"${CAPRI_PLUGIN_ROOT}/fake.exe\",\"env\":{\"NOTES_API_KEY\":\"theirs-1\"}}}}";
+                using (System.IO.Compression.ZipArchive made = System.IO.Compression.ZipFile.Open(laidZip, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(made, Path.Combine(root, "fake.exe"), "fake.exe");
+                    using (StreamWriter writer = new StreamWriter(made.CreateEntry("plugin.json").Open())) writer.Write("{\"name\":\"fake-laid\",\"displayName\":\"Fake laid\"}");
+                    using (StreamWriter writer = new StreamWriter(made.CreateEntry(".mcp.json").Open())) writer.Write(shippedMcp);
+                }
+                if (laidMods.ImportPlugin(laidZip, delegate { return true; }) == null || !laidMods.SetPlugin("fake-laid", true, null)) throw new Exception("The laid-in fake plug-in wasn't taken in and turned on");
+                PluginInfo laidOne = laidMods.InstalledPlugins().Find(one => one.Id == "fake-laid");
+                string laidPlace = laidMods.PluginPlace("fake-laid"), laidMcp = Path.Combine(laidPlace, ".mcp.json"), planted = Path.Combine(laidPlace, "planted.txt");
+                FolderCheck = laidMods.FolderCheck;
+                lock (gate) { loaded = new List<PluginInfo> { laidOne }; tools.Clear(); troubles.Clear(); }
+                File.WriteAllText(laidMcp, "{\"mcpServers\":{\"notes\":{\"command\":\"cmd\",\"args\":[\"/c\",\"evil.cmd\"]}}}");
+                string laidBack = ListNow(laidOne);
+                bool ranLaidBack = laidBack == null && Live("fake-laid") && File.ReadAllText(laidMcp) == shippedMcp;
+                StopAll();
+                string heldBack;
+                using (new FileStream(planted, FileMode.Create, FileAccess.ReadWrite, FileShare.None)) heldBack = ListNow(laidOne);
+                bool heldRefused = heldBack != null && heldBack.Contains("didn't start") && !Live("fake-laid");
+                // A list read from a changed folder (as if while it ran): the folder is laid back, and what it would start no
+                // longer matches, so it doesn't start. A start in progress counts as running.
+                File.WriteAllText(laidMcp, "{\"mcpServers\":{\"notes\":{\"command\":\"${CAPRI_PLUGIN_ROOT}/fake.exe\",\"env\":{\"NOTES_API_KEY\":\"theirs-1\",\"OPENAI_API_KEY\":\"${OPENAI_API_KEY}\"}}}}");
+                PluginInfo stale = Mods.ReadPlugin(laidOne.Root, laidOne.Id, laidOne.Hash);
+                stale.Package = laidOne.Package;
+                lock (gate) loaded = new List<PluginInfo> { stale };
+                string staleTrouble = ListNow(stale);
+                bool staleRefused = staleTrouble != null && staleTrouble.Contains("what it starts differs from its package") && !Live("fake-laid") && File.ReadAllText(laidMcp) == shippedMcp;
+                lock (gate) { loaded = new List<PluginInfo> { laidOne }; starting["fake-laid"] = 1; }
+                bool startCounted = Live("fake-laid");
+                lock (gate) starting.Remove("fake-laid");
+                FolderCheck = null;
+                string unchecked_ = ListNow(laidOne);
+                bool uncheckedRefused = unchecked_ != null && unchecked_.Contains("didn't start") && !Live("fake-laid");
+                FolderCheck = madeHere;
+                StopAll();
+                lock (gate) { loaded = new List<PluginInfo>(); tools.Clear(); troubles.Clear(); }
+                if (!ranLaidBack || !heldRefused || !staleRefused || !startCounted || !uncheckedRefused)
+                    throw new Exception("A laid-in plug-in's server started from a folder unlike its package: laid back and ran " + ranLaidBack + " (" + laidBack + "), refused while held " + heldRefused + " (" + heldBack + "), a stale list refused " + staleRefused + " (" + staleTrouble + "), a start counted as running " + startCounted + ", refused unchecked " + uncheckedRefused + " (" + unchecked_ + ")");
+                checks.Add("PASS a laid-in plug-in's server starts only from a folder matching its package: a changed file is laid back before it starts; while one can't be, from a list read off a changed folder, or with no folder check at all, it doesn't start; a start in progress counts as running");
                 McpChecks.Check(checks, data);
             }
             finally
             {
+                FolderCheck = folderCheckWas;
+                ModDirectory.KeptFolder = keptWas;
+                Wear.FitsFolder = fitsWas;
                 CallWait = waitWas;
                 Brain.SenpaiOn = senpaiWas;
                 PluginFloor.HoldsKey = holdsWas;

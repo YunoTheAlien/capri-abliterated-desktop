@@ -270,7 +270,7 @@ namespace CapriDesktop
                 if (!pulsing || !stopped || !due) wrong.Add("the pulse: on " + pulsing + ", stopped when pressed " + stopped + ", due a week on " + due);
                 mainframe.ShowSetupPage(false);
                 if (wrong.Count > 0) throw new Exception("SETUP went wrong: " + string.Join("; ", wrong.ToArray()));
-                checks.Add("PASS SETUP is a page of its own behind Settings' Brain key (Back and Brain on it return to Settings; the front page's bar is Settings and Mods alone), BRAIN and FALLBACK left, the conversation brain and VOICE right, Refresh providers on top pulsing until pressed and again a week later; the main page keeps CAPRI; nothing overlaps at 100 or 150% (setup-*.png, main-*.png); " + names.Count + " keys after (mainframe-keys-after.txt)");
+                checks.Add("PASS SETUP is a page of its own behind Settings' Brain key (Back and Brain on it return to Settings; the front page's bar is Settings and Mods alone), BRAIN and FALLBACK left, the conversation brain and VOICE right, Refresh providers on top pulsing until pressed and again a week later; the main page keeps the MAIN band; nothing overlaps at 100 or 150% (setup-*.png, main-*.png); " + names.Count + " keys after (mainframe-keys-after.txt)");
             }
             finally
             {
@@ -910,10 +910,10 @@ namespace CapriDesktop
             more.Focus();
             string modPage = TabWalk(1, 12);
             Strike(Keys.H);
-            if (main != "TOOLS CAPRI" || mainBack != "CAPRI TOOLS" || setupWalk != "BRAIN FALLBACK CONVERSATION BRAIN VOICE" || fromTitle != "CAPRI" || page != "YOU VOICE SOUNDS CLIPS MOVES GAMES WEATHER GENERAL SETTINGS CHARACTER DOOMSCROLL WATCH CALENDAR BRAIN KEYS DANGER ZONE"
+            if (main != "TOOLS MAIN" || mainBack != "MAIN TOOLS" || setupWalk != "BRAIN FALLBACK CONVERSATION BRAIN VOICE" || fromTitle != "MAIN" || page != "YOU VOICE SOUNDS CLIPS MOVES GAMES WEATHER GENERAL SETTINGS CHARACTER DOOMSCROLL WATCH CALENDAR BRAIN KEYS DANGER ZONE"
                 || pageBack != "DANGER ZONE KEYS BRAIN CALENDAR WATCH DOOMSCROLL CHARACTER GENERAL SETTINGS WEATHER GAMES MOVES CLIPS SOUNDS VOICE YOU" || fromMiddle != "GAMES" || !first || modPage != "MODS INSTALLED COLORS")
                 throw new Exception("Tab between her Mainframe's sections went wrong: main " + main + " / back " + mainBack + " / SETUP " + setupWalk + " / from the title " + fromTitle + " / Settings " + page + " / back " + pageBack + " / from Dance to music " + fromMiddle + ", first " + first + " / Mods " + modPage);
-            checks.Add("PASS Mainframe Tab and Shift+Tab: Tab jumps to the first option of the next section and Shift+Tab to the one before, TOOLS and CAPRI on her main page, BRAIN, FALLBACK, CONVERSATION BRAIN and VOICE on SETUP, YOU, VOICE, SOUNDS, CLIPS and on through both columns of Settings, and MODS, INSTALLED, COLORS on Mods, wrapping at either end");
+            checks.Add("PASS Mainframe Tab and Shift+Tab: Tab jumps to the first option of the next section and Shift+Tab to the one before, TOOLS and MAIN on her main page, BRAIN, FALLBACK, CONVERSATION BRAIN and VOICE on SETUP, YOU, VOICE, SOUNDS, CLIPS and on through both columns of Settings, and MODS, INSTALLED, COLORS on Mods, wrapping at either end");
         }
 #endif
 
@@ -944,7 +944,7 @@ namespace CapriDesktop
             Strike(Keys.Down);
             bool wrapped = Held() == stops[0].Control && HeldSection() == "title";
             Strike(Keys.Up);
-            bool wrappedBack = Held() == stops[stops.Count - 1].Control && HeldSection() == "CAPRI";
+            bool wrappedBack = Held() == stops[stops.Count - 1].Control && HeldSection() == "MAIN";
             Hold(showHide);
             Strike(Keys.Right);
             Control beside = Held();

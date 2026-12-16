@@ -4,6 +4,8 @@
 import { NODES, TYPES, GROUPS, newGraph, newPage, newId, pinsOf, setsOf, lenText, lenRead, isLen, fits, shown, upgradeGraph, CAPTURE_SECONDS } from './core.js';
 
 const TYPE_COLOUR = { exec: '#ececec', number: '#6ec6ff', 'true/false': '#ff6e6e', text: '#f0a6ff', place: '#ffd25a', creature: '#6edc8c', item: '#ff9e4a', list: '#bebebe', any: '#c8b8a8' };
+// Run, Step and Pause drawn in the master header's gold.
+const RUN_ICONS = { Run: '<path d="M6 3l15 9-15 9z"/>', Step: '<path d="M4 3l12 9-12 9z"/><rect x="17" y="3" width="3.5" height="18" rx="1"/>', Pause: '<rect x="5" y="3" width="5" height="18" rx="1"/><rect x="14" y="3" width="5" height="18" rx="1"/>' };
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ctx: makeWindow, readFile, writeFile, graphNames(), creatures() giving { id, kind, name, brain }, creatureKinds,
@@ -13,10 +15,10 @@ export function makeBlueprinting(ctx) {
   const KINDS = [''].concat(ctx.creatureKinds || []);
   const root = document.getElementById('bpw'), tag = document.getElementById('bpwTag');
   const st = { on: false, graph: null, page: null, sel: null, view: { x: 0, y: 0, z: 1 }, watch: null, saveAt: 0, tab: 'nodes', open: new Set(), mopen: new Set() };
-  root.innerHTML = '<div class="wt"><span class="tt">BLUEPRINTING</span><span class="cr" data-a="crumbs"></span>'
+  root.innerHTML = '<div class="wt mh"><div class="equipHeadMark"><span class="tt equipTitle" data-a="title">BLUEPRINTING</span><nav class="equipCrumbs" aria-label="Blueprinting location">' + (ctx.crumbs || '') + '<span class="cr" data-a="crumbs"></span></nav></div>'
     + '<span class="eh" data-a="held" hidden><span class="en"><input data-a="hname" maxlength="30" spellcheck="false"><i data-a="hline"></i></span></span>'
-    + '<select data-a="graph"></select><span class="l">Runs on</span><select data-a="kind">' + KINDS.map(k => '<option value="' + k + '">' + (k || 'none') + '</option>').join('') + '</select>'
-    + '<span class="l">Watch</span><select data-a="watch"></select><span class="sp"></span><button class="hb" data-a="hsave">Save</button><button class="hb" data-a="hlink">New connection</button><button data-a="run">Run</button><button data-a="step">Step</button><button data-a="pause">Pause</button><button class="x" data-close data-a="close"><svg viewBox="0 0 10 10"><path d="M2 2L8 8M8 2L2 8"/></svg></button></div>'
+    + '<select data-a="graph"></select><span class="l mhLab">Runs on</span><select data-a="kind">' + KINDS.map(k => '<option value="' + k + '">' + (k || 'none') + '</option>').join('') + '</select>'
+    + '<span class="l mhLab">Watch</span><select data-a="watch"></select><button class="hb" data-a="hsave">Save</button><button class="hb" data-a="hlink">New connection</button>' + ['Run', 'Step', 'Pause'].map(k => '<button class="mhIco" data-a="' + k.toLowerCase() + '" title="' + k + '" aria-label="' + k + '"><svg viewBox="0 0 24 24">' + RUN_ICONS[k] + '</svg></button>').join('') + '<button data-close data-a="close">Close</button></div>'
     + '<div class="bw"><div class="side" data-a="side"><div class="stabs" data-a="stabs"></div><div class="sfind" data-a="sfind"><input data-a="nfind" spellcheck="false"></div>'
     + '<div class="sbody" data-a="sbody"></div><div class="scount" data-a="scount"></div></div><div class="cv" data-a="cv"><div class="vw" data-a="vw"><svg class="wires" data-a="wires"></svg><div data-a="nodes"></div></div>'
     + '<div class="menu" data-a="menu" hidden><input data-a="find" spellcheck="false"><div data-a="list"></div></div></div></div>'
@@ -247,7 +249,7 @@ export function makeBlueprinting(ctx) {
     if (st.watch != null && !mine.some(c => c.id === st.watch)) st.watch = null;
     if (st.watch == null && mine.length) st.watch = mine[0].id;
     el('watch').innerHTML = '<option value="">none</option>' + mine.map(c => '<option value="' + c.id + '"' + (c.id === st.watch ? ' selected' : '') + '>' + esc(ctx.nameOf(c.id)) + '</option>').join('');
-    el('crumbs').textContent = st.graph ? st.graph.name + '  >  ' + (st.page.kind === 'function' ? 'Functions  >  ' : '') + st.page.name : '';
+    el('crumbs').textContent = st.graph ? '› ' + st.graph.name + ' › ' + (st.page.kind === 'function' ? 'Functions › ' : '') + st.page.name : '';
   }
   // The view moved first, so the wires are measured where the boxes are.
   function draw() { if (!st.on || !st.graph) return; drawTop(); drawSide(); applyView(); drawNodes(); }
@@ -480,8 +482,9 @@ export function makeBlueprinting(ctx) {
     // A piece's own graph held (the Editor): Save gives the piece this copy and its name; New connection waits for
     // the piece to join it to.
     if (a === 'close') { close(); return; }
+    if (a === 'home') { close(true); if (ctx.home) ctx.home(); return; }
     if (a === 'hsave' && st.held) { st.held.save(st.graph, el('hname').value); return; }
-    if (a === 'hlink' && st.held) { const h = st.held; close(); h.link(); return; }
+    if (a === 'hlink' && st.held && typeof st.held.link === 'function') { const h = st.held; close(); h.link(); return; }
     if (a === 'run' && b) b.paused = false;
     else if (a === 'pause' && b) b.paused = true;
     else if (a === 'step' && b) { b.paused = true; b.step(); }
@@ -495,17 +498,19 @@ export function makeBlueprinting(ctx) {
   // Held: a copy of a piece's graph, written nowhere until Save; its name and kind line in the title bar.
   function hold(graph, head) {
     upgradeGraph(graph); st.held = head; st.conFrom = ctx.consoleCount ? ctx.consoleCount() : 0; st.graph = graph; st.page = graph.pages[0]; st.sel = null; st.view = { x: 0, y: 0, z: 1 };
-    root.classList.add('held'); el('held').hidden = false; el('hname').value = head.name || ''; el('hline').innerHTML = head.html;
+    root.classList.add('held'); el('title').textContent = 'EDITOR'; el('held').hidden = false; el('hname').value = head.name || ''; el('hline').innerHTML = head.html;
+    el('hlink').hidden = typeof head.link !== 'function';
     st.on = true; root.hidden = false; ctx.show(false); draw();
   }
-  function unhold() { st.held = null; st.graph = null; st.saveAt = 0; root.classList.remove('held'); el('held').hidden = true; }
+  function unhold() { st.held = null; st.graph = null; st.saveAt = 0; root.classList.remove('held'); el('title').textContent = 'BLUEPRINTING'; el('held').hidden = true; el('hlink').hidden = false; }
   function open(name) {
     if (st.held) unhold();
     st.on = true; root.hidden = false; ctx.show(false);
     const then = () => draw();
     if (st.graph && (!name || name === st.graph.name)) then(); else load(name || ctx.graphNames()[0] || 'Graph', then);
   }
-  function close() { if (!st.on) return; if (st.saveAt) saveNow(); if (st.held) unhold(); st.on = false; root.hidden = true; tag.hidden = true; menu.hidden = true; tip.hidden = ghost.hidden = true; ctx.show(true); }
+  // Shut toward Home, the mouse stays free: no return to the game.
+  function close(toHome) { if (!st.on) return; if (st.saveAt) saveNow(); if (st.held) unhold(); st.on = false; root.hidden = true; tag.hidden = true; menu.hidden = true; tip.hidden = ghost.hidden = true; ctx.show(true, !!toHome); }
   // Each frame: the live values a few times a second, the save after a pause, the tag over the watched creature.
   let liveAt = 0;
   function tick() {

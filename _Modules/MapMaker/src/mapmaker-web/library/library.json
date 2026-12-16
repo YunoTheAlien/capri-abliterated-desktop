@@ -1,861 +1,2752 @@
 {
- "cell": 64,
- "grounds": [
-  {
-   "name": "grass",
-   "file": "grounds/grass.png",
-   "span": 1,
-   "colour": "#515727"
-  },
-  {
-   "name": "dirt road",
-   "file": "grounds/dirt-road.png",
-   "span": 1,
-   "colour": "#7b5d3e"
-  },
-  {
-   "name": "cobblestone",
-   "file": "grounds/cobblestone.png",
-   "span": 1,
-   "colour": "#6c6254"
-  },
-  {
-   "name": "sand",
-   "file": "grounds/sand.png",
-   "span": 1,
-   "colour": "#c29c66"
-  },
-  {
-   "name": "mud",
-   "file": "grounds/mud.png",
-   "span": 1,
-   "colour": "#4e3c29"
-  },
-  {
-   "name": "wood planks",
-   "file": "grounds/wood-planks.png",
-   "span": 1,
-   "colour": "#5a3e29"
-  },
-  {
-   "name": "flagstone",
-   "file": "grounds/flagstone.png",
-   "span": 1,
-   "colour": "#5e5f5c"
-  },
-  {
-   "name": "forest floor",
-   "file": "grounds/forest-floor.png",
-   "span": 1,
-   "colour": "#644827"
-  },
-  {
-   "name": "shallow water",
-   "file": "grounds/shallow-water.png",
-   "span": 1,
-   "colour": "#609c8f"
-  },
-  {
-   "name": "snow",
-   "file": "grounds/snow.png",
-   "span": 1,
-   "colour": "#cfdbe4"
+  "version": "10.1-line-walls",
+  "cell": 64,
+  "grounds": [
+    {
+      "name": "grass",
+      "file": "grounds/grass.png",
+      "span": 12,
+      "colour": "#59662b",
+      "category": "Natural"
+    },
+    {
+      "name": "dirt road",
+      "file": "grounds/dirt-road.png",
+      "span": 3,
+      "colour": "#806040",
+      "category": "Natural"
+    },
+    {
+      "name": "cobblestone",
+      "file": "grounds/cobblestone.png",
+      "span": 3,
+      "colour": "#746b61",
+      "category": "Natural"
+    },
+    {
+      "name": "sand",
+      "file": "grounds/sand.png",
+      "span": 3,
+      "colour": "#caa774",
+      "category": "Natural"
+    },
+    {
+      "name": "mud",
+      "file": "grounds/mud.png",
+      "span": 3,
+      "colour": "#4e3b2d",
+      "category": "Natural"
+    },
+    {
+      "name": "wood planks",
+      "file": "grounds/wood-planks.png",
+      "span": 3,
+      "colour": "#65452f",
+      "category": "Natural"
+    },
+    {
+      "name": "flagstone",
+      "file": "grounds/flagstone.png",
+      "span": 3,
+      "colour": "#686966",
+      "category": "Natural"
+    },
+    {
+      "name": "forest floor",
+      "file": "grounds/forest-floor.png",
+      "span": 3,
+      "colour": "#58442b",
+      "category": "Natural"
+    },
+    {
+      "name": "shallow water",
+      "file": "grounds/shallow-water.png",
+      "span": 3,
+      "colour": "#6ea89f",
+      "category": "Natural"
+    },
+    {
+      "name": "snow",
+      "file": "grounds/snow.png",
+      "span": 3,
+      "colour": "#dbe5ec",
+      "category": "Natural"
+    },
+    {
+      "name": "bridge",
+      "file": "grounds/floor-bridge.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "concrete",
+      "file": "grounds/floor-concrete.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "gold tile",
+      "file": "grounds/floor-gold-tile.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "granite flagstone",
+      "file": "grounds/floor-granite-flagstone.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "granite tile",
+      "file": "grounds/floor-granite-tile.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "limestone flagstone",
+      "file": "grounds/floor-limestone-flagstone.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "limestone tile",
+      "file": "grounds/floor-limestone-tile.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "marble flagstone",
+      "file": "grounds/floor-marble-flagstone.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "marble tile",
+      "file": "grounds/floor-marble-tile.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "paved tile",
+      "file": "grounds/floor-paved-tile.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "sandstone flagstone",
+      "file": "grounds/floor-sandstone-flagstone.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "sandstone tile",
+      "file": "grounds/floor-sandstone-tile.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "silver tile",
+      "file": "grounds/floor-silver-tile.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "slate flagstone",
+      "file": "grounds/floor-slate-flagstone.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "slate tile",
+      "file": "grounds/floor-slate-tile.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "steel tile",
+      "file": "grounds/floor-steel-tile.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "sterile tile",
+      "file": "grounds/floor-sterile-tile.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "straw matting",
+      "file": "grounds/floor-straw-matting.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    },
+    {
+      "name": "wood floor",
+      "file": "grounds/floor-wood-floor.png",
+      "span": 3,
+      "colour": "#6e6759",
+      "category": "Floors"
+    }
+  ],
+  "pieces": [
+    {
+      "name": "animal bed",
+      "file": "pieces/animal-bed.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "animal sleeping box",
+      "file": "pieces/animal-sleeping-box.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "animal sleeping spot",
+      "file": "pieces/animal-sleeping-spot.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "armchair",
+      "file": "pieces/armchair.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "baby decoration",
+      "file": "pieces/baby-decoration.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "baby sleeping spot",
+      "file": "pieces/baby-sleeping-spot.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "bed",
+      "file": "pieces/bed.png",
+      "w": 1,
+      "h": 2,
+      "category": "Furniture"
+    },
+    {
+      "name": "bedroll",
+      "file": "pieces/bedroll.png",
+      "w": 1,
+      "h": 2,
+      "category": "Furniture"
+    },
+    {
+      "name": "blackboard",
+      "file": "pieces/blackboard.png",
+      "w": 2,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "bookcase",
+      "file": "pieces/bookcase.png",
+      "w": 2,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "couch",
+      "file": "pieces/couch.png",
+      "w": 2,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "crib",
+      "file": "pieces/crib.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "dining chair",
+      "file": "pieces/dining-chair.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "double bed",
+      "file": "pieces/double-bed.png",
+      "w": 2,
+      "h": 2,
+      "category": "Furniture"
+    },
+    {
+      "name": "double bedroll",
+      "file": "pieces/double-bedroll.png",
+      "w": 2,
+      "h": 2,
+      "category": "Furniture"
+    },
+    {
+      "name": "double sleeping spot",
+      "file": "pieces/double-sleeping-spot.png",
+      "w": 2,
+      "h": 2,
+      "category": "Furniture"
+    },
+    {
+      "name": "dresser",
+      "file": "pieces/dresser.png",
+      "w": 2,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "end table",
+      "file": "pieces/end-table.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "flood light",
+      "file": "pieces/flood-light.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "hospital bed",
+      "file": "pieces/hospital-bed.png",
+      "w": 1,
+      "h": 2,
+      "category": "Furniture"
+    },
+    {
+      "name": "plant pot",
+      "file": "pieces/plant-pot.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "royal bed",
+      "file": "pieces/royal-bed.png",
+      "w": 2,
+      "h": 2,
+      "category": "Furniture"
+    },
+    {
+      "name": "school desk",
+      "file": "pieces/school-desk.png",
+      "w": 2,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "shelf",
+      "file": "pieces/shelf.png",
+      "w": 2,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "sleeping spot",
+      "file": "pieces/sleeping-spot.png",
+      "w": 1,
+      "h": 2,
+      "category": "Furniture"
+    },
+    {
+      "name": "small bookcase",
+      "file": "pieces/small-bookcase.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "small shelf",
+      "file": "pieces/small-shelf.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "standing lamp",
+      "file": "pieces/standing-lamp.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "stool",
+      "file": "pieces/stool.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "sun lamp",
+      "file": "pieces/sun-lamp.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "table 1x2",
+      "file": "pieces/table-1x2.png",
+      "w": 1,
+      "h": 2,
+      "category": "Furniture"
+    },
+    {
+      "name": "table 2x2",
+      "file": "pieces/table-2x2.png",
+      "w": 2,
+      "h": 2,
+      "category": "Furniture"
+    },
+    {
+      "name": "table 2x4",
+      "file": "pieces/table-2x4.png",
+      "w": 2,
+      "h": 4,
+      "category": "Furniture"
+    },
+    {
+      "name": "table 3x3",
+      "file": "pieces/table-3x3.png",
+      "w": 3,
+      "h": 3,
+      "category": "Furniture"
+    },
+    {
+      "name": "torch lamp",
+      "file": "pieces/torch-lamp.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "toy box",
+      "file": "pieces/toy-box.png",
+      "w": 1,
+      "h": 1,
+      "category": "Furniture"
+    },
+    {
+      "name": "wall lamp",
+      "file": "pieces/wall-lamp.png",
+      "w": 1,
+      "h": 1,
+      "category": "Wall fixtures",
+      "wall": true
+    },
+    {
+      "name": "wall torch lamp",
+      "file": "pieces/wall-torch-lamp.png",
+      "w": 1,
+      "h": 1,
+      "category": "Wall fixtures",
+      "wall": true
+    },
+    {
+      "name": "neoni starter refrigerator",
+      "file": "pieces/neoni-starter-refrigerator.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni kitchen"
+    },
+    {
+      "name": "neoni medium refrigerator",
+      "file": "pieces/neoni-medium-refrigerator.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni kitchen"
+    },
+    {
+      "name": "neoni large refrigerator",
+      "file": "pieces/neoni-large-refrigerator.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni kitchen"
+    },
+    {
+      "name": "neoni starter stove",
+      "file": "pieces/neoni-starter-stove.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni kitchen"
+    },
+    {
+      "name": "neoni freestanding stove",
+      "file": "pieces/neoni-freestanding-stove.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni kitchen"
+    },
+    {
+      "name": "neoni induction stove",
+      "file": "pieces/neoni-induction-stove.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni kitchen"
+    },
+    {
+      "name": "neoni sink counter",
+      "file": "pieces/neoni-sink-counter.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni kitchen"
+    },
+    {
+      "name": "neoni straight counter",
+      "file": "pieces/neoni-straight-counter.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni kitchen"
+    },
+    {
+      "name": "neoni corner counter",
+      "file": "pieces/neoni-corner-counter.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni kitchen"
+    },
+    {
+      "name": "neoni pantry cabinet",
+      "file": "pieces/neoni-pantry-cabinet.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni kitchen"
+    },
+    {
+      "name": "neoni spice rack",
+      "file": "pieces/neoni-spice-rack.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni kitchen"
+    },
+    {
+      "name": "neoni kitchen bin",
+      "file": "pieces/neoni-kitchen-bin.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni kitchen"
+    },
+    {
+      "name": "neoni three-seat sofa",
+      "file": "pieces/neoni-three-seat-sofa.png",
+      "w": 3,
+      "h": 1,
+      "category": "Neoni home"
+    },
+    {
+      "name": "neoni corner sofa",
+      "file": "pieces/neoni-corner-sofa.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni home"
+    },
+    {
+      "name": "neoni armchair",
+      "file": "pieces/neoni-armchair.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni home"
+    },
+    {
+      "name": "neoni coffee table",
+      "file": "pieces/neoni-coffee-table.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni home"
+    },
+    {
+      "name": "neoni single bed",
+      "file": "pieces/neoni-single-bed.png",
+      "w": 1,
+      "h": 2,
+      "category": "Neoni home"
+    },
+    {
+      "name": "neoni queen bed",
+      "file": "pieces/neoni-queen-bed.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni home"
+    },
+    {
+      "name": "neoni lit queen bed",
+      "file": "pieces/neoni-lit-queen-bed.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni home"
+    },
+    {
+      "name": "neoni bedside table",
+      "file": "pieces/neoni-bedside-table.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni home"
+    },
+    {
+      "name": "neoni dining set",
+      "file": "pieces/neoni-dining-set.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni home"
+    },
+    {
+      "name": "neoni dining chair",
+      "file": "pieces/neoni-dining-chair.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni home"
+    },
+    {
+      "name": "neoni low bookshelf",
+      "file": "pieces/neoni-low-bookshelf.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni home"
+    },
+    {
+      "name": "neoni trailing houseplant",
+      "file": "pieces/neoni-trailing-houseplant.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni home"
+    },
+    {
+      "name": "neoni television north",
+      "file": "pieces/neoni-television-north.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni devices"
+    },
+    {
+      "name": "neoni television east",
+      "file": "pieces/neoni-television-east.png",
+      "w": 1,
+      "h": 2,
+      "category": "Neoni devices"
+    },
+    {
+      "name": "neoni television south",
+      "file": "pieces/neoni-television-south.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni devices"
+    },
+    {
+      "name": "neoni television west",
+      "file": "pieces/neoni-television-west.png",
+      "w": 1,
+      "h": 2,
+      "category": "Neoni devices"
+    },
+    {
+      "name": "neoni workstation north",
+      "file": "pieces/neoni-workstation-north.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni devices"
+    },
+    {
+      "name": "neoni workstation east",
+      "file": "pieces/neoni-workstation-east.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni devices"
+    },
+    {
+      "name": "neoni workstation south",
+      "file": "pieces/neoni-workstation-south.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni devices"
+    },
+    {
+      "name": "neoni workstation west",
+      "file": "pieces/neoni-workstation-west.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni devices"
+    },
+    {
+      "name": "neoni hen north",
+      "file": "pieces/neoni-hen-north.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni coop"
+    },
+    {
+      "name": "neoni hen east",
+      "file": "pieces/neoni-hen-east.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni coop"
+    },
+    {
+      "name": "neoni hen south",
+      "file": "pieces/neoni-hen-south.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni coop"
+    },
+    {
+      "name": "neoni hen west",
+      "file": "pieces/neoni-hen-west.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni coop"
+    },
+    {
+      "name": "neoni rooster north",
+      "file": "pieces/neoni-rooster-north.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni coop"
+    },
+    {
+      "name": "neoni rooster east",
+      "file": "pieces/neoni-rooster-east.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni coop"
+    },
+    {
+      "name": "neoni rooster south",
+      "file": "pieces/neoni-rooster-south.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni coop"
+    },
+    {
+      "name": "neoni rooster west",
+      "file": "pieces/neoni-rooster-west.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni coop"
+    },
+    {
+      "name": "neoni chicks",
+      "file": "pieces/neoni-chicks.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni coop"
+    },
+    {
+      "name": "neoni nest box",
+      "file": "pieces/neoni-nest-box.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni coop"
+    },
+    {
+      "name": "neoni coop feeder",
+      "file": "pieces/neoni-coop-feeder.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni coop"
+    },
+    {
+      "name": "neoni coop waterer",
+      "file": "pieces/neoni-coop-waterer.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni coop"
+    },
+    {
+      "name": "neoni bathtub",
+      "file": "pieces/neoni-bathtub.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni toilet",
+      "file": "pieces/neoni-toilet.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni bathroom vanity",
+      "file": "pieces/neoni-bathroom-vanity.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni shower tray",
+      "file": "pieces/neoni-shower-tray.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni washing machine",
+      "file": "pieces/neoni-washing-machine.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni clothes dryer",
+      "file": "pieces/neoni-clothes-dryer.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni laundry basket",
+      "file": "pieces/neoni-laundry-basket.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni bathroom bin",
+      "file": "pieces/neoni-bathroom-bin.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni craft workbench",
+      "file": "pieces/neoni-craft-workbench.png",
+      "w": 3,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni 3d printer",
+      "file": "pieces/neoni-3d-printer.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni soldering station",
+      "file": "pieces/neoni-soldering-station.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni desk lamp",
+      "file": "pieces/neoni-desk-lamp.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni folded rug",
+      "file": "pieces/neoni-folded-rug.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni books and mug",
+      "file": "pieces/neoni-books-and-mug.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni parcel",
+      "file": "pieces/neoni-parcel.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni pet dishes",
+      "file": "pieces/neoni-pet-dishes.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni utility"
+    },
+    {
+      "name": "neoni henhouse closed",
+      "file": "pieces/neoni-henhouse-closed.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni yard"
+    },
+    {
+      "name": "neoni henhouse open",
+      "file": "pieces/neoni-henhouse-open.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni yard"
+    },
+    {
+      "name": "neoni coop fence straight",
+      "file": "pieces/neoni-coop-fence-straight.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni yard"
+    },
+    {
+      "name": "neoni coop fence corner",
+      "file": "pieces/neoni-coop-fence-corner.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni yard"
+    },
+    {
+      "name": "neoni coop gate closed",
+      "file": "pieces/neoni-coop-gate-closed.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni yard"
+    },
+    {
+      "name": "neoni coop gate open",
+      "file": "pieces/neoni-coop-gate-open.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni yard"
+    },
+    {
+      "name": "neoni grow bed empty",
+      "file": "pieces/neoni-grow-bed-empty.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni yard"
+    },
+    {
+      "name": "neoni grow bed seedlings",
+      "file": "pieces/neoni-grow-bed-seedlings.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni yard"
+    },
+    {
+      "name": "neoni grow bed mature",
+      "file": "pieces/neoni-grow-bed-mature.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni yard"
+    },
+    {
+      "name": "neoni fire pit",
+      "file": "pieces/neoni-fire-pit.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni yard"
+    },
+    {
+      "name": "neoni stepping stone",
+      "file": "pieces/neoni-stepping-stone.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni yard"
+    },
+    {
+      "name": "neoni porch planter",
+      "file": "pieces/neoni-porch-planter.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni yard"
+    },
+    {
+      "name": "neoni crop lettuce",
+      "file": "pieces/neoni-crop-lettuce.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni crops"
+    },
+    {
+      "name": "neoni crop fresh herbs",
+      "file": "pieces/neoni-crop-fresh-herbs.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni crops"
+    },
+    {
+      "name": "neoni crop carrot",
+      "file": "pieces/neoni-crop-carrot.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni crops"
+    },
+    {
+      "name": "neoni crop garlic",
+      "file": "pieces/neoni-crop-garlic.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni crops"
+    },
+    {
+      "name": "neoni crop zucchini",
+      "file": "pieces/neoni-crop-zucchini.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni crops"
+    },
+    {
+      "name": "neoni crop tomato",
+      "file": "pieces/neoni-crop-tomato.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni crops"
+    },
+    {
+      "name": "neoni crop potato",
+      "file": "pieces/neoni-crop-potato.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni crops"
+    },
+    {
+      "name": "neoni crop capsicum",
+      "file": "pieces/neoni-crop-capsicum.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni crops"
+    },
+    {
+      "name": "neoni crop chilli",
+      "file": "pieces/neoni-crop-chilli.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni crops"
+    },
+    {
+      "name": "neoni sidewalk straight",
+      "file": "pieces/neoni-sidewalk-straight.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni sidewalk corner",
+      "file": "pieces/neoni-sidewalk-corner.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni sidewalk t junction",
+      "file": "pieces/neoni-sidewalk-t-junction.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni sidewalk cross junction",
+      "file": "pieces/neoni-sidewalk-cross-junction.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni road straight",
+      "file": "pieces/neoni-road-straight.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni road corner",
+      "file": "pieces/neoni-road-corner.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni road t junction",
+      "file": "pieces/neoni-road-t-junction.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni road cross junction",
+      "file": "pieces/neoni-road-cross-junction.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni pedestrian crossing",
+      "file": "pieces/neoni-pedestrian-crossing.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni bus stop",
+      "file": "pieces/neoni-bus-stop.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni streetlight",
+      "file": "pieces/neoni-streetlight.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni public bench",
+      "file": "pieces/neoni-public-bench.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni streetside planter",
+      "file": "pieces/neoni-streetside-planter.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni public bins",
+      "file": "pieces/neoni-public-bins.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni parcel locker",
+      "file": "pieces/neoni-parcel-locker.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni bicycle rack",
+      "file": "pieces/neoni-bicycle-rack.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town streets"
+    },
+    {
+      "name": "neoni shopfront wall",
+      "file": "pieces/neoni-shopfront-wall.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town facades"
+    },
+    {
+      "name": "neoni display window wall",
+      "file": "pieces/neoni-display-window-wall.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town facades"
+    },
+    {
+      "name": "neoni cafe window wall",
+      "file": "pieces/neoni-cafe-window-wall.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town facades"
+    },
+    {
+      "name": "neoni clinic window wall",
+      "file": "pieces/neoni-clinic-window-wall.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town facades"
+    },
+    {
+      "name": "neoni storefront door closed",
+      "file": "pieces/neoni-storefront-door-closed.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town facades"
+    },
+    {
+      "name": "neoni storefront door open",
+      "file": "pieces/neoni-storefront-door-open.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town facades"
+    },
+    {
+      "name": "neoni storefront double door",
+      "file": "pieces/neoni-storefront-double-door.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town facades"
+    },
+    {
+      "name": "neoni rear service door",
+      "file": "pieces/neoni-rear-service-door.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town facades"
+    },
+    {
+      "name": "neoni storefront awning",
+      "file": "pieces/neoni-storefront-awning.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town facades"
+    },
+    {
+      "name": "neoni flat roof module",
+      "file": "pieces/neoni-flat-roof-module.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni town facades"
+    },
+    {
+      "name": "neoni rooftop ventilation",
+      "file": "pieces/neoni-rooftop-ventilation.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni town facades"
+    },
+    {
+      "name": "neoni rooftop solar panels",
+      "file": "pieces/neoni-rooftop-solar-panels.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town facades"
+    },
+    {
+      "name": "neoni cafe service counter",
+      "file": "pieces/neoni-cafe-service-counter.png",
+      "w": 3,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni cafe table for two",
+      "file": "pieces/neoni-cafe-table-for-two.png",
+      "w": 2,
+      "h": 2,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni cafe booth",
+      "file": "pieces/neoni-cafe-booth.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni drinks vending machine",
+      "file": "pieces/neoni-drinks-vending-machine.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni grocery produce display",
+      "file": "pieces/neoni-grocery-produce-display.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni grocery pantry shelf",
+      "file": "pieces/neoni-grocery-pantry-shelf.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni shop checkout",
+      "file": "pieces/neoni-shop-checkout.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni refrigerated display",
+      "file": "pieces/neoni-refrigerated-display.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni clinic reception",
+      "file": "pieces/neoni-clinic-reception.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni clinic examination bed",
+      "file": "pieces/neoni-clinic-examination-bed.png",
+      "w": 1,
+      "h": 2,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni medical cabinet",
+      "file": "pieces/neoni-medical-cabinet.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni waiting room chairs",
+      "file": "pieces/neoni-waiting-room-chairs.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni repair workbench",
+      "file": "pieces/neoni-repair-workbench.png",
+      "w": 3,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni parts shelf",
+      "file": "pieces/neoni-parts-shelf.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni community notice board",
+      "file": "pieces/neoni-community-notice-board.png",
+      "w": 2,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "neoni drinking fountain",
+      "file": "pieces/neoni-drinking-fountain.png",
+      "w": 1,
+      "h": 1,
+      "category": "Neoni town business"
+    },
+    {
+      "name": "art bench",
+      "file": "pieces/art-bench.png",
+      "w": 3,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "biofuel refinery",
+      "file": "pieces/biofuel-refinery.png",
+      "w": 3,
+      "h": 2,
+      "category": "Production"
+    },
+    {
+      "name": "brewery",
+      "file": "pieces/brewery.png",
+      "w": 3,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "butcher spot",
+      "file": "pieces/butcher-spot.png",
+      "w": 1,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "butcher table",
+      "file": "pieces/butcher-table.png",
+      "w": 3,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "crafting spot",
+      "file": "pieces/crafting-spot.png",
+      "w": 1,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "deep drill",
+      "file": "pieces/deep-drill.png",
+      "w": 1,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "drug lab",
+      "file": "pieces/drug-lab.png",
+      "w": 3,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "electric crematorium",
+      "file": "pieces/electric-crematorium.png",
+      "w": 3,
+      "h": 2,
+      "category": "Production"
+    },
+    {
+      "name": "electric smelter",
+      "file": "pieces/electric-smelter.png",
+      "w": 3,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "electric smithy",
+      "file": "pieces/electric-smithy.png",
+      "w": 3,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "electric stove",
+      "file": "pieces/electric-stove.png",
+      "w": 3,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "electric tailor bench",
+      "file": "pieces/electric-tailor-bench.png",
+      "w": 3,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "fabrication bench",
+      "file": "pieces/fabrication-bench.png",
+      "w": 5,
+      "h": 2,
+      "category": "Production"
+    },
+    {
+      "name": "fermenting barrel",
+      "file": "pieces/fermenting-barrel.png",
+      "w": 1,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "fueled smithy",
+      "file": "pieces/fueled-smithy.png",
+      "w": 3,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "fueled stove",
+      "file": "pieces/fueled-stove.png",
+      "w": 3,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "hand tailor bench",
+      "file": "pieces/hand-tailor-bench.png",
+      "w": 3,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "hi-tech research bench",
+      "file": "pieces/hi-tech-research-bench.png",
+      "w": 5,
+      "h": 2,
+      "category": "Production"
+    },
+    {
+      "name": "hopper",
+      "file": "pieces/hopper.png",
+      "w": 1,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "hydroponics basin",
+      "file": "pieces/hydroponics-basin.png",
+      "w": 1,
+      "h": 4,
+      "category": "Production"
+    },
+    {
+      "name": "machining table",
+      "file": "pieces/machining-table.png",
+      "w": 3,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "nutrient paste dispenser",
+      "file": "pieces/nutrient-paste-dispenser.png",
+      "w": 3,
+      "h": 4,
+      "category": "Production"
+    },
+    {
+      "name": "simple research bench",
+      "file": "pieces/simple-research-bench.png",
+      "w": 3,
+      "h": 2,
+      "category": "Production"
+    },
+    {
+      "name": "stonecutter's table",
+      "file": "pieces/stonecutter-s-table.png",
+      "w": 3,
+      "h": 1,
+      "category": "Production"
+    },
+    {
+      "name": "band node",
+      "file": "pieces/band-node.png",
+      "w": 2,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "deathrest accelerator",
+      "file": "pieces/deathrest-accelerator.png",
+      "w": 1,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "deathrest casket",
+      "file": "pieces/deathrest-casket.png",
+      "w": 1,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "gene assembler",
+      "file": "pieces/gene-assembler.png",
+      "w": 3,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "gene bank",
+      "file": "pieces/gene-bank.png",
+      "w": 2,
+      "h": 1,
+      "category": "Biotech"
+    },
+    {
+      "name": "gene extractor",
+      "file": "pieces/gene-extractor.png",
+      "w": 2,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "gene processor",
+      "file": "pieces/gene-processor.png",
+      "w": 2,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "glucosoid pump",
+      "file": "pieces/glucosoid-pump.png",
+      "w": 1,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "growth vat",
+      "file": "pieces/growth-vat.png",
+      "w": 1,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "hemogen amplifier",
+      "file": "pieces/hemogen-amplifier.png",
+      "w": 1,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "hemopump",
+      "file": "pieces/hemopump.png",
+      "w": 1,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "large mech gestator",
+      "file": "pieces/large-mech-gestator.png",
+      "w": 4,
+      "h": 3,
+      "category": "Biotech"
+    },
+    {
+      "name": "large mech recharger",
+      "file": "pieces/large-mech-recharger.png",
+      "w": 3,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "mech booster",
+      "file": "pieces/mech-booster.png",
+      "w": 2,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "mech gestator",
+      "file": "pieces/mech-gestator.png",
+      "w": 3,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "mech recharger",
+      "file": "pieces/mech-recharger.png",
+      "w": 3,
+      "h": 1,
+      "category": "Biotech"
+    },
+    {
+      "name": "mechband antenna",
+      "file": "pieces/mechband-antenna.png",
+      "w": 2,
+      "h": 1,
+      "category": "Biotech"
+    },
+    {
+      "name": "mechband dish",
+      "file": "pieces/mechband-dish.png",
+      "w": 2,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "pollution pump",
+      "file": "pieces/pollution-pump.png",
+      "w": 1,
+      "h": 1,
+      "category": "Biotech"
+    },
+    {
+      "name": "psychofluid pump",
+      "file": "pieces/psychofluid-pump.png",
+      "w": 1,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "subcore encoder",
+      "file": "pieces/subcore-encoder.png",
+      "w": 3,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "subcore ripscanner",
+      "file": "pieces/subcore-ripscanner.png",
+      "w": 3,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "subcore softscanner",
+      "file": "pieces/subcore-softscanner.png",
+      "w": 3,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "wastepack atomizer",
+      "file": "pieces/wastepack-atomizer.png",
+      "w": 3,
+      "h": 2,
+      "category": "Biotech"
+    },
+    {
+      "name": "caravan hitching spot",
+      "file": "pieces/caravan-hitching-spot.png",
+      "w": 1,
+      "h": 1,
+      "category": "Misc"
+    },
+    {
+      "name": "comms console",
+      "file": "pieces/comms-console.png",
+      "w": 3,
+      "h": 2,
+      "category": "Misc"
+    },
+    {
+      "name": "cryptosleep casket",
+      "file": "pieces/cryptosleep-casket.png",
+      "w": 1,
+      "h": 2,
+      "category": "Misc"
+    },
+    {
+      "name": "egg box",
+      "file": "pieces/egg-box.png",
+      "w": 1,
+      "h": 1,
+      "category": "Misc"
+    },
+    {
+      "name": "firefoam popper",
+      "file": "pieces/firefoam-popper.png",
+      "w": 1,
+      "h": 1,
+      "category": "Misc"
+    },
+    {
+      "name": "grand stele",
+      "file": "pieces/grand-stele.png",
+      "w": 3,
+      "h": 3,
+      "category": "Misc"
+    },
+    {
+      "name": "grave",
+      "file": "pieces/grave.png",
+      "w": 1,
+      "h": 2,
+      "category": "Misc"
+    },
+    {
+      "name": "ground-penetrating scanner",
+      "file": "pieces/ground-penetrating-scanner.png",
+      "w": 3,
+      "h": 3,
+      "category": "Misc"
+    },
+    {
+      "name": "large stele",
+      "file": "pieces/large-stele.png",
+      "w": 2,
+      "h": 2,
+      "category": "Misc"
+    },
+    {
+      "name": "long-range mineral scanner",
+      "file": "pieces/long-range-mineral-scanner.png",
+      "w": 3,
+      "h": 3,
+      "category": "Misc"
+    },
+    {
+      "name": "marriage spot",
+      "file": "pieces/marriage-spot.png",
+      "w": 2,
+      "h": 1,
+      "category": "Misc"
+    },
+    {
+      "name": "moisture pump",
+      "file": "pieces/moisture-pump.png",
+      "w": 1,
+      "h": 1,
+      "category": "Misc"
+    },
+    {
+      "name": "multi-analyzer",
+      "file": "pieces/multi-analyzer.png",
+      "w": 2,
+      "h": 2,
+      "category": "Misc"
+    },
+    {
+      "name": "orbital trade beacon",
+      "file": "pieces/orbital-trade-beacon.png",
+      "w": 1,
+      "h": 1,
+      "category": "Misc"
+    },
+    {
+      "name": "party spot",
+      "file": "pieces/party-spot.png",
+      "w": 1,
+      "h": 1,
+      "category": "Misc"
+    },
+    {
+      "name": "pen marker",
+      "file": "pieces/pen-marker.png",
+      "w": 1,
+      "h": 1,
+      "category": "Misc"
+    },
+    {
+      "name": "pod launcher",
+      "file": "pieces/pod-launcher.png",
+      "w": 1,
+      "h": 2,
+      "category": "Misc"
+    },
+    {
+      "name": "sarcophagus",
+      "file": "pieces/sarcophagus.png",
+      "w": 1,
+      "h": 2,
+      "category": "Misc"
+    },
+    {
+      "name": "tool cabinet",
+      "file": "pieces/tool-cabinet.png",
+      "w": 2,
+      "h": 1,
+      "category": "Misc"
+    },
+    {
+      "name": "transport pod",
+      "file": "pieces/transport-pod.png",
+      "w": 1,
+      "h": 1,
+      "category": "Misc"
+    },
+    {
+      "name": "vitals monitor",
+      "file": "pieces/vitals-monitor.png",
+      "w": 1,
+      "h": 1,
+      "category": "Misc"
+    },
+    {
+      "name": "autocannon turret",
+      "file": "pieces/autocannon-turret.png",
+      "w": 2,
+      "h": 2,
+      "category": "Security"
+    },
+    {
+      "name": "barricade",
+      "file": "pieces/barricade.png",
+      "w": 1,
+      "h": 1,
+      "category": "Security"
+    },
+    {
+      "name": "foam turret",
+      "file": "pieces/foam-turret.png",
+      "w": 1,
+      "h": 1,
+      "category": "Security"
+    },
+    {
+      "name": "IED antigrain warhead trap",
+      "file": "pieces/ied-antigrain-warhead-trap.png",
+      "w": 1,
+      "h": 1,
+      "category": "Security"
+    },
+    {
+      "name": "IED EMP trap",
+      "file": "pieces/ied-emp-trap.png",
+      "w": 1,
+      "h": 1,
+      "category": "Security"
+    },
+    {
+      "name": "IED firefoam trap",
+      "file": "pieces/ied-firefoam-trap.png",
+      "w": 1,
+      "h": 1,
+      "category": "Security"
+    },
+    {
+      "name": "IED incendiary trap",
+      "file": "pieces/ied-incendiary-trap.png",
+      "w": 1,
+      "h": 1,
+      "category": "Security"
+    },
+    {
+      "name": "IED smoke trap",
+      "file": "pieces/ied-smoke-trap.png",
+      "w": 1,
+      "h": 1,
+      "category": "Security"
+    },
+    {
+      "name": "IED tox trap",
+      "file": "pieces/ied-tox-trap.png",
+      "w": 1,
+      "h": 1,
+      "category": "Security"
+    },
+    {
+      "name": "IED trap",
+      "file": "pieces/ied-trap.png",
+      "w": 1,
+      "h": 1,
+      "category": "Security"
+    },
+    {
+      "name": "mini-turret",
+      "file": "pieces/mini-turret.png",
+      "w": 1,
+      "h": 1,
+      "category": "Security"
+    },
+    {
+      "name": "mortar",
+      "file": "pieces/mortar.png",
+      "w": 2,
+      "h": 2,
+      "category": "Security"
+    },
+    {
+      "name": "rocketswarm launcher",
+      "file": "pieces/rocketswarm-launcher.png",
+      "w": 2,
+      "h": 2,
+      "category": "Security"
+    },
+    {
+      "name": "sandbags",
+      "file": "pieces/sandbags.png",
+      "w": 1,
+      "h": 1,
+      "category": "Security"
+    },
+    {
+      "name": "spike trap",
+      "file": "pieces/spike-trap.png",
+      "w": 1,
+      "h": 1,
+      "category": "Security"
+    },
+    {
+      "name": "uranium slug turret",
+      "file": "pieces/uranium-slug-turret.png",
+      "w": 2,
+      "h": 2,
+      "category": "Security"
+    },
+    {
+      "name": "battery",
+      "file": "pieces/battery.png",
+      "w": 1,
+      "h": 2,
+      "category": "Power"
+    },
+    {
+      "name": "chemfuel powered generator",
+      "file": "pieces/chemfuel-powered-generator.png",
+      "w": 2,
+      "h": 2,
+      "category": "Power"
+    },
+    {
+      "name": "geothermal generator",
+      "file": "pieces/geothermal-generator.png",
+      "w": 6,
+      "h": 6,
+      "category": "Power"
+    },
+    {
+      "name": "hidden conduit",
+      "file": "pieces/hidden-conduit.png",
+      "w": 1,
+      "h": 1,
+      "category": "Power"
+    },
+    {
+      "name": "power conduit",
+      "file": "pieces/power-conduit.png",
+      "w": 1,
+      "h": 1,
+      "category": "Power"
+    },
+    {
+      "name": "power switch",
+      "file": "pieces/power-switch.png",
+      "w": 1,
+      "h": 1,
+      "category": "Power"
+    },
+    {
+      "name": "solar generator",
+      "file": "pieces/solar-generator.png",
+      "w": 4,
+      "h": 4,
+      "category": "Power"
+    },
+    {
+      "name": "toxifier generator",
+      "file": "pieces/toxifier-generator.png",
+      "w": 2,
+      "h": 2,
+      "category": "Power"
+    },
+    {
+      "name": "watermill generator",
+      "file": "pieces/watermill-generator.png",
+      "w": 5,
+      "h": 6,
+      "category": "Power"
+    },
+    {
+      "name": "waterproof conduit",
+      "file": "pieces/waterproof-conduit.png",
+      "w": 1,
+      "h": 1,
+      "category": "Power"
+    },
+    {
+      "name": "wind turbine",
+      "file": "pieces/wind-turbine.png",
+      "w": 7,
+      "h": 2,
+      "category": "Power"
+    },
+    {
+      "name": "wood-fired generator",
+      "file": "pieces/wood-fired-generator.png",
+      "w": 2,
+      "h": 2,
+      "category": "Power"
+    },
+    {
+      "name": "billiards table",
+      "file": "pieces/billiards-table.png",
+      "w": 2,
+      "h": 3,
+      "category": "Joy"
+    },
+    {
+      "name": "chess table",
+      "file": "pieces/chess-table.png",
+      "w": 1,
+      "h": 1,
+      "category": "Joy"
+    },
+    {
+      "name": "flatscreen television",
+      "file": "pieces/flatscreen-television.png",
+      "w": 2,
+      "h": 1,
+      "category": "Joy"
+    },
+    {
+      "name": "Game-of-Ur board",
+      "file": "pieces/game-of-ur-board.png",
+      "w": 1,
+      "h": 1,
+      "category": "Joy"
+    },
+    {
+      "name": "hoopstone ring",
+      "file": "pieces/hoopstone-ring.png",
+      "w": 1,
+      "h": 1,
+      "category": "Joy"
+    },
+    {
+      "name": "horseshoes pin",
+      "file": "pieces/horseshoes-pin.png",
+      "w": 1,
+      "h": 1,
+      "category": "Joy"
+    },
+    {
+      "name": "poker table",
+      "file": "pieces/poker-table.png",
+      "w": 2,
+      "h": 2,
+      "category": "Joy"
+    },
+    {
+      "name": "tube television",
+      "file": "pieces/tube-television.png",
+      "w": 1,
+      "h": 1,
+      "category": "Joy"
+    },
+    {
+      "name": "animal flap",
+      "file": "pieces/animal-flap.png",
+      "w": 1,
+      "h": 1,
+      "category": "Structure"
+    },
+    {
+      "name": "autodoor",
+      "file": "pieces/autodoor.png",
+      "w": 1,
+      "h": 1,
+      "category": "Structure"
+    },
+    {
+      "name": "column",
+      "file": "pieces/column.png",
+      "w": 1,
+      "h": 1,
+      "category": "Structure"
+    },
+    {
+      "name": "door",
+      "file": "pieces/door.png",
+      "w": 1,
+      "h": 1,
+      "category": "Structure"
+    },
+    {
+      "name": "fence",
+      "file": "pieces/fence.png",
+      "w": 1,
+      "h": 1,
+      "category": "Structure"
+    },
+    {
+      "name": "fence gate",
+      "file": "pieces/fence-gate.png",
+      "w": 1,
+      "h": 1,
+      "category": "Structure"
+    },
+    {
+      "name": "ornate door",
+      "file": "pieces/ornate-door.png",
+      "w": 2,
+      "h": 1,
+      "category": "Structure"
+    },
+    {
+      "name": "wall",
+      "file": "pieces/wall.png",
+      "w": 1,
+      "h": 1,
+      "category": "Structure"
+    },
+    {
+      "name": "sensor cluster",
+      "file": "pieces/sensor-cluster.png",
+      "w": 2,
+      "h": 2,
+      "category": "Ship"
+    },
+    {
+      "name": "ship computer core",
+      "file": "pieces/ship-computer-core.png",
+      "w": 2,
+      "h": 2,
+      "category": "Ship"
+    },
+    {
+      "name": "ship cryptosleep casket",
+      "file": "pieces/ship-cryptosleep-casket.png",
+      "w": 1,
+      "h": 2,
+      "category": "Ship"
+    },
+    {
+      "name": "ship engine",
+      "file": "pieces/ship-engine.png",
+      "w": 3,
+      "h": 4,
+      "category": "Ship"
+    },
+    {
+      "name": "ship reactor",
+      "file": "pieces/ship-reactor.png",
+      "w": 6,
+      "h": 7,
+      "category": "Ship"
+    },
+    {
+      "name": "ship structural beam",
+      "file": "pieces/ship-structural-beam.png",
+      "w": 2,
+      "h": 6,
+      "category": "Ship"
+    },
+    {
+      "name": "campfire",
+      "file": "pieces/campfire.png",
+      "w": 1,
+      "h": 1,
+      "category": "Temperature"
+    },
+    {
+      "name": "cooler",
+      "file": "pieces/cooler.png",
+      "w": 1,
+      "h": 1,
+      "category": "Temperature"
+    },
+    {
+      "name": "heater",
+      "file": "pieces/heater.png",
+      "w": 1,
+      "h": 1,
+      "category": "Temperature"
+    },
+    {
+      "name": "passive cooler",
+      "file": "pieces/passive-cooler.png",
+      "w": 1,
+      "h": 1,
+      "category": "Temperature"
+    },
+    {
+      "name": "vent",
+      "file": "pieces/vent.png",
+      "w": 1,
+      "h": 1,
+      "category": "Temperature"
+    },
+    {
+      "name": "cottage",
+      "file": "pieces/cottage.png",
+      "w": 3,
+      "h": 2,
+      "category": "Buildings"
+    },
+    {
+      "name": "stone house",
+      "file": "pieces/stone-house.png",
+      "w": 3,
+      "h": 2,
+      "category": "Buildings"
+    },
+    {
+      "name": "inn",
+      "file": "pieces/inn.png",
+      "w": 3,
+      "h": 3,
+      "category": "Buildings"
+    },
+    {
+      "name": "forge",
+      "file": "pieces/forge.png",
+      "w": 3,
+      "h": 3,
+      "category": "Buildings"
+    },
+    {
+      "name": "watchtower",
+      "file": "pieces/watchtower.png",
+      "w": 2,
+      "h": 2,
+      "category": "Buildings"
+    },
+    {
+      "name": "barn",
+      "file": "pieces/barn.png",
+      "w": 4,
+      "h": 2,
+      "category": "Buildings"
+    },
+    {
+      "name": "chapel",
+      "file": "pieces/chapel.png",
+      "w": 2,
+      "h": 4,
+      "category": "Buildings"
+    },
+    {
+      "name": "townhouse",
+      "file": "pieces/townhouse.png",
+      "w": 3,
+      "h": 2,
+      "category": "Buildings"
+    },
+    {
+      "name": "market stall",
+      "file": "pieces/market-stall.png",
+      "w": 2,
+      "h": 1,
+      "category": "Buildings"
+    },
+    {
+      "name": "well house",
+      "file": "pieces/well-house.png",
+      "w": 2,
+      "h": 2,
+      "category": "Buildings"
+    },
+    {
+      "name": "wall torch lamp 1",
+      "file": "pieces/wall-torch-lamp-1.png",
+      "w": 1,
+      "h": 1,
+      "category": "Compatibility",
+      "wall": true,
+      "hidden": true
+    },
+    {
+      "name": "wall torch lamp 2",
+      "file": "pieces/wall-torch-lamp-2.png",
+      "w": 1,
+      "h": 1,
+      "category": "Compatibility",
+      "wall": true,
+      "hidden": true
+    },
+    {
+      "name": "wall torch lamp 3",
+      "file": "pieces/wall-torch-lamp-3.png",
+      "w": 1,
+      "h": 1,
+      "category": "Compatibility",
+      "wall": true,
+      "hidden": true
+    },
+    {
+      "name": "wall torch lamp 4",
+      "file": "pieces/wall-torch-lamp-4.png",
+      "w": 1,
+      "h": 1,
+      "category": "Compatibility",
+      "wall": true,
+      "hidden": true
+    },
+    {
+      "name": "shelf 1 wall",
+      "file": "pieces/shelf-1-wall.png",
+      "w": 1,
+      "h": 1,
+      "category": "Compatibility",
+      "wall": true,
+      "hidden": true
+    },
+    {
+      "name": "bookcase 1 wall",
+      "file": "pieces/bookcase-1-wall.png",
+      "w": 1,
+      "h": 1,
+      "category": "Compatibility",
+      "wall": true,
+      "hidden": true
+    },
+    {
+      "name": "wall lamp 1",
+      "file": "pieces/wall-lamp.png",
+      "w": 1,
+      "h": 1,
+      "category": "Compatibility",
+      "wall": true,
+      "hidden": true
+    },
+    {
+      "name": "small shelf 1 corner",
+      "file": "pieces/small-shelf.png",
+      "w": 1,
+      "h": 1,
+      "category": "Compatibility",
+      "wall": true,
+      "corner": true,
+      "hidden": true
+    }
+  ],
+  "walls": [
+    {
+      "name": "dressed stone wall",
+      "folder": "walls/dressed-stone",
+      "line": true,
+      "masks": [
+        "none",
+        "N",
+        "E",
+        "S",
+        "W",
+        "NE",
+        "NS",
+        "NW",
+        "ES",
+        "EW",
+        "SW",
+        "NES",
+        "NEW",
+        "NSW",
+        "ESW",
+        "NESW"
+      ],
+      "caps": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "joint": 18.0,
+      "junctions": [
+        "NE",
+        "NESW",
+        "NEW",
+        "NW"
+      ],
+      "doors": "dungeon"
+    },
+    {
+      "name": "rough cave wall",
+      "folder": "walls/rough-cave",
+      "line": true,
+      "masks": [
+        "none",
+        "N",
+        "E",
+        "S",
+        "W",
+        "NE",
+        "NS",
+        "NW",
+        "ES",
+        "EW",
+        "SW",
+        "NES",
+        "NEW",
+        "NSW",
+        "ESW",
+        "NESW"
+      ],
+      "caps": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "joint": 18.0,
+      "junctions": [],
+      "doors": "dungeon"
+    },
+    {
+      "name": "ruined wall",
+      "folder": "walls/ruined",
+      "line": true,
+      "masks": [
+        "none",
+        "N",
+        "E",
+        "S",
+        "W",
+        "NE",
+        "NS",
+        "NW",
+        "ES",
+        "EW",
+        "SW",
+        "NES",
+        "NEW",
+        "NSW",
+        "ESW",
+        "NESW"
+      ],
+      "caps": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "joint": 18.0,
+      "junctions": [],
+      "doors": "dungeon"
+    },
+    {
+      "name": "timber wall",
+      "folder": "walls/timber",
+      "line": true,
+      "masks": [
+        "none",
+        "N",
+        "E",
+        "S",
+        "W",
+        "NE",
+        "NS",
+        "NW",
+        "ES",
+        "EW",
+        "SW",
+        "NES",
+        "NEW",
+        "NSW",
+        "ESW",
+        "NESW"
+      ],
+      "caps": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "joint": 18.0,
+      "junctions": [],
+      "doors": "dungeon"
+    },
+    {
+      "name": "wooden log fence",
+      "folder": "walls/log-fence",
+      "line": true,
+      "masks": [
+        "none",
+        "N",
+        "E",
+        "S",
+        "W",
+        "NE",
+        "NS",
+        "NW",
+        "ES",
+        "EW",
+        "SW",
+        "NES",
+        "NEW",
+        "NSW",
+        "ESW",
+        "NESW"
+      ],
+      "caps": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "joint": 18.0,
+      "junctions": [],
+      "doors": "dungeon"
+    },
+    {
+      "name": "wood indoor wall",
+      "folder": "walls/wood-indoor",
+      "line": true,
+      "masks": [
+        "none",
+        "N",
+        "E",
+        "S",
+        "W",
+        "NE",
+        "NS",
+        "NW",
+        "ES",
+        "EW",
+        "SW",
+        "NES",
+        "NEW",
+        "NSW",
+        "ESW",
+        "NESW"
+      ],
+      "caps": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "joint": 18.0,
+      "junctions": [],
+      "doors": "dungeon"
+    },
+    {
+      "name": "apartment wall",
+      "folder": "walls/apartment",
+      "line": true,
+      "masks": [
+        "none",
+        "N",
+        "E",
+        "S",
+        "W",
+        "NE",
+        "NS",
+        "NW",
+        "ES",
+        "EW",
+        "SW",
+        "NES",
+        "NEW",
+        "NSW",
+        "ESW",
+        "NESW"
+      ],
+      "caps": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "joint": 16.0,
+      "junctions": [
+        "NE",
+        "NESW",
+        "NEW",
+        "NW"
+      ],
+      "doors": "apartment"
+    },
+    {
+      "name": "apartment outer wall",
+      "folder": "walls/apartment-outer",
+      "line": true,
+      "masks": [
+        "none",
+        "N",
+        "E",
+        "S",
+        "W",
+        "NE",
+        "NS",
+        "NW",
+        "ES",
+        "EW",
+        "SW",
+        "NES",
+        "NEW",
+        "NSW",
+        "ESW",
+        "NESW"
+      ],
+      "caps": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "joint": 18.0,
+      "junctions": [],
+      "doors": "apartment"
+    }
+  ],
+  "doors": [
+    {
+      "name": "open carved archway",
+      "file": "doors/open-carved-archway.png",
+      "set": "dungeon",
+      "open": true,
+      "variant": false
+    },
+    {
+      "name": "closed oak door",
+      "file": "doors/closed-oak-door.png",
+      "set": "dungeon",
+      "open": false,
+      "variant": false
+    },
+    {
+      "name": "open oak door",
+      "file": "doors/open-oak-door.png",
+      "set": "dungeon",
+      "open": true,
+      "variant": false
+    },
+    {
+      "name": "closed iron door",
+      "file": "doors/closed-iron-door.png",
+      "set": "dungeon",
+      "open": false,
+      "variant": false
+    },
+    {
+      "name": "portcullis",
+      "file": "doors/portcullis.png",
+      "set": "dungeon",
+      "open": false,
+      "variant": false
+    },
+    {
+      "name": "ornate double door",
+      "file": "doors/ornate-double-door.png",
+      "set": "dungeon",
+      "open": false,
+      "variant": false
+    },
+    {
+      "name": "concealed stone door",
+      "file": "doors/concealed-stone-door.png",
+      "set": "dungeon",
+      "open": false,
+      "variant": false
+    },
+    {
+      "name": "barred dungeon doorway",
+      "file": "doors/barred-dungeon-doorway.png",
+      "set": "dungeon",
+      "open": false,
+      "variant": false
+    },
+    {
+      "name": "closed sliding door",
+      "file": "doors/closed-sliding-door.png",
+      "set": "apartment",
+      "open": false,
+      "variant": false
+    },
+    {
+      "name": "open sliding doorway",
+      "file": "doors/open-sliding-doorway.png",
+      "set": "apartment",
+      "open": true,
+      "variant": false
+    },
+    {
+      "name": "security door",
+      "file": "doors/security-door.png",
+      "set": "apartment",
+      "open": false,
+      "variant": false
+    },
+    {
+      "name": "open double doorway",
+      "file": "doors/open-double-doorway.png",
+      "set": "apartment",
+      "open": true,
+      "variant": false
+    },
+    {
+      "name": "long window",
+      "file": "doors/long-window.png",
+      "set": "apartment",
+      "open": false,
+      "variant": true
+    },
+    {
+      "name": "utility run",
+      "file": "doors/utility-run.png",
+      "set": "apartment",
+      "open": false,
+      "variant": true
+    },
+    {
+      "name": "planter divider",
+      "file": "doors/planter-divider.png",
+      "set": "apartment",
+      "open": false,
+      "variant": true
+    }
+  ],
+  "retired": {
+    "forest edge": "wooden log fence",
+    "palisade": "wooden log fence",
+    "rock edge": "rough cave wall"
   }
- ],
- "pieces": [
-  {
-   "name": "barn",
-   "file": "pieces/barn.png",
-   "w": 4,
-   "h": 2
-  },
-  {
-   "name": "chapel",
-   "file": "pieces/chapel.png",
-   "w": 2,
-   "h": 4
-  },
-  {
-   "name": "cottage",
-   "file": "pieces/cottage.png",
-   "w": 3,
-   "h": 2
-  },
-  {
-   "name": "forge",
-   "file": "pieces/forge.png",
-   "w": 3,
-   "h": 3
-  },
-  {
-   "name": "inn",
-   "file": "pieces/inn.png",
-   "w": 3,
-   "h": 3
-  },
-  {
-   "name": "market stall",
-   "file": "pieces/market-stall.png",
-   "w": 2,
-   "h": 1
-  },
-  {
-   "name": "stone house",
-   "file": "pieces/stone-house.png",
-   "w": 3,
-   "h": 2
-  },
-  {
-   "name": "townhouse",
-   "file": "pieces/townhouse.png",
-   "w": 3,
-   "h": 2
-  },
-  {
-   "name": "watchtower",
-   "file": "pieces/watchtower.png",
-   "w": 2,
-   "h": 2
-  },
-  {
-   "name": "well house",
-   "file": "pieces/well-house.png",
-   "w": 2,
-   "h": 2
-  },
-  {
-   "name": "wall lamp 1",
-   "file": "pieces/wall-lamp-1.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall lamp 2",
-   "file": "pieces/wall-lamp-2.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall lantern 1",
-   "file": "pieces/wall-lantern-1.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall lantern 2",
-   "file": "pieces/wall-lantern-2.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall lantern 3",
-   "file": "pieces/wall-lantern-3.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall light 1",
-   "file": "pieces/wall-light-1.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall light 2",
-   "file": "pieces/wall-light-2.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall light 3",
-   "file": "pieces/wall-light-3.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall light 4",
-   "file": "pieces/wall-light-4.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall oil lamp 1",
-   "file": "pieces/wall-oil-lamp-1.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall oil lamp 2",
-   "file": "pieces/wall-oil-lamp-2.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall oil lamp 3",
-   "file": "pieces/wall-oil-lamp-3.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall torch lamp 1",
-   "file": "pieces/wall-torch-lamp-1.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall torch lamp 2",
-   "file": "pieces/wall-torch-lamp-2.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall torch lamp 3",
-   "file": "pieces/wall-torch-lamp-3.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "wall torch lamp 4",
-   "file": "pieces/wall-torch-lamp-4.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "bookcase 1 wall",
-   "file": "pieces/bookcase-1-wall.png",
-   "w": 2,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "bookcase 2 wall",
-   "file": "pieces/bookcase-2-wall.png",
-   "w": 2,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "shelf 1 wall",
-   "file": "pieces/shelf-1-wall.png",
-   "w": 2,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "shelf 2 wall",
-   "file": "pieces/shelf-2-wall.png",
-   "w": 2,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "small bookcase 1 corner",
-   "file": "pieces/small-bookcase-1-corner.png",
-   "w": 1,
-   "h": 1,
-   "wall": true,
-   "corner": true
-  },
-  {
-   "name": "small bookcase 1 mid",
-   "file": "pieces/small-bookcase-1-mid.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "small bookcase 1 wall",
-   "file": "pieces/small-bookcase-1-wall.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "small bookcase 2 corner",
-   "file": "pieces/small-bookcase-2-corner.png",
-   "w": 1,
-   "h": 1,
-   "wall": true,
-   "corner": true
-  },
-  {
-   "name": "small bookcase 2 mid",
-   "file": "pieces/small-bookcase-2-mid.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "small bookcase 2 wall",
-   "file": "pieces/small-bookcase-2-wall.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "small shelf 1 corner",
-   "file": "pieces/small-shelf-1-corner.png",
-   "w": 1,
-   "h": 1,
-   "wall": true,
-   "corner": true
-  },
-  {
-   "name": "small shelf 1 mid",
-   "file": "pieces/small-shelf-1-mid.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "small shelf 1 wall",
-   "file": "pieces/small-shelf-1-wall.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "small shelf 2 corner",
-   "file": "pieces/small-shelf-2-corner.png",
-   "w": 1,
-   "h": 1,
-   "wall": true,
-   "corner": true
-  },
-  {
-   "name": "small shelf 2 mid",
-   "file": "pieces/small-shelf-2-mid.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "small shelf 2 wall",
-   "file": "pieces/small-shelf-2-wall.png",
-   "w": 1,
-   "h": 1,
-   "wall": true
-  },
-  {
-   "name": "table lamp 1",
-   "file": "pieces/table-lamp-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "shop shelf 1",
-   "file": "pieces/shop-shelf-1.png",
-   "w": 2,
-   "h": 1
-  },
-  {
-   "name": "shop shelf 2",
-   "file": "pieces/shop-shelf-2.png",
-   "w": 2,
-   "h": 1
-  },
-  {
-   "name": "shop shelf 3",
-   "file": "pieces/shop-shelf-3.png",
-   "w": 2,
-   "h": 1
-  },
-  {
-   "name": "shop shelf 4",
-   "file": "pieces/shop-shelf-4.png",
-   "w": 2,
-   "h": 1
-  },
-  {
-   "name": "shop counter 1",
-   "file": "pieces/shop-counter-1.png",
-   "w": 2,
-   "h": 1
-  },
-  {
-   "name": "shop counter 2",
-   "file": "pieces/shop-counter-2.png",
-   "w": 2,
-   "h": 1
-  },
-  {
-   "name": "shop counter 3",
-   "file": "pieces/shop-counter-3.png",
-   "w": 2,
-   "h": 1
-  },
-  {
-   "name": "small shop counter 1",
-   "file": "pieces/small-shop-counter-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "small shop counter 2",
-   "file": "pieces/small-shop-counter-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "small shop counter 3",
-   "file": "pieces/small-shop-counter-3.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "small shop counter 4",
-   "file": "pieces/small-shop-counter-4.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "shop counter till 1",
-   "file": "pieces/shop-counter-till-1.png",
-   "w": 2,
-   "h": 1
-  },
-  {
-   "name": "shop counter till 2",
-   "file": "pieces/shop-counter-till-2.png",
-   "w": 2,
-   "h": 1
-  },
-  {
-   "name": "shop counter till 3",
-   "file": "pieces/shop-counter-till-3.png",
-   "w": 2,
-   "h": 1
-  },
-  {
-   "name": "shop counter till 4",
-   "file": "pieces/shop-counter-till-4.png",
-   "w": 2,
-   "h": 1
-  },
-  {
-   "name": "token wool yarn 1",
-   "file": "pieces/token-wool-yarn-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token wool yarn 2",
-   "file": "pieces/token-wool-yarn-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token eggs 1",
-   "file": "pieces/token-eggs-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token eggs 2",
-   "file": "pieces/token-eggs-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token flowers 1",
-   "file": "pieces/token-flowers-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token flowers 2",
-   "file": "pieces/token-flowers-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token candles 1",
-   "file": "pieces/token-candles-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token candles 2",
-   "file": "pieces/token-candles-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token carrots 1",
-   "file": "pieces/token-carrots-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token carrots 2",
-   "file": "pieces/token-carrots-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token herbs 1",
-   "file": "pieces/token-herbs-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token herbs 2",
-   "file": "pieces/token-herbs-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token juice 1",
-   "file": "pieces/token-juice-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token juice 2",
-   "file": "pieces/token-juice-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token jam 1",
-   "file": "pieces/token-jam-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token jam 2",
-   "file": "pieces/token-jam-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token milk bottles 1",
-   "file": "pieces/token-milk-bottles-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token milk bottles 2",
-   "file": "pieces/token-milk-bottles-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token bread loaves 1",
-   "file": "pieces/token-bread-loaves-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token bread loaves 2",
-   "file": "pieces/token-bread-loaves-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token fish 1",
-   "file": "pieces/token-fish-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token fish 2",
-   "file": "pieces/token-fish-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token apples 1",
-   "file": "pieces/token-apples-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token apples 2",
-   "file": "pieces/token-apples-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token flour 1",
-   "file": "pieces/token-flour-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token flour 2",
-   "file": "pieces/token-flour-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token potatoes 1",
-   "file": "pieces/token-potatoes-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token potatoes 2",
-   "file": "pieces/token-potatoes-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token cheese wheels 1",
-   "file": "pieces/token-cheese-wheels-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token cheese wheels 2",
-   "file": "pieces/token-cheese-wheels-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token tin cans 1",
-   "file": "pieces/token-tin-cans-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token tin cans 2",
-   "file": "pieces/token-tin-cans-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token clay bowls 1",
-   "file": "pieces/token-clay-bowls-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token clay bowls 2",
-   "file": "pieces/token-clay-bowls-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token rope 1",
-   "file": "pieces/token-rope-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token rope 2",
-   "file": "pieces/token-rope-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token hand tools 1",
-   "file": "pieces/token-hand-tools-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token hand tools 2",
-   "file": "pieces/token-hand-tools-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token cloth 1",
-   "file": "pieces/token-cloth-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token cloth 2",
-   "file": "pieces/token-cloth-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token crates 1",
-   "file": "pieces/token-crates-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token crates 2",
-   "file": "pieces/token-crates-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token books 1",
-   "file": "pieces/token-books-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token books 2",
-   "file": "pieces/token-books-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token toys 1",
-   "file": "pieces/token-toys-1.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token toys 2",
-   "file": "pieces/token-toys-2.png",
-   "w": 1,
-   "h": 1
-  },
-  {
-   "name": "token soap 1",
-   "file": "pieces/token-soap-1.png",
-   "w": 1,
-   "h": 1
-  }
- ],
- "walls": [
-  {
-   "name": "forest edge",
-   "folder": "walls/forest-grass",
-   "masks": [
-    "E",
-    "ES",
-    "ESW",
-    "ESW_doorE",
-    "ESW_doorS",
-    "ESW_doorW",
-    "ES_doorE",
-    "ES_doorS",
-    "EW",
-    "EW_doorE",
-    "EW_doorW",
-    "E_doorE",
-    "N",
-    "NE",
-    "NES",
-    "NESW",
-    "NESW_doorE",
-    "NESW_doorN",
-    "NESW_doorS",
-    "NESW_doorW",
-    "NES_doorE",
-    "NES_doorN",
-    "NES_doorS",
-    "NEW",
-    "NEW_doorE",
-    "NEW_doorN",
-    "NEW_doorW",
-    "NE_doorE",
-    "NE_doorN",
-    "NS",
-    "NSW",
-    "NSW_doorN",
-    "NSW_doorS",
-    "NSW_doorW",
-    "NS_doorN",
-    "NS_doorS",
-    "NW",
-    "NW_doorN",
-    "NW_doorW",
-    "N_doorN",
-    "S",
-    "SW",
-    "SW_doorS",
-    "SW_doorW",
-    "S_doorS",
-    "W",
-    "W_doorW",
-    "none"
-   ],
-   "grounds": {
-    "grass": "walls/forest-grass",
-    "dirt road": "walls/forest-dirt-road",
-    "cobblestone": "walls/forest-cobblestone",
-    "sand": "walls/forest-sand",
-    "mud": "walls/forest-mud",
-    "forest floor": "walls/forest-forest-floor",
-    "snow": "walls/forest-snow"
-   }
-  },
-  {
-   "name": "rock edge",
-   "folder": "walls/rock-grass",
-   "masks": [
-    "E",
-    "ES",
-    "ESW",
-    "ESW_doorE",
-    "ESW_doorS",
-    "ESW_doorW",
-    "ES_doorE",
-    "ES_doorS",
-    "EW",
-    "EW_doorE",
-    "EW_doorW",
-    "E_doorE",
-    "N",
-    "NE",
-    "NES",
-    "NESW",
-    "NESW_doorE",
-    "NESW_doorN",
-    "NESW_doorS",
-    "NESW_doorW",
-    "NES_doorE",
-    "NES_doorN",
-    "NES_doorS",
-    "NEW",
-    "NEW_doorE",
-    "NEW_doorN",
-    "NEW_doorW",
-    "NE_doorE",
-    "NE_doorN",
-    "NS",
-    "NSW",
-    "NSW_doorN",
-    "NSW_doorS",
-    "NSW_doorW",
-    "NS_doorN",
-    "NS_doorS",
-    "NW",
-    "NW_doorN",
-    "NW_doorW",
-    "N_doorN",
-    "S",
-    "SW",
-    "SW_doorS",
-    "SW_doorW",
-    "S_doorS",
-    "W",
-    "W_doorW",
-    "none"
-   ],
-   "grounds": {
-    "grass": "walls/rock-grass",
-    "dirt road": "walls/rock-dirt-road",
-    "cobblestone": "walls/rock-cobblestone",
-    "sand": "walls/rock-sand",
-    "mud": "walls/rock-mud",
-    "forest floor": "walls/rock-forest-floor",
-    "snow": "walls/rock-snow"
-   }
-  }
- ]
 }

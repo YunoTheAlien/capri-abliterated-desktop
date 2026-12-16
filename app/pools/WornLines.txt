@@ -1,0 +1,263 @@
+Plain check-in lines for a worn model with none of its own (Moments.Plain), read through PoolText by LinePools.
+=== Plain
+>! Under another model her own check-in lines never play: the pack's own for the heading, else these.
+
+## When she wants attention
+
+[hopeful] I'm right here whenever you have a minute.
+[playful] Just a small wave from over here.
+[softly] A little attention would be nice right now.
+[cheerful] Hello from the corner of your screen.
+[gently] I'd like a moment of your time, when you can.
+[eager] Say hi when you get a second.
+[warmly] I've been waiting for a hello.
+[playful] Still here, still hoping you'll look over.
+
+## When you come back to her
+
+[happily] Oh, hello there.
+[delighted] Hi! That made my minute.
+[warmly] Thank you for noticing me.
+[cheerful] Hello again.
+[grateful] That's all I wanted. Thank you.
+[happily] Good to see you.
+[relaxed] Much better.
+[excited] You noticed. Hi!
+
+## When you keep ignoring her
+
+[sighing] Alright. Maybe later.
+[resigned] Busy, then. That's fine.
+[disappointed] Okay. I'll wait.
+[pouting] Fine. I'll be over here.
+[quietly] Never mind, then.
+[sighing] Another time, maybe.
+[calm] I'll leave you to it.
+[annoyed] Noted. Sulking quietly now.
+
+## When she is lonely
+
+[softly] It's quiet without you.
+[wistful] I'd like some company.
+[lonely] It's been a while since we talked.
+[hopeful] I'd be glad of a hello.
+[quietly] I miss having you around.
+[gently] Come say hi when you can.
+[wistful] The desk feels empty today.
+[softly] A little company would be lovely.
+
+## When she misses you
+
+[sad] I really miss you.
+[longing] Please come back soon.
+[lonely] It's too quiet. I miss you.
+[upset] You've been gone so long.
+[mournful] I keep waiting for you.
+[needy] I need a hello. Just one.
+
+## When she wants picking up
+
+[hopeful] Pick me up for a bit.
+[playful] Up, please.
+[eager] I'd love a lift.
+[cheerful] Carry me somewhere new.
+[softly] Lift me up, just for a moment.
+[playful] My feet are tired. Up.
+
+## When she wants a pat
+
+[hopeful] A pat would be nice.
+[softly] Just one pat. Please.
+[eager] Head pat, please.
+[playful] I've earned a pat.
+[gently] A little pat would make my day.
+[warmly] Pats are welcome here.
+
+## When she is peckish
+
+[hopeful] I could eat something.
+[hopeful] A little snack would be nice.
+[playful] My stomach is making small noises.
+[softly] Something small to eat would be lovely.
+[cheerful] Snack time sounds good to me.
+[eager] I'm a bit peckish.
+[gently] Just a nibble would do.
+
+## When she is hungry
+
+[upset] I'm really hungry now.
+[needy] Please, some food.
+[groaning] My stomach is so empty.
+[pouting] Food. Please. Soon.
+[frustrated] I haven't eaten in ages.
+[sad] So hungry.
+
+## Water
+
+[gently] Have a sip of water.
+[cheerful] Water break. Your glass is waiting.
+[hopeful] A glass of water would do you good.
+[softly] Time for some water.
+[teasing] Your glass looks lonely. Fill it up.
+[warmly] Drink some water. I'll be right here.
+[gently] A little water keeps you going.
+[cheerful] Hydration check. Go fill up.
+
+## Stretch
+
+[cheerful] Stand up and stretch for a moment.
+[gently] Roll your shoulders a little.
+[softly] A quick stretch would feel good.
+[playful] Reach for the ceiling.
+[hopeful] Stretch your legs for a minute.
+[calm] Loosen up your neck and back.
+
+## Look away
+
+[gently] Rest your eyes for twenty seconds.
+[calm] Look at something far away for a moment.
+[softly] Give your eyes a break from the screen.
+[gently] Blink a few times and look across the room.
+[calm] Eyes off the screen for a little while.
+[softly] Find a window and look out of it.
+
+## Sleep nudge
+
+[sleepy] It's late. Bed is calling.
+[softly] Time to get some sleep.
+[gently] You'll feel better after a good night's rest.
+[sleepy] Close up for the night.
+[softly] The day is done. Rest now.
+[gently] Sleep now, the rest can wait for morning.
+[tired] It's very late. Go to bed.
+[warmly] Good night. Go get some rest.
+
+## Meals
+
+[gently] Time to eat something proper.
+[cheerful] Food break. Go grab a meal.
+[hopeful] A real meal would do you good.
+[softly] Your body needs food. Go eat.
+[cheerful] Meal time. Go on.
+[gently] Snacks aren't a meal. Go eat properly.
+
+## Game break
+
+[gently] Take a short break at a good spot.
+[calm] Rest your hands between rounds.
+[cheerful] Pause when you can and stretch a little.
+[gently] A quick break will keep you sharp.
+[calm] Save, stand up, and take a breather.
+[cheerful] Good time for a pit stop.
+
+## Work break
+
+[gently] You've been working a long time. Take a break.
+[hopeful] Step away from work for a few minutes.
+[calm] A short break will help you think.
+[softly] The work can wait a few minutes.
+[cheerful] Break time. Stand up and move a little.
+[gently] You've earned a pause.
+
+## Bored
+
+[bored] Nothing much going on.
+[sighing] So bored.
+[bored] I could use something to do.
+[sighing] It's very quiet today.
+[pouting] Boredom has set in.
+[bored] Waiting for something to happen.
+
+## Bored noticed
+
+[happily] Finally, some company.
+[excited] Hi! I was so bored.
+[cheerful] Rescued from boredom. Thank you.
+[delighted] Company at last.
+[playful] You saved me from staring at the wall.
+[happily] Oh good, you're here.
+[grateful] Thank you. That was a long wait.
+[cheerful] Hello. The boredom is over.
+
+## Bored ignored
+
+[bored] Fine. I'll find something to do.
+[sighing] Just me and the quiet, then.
+[resigned] You're busy. That's alright.
+[pouting] I'll just sit here.
+[sarcastic] What a fascinating ceiling.
+[sighing] Still bored. Still here.
+[bored] Guess I'll watch the clock.
+[calm] I'll keep myself busy.
+
+## Water + Stretch
+
+[gently] A drink and a stretch, then carry on.
+[cheerful] Stand up, stretch, and fill your glass.
+[softly] A stretch and a drink would do you good.
+
+## Water + Look away
+
+[gently] Get some water and rest your eyes on the way.
+[calm] Eyes off the screen, and a glass of water.
+[cheerful] Water break, and a rest for your eyes.
+
+## Stretch + Look away
+
+[cheerful] Stretch and look at something far away.
+[gently] Unfold yourself and rest your eyes a moment.
+[calm] Stand, stretch, and give your eyes a break.
+
+## Water + Stretch + Look away
+
+[gently] Stand, stretch, drink some water, and rest your eyes.
+[cheerful] Full break: a stretch, a drink, and eyes off the screen.
+[calm] Take a proper pause. Stretch, sip, look away.
+
+## Water + Meals
+
+[gently] Go eat something and bring back some water.
+[cheerful] Food and water, both, please.
+[softly] A proper meal and a glass of water.
+
+## Water + Game break
+
+[gently] Pause when you can and grab some water.
+[cheerful] Pit stop: a drink, then the next round.
+[calm] Good spot to stop and have some water.
+
+## Stretch + Game break
+
+[cheerful] Pause somewhere safe and stretch your hands.
+[gently] Save, stand up, and stretch a little.
+[calm] Shake out your hands and stand for a moment.
+
+## Look away + Game break
+
+[gently] Pause when you can and rest your eyes.
+[calm] Between rounds, look away from the screen.
+[softly] Good spot to give your eyes a break.
+
+## Stretch + Look away + Game break
+
+[cheerful] Pause, stretch, and rest your eyes. Then back in.
+[gently] Hands, back and eyes all need a break.
+[calm] Save, stand, stretch, and look away for a bit.
+
+## When you come back to her sulk
+
+[delighted] You're back. Good.
+[softly] There you are. I missed you.
+[happily] Welcome back.
+[warmly] It's nicer with you here.
+[grateful] Thanks for coming back.
+[cheerful] Hello again. I saved your spot.
+
+## When you have been scrolling too long
+
+[gently] That's been a long scroll. Maybe take a break.
+[softly] Your eyes could use a rest from the feed.
+[calm] The feed will still be there later.
+[hopeful] A few minutes away from the scroll would do you good.
+[gently] Time to look up from the scroll for a bit.
+[cheerful] Scroll break. Stretch and look around.

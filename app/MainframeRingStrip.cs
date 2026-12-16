@@ -5,12 +5,13 @@ using System.Windows.Forms;
 
 namespace CapriDesktop
 {
-    // Her six need rings above CAPRI whenever the Tamagotchi pet game is on, under a divider and a heading with its points,
-    // where the tiles' room stops; a ring clicked opens what fills its need. Off, the tiles reach CAPRI as before.
+    // Her six needs above MAIN whenever the Tamagotchi pet game is on, each its picture over five boxes, under a divider
+    // and a heading with its points; a need clicked opens what fills it. Off, the tiles reach MAIN as before.
     internal sealed partial class Mainframe
     {
-        // The strip's room above CAPRI: its heading and divider, then the rings.
-        private const int StripRoom = 92, StripRingsBelow = 26;
+        // The strip's room above MAIN: its heading and divider, then the rings.
+        // A need cell PetRing wide, as tall as the Tamagotchi page's need column scaled to it, so no picture's top is cut.
+        private const int StripRoom = 92, StripRingsBelow = 26, StripNeedTall = (PetNeedTall * PetRing + PetNeedWide - 1) / PetNeedWide;
         private readonly List<PetRingControl> stripRings = new List<PetRingControl>();
         private readonly List<KeyValuePair<Control, int>> stripLeft = new List<KeyValuePair<Control, int>>();
         private Head stripHead;
@@ -43,7 +44,7 @@ namespace CapriDesktop
             for (int i = 0; i < PetStats.Names.Length; i++)
             {
                 string need = PetStats.Names[i];
-                PetRingControl ring = new PetRingControl { Need = need, Bounds = new Rectangle(28 + i * (PetRing + gap), StripTop + StripRingsBelow, PetRing, PetRing) };
+                PetRingControl ring = new PetRingControl { Need = need, Bounds = new Rectangle(28 + i * (PetRing + gap), StripTop + StripRingsBelow, PetRing, StripNeedTall) };
                 ring.AccessibleName = Cap(need);
                 ring.Click += delegate { RingChoices(ring); };
                 stripRings.Add(ring);
@@ -84,20 +85,28 @@ namespace CapriDesktop
         }
 
         // What fills a ring's need, under it, as the Tamagotchi page's tiles open theirs: food, gifts, her games, a wash,
-        // her rest, a pat.
+        // her rest, her Touch list.
         private void RingChoices(PetRingControl ring)
         {
             Point under = new Point(0, ring.Height);
-            if (ring.Need == "stimulation") { MiniChoices().Show(ring, under); return; }
-            List<ToolStripItem> items = RingItems(ring.Need);
-            if (items.Count > 0) ListOf(items, ring, under);
+            if (ring.Need == "stimulation") { PetDropped(MiniChoices(), null).Show(ring, under); return; }
+            IDisposable made;
+            List<ToolStripItem> items = RingItems(ring.Need, out made);
+            if (items.Count > 0) ListOf(items, ring, under, made);
+            else if (made != null) made.Dispose();
         }
 
-        private List<ToolStripItem> RingItems(string need)
+        // Social's is her right-click menu's Touch: each place on her with what is done there and how, in a list made for
+        // it and handed back to be let go.
+        private List<ToolStripItem> RingItems(string need, out IDisposable made)
         {
-            List<ToolStripItem> items = capri.NeedItems(need);
-            if (need == "social") items.Add(new ToolStripMenuItem("Head pats", null, delegate { capri.PatFromPet(); }));
-            return items;
+            made = null;
+            if (need != "social") return capri.NeedItems(need);
+            ToolStripMenuItem touch = capri.TouchList();
+            made = touch;
+            List<ToolStripItem> places = new List<ToolStripItem>();
+            foreach (ToolStripItem one in touch.DropDownItems) places.Add(one);
+            return places;
         }
 
         // For the checks: the heading as it reads, and a ring's choices as its list would show them.
@@ -108,11 +117,32 @@ namespace CapriDesktop
         {
             if (need == "stimulation") return "games";
             List<string> said = new List<string>();
-            foreach (ToolStripItem one in RingItems(need)) if (one.Available && !(one is ToolStripSeparator)) said.Add(one.Text);
+            IDisposable made;
+            foreach (ToolStripItem one in RingItems(need, out made)) if (one.Available && !(one is ToolStripSeparator)) said.Add(Said(one));
+            if (made != null) made.Dispose();
             return string.Join(", ", said.ToArray());
         }
 
-        // The strip at its place above CAPRI, its rings at their levels; hidden with the rest of the front page.
+        // An item as a list reads it, a place with what is done there: "Head (Pat, Kiss, High five)".
+        internal static string Said(ToolStripItem one)
+        {
+            ToolStripMenuItem folder = one as ToolStripMenuItem;
+            if (folder == null || !folder.HasDropDownItems) return one.Text;
+            List<string> acts = new List<string>();
+            foreach (ToolStripItem act in folder.DropDownItems) if (act.Available && !(act is ToolStripSeparator)) acts.Add(act.Text);
+            return one.Text + " (" + string.Join(", ", acts.ToArray()) + ")";
+        }
+
+#if CHECKS
+        // A ring pressed, for the checks.
+        internal void RingPress(string need)
+        {
+            PetRingControl ring = stripRings.Find(one => one.Need == need);
+            if (ring != null) RingChoices(ring);
+        }
+#endif
+
+        // The strip at its place above MAIN, its rings at their levels; hidden with the rest of the front page.
         private void FillRingStrip()
         {
             if (stripHead == null) return;

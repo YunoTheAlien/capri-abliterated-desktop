@@ -206,7 +206,7 @@ namespace CapriDesktop
     {
         internal const string FileName = "check-ins.md";
 
-        internal const string Preamble = "Edit the bullet lines under each heading to change what she says. Put a > in front of a bullet to switch that one off and it stays off, the same as every other file of hers. To silence a check-in altogether use its switch under Check in on me in the Mainframe's CAPRI band.";
+        internal const string Preamble = "Capri's own check-ins; another model's come from its own personality.md. Edit the bullet lines under each heading to change what she says. Put a > in front of a bullet to switch that one off and it stays off, the same as every other file of hers. To silence a check-in altogether use its switch under Check in on me in the Mainframe's CAPRI band.";
 
         internal const string Defaults =
             "# Capri's check-ins\n\n" +

@@ -286,7 +286,7 @@ namespace CapriDesktop
                 catch (ModException) { }
             }
             checks.Add("PASS colours: colors that aren't real hex codes are refused");
-            foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+            mods.Clear();
             if (hair() != usual) throw new Exception("Removing colour mods left her recoloured.");
 
             string folder = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath), "..", "..", "mods"));

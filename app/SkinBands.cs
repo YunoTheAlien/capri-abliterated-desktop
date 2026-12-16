@@ -12,6 +12,24 @@ namespace CapriDesktop
     // "shoulders" in skin.json, or measured from its standing art, the neck being the first narrow row under the head.
     internal sealed partial class Companion
     {
+        private PointF[] drawnCorners;
+
+        // Project a touch onto the frame that was painted. Its corners include the turn and mirror.
+        // Packs can supply the two visible ends of each cell, measured when the art was exported.
+        private string ImageBand(Point screen)
+        {
+            if (drawnClip == null || drawnArt == null || drawnCorners == null || drawnCell < 0 ||
+                drawnVeil || closeZoom > 1f || Pulsing || docked || drawnClip == dance || drawnClip == perchDance) return null;
+            string key = drawnClip.Title;
+            if (drawnClip == idle && idle.Old) key = "idle_legacy";
+            PackBands bands = PackBandsFor(key);
+            if (bands == null || bands.Edges == null || bands.Edges.Length != drawnClip.Count * 2 || drawnCell >= drawnClip.Count) return null;
+            int span = bands.Head == null ? drawnArt.Height : drawnArt.Width / drawnClip.Count;
+            float share;
+            if (!bands.Project(PointToClient(screen), drawnCorners, span, drawnCell, out share)) return null;
+            return Band(share, bands);
+        }
+
         private string bandsFor = "";
         private float skinChin = ChinAt, skinShoulders = ShouldersAt;
         // How far under her chin her shoulders end, as on her own art.
@@ -228,6 +246,13 @@ namespace CapriDesktop
                 if (PackBandsFor("sit") != null || PackBandsFor("lie") != null) throw new Exception("A pack without bands had some.");
                 File.WriteAllText(Path.Combine(with, "skin.json"), "{\"bands\":{\"chin\":0.4,\"shoulders\":0.3,\"chest\":0.5,\"middle\":0.6,\"lower\":0.7,\"legs\":0.8}}");
                 if (ReadPackBands(Path.Combine(with, "skin.json")).Count != 0) throw new Exception("Bands out of order were taken.");
+                PackBands pictured = PackBands.Parse("{\"head\":\"left\",\"chin\":0.2,\"shoulders\":0.3,\"chest\":0.4,\"middle\":0.5,\"lower\":0.6,\"legs\":0.9,\"edges\":[4,95,20,80]}");
+                PointF[] mirror = { new PointF(200, 0), new PointF(0, 0), new PointF(200, 200) };
+                float fraction;
+                if (pictured == null || pictured.Edges == null || !pictured.Project(new Point(157, 10), mirror, 100, 1, out fraction) ||
+                    Band(fraction, pictured) != Touch.Head || !pictured.Project(new Point(41, 10), mirror, 100, 1, out fraction) ||
+                    Band(fraction, pictured) != Touch.Feet || pictured.Project(new Point(41, 10), mirror, 70, 1, out fraction))
+                    throw new Exception("Her mirrored frame lost its measured head or feet.");
             }
             finally { SkinFolder = skinWas; }
             checks.Add("PASS a model pack's own touch bands: its chest, middle, legs and feet where its skin.json puts them, standing, sitting and lying, an animation's own before its pose's, a lying head end as the pack says; a pack without them keeps hers; bands out of order are refused");
@@ -240,6 +265,34 @@ namespace CapriDesktop
         internal float Chin, Shoulders, Chest, Middle, Lower, Legs;
         // Lying: which end of the art her head is at, "left" or "right", as drawn facing right; null to find it.
         internal string Head;
+        internal int[] Edges;
+        internal float GripY;
+
+        internal bool Project(Point at, PointF[] corners, int span, int cell, out float share)
+        {
+            share = 0;
+            int start = Edges[2 * cell], end = Edges[2 * cell + 1];
+            if (start < 0 || end >= span || end <= start) return false;
+            PointF a = corners[0], b = corners[Head == null ? 2 : 1];
+            float x = b.X - a.X, y = b.Y - a.Y, length = x * x + y * y;
+            if (length < 1) return false;
+            float p = ((at.X - a.X) * x + (at.Y - a.Y) * y) * span / length - 0.5f;
+            share = (p - start) / (end - start);
+            if (Head == "right") share = 1 - share;
+            return true;
+        }
+
+        private static int[] ReadEdges(string text)
+        {
+            Match values = Regex.Match(text, @"""edges""\s*:\s*\[([0-9,\s]+)\]");
+            if (!values.Success) return null;
+            string[] parts = values.Groups[1].Value.Split(',');
+            if (parts.Length > 480 || parts.Length % 2 != 0) return null;
+            int[] result = new int[parts.Length];
+            for (int i = 0; i < result.Length; i++)
+                if (!int.TryParse(parts[i], out result[i])) return null;
+            return result;
+        }
 
         internal static PackBands Parse(string text)
         {
@@ -252,7 +305,10 @@ namespace CapriDesktop
                 if (got[i] <= 0 || got[i] >= 1 || (i > 0 && got[i] <= got[i - 1])) return null;
             }
             Match head = Regex.Match(text, "\"head\"\\s*:\\s*\"(left|right)\"");
-            return new PackBands { Chin = got[0], Shoulders = got[1], Chest = got[2], Middle = got[3], Lower = got[4], Legs = got[5], Head = head.Success ? head.Groups[1].Value : null };
+            float grip;
+            Match hand = Regex.Match(text, @"""gripY""\s*:\s*([0-9.]+)\s*[,}]");
+            if (!float.TryParse(hand.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out grip) || grip <= 0 || grip >= 1) grip = 0;
+            return new PackBands { GripY = grip, Edges = ReadEdges(text), Chin = got[0], Shoulders = got[1], Chest = got[2], Middle = got[3], Lower = got[4], Legs = got[5], Head = head.Success ? head.Groups[1].Value : null };
         }
     }
 }

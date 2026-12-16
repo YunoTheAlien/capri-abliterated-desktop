@@ -74,6 +74,7 @@ namespace CapriDesktop
             }
             List<string> wrong = new List<string>();
             int pools = 0, under = 0, toGo = 0;
+            // Not WornLines.txt: its plain pools are a fallback when a pack has no section of its own, 3 to 8 lines each.
             foreach (KeyValuePair<string, string> one in new[] { new KeyValuePair<string, string>("Moments", Moments.Defaults),
                 new KeyValuePair<string, string>("ActLines", ActLines.Defaults), new KeyValuePair<string, string>("Touch", Touch.Defaults) })
                 foreach (KeyValuePair<string, int> pool in PoolCounts(one.Value))
@@ -113,7 +114,8 @@ namespace CapriDesktop
         }
     }
 
-    // Each pool still under 500, as "File|heading count", when D-013 was set; taken off as it reaches 500.
+    // Each pool still under 500, as "File|heading count", when D-013 was set; taken off as it reaches 500. Hello and
+    // goodbye stay at about 10 lines, sized so on purpose; they are not grown.
     internal static class PoolSizesBaseline
     {
         internal const string Text =
@@ -130,7 +132,9 @@ namespace CapriDesktop
             "Moments|On Halloween 3\n" +
             "Moments|When her copies own up to the scare 1\n" +
             "Moments|When her copies want a sorry 1\n" +
-            "ActLines|When she dodges you the first time 1\n";
+            "ActLines|When she dodges you the first time 1\n" +
+            "Moments|When she starts up 10\n" +
+            "Moments|When she says goodbye 10\n";
     }
 
     internal static class LinesInCodeBaseline

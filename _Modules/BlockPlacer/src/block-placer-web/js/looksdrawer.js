@@ -3,7 +3,13 @@
 import { LOOK_PACKS, LOOK_FACES, TMS, TMS_ON } from './looks.js';
 
 const OPEN = 'placer.looksOpen';
-const base = f => f.replace(/^.*\//, '').replace(/\.png$/, '');
+// The look libraries are keyed by material, independent of the current artwork's filename.
+const riverMaterial = { turf:'grass_top', 'turf-edge':'dirt_grass', loam:'dirt', limestone:'stone',
+  shingle:'gravel_dirt', cobbles:'greystone', planks:'wood', bark:'trunk_side', 'end-grain':'trunk_top' };
+const base = f => {
+  const name = f.replace(/^.*\//, '').replace(/\.png$/, '');
+  return f.startsWith('riverside/') ? riverMaterial[name] || name : name;
+};
 
 export class LooksDrawer {
   // url: a textures file to its picture's address; faces: the face files of the block being edited, none for a block

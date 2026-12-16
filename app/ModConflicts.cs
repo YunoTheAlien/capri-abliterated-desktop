@@ -226,7 +226,7 @@ namespace CapriDesktop
             try
             {
                 preferences.PackPicks = null;
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 if (!mainframe.ImportMod(write("night-owl", "Night Owl", slots("Owl")))) throw new Exception("The first pack was refused: " + mainframe.ModStatusText);
                 if (mainframe.ConflictShown != null) throw new Exception("One pack alone was asked about a conflict.");
                 string sleepy = slots("Cat").Replace("\"overrides\":[", "\"overrides\":[{\"slot\":\"lines.md > tails warm\",\"text\":\"purr.\"},");
@@ -267,7 +267,7 @@ namespace CapriDesktop
             }
             finally
             {
-                foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+                mods.Clear();
                 if (mainframe.ConflictShown != null) mainframe.ConflictDone();
                 preferences.PackPicks = picksWas;
                 SavePreferences();

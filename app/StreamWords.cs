@@ -38,7 +38,7 @@ namespace CapriDesktop
             bool ahead = false;
             return delegate(string soFar)
             {
-                string done = Finished(Brain.Visible(Computer.Mask(soFar)));
+                string done = Brain.Unslanged(Finished(Brain.Visible(Computer.Mask(soFar))), Brain.Nickname);
                 if (done.Length == 0 || done == shown || Sayings.IsMeme(done)) return;
                 shown = done;
                 Post(delegate { if (ticket == asking && talkState == TalkState.Thinking) { streamTicket = ticket; streamText = done; } });

@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "contract": "rows N/E/S/W; phases idle/left-step/passing/right-step; foot anchored",
+  "residents": [
+    {
+      "id": "wolf-courier",
+      "name": "Wolf courier",
+      "source": "neoni-resident-wolf-courier.png",
+      "frame": {
+        "width": 128,
+        "height": 160
+      },
+      "footAnchor": [
+        64,
+        154
+      ],
+      "directions": [
+        "north",
+        "east",
+        "south",
+        "west"
+      ],
+      "phases": [
+        "idle",
+        "left-step",
+        "passing",
+        "right-step"
+      ],
+      "walkFps": 8,
+      "files": {
+        "north": [
+          "residents/wolf-courier/north-idle.png",
+          "residents/wolf-courier/north-left-step.png",
+          "residents/wolf-courier/north-passing.png",
+          "residents/wolf-courier/north-right-step.png"
+        ],
+        "east": [
+          "residents/wolf-courier/east-idle.png",
+          "residents/wolf-courier/east-left-step.png",
+          "residents/wolf-courier/east-passing.png",
+          "residents/wolf-courier/east-right-step.png"
+        ],
+        "south": [
+          "residents/wolf-courier/south-idle.png",
+          "residents/wolf-courier/south-left-step.png",
+          "residents/wolf-courier/south-passing.png",
+          "residents/wolf-courier/south-right-step.png"
+        ],
+        "west": [
+          "residents/wolf-courier/west-idle.png",
+          "residents/wolf-courier/west-left-step.png",
+          "residents/wolf-courier/west-passing.png",
+          "residents/wolf-courier/west-right-step.png"
+        ]
+      }
+    },
+    {
+      "id": "cat-barista",
+      "name": "Cat barista",
+      "source": "neoni-resident-cat-barista.png",
+      "frame": {
+        "width": 128,
+        "height": 160
+      },
+      "footAnchor": [
+        64,
+        154
+      ],
+      "directions": [
+        "north",
+        "east",
+        "south",
+        "west"
+      ],
+      "phases": [
+        "idle",
+        "left-step",
+        "passing",
+        "right-step"
+      ],
+      "walkFps": 8,
+      "files": {
+        "north": [
+          "residents/cat-barista/north-idle.png",
+          "residents/cat-barista/north-left-step.png",
+          "residents/cat-barista/north-passing.png",
+          "residents/cat-barista/north-right-step.png"
+        ],
+        "east": [
+          "residents/cat-barista/east-idle.png",
+          "residents/cat-barista/east-left-step.png",
+          "residents/cat-barista/east-passing.png",
+          "residents/cat-barista/east-right-step.png"
+        ],
+        "south": [
+          "residents/cat-barista/south-idle.png",
+          "residents/cat-barista/south-left-step.png",
+          "residents/cat-barista/south-passing.png",
+          "residents/cat-barista/south-right-step.png"
+        ],
+        "west": [
+          "residents/cat-barista/west-idle.png",
+          "residents/cat-barista/west-left-step.png",
+          "residents/cat-barista/west-passing.png",
+          "residents/cat-barista/west-right-step.png"
+        ]
+      }
+    },
+    {
+      "id": "dragonkin-mechanic",
+      "name": "Dragonkin mechanic",
+      "source": "neoni-resident-dragonkin-mechanic.png",
+      "frame": {
+        "width": 128,
+        "height": 160
+      },
+      "footAnchor": [
+        64,
+        154
+      ],
+      "directions": [
+        "north",
+        "east",
+        "south",
+        "west"
+      ],
+      "phases": [
+        "idle",
+        "left-step",
+        "passing",
+        "right-step"
+      ],
+      "walkFps": 8,
+      "files": {
+        "north": [
+          "residents/dragonkin-mechanic/north-idle.png",
+          "residents/dragonkin-mechanic/north-left-step.png",
+          "residents/dragonkin-mechanic/north-passing.png",
+          "residents/dragonkin-mechanic/north-right-step.png"
+        ],
+        "east": [
+          "residents/dragonkin-mechanic/east-idle.png",
+          "residents/dragonkin-mechanic/east-left-step.png",
+          "residents/dragonkin-mechanic/east-passing.png",
+          "residents/dragonkin-mechanic/east-right-step.png"
+        ],
+        "south": [
+          "residents/dragonkin-mechanic/south-idle.png",
+          "residents/dragonkin-mechanic/south-left-step.png",
+          "residents/dragonkin-mechanic/south-passing.png",
+          "residents/dragonkin-mechanic/south-right-step.png"
+        ],
+        "west": [
+          "residents/dragonkin-mechanic/west-idle.png",
+          "residents/dragonkin-mechanic/west-left-step.png",
+          "residents/dragonkin-mechanic/west-passing.png",
+          "residents/dragonkin-mechanic/west-right-step.png"
+        ]
+      }
+    }
+  ]
+}

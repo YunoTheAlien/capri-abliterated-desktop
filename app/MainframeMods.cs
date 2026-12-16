@@ -229,6 +229,7 @@ namespace CapriDesktop
 
         internal void ShowMods(bool on)
         {
+            SwipeEnd();
             DismissHint();
             if (on && paged) ShowSettings(false);
             if (on) setuped = false;
@@ -741,7 +742,7 @@ namespace CapriDesktop
                 ModSays(!done ? mod.File.Name + " stays off. Nothing ran." : mod.Skin ? Stacked(mod) : mod.File.Name + (mod.On ? " is on." : " is off."), false);
                 return done;
             }
-            catch (ModException error) { ModSays(error.Message, true); }
+            catch (ModException error) { FillMods(); ModSays(error.Message, true); }
             catch (IOException error) { ModSays("Couldn't change that mod: " + error.Message, true); }
             catch (UnauthorizedAccessException error) { ModSays("Couldn't change that mod: " + error.Message, true); }
             return false;
@@ -833,6 +834,13 @@ namespace CapriDesktop
             pageSheet.At = was;
             pageSheet.Show(this);
             pageSheet.Activate();
+        }
+
+        // A mod's page up in front of them: the Mainframe shown, not minimised, with that mod's page open.
+        internal bool ModPageUp(string id)
+        {
+            return Visible && WindowState != FormWindowState.Minimized && pageSheet != null && !pageSheet.IsDisposed && pageSheet.Visible
+                && string.Equals(pageSheet.ModId, id, StringComparison.OrdinalIgnoreCase);
         }
 
         // A page sized by its corner grip: kept at that size, made again by its mod, and the windows joined to it with it.
@@ -1216,9 +1224,11 @@ namespace CapriDesktop
                 dropsGone.Remove(file);
                 dropsKnown.Remove(file);
                 if (had == null || File.Exists(file)) return;
-                capri.ModList.Remove(had);
+                string warned = null;
+                try { capri.ModList.Remove(had); }
+                catch (ModException error) { warned = error.Message; }
                 FillMods();
-                ModSays(had.File.Name + " was taken out of the mods folder, so it's off and gone.", false);
+                ModSays(warned ?? had.File.Name + " was taken out of the mods folder, so it's off and gone.", warned != null);
                 Brain.Log("mods", -1, had.File.Name + ": taken out of the mods folder, so taken out of her.");
                 ModsChanged();
                 return;
@@ -1403,11 +1413,15 @@ namespace CapriDesktop
             {
                 bool had = capri.ModList.HasData(mod);
                 bool drop = had && DataAsk != null && DataAsk(mod);
-                capri.ModList.Remove(mod);
+                string warned = null;
+                // Refused, the file is still there: shown as the error. Removed with a warning: finished, then shown.
+                try { capri.ModList.Remove(mod); }
+                catch (ModException error) { if (File.Exists(mod.Path)) throw; warned = error.Message; }
                 if (drop) capri.ModList.DropData(mod);
                 FillMods();
-                ModSays(mod.File.Name + " is removed" + (!had ? "." : drop ? ", with its data." : ". Its data is kept."), false);
+                ModSays(warned ?? mod.File.Name + " is removed" + (!had ? "." : drop ? ", with its data." : ". Its data is kept."), warned != null);
             }
+            catch (ModException error) { FillMods(); ModSays(error.Message, true); }
             catch (IOException error) { ModSays("Couldn't remove that mod: " + error.Message, true); }
             catch (UnauthorizedAccessException error) { ModSays("Couldn't remove that mod: " + error.Message, true); }
         }
@@ -1514,7 +1528,7 @@ namespace CapriDesktop
                 return file;
             };
             string good = sample("custom-names" + Mods.Extension, "{\"format\":1,\"id\":\"custom-names\",\"name\":\"Custom Names\",\"version\":\"1.0.0\",\"author\":\"Avery\",\"description\":\"Answers to more names.\",\"wake_names\":[\"Nova\",\"Big Z\",\"Capricorn\"]}");
-            foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+            mods.Clear();
             if (Hands.HeardName("Nova, what time is it?") || !Hands.HeardName("Capri, what time is it?")) throw new Exception("Her names were wrong before any mod.");
             ShowMods(true);
             if (!modded || more.Text != "Back" || modStatus.Left >= Far || modsKey.Left < Far) throw new Exception("The Mods page did not open, or it kept a Mods key to itself.");
@@ -1563,7 +1577,7 @@ namespace CapriDesktop
             ShowMods(false);
             if (modded || modStatus.Left < Far) throw new Exception("Back did not leave Mods.");
             CheckModsKey();
-            checks.Add("PASS mods key: Mods sits in the CAPRI band, Settings stays where it was and turns into Back on the Mods page, and nothing overlaps with her own font or the fallback");
+            checks.Add("PASS mods key: Mods sits on the title bar, Settings stays where it was and turns into Back on the Mods page, and nothing overlaps with her own font or the fallback");
             using (Bitmap page = new Bitmap(Width, Height))
             {
                 DrawToBitmap(page, new Rectangle(Point.Empty, Size));

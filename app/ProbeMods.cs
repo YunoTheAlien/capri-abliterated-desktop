@@ -76,7 +76,7 @@ namespace CapriDesktop
         private void ProbeOne(string file, string name, string folder, List<string> facts, HashSet<string> allowed)
         {
             Mods mods = ModList;
-            foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+            mods.Clear();
             ProbePump(800);
             HashSet<IntPtr> before = new HashSet<IntPtr>(ProbeWindows());
             List<Form> formsBefore = new List<Form>();

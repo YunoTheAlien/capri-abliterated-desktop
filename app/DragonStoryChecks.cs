@@ -261,7 +261,7 @@ namespace CapriDesktop
             List<string> wrong = new List<string>();
 
             object first = lay(48213, 6, 1, 3), again = lay(48213, 6, 1, 3), other = lay(48214, 6, 1, 3);
-            IList rooms = (IList)field(first, "Rooms"), traps = (IList)field(first, "Traps");
+            IList rooms = (IList)field(first, "Rooms"), traps = (IList)field(first, "Traps"), props = (IList)field(first, "Props");
             int width = (int)field(first, "Width"), height = (int)field(first, "Height");
             char[] cells = (char[])field(first, "Cells");
             bool[] reached = new bool[cells.Length];
@@ -287,6 +287,7 @@ namespace CapriDesktop
             foreach (object trap in traps) if ((int)trapType.GetField("Room").GetValue(trap) == 0) firstRoomTraps++;
             if (written(first) != written(again) || written(first) == written(other)) wrong.Add("one seed didn't lay one area, or two seeds laid the same");
             if (rooms.Count != 6 || traps.Count != 3 || (int)field(first, "Bosses") != 1 || boss == 0 || firstRoomTraps > 0) wrong.Add("asked 6 rooms, 1 boss room, 3 traps, laid " + rooms.Count + ", " + field(first, "Bosses") + " (" + boss + " boss cells), " + traps.Count + " (" + firstRoomTraps + " in the first room)");
+            if (props.Count < 5 || written(first).IndexOf("\nprop\t", StringComparison.Ordinal) < 0) wrong.Add("the shared MapMaker props weren't laid and saved: " + props.Count);
             if (unreached > 0) wrong.Add(unreached + " rooms not reached from the first");
 
             // Her shapes: an area, a room, a trap, a choice.
@@ -328,8 +329,8 @@ namespace CapriDesktop
             // The page's state, and what the page writes.
             string state = (string)type.GetMethod("PageState", every).Invoke(story, null);
             if (state.IndexOf("\"credit\":\"This work includes material from the System Reference Document 5.2.1", StringComparison.Ordinal) < 0 || state.IndexOf("\"area\":{\"seed\":", StringComparison.Ordinal) < 0
-                || state.IndexOf("\"choices\":[\"Search the shelves\"]", StringComparison.Ordinal) < 0 || state.IndexOf("\"words\":{\"class\":\"Fighter\"", StringComparison.Ordinal) < 0)
-                wrong.Add("the page's state lacks its credit, area, choices or sheet: " + (state.Length > 300 ? state.Substring(0, 300) : state));
+                || state.IndexOf("\"props\":[{\"name\":", StringComparison.Ordinal) < 0 || state.IndexOf("\"choices\":[\"Search the shelves\"]", StringComparison.Ordinal) < 0 || state.IndexOf("\"words\":{\"class\":\"Fighter\"", StringComparison.Ordinal) < 0)
+                wrong.Add("the page's state lacks its credit, area props, choices or sheet: " + (state.Length > 300 ? state.Substring(0, 300) : state));
             Action<string> fromPage = json => type.GetMethod("FromPage", every).Invoke(story, new object[] { json });
             fromPage("{\"add\":\"Bram\"}");
             fromPage("{\"sheet\":\"Bram\",\"field\":\"str\",\"value\":\"17\"}");
@@ -356,7 +357,7 @@ namespace CapriDesktop
             if (goblin != null && ((Dictionary<string, string>)field(goblin, "Sheet")).Count > 0) wrong.Add("the page wrote a foe's sheet");
             if (rolls.Count == 0 || !rolls[rolls.Count - 1].StartsWith("Rolled 2d6 (", StringComparison.Ordinal) || rolls.Exists(one => one.IndexOf("rm", StringComparison.Ordinal) >= 0)) wrong.Add("the page's rolls: " + string.Join("; ", rolls.ToArray()));
             if (wrong.Count > 0) throw new Exception("DragonStory's area went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS DragonStory's area: one seed lays one area of 6 rooms, 1 boss room and 3 traps, every room reached from the first and none trapped; her AREA, ROOM, TRAP and CHOICE lay an area, move the party in, spring a trap and offer a choice; the game saves and loads the same with its area, sheet and story; the page's state carries the free rules' credit; the page adds Bram and writes his scores, skills, saves and attacks, and refuses a level past 20, an unknown field and a foe's sheet");
+            checks.Add("PASS DragonStory's area: one seed lays one area of 6 rooms, 1 boss room and 3 traps with shared MapMaker props, every room reached from the first and none trapped; her AREA, ROOM, TRAP and CHOICE lay an area, move the party in, spring a trap and offer a choice; the game saves and loads the same with its area, props, sheet and story; the page's state carries the free rules' credit; the page adds Bram and writes his scores, skills, saves and attacks, and refuses a level past 20, an unknown field and a foe's sheet");
         }
 
         // Its page: the tile opens it, it shows the area, the party with a place to add one, her choice, the credit and

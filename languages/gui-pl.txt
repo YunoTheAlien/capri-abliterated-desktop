@@ -77,6 +77,9 @@ Personality editor	Edytor osobowości
 Personality settings	Ustawienia osobowości
 Feed her	Pokarm dla niej
 Feed	Nakarm
+Give gift	Daj prezent
+Give	Daj
+All	Wszystko
 Interactions	Interakcje
 Touch	Dotknij
 Wash	Umyj

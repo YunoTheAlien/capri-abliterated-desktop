@@ -5,7 +5,11 @@
   var bridge = window.chrome && window.chrome.webview;
   var state = null, picked = null, tab = 'Main', pics = {}, waiting = false;
   var GROUNDS = { f: 'flagstone', c: 'cobblestone', w: 'wood-planks' };
-  var PIECES = ['wall-torch-lamp-1', 'wall-torch-lamp-2', 'wall-torch-lamp-3', 'wall-torch-lamp-4', 'shelf-1-wall', 'bookcase-1-wall'];
+  var PROPS = {
+    campfire: [1, 1], column: [1, 1], 'dining-chair': [1, 1], door: [1, 1], grave: [1, 2],
+    'ornate-door': [2, 1], sarcophagus: [1, 2], 'spike-trap': [1, 1], 'table-1x2': [1, 2]
+  };
+  var PIECES = ['wall-torch-lamp-1', 'wall-torch-lamp-2', 'wall-torch-lamp-3', 'wall-torch-lamp-4', 'shelf-1-wall', 'bookcase-1-wall'].concat(Object.keys(PROPS));
   var COLOURS = ['#e5a93a', '#4f9dd9', '#5fae6a', '#a77fd6', '#d9844f', '#4fc1c9'], FOE = '#e5645a';
   var ABILITIES = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
@@ -74,6 +78,18 @@
         ctx.fillStyle = '#4e4840'; if (d[1]) ctx.fillRect(bx, by, bw, 2); else ctx.fillRect(bx, by, 2, bh);
       });
     }
+    // Top-down room props from MapMaker's canonical package.
+    (area.props || []).forEach(function (prop) {
+      var name = prop.name || prop[0], x = prop.x == null ? prop[1] : prop.x, y = prop.y == null ? prop[2] : prop.y;
+      var turn = prop.turn == null ? (+prop[3] || 0) : +prop.turn, size = PROPS[name], p = pics['pieces/' + name];
+      if (!p || !size) return;
+      var w = size[0] * C, h = size[1] * C;
+      ctx.save();
+      ctx.translate(x * C + w / 2, y * C + h / 2);
+      ctx.rotate(turn * Math.PI / 180);
+      ctx.drawImage(p, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    });
     // Lamps on north walls, shelves on a south wall; a warm pool of light under each lamp.
     (area.lamps || []).forEach(function (l) { var p = pics['pieces/wall-torch-lamp-' + Math.max(1, Math.min(4, l[2]))]; if (p) ctx.drawImage(p, l[0] * C, l[1] * C - C / 16, C, C); });
     (area.shelves || []).forEach(function (s) {
@@ -102,6 +118,8 @@
     (area.traps || []).forEach(function (t) {
       if (!t.found && !t.sprung) return;
       var m = C * 0.1;
+      var spike = pics['pieces/spike-trap'];
+      if (spike) { ctx.save(); ctx.globalAlpha = t.sprung ? 0.45 : 0.9; ctx.drawImage(spike, t.x * C, t.y * C, C, C); ctx.restore(); }
       if (t.sprung) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(t.x * C + m * 1.5, t.y * C + m * 1.5, C - 3 * m, C - 3 * m); }
       ctx.setLineDash([C / 10, C / 14]); ctx.strokeStyle = 'rgba(229,100,90,0.9)'; ctx.lineWidth = Math.max(2, C / 22);
       ctx.strokeRect(t.x * C + m, t.y * C + m, C - 2 * m, C - 2 * m); ctx.setLineDash([]);
@@ -441,6 +459,56 @@
     })(L);
   }
 
+  // A complete, deterministic page state for numbered visual checks. It is used only for an explicit
+  // ?review=1 file/page load; an installed DragonStory page still waits for the mod's real state.
+  function reviewState() {
+    function person(name, level, scores, colourIndex) {
+      var abilityNames = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
+      var abilities = scores.map(function (score, i) { var mod = Math.floor((score - 10) / 2); return { name: abilityNames[i], score: score, mod: (mod >= 0 ? '+' : '') + mod }; });
+      var skillNames = [['Acrobatics', 'DEX'], ['Animal handling', 'WIS'], ['Arcana', 'INT'], ['Athletics', 'STR'], ['Deception', 'CHA'], ['History', 'INT'], ['Insight', 'WIS'], ['Intimidation', 'CHA'], ['Investigation', 'INT'], ['Medicine', 'WIS'], ['Nature', 'INT'], ['Perception', 'WIS'], ['Performance', 'CHA'], ['Persuasion', 'CHA'], ['Religion', 'INT'], ['Sleight of hand', 'DEX'], ['Stealth', 'DEX'], ['Survival', 'WIS']];
+      var words = {
+        'class': colourIndex ? 'Wizard' : 'Ranger', background: colourIndex ? 'Sage' : 'Wayfinder', species: colourIndex ? 'Human' : 'Elf', alignment: 'Neutral good', xp: '14,000', player: 'Player', speed: '30 ft', inspiration: '1',
+        proficiencies: colourIndex ? 'Arcana, history, calligrapher tools; Common and Draconic.' : 'Light armour, medium armour, shields, martial weapons; Common and Elvish.',
+        equipment: colourIndex ? 'Spellbook; ink; travelling cloak; component pouch.' : 'Longbow; two shortswords; explorer pack; rope; bedroll.', cp: '6', sp: '18', ep: '0', gp: colourIndex ? '74' : '96', pp: '0',
+        traits: colourIndex ? 'Always takes notes when a mystery appears.' : 'Quietly checks every doorway before entering.', ideals: 'Knowledge should protect people.', bonds: 'The party brought me home once.', flaws: 'I keep going when I should rest.', features: colourIndex ? 'Arcane recovery; ritual casting; school training.' : 'Favoured terrain; fighting style; field medicine.',
+        age: colourIndex ? '28' : '112', height: colourIndex ? '5 ft 8 in' : '5 ft 7 in', weight: colourIndex ? '150 lb' : '126 lb', eyes: colourIndex ? 'Grey' : 'Hazel', skin: 'Warm cream', hair: colourIndex ? 'Black' : 'Chestnut',
+        allies: 'Lantern Wardens; the River Archive.', faction: 'Lantern Wardens', 'more features': 'Keeps a field journal and a map of every safe route.', backstory: 'The road into Embervault began with a missing survey crew and a lantern found burning underground.', treasure: 'Carved moonstone; brass key; sealed letter.',
+        'spell class': colourIndex ? 'Wizard' : 'Ranger', 'spell ability': colourIndex ? 'INT' : 'WIS', cantrips: colourIndex ? 'Light*; Mage Hand*; Ray of Frost' : 'Guidance*',
+        slots1: '4/1', spells1: colourIndex ? 'Detect Magic*; Shield*; Sleep; Magic Missile*' : 'Cure Wounds*; Hunter Mark*; Goodberry', slots2: '3/1', spells2: colourIndex ? 'Misty Step*; Web*; Darkvision' : 'Pass without Trace*; Lesser Restoration', slots3: '2/0', spells3: colourIndex ? 'Counterspell*; Fireball' : 'Plant Growth*', slots4: '0/0', spells4: '', slots5: '0/0', spells5: '', slots6: '0/0', spells6: '', slots7: '0/0', spells7: '', slots8: '0/0', spells8: '', slots9: '0/0', spells9: ''
+      };
+      return {
+        name: name, level: level, words: words, abilities: abilities,
+        saves: abilities.map(function (a, i) { return { name: a.name, on: i === 1 || i === 4, bonus: i === 1 ? '+7' : i === 4 ? '+6' : a.mod }; }),
+        skills: skillNames.map(function (s, i) { return { name: s[0], ability: s[1], on: [0, 6, 11, 16, 17].indexOf(i) >= 0, bonus: [0, 11, 16].indexOf(i) >= 0 ? '+7' : '+3' }; }),
+        attackLines: colourIndex ? [{ name: 'Quarterstaff', damage: '1d6', type: 'Bludgeoning', ability: 'STR' }] : [{ name: 'Longbow', damage: '1d8', type: 'Piercing', ability: 'DEX' }, { name: 'Shortsword', damage: '1d6', type: 'Piercing', ability: 'DEX' }],
+        attacks: colourIndex ? [{ name: 'Quarterstaff', bonus: '+3', damage: '1d6+1 bludgeoning' }] : [{ name: 'Longbow', bonus: '+7', damage: '1d8+4 piercing' }, { name: 'Shortsword', bonus: '+7', damage: '1d6+4 piercing' }],
+        ac: colourIndex ? 13 : 16, initiative: colourIndex ? '+2' : '+4', proficiency: '+3', passive: colourIndex ? 14 : 16,
+        hp: colourIndex ? 31 : 44, maxHp: colourIndex ? 38 : 52, tempHp: 0, hitDie: colourIndex ? 'd6' : 'd10', hitDiceLeft: colourIndex ? 4 : 5, deathOks: 0, deathFails: 0, state: '', spellDc: colourIndex ? '15' : '14', spellAttack: colourIndex ? '+7' : '+6'
+      };
+    }
+    var width = 25, height = 17, cells = new Array(width * height).fill('.'), shown = new Array(width * height).fill('0');
+    var rooms = [[1, 1, 6, 5], [10, 1, 6, 5], [18, 2, 6, 5], [17, 10, 7, 6]];
+    function floor(x, y, w, h, kind) { for (var cy = y; cy < y + h; cy++) for (var cx = x; cx < x + w; cx++) { cells[cy * width + cx] = kind; shown[cy * width + cx] = '1'; } }
+    rooms.forEach(function (room, i) { floor(room[0], room[1], room[2], room[3], i === rooms.length - 1 ? 'w' : 'f'); });
+    floor(7, 3, 3, 1, 'c'); floor(13, 6, 1, 5, 'c'); floor(14, 10, 3, 1, 'c'); floor(21, 7, 1, 3, 'c');
+    return {
+      scene: 'Embervault · The lantern below', round: 3, asking: false,
+      credit: 'Compatible with fifth edition. Rules base: SRD 5.2.1, CC BY 4.0.',
+      party: [person('Aria', 6, [12, 18, 14, 11, 16, 10], 0), person('Bram', 6, [10, 14, 13, 18, 15, 12], 1)],
+      order: [{ name: 'Aria', party: true, hp: 44, maxHp: 52 }, { name: 'Ash hound', party: false, hp: 11, maxHp: 22 }, { name: 'Bram', party: true, hp: 31, maxHp: 38 }, { name: 'Vault keeper', party: false, hp: 58, maxHp: 71 }],
+      story: 'The brass door settles behind you. Warm light moves across the old flagstones, but the nearest flame has no smoke. Beyond the carved columns, something drags a chain through the archive.',
+      rolls: ['Aria Perception check: (17) + 6 = 23, passed', 'Ash hound attacks Aria: (8) + 4 = 12 against AC 16, a miss'],
+      choices: ['Follow the chain into the archive', 'Inspect the smoke-free campfire', 'Ask Bram to read the sealed door'],
+      area: { seed: 48213, width: width, height: height, bosses: 1, room: 2, grounds: cells.join(''), shown: shown.join(''), rooms: rooms,
+        traps: [{ x: 13, y: 8, room: 2, dc: 15, kind: 'Spike trap', found: true, sprung: false }],
+        tokens: [{ name: 'Aria', x: 19, y: 4, party: true }, { name: 'Bram', x: 20, y: 5, party: true }, { name: 'Ash hound', x: 22, y: 4, party: false }, { name: 'Vault keeper', x: 20, y: 12, party: false }],
+        lamps: [[2, 1, 1], [5, 1, 2], [11, 1, 3], [14, 1, 4], [19, 2, 1], [22, 2, 3], [18, 10, 2], [22, 10, 4]],
+        shelves: [[11, 5, 0], [13, 5, 1]],
+        props: [{ name: 'campfire', x: 3, y: 3, turn: 0 }, { name: 'table-1x2', x: 11, y: 2, turn: 90 }, { name: 'dining-chair', x: 14, y: 3, turn: 180 }, { name: 'column', x: 19, y: 3, turn: 0 }, { name: 'column', x: 22, y: 5, turn: 0 }, { name: 'door', x: 9, y: 3, turn: 90 }, { name: 'ornate-door', x: 20, y: 9, turn: 0 }, { name: 'grave', x: 18, y: 12, turn: 0 }, { name: 'sarcophagus', x: 21, y: 12, turn: 0 }]
+      }
+    };
+  }
+
   // ---------- from the mod ----------
 
   // The sheet isn't drawn again while a field in it is being written; it is once that field is left.
@@ -465,5 +533,14 @@
   });
   window.addEventListener('resize', function () { if (state) draw(); });
 
-  load(function () { send({ ready: 1 }); if (state) draw(); });
+  load(function () {
+    var query = new URLSearchParams(window.location.search), reviewing = query.get('review') === '1';
+    if (reviewing) {
+      var panel = (query.get('panel') || 'campaign').toLowerCase();
+      tab = panel === 'details' ? 'Details' : panel === 'spells' ? 'Spells' : 'Main';
+      document.body.setAttribute('data-review-panel', panel);
+      state = reviewState(); picked = 'Aria'; render();
+    } else send({ ready: 1 });
+    if (state) draw();
+  });
 })();

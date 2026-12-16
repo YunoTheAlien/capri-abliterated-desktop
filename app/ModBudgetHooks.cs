@@ -35,7 +35,7 @@ namespace CapriDesktop
                 if (got == null) return null;
                 return new CapriBudget
                 {
-                    Unit = got.Unit, Pocket = got.Pocket, PerWeek = got.PerWeek, Owing = got.Owing, RainyDay = got.RainyDay, SavingFor = got.SavingFor, SavingPrice = got.SavingPrice,
+                    Unit = got.Unit, Pocket = got.Pocket, PerWeek = got.PerWeek, Given = Math.Max(0, got.Given), Owing = got.Owing, RainyDay = got.RainyDay, SavingFor = got.SavingFor, SavingPrice = got.SavingPrice,
                     Bills = got.Bills == null ? new List<CapriBudgetLine>() : got.Bills.FindAll(one => one != null),
                     Bought = got.Bought == null ? new List<CapriBudgetLine>() : got.Bought.FindAll(one => one != null),
                     Earned = got.Earned == null ? new List<CapriBudgetLine>() : got.Earned.FindAll(one => one != null)

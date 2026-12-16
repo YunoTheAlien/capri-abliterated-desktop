@@ -73,12 +73,17 @@ N('walk', { group: 'Actions', title: 'Walk to', kind: 'action', ins: [X, ['place
 N('wander', { group: 'Actions', title: 'Wander', kind: 'action', ins: [X], outs: [X, ['arrived', 'exec']], input: ['to', 'distance left'],
   set: [num('radius', 6, 'c', { min: 1 }), num('speed', 0.8, null, { clamp: [0.3, 1.4] }), num('gives up after', 8, 's', { min: 0 })],
   run(c) {
-    const home = c.brain.home, r = c.set('radius'), a = c.brain.rand() * Math.PI * 2, rr = r * Math.sqrt(c.brain.rand());
-    const to = [home[0] + Math.cos(a) * rr, home[1], home[2] + Math.sin(a) * rr], start = c.brain.time, speed = speedOf(c), give = c.set('gives up after');
+    // A spot its body fits with a clear way there when the host can tell, none found and it waits a second; a host
+    // that can't tell, anywhere in the circle.
+    const home = c.brain.home, r = c.set('radius'), fit = c.host.spot ? c.host.spot(c.self, home, r, c.brain.rand) : undefined, a = c.brain.rand() * Math.PI * 2, rr = r * Math.sqrt(c.brain.rand());
+    const start = c.brain.time, speed = speedOf(c), give = c.set('gives up after');
+    if (fit === null) { c.host.halt(c.self); return { spawn: [''], wait: () => (c.brain.time - start >= 1 ? 'arrived' : false) }; }
+    const to = fit || [home[0] + Math.cos(a) * rr, home[1], home[2] + Math.sin(a) * rr];
     c.seen('to', to);
     return { spawn: [''], wait: () => {
       const d = flat(c.host.pos(c.self), to); c.seen('distance left', d);
-      if (d <= 0.7 || (give > 0 && c.brain.time - start >= give)) { c.host.halt(c.self); return 'arrived'; }
+      // Its way shut for two seconds, it stops here and the next wander picks another spot.
+      if (d <= 0.7 || (give > 0 && c.brain.time - start >= give) || (c.host.blocked && c.host.blocked(c.self) > 2)) { c.host.halt(c.self); return 'arrived'; }
       c.host.go(c.self, to, speed); return false;
     } };
   } });
@@ -88,8 +93,9 @@ N('follow', { group: 'Actions', title: 'Follow', kind: 'action', ins: [X, ['targ
     const who = c.in('target'), keep = c.set('keep'), lost = c.set('lost past'), speed = speedOf(c);
     return { spawn: [''], wait: () => {
       const at = c.host.pos(who), d = flat(c.host.pos(c.self), at); c.seen('target', who); c.seen('distance', d);
-      if (!at || d > lost) { c.host.halt(c.self); return 'lost'; }
-      if (d > keep) c.host.go(c.self, at, speed); else c.host.halt(c.self);
+      // Past its reach, or its way shut for three seconds, the one it chases is lost.
+      if (!at || d > lost || (c.host.blocked && c.host.blocked(c.self) > 3)) { c.host.halt(c.self); return 'lost'; }
+      if (d > keep) c.host.go(c.self, at, speed, who); else c.host.halt(c.self);
       return false;
     } };
   } });
@@ -280,8 +286,7 @@ export function guardGraph(name, kind) {
       [24, 'fnout', {}, 580, 260]], wires: [[20, '', 21, ''], [21, '', 22, ''], [22, '', 23, ''], [23, '', 24, '']] },
   ] });
 }
-// The oven's graph (_Check/1853, 1854): Interact opens its door or shuts it by its open flag; a pot put on its top sets
-// cooking; the message Open from a piece connected to it goes to its Open state.
+// Interact toggles the oven door. A connected Open signal opens it, and a pot on top starts cooking.
 export function ovenGraph(name, kind) {
   return made({ name, kind, vars: [{ name: 'open', type: 'true/false', value: false }, { name: 'cooking', type: 'true/false', value: false }], pages: [
     { name: 'Main', nodes: [[2, 'interact', {}, 30, 30], [3, 'get', { var: 'open' }, 30, 230], [4, 'branch', {}, 340, 30], [5, 'play', { clip: 'close', layer: 0 }, 650, 30],
@@ -297,15 +302,15 @@ export function panelGraph(name, kind, target) {
   return made({ name, kind, pages: [{ name: 'Main', nodes: [[2, 'interact', {}, 30, 30], [3, 'setamount', { piece: target, joint: 'door', amount: 40 }, 300, 30]], wires: [[2, '', 3, '']] }] });
 }
 // A console's: one Pressed into one Branch Selection on the zone, an option per button, each wired to what it works on
-// the pieces it names: the curtains' states, the door's amount, the gate's toggle opening and shutting it.
-export const CONSOLE_ZONES = ['Curtains open', 'Curtains half', 'Curtains shut', 'Door 40', 'Door shut', 'Gate'];
+// the pieces it names: the curtains' states, the door's amount, the gate's toggle opening and closing it.
+export const CONSOLE_ZONES = ['Curtains open', 'Curtains half', 'Curtains closed', 'Door 40', 'Door closed', 'Gate'];
 export function consoleGraph(name, kind, t) {
   const go = (id, piece, state, x, y) => [id, 'gostate', { piece, state }, x, y], opts = Object.fromEntries(CONSOLE_ZONES.map((z, i) => ['opt' + (i + 1), z]));
   return made({ name, kind, pages: [{ name: 'Main', nodes: [
     [2, 'pressed', { zone: '' }, 30, 30], [3, 'branch', Object.assign({ kind: 'Selection', options: CONSOLE_ZONES.length }, opts), 300, 30],
     go(4, t.curtains, 'Open', 600, 30), go(5, t.curtains, 'Half', 600, 280), go(6, t.curtains, 'Closed', 600, 530),
     [7, 'setamount', { piece: t.door, joint: 'door', amount: 40 }, 600, 780], [8, 'setamount', { piece: t.door, joint: 'door', amount: 0 }, 600, 1050],
-    [9, 'branch', {}, 600, 1320], go(10, t.gate, 'Open', 900, 1320), go(11, t.gate, 'Shut', 900, 1570)],
+    [9, 'branch', {}, 600, 1320], go(10, t.gate, 'Open', 900, 1320), go(11, t.gate, 'Closed', 900, 1570)],
     wires: [[2, '', 3, ''], [2, 'zone', 3, 'value'], [3, 'opt1', 4, ''], [3, 'opt2', 5, ''], [3, 'opt3', 6, ''], [3, 'opt4', 7, ''], [3, 'opt5', 8, ''], [3, 'opt6', 9, ''],
       [2, 'on', 9, 'if'], [9, 'true', 10, ''], [9, 'false', 11, '']] }] });
 }

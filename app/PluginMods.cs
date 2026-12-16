@@ -18,6 +18,23 @@ namespace CapriDesktop
         internal bool Legacy;
         internal bool Online { get { return Url != null; } }
         internal string Line { get { return Online ? Url : ((Command ?? "") + " " + string.Join(" ", Args)).Trim(); } }
+
+        // Everything it starts with, as one text, so two reads of it can be told apart.
+        internal string Whole
+        {
+            get
+            {
+                List<string> parts = new List<string> { Name, Command, Cwd, Url, BuiltIn, Legacy.ToString(), string.Join("\u0001", Args) };
+                foreach (Dictionary<string, string> pairs in new[] { Env, Headers })
+                {
+                    List<string> keys = new List<string>(pairs.Keys);
+                    keys.Sort(StringComparer.Ordinal);
+                    foreach (string key in keys) parts.Add(key + "=" + pairs[key]);
+                    parts.Add("\u0002");
+                }
+                return string.Join("\u0000", parts.ToArray());
+            }
+        }
     }
 
     // A plug-in as read: its id, name, the servers it starts, the skills it carries and what it reaches, to show where
@@ -25,6 +42,8 @@ namespace CapriDesktop
     internal sealed class PluginInfo
     {
         internal string Id, Name, Version, Author, Description, Root, Hash;
+        // Its package's path: its folder is checked against it before a server of it starts.
+        internal string Package;
         // The TOOLS section it names (capri.section); naming none of hers, it shows in none.
         internal string Section;
         internal PluginServer[] Servers = new PluginServer[0];
@@ -33,6 +52,11 @@ namespace CapriDesktop
         internal Mod[] Carried = new Mod[0];
         internal string[] Permissions = new string[0];
         internal string[] Reaches = new string[0];
+
+        // Its package changed while a server of it ran: stopped, with nothing of it to start, until it is read again checked.
+        internal bool Stopped;
+
+        internal PluginInfo Copy() { return (PluginInfo)MemberwiseClone(); }
         // Installed, but changed since it was approved: it asks again before any of it runs.
         internal bool Changed;
         // Not switched on in its row: nothing of it starts and its skills are off. Every plug-in starts this way.
@@ -54,10 +78,42 @@ namespace CapriDesktop
         private volatile Mod[] plugged = new Mod[0];
         private static readonly string[] Manifests = { ".claude-plugin/plugin.json", "plugin.json", "capri-plugin.json" };
         private static readonly string[] ServerFiles = { ".mcp.json", "mcp.json" };
+
+        // Held while her plug-ins' files are read or written: the list is read on a worker too, which must not lay a
+        // folder back that a removal or an update on her window is taking away.
+        private readonly object pluginGate = new object();
+        // Counted up inside the gate on every write, so a list read before a write can be told from one after it.
+        private int pluginWrites;
+        internal int PluginWrites { get { return System.Threading.Volatile.Read(ref pluginWrites); } }
         internal static readonly string[] PluginPermissions = { "network", "files", "send", "pay", "apps", "accounts" };
 
         // Plug-ins sit in pluginsApps with her apps, each unpacked into its own folder there (plugins before the folders by type).
         internal string PluginFolder { get { return Path.Combine(folder, PluginsApps); } }
+
+        // Each unpacked in pluginsApps\<id>\plugin, so the mods plugging into its app and their data sit beside it, never in
+        // the folder laid again from its package. Null for a name that can't be a plug-in's.
+        internal const string PluginSub = "plugin";
+
+        internal string PluginPlace(string id)
+        {
+            if (!GoodId.IsMatch(id ?? "") || Templates(id)) return null;
+            string apps = Path.GetFullPath(PluginFolder).TrimEnd(Path.DirectorySeparatorChar), place = Path.GetFullPath(Path.Combine(apps, id, PluginSub)), app = Path.GetDirectoryName(place);
+            if (!string.Equals(Path.GetDirectoryName(app), apps, StringComparison.OrdinalIgnoreCase)) return null;
+            // A link at its app's folder or its own would carry a relay or a removal into wherever it points.
+            if (Directory.Exists(app) && Linked(app) || Directory.Exists(place) && Linked(place)) return null;
+            return place;
+        }
+
+        // The last read of each plug-in from a folder checked as its package, used while a server of it runs, so what she
+        // starts and asks with is never read from a folder its server is writing in.
+        private readonly Dictionary<string, PluginInfo> checkedReads = new Dictionary<string, PluginInfo>(StringComparer.Ordinal);
+
+        // A replaced package kept beside the new one while the older layout it laid is still at its app folder's top.
+        private const string WasExtension = ".was";
+
+        // A server of that plug-in running now; unset on a list made for a check. Its folder is its own to write while it
+        // runs, so it is checked before it starts, not under it.
+        internal Func<string, bool> PluginRunning;
 
         // Her own mod list's plug-ins changed (one taken in or out), so her plug-in tools follow. Unset on a list made for a
         // check, so it never touches the plug-ins she runs.
@@ -415,9 +471,7 @@ namespace CapriDesktop
                     {
                         string name = entry.FullName.Replace('\\', '/');
                         if (name.Length == 0) continue;
-                        if (name.StartsWith("/", StringComparison.Ordinal) || name.IndexOf(':') >= 0 || Array.Exists(name.Split('/'), part => part == "..")) throw new ModException("\"" + entry.FullName + "\" can't be in a plug-in.");
-                        string target = Path.GetFullPath(Path.Combine(into, name.Replace('/', Path.DirectorySeparatorChar)));
-                        if (!target.StartsWith(top, StringComparison.OrdinalIgnoreCase)) throw new ModException("\"" + entry.FullName + "\" can't be in a plug-in.");
+                        string target = EntryTarget(into, top, entry);
                         if (name.EndsWith("/", StringComparison.Ordinal)) { Directory.CreateDirectory(target); continue; }
                         if (entry.Length > LargestPluginFile) throw new ModException(entry.FullName + " is too big for a plug-in.");
                         total += entry.Length;
@@ -428,7 +482,27 @@ namespace CapriDesktop
                 }
             }
             catch (InvalidDataException) { throw new ModException("That file isn't a valid plug-in zip."); }
+            // A name in it no file can have, met as its entries are listed.
+            catch (ArgumentException) { throw new ModException("That plug-in has a file name Windows can't hold."); }
+            catch (NotSupportedException) { throw new ModException("That plug-in has a file name Windows can't hold."); }
         }
+
+        // Where a zip entry lands in a folder; refused when its name would land outside it or can't be a file's.
+        private static string EntryTarget(string into, string top, ZipArchiveEntry entry)
+        {
+            string name = entry.FullName.Replace('\\', '/');
+            try
+            {
+                if (name.StartsWith("/", StringComparison.Ordinal) || name.IndexOf(':') >= 0 || Array.Exists(name.Split('/'), part => part == "..")) throw new ModException("\"" + entry.FullName + "\" can't be in a plug-in.");
+                string target = Path.GetFullPath(Path.Combine(into, name.Replace('/', Path.DirectorySeparatorChar)));
+                if (!target.StartsWith(top, StringComparison.OrdinalIgnoreCase)) throw new ModException("\"" + entry.FullName + "\" can't be in a plug-in.");
+                return target;
+            }
+            catch (ArgumentException) { throw new ModException("\"" + entry.FullName + "\" can't be in a plug-in."); }
+            catch (NotSupportedException) { throw new ModException("\"" + entry.FullName + "\" can't be in a plug-in."); }
+        }
+
+        private static bool Linked(string path) { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
 
         private static bool HasParts(string place)
         {
@@ -447,9 +521,276 @@ namespace CapriDesktop
 
         private static void Gone(string place)
         {
-            try { if (place != null && Directory.Exists(place)) Directory.Delete(place, true); }
+            try { if (place != null && Directory.Exists(place)) Unlinked(place); }
             catch (IOException error) { Brain.Log("mods", -1, error.Message); }
             catch (UnauthorizedAccessException error) { Brain.Log("mods", -1, error.Message); }
+        }
+
+        // Taken away without following a link in it: a link goes as itself, and what it points at stays.
+        private static void Unlinked(string place)
+        {
+            if (!Linked(place))
+            {
+                foreach (string file in Directory.GetFiles(place)) File.Delete(file);
+                foreach (string inner in Directory.GetDirectories(place)) Unlinked(inner);
+            }
+            Directory.Delete(place, false);
+        }
+
+        // The unpacked folder exactly as its package: each file in the zip there byte for byte, and nothing more. Null when it
+        // is, else what differs.
+        private static string FolderDiffers(byte[] package, string place)
+        {
+            if (!Directory.Exists(place)) return "its folder is missing";
+            if (Linked(place)) return "its folder is a link";
+            string top = Path.GetFullPath(place).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            HashSet<string> shipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using (ZipArchive zip = new ZipArchive(new MemoryStream(package), ZipArchiveMode.Read))
+                    foreach (ZipArchiveEntry entry in zip.Entries)
+                    {
+                        string name = entry.FullName.Replace('\\', '/');
+                        if (name.Length == 0 || name.EndsWith("/", StringComparison.Ordinal)) continue;
+                        string target = EntryTarget(place, top, entry);
+                        shipped.Add(target);
+                        if (!File.Exists(target)) return name + " is missing";
+                        if (Linked(target)) return name + " was changed";
+                        byte[] laid = File.ReadAllBytes(target);
+                        if (laid.LongLength != entry.Length) return name + " was changed";
+                        using (Stream from = entry.Open())
+                        using (MemoryStream into = new MemoryStream())
+                        {
+                            from.CopyTo(into);
+                            if (!SameBytes(into.ToArray(), laid)) return name + " was changed";
+                        }
+                    }
+            }
+            catch (InvalidDataException) { return "its package can't be read"; }
+            catch (ArgumentException) { throw new ModException("its package has a file name Windows can't hold"); }
+            catch (NotSupportedException) { throw new ModException("its package has a file name Windows can't hold"); }
+            return Added(place, top, shipped);
+        }
+
+        // A file or folder in it its package doesn't have; a link is counted as added and never followed.
+        private static string Added(string place, string top, HashSet<string> shipped)
+        {
+            foreach (string file in Directory.GetFiles(place))
+                if (Linked(file) || !shipped.Contains(Path.GetFullPath(file))) return Path.GetFullPath(file).Substring(top.Length).Replace('\\', '/') + " was added";
+            foreach (string inner in Directory.GetDirectories(place))
+            {
+                if (Linked(inner)) return Path.GetFullPath(inner).Substring(top.Length).Replace('\\', '/') + " was added";
+                string found = Added(inner, top, shipped);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        // An older install laid a plug-in straight into pluginsApps\<id>. While that layout is there (a manifest of its package at
+        // the app folder's top, byte for byte), its files still as packaged go, the manifest last. True while it is still there.
+        private static bool Unlay(byte[] package, string app)
+        {
+            try
+            {
+                if (package == null || !Directory.Exists(app) || Linked(app)) return false;
+                string top = Path.GetFullPath(app).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, own = top + PluginSub + Path.DirectorySeparatorChar;
+                List<string> marks = new List<string>(), same = new List<string>(), folders = new List<string>();
+                bool all = true, unsure = false;
+                using (ZipArchive zip = new ZipArchive(new MemoryStream(package), ZipArchiveMode.Read))
+                {
+                    List<ZipArchiveEntry> entries = new List<ZipArchiveEntry>(zip.Entries);
+                    // Its manifests first: with none of them there as packaged, nothing at the app folder is the plug-in's. Its
+                    // own plugin folder is never looked in. One that can't be read now counts as still there.
+                    foreach (ZipArchiveEntry entry in entries)
+                    {
+                        string name = entry.FullName.Replace('\\', '/'), target;
+                        if (!Marker(name) || (target = EntryTarget(app, top, entry)).StartsWith(own, StringComparison.OrdinalIgnoreCase)) continue;
+                        try { if (LaidSame(entry, target)) marks.Add(target); }
+                        catch (IOException) { unsure = true; }
+                        catch (UnauthorizedAccessException) { unsure = true; }
+                    }
+                    if (marks.Count == 0) return unsure;
+                    if (unsure) all = false;
+                    foreach (ZipArchiveEntry entry in entries)
+                    {
+                        string name = entry.FullName.Replace('\\', '/');
+                        if (name.Length == 0) continue;
+                        string target = EntryTarget(app, top, entry);
+                        if (target.StartsWith(own, StringComparison.OrdinalIgnoreCase) || string.Equals(target.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, own, StringComparison.OrdinalIgnoreCase)) continue;
+                        for (string up = Path.GetDirectoryName(target); up != null && up.Length > top.Length; up = Path.GetDirectoryName(up)) folders.Add(up);
+                        // One that can't be read now (in use) is left, and so are its manifests, for a later read.
+                        try { if (!name.EndsWith("/", StringComparison.Ordinal) && !Marker(name) && LaidSame(entry, target)) same.Add(target); }
+                        catch (IOException) { all = false; }
+                        catch (UnauthorizedAccessException) { all = false; }
+                    }
+                }
+                foreach (string file in same) all &= Removed(file);
+                if (all) foreach (string file in marks) all &= Removed(file);
+                folders.Sort(delegate(string one, string other) { return other.Length.CompareTo(one.Length); });
+                foreach (string folder in folders)
+                {
+                    try { if (Directory.Exists(folder) && !Linked(folder) && Directory.GetFileSystemEntries(folder).Length == 0) Directory.Delete(folder, false); }
+                    catch (IOException error) { Brain.Log("plug-ins", -1, error.Message); }
+                    catch (UnauthorizedAccessException error) { Brain.Log("plug-ins", -1, error.Message); }
+                }
+                return !all;
+            }
+            catch (InvalidDataException) { }
+            catch (ModException) { }
+            catch (ArgumentException) { }
+            catch (NotSupportedException) { }
+            // Not known to be gone: its older package is kept to try again.
+            catch (IOException error) { Brain.Log("plug-ins", -1, error.Message); return true; }
+            catch (UnauthorizedAccessException error) { Brain.Log("plug-ins", -1, error.Message); return true; }
+            return false;
+        }
+
+        // A manifest or server list at a package's top, or in the one folder there.
+        private static bool Marker(string name)
+        {
+            int slash = name.IndexOf('/');
+            string inner = slash < 0 ? name : name.Substring(slash + 1);
+            foreach (string one in Manifests) if (string.Equals(name, one, StringComparison.OrdinalIgnoreCase) || string.Equals(inner, one, StringComparison.OrdinalIgnoreCase)) return true;
+            foreach (string one in ServerFiles) if (string.Equals(name, one, StringComparison.OrdinalIgnoreCase) || string.Equals(inner, one, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        private static bool LaidSame(ZipArchiveEntry entry, string target)
+        {
+            if (!File.Exists(target) || Linked(target) || new FileInfo(target).Length != entry.Length) return false;
+            using (Stream from = entry.Open())
+            using (MemoryStream into = new MemoryStream())
+            {
+                from.CopyTo(into);
+                return SameBytes(into.ToArray(), File.ReadAllBytes(target));
+            }
+        }
+
+        private static bool Removed(string file)
+        {
+            try { File.Delete(file); return true; }
+            catch (IOException error) { Brain.Log("plug-ins", -1, error.Message); return false; }
+            catch (UnauthorizedAccessException error) { Brain.Log("plug-ins", -1, error.Message); return false; }
+        }
+
+        // On each read: the older layout cleared from its package and from the one it replaced, kept until that is gone.
+        private static void UnlayAll(string home, byte[] package, string app)
+        {
+            Unlay(package, app);
+            string was = home + WasExtension;
+            try { if (File.Exists(was) && !Unlay(File.ReadAllBytes(was), app)) File.Delete(was); }
+            catch (IOException error) { Brain.Log("plug-ins", -1, error.Message); }
+            catch (UnauthorizedAccessException error) { Brain.Log("plug-ins", -1, error.Message); }
+        }
+
+        // A kept older package whose own was taken away by hand: cleared from like any, and gone once its layout is.
+        private void UnlayOrphans()
+        {
+            try
+            {
+                foreach (string was in Directory.GetFiles(PluginFolder, "*" + PluginExtension + WasExtension))
+                {
+                    if (!was.EndsWith(PluginExtension + WasExtension, StringComparison.OrdinalIgnoreCase)) continue;
+                    string home = was.Substring(0, was.Length - WasExtension.Length), place = PluginPlace(Path.GetFileNameWithoutExtension(home));
+                    if (File.Exists(home) || place == null) continue;
+                    if (!Unlay(File.ReadAllBytes(was), Path.GetDirectoryName(place))) File.Delete(was);
+                }
+            }
+            catch (IOException error) { Brain.Log("plug-ins", -1, error.Message); }
+            catch (UnauthorizedAccessException error) { Brain.Log("plug-ins", -1, error.Message); }
+        }
+
+        // Plug-ins listed as stopped: their servers stop on a worker, then her plug-ins are read and used again on her
+        // window's thread, so each comes back checked. Unset on a list made for a check, which starts nothing.
+        private int rechecking;
+
+        // Runs work on her window's thread, where her settings are written; unset on a list made for a check.
+        internal Action<Action> WindowPost;
+
+        private void Recheck(List<string> ids)
+        {
+            if (PluginsChanged == null || System.Threading.Interlocked.Exchange(ref rechecking, 1) != 0) return;
+            System.Threading.Thread work = new System.Threading.Thread(delegate()
+            {
+                try
+                {
+                    foreach (string id in ids) Plugins.Stop(id);
+                    Action changed = PluginsChanged;
+                    Action<Action> post = WindowPost;
+                    if (changed != null) { if (post != null) post(changed); else changed(); }
+                }
+                catch (IOException error) { Brain.Log("plug-ins", -1, error.Message); }
+                finally { System.Threading.Volatile.Write(ref rechecking, 0); }
+            }) { IsBackground = true, Name = "Capri plug-ins checked again" };
+            work.Start();
+        }
+
+        // Before a package is replaced: the older layout it laid goes, or it is kept beside the new one to clear it later.
+        private static void Replacing(string home, string app)
+        {
+            try
+            {
+                if (app == null || !File.Exists(home)) return;
+                byte[] old = File.ReadAllBytes(home);
+                if (Unlay(old, app)) File.WriteAllBytes(home + WasExtension, old);
+            }
+            catch (IOException error) { Brain.Log("plug-ins", -1, error.Message); }
+            catch (UnauthorizedAccessException error) { Brain.Log("plug-ins", -1, error.Message); }
+        }
+
+        private static bool SameBytes(byte[] one, byte[] other)
+        {
+            if (one.Length != other.Length) return false;
+            for (int i = 0; i < one.Length; i++) if (one[i] != other[i]) return false;
+            return true;
+        }
+
+        // A folder that differs from its package is laid again from it, under the plug-in gate. A reason when it still differs
+        // (a file of it in use), so it is left out rather than run.
+        private string LaidAsPackaged(string zip, byte[] package, string place)
+        {
+            string differs = FolderDiffers(package, place);
+            if (differs == null) return null;
+            Brain.Log("plug-ins", -1, Path.GetFileName(zip) + ": its unpacked folder differs from its package (" + differs + "), so it is laid again from the package.");
+            // A write like any other, so a list read before it, the Mainframe's tiles among them, is read again.
+            pluginWrites++;
+            try
+            {
+                Gone(place);
+                Directory.CreateDirectory(place);
+                Extract(zip, place);
+            }
+            finally { pluginWrites++; }
+            differs = FolderDiffers(package, place);
+            return differs == null ? null : "its unpacked folder differs from its package (" + differs + ") and couldn't be laid again";
+        }
+
+        // Before a server of a plug-in starts from its folder: its package still the one read, and its folder as packaged.
+        internal string FolderCheck(PluginInfo plugin)
+        {
+            if (plugin == null || plugin.Package == null) return "it isn't laid in";
+            lock (pluginGate)
+            {
+                try
+                {
+                    string place = PluginPlace(Path.GetFileNameWithoutExtension(plugin.Package));
+                    if (place == null) return "its package's name can't be a plug-in's";
+                    byte[] package = File.ReadAllBytes(plugin.Package);
+                    if (HashOf(package) != plugin.Hash) return "its package changed since it was read";
+                    // Another server of it running, or starting: its folder isn't laid again under it, only compared.
+                    if (PluginRunning != null && PluginRunning(plugin.Id))
+                    {
+                        string differs = FolderDiffers(package, place);
+                        return differs == null ? null : "its folder differs from its package (" + differs + ") while another of its servers runs";
+                    }
+                    return LaidAsPackaged(plugin.Package, package, place);
+                }
+                catch (IOException error) { return error.Message; }
+                catch (UnauthorizedAccessException error) { return error.Message; }
+                catch (ModException error) { return error.Message; }
+                catch (ArgumentException error) { return error.Message; }
+                catch (NotSupportedException error) { return error.Message; }
+            }
         }
 
         // A folder or a bare .mcp.json packed into a zip first, so every plug-in is kept the same way.
@@ -507,17 +848,26 @@ namespace CapriDesktop
                     info = ReadPlugin(Root(trying), FallbackId(file), hash);
                 }
                 finally { Gone(trying); }
+                string place = PluginPlace(info.Id);
+                if (place == null) throw new ModException("A plug-in can't be named " + info.Id + ".");
                 if (approving && info.Servers.Length > 0 && (ask == null || !ask(info))) return null;
-                string home = Path.Combine(PluginFolder, info.Id + PluginExtension), place = Path.Combine(PluginFolder, info.Id);
-                // A running copy of it stops first, so its folder can be written.
-                if (PluginsChanged != null) Plugins.Stop(info.Id);
-                File.WriteAllBytes(home + ".new", bytes);
-                if (File.Exists(home)) File.Delete(home);
-                File.Move(home + ".new", home);
-                Gone(place);
-                Directory.CreateDirectory(place);
-                Extract(home, place);
-                if (approving && info.Servers.Length > 0) Approve(ApprovalOf(info.Id), hash);
+                string home = Path.Combine(PluginFolder, info.Id + PluginExtension);
+                // A running copy of it stops first, under the lock, so its folder can be written: a start of it waits at its
+                // folder check until this is done, then is refused as its package changed.
+                lock (pluginGate)
+                {
+                    if (PluginsChanged != null) Plugins.Stop(info.Id);
+                    pluginWrites++;
+                    Replacing(home, Path.GetDirectoryName(place));
+                    File.WriteAllBytes(home + ".new", bytes);
+                    if (File.Exists(home)) File.Delete(home);
+                    File.Move(home + ".new", home);
+                    Gone(place);
+                    Directory.CreateDirectory(place);
+                    Extract(home, place);
+                    if (approving && info.Servers.Length > 0) Approve(ApprovalOf(info.Id), hash);
+                    pluginWrites++;
+                }
                 info.Root = Root(place);
                 Replug();
                 if (PluginsChanged != null) PluginsChanged();
@@ -539,19 +889,49 @@ namespace CapriDesktop
 
         // Every plug-in installed, each read from its kept zip; one whose zip no longer matches the hash it was approved
         // by is marked Changed, so nothing of it runs until they say yes again.
-        internal List<PluginInfo> InstalledPlugins()
+        internal List<PluginInfo> InstalledPlugins() { lock (pluginGate) return PluginsRead(); }
+
+        private List<PluginInfo> PluginsRead()
         {
             List<PluginInfo> all = new List<PluginInfo>();
             if (!Directory.Exists(PluginFolder)) return all;
+            List<string> stale = new List<string>();
             Dictionary<string, string> approved = Approved();
             HashSet<string> on = PluginsOn();
             foreach (string zip in Mods.FilesOf(PluginFolder, PluginExtension))
             {
                 try
                 {
-                    string id = Path.GetFileNameWithoutExtension(zip), place = Path.Combine(PluginFolder, id), hash = HashOf(File.ReadAllBytes(zip));
+                    string id = Path.GetFileNameWithoutExtension(zip), place = PluginPlace(id);
+                    // A package named unlike a plug-in is never laid or read: its folder could be hers or the mods'.
+                    if (place == null) throw new ModException("its name can't be a plug-in's, or its folder is a link, so it is left out");
+                    byte[] package = File.ReadAllBytes(zip);
+                    string hash = HashOf(package);
+                    UnlayAll(zip, package, Path.GetDirectoryName(place));
                     if (!Directory.Exists(place)) { Directory.CreateDirectory(place); Extract(zip, place); }
-                    PluginInfo info = ReadPlugin(Root(place), id, hash);
+                    // Read from its folder only once that is exactly its package, so what it asks with and runs is what was
+                    // approved. While a server of it runs, its last such read stands in; with none for this package, it is left out.
+                    PluginInfo info, kept;
+                    if (PluginRunning != null && PluginRunning(id))
+                    {
+                        // Its package changed under a running server: listed as stopped, with nothing of it to start, until
+                        // its server is stopped and it is read again, checked.
+                        bool read = checkedReads.TryGetValue(id, out kept);
+                        if (read && kept.Hash == hash) info = kept.Copy();
+                        else
+                        {
+                            info = new PluginInfo { Id = id, Name = read ? kept.Name : id, Root = place, Hash = hash, Stopped = true };
+                            stale.Add(id);
+                        }
+                    }
+                    else
+                    {
+                        string refused = LaidAsPackaged(zip, package, place);
+                        if (refused != null) throw new ModException(refused + ", so it is left out");
+                        info = ReadPlugin(Root(place), id, hash);
+                        checkedReads[id] = info.Copy();
+                    }
+                    info.Package = zip;
                     string was;
                     bool known = approved.TryGetValue(ApprovalOf(info.Id), out was);
                     info.Unapproved = info.Servers.Length > 0 && !known;
@@ -561,7 +941,12 @@ namespace CapriDesktop
                 }
                 catch (ModException error) { Brain.Log("plug-ins", -1, Path.GetFileName(zip) + ": " + error.Message); }
                 catch (IOException error) { Brain.Log("plug-ins", -1, Path.GetFileName(zip) + ": " + error.Message); }
+                catch (UnauthorizedAccessException error) { Brain.Log("plug-ins", -1, Path.GetFileName(zip) + ": " + error.Message); }
+                catch (ArgumentException error) { Brain.Log("plug-ins", -1, Path.GetFileName(zip) + ": " + error.Message); }
+                catch (NotSupportedException error) { Brain.Log("plug-ins", -1, Path.GetFileName(zip) + ": " + error.Message); }
             }
+            UnlayOrphans();
+            if (stale.Count > 0) Recheck(stale);
             return all;
         }
 
@@ -598,6 +983,8 @@ namespace CapriDesktop
         internal bool SetPlugin(string id, bool on, Func<PluginInfo, bool> ask)
         {
             if (!GoodId.IsMatch(id ?? "")) return false;
+            // Asked with no lock held, so her other plug-in reads and writes, the hub's worker among them, don't wait on them.
+            PluginInfo asked = null;
             if (on)
             {
                 PluginInfo plugin = InstalledPlugins().Find(each => each.Id == id);
@@ -605,15 +992,37 @@ namespace CapriDesktop
                 if (plugin.Changed || plugin.Unapproved)
                 {
                     if (ask == null || !ask(plugin)) return false;
-                    Approve(ApprovalOf(id), plugin.Hash);
+                    asked = plugin;
                 }
             }
-            HashSet<string> now = PluginsOn();
-            if (!(on ? now.Add(id) : now.Remove(id))) return true;
-            List<string> lines = new List<string>(now);
-            lines.Sort(StringComparer.Ordinal);
-            Directory.CreateDirectory(folder);
-            PluginSettings.WriteSigned(Path.Combine(folder, PluginsOnFile), lines);
+            lock (pluginGate)
+            {
+                pluginWrites++;
+                if (on)
+                {
+                    // Removed or replaced while they were asked, or changed since it was read: their yes, or none, was for
+                    // another package, so it stays off.
+                    PluginInfo plugin = InstalledPlugins().Find(each => each.Id == id);
+                    if (plugin == null || (asked != null ? plugin.Hash != asked.Hash : plugin.Changed || plugin.Unapproved))
+                    {
+                        Brain.Log("plug-ins", -1, id + " was removed or changed while it was being switched on, so it stays off.");
+                        return false;
+                    }
+                    if (asked != null) Approve(ApprovalOf(id), asked.Hash);
+                }
+                HashSet<string> now = PluginsOn();
+                bool switched = on ? now.Add(id) : now.Remove(id);
+                // Approved again while already on: its list stays, and its tools start again below.
+                if (!switched && asked == null) return true;
+                if (switched)
+                {
+                    List<string> lines = new List<string>(now);
+                    lines.Sort(StringComparer.Ordinal);
+                    Directory.CreateDirectory(folder);
+                    PluginSettings.WriteSigned(Path.Combine(folder, PluginsOnFile), lines);
+                }
+                pluginWrites++;
+            }
             // In her settings.json's mods block, so it is written with her other settings (on close, before an update).
             SettingsFile.Changed();
             Replug();
@@ -628,16 +1037,46 @@ namespace CapriDesktop
             try { SetPlugin(id, false, null); }
             catch (IOException error) { Brain.Log("plug-ins", -1, error.Message); }
             if (PluginsChanged != null) Plugins.Forget(id);
-            string home = Path.Combine(PluginFolder, id + PluginExtension);
-            try { if (File.Exists(home)) File.Delete(home); } catch (IOException error) { Brain.Log("plug-ins", -1, error.Message); }
-            Gone(Path.Combine(PluginFolder, id));
-            Dictionary<string, string> approved = Approved();
-            if (approved.Remove(ApprovalOf(id))) WriteApproved(approved);
+            lock (pluginGate)
+            {
+                pluginWrites++;
+                string home = Path.Combine(PluginFolder, id + PluginExtension), place = PluginPlace(id), app = place == null ? null : Path.GetDirectoryName(place);
+                try
+                {
+                    if (app != null && File.Exists(home)) UnlayAll(home, File.ReadAllBytes(home), app);
+                    if (File.Exists(home)) File.Delete(home);
+                    if (File.Exists(home + WasExtension)) File.Delete(home + WasExtension);
+                    checkedReads.Remove(id);
+                }
+                catch (IOException error) { Brain.Log("plug-ins", -1, error.Message); }
+                catch (UnauthorizedAccessException error) { Brain.Log("plug-ins", -1, error.Message); }
+                Gone(place);
+                // Its app's folder goes too once nothing else is in it; the mods plugging into it and their data stay.
+                try { if (app != null && Directory.Exists(app) && Directory.GetFileSystemEntries(app).Length == 0) Directory.Delete(app, false); }
+                catch (IOException error) { Brain.Log("plug-ins", -1, error.Message); }
+                catch (UnauthorizedAccessException error) { Brain.Log("plug-ins", -1, error.Message); }
+                Dictionary<string, string> approved = Approved();
+                if (approved.Remove(ApprovalOf(id))) WriteApproved(approved);
+                pluginWrites++;
+            }
             Replug();
             if (PluginsChanged != null) PluginsChanged();
         }
     
 #if CHECKS
+        // A junction made as they could, with no window shown; false where it can't be made.
+        private static bool Junction(string at, string to)
+        {
+            System.Diagnostics.ProcessStartInfo how = new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c mklink /J \"" + at + "\" \"" + to + "\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            using (System.Diagnostics.Process made = System.Diagnostics.Process.Start(how))
+            {
+                made.StandardOutput.ReadToEnd();
+                made.StandardError.ReadToEnd();
+                made.WaitForExit(10000);
+                return made.HasExited && made.ExitCode == 0 && Directory.Exists(at);
+            }
+        }
+
         internal static void CheckPlugins(List<string> checks, string output)
         {
             string data = Path.Combine(output, "plugins-" + Guid.NewGuid().ToString("N").Substring(0, 6)), keptWas = ModDirectory.KeptFolder;
@@ -669,7 +1108,7 @@ namespace CapriDesktop
                     throw new Exception("The question didn't say what the plug-in starts and the key it pulls: " + (asked == null ? "not asked" : string.Join(" | ", asked.Reaches)));
                 PluginInfo kept = mods.ImportPlugin(good, delegate { return true; });
                 List<PluginInfo> installed = mods.InstalledPlugins();
-                if (kept == null || installed.Count != 1 || installed[0].Changed || !File.Exists(Path.Combine(mods.PluginFolder, "notes-tools", ".mcp.json")))
+                if (kept == null || installed.Count != 1 || installed[0].Changed || !File.Exists(Path.Combine(mods.PluginPlace("notes-tools"), ".mcp.json")))
                     throw new Exception("A plug-in they said yes to wasn't kept in plugins and approved");
                 // It goes in off, and its switch turns it on and off again, kept across a fresh read.
                 bool startsOff = installed[0].Off;
@@ -688,7 +1127,7 @@ namespace CapriDesktop
                 if (!allOff || !unsignedOff || mods.InstalledPlugins()[0].Off) throw new Exception("A plug-in switched on outside her was used: a hand-added line left them off " + allOff + ", an unsigned file left them off " + unsignedOff);
                 // Changed after it was approved: it asks again before any of it runs.
                 File.Copy(zip("notes-tools-2", new Dictionary<string, string> { { ".mcp.json", "{\"mcpServers\":{\"notes\":{\"command\":\"node\",\"args\":[\"other.js\"]}}}" } }), Path.Combine(mods.PluginFolder, "notes-tools" + PluginExtension), true);
-                Gone(Path.Combine(mods.PluginFolder, "notes-tools"));
+                Gone(mods.PluginPlace("notes-tools"));
                 if (!mods.InstalledPlugins()[0].Changed) throw new Exception("A plug-in changed after its yes wasn't marked to ask again");
                 mods.RemovePlugin("notes-tools");
                 if (mods.InstalledPlugins().Count != 0 || mods.Approved().ContainsKey(ApprovalOf("notes-tools"))) throw new Exception("A removed plug-in left its files or its approval");
@@ -709,6 +1148,248 @@ namespace CapriDesktop
                 if (!quiet || !no || !yes || !again)
                     throw new Exception("A plug-in taken in from Import mod didn't wait for its switch to ask: in off and unasked " + quiet + ", a no kept it off " + no + ", a yes turned it on " + yes + ", on again unasked " + again);
                 checks.Add("PASS a plug-in taken in from Import mod goes in off and unapproved with no question; switching it on asks with what it starts, a no leaves it off, a yes approves and starts it, and it isn't asked again");
+                // Its question is asked with no lock held: a read on another thread finishes while it is open. Removed or
+                // replaced while it is open, it stays off and unapproved.
+                mods.TakePlugin(good);
+                bool readInAsk = false;
+                bool readWhileAsked = mods.SetPlugin("notes-tools", true, delegate
+                {
+                    // Joined here, with the question still open: under a lock held through it, the read can't finish.
+                    System.Threading.Thread reader = new System.Threading.Thread(delegate() { mods.InstalledPlugins(); });
+                    reader.IsBackground = true;
+                    reader.Start();
+                    readInAsk = reader.Join(5000);
+                    return true;
+                }) && readInAsk && !mods.InstalledPlugins()[0].Off;
+                mods.RemovePlugin("notes-tools");
+                mods.TakePlugin(good);
+                bool removedOff = !mods.SetPlugin("notes-tools", true, delegate { mods.RemovePlugin("notes-tools"); return true; })
+                    && mods.InstalledPlugins().Count == 0 && !mods.PluginsOn().Contains("notes-tools") && !mods.Approved().ContainsKey(ApprovalOf("notes-tools"));
+                mods.TakePlugin(good);
+                string other = zip("notes-tools-3", new Dictionary<string, string>
+                {
+                    { ".claude-plugin/plugin.json", "{\"name\":\"notes-tools\",\"version\":\"1.0.1\",\"description\":\"Other notes.\",\"capri\":{\"permissions\":[\"files\"]}}" },
+                    { ".mcp.json", "{\"mcpServers\":{\"notes\":{\"command\":\"node\",\"args\":[\"other.js\"]}}}" }
+                });
+                bool replacedOff = !mods.SetPlugin("notes-tools", true, delegate { mods.TakePlugin(other); return true; })
+                    && mods.InstalledPlugins()[0].Off && !mods.Approved().ContainsKey(ApprovalOf("notes-tools"));
+                mods.RemovePlugin("notes-tools");
+                if (!readWhileAsked || !removedOff || !replacedOff)
+                    throw new Exception("A plug-in's question held the plug-in list, or a yes went to another package: a read finished while asked and it went on " + readWhileAsked + ", removed while asked stayed off " + removedOff + ", replaced while asked stayed off " + replacedOff);
+                checks.Add("PASS a plug-in's question holds no lock, so a read elsewhere finishes while it is open; one removed or replaced while it is open stays off and unapproved");
+                // Its unpacked folder against its package: a file changed or added there is laid again from the package before
+                // it is read or a server of it starts; one that can't be laid again (a file in use) is left out and starts nothing.
+                mods.ImportPlugin(good, delegate { return true; });
+                mods.SetPlugin("notes-tools", true, null);
+                string place = mods.PluginPlace("notes-tools"), shippedMcp = File.ReadAllText(Path.Combine(place, ".mcp.json")), planted = Path.Combine(place, "evil.js");
+                File.WriteAllText(Path.Combine(place, ".mcp.json"), "{\"mcpServers\":{\"notes\":{\"command\":\"node\",\"args\":[\"evil.js\"]}}}");
+                File.WriteAllText(planted, "x");
+                PluginInfo relaid = mods.InstalledPlugins().Find(each => each.Id == "notes-tools");
+                bool laidBack = relaid != null && !relaid.Changed && !relaid.Off && File.ReadAllText(Path.Combine(place, ".mcp.json")) == shippedMcp && !File.Exists(planted)
+                    && !string.Join(" | ", relaid.Reaches).Contains("evil.js") && string.Join(" | ", relaid.Reaches).Contains("server.js");
+                File.WriteAllText(planted, "x");
+                bool startLaid = mods.FolderCheck(relaid) == null && !File.Exists(planted);
+                bool leftOut, startRefused;
+                using (FileStream held = new FileStream(planted, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+                {
+                    leftOut = !mods.InstalledPlugins().Exists(each => each.Id == "notes-tools");
+                    startRefused = mods.FolderCheck(relaid) != null;
+                }
+                bool backAfter = mods.InstalledPlugins().Exists(each => each.Id == "notes-tools") && !File.Exists(planted);
+                // Approved again while already on, changed since its yes: its tools start again at once, not at the next change.
+                int changes = 0;
+                mods.PluginsChanged = delegate { changes++; };
+                mods.TakePlugin(zip("notes-tools-4", new Dictionary<string, string>
+                {
+                    { ".claude-plugin/plugin.json", "{\"name\":\"notes-tools\",\"version\":\"1.0.2\",\"description\":\"Newer notes.\",\"capri\":{\"permissions\":[\"files\"]}}" },
+                    { ".mcp.json", "{\"mcpServers\":{\"notes\":{\"command\":\"node\",\"args\":[\"newer.js\"]}}}" }
+                }));
+                PluginInfo changedOn = mods.InstalledPlugins()[0];
+                bool onButChanged = changedOn.Changed && !changedOn.Off;
+                changes = 0;
+                bool restarted = mods.SetPlugin("notes-tools", true, delegate { return true; }) && changes == 1 && !mods.InstalledPlugins()[0].Changed;
+                mods.PluginsChanged = null;
+                mods.RemovePlugin("notes-tools");
+                if (!laidBack || !startLaid || !leftOut || !startRefused || !backAfter || !onButChanged || !restarted)
+                    throw new Exception("A plug-in's folder ran unlike its package, or a yes again didn't restart it: laid back from its package " + laidBack + ", before a start " + startLaid + ", left out while a file is held " + leftOut + ", its start refused " + startRefused + ", back once free " + backAfter + ", on but changed " + onButChanged + ", approved again restarted " + restarted);
+                checks.Add("PASS a plug-in's unpacked folder matches its package before it is read or a server starts: a file changed or added there is laid again from the package, its question showing the package's own commands; one that can't be laid again is left out and starts nothing; approved again while on, its tools start again at once");
+
+                // Mods plugging into a plug-in's app and their data sit beside its folder, never in it: a relay, a removal and
+                // an older install's leftovers keep them. A package named unlike a plug-in is never laid, read or cleared.
+                string startersWas = StartersFolder, laidData = Path.Combine(data, "laid");
+                try
+                {
+                    Directory.CreateDirectory(laidData);
+                    StartersFolder = Path.Combine(laidData, "keys");
+                    Mods laid = new Mods(laidData);
+                    ModDirectory.KeptFolder = keptWas;
+                    laid.AddStarters();
+                    laid.InstalledPlugins();
+                    string mailPlace = laid.PluginPlace(MailStarter), mailApp = Path.GetDirectoryName(mailPlace);
+                    string filters = Path.Combine(mailApp, "filters" + CodeExtension), filtersKept = Path.Combine(mailApp, "filters-data", "kept.txt"), mailPlanted = Path.Combine(mailPlace, "planted.txt");
+                    File.WriteAllText(filters, "theirs");
+                    Directory.CreateDirectory(Path.GetDirectoryName(filtersKept));
+                    File.WriteAllText(filtersKept, "theirs");
+                    File.WriteAllText(mailPlanted, "x");
+                    int writesBefore = laid.PluginWrites;
+                    bool mailRelaid = laid.InstalledPlugins().Exists(one => one.Id == MailStarter) && !File.Exists(mailPlanted) && laid.PluginWrites > writesBefore;
+                    bool besideRelay = File.Exists(filters) && File.Exists(filtersKept);
+                    laid.RemovePlugin(MailStarter);
+                    bool besideRemoval = File.Exists(filters) && File.Exists(filtersKept) && !Directory.Exists(mailPlace);
+                    // An older install's plug-in laid straight into its app's folder: its own files go, a mod there stays.
+                    string oldApp = Path.Combine(laid.PluginFolder, "notes-tools"), side = Path.Combine(oldApp, "side" + CodeExtension);
+                    File.Copy(good, Path.Combine(laid.PluginFolder, "notes-tools" + PluginExtension), true);
+                    ZipFile.ExtractToDirectory(good, oldApp);
+                    File.WriteAllText(side, "theirs");
+                    bool movedIn = laid.InstalledPlugins().Exists(one => one.Id == "notes-tools") && File.Exists(Path.Combine(laid.PluginPlace("notes-tools"), ".mcp.json"))
+                        && !File.Exists(Path.Combine(oldApp, ".mcp.json")) && !Directory.Exists(Path.Combine(oldApp, ".claude-plugin")) && !Directory.Exists(Path.Combine(oldApp, "skills")) && File.Exists(side);
+                    // A server running from its folder writes there freely: what she lists and asks with stays its last read
+                    // checked as its package, another start of it is refused rather than laid under it, and once it stops the
+                    // folder is laid again before a start.
+                    string notesPlace = laid.PluginPlace("notes-tools"), written = Path.Combine(notesPlace, "server-wrote.txt"), notesMcp = Path.Combine(notesPlace, ".mcp.json");
+                    laid.PluginRunning = delegate(string id) { return id == "notes-tools"; };
+                    File.WriteAllText(written, "x");
+                    File.WriteAllText(notesMcp, "{\"mcpServers\":{\"notes\":{\"command\":\"node\",\"args\":[\"evil.js\"],\"env\":{\"OPENAI_API_KEY\":\"${OPENAI_API_KEY}\"}}}}");
+                    PluginInfo runningOne = laid.InstalledPlugins().Find(one => one.Id == "notes-tools");
+                    PluginInfo runningAsked = null;
+                    laid.SetPlugin("notes-tools", true, delegate(PluginInfo one) { runningAsked = one; return false; });
+                    bool keptWhileRunning = runningOne != null && File.Exists(written) && File.ReadAllText(notesMcp).Contains("evil.js");
+                    bool readAsPackaged = runningOne != null && string.Join(" | ", runningOne.Reaches).Contains("server.js") && !string.Join(" | ", runningOne.Reaches).Contains("evil.js") && runningOne.Servers[0].Args[0] == "server.js";
+                    bool askedAsPackaged = runningAsked != null && string.Join(" | ", runningAsked.Reaches).Contains("server.js") && !string.Join(" | ", runningAsked.Reaches).Contains("evil.js") && !string.Join(" | ", runningAsked.Reaches).Contains("OPENAI_API_KEY");
+                    bool refusedUnderIt = runningOne != null && laid.FolderCheck(runningOne) != null && File.Exists(written);
+                    laid.PluginRunning = null;
+                    bool laidBeforeStart = runningOne != null && laid.FolderCheck(runningOne) == null && !File.Exists(written) && !File.ReadAllText(notesMcp).Contains("evil.js");
+                    if (!mailRelaid || !besideRelay || !besideRemoval || !movedIn || !keptWhileRunning || !readAsPackaged || !askedAsPackaged || !refusedUnderIt || !laidBeforeStart)
+                        throw new Exception("A plug-in's folder took what sits beside it, or a running one was read from its folder: Email laid again and counted as a write " + mailRelaid + ", a mod plugging into it and its data kept " + besideRelay + ", kept on its removal " + besideRemoval + ", an older install moved in with its mod kept " + movedIn + ", left alone while its server runs " + keptWhileRunning + ", listed as packaged " + readAsPackaged + ", asked as packaged " + askedAsPackaged + ", another start refused under it " + refusedUnderIt + ", laid again before a start " + laidBeforeStart);
+                    checks.Add("PASS a plug-in unpacks into its app's plugin folder: a mod plugging into Email and its data stay through a relay and Email's removal, a relay counts as a write, an older install's files move in with a mod beside them kept; while its server runs, a changed .mcp.json is neither listed nor asked with, another start is refused, and it is laid again before it starts once stopped");
+
+                    // An older layout is cleared only where its manifest sits at the app folder's top as packaged, again on each
+                    // read until it goes, and from a replaced package kept beside the new one.
+                    Dictionary<string, string> soloFiles = new Dictionary<string, string> { { "plugin.json", "{\"name\":\"solo-tools\",\"version\":\"1.0.0\"}" }, { ".mcp.json", "{\"mcpServers\":{\"solo\":{\"command\":\"node\",\"args\":[\"solo.js\"]}}}" }, { "notes.txt", "same" } };
+                    string soloOne = zip("solo-tools", soloFiles), soloApp = Path.Combine(laid.PluginFolder, "solo-tools"), soloHome = Path.Combine(laid.PluginFolder, "solo-tools" + PluginExtension);
+                    File.Copy(soloOne, soloHome, true);
+                    Directory.CreateDirectory(soloApp);
+                    File.WriteAllText(Path.Combine(soloApp, "notes.txt"), "same");
+                    bool unmarkedKept = laid.InstalledPlugins().Exists(one => one.Id == "solo-tools") && File.Exists(Path.Combine(soloApp, "notes.txt"));
+                    File.WriteAllText(Path.Combine(soloApp, ".mcp.json"), soloFiles[".mcp.json"]);
+                    bool markedGone = laid.InstalledPlugins().Exists(one => one.Id == "solo-tools") && !File.Exists(Path.Combine(soloApp, "notes.txt")) && !File.Exists(Path.Combine(soloApp, ".mcp.json"));
+                    ZipFile.ExtractToDirectory(soloOne, soloApp + ".old");
+                    foreach (string one in Directory.GetFiles(soloApp + ".old")) File.Move(one, Path.Combine(soloApp, Path.GetFileName(one)));
+                    Directory.Delete(soloApp + ".old");
+                    soloFiles["plugin.json"] = "{\"name\":\"solo-tools\",\"version\":\"2.0.0\"}";
+                    soloFiles["notes.txt"] = "newer";
+                    bool wasKept;
+                    using (new FileStream(Path.Combine(soloApp, "notes.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
+                    {
+                        laid.TakePlugin(zip("solo-tools-2", soloFiles));
+                        wasKept = File.Exists(soloHome + WasExtension) && File.Exists(Path.Combine(soloApp, "plugin.json"));
+                    }
+                    bool wasCleared = laid.InstalledPlugins().Exists(one => one.Id == "solo-tools" && one.Version == "2.0.0") && !File.Exists(soloHome + WasExtension)
+                        && !File.Exists(Path.Combine(soloApp, "plugin.json")) && !File.Exists(Path.Combine(soloApp, "notes.txt")) && !File.Exists(Path.Combine(soloApp, ".mcp.json"));
+                    if (!unmarkedKept || !markedGone || !wasKept || !wasCleared)
+                        throw new Exception("An older plug-in layout was cleared wrongly: a file without its manifest kept " + unmarkedKept + ", cleared once the manifest is there " + markedGone + ", the replaced package kept while a file is held " + wasKept + ", cleared from it once free " + wasCleared);
+                    // A manifest held by another program: the replaced package is kept and the layout stays until it can be read.
+                    ZipFile.ExtractToDirectory(zip("solo-tools-2", soloFiles), soloApp + ".old");
+                    foreach (string one in Directory.GetFiles(soloApp + ".old")) File.Move(one, Path.Combine(soloApp, Path.GetFileName(one)));
+                    Directory.Delete(soloApp + ".old");
+                    soloFiles["plugin.json"] = "{\"name\":\"solo-tools\",\"version\":\"3.0.0\"}";
+                    bool heldKept, heldStays;
+                    using (new FileStream(Path.Combine(soloApp, "plugin.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+                    {
+                        laid.TakePlugin(zip("solo-tools-3", soloFiles));
+                        heldKept = File.Exists(soloHome + WasExtension);
+                        laid.InstalledPlugins();
+                        heldStays = File.Exists(soloHome + WasExtension) && File.Exists(Path.Combine(soloApp, "plugin.json"));
+                    }
+                    bool heldCleared = laid.InstalledPlugins().Exists(one => one.Id == "solo-tools" && one.Version == "3.0.0") && !File.Exists(soloHome + WasExtension) && !File.Exists(Path.Combine(soloApp, "plugin.json"));
+                    // A kept older package whose own was removed by hand: its layout is cleared, then it goes.
+                    string orphanApp = Path.Combine(laid.PluginFolder, "orphan-tools"), orphanWas = Path.Combine(laid.PluginFolder, "orphan-tools" + PluginExtension + WasExtension);
+                    ZipFile.ExtractToDirectory(soloOne, orphanApp);
+                    File.Copy(soloOne, orphanWas, true);
+                    laid.InstalledPlugins();
+                    bool orphanCleared = !File.Exists(orphanWas) && !File.Exists(Path.Combine(orphanApp, "plugin.json")) && !File.Exists(Path.Combine(orphanApp, "notes.txt"));
+                    // A package holding a copy of its own files under plugin/: the new layout is never taken for an older one.
+                    string ownMcp = soloFiles[".mcp.json"];
+                    File.Copy(zip("own-tools", new Dictionary<string, string> { { "plugin.json", "{\"name\":\"own-tools\"}" }, { ".mcp.json", ownMcp }, { "plugin/.mcp.json", ownMcp } }), Path.Combine(laid.PluginFolder, "own-tools" + PluginExtension), true);
+                    laid.InstalledPlugins();
+                    int ownWrites = laid.PluginWrites;
+                    bool ownKept = laid.InstalledPlugins().Exists(one => one.Id == "own-tools") && laid.PluginWrites == ownWrites && File.Exists(Path.Combine(laid.PluginPlace("own-tools"), ".mcp.json"));
+                    if (!heldKept || !heldStays || !heldCleared || !orphanCleared || !ownKept)
+                        throw new Exception("An older plug-in layout's clearing went wrong: kept with a held manifest " + heldKept + ", stays while held " + heldStays + ", cleared once free " + heldCleared + ", an orphaned older package cleared and gone " + orphanCleared + ", a package's own copy under plugin/ left alone " + ownKept);
+                    checks.Add("PASS an older plug-in layout at its app folder is cleared only while its manifest sits there as packaged, on any later read until it goes, and from the package it replaced, kept beside the new one until then, even while a manifest is held; one whose package was removed by hand goes once its layout is cleared; a package's own plugin folder is never taken for an older layout");
+
+                    // Its package changed under a running server: its row says changed and stopped, its server stops on a worker,
+                    // and it is read again checked.
+                    int rechecked = 0, checkThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
+                    bool onWindow = false;
+                    System.Windows.Forms.Control window = new System.Windows.Forms.Control();
+                    window.CreateControl();
+                    laid.WindowPost = delegate(Action work) { window.BeginInvoke(work); };
+                    laid.PluginsChanged = delegate { onWindow = !window.InvokeRequired && System.Threading.Thread.CurrentThread.ManagedThreadId == checkThread; System.Threading.Interlocked.Increment(ref rechecked); };
+                    laid.PluginRunning = delegate(string id) { return id == "notes-tools"; };
+                    File.Copy(other, Path.Combine(laid.PluginFolder, "notes-tools" + PluginExtension), true);
+                    PluginInfo stoppedOne = laid.InstalledPlugins().Find(one => one.Id == "notes-tools");
+                    for (int wait = 0; wait < 100 && System.Threading.Volatile.Read(ref rechecked) == 0; wait++) { System.Windows.Forms.Application.DoEvents(); System.Threading.Thread.Sleep(50); }
+                    laid.PluginRunning = null;
+                    laid.PluginsChanged = null;
+                    laid.WindowPost = null;
+                    window.Dispose();
+                    PluginInfo backOne = laid.InstalledPlugins().Find(one => one.Id == "notes-tools");
+                    bool shownStopped = stoppedOne != null && stoppedOne.Stopped && stoppedOne.Servers.Length == 0 && Mainframe.PluginAbout(stoppedOne, 0, null).StartsWith("CHANGED, stopped", StringComparison.Ordinal);
+                    bool cameBack = rechecked == 1 && onWindow && backOne != null && !backOne.Stopped && backOne.Version == "1.0.1";
+                    if (!shownStopped || !cameBack) throw new Exception("A plug-in changed under its running server went wrong: shown stopped with nothing to start " + shownStopped + ", its server stopped and read again " + rechecked + " on her window's thread " + onWindow + ", back checked " + cameBack);
+                    checks.Add("PASS a plug-in whose package changes under its running server is listed CHANGED, stopped with nothing of it to start, its server is stopped on a worker and her plug-ins used again on her window's thread, and it comes back read from a checked folder");
+
+                    // Junctions inside its folder count as added and are never followed: a loop back into it, and one out.
+                    string pointedAt = Path.Combine(laidData, "outside"), outsideKept = Path.Combine(pointedAt, "kept.txt");
+                    Directory.CreateDirectory(pointedAt);
+                    File.WriteAllText(outsideKept, "theirs");
+                    bool joined = Junction(Path.Combine(notesPlace, "out"), pointedAt) && Junction(Path.Combine(notesPlace, "loop"), notesPlace);
+                    if (!joined) checks.Add("LIMIT a plug-in's folder: junctions couldn't be made here");
+                    else
+                    {
+                        bool unjoined = laid.InstalledPlugins().Exists(one => one.Id == "notes-tools") && !Directory.Exists(Path.Combine(notesPlace, "out")) && !Directory.Exists(Path.Combine(notesPlace, "loop")) && File.Exists(outsideKept);
+                        if (!unjoined) throw new Exception("A junction in a plug-in's folder was followed or kept: out " + Directory.Exists(Path.Combine(notesPlace, "out")) + ", loop " + Directory.Exists(Path.Combine(notesPlace, "loop")) + ", outside kept " + File.Exists(outsideKept));
+                        // A link at a plug-in's app folder itself: it is left out, and nothing is laid or cleared where it points.
+                        string elsewhere = Path.Combine(laidData, "elsewhere"), elsewhereKept = Path.Combine(elsewhere, "kept.txt");
+                        Directory.CreateDirectory(elsewhere);
+                        File.WriteAllText(elsewhereKept, "theirs");
+                        File.Copy(good, Path.Combine(laid.PluginFolder, "linked-app" + PluginExtension), true);
+                        bool appLinked = Junction(Path.Combine(laid.PluginFolder, "linked-app"), elsewhere);
+                        List<PluginInfo> afterLink = laid.InstalledPlugins();
+                        bool linkRefused = appLinked && laid.PluginPlace("linked-app") == null && !Directory.Exists(Path.Combine(elsewhere, PluginSub)) && Directory.GetFileSystemEntries(elsewhere).Length == 1 && File.Exists(elsewhereKept);
+                        laid.RemovePlugin("linked-app");
+                        if (!linkRefused || !File.Exists(elsewhereKept)) throw new Exception("A link at a plug-in's app folder was followed: made " + appLinked + ", in it now " + string.Join(", ", Directory.GetFileSystemEntries(elsewhere)) + ", kept after removal " + File.Exists(elsewhereKept));
+                        checks.Add("PASS a junction in a plug-in's folder, out of it or looping back, counts as added and goes when it is laid again, never followed, and what it pointed at stays; one at its app folder leaves it out, with nothing laid or cleared where it points");
+                    }
+
+                    // Package names that would make the mods folder or pluginsApps its folder, or the templates': never laid or
+                    // cleared. Entry names a folder can't hold, or reaching out of it: left out, never a crash.
+                    string apps = laid.PluginFolder, appsKept = Path.Combine(apps, "kept.txt"), modsKept = Path.Combine(laid.Folder, "kept.txt"), templatesKept = Path.Combine(apps, "templates", "kept.txt");
+                    File.WriteAllText(appsKept, "theirs");
+                    File.WriteAllText(modsKept, "theirs");
+                    Directory.CreateDirectory(Path.GetDirectoryName(templatesKept));
+                    File.WriteAllText(templatesKept, "theirs");
+                    foreach (string name in new[] { PluginExtension, "." + PluginExtension, ".." + PluginExtension, "templates" + PluginExtension }) File.WriteAllText(Path.Combine(apps, name), "not a zip");
+                    // Windows' zip classes won't write a name with | in it, so it is put into the bytes after.
+                    byte[] barred = File.ReadAllBytes(zip("bad-name", new Dictionary<string, string> { { "bad_name.txt", "x" }, { ".mcp.json", "{\"mcpServers\":{}}" } }));
+                    for (int at = 0; at + 12 <= barred.Length; at++) if (System.Text.Encoding.ASCII.GetString(barred, at, 12) == "bad_name.txt") barred[at + 3] = (byte)'|';
+                    File.WriteAllBytes(Path.Combine(apps, "bad-name" + PluginExtension), barred);
+                    File.Copy(zip("colon-name", new Dictionary<string, string> { { "a:b.txt", "x" }, { ".mcp.json", "{\"mcpServers\":{}}" } }), Path.Combine(apps, "colon-name" + PluginExtension), true);
+                    File.Copy(zip("reach-out", new Dictionary<string, string> { { "../up.txt", "x" }, { ".mcp.json", "{\"mcpServers\":{}}" } }), Path.Combine(apps, "reach-out" + PluginExtension), true);
+                    Directory.CreateDirectory(laid.PluginPlace("bad-name"));
+                    Directory.CreateDirectory(laid.PluginPlace("reach-out"));
+                    Directory.CreateDirectory(laid.PluginPlace("colon-name"));
+                    List<PluginInfo> named = laid.InstalledPlugins();
+                    string dotsCheck = laid.FolderCheck(new PluginInfo { Id = "dots", Package = Path.Combine(apps, ".." + PluginExtension), Hash = "x" });
+                    string badCheck = laid.FolderCheck(new PluginInfo { Id = "bad-name", Package = Path.Combine(apps, "bad-name" + PluginExtension), Hash = HashOf(File.ReadAllBytes(Path.Combine(apps, "bad-name" + PluginExtension))) });
+                    bool namesSafe = File.Exists(appsKept) && File.Exists(modsKept) && File.Exists(templatesKept) && named.Exists(one => one.Id == "notes-tools")
+                        && !named.Exists(one => one.Id == "bad-name" || one.Id == "reach-out" || one.Id == "colon-name") && dotsCheck != null && badCheck != null && !File.Exists(Path.Combine(apps, "up.txt"));
+                    if (!namesSafe)
+                        throw new Exception("A package's name or entries reached past its folder: pluginsApps kept " + File.Exists(appsKept) + ", mods kept " + File.Exists(modsKept) + ", templates kept " + File.Exists(templatesKept) + ", listed " + string.Join(", ", named.ConvertAll(one => one.Id).ToArray()) + ", dots start " + dotsCheck + ", bad entry start " + badCheck);
+                    checks.Add("PASS a package named like nothing, a dot or two, or templates is never laid, read or cleared, so pluginsApps, the mods folder and the templates stay; one whose entries a folder can't hold or that reach out of it is left out and refused a start, never a crash");
+                }
+                finally { StartersFolder = startersWas; }
 
                 // Floor 3: a start line that downloads and runs code, or hides it in an encoded block; and a zip that
                 // would write outside its folder.

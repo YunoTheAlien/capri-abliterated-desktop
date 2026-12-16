@@ -51,7 +51,7 @@ namespace CapriDesktop
         private static readonly object gate = new object();
         private static readonly HashSet<string> tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, KeyValuePair<DateTime, Dictionary<string, string[]>>> read = new Dictionary<string, KeyValuePair<DateTime, Dictionary<string, string[]>>>(StringComparer.OrdinalIgnoreCase);
-        private static readonly string[] Tokens = { "%gender%", "%boy%", "%userPetName%", "%neonPetName%", "%capriPetName%", "%he%", "%them%", "%their%", "%is%", "%name%", "%bits%", "%mate%", "%petname%" };
+        private static readonly string[] Tokens = { "%herName%", "%gender%", "%boy%", "%userPetName%", "%neonPetName%", "%capriPetName%", "%he%", "%them%", "%their%", "%is%", "%name%", "%bits%", "%mate%", "%petname%" };
         private static readonly Regex Refusal = new Regex(@"\b(?:i can'?t|i cannot|i won'?t|i'm (?:sorry|unable|not able)|as an ai|i am an ai|language model|not appropriate|inappropriate|against (?:my|the) (?:guidelines|policy)|i'd rather not)\b", RegexOptions.IgnoreCase);
 
         internal static string PathFor(string personality, string mood)
@@ -258,7 +258,8 @@ namespace CapriDesktop
             Match fenced = Regex.Match(reply, @"```(?:json)?\s*(\{[\s\S]*?\})\s*```", RegexOptions.IgnoreCase);
             string whole = reply.Trim(), body = fenced.Success ? fenced.Groups[1].Value : whole.StartsWith("{", StringComparison.Ordinal) && whole.EndsWith("}", StringComparison.Ordinal) ? whole : null;
             if (body == null) return kept;
-            foreach (Match situation in Regex.Matches(body, @"""((?:[^""\\]|\\.)*)""\s*:\s*\[([\s\S]*?)\]"))
+            // The array runs to its own "]": brackets inside a quoted line, as in a "[shy]" cue, are part of the line.
+            foreach (Match situation in Regex.Matches(body, @"""((?:[^""\\]|\\.)*)""\s*:\s*\[((?:[^\]""]|""(?:[^""\\]|\\.)*"")*)\]"))
             {
                 // "keeps going", "keeps_going" and "keeps-going" are the same field.
                 string field = Regex.Replace(Unescape(situation.Groups[1].Value), "[_-]", " ");

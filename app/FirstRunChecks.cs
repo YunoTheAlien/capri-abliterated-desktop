@@ -194,6 +194,7 @@ namespace CapriDesktop
             FormWindowState mainframeState = mainframe.WindowState;
             List<System.Net.Sockets.TcpListener> servers = new List<System.Net.Sockets.TcpListener>();
             List<string> browsed = new List<string>(), pictures = new List<string>(), ways = new List<string>();
+            // Before a model is picked her brain's first reply says no choom.
             const string online = "Ooh, that's better. I can think now. Say something, choom.";
             int setups = 0;
             string planned = null;
@@ -874,7 +875,7 @@ namespace CapriDesktop
                     string offline = card.Told;
                     Brain.Google = serve(new[] { "{\"data\":[{\"id\":\"gemini-90-flash\"},{\"id\":\"gemini-90-pro\"}]}" });
                     card.Next();
-                    wait(delegate { return card.Screen == FirstRun.Online && reply == online; }, "The free key didn't connect and bring her first reply: " + card.Screen + " / " + card.Told + " / " + reply);
+                    wait(delegate { return card.Screen == FirstRun.Online && reply == Brain.Unslanged(online, Brain.Nickname) && reply.IndexOf("choom", StringComparison.Ordinal) < 0; }, "The free key didn't connect and bring her first reply: " + card.Screen + " / " + card.Told + " / " + reply);
                     if (brain.Remote == null || brain.Remote.Kind != "google" || preferences.Tier != 1 || card.Count != "3 OF 7") throw new Exception("The free key didn't go under MEDIUM INTELLIGENCE.");
                     if (rejected == offline || string.IsNullOrEmpty(rejected)) throw new Exception("A rejected key and no internet said the same thing: " + rejected);
                     picture(card, "3-online-free");
@@ -948,7 +949,7 @@ namespace CapriDesktop
                     card.Typed = "sk-proj-firstrun-test";
                     Brain.OpenAi = serve(new[] { "{\"data\":[{\"id\":\"gpt-90-mini\"},{\"id\":\"gpt-90\"}]}" });
                     card.Next();
-                    wait(delegate { return card.Screen == FirstRun.Online && reply == online; }, "A paid key didn't connect: " + card.Screen + " / " + card.Told);
+                    wait(delegate { return card.Screen == FirstRun.Online && reply == Brain.Unslanged(online, Brain.Nickname) && reply.IndexOf("choom", StringComparison.Ordinal) < 0; }, "A paid key didn't connect: " + card.Screen + " / " + card.Told);
                     if (brain.Remote == null || brain.Remote.Kind != "openai" || preferences.Tier != 2) throw new Exception("A paid key didn't go under MAX INTELLIGENCE by itself.");
                     picture(card, "3-online-plan");
                     card.Skip();

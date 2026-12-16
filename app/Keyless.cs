@@ -9,9 +9,8 @@ using System.Threading;
 
 namespace CapriDesktop
 {
-    // Cognition engine: her lines grown by role-play style asks to free keyless services in turn, then her own brain.
-    // Off until turned on. Only her personality, mood, wanting and the moment are sent; on the switch's side only her own
-    // brain is asked.
+    // Cognition engine: her lines grown by role-play asks to free keyless services in turn, then her own brain. Off until
+    // turned on; the ask is in Words. On the switch's side only her own brain is asked.
     internal static class Keyless
     {
         // Its plug-in on the Mods page, laid in off with her other starters: the same setting as its Toggles row.
@@ -26,6 +25,8 @@ namespace CapriDesktop
             internal string Fixed;
             internal int Fails;
             internal DateTime WaitUntil;
+            // Held back (resting, or its budget full) since its last ask: its next one waits a moment once it is free.
+            internal bool Held;
             // Its budget, a little under what its provider publishes (0 is no limit), and the asks sent inside the last day.
             internal int PerMinute, PerHour, PerDay;
             internal readonly List<DateTime> Sent = new List<DateTime>();
@@ -76,6 +77,9 @@ namespace CapriDesktop
         }
 
 #if CHECKS
+        // The picture model forgotten, so the next look asks for the list again.
+        internal static void Unseen() { seeing = null; }
+
         // Every engine's resting status and the all-clear fit the Toggles status box (170 wide, minus its frame) at 100 and
         // 150%, in the box's own font; the whole sentence is its tip.
         internal static void StatusCheck(List<string> checks)
@@ -252,13 +256,18 @@ namespace CapriDesktop
         internal static string Ask(string words, out string who)
         {
             who = null;
+#if CHECKS
+            // Dialogue growth cannot use a mod check's scripted replies or put its engines to rest.
+            if (CheckingModReplies) return null;
+#endif
             // Both sides go to the free ones; her other side only with its own instruction.
             if (!Brain.SenpaiLive || SenpaiInstructions.Length > 0)
                 foreach (Engine one in Engines)
                 {
-                    if (Now() < one.WaitUntil || !Slot(one)) continue;
+                    if (!Ready(one)) continue;
                     string reply = null, why = null;
                     try { reply = Send(one, InstructionsNow, words); }
+                    catch (SwitchedOff) { Unslot(one); break; }
                     catch (Limited limit) { Rested(one, limit); continue; }
                     catch (Exception bad) { why = bad.Message; }
                     if (Usable(reply)) { one.Fails = 0; one.LimitSaid = false; who = one.Name; return reply; }
@@ -291,10 +300,11 @@ namespace CapriDesktop
             if (On())
                 foreach (Engine one in Engines)
                 {
-                    if (one.Name == besides || Now() < one.WaitUntil || !Slot(one)) continue;
+                    if (one.Name == besides || !Ready(one)) continue;
                     string reply = null, why = null;
                     longer = true;
                     try { reply = Send(one, system, words); }
+                    catch (SwitchedOff) { Unslot(one); break; }
                     catch (Limited limit) { Rested(one, limit); continue; }
                     catch (Exception bad) { why = bad.Message; }
                     finally { longer = false; }
@@ -333,9 +343,10 @@ namespace CapriDesktop
         {
             foreach (Engine one in Engines)
             {
-                if (Now() < one.WaitUntil || !Slot(one)) continue;
+                if (!Ready(one)) continue;
                 string reply = null;
                 try { reply = Send(one, system, words); }
+                catch (SwitchedOff) { Unslot(one); return null; }
                 catch (Limited limit) { Rested(one, limit); continue; }
                 catch (Exception caughtOne) { Brain.Caught(caughtOne); }
                 if (Usable(reply)) { one.Fails = 0; one.LimitSaid = false; return reply; }
@@ -343,6 +354,16 @@ namespace CapriDesktop
                 one.WaitUntil = Now().AddMinutes(Math.Min(60, Math.Pow(2, Math.Min(6, one.Fails - 1))));
             }
             return null;
+        }
+
+        // Free to ask now: off its rest and a slot taken in its budget. One just free again after being held back tells the
+        // pace, so its next ask waits a moment rather than going the instant it can.
+        private static bool Ready(Engine one)
+        {
+            if (one.WaitUntil > DateTime.MinValue && Now() >= one.WaitUntil) { one.WaitUntil = DateTime.MinValue; one.Held = true; }
+            if (Now() < one.WaitUntil || !Slot(one)) { one.Held = true; return false; }
+            if (one.Held) { one.Held = false; CapriDesktop.AskPace.Readied(one.Address); }
+            return true;
         }
 
         // A slot in the engine's budget, taken when one is free: then the ask may go. With none free it waits its turn and the
@@ -420,10 +441,20 @@ namespace CapriDesktop
         internal const int MostCarryOns = 2;
         internal const string CarryOn = "You were cut off. Carry on from exactly where you stopped, without repeating anything.";
 
+        // The model list asked for as any ask is: the person's wait first (a gap when the engine is ready again), nothing if
+        // they were switched off meanwhile. Checks swap in a stand-in list.
+        internal static Func<string, string, string[]> Models = delegate(string address, string key) { return Brain.ServerModels(address, key); };
+        private static string[] Listed(Engine one)
+        {
+            CapriDesktop.AskPace.Before(one.Address);
+            if (CapriDesktop.Brain.Off || !On()) { CapriDesktop.Brain.TurnAway(one.Address); throw new SwitchedOff(); }
+            return Models(one.Address, one.Key);
+        }
+
         // One answer, and while it stops for room, the rest asked for, so a piece of writing never ends mid-sentence.
         private static string Post(Engine one, string system, string words)
         {
-            if (one.Model == null) one.Model = one.Fixed ?? Pick(Brain.ServerModels(one.Address, one.Key), one.Prefer, one.Passed);
+            if (one.Model == null) one.Model = one.Fixed ?? Pick(Listed(one), one.Prefer, one.Passed);
             if (one.Model == null) throw new Exception("lists no model to use");
             StringBuilder whole = new StringBuilder();
             for (int round = 0; ; round++)
@@ -431,7 +462,10 @@ namespace CapriDesktop
                 ChatMessage[] messages = round == 0
                     ? new[] { new ChatMessage("system", system), new ChatMessage("user", words) }
                     : new[] { new ChatMessage("system", system), new ChatMessage("user", words), new ChatMessage("assistant", whole.ToString()), new ChatMessage("user", CarryOn) };
-                CompletionChoice first = Exchange(one, messages);
+                CompletionChoice first;
+                // Switched off before a carry-on: what already came back is kept, and so is the slot it used.
+                try { first = Exchange(one, messages); }
+                catch (SwitchedOff) { if (round == 0) throw; return Ended(whole.ToString()); }
                 string said = first != null && first.Message != null ? first.Message.Content : null;
                 if (string.IsNullOrWhiteSpace(said))
                 {
@@ -463,6 +497,25 @@ namespace CapriDesktop
         // One request to a service and its first choice; stood in by the checks.
         internal static Func<Engine, ChatMessage[], CompletionChoice> Exchange = Once;
 
+        // Switched off (No AI, or these brains) while an ask waited: not a failure, the free ones are asked no further.
+        internal sealed class SwitchedOff : Exception
+        {
+            internal SwitchedOff() : base("switched off while it waited") { }
+        }
+
+        // Waits at a person's pace; switched off while it waits, the ask is not sent.
+        private static void Paced(string address, HttpWebRequest request)
+        {
+            CapriDesktop.AskPace.Before(address);
+            if (CapriDesktop.Brain.Off || !On()) { CapriDesktop.Brain.TurnAway(address); request.Abort(); throw new SwitchedOff(); }
+        }
+
+        // The budget slot of an ask that never went out, given back.
+        private static void Unslot(Engine one)
+        {
+            lock (one.Sent) if (one.Sent.Count > 0) one.Sent.RemoveAt(one.Sent.Count - 1);
+        }
+
         private static CompletionChoice Once(Engine one, ChatMessage[] messages)
         {
             CompletionRequest body = new CompletionRequest
@@ -479,6 +532,7 @@ namespace CapriDesktop
             request.AllowAutoRedirect = false;
             request.UserAgent = CapriDesktop.Anon.Agent;
             if (one.Key != null) request.Headers["Authorization"] = "Bearer " + one.Key;
+            Paced(one.Address, request);
             // AI Horde asks each app to name itself: a made-up name, kept through a burst of asks and new at least hourly, so nothing ties her asks together.
             if (one.Agent) request.Headers["Client-Agent"] = CapriDesktop.Anon.Client();
             using (Stream into = request.GetRequestStream()) new DataContractJsonSerializer(typeof(CompletionRequest)).WriteObject(into, body);
@@ -552,7 +606,7 @@ namespace CapriDesktop
             if (!On() || png == null) return null;
             Engine one = Seer;
             DateTime until = Now().AddSeconds(150);
-            while (Now() < one.WaitUntil || !Slot(one))
+            while (!Ready(one))
             {
                 if (Now() > until) return null;
                 System.Threading.Thread.Sleep(SeeWith == SeeLive ? 5000 : 10);
@@ -563,6 +617,7 @@ namespace CapriDesktop
                 if (!string.IsNullOrWhiteSpace(said)) { who = one.Name; return said.Trim(); }
                 Brain.Log("PROBLEM", -1, "A look at her picture: " + one.Name + " said nothing.");
             }
+            catch (SwitchedOff) { Unslot(one); }
             catch (Limited limit) { Rested(one, limit); }
             catch (Exception bad) { Brain.Log("PROBLEM", -1, "A look at her picture: " + one.Name + " " + bad.Message); }
             return null;
@@ -576,7 +631,7 @@ namespace CapriDesktop
         private static string SeePost(string question, byte[] png)
         {
             Engine one = Seer;
-            if (seeing == null) seeing = Array.Find(Brain.ServerModels(one.Address, one.Key) ?? new string[0], model => Regex.IsMatch(model ?? "", @"(?i)qwen2\.5-vl|qwen3-vl|-vl-|vision"));
+            if (seeing == null) seeing = Array.Find(Listed(one) ?? new string[0], model => Regex.IsMatch(model ?? "", @"(?i)qwen2\.5-vl|qwen3-vl|-vl-|vision"));
             if (seeing == null) throw new Exception("lists no model that sees pictures");
             string body = "{\"model\":" + Quoted(seeing) + ",\"max_tokens\":600,\"temperature\":0.4,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":"
                 + Quoted(question) + "},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64," + Convert.ToBase64String(png) + "\"}}]}]}";
@@ -587,6 +642,7 @@ namespace CapriDesktop
             request.AllowAutoRedirect = false;
             request.UserAgent = CapriDesktop.Anon.Agent;
             byte[] bytes = Encoding.UTF8.GetBytes(body);
+            Paced(one.Address, request);
             using (Stream into = request.GetRequestStream()) into.Write(bytes, 0, bytes.Length);
             WebResponse answered;
             try { answered = request.GetResponse(); }
@@ -622,25 +678,33 @@ namespace CapriDesktop
             return made.Append('"').ToString();
         }
 
-        // What is asked: the reaction's name, her personality's name, her mood, how much she wants them, and a few of the
-        // reaction's own lines with tokens as tokens. Nothing else of hers or theirs goes in.
-        internal static string Words(string personality, string mood, int band, string set, string[] lines, int many = 8)
+        // The ask: personality, mood, wanting, the moment and a few of its lines, plus the worn model's background and talk
+        // style; never the model's name, which a shown line carries as %herName%.
+        internal static string Words(string personality, string mood, int band, string set, string[] lines, int many = 8, WornModel.Sheet who = null)
         {
             StringBuilder words = new StringBuilder();
             words.Append("The character: ").Append(personality).Append(".\n");
+            if (who != null && who.Background != null) words.Append("Who they are: ").Append(who.Background).Append('\n');
+            if (who != null && who.Talk != null) words.Append("How they talk: ").Append(who.Talk).Append('\n');
             words.Append("Their mood: ").Append(string.IsNullOrEmpty(mood) ? "calm" : mood).Append(".\n");
             words.Append("How much they want the player's attention: ").Append(band * 2).Append(" out of 10.\n\n");
             words.Append("For the situation below, write ").Append(many).Append(" new short lines this character would say, in their own voice coloured by this mood. ");
             words.Append("Keep any word in percent signs, like %petname%, exactly as it is, and use only the ones shown. One or two sentences each, no quotes, no emoji, no stage directions").Append(Brain.SenpaiLive ? ".\n" : ", all of it wholesome.\n");
+            words.Append("%herName% is the character's own name: use it rarely, only where they would name themselves, and keep every line in first person.\n");
+            words.Append("Start every line with one tone cue in square brackets, chosen from: ").Append(CueList).Append(".\n");
             words.Append("\nSituation: ").Append(set).Append('\n');
             // What the moment is, said from her side, so a bare name isn't guessed the wrong way round.
             string meaning = Meaning(set);
             if (meaning != null) words.Append("What it means: ").Append(meaning).Append('\n');
             List<string> shown = Blends.Sample(lines);
+            if (who != null) shown = shown.ConvertAll(who.Unnamed);
             if (shown.Count > 0) words.Append("Usually they say: ").Append(string.Join(" | ", shown.ToArray())).Append('\n');
             words.Append("\nReply with only a JSON object and nothing else: the situation's name as the key, and an array of its lines as the value.\n");
             return words.ToString();
         }
+
+        // The cues a grown line may open with: Voice.cs's feelings and tones, the common ones.
+        internal const string CueList = "[happy], [sad], [calm], [excited], [curious], [proud], [nervous], [grateful], [worried], [determined], [playful], [teasing], [smug], [flirty], [cheeky], [deadpan], [sleepy], [softly], [sweetly], [warmly], [gently], [laughing], [sighing], [whispering]";
 
         // A moment's meaning for the grow ask: the plain ones from their heading, the one read the wrong way round said outright.
         internal static string Meaning(string set)
@@ -664,11 +728,17 @@ namespace CapriDesktop
         {
             if (hers == null || hers.Length == 0 || string.IsNullOrEmpty(set) || !On()) return hers;
             int band = Expansion.Band(Blends.Percent());
-            string key = personality + "|" + mood + "|" + band + "|" + set;
+            string model = WornModel.Id;
+            string key = Key(personality, mood, band, set, model);
             int times;
-            lock (gate) { used.TryGetValue(key, out times); used[key] = ++times; stockOf[set] = hers; lastUse = Now(); }
-            string[] grown = Expansion.Lines(personality, mood, band, set);
-            if (grown.Length < Growth.Thin(personality, mood)) Start(personality, mood, band, set, hers);
+            lock (gate)
+            {
+                used.TryGetValue(key, out times); used[key] = ++times;
+                if (model != stockModel) { stockOf.Clear(); stockModel = model; }
+                stockOf[set] = hers; lastUse = Now();
+            }
+            string[] grown = Expansion.Lines(personality, mood, band, set, model);
+            if (grown.Length < Growth.Thin(personality, mood)) Start(personality, mood, band, set, hers, model);
             Expansion.TidyWhenDue();
             if (grown.Length == 0) return hers;
             List<string> both = new List<string>(hers);
@@ -679,6 +749,14 @@ namespace CapriDesktop
         // Idle top-ups: while she is idle, one ask at most every 10 minutes, mostly for the pairs and moments in use and,
         // slower, for those near them: her drift-joined personalities, the moods hers sours into, the bands either side.
         private static readonly Dictionary<string, string[]> stockOf = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        // Whose lines stockOf holds: none for hers. Another model worn starts it again, so no ask shows one model's lines for another.
+        private static string stockModel;
+
+        // A pair and moment's key; another model's carries its id after, so each model's asks are counted apart.
+        private static string Key(string personality, string mood, int band, string set, string model)
+        {
+            return personality + "|" + mood + "|" + band + "|" + set + (string.IsNullOrEmpty(model) ? "" : "|" + model);
+        }
         private static DateTime lastUse = DateTime.MinValue, lastIdle = DateTime.MinValue;
         internal static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(10), IdleEvery = TimeSpan.FromMinutes(10);
         // Set by her window: no game, call or job going. Nothing said for 10 minutes is counted here.
@@ -690,12 +768,14 @@ namespace CapriDesktop
         {
             if (!On() || !Free() || string.IsNullOrEmpty(personality)) return null;
             lock (gate) if (Now() - lastUse < IdleAfter || Now() - lastIdle < IdleEvery || asking) return null;
+            string model = WornModel.Id;
+            lock (gate) if (model != stockModel) return null;
             string key = IdlePick(personality, mood, Expansion.Band(Blends.Percent()));
             if (key == null) return null;
             string[] parts = key.Split('|');
             string[] hers;
             lock (gate) { lastIdle = Now(); stockOf.TryGetValue(parts[3], out hers); }
-            Start(parts[0], parts[1], int.Parse(parts[2]), parts[3], hers ?? new string[0]);
+            Start(parts[0], parts[1], int.Parse(parts[2]), parts[3], hers ?? new string[0], model);
             return key;
         }
 
@@ -708,7 +788,8 @@ namespace CapriDesktop
             List<KeyValuePair<string, int>> moods = new List<KeyValuePair<string, int>> { new KeyValuePair<string, int>(mood ?? "", 0) };
             foreach (string one in NearMoods() ?? new List<string>()) if (!moods.Exists(m => string.Equals(m.Key, one, StringComparison.OrdinalIgnoreCase))) moods.Add(new KeyValuePair<string, int>(one, 1));
             List<string> sets;
-            lock (gate) sets = new List<string>(stockOf.Keys);
+            string model;
+            lock (gate) { sets = new List<string>(stockOf.Keys); model = stockModel; }
             List<KeyValuePair<string, double>> weighed = new List<KeyValuePair<string, double>>();
             double total = 0;
             foreach (KeyValuePair<string, int> who in people)
@@ -716,10 +797,10 @@ namespace CapriDesktop
                     for (int b = 1; b <= 5; b++)
                         foreach (string set in sets)
                         {
-                            string key = who.Key + "|" + feel.Key + "|" + b + "|" + set;
+                            string key = Key(who.Key, feel.Key, b, set, model);
                             int uses, times;
                             lock (gate) { used.TryGetValue(key, out uses); asked.TryGetValue(key, out times); }
-                            if (times >= Growth.Asks(who.Key, feel.Key) || Expansion.Lines(who.Key, feel.Key, b, set).Length >= Growth.Thin(who.Key, feel.Key)) continue;
+                            if (times >= Growth.Asks(who.Key, feel.Key) || Expansion.Lines(who.Key, feel.Key, b, set, model).Length >= Growth.Thin(who.Key, feel.Key)) continue;
                             int far = who.Value + feel.Value + Math.Abs(b - band);
                             double weight = (1 + uses) / Math.Pow(1 + far, 2);
                             weighed.Add(new KeyValuePair<string, double>(key, weight));
@@ -734,17 +815,40 @@ namespace CapriDesktop
 
         internal static Random idleDice = new Random();
 
-        private static void Start(string personality, string mood, int band, string set, string[] hers)
+        // Another model worn: asks waiting for any other model are let go.
+        internal static void WornChanged(string model)
         {
-            string key = personality + "|" + mood + "|" + band + "|" + set;
+            lock (gate)
+                foreach (string key in new List<string>(waiting.Keys))
+                {
+                    string[] parts = key.Split('|');
+                    if (!string.Equals(parts.Length > 4 ? parts[4] : null, model, StringComparison.Ordinal)) { waiting.Remove(key); waitingShare.Remove(key); }
+                }
+        }
+
+        // An ask for the model worn now; one that is no longer worn when its turn comes is dropped. Files are read on the
+        // ask's own thread.
+        private static void Start(string personality, string mood, int band, string set, string[] hers, string model)
+        {
+            if (WornModel.Id != model) return;
+            string key = Key(personality, mood, band, set, model);
             double share = Growth.Share(personality, mood);
             int times, most = Growth.Asks(personality, mood), many = Growth.Lines(personality, mood);
             Action ask = delegate
             {
-                string words = Words(personality, mood, band, set, hers, many);
                 ThreadPool.QueueUserWorkItem(delegate
                 {
-                    try { Grow(personality, mood, band, set, words); }
+                    try
+                    {
+#if CHECKS
+                        Action before = BeforeAsk;
+                        if (before != null) before();
+#endif
+                        WornModel.Sheet who = WornModel.Now();
+                        if (who.Id == model) Grow(personality, mood, band, set, Words(personality, mood, band, set, hers, many, who), model);
+                        // Dropped: its model came off before it went, so it is not counted and holds no minute.
+                        else lock (gate) { int had; if (asked.TryGetValue(key, out had) && had > 0) asked[key] = had - 1; lastAsk = DateTime.MinValue; }
+                    }
                     catch (Exception caughtOne) { Brain.Caught(caughtOne); }
                     finally { lock (gate) asking = false; }
                 });
@@ -770,7 +874,7 @@ namespace CapriDesktop
         }
 
         // One ask and what it kept, written to her expansionLines. How many lines were new.
-        internal static int Grow(string personality, string mood, int band, string set, string words)
+        internal static int Grow(string personality, string mood, int band, string set, string words, string model = null)
         {
             string who;
             string reply = Ask(words, out who);
@@ -781,10 +885,24 @@ namespace CapriDesktop
                 Brain.Log("PROBLEM", -1, "Cognition engine: " + who + " sent no lines that could be kept for " + set + ".");
                 return 0;
             }
-            return Expansion.Add(personality, mood, band, set, lines);
+            return Expansion.Add(personality, mood, band, set, lines, model);
         }
 
 #if CHECKS
+        // For a check: no ask counted, waiting or under way, and no stock held; whether one is under way.
+        internal static void ForgetAsks()
+        {
+            lock (gate) { used.Clear(); asked.Clear(); waiting.Clear(); waitingShare.Clear(); stockOf.Clear(); stockModel = null; lastAsk = DateTime.MinValue; }
+        }
+
+        internal static bool Asking { get { lock (gate) return asking; } }
+
+        // A check's step run on the ask's thread before it reads the worn model; how many times a key was asked; the last ask.
+        internal static Action BeforeAsk;
+        internal static volatile bool CheckingModReplies;
+        internal static int AskedFor(string personality, string mood, int band, string set, string model) { int times; lock (gate) asked.TryGetValue(Key(personality, mood, band, set, model), out times); return times; }
+        internal static DateTime LastAsk { get { lock (gate) return lastAsk; } }
+
         // With stand-in services, nothing sent: the order, the next on a failure, resting longer each time, her own brain
         // last; what the ask holds; lines kept once, rolled over, read back, and joining hers from the start when on.
         internal static void Check(List<string> checks, string folder)
@@ -955,6 +1073,308 @@ namespace CapriDesktop
 #endif
     }
 
+    // The worn model for the grow ask: its id (none for hers) and two sections, who it is and how it talks, from its kept
+    // personality copy, else its pack's. Never its name: a section naming it or gated is left out.
+    internal static class WornModel
+    {
+        internal const string BackgroundHeading = "Model background", TalkHeading = "Talk style";
+        internal const string LaidFile = "model-sections.txt";
+        private static readonly string[] SourceKeys = { "name", "id", "author", "credit", "credits", "source", "origin", "franchise", "artist", "by" };
+        // Short words a name is split on that are never guarded alone.
+        private static readonly string[] Small = { "of", "the", "and", "an", "in", "on", "at", "to", "de", "la", "le", "el", "von", "van", "da", "di", "du", "no" };
+
+        internal sealed class Sheet
+        {
+            internal string Id, Background, Talk;
+            internal string[] Guard = new string[0];
+
+            private static string Whole(string word) { return @"(?i)(?<![\w])" + Regex.Escape(word) + @"(?![\w])"; }
+
+            // True when the text holds any guarded word, whole, any case.
+            internal bool Names(string text)
+            {
+                if (string.IsNullOrEmpty(text)) return false;
+                foreach (string word in Guard) if (Regex.IsMatch(text, Whole(word))) return true;
+                return false;
+            }
+
+            // A shown line with each guarded word as %herName%; in its opening cue a word that is itself a cue word stays.
+            internal string Unnamed(string line)
+            {
+                string said = line ?? "";
+                Match cue = Regex.Match(said, @"^\s*\[[^\]]*\]");
+                string head = cue.Success ? cue.Value : "", rest = said.Substring(head.Length);
+                foreach (string word in Guard)
+                {
+                    if (!IsCueWord(word)) head = Regex.Replace(head, Whole(word), "%herName%");
+                    rest = Regex.Replace(rest, Whole(word), "%herName%");
+                }
+                return head + rest;
+            }
+
+            private static bool IsCueWord(string word)
+            {
+                Match known = Voice.Cue.Match("[" + word + "]");
+                return known.Success && known.Index == 0 && known.Length == word.Length + 2;
+            }
+        }
+
+        private static readonly object gate = new object();
+        private static string id, pack, kept;
+        private static string readKey;
+        private static Sheet read;
+
+        internal static string Id { get { lock (gate) return id; } }
+
+        // Set as a model is worn, with no disk read: the pack folder, the personality file used, and whether it is hers.
+        // Another pack's missing sections are laid into its kept copy once, on a pool thread.
+        internal static void Wear(string packFolder, string keptFile, bool isHers)
+        {
+            string model = isHers || string.IsNullOrEmpty(packFolder) ? null : Regex.Replace(FolderName(packFolder).ToLowerInvariant(), @"[^\w\-]", "");
+            if (model != null && model.Length == 0) model = null;
+            lock (gate)
+            {
+                id = string.IsNullOrEmpty(model) ? null : model;
+                pack = packFolder;
+                kept = keptFile;
+                readKey = null;
+            }
+            Keyless.WornChanged(model);
+            if (!isHers && !string.IsNullOrEmpty(packFolder) && !string.IsNullOrEmpty(keptFile))
+                ThreadPool.QueueUserWorkItem(delegate { LayIn(keptFile, Path.Combine(packFolder, Brain.PersonalityName)); });
+        }
+
+        internal static string FolderName(string folder)
+        {
+            string name = Path.GetFileName((folder ?? "").TrimEnd('\\', '/'));
+            return name.EndsWith("-skin", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - "-skin".Length) : name;
+        }
+
+        // A section the pack has and its kept copy lacks is added to the copy once: a heading listed in model-sections.txt
+        // beside it is never added again, so one they took out stays out.
+        internal static void LayIn(string keptFile, string stockFile)
+        {
+            try
+            {
+                if (!File.Exists(keptFile) || !File.Exists(stockFile)) return;
+                string stock = File.ReadAllText(stockFile), copy = CapriDesktop.Notes.ReadAll(keptFile);
+                string marker = Path.Combine(Path.GetDirectoryName(keptFile), LaidFile);
+                List<string> laid = File.Exists(marker) ? new List<string>(File.ReadAllLines(marker)) : new List<string>();
+                string newline = copy.Contains("\r\n") ? "\r\n" : "\n";
+                StringBuilder added = new StringBuilder();
+                foreach (string heading in new[] { BackgroundHeading, TalkHeading })
+                {
+                    bool found;
+                    string block = Block(stock, heading);
+                    if (block == null || laid.Contains(heading)) continue;
+                    Section(copy, heading, out found);
+                    laid.Add(heading);
+                    if (!found) added.Append(newline).Append("## ").Append(heading).Append(newline).Append(newline).Append(block.Replace("\n", newline)).Append(newline);
+                }
+                if (added.Length > 0) CapriDesktop.Notes.Put(keptFile, copy.TrimEnd('\r', '\n') + newline + added.ToString());
+                File.WriteAllLines(marker, laid.ToArray());
+            }
+            catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+            catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+        }
+
+        // The worn model now, read again when a file it comes from or her name changes. Called on the ask's thread.
+        internal static Sheet Now()
+        {
+            string whose, folder, copy;
+            lock (gate) { whose = id; folder = pack; copy = kept; }
+            string stockFile = folder == null ? null : Path.Combine(folder, Brain.PersonalityName), skin = folder == null ? null : Path.Combine(folder, "skin.json");
+            string marker = string.IsNullOrEmpty(copy) ? null : Path.Combine(Path.GetDirectoryName(copy), LaidFile);
+            string key = (whose ?? "") + "|" + Stamps.Of(copy) + "|" + Stamps.Of(stockFile) + "|" + Stamps.Of(skin) + "|" + Stamps.Of(marker) + "|" + string.Join(",", Brain.CalledBy);
+            lock (gate) if (key == readKey && read != null && read.Id == whose) return read;
+            string copyText = Read(copy), stockText = Read(stockFile), laidText = whose == null ? null : Read(marker);
+            List<string> laid = new List<string>((laidText ?? "").Replace("\r", "").Split('\n'));
+            Sheet sheet = new Sheet { Id = whose, Guard = GuardOf(folder, whose, Read(skin), copyText, stockText) };
+            sheet.Background = Pick(sheet, BackgroundHeading, copyText, stockText, laid);
+            sheet.Talk = Pick(sheet, TalkHeading, copyText, stockText, laid);
+            lock (gate) if (id == whose) { read = sheet; readKey = key; }
+            return sheet;
+        }
+
+        private static string Read(string path)
+        {
+            try { return string.IsNullOrEmpty(path) || !File.Exists(path) ? null : File.ReadAllText(path); }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
+        // The kept copy's section when it has the heading, else the pack's unless one laid in was taken out; left out,
+        // logged by pack id, when it names the model or holds a gated word.
+        private static string Pick(Sheet sheet, string heading, string copyText, string stockText, List<string> laid)
+        {
+            bool found;
+            string text = Section(copyText, heading, out found);
+            if (!found && laid.Contains(heading)) return null;
+            if (!found) text = Section(stockText, heading, out found);
+            if (text == null) return null;
+            Func<string, bool> gated = Blends.Gated;
+            bool named = sheet.Names(text), held = gated != null && gated(text);
+            if (!named && !held) return text;
+            Brain.Log("PROBLEM", -1, "Cognition engine: model " + (sheet.Id ?? "her own") + "'s " + heading + (named ? " names it" : " has a gated word") + ", so it is left out of the grow ask.");
+            return null;
+        }
+
+        // The guarded words: the id, folder, name and heard as whole and by their parts, skin.json's root source fields
+        // whole, and her name now; two letters or more, a stop word never alone as a part.
+        private static string[] GuardOf(string folder, string model, string skinJson, string copyText, string stockText)
+        {
+            List<string> words = new List<string>();
+            Action<string, bool> add = delegate(string one, bool part)
+            {
+                one = (one ?? "").Trim();
+                if (one.Length < 2 || !Regex.IsMatch(one, @"\p{L}") || (part && Array.IndexOf(Small, one.ToLowerInvariant()) >= 0)) return;
+                if (!words.Exists(w => string.Equals(w, one, StringComparison.OrdinalIgnoreCase))) words.Add(one);
+            };
+            Action<string> parts = delegate(string one)
+            {
+                add(one, false);
+                foreach (string piece in Regex.Split(one ?? "", @"[-_ .,']+")) add(piece, true);
+            };
+            Action<string, string> field = delegate(string name, string value)
+            {
+                name = name.ToLowerInvariant();
+                if (Array.IndexOf(SourceKeys, name) < 0) return;
+                if (name == "name" || name == "id") parts(value); else add(value, false);
+            };
+            parts(model);
+            if (!string.IsNullOrEmpty(folder)) parts(FolderName(folder));
+            if (!string.IsNullOrEmpty(skinJson))
+            {
+                Dictionary<string, object> root = null;
+                try { root = HuskJson.Read(skinJson) as Dictionary<string, object>; }
+                catch (Exception) { root = null; }
+                if (root != null)
+                    foreach (KeyValuePair<string, object> one in root)
+                    {
+                        if (one.Value is string) field(one.Key, (string)one.Value);
+                        List<object> many = one.Value as List<object>;
+                        if (many != null) foreach (object each in many) if (each is string) field(one.Key, (string)each);
+                    }
+                else
+                {
+                    // Not strict JSON: the same root fields read loosely, strings and lists of strings, nothing nested.
+                    Brain.Log("PROBLEM", -1, "Cognition engine: model " + (model ?? "her own") + "'s skin.json isn't strict JSON, so its names are read loosely.");
+                    LooseRoot(skinJson, field);
+                }
+            }
+            foreach (string text in new[] { copyText, stockText })
+            {
+                string name;
+                string[] heard;
+                Brain.Named(text, out name, out heard);
+                parts(name);
+                foreach (string one in heard) parts(one);
+            }
+            foreach (string one in Brain.CalledBy) parts(one);
+            return words.ToArray();
+        }
+
+        // A JSON object's root string fields and string lists, read past trailing commas, comments and bad escapes; never throws.
+        internal static void LooseRoot(string json, Action<string, string> field)
+        {
+            int depth = 0, at = 0;
+            string key = null, list = null;
+            bool value = false;
+            while (at < json.Length)
+            {
+                char c = json[at];
+                if (c == '/' && at + 1 < json.Length && json[at + 1] == '/') { int end = json.IndexOf('\n', at); at = end < 0 ? json.Length : end; continue; }
+                if (c == '/' && at + 1 < json.Length && json[at + 1] == '*') { int end = json.IndexOf("*/", at + 2, StringComparison.Ordinal); at = end < 0 ? json.Length : end + 2; continue; }
+                if (c == '"')
+                {
+                    string text = JsonString(json, ref at);
+                    if (depth == 2 && list != null) field(list, text);
+                    else if (depth == 1 && value) { field(key, text); value = false; }
+                    else if (depth == 1)
+                    {
+                        int next = at;
+                        while (next < json.Length && char.IsWhiteSpace(json[next])) next++;
+                        if (next < json.Length && json[next] == ':') { key = text; value = true; at = next + 1; }
+                    }
+                    continue;
+                }
+                if (c == '{' || c == '[')
+                {
+                    depth++;
+                    if (c == '[' && depth == 2 && value) list = key;
+                    value = false;
+                }
+                else if (c == '}' || c == ']') { if (depth == 2) list = null; depth--; }
+                else if (c == ',' && depth == 1) value = false;
+                at++;
+            }
+        }
+
+        // A quoted JSON string from at (on its opening quote) to past its close; an escape it doesn't know is kept as written.
+        private static string JsonString(string json, ref int at)
+        {
+            StringBuilder text = new StringBuilder();
+            at++;
+            while (at < json.Length && json[at] != '"')
+            {
+                char c = json[at++];
+                if (c != '\\' || at >= json.Length) { text.Append(c); continue; }
+                char e = json[at++];
+                int code;
+                if (e == 'u' && at + 4 <= json.Length && int.TryParse(json.Substring(at, 4), System.Globalization.NumberStyles.HexNumber, null, out code)) { text.Append((char)code); at += 4; }
+                else if (e == 'n') text.Append('\n');
+                else if (e == 't') text.Append('\t');
+                else if (e == 'r') text.Append('\r');
+                else if (e == 'b') text.Append('\b');
+                else if (e == 'f') text.Append('\f');
+                else if (e == '"' || e == '\\' || e == '/') text.Append(e);
+                else text.Append('\\').Append(e);
+            }
+            at++;
+            return text.ToString();
+        }
+
+        // A section's raw lines, notes and all, blank lines at either end trimmed; null when it is missing or empty.
+        private static string Block(string text, string heading)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            List<string> rows = new List<string>();
+            bool under = false;
+            foreach (string raw in text.TrimStart((char)0xFEFF).Replace("\r\n", "\n").Split('\n'))
+            {
+                if (raw.Trim().StartsWith("## ", StringComparison.Ordinal)) { if (under) break; under = string.Equals(raw.Trim().Substring(3).Trim(), heading, StringComparison.OrdinalIgnoreCase); continue; }
+                if (under) rows.Add(raw.TrimEnd());
+            }
+            string block = string.Join("\n", rows.ToArray()).Trim('\n');
+            return block.Trim().Length == 0 ? null : block;
+        }
+
+        // A section's words as one line, notes taken out: found says the heading is there, null when it has no words.
+        internal static string Section(string text, string heading, out bool found)
+        {
+            found = false;
+            if (string.IsNullOrEmpty(text)) return null;
+            text = Regex.Replace(text.TrimStart((char)0xFEFF).Replace("\r\n", "\n"), "<!--.*?(-->|$)", "", RegexOptions.Singleline);
+            List<string> kept = new List<string>();
+            bool under = false;
+            foreach (string raw in text.Split('\n'))
+            {
+                string row = raw.Trim();
+                if (row.StartsWith("## ", StringComparison.Ordinal))
+                {
+                    under = string.Equals(row.Substring(3).Trim(), heading, StringComparison.OrdinalIgnoreCase);
+                    found |= under;
+                    continue;
+                }
+                // A kept copy's reset line sits under its first heading; it is for them, not the ask.
+                bool reset = Regex.IsMatch(row, "(?i)^" + Regex.Escape(CapriDesktop.Notes.ResetKey) + "[ \\t]*:");
+                if (under && row.Length > 0 && !reset && !row.StartsWith(">", StringComparison.Ordinal)) kept.Add(row);
+            }
+            string joined = string.Join(" ", kept.ToArray()).Trim();
+            return joined.Length == 0 ? null : joined;
+        }
+    }
+
     // Lines that grow by themselves (expansionLines): .txt files per personality, mood and wanting band, a "## section" per
     // moment, in the side's own folder. A file rolls into "_1", "_2" at about 100 KB; a read rolls a file and falls back
     // when its section is thin.
@@ -970,12 +1390,14 @@ namespace CapriDesktop
         // Wanting in five bands of two points; nought goes with the lowest.
         internal static int Band(int percent) { return Math.Max(1, Math.Min(5, (int)Math.Ceiling(Math.Max(0, Math.Min(100, percent)) / 20.0))); }
 
-        private static string Stem(string personality, string mood, int band)
+        // Another model's lines are its own pile: "<personality> model-<id> <mood> wanting <n>". Hers keep their old names.
+        private static string Stem(string personality, string mood, int band, string model = null)
         {
             Func<string> folder = Folder;
             string root = folder == null ? null : folder();
             if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(personality)) return null;
-            string name = Regex.Replace(personality + " " + (string.IsNullOrEmpty(mood) ? "calm" : mood) + " wanting " + band, @"[^\w\- ]", "");
+            string whose = string.IsNullOrEmpty(model) ? "" : " model-" + model;
+            string name = Regex.Replace(personality + whose + " " + (string.IsNullOrEmpty(mood) ? "calm" : mood) + " wanting " + band, @"[^\w\- ]", "");
             return Path.Combine(root, name);
         }
 
@@ -1032,7 +1454,7 @@ namespace CapriDesktop
             return string.IsNullOrEmpty(root) ? null : Path.Combine(root, name);
         }
 
-        internal static string[] Lines(string personality, string mood, int band, string section) { return LinesAt(Stem(personality, mood, band), section); }
+        internal static string[] Lines(string personality, string mood, int band, string section, string model = null) { return LinesAt(Stem(personality, mood, band, model), section); }
 
         internal static string[] LinesNamed(string name, string section) { return LinesAt(Named(name), section); }
 
@@ -1184,7 +1606,7 @@ namespace CapriDesktop
 
         // New lines under the section, in the newest file or a new one past the roll size; a line any of its files has is
         // left out. How many went in.
-        internal static int Add(string personality, string mood, int band, string section, IEnumerable<string> lines) { return AddAt(Stem(personality, mood, band), section, lines); }
+        internal static int Add(string personality, string mood, int band, string section, IEnumerable<string> lines, string model = null) { return AddAt(Stem(personality, mood, band, model), section, lines); }
 
         internal static int AddNamed(string name, string section, IEnumerable<string> lines) { return AddAt(Named(name), section, lines); }
 

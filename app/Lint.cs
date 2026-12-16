@@ -22,7 +22,7 @@ namespace CapriDesktop
 
         private static readonly string[] Tokens =
         {
-            "%gender%", "%boy%", "%userPetName%", "%neonPetName%", "%capriPetName%", "%he%", "%them%", "%their%", "%is%", "%name%", "%bits%", "%mate%", "%petname%", "%it%"
+            "%gender%", "%boy%", "%userPetName%", "%neonPetName%", "%capriPetName%", "%he%", "%them%", "%their%", "%is%", "%name%", "%bits%", "%mate%", "%petname%", "%it%", "%herName%"
         };
 
         // Filled only in a section whose heading says the word after the bar.

@@ -880,7 +880,7 @@ namespace CapriDesktop
             miniLine = null;
             miniTicket++;
             miniChat.Last = now;
-            string line = spoken.Said ?? spoken.Fallback;
+            string line = Brain.Unslanged(spoken.Said ?? spoken.Fallback, Brain.Nickname);
             brain.Remember("(Our desktop game: " + spoken.Board + ")", line);
             if (asideTest != null) { asideTest(line); return; }
             if (spoken.Local)

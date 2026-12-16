@@ -11,6 +11,40 @@ using System.Threading;
 
 namespace CapriDesktop
 {
+    // What chat may set off on her screen goes through here: the effect's name, who asked, where from. Each viewer
+    // effect keeps a gap of its own on top of the one gap every prank shares; the older pranks keep only the shared one.
+    internal sealed class ViewerEffects
+    {
+        internal enum Answer { Ran, Off, NotAllowed, Unknown, Cooling }
+
+        internal static readonly Dictionary<string, int> OwnGap = new Dictionary<string, int> { { "blank", 10 * 60 }, { "signs", 5 * 60 } };
+        private readonly Dictionary<string, double> lastAt = new Dictionary<string, double>();
+        internal double SharedAt = double.NegativeInfinity;
+
+        internal static bool Effect(string name) { return name != null && OwnGap.ContainsKey(name); }
+
+        // Known, switched on and allowed, outside both gaps: ran, and the shared gap starts now. A viewer effect's own gap
+        // starts once it shows (Shown); refused, the shared gap goes back (Refused), so it leaves none.
+        internal Answer Ask(string name, bool known, bool on, bool allowed, double now, int sharedGap)
+        {
+            if (!known) return Answer.Unknown;
+            if (!on) return Answer.Off;
+            if (!allowed) return Answer.NotAllowed;
+            if (now - SharedAt < sharedGap) return Answer.Cooling;
+            int own;
+            double was;
+            lock (lastAt) if (OwnGap.TryGetValue(name, out own) && lastAt.TryGetValue(name, out was) && now - was < own) return Answer.Cooling;
+            SharedAt = now;
+            return Answer.Ran;
+        }
+
+        internal void Shown(string name, double now) { lock (lastAt) lastAt[name] = now; }
+
+        internal void Refused(double stampedAt, double before) { if (SharedAt == stampedAt) SharedAt = before; }
+
+        internal void Forget() { lock (lastAt) lastAt.Clear(); SharedAt = double.NegativeInfinity; }
+    }
+
     // Capri on Twitch, set in twitch.md and editable while she runs. A chatbot only: replies go through Brain.Aside
     // with no tools, so chat can't reach anything, and the connection is read-only, never moderating or sending.
     internal sealed class TwitchRules

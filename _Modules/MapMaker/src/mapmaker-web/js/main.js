@@ -3,11 +3,11 @@
 (function () {
   'use strict';
   var bridge = window.chrome && window.chrome.webview;
-  var lib = { cell: 64, grounds: [], pieces: [], walls: [] }, pics = {}, byName = {};
+  var lib = { cell: 64, grounds: [], pieces: [], walls: [], doors: [] }, pics = {}, byName = {};
   var map = null, maps = [], can = { undo: false, redo: false };
   var C = 44;                      // a cell on screen, in px
   var tool = 'place', layer = 'things';
-  var hand = null;                 // { kind: 'ground' | 'piece' | 'wall', item, turn, mirror, flip }
+  var hand = null;                 // { kind: 'ground' | 'piece' | 'wall' | 'door', item, turn, mirror, flip }
   var moving = null;               // a placed piece picked up: { id, item, turn, mirror, flip, layer }
   var picked = null;               // the placed piece shown in the inspector, by id
   var hover = null, stroke = null, libTab = 'blocks', search = '';
@@ -31,10 +31,11 @@
       lib.pieces.forEach(function (p) { byName[p.name] = { kind: 'piece', item: p }; files.push(p.file); });
       lib.walls.forEach(function (w) {
         byName[w.name] = { kind: 'wall', item: w };
-        var folders = [w.folder];
-        Object.keys(w.grounds || {}).forEach(function (g) { if (folders.indexOf(w.grounds[g]) < 0) folders.push(w.grounds[g]); });
-        folders.forEach(function (folder) { w.masks.forEach(function (m) { files.push(folder + '/m_' + m + '.png'); }); });
+        w.masks.forEach(function (m) { files.push(w.folder + '/m_' + m + '.png'); });
+        (w.caps || []).forEach(function (side) { files.push(w.folder + '/cap_' + side + '.png'); });
       });
+      lib.doors = lib.doors || [];
+      lib.doors.forEach(function (d) { byName[d.name] = { kind: 'door', item: d }; files.push(d.file); });
       var left = files.length;
       if (!left) done();
       files.forEach(function (f) {
@@ -49,7 +50,7 @@
   function picOf(name) {
     var found = byName[name];
     if (!found) return null;
-    if (found.kind === 'wall') return pics[found.item.folder + '/m_' + (found.item.masks.indexOf('NW') >= 0 ? 'NW' : found.item.masks[0]) + '.png'];
+    if (found.kind === 'wall') return pics[found.item.folder + '/m_' + (found.item.masks.indexOf('EW') >= 0 ? 'EW' : found.item.masks[0]) + '.png'];
     return pics[found.item.file];
   }
   function urlOf(name) { var p = picOf(name); return p ? p.src : ''; }
@@ -97,34 +98,62 @@
     g.drawImage(img, (x % span) * part, (y % span) * part, part, part, x * C, y * C, C, C);
   }
 
-  // A wall cell's tile: its kind's set for the ground under it, the tile for the sides its area ends on, an opening
-  // where one was left.
-  function wallTile(set, cells, at) {
-    var found = byName[set];
+  // Each wall cell's family, made once a map comes from the mod; each cell's look, kept until it or a cell beside it
+  // changes.
+  var familyAt = {}, looks = {};
+  function forget(at) {
+    if (at == null) {
+      looks = {}; familyAt = {};
+      Object.keys(map.walls).forEach(function (set) { map.walls[set].forEach(function (one) { familyAt[one] = set; }); });
+      return;
+    }
+    var x = at % map.cols;
+    [at, at - map.cols, at + map.cols, x > 0 ? at - 1 : -1, x < map.cols - 1 ? at + 1 : -1].forEach(function (one) { delete looks[one]; });
+  }
+  function familyOf(at) { return familyAt[at]; }
+
+  // A wall cell's look: its family's tile for the walls beside it and the map's edge, a cap where another family's
+  // wall meets it, and on a straight run the opening or in-wall piece it holds, turned and mirrored along the run.
+  var STEPS = [['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]];
+  function lookOf(at) {
+    if (looks[at]) return looks[at];
+    var set = familyAt[at], found = set && byName[set];
     if (!found) return null;
-    var x = at % map.cols, y = Math.floor(at / map.cols);
-    var key = wallKey(cells, x, y);
-    var door = map.doors[at], masks = found.item.masks, under = map.ground[at];
-    var folder = found.item.grounds && found.item.grounds[under] || found.item.folder;
-    return folder + '/m_' + (door && masks.indexOf(key + '_door' + door) >= 0 ? key + '_door' + door : key) + '.png';
+    var x = at % map.cols, y = Math.floor(at / map.cols), key = '', caps = [];
+    STEPS.forEach(function (s) {
+      var nx = x + s[1], ny = y + s[2], off = nx < 0 || ny < 0 || nx >= map.cols || ny >= map.rows, other = off ? null : familyAt[ny * map.cols + nx];
+      if (off || other === set) key += s[0];
+      else if (other && byName[other]) { key += s[0]; caps.push(s[0]); }
+    });
+    key = key || 'none';
+    var door = map.doors[at], held = door && byName[door.type];
+    var look = { file: found.item.folder + '/m_' + key + '.png', key: key, caps: caps.map(function (side) { return found.item.folder + '/cap_' + side + '.png'; }) };
+    if (held && (key === 'EW' || key === 'NS')) { look.door = held.item.file; look.upright = key === 'NS'; look.mirror = !!door.mirror; }
+    return (looks[at] = look);
   }
 
   function drawWalls() {
     Object.keys(map.walls).forEach(function (set) {
-      var found = byName[set];
-      if (!found) return;
-      var cells = {};
-      map.walls[set].forEach(function (at) { cells[at] = 1; });
       map.walls[set].forEach(function (at) {
-        var img = pics[wallTile(set, cells, at)];
-        if (img && img.naturalWidth) g.drawImage(img, at % map.cols * C, Math.floor(at / map.cols) * C, C, C);
+        var look = lookOf(at);
+        if (!look) return;
+        var x = at % map.cols * C, y = Math.floor(at / map.cols) * C, img = pics[look.door || look.file];
+        if (!img || !img.naturalWidth) return;
+        if (!look.door) { g.drawImage(img, x, y, C, C); look.caps.forEach(function (cap) { var c = pics[cap]; if (c && c.naturalWidth) g.drawImage(c, x, y, C, C); }); return; }
+        g.save();
+        g.translate(x + C / 2, y + C / 2);
+        if (look.upright) g.rotate(Math.PI / 2);
+        if (look.mirror) g.scale(-1, 1);
+        g.drawImage(img, -C / 2, -C / 2, C, C);
+        g.restore();
       });
     });
   }
 
+  // The sides of a cell another wall of any family lies on, in N, E, S, W order.
   function wallKey(cells, x, y) {
     var inside = function (cx, cy) { return cx >= 0 && cy >= 0 && cx < map.cols && cy < map.rows && cells[cy * map.cols + cx]; };
-    var key = (inside(x, y - 1) ? '' : 'N') + (inside(x + 1, y) ? '' : 'E') + (inside(x, y + 1) ? '' : 'S') + (inside(x - 1, y) ? '' : 'W');
+    var key = (inside(x, y - 1) ? 'N' : '') + (inside(x + 1, y) ? 'E' : '') + (inside(x, y + 1) ? 'S' : '') + (inside(x - 1, y) ? 'W' : '');
     return key || 'none';
   }
 
@@ -213,24 +242,21 @@
   function paintLayer() { return layer === 'roads' ? 'roads' : 'ground'; }
   function pieceLayer() { return layer === 'above' ? 'above' : 'things'; }
 
-  // A wall piece held over a walled cell turns so its top edge, where it hangs, faces the nearest wall.
+  // A wall piece held beside a wall turns so its top edge, where it hangs, faces the nearest wall.
   var FACING = { N: 0, E: 90, S: 180, W: 270 };
   function faceWall(held, cell) {
     var found = held && byName[held.item];
     if (!found || !found.item.wall || !cell) return;
-    var at = cell.y * map.cols + cell.x;
-    var set = Object.keys(map.walls).filter(function (s) { return map.walls[s].indexOf(at) >= 0; })[0];
-    if (found.item.corner && set) { faceCorner(held, set, cell); return; }
-    var side = set ? nearestWall(set, cell) : null;
+    if (found.item.corner) { faceCorner(held, cell); return; }
+    var side = nearestWall(cell);
     if (side) held.turn = FACING[side];
   }
 
-  // A corner piece sits top right: turned so its top and right lie on two walls of the cell, or mirrored for top and left.
+  // A corner piece sits top right: turned so its top and right lie on two walls beside the cell, or mirrored for top
+  // and left.
   var SIDES = ['N', 'E', 'S', 'W'];
-  function faceCorner(held, set, cell) {
-    var cells = {};
-    (map.walls[set] || []).forEach(function (at) { cells[at] = 1; });
-    var key = wallKey(cells, cell.x, cell.y), near = nearestWall(set, cell);
+  function faceCorner(held, cell) {
+    var key = wallsBeside(cell), near = nearestWall(cell);
     var fits = [];
     for (var t = 0; t < 4; t++) {
       var top = SIDES[t], right = SIDES[(t + 1) % 4], left = SIDES[(t + 3) % 4];
@@ -269,6 +295,7 @@
       act([{ op: 'place', layer: pieceLayer(), item: hand.item, x: at.x, y: at.y, turn: hand.turn, mirror: hand.mirror, flip: hand.flip }]);
       return;
     }
+    if (hand && hand.kind === 'door') { placeDoor(cell); return; }
     if (hand && (hand.kind === 'ground' || hand.kind === 'wall')) { stroke = { kind: hand.kind, cells: [], seen: {}, first: cell }; addToStroke(cell); return; }
     var p = pieceAt(layer === 'above' ? map.above : map.things, cell.x, cell.y) || pieceAt(map.above, cell.x, cell.y) || pieceAt(map.things, cell.x, cell.y);
     if (p) { picked = p.id; moving = { id: p.id, item: p.item, turn: p.turn, mirror: p.mirror, flip: p.flip }; inspect(); draw(); return; }
@@ -284,11 +311,10 @@
     if (s.kind === 'clear') { act(s.cells.map(function (c) { return { op: 'clear', layer: layer, x: c[0], y: c[1] }; })); return; }
     if (s.kind === 'ground') { act([{ op: 'paint', layer: paintLayer(), item: hand.item, cells: s.cells }]); return; }
     if (s.kind === 'wall') {
-      var first = s.first, at = first.y * map.cols + first.x, mine = map.walls[hand.item] || [];
-      // One click on a cell already walled: an opening in its nearest wall, or the opening taken away.
+      var first = s.first, at = first.y * map.cols + first.x, open = openingOf(hand.item);
+      // One click on a cell of its own family: the family's open way through, or the opening taken away.
       if (s.cells.length === 1 && s.was) {
-        var side = nearestWall(hand.item, first);
-        if (side) act([{ op: 'door', x: first.x, y: first.y, side: map.doors[at] === side ? '' : side }]);
+        if (open) act([{ op: 'door', x: first.x, y: first.y, type: map.doors[at] && map.doors[at].type === open ? '' : open }]);
         return;
       }
       act([{ op: 'wall', item: hand.item, cells: s.cells }]);
@@ -306,15 +332,39 @@
     else if (stroke.kind === 'wall') {
       var list = map.walls[hand.item] || (map.walls[hand.item] = []);
       if (stroke.cells.length === 1) stroke.was = list.indexOf(at) >= 0;
-      if (list.indexOf(at) < 0) list.push(at);
+      if (list.indexOf(at) < 0) {
+        var was = familyAt[at];
+        if (was) map.walls[was].splice(map.walls[was].indexOf(at), 1);
+        delete map.doors[at];
+        list.push(at);
+        familyAt[at] = hand.item;
+        forget(at);
+      }
     }
   }
 
-  function nearestWall(set, cell) {
-    var cells = {};
-    (map.walls[set] || []).forEach(function (at) { cells[at] = 1; });
-    var key = wallKey(cells, cell.x, cell.y);
-    if (key === 'none') return null;
+  // An opening held over a straight cell of a family of its kind: set there, or taken away if it is already there.
+  function placeDoor(cell) {
+    var at = cell.y * map.cols + cell.x, was = map.doors[at], same = was && was.type === hand.item && !!was.mirror === !!hand.mirror;
+    act([{ op: 'door', x: cell.x, y: cell.y, type: same ? '' : hand.item, mirror: !!hand.mirror }]);
+  }
+
+  // A family's first open way through, for a click on its own cell.
+  function openingOf(set) {
+    var found = byName[set], kind = found && found.item.doors;
+    var open = lib.doors.filter(function (d) { return d.set === kind && d.open; })[0];
+    return open ? open.name : '';
+  }
+
+  // The sides of a cell any wall lies beside, in N, E, S, W order.
+  function wallsBeside(cell) {
+    var key = wallKey(familyAt, cell.x, cell.y);
+    return key === 'none' ? '' : key;
+  }
+
+  function nearestWall(cell) {
+    var key = wallsBeside(cell);
+    if (!key) return null;
     var near = [['N', cell.fy], ['E', 1 - cell.fx], ['S', 1 - cell.fy], ['W', cell.fx]].filter(function (s) { return key.indexOf(s[0]) >= 0; });
     near.sort(function (a, b) { return a[1] - b[1]; });
     return near.length ? near[0][0] : null;
@@ -332,8 +382,9 @@
       var p = pieceAt(layer === 'above' ? map.above : map.things, cell.x, cell.y);
       if (p) found = { kind: 'piece', item: p.item, turn: p.turn, mirror: p.mirror, flip: p.flip };
     } else if (layer === 'roads') {
-      var set = Object.keys(map.walls).filter(function (s) { return map.walls[s].indexOf(at) >= 0; })[0];
-      if (set) found = { kind: 'wall', item: set };
+      var set = familyOf(at);
+      if (set && map.doors[at] && byName[map.doors[at].type]) found = { kind: 'door', item: map.doors[at].type, mirror: map.doors[at].mirror };
+      else if (set) found = { kind: 'wall', item: set };
       else if (map.roads[at]) found = { kind: 'ground', item: map.roads[at] };
     } else found = { kind: 'ground', item: map.ground[at] };
     if (!found) return;
@@ -344,6 +395,7 @@
   // ---------- turning what is held ----------
 
   function transform(what) {
+    if (hand && hand.kind === 'door') { if (what === 'mirror') hand.mirror = !hand.mirror; draw(); inspect(); return; }
     var target = moving || (hand && hand.kind === 'piece' ? hand : null);
     if (target) {
       if (what === 'turn') target.turn = ((target.turn || 0) + 90) % 360;
@@ -370,6 +422,7 @@
     send({ ops: ops });
     var s = $('save-state');
     s.textContent = 'Saving…';
+    s.title = '';
     s.className = 'saveState dirty';
     draw();
   }
@@ -437,7 +490,8 @@
     if (libTab === 'media') {
       var media = el('div', 'tiles media');
       media.style.padding = '10px';
-      lib.grounds.concat(lib.pieces).forEach(function (one) { media.appendChild(labelled(one.name, 70, byName[one.name].kind)); });
+      lib.grounds.concat(lib.pieces).forEach(function (one) { if (!one.hidden) media.appendChild(labelled(one.name, 70, byName[one.name].kind)); });
+      lib.doors.forEach(function (one) { media.appendChild(labelled(one.name, 70, 'door')); });
       lib.walls.forEach(function (w) { w.masks.forEach(function (m) {
         var t = el('div', 'tile'), pic = el('div', 'pic');
         pic.style.width = pic.style.height = '70px';
@@ -471,14 +525,18 @@
     var walls = el('div', 'tiles');
     lib.walls.forEach(function (one) { walls.appendChild(tileOf(one.name, 44, 'wall')); });
     l.appendChild(walls);
+    l.appendChild(el('div', 'sub', 'Openings'));
+    var openings = el('div', 'tiles');
+    lib.doors.forEach(function (one) { openings.appendChild(tileOf(one.name, 44, 'door')); });
+    l.appendChild(openings);
     l.appendChild(el('div', 'sub', 'Pieces'));
     var pieces = el('div', 'tiles');
-    lib.pieces.forEach(function (one) { if (!one.wall) pieces.appendChild(tileOf(one.name, 44, 'piece')); });
+    lib.pieces.forEach(function (one) { if (!one.hidden && !one.wall) pieces.appendChild(tileOf(one.name, 44, 'piece')); });
     l.appendChild(pieces);
     l.appendChild(el('div', 'sub', 'On walls'));
     var hung = el('div', 'tiles');
     hung.style.paddingBottom = '12px';
-    lib.pieces.forEach(function (one) { if (one.wall) hung.appendChild(tileOf(one.name, 44, 'piece')); });
+    lib.pieces.forEach(function (one) { if (!one.hidden && one.wall) hung.appendChild(tileOf(one.name, 44, 'piece')); });
     l.appendChild(hung);
   }
 
@@ -487,7 +545,7 @@
     moving = null;
     hand = { kind: found.kind, item: found.item, turn: found.turn || 0, mirror: !!found.mirror, flip: !!found.flip };
     if (found.kind === 'piece' && layer !== 'above') layer = 'things';
-    else if (found.kind === 'wall') layer = 'roads';
+    else if (found.kind === 'wall' || found.kind === 'door') layer = 'roads';
     else if (found.kind === 'ground' && layer !== 'roads') layer = 'ground';
     picked = null;
     library();
@@ -523,7 +581,7 @@
     var what = moving || shown || hand;
     var kind = what ? (byName[what.item] || {}).kind : null;
     var head = el('div', 'head');
-    head.appendChild(el('span', '', kind === 'ground' ? 'Ground' : kind === 'wall' ? 'Wall' : 'Piece'));
+    head.appendChild(el('span', '', kind === 'ground' ? 'Ground' : kind === 'wall' ? 'Wall' : kind === 'door' ? 'Opening' : 'Piece'));
     if (shown) head.appendChild(el('span', 'chip', 'piece_' + shown.id));
     else if (what) head.appendChild(el('span', 'chip', what.item.replace(/ /g, '_')));
     ins.appendChild(head);
@@ -555,6 +613,8 @@
         if (shown) fact('At', shown.x + ', ' + shown.y);
       } else if (kind === 'wall') {
         fact('Tiles', String((byName[what.item].item.masks || []).length));
+      } else if (kind === 'door') {
+        fact('Mirrored', what.mirror ? 'Yes' : 'No');
       }
       if (facts.childNodes.length) box.appendChild(facts);
       if (shown && !moving) {
@@ -586,7 +646,7 @@
     if (!grid) return;
     grid.innerHTML = '';
     var q = search.trim().toLowerCase();
-    lib.grounds.concat(lib.walls, lib.pieces).forEach(function (one) {
+    lib.grounds.concat(lib.walls, lib.doors, lib.pieces).forEach(function (one) {
       if (q && one.name.toLowerCase().indexOf(q) < 0) return;
       grid.appendChild(labelled(one.name, 54, byName[one.name].kind));
     });
@@ -651,13 +711,20 @@
     if (said.map) {
       if (!map || map.name !== said.map.name || map.cols !== said.map.cols || map.rows !== said.map.rows) fitted = false;
       map = said.map;
+      forget();
       if (!fitted) fit();
       if (picked != null && !findPiece(picked)) picked = null;
     }
     if (said.maps) maps = said.maps;
     if ('undo' in said) can.undo = !!said.undo;
     if ('redo' in said) can.redo = !!said.redo;
-    if (said.saved) { var s = $('save-state'); s.textContent = 'All changes saved'; s.className = 'saveState'; }
+    // Saved, not saved, or a refusal said once: its reason cut to the bar, whole in the tip.
+    if ('saved' in said) {
+      var s = $('save-state');
+      s.textContent = said.why || (said.saved ? 'All changes saved' : 'Not saved');
+      s.title = said.why || '';
+      s.className = 'saveState' + (said.why || !said.saved ? ' warn' : '');
+    }
     topbar();
     recents();
     inspect();
@@ -689,10 +756,9 @@
     state: function () { return { tool: tool, layer: layer, hand: hand, moving: moving, picked: picked, cell: C, map: map, floatShown: !$('float').hidden }; },
     take: take, setTool: setTool, transform: transform, act: act,
     wallTile: function (x, y) {
-      var at = y * map.cols + x, set = Object.keys(map.walls).filter(function (one) { return map.walls[one].indexOf(at) >= 0; })[0], cells = {};
-      if (!set) return '';
-      map.walls[set].forEach(function (one) { cells[one] = 1; });
-      return wallTile(set, cells, at);
+      var look = lookOf(y * map.cols + x);
+      return !look ? '' : look.door ? look.door + (look.upright ? ' upright' : '') + (look.mirror ? ' mirrored' : '')
+        : look.file + look.caps.map(function (c) { return ' cap ' + c.slice(-5, -4); }).join('');
     },
     hover: function (x, y, fx, fy) { hover = { x: x, y: y, fx: fx == null ? .5 : fx, fy: fy == null ? .5 : fy }; faceWall(moving || (hand && hand.kind === 'piece' ? hand : null), hover); draw(); }
   };

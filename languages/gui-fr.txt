@@ -77,6 +77,9 @@ Personality editor	Éditeur de personnalité
 Personality settings	Paramètres de personnalité
 Feed her	Nourris-la
 Feed	Nourrir
+Give gift	Offrir un cadeau
+Give	Donner
+All	Tout
 Interactions	Interactions
 Touch	Toucher
 Wash	Laver

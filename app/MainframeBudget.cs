@@ -33,6 +33,9 @@ namespace CapriDesktop
         internal void BudgetMonths(bool months) { if (budgetSheet != null && !budgetSheet.IsDisposed) budgetSheet.ShowMonths(months); }
         internal void BudgetHead() { if (budgetSheet != null && !budgetSheet.IsDisposed) budgetSheet.FlipHead(); }
         internal string BudgetCrowded { get { return budgetSheet == null || budgetSheet.IsDisposed ? null : budgetSheet.Crowded(); } }
+#if CHECKS
+        internal bool BudgetLists(string name) { return budgetSheet != null && !budgetSheet.IsDisposed && budgetSheet.Lists(name); }
+#endif
         internal void BudgetPicture(string path) { if (budgetSheet != null && !budgetSheet.IsDisposed) budgetSheet.Picture(path); }
         internal void CloseBudget() { if (budgetSheet != null && !budgetSheet.IsDisposed) budgetSheet.Close(); }
         internal bool BudgetRemove(string list, int row) { return budgetSheet != null && !budgetSheet.IsDisposed && budgetSheet.PressRemove(list, row); }
@@ -311,6 +314,7 @@ namespace CapriDesktop
                     rows[0].Add(new BudgetRow { Name = "Pocket", Said = "hers now", Amount = Count(mine.Pocket) + unit, Into = true });
                     rows[0].Add(new BudgetRow { Name = "Pay", Said = "about a week", Amount = "+" + Count(mine.PerWeek) + unit, Into = true });
                     foreach (CapriBudgetLine one in mine.Earned) rows[0].Add(new BudgetRow { Name = Title(one.Name), Said = "earned this week", Amount = "+" + Count(one.Amount) + unit, Into = true });
+                    if (mine.Given > 0) rows[0].Add(new BudgetRow { Name = "From you", Said = "given this week", Amount = "+" + Count(mine.Given) + unit, Into = true });
                     foreach (CapriBudgetLine one in mine.Bills) rows[1].Add(new BudgetRow { Name = Title(one.Name), Said = "this week", Amount = "-" + Count(one.Amount) + unit });
                     if (mine.Owing > 0) rows[1].Add(new BudgetRow { Name = "Owing", Said = "from weeks before", Amount = "-" + Count(mine.Owing) + unit });
                     foreach (CapriBudgetLine one in mine.Bought) rows[2].Add(new BudgetRow { Name = Title(one.Name), Said = "from her pocket", Amount = "-" + Count(one.Amount) + unit });
@@ -415,6 +419,15 @@ namespace CapriDesktop
                         + " | rows " + removes[0].Count + "/" + removes[1].Count + "/" + removes[2].Count + (tab == YoursTab && Months ? " | 6 months" : "");
                 }
             }
+
+#if CHECKS
+            // A row of that name in any of the three lists.
+            internal bool Lists(string name)
+            {
+                foreach (ScrollPanel list in lists) foreach (Control one in list.Controls) if (one is Note && one.Text == name) return true;
+                return false;
+            }
+#endif
 
             // A list's rows, each with its name, what it is and its amount.
             private int Rows(int at)
@@ -796,10 +809,10 @@ namespace CapriDesktop
                 foreach (CapriBudgetLine one in hers.Bills) billed += one.Amount;
                 foreach (CapriBudgetLine one in hers.Bought) spent += one.Amount;
                 foreach (CapriBudgetLine one in hers.Earned) earned += one.Amount;
-                // In: her pay for your time and what her work earned this week.
-                int left = hers.PerWeek + earned - billed - spent;
+                // In: her pay for your time, what her work earned and what you gave her this week.
+                int left = hers.PerWeek + earned + hers.Given - billed - spent;
                 if (part == 0) Figures(g, now, "HER WEEK", new[] { "In", "Bills", "Bought", "Left over", "Rainy day" },
-                    new[] { Count(hers.PerWeek + earned), Count(billed), Count(spent), Count(left), Count(hers.RainyDay) },
+                    new[] { Count(hers.PerWeek + earned + hers.Given), Count(billed), Count(spent), Count(left), Count(hers.RainyDay) },
                     new[] { Cyan, Hot, Hot, left < 0 ? Hot : Neon.Amber, White }, -1, null);
                 if (part == 2) { HerWeekGoes(g, went, hers); return; }
                 if (part != 1) return;
@@ -940,7 +953,7 @@ namespace CapriDesktop
         }
 
         // One pay, bill or spend, or the aim: its fields in rows, Save, Remove for one already there, and Close.
-        private sealed class BudgetEditor : Form, LookWindow
+        private sealed class BudgetEditor : FramedWindow
         {
             private readonly string kind;
             private readonly object row;
@@ -959,7 +972,6 @@ namespace CapriDesktop
                 AutoScaleMode = AutoScaleMode.Dpi;
                 StartPosition = FormStartPosition.CenterParent;
                 ShowInTaskbar = false;
-                FormBorderStyle = FormBorderStyle.FixedDialog;
                 MaximizeBox = MinimizeBox = false;
                 BackColor = Ground;
                 ForeColor = White;

@@ -36,6 +36,57 @@ const knee = side => ({
   part: { name: (side > 0 ? 'left' : 'right') + 'LowerLeg', boxes: [
     { size: [0.15, 0.33, 0.15], at: [0, -0.165, 0], colour: 'bottom' }, { size: [0.16, 0.08, 0.26], at: [0, -0.37, 0.05], colour: 'shoes' }] },
 });
+// The player keeps the stock skeleton contract but uses smaller layered blocks.  Equipment may replace the visible
+// region named on a box without replacing its bone, so a glove can replace a hand and still follow the same elbow.
+const adventurerArm = side => {
+  const hand = side > 0 ? 'left' : 'right', limb = side > 0 ? LIMB.leftArm : LIMB.rightArm;
+  return {
+    name: hand + 'Shoulder', from: 'upperTorso', at: [0.255 * side, 0.285, 0], limb,
+    limits: [[-170, 60], [-60, 60], side > 0 ? [-15, 160] : [-160, 15]],
+    part: { name: hand + 'UpperArm', boxes: [
+      { size: [0.185, 0.105, 0.205], at: [0, -0.0525, 0], colour: 'top', zone: hand + 'UpperSleeve' },
+      { size: [0.16, 0.175, 0.17], at: [0, -0.19, 0], colour: 'top', zone: hand + 'UpperSleeve' },
+      { size: [0.17, 0.045, 0.18], at: [0, -0.265, 0], colour: '#b9a98d', zone: hand + 'UpperSleeve' },
+    ] },
+  };
+};
+const adventurerElbow = side => {
+  const hand = side > 0 ? 'left' : 'right', limb = side > 0 ? LIMB.leftArm : LIMB.rightArm;
+  return {
+    name: hand + 'Elbow', from: hand + 'UpperArm', at: [0, -0.285, 0], limb,
+    limits: [[-150, 0], [-80, 80], [0, 0]],
+    part: { name: hand + 'LowerArm', boxes: [
+      { size: [0.125, 0.19, 0.13], at: [0, -0.095, 0], colour: 'skin', zone: hand + 'Forearm' },
+      { size: [0.135, 0.055, 0.145], at: [0, -0.2125, 0.004], colour: 'skin', zone: hand + 'Wrist' },
+      { size: [0.15, 0.125, 0.165], at: [0, -0.3, 0.018], colour: 'skin', zone: hand + 'Hand' },
+      { size: [0.13, 0.035, 0.105], at: [0, -0.38, 0.052], colour: 'skin', zone: hand + 'Hand' },
+    ] },
+  };
+};
+const adventurerHip = side => {
+  const legName = side > 0 ? 'left' : 'right', limb = side > 0 ? LIMB.leftLeg : LIMB.rightLeg;
+  return {
+    name: legName + 'Hip', from: 'lowerTorso', at: [0.105 * side, -0.15, 0], limb,
+    limits: [[-120, 45], [-40, 40], side > 0 ? [-15, 45] : [-45, 15]],
+    part: { name: legName + 'UpperLeg', boxes: [
+      { size: [0.185, 0.34, 0.195], at: [0, -0.17, 0], colour: 'bottom', zone: legName + 'Thigh' },
+      { size: [0.195, 0.065, 0.205], at: [0, -0.3275, 0.004], colour: '#343746', zone: legName + 'Thigh' },
+    ] },
+  };
+};
+const adventurerKnee = side => {
+  const legName = side > 0 ? 'left' : 'right', limb = side > 0 ? LIMB.leftLeg : LIMB.rightLeg;
+  return {
+    name: legName + 'Knee', from: legName + 'UpperLeg', at: [0, -0.36, 0], limb,
+    limits: [[0, 150], [0, 0], [0, 0]],
+    part: { name: legName + 'LowerLeg', boxes: [
+      { size: [0.17, 0.27, 0.18], at: [0, -0.135, 0], colour: 'bottom', zone: legName + 'Shin' },
+      { size: [0.19, 0.09, 0.205], at: [0, -0.3, 0.008], colour: '#b58c5c', zone: legName + 'BootCuff' },
+      { size: [0.195, 0.13, 0.29], at: [0, -0.38, 0.06], colour: 'shoes', zone: legName + 'Foot' },
+      { size: [0.205, 0.04, 0.31], at: [0, -0.465, 0.065], colour: '#241913', zone: legName + 'Foot' },
+    ] },
+  };
+};
 // The root is the hip block, where the anchor sits: between the hip joints and below the spine joint, never a joint
 // itself. Moving or turning the anchor carries the whole body as one.
 export const STOCK_BODY = {
@@ -44,13 +95,53 @@ export const STOCK_BODY = {
     { name: 'spine', from: 'lowerTorso', at: [0, 0.16, 0], limb: LIMB.spine, limits: [[-30, 45], [-35, 35], [-20, 20]],
       part: { name: 'upperTorso', boxes: [{ size: [0.44, 0.34, 0.24], at: [0, 0.17, 0], colour: 'top' }] } },
     { name: 'neck', from: 'upperTorso', at: [0, 0.34, 0], limb: LIMB.spine, limits: [[-50, 60], [-70, 70], [-30, 30]],
-      part: { name: 'head', boxes: [{ size: [0.36, 0.33, 0.34], at: [0, 0.165, 0], colour: 'skin' },
-        { size: [0.38, 0.1, 0.36], at: [0, 0.31, -0.01], colour: 'hair' }, { size: [0.38, 0.22, 0.08], at: [0, 0.18, -0.15], colour: 'hair' }] } },
+      part: { name: 'head', boxes: [{ size: [0.36, 0.33, 0.34], at: [0, 0.165, 0], colour: 'skin' }] } },
     arm(LEFT), arm(RIGHT), elbow(LEFT), elbow(RIGHT), hip(LEFT), hip(RIGHT), knee(LEFT), knee(RIGHT),
   ],
   // Her attachment points: on her upper back, the top of her head, the small of her back, each shoe.
   points: [pt('back_', 'spine', [0, 0.12, -0.14]), pt('head_', 'neck', [0, 0.36, 0]), pt('tail_', 'anchor', [0, -0.06, -0.11]),
     pt('foot_left_', 'leftKnee', [0, -0.37, 0.05]), pt('foot_right_', 'rightKnee', [0, -0.37, 0.05])],
+};
+// The player preview has a finer, expressive stock model while creatures, old saves and editor fixtures retain the
+// deliberately plain STOCK_BODY.  It keeps the same joint and part names so poses, grown parts and armour code need
+// no character-specific branches.  Face details are separate small boxes on the head rather than painted flat tiles.
+export const ADVENTURER_BODY = {
+  // Grown at four times the stock lattice, so the head's eyes and brows stay their own bits when edited.
+  growRes: 64,
+  root: { name: 'lowerTorso', at: [0, 0.99, 0], boxes: [
+    { size: [0.36, 0.25, 0.22], at: [0, -0.01, 0], colour: 'bottom', zone: 'hips' },
+    { size: [0.365, 0.075, 0.225], at: [0, 0.11, 0], colour: 'top', zone: 'waist' },
+  ] },
+  joints: [
+    { name: 'spine', from: 'lowerTorso', at: [0, 0.15, 0], limb: LIMB.spine, limits: [[-30, 45], [-35, 35], [-20, 20]],
+      part: { name: 'upperTorso', boxes: [
+        { size: [0.38, 0.3, 0.21], at: [0, 0.15, 0], colour: 'top', zone: 'torso' },
+        { size: [0.42, 0.08, 0.225], at: [0, 0.26, 0], colour: '#d8c9ad', zone: 'torso' },
+        { size: [0.16, 0.035, 0.025], at: [0, 0.305, 0.118], colour: '#b9a98d', zone: 'torso' },
+      ] } },
+    { name: 'neck', from: 'upperTorso', at: [0, 0.33, 0], limb: LIMB.spine, limits: [[-50, 60], [-70, 70], [-30, 30]],
+      part: { name: 'head', boxes: [
+        { size: [0.41, 0.32, 0.33], at: [0, 0.18, 0], colour: 'skin', zone: 'head' },
+        { size: [0.09, 0.105, 0.018], at: [0.098, 0.20, 0.174], colour: '#fffaf0', zone: 'face' },
+        { size: [0.09, 0.105, 0.018], at: [-0.098, 0.20, 0.174], colour: '#fffaf0', zone: 'face' },
+        { size: [0.027, 0.066, 0.014], at: [0.098, 0.195, 0.191], colour: '#422719', zone: 'face' },
+        { size: [0.027, 0.066, 0.014], at: [-0.098, 0.195, 0.191], colour: '#422719', zone: 'face' },
+        { size: [0.095, 0.023, 0.016], at: [0.098, 0.275, 0.178], colour: '#5d321e', zone: 'face' },
+        { size: [0.095, 0.023, 0.016], at: [-0.098, 0.275, 0.178], colour: '#5d321e', zone: 'face' },
+        { size: [0.035, 0.09, 0.15], at: [0.22, 0.18, 0], colour: 'skin', zone: 'head' },
+        { size: [0.035, 0.09, 0.15], at: [-0.22, 0.18, 0], colour: 'skin', zone: 'head' },
+      ] } },
+    adventurerArm(LEFT), adventurerArm(RIGHT), adventurerElbow(LEFT), adventurerElbow(RIGHT),
+    adventurerHip(LEFT), adventurerHip(RIGHT), adventurerKnee(LEFT), adventurerKnee(RIGHT),
+  ],
+  points: [
+    pt('back_', 'spine', [0, 0.15, -0.145]), pt('chest_', 'spine', [0, 0.165, 0.02]), pt('head_', 'neck', [0, 0.37, 0]), pt('neckwear_', 'neck', [0, 0.02, 0]),
+    pt('belt_', 'anchor', [0, 0.08, 0]), pt('tail_', 'anchor', [0, -0.06, -0.11]),
+    pt('wrist_left_', 'leftElbow', [0, -0.20, 0]), pt('wrist_right_', 'rightElbow', [0, -0.20, 0]),
+    pt('hand_left_', 'leftElbow', [0, -0.33, 0]), pt('hand_right_', 'rightElbow', [0, -0.33, 0]),
+    pt('leg_left_', 'leftHip', [0, -0.20, 0]), pt('leg_right_', 'rightHip', [0, -0.20, 0]),
+    pt('foot_left_', 'leftKnee', [0, -0.40, 0.06]), pt('foot_right_', 'rightKnee', [0, -0.40, 0.06]),
+  ],
 };
 export const STOCK_COLOURS = { skin: '#f2c4b0', hair: '#ff6fb5', top: '#ff4fa3', bottom: '#3b3552', shoes: '#22202c' };
 
@@ -80,7 +171,8 @@ export function makeBody(spec, colours) {
   const build = (part, pivot) => {
     for (const b of part.boxes) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(...b.size), matFor(b.colour, b.glow, b.see));
-      m.position.set(...b.at); if (b.turn) m.rotation.set(...b.turn.map(v => v * Math.PI / 180)); m.userData.colour = b.colour; pivot.add(m); solids.push(m);
+      m.position.set(...b.at); if (b.turn) m.rotation.set(...b.turn.map(v => v * Math.PI / 180));
+      m.userData.colour = b.colour; m.userData.zone = b.zone || ''; pivot.add(m); solids.push(m);
     }
     // A piece's own blocks, made ready (jointed pieces, pieces.js).
     for (const m of part.meshes || []) { pivot.add(m); m.traverse(o => { if (o.isMesh) solids.push(o); }); }
@@ -132,6 +224,8 @@ export function makeBody(spec, colours) {
   const boneOf = n => (n === 'anchor' ? base : joints.has(n) ? joints.get(n).pivot : null);
   const three = v => (Array.isArray(v) && v.length === 3 ? v.map(x => +x || 0) : [0, 0, 0]);
   const placed = (o, at, turn) => { o.position.set(...at); o.rotation.set(turn[0] * R, turn[1] * R, turn[2] * R, 'YXZ'); return o; };
+  // A connected detail's own size is independent on each axis. Old saves have no size and therefore remain at 1,1,1.
+  const sized = v => (Array.isArray(v) && v.length === 3 ? v.map(x => Number.isFinite(+x) ? Math.max(0.01, +x) : 1) : [1, 1, 1]);
   const pointRec = (name, p) => ({ name, bone: p.bone, at: p.at.slice(), turn: p.turn.slice() });
   function setPoint(name, p) {
     const on = p && boneOf(p.bone); if (!name || !on) return null;
@@ -241,7 +335,14 @@ export function makeBody(spec, colours) {
     wire(on) { for (const w of wires) w.visible = !!on; return !!on; },
     wireShown() { return wires.length > 0 && wires[0].visible; },
     // The blocks shown or hidden, the wire left as it is.
-    solid(on) { for (const m of solids) m.visible = !!on; return !!on; },
+    solid(on) { for (const m of solids) m.visible = !!on && !m.userData.replaced; return !!on; },
+    // Visible body regions replaced by equipped geometry. Bones and attachment points remain, so animation and saves
+    // are unchanged while armour can substitute the stock torso, hands, trousers or feet instead of clipping through.
+    replace(zones) {
+      const hidden = new Set(zones || []);
+      for (const m of solids) if (m.userData.zone) { m.userData.replaced = hidden.has(m.userData.zone); m.visible = !m.userData.replaced; }
+      return [...hidden];
+    },
     // Attachment points: set (made or moved onto a bone, place and turn), dropped with what is worn on them, listed.
     setPoint, points() { return [...points].map(([n, p]) => pointRec(n, p)); },
     dropPoint(name) {
@@ -255,18 +356,52 @@ export function makeBody(spec, colours) {
     wear(key, point, obj, fit) {
       const pt = points.get(point); if (!pt || !obj) return false;
       unwear(key);
-      const w = { point, obj, fit: { at: three(fit && fit.at), turn: three(fit && fit.turn) }, own: { at: [0, 0, 0], turn: [0, 0, 0] }, holder: new THREE.Group(), off: new THREE.Group() };
+      const w = { point, obj, fit: { at: three(fit && fit.at), turn: three(fit && fit.turn) }, own: { at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1] }, holder: new THREE.Group(), off: new THREE.Group() };
       placed(w.holder, w.fit.at, w.fit.turn).add(w.off); w.off.add(obj); pt.g.add(w.holder); worn.set(key, w);
       return true;
     },
     unwear,
+    // A worn blueprint registers every separately selectable detail on its mesh with userData.wearPart. The object
+    // hierarchy is the parts tree: moving a parent carries its branch, while a child's local transform remains its own.
+    wearParts(key) {
+      const w = worn.get(key); if (!w) return [];
+      const modelOf = object => object && object.userData && object.userData.modelComponent || {};
+      const rootModel = modelOf(w.obj);
+      const out = [{ id: 'root', name: w.obj.userData.wearName || key, parent: null, object: w.obj, root: true,
+        resolution: rootModel.resolution || 16, shape: rootModel.shape || 'bits' }], byObject = new Map([[w.obj, 'root']]), ids = new Set(['root']);
+      w.obj.traverse(o => {
+        if (o === w.obj || !o.userData.wearPart) return;
+        const meta = typeof o.userData.wearPart === 'string' ? { id: o.userData.wearPart } : o.userData.wearPart;
+        if (!o.userData.wearHome) o.userData.wearHome = { at: o.position.toArray(), turn: [o.rotation.x / R, o.rotation.y / R, o.rotation.z / R], scale: o.scale.toArray() };
+        let id = String(meta.id || o.name || 'detail').replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'detail', baseId = id, n = 2;
+        while (ids.has(id)) id = baseId + ' ' + n++;
+        let p = o.parent; while (p && !byObject.has(p)) p = p.parent;
+        const parent = byObject.get(p) || 'root'; ids.add(id); byObject.set(o, id);
+        const model = modelOf(o);
+        out.push({ id, name: String(meta.name || o.name || id), parent, object: o, root: false, home: o.userData.wearHome,
+          resolution: model.resolution || 16, shape: model.shape || 'box' });
+      });
+      return out;
+    },
+    wearPart(key, id, o) {
+      const list = this.wearParts(key), part = list.find(p => p.id === id && !p.root); if (!part) return null;
+      if (o !== undefined) {
+        const use = o === null ? part.home : o;
+        placed(part.object, three(use && use.at), three(use && use.turn)); part.object.scale.set(...sized(use && use.scale));
+      }
+      return { at: part.object.position.toArray(), turn: [part.object.rotation.x / R, part.object.rotation.y / R, part.object.rotation.z / R], scale: part.object.scale.toArray() };
+    },
     // The wearer's offset on a worn thing (null back to the fit alone); what it is now comes back.
     wearOffset(key, o) {
       const w = worn.get(key); if (!w) return null;
-      if (o !== undefined) { w.own = { at: three(o && o.at), turn: three(o && o.turn) }; placed(w.off, w.own.at, w.own.turn); }
-      return { at: w.own.at.slice(), turn: w.own.turn.slice() };
+      if (o !== undefined) {
+        w.own = { at: three(o && o.at), turn: three(o && o.turn), scale: sized(o && o.scale) };
+        placed(w.off, w.own.at, w.own.turn); w.off.scale.set(...w.own.scale);
+        for (const one of Array.isArray(o && o.parts) ? o.parts : []) if (Array.isArray(one) && typeof one[0] === 'string') this.wearPart(key, one[0], one[1]);
+      }
+      return { at: w.own.at.slice(), turn: w.own.turn.slice(), scale: w.own.scale.slice(), parts: this.wearParts(key).filter(p => !p.root).map(p => [p.id, this.wearPart(key, p.id)]) };
     },
-    wornList() { return [...worn].map(([key, w]) => ({ key, point: w.point, fit: { at: w.fit.at.slice(), turn: w.fit.turn.slice() }, own: { at: w.own.at.slice(), turn: w.own.turn.slice() } })); },
+    wornList() { return [...worn].map(([key, w]) => ({ key, point: w.point, fit: { at: w.fit.at.slice(), turn: w.fit.turn.slice() }, own: this.wearOffset(key) })); },
     wornObject(key) { const w = worn.get(key); return w ? w.obj : null; },
     // A key's new colour; a grown part's bits still in its old colour take the new one.
     tint(colours) {
@@ -283,12 +418,12 @@ export function makeBody(spec, colours) {
       let g = grown.get(name);
       if (on && !g) {
         const boxes = ownBoxes(pivot);
-        g = Grown.fromBoxes(boxes.map(m => ({ size: [m.geometry.parameters.width, m.geometry.parameters.height, m.geometry.parameters.depth], at: m.position, turn: m.quaternion, colour: m.material.color.getHex() })), growLimits);
+        g = Grown.fromBoxes(boxes.map(m => ({ size: [m.geometry.parameters.width, m.geometry.parameters.height, m.geometry.parameters.depth], at: m.position, turn: m.quaternion, colour: m.material.color.getHex() })), growLimits, spec.growRes || 16);
         for (const m of boxes) { pivot.remove(m); solids.splice(solids.indexOf(m), 1); }
         boxesOf.set(name, boxes); grown.set(name, g); g.attach(pivot, solids);
       } else if (!on && g) {
         g.dispose(); grown.delete(name);
-        for (const m of boxesOf.get(name) || []) { pivot.add(m); solids.push(m); m.visible = true; }
+        for (const m of boxesOf.get(name) || []) { pivot.add(m); solids.push(m); m.visible = !m.userData.replaced; }
         boxesOf.delete(name); g = null;
       }
       return g || null;
@@ -763,6 +898,8 @@ export const CREATURES = { spider: spider(), chicken: chicken(), fox: fourLegs(F
 const saw = q => (q < 0.75 ? 0.5 - q : -0.25 + (q - 0.75) / 0.25 * 0.75);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
+// The turns tried when the way ahead is shut, one side first or the other.
+const TURNS_RIGHT = [0, 45, -45, 90, -90, 135, -135, 180], TURNS_LEFT = [0, -45, 45, -90, 90, -135, 135, 180], SIDE_KEEP = 1.5;
 // A body walked from its list. Each foot goes round its loop: on the ground for the gait's share (held where it
 // landed), then lifted and carried a stride ahead; hip and knee are then solved to reach it, the knee on its bend side.
 export function makeWalker(body, gait, scale = 1) {
@@ -779,7 +916,7 @@ export function makeWalker(body, gait, scale = 1) {
   const wade = gait.flies ? Infinity : gait.wade != null ? gait.wade : legs.length ? Math.max(...legs.map(l => l.l1 + l.l2)) * scale : 0.3;
   const reach = (legs.length ? Math.max(...legs.map(l => l.rest.z)) : 0.3) + S / 2, wide = (legs.length ? Math.max(...legs.map(l => Math.hypot(l.rest.x, l.rest.z))) : 0.3) * scale + 0.05;
   const look = (travel * 0.75 + reach) * scale + 0.25;
-  const st = { x: 0, y: 0, z: 0, heading: 0, target: 0, goal: 0, ph: 0, moving: true, wait: 0, speed: 1, halted: false,
+  const st = { x: 0, y: 0, z: 0, heading: 0, target: 0, goal: 0, ph: 0, moving: true, wait: 0, speed: 1, halted: false, off: 0, side: 0, sideFor: 0, blocked: 0, room: 0,
     tilt: new THREE.Quaternion(), up: V(0, 1, 0), fall: null, corner: null, climb: !!gait.climb, resist: gait.resist != null ? gait.resist : 0.3, ground: null };
   // Falling: legs drawn in to half their reach, a push off a face let go of, and once down a step clear of a wall.
   const TUCK = 0.5, PUSH_OFF = 1.5, CLEAR_RATE = 2;
@@ -844,15 +981,20 @@ export function makeWalker(body, gait, scale = 1) {
   // deep, the nearest turn either side that is not, back toward where it was going; none, it stands.
   function steer(depthAt) {
     if (!depthAt) return;
-    const deep = hd => {
-      for (let k = 1; k <= 6; k++) for (const sd of [-wide, -wide / 2, 0, wide / 2, wide]) {
+    const half = Math.max(wide, st.room), sides = [-half, -half / 2, 0, half / 2, half], deep = hd => {
+      for (let k = 1; k <= 6; k++) for (const sd of sides) {
         const along = look * k / 6, px = st.x + Math.sin(hd) * along + Math.cos(hd) * sd, pz = st.z + Math.cos(hd) * along - Math.sin(hd) * sd;
         if (depthAt(px, pz, st.y, st.climb) > wade) return true;
       }
       return false;
     };
-    for (const turn of [0, 45, -45, 90, -90, 135, -135, 180]) if (!deep(st.goal + turn * R)) { st.target = st.goal + turn * R; st.moving = true; return; }
-    st.moving = false;
+    // The side it last went round is tried first for a while, so it does not swing from side to side at a gap.
+    for (const turn of st.sideFor > 0 && st.side < 0 ? TURNS_LEFT : TURNS_RIGHT) if (!deep(st.goal + turn * R)) {
+      st.target = st.goal + turn * R; st.moving = true; st.off = turn;
+      if (turn) { st.side = Math.sign(turn); st.sideFor = SIDE_KEEP; }
+      return;
+    }
+    st.moving = false; st.off = 180;
   }
   // A foot's spot laid on the world: down onto what is under it from a block above, or, where that starts inside a
   // block (a wall ahead), along the leg from its hip to the first face it meets. Without a world it stays as given.
@@ -1020,7 +1162,9 @@ export function makeWalker(body, gait, scale = 1) {
     step(dt, depthAt, ground) {
       st.ground = ground || null;
       if (st.fall && st.ground) { st.corner = null; fallStep(dt); pose(); feet(); settle(); return; }
-      st.fall = null;
+      st.fall = null; st.sideFor -= dt;
+      // How long the way it was told has been shut: turned off it or stood still for want of a way.
+      st.blocked = st.halted || !st.off ? 0 : st.blocked + dt;
       if (st.halted) st.moving = false;
       else if (st.moving) {
         const was = st.ph; st.ph += dt * st.speed / T;
@@ -1077,7 +1221,9 @@ export function makeWalker(body, gait, scale = 1) {
     // Moved by a push (a stagger, a flinch) without turning or stepping.
     shove(dx, dz) { st.x += dx; st.z += dz; pose(); },
     face(heading) { st.goal = st.target = heading; },
-    get halted() { return st.halted; }, get y() { return st.y; },
+    get halted() { return st.halted; }, get y() { return st.y; }, get blocked() { return st.blocked; },
+    // Half its body's width, when wider than its legs, for the way ahead read across.
+    get room() { return st.room; }, set room(h) { st.room = Number(h) || 0; },
     // Stopped and turned as far as it was told: a step changes nothing on it.
     get settled() { return st.halted && Math.abs(Math.atan2(Math.sin(st.target - st.heading), Math.cos(st.target - st.heading))) < 1e-4; },
     // Each foot: where it is meant to be, where its tip is, on the ground or not, the knee angle wanted.
@@ -1307,7 +1453,7 @@ export function makeAnimator(body) {
   const put = (o, name, v) => { o.mine[name] = body.turn(name, v[0], v[1], v[2]); };
   const fade = (o, s) => { o.rate = s > 0 ? 1 / s : Infinity; };
   const toward = o => { if (o.w !== o.to) o.w = o.w < o.to ? Math.min(o.to, o.w + o.rate * dt) : Math.max(o.to, o.w - o.rate * dt); };
-  const blocks = (name, on) => { const j = body.joints.get(name); body.parts.get(j.part).traverse(m => { if (m.isMesh && body.solids.includes(m)) m.visible = on; }); };
+  const blocks = (name, on) => { const j = body.joints.get(name); body.parts.get(j.part).traverse(m => { if (m.isMesh && body.solids.includes(m)) m.visible = on && !m.userData.replaced; }); };
   // Limp: the bone keeps its own way in the world, swung by gravity less the pivot's pull (the body's moves), drawn
   // back to the animated way by the strength, slowed by damping, then held inside the joint's limits.
   const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
@@ -1516,7 +1662,7 @@ function posed(name, frames, kind, poses) {
   return c;
 }
 // The crab's: its claws raised and snapped shut twice; a lunge, claws high then thrust level and forward, toward its
-// target, as the shell dips toward its face side.
+// target, as the shell dips toward its face side; its dance.
 function crabClips() {
   const up = { leftShoulder: [0, 0, 40], rightShoulder: [0, 0, 40], leftWrist: [0, 0, 20], rightWrist: [0, 0, 20] }, open = { leftJaw: [0, 0, -40], rightJaw: [0, 0, -40] }, shut = { leftJaw: [0, 0, 0], rightJaw: [0, 0, 0] };
   return [
@@ -1524,7 +1670,16 @@ function crabClips() {
     posed('lunge', 12, 'once', [[0, { anchor: [0, 0, 0, 0, 0, 0], leftShoulder: [0, 0, 0], rightShoulder: [0, 0, 0], ...shut }], [4, { anchor: [-0.15, 0.1, 0, 0, 0, 6], ...up, ...open }],
       [7, { anchor: [0.5, -0.12, 0, 0, 0, -10], leftShoulder: [0, 0, 12], rightShoulder: [0, 0, 12], leftWrist: [0, 0, 0], rightWrist: [0, 0, 0], ...shut }],
       [12, { anchor: [0, 0, 0, 0, 0, 0], leftShoulder: [0, 0, 0], rightShoulder: [0, 0, 0], leftWrist: [0, 0, 0], rightWrist: [0, 0, 0] }]]),
+    rave(),
   ];
+}
+// The crab's dance: claws held high and pinching, the shell shuffled side to side and bobbing up on its legs, two
+// shuffles a loop.
+function rave() {
+  const claws = (s, w, j) => ({ leftShoulder: [0, 0, s], rightShoulder: [0, 0, s], leftWrist: [0, 0, w], rightWrist: [0, 0, w], leftJaw: [0, 0, j], rightJaw: [0, 0, j] });
+  const low = { anchor: [0, 0.3, 0, 0, 0, 0], ...claws(70, 35, 0) };
+  return posed('rave', 24, 'loop', [[0, low], [6, { anchor: [0.35, 0.45, 0, 0, 0, -8], ...claws(88, 48, -40) }], [12, low],
+    [18, { anchor: [-0.35, 0.45, 0, 0, 0, 8], ...claws(88, 48, -40) }], [24, low]]);
 }
 // The cerbear's: reared upright, forepaws raised; a forepaw swipe; a roar, jaw open. Rearing turns the body nose up about
 // its hind hips (the anchor moved to keep them put); the walker keeps the hind feet planted, knees bent as on all fours.

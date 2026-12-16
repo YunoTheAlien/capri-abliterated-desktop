@@ -51,8 +51,8 @@ onmessage = e => {
   const m = e.data;
   if (m.kind === 'world') {
     blocks(m);
-    world = new World(m.seed, blocksOf(m.names, m.info), { flat: m.flat });
-    built.seed = new World(m.seed, world.blocks, { flat: m.flat }); built.cols.clear(); built.bits.clear();
+    world = new World(m.seed, blocksOf(m.names, m.info), m);
+    built.seed = new World(m.seed, world.blocks, m); built.cols.clear(); built.bits.clear();
     markers = m.markers;
     for (const piece of m.pieces) put(piece);
     for (const [cell, colour] of m.bits || []) bit(cell, colour);

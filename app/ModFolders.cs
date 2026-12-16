@@ -105,6 +105,19 @@ namespace CapriDesktop
             return found;
         }
 
+        // What each mod kept of her other side, in its data folder: gone with her other side's files. How many went.
+        internal static int WipeSenpaiFolders(IEnumerable<string> dataFolders)
+        {
+            int gone = 0;
+            foreach (string data in dataFolders)
+            {
+                string other = string.IsNullOrEmpty(data) ? null : Path.Combine(data, Personalities.SenpaiName);
+                try { if (other != null && Directory.Exists(other)) { Directory.Delete(other, true); gone++; } }
+                catch (Exception caughtOne) { Brain.Caught(caughtOne); }
+            }
+            return gone;
+        }
+
         // The folder a mod's files sit in: where it is installed, else where her own piece of that id goes, else other.
         internal string HomeOf(string id)
         {

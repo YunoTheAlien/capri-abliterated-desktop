@@ -33,20 +33,43 @@ namespace CapriDesktop
         internal bool PlannerOn { get { return StarterOn(PlannerStarter); } }
         internal bool BudgetOn { get { return StarterOn(BudgetStarter); } }
         internal bool LearnOn { get { return StarterOn(LearnStarter); } }
-        internal bool HubOn { get { return HubLaid() && StarterOn(HubStarter); } }
+        internal bool HubOn { get { return TilesRead().Hub; } }
+#if CHECKS
+        // The thread the starters' plug-in list was last read on, and how often, for the checks that it is off her window.
+        internal static int HubReadOn, TilesReads;
+#endif
 
-        // The hub is laid in only as a plug-in: a check run that lays none doesn't count it on.
-        private bool HubLaid()
+        // The starters' tiles from one read of the plug-in list, which opens every package. Writes is the write it was
+        // read after, so a read older than a later write is not kept.
+        internal sealed class StarterTiles { internal bool Planner, Budget, Learn, Hub, Failed; internal int Writes; internal Mods Of; }
+
+        internal StarterTiles TilesRead()
         {
-            try { return InstalledPlugins().Exists(one => one.Id == HubStarter); }
-            catch (IOException) { return false; }
+#if CHECKS
+            HubReadOn = System.Threading.Thread.CurrentThread.ManagedThreadId;
+            System.Threading.Interlocked.Increment(ref TilesReads);
+#endif
+            int writes = PluginWrites;
+            List<PluginInfo> all;
+            bool failed = false;
+            try { all = InstalledPlugins(); }
+            catch (IOException) { all = new List<PluginInfo>(); failed = true; }
+            // The hub is laid in only as a plug-in: a check run that lays none doesn't count it on.
+            bool hubLaid = all.Exists(one => one.Id == HubStarter);
+            return new StarterTiles { Planner = StarterOn(all, PlannerStarter), Budget = StarterOn(all, BudgetStarter), Learn = StarterOn(all, LearnStarter), Hub = hubLaid && StarterOn(all, HubStarter), Writes = writes, Of = this, Failed = failed };
         }
 
         private bool StarterOn(string id)
         {
-            PluginInfo starter;
-            try { starter = InstalledPlugins().Find(one => one.Id == id); }
-            catch (IOException) { starter = null; }
+            List<PluginInfo> all;
+            try { all = InstalledPlugins(); }
+            catch (IOException) { all = new List<PluginInfo>(); }
+            return StarterOn(all, id);
+        }
+
+        private static bool StarterOn(List<PluginInfo> all, string id)
+        {
+            PluginInfo starter = all.Find(one => one.Id == id);
 #if CHECKS
             // A check run lays no starters, so the tile shows for her tools' checks unless one lays its plug-in.
             if (SmokeRun.Worker && starter == null) return true;
@@ -61,31 +84,38 @@ namespace CapriDesktop
         {
             Dictionary<string, string> made = StartersMade();
             bool wrote = false, learning = false;
-            foreach (string[] starter in Starters)
+            lock (pluginGate)
             {
-                string id = starter[0], file = Path.Combine(PluginFolder, id + PluginExtension);
-                // One still exactly as she laid it is laid again when its name or words change (Better conversations
-                // became Cognition engine); one they changed or removed is left alone.
-                bool relay = made.ContainsKey(id) && File.Exists(file) && HashOf(File.ReadAllBytes(file)) == made[id];
-                if (!relay && (made.ContainsKey(id) || File.Exists(file))) continue;
-                try
+                pluginWrites++;
+                foreach (string[] starter in Starters)
                 {
-                    Directory.CreateDirectory(PluginFolder);
-                    string manifest = "{\"name\":\"" + id + "\",\"displayName\":\"" + starter[1] + "\",\"version\":\"1.0.0\",\"author\":{\"name\":\"" + (starter.Length > 5 ? starter[5] : "Capri") + "\"},\"description\":" + PluginJson.Quote(starter[2])
-                        + ",\"capri\":{\"permissions\":[" + starter[4] + "]}}";
-                    string servers = "{\"mcpServers\":{" + starter[3] + "}}";
-                    byte[] all = StarterZip(manifest, servers);
-                    if (relay && HashOf(all) == made[id]) continue;
-                    // Turned on, it stays on: her approval moves to the new copy.
-                    string was;
-                    if (relay && Approved().TryGetValue(ApprovalOf(id), out was) && was == made[id]) Approve(ApprovalOf(id), HashOf(all));
-                    File.WriteAllBytes(file, all);
-                    if (!relay && id == Keyless.PluginId) learning = true;
-                    made[id] = HashOf(all);
-                    wrote = true;
+                    string id = starter[0], file = Path.Combine(PluginFolder, id + PluginExtension);
+                    // One still exactly as she laid it is laid again when its name or words change (Better conversations
+                    // became Cognition engine); one they changed or removed is left alone.
+                    bool relay = made.ContainsKey(id) && File.Exists(file) && HashOf(File.ReadAllBytes(file)) == made[id];
+                    if (!relay && (made.ContainsKey(id) || File.Exists(file))) continue;
+                    try
+                    {
+                        Directory.CreateDirectory(PluginFolder);
+                        string manifest = "{\"name\":\"" + id + "\",\"displayName\":\"" + starter[1] + "\",\"version\":\"1.0.0\",\"author\":{\"name\":\"" + (starter.Length > 5 ? starter[5] : "Capri") + "\"},\"description\":" + PluginJson.Quote(starter[2])
+                            + ",\"capri\":{\"permissions\":[" + starter[4] + "]}}";
+                        string servers = "{\"mcpServers\":{" + starter[3] + "}}";
+                        byte[] all = StarterZip(manifest, servers);
+                        if (relay && HashOf(all) == made[id]) continue;
+                        // Turned on, it stays on: her approval moves to the new copy.
+                        string was;
+                        if (relay && Approved().TryGetValue(ApprovalOf(id), out was) && was == made[id]) Approve(ApprovalOf(id), HashOf(all));
+                        string place = PluginPlace(id);
+                        if (place != null) Replacing(file, Path.GetDirectoryName(place));
+                        File.WriteAllBytes(file, all);
+                        if (!relay && id == Keyless.PluginId) learning = true;
+                        made[id] = HashOf(all);
+                        wrote = true;
+                    }
+                    catch (IOException error) { Brain.Log("mods", -1, error.Message); }
+                    catch (UnauthorizedAccessException error) { Brain.Log("mods", -1, error.Message); }
                 }
-                catch (IOException error) { Brain.Log("mods", -1, error.Message); }
-                catch (UnauthorizedAccessException error) { Brain.Log("mods", -1, error.Message); }
+                pluginWrites++;
             }
             if (!wrote) return;
             try

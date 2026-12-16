@@ -28,7 +28,7 @@ namespace CapriDesktop
             const string title = "Ink & Ember > Cookbooks";
             try
             {
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 if (!mainframe.ImportMod(town)) throw new Exception("Neoni was refused: " + mainframe.ModStatusText);
                 for (int i = 0; i < 200 && mods.PetId != "neoni"; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                 object pet = mods.Pet;

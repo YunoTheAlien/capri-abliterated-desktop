@@ -149,13 +149,12 @@ namespace CapriDesktop
             finally { CloseHandle(handle); }
         }
 
-        // The only folders setup's administrator copy will close things in: one named DesktopNeon, or Capri from before,
-        // with her install marker.
+        // Only the install marker identifies a folder where setup can close running programs.
         internal static bool Closable(string folder)
         {
             if (string.IsNullOrEmpty(folder)) return false;
             folder = Path.GetFullPath(folder).TrimEnd('\\');
-            return (string.Equals(Path.GetFileName(folder), "DesktopNeon", StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFileName(folder), "Capri", StringComparison.OrdinalIgnoreCase)) && CapriSetup.Program.Marked(folder);
+            return CapriSetup.Program.Marked(folder);
         }
 
         internal static void Patiently(Action remove)

@@ -1062,6 +1062,137 @@ namespace CapriDesktop
             }
         }
 
+        // Production job routing, real graph clock and a synthetic sighting. No model or actual input.
+        private static void SkillsPlaying(List<string> wrong)
+        {
+            Func<bool> enabled = Computer.ReflexOn, escape = Computer.Escape;
+            Func<IntPtr> front = SkillsGuard.Front;
+            Func<IntPtr, bool> alive = SkillsGuard.Alive;
+            Func<IntPtr,string> caption = Computer.WindowCaption;
+            Func<IntPtr> activeWindow = Computer.Front;
+            Func<Sight> glimpse = Computer.Glimpse, look = Computer.Look;
+            Func<string, ToolArguments, Sight, string> act = Computer.Act;
+            Func<string, ToolArguments, Picture, string> use = Computer.Use;
+            Func<Rectangle?, Picture> shot = Computer.Shoot;
+            string notes = GameNotes.Folder;
+            Func<string[]> processes = AntiCheat.Processes;
+            Func<string, bool> loaded = AntiCheat.Loaded;
+            bool card = SkillsCard.Use;
+            string root = SkillsPaths.Data;
+            string data = Path.Combine(Path.GetTempPath(), "play-check-" + Guid.NewGuid().ToString("N"));
+            Sight game = new Sight { Window = new IntPtr(0x6171), Program = "BlockPlacer.Workshop", Title = "BlockPlacer  ·  Workshop  ·  Neon" };
+            Job job = new Job("Play BlockPlacer with me");
+            Job watch = new Job("Show me how to play BlockPlacer");
+            Job other = new Job("Play Dragonsword");
+            if (!(SelfKnow.Matching("What is the Instant reflex setting?") ?? "").Contains("local object recognition") ||
+                !(SelfKnow.Matching("What is the Fast hands in games setting?") ?? "").Contains("quicker online model"))
+                wrong.Add("play: the two settings need distinct help");
+            int active = 1, protectedGame = 0;
+            try
+            {
+                SkillsPaths.Data = data;
+                SkillsCard.Use = false;
+                SkillsGuard.Front = () => Volatile.Read(ref active) == 1 ? game.Window : IntPtr.Zero;
+                SkillsGuard.Alive = window => window == game.Window;
+                Computer.WindowCaption = window => game.Title;
+                Computer.Front = SkillsGuard.Front;
+                Computer.Look = Computer.Glimpse = () => game;
+                byte[] jpeg;
+                using (Bitmap frame = new Bitmap(640, 360)) jpeg = SkillsAsk.Jpeg(frame);
+                Computer.Shoot = region => new Picture { Jpeg = jpeg, Size = new Size(640, 360), Area = new Rectangle(0, 0, 640, 360) };
+                GameNotes.Folder = data;
+                Computer.Escape = () => false;
+                Computer.Arm();
+                AntiCheat.Processes = () => Volatile.Read(ref protectedGame) == 1 ? new[] { "BEService" } : new string[0];
+                AntiCheat.Loaded = driver => false;
+                Computer.ReflexOn = () => false;
+                if (job.GameTurn(game) != null || !job.Playing || SkillsJobs.Count != 0) wrong.Add("play: reflex off");
+                Computer.ReflexOn = () => true;
+                if (watch.GameTurn(game) != null || other.GameTurn(game) == null || SkillsJobs.Count != 0)
+                    wrong.Add("play: passive task or wrong game started a runner");
+                string graph = J("{'name':'observe','pages':[{'name':'Main','nodes':[{'id':1,'type':'seen','set':{'label':'thing'}},{'id':2,'type':'stop'}],'wires':[{'from':[1,''],'to':[2,'']}]}]}");
+                string saved = SkillsTool.Do("BlockPlacer", new ToolArguments { Action = "write", Name = "Observer", Text = graph });
+                if (!saved.StartsWith("Saved reflex")) { wrong.Add("play: " + saved); return; }
+                File.WriteAllText(Path.Combine(SkillsPaths.AppGraphs(data, "BlockPlacer"), "broken.graph.json"), "{");
+                string refusal = job.GameTurn(game);
+                SkillsJob running = job.LiveReflex;
+                if (refusal != null || running == null || running.Runner.Brains.Length != 1 ||
+                    running.Eyes != SkillsJobs.EyesForApp("BlockPlacer") || job.GameTurn(game) != null || running != job.LiveReflex)
+                { wrong.Add("play: expected one stable runner, " + refusal); return; }
+                running.Eyes.Read = null;
+                running.Eyes.Detectors.Add(new SkillsFakeDetector());
+                using (Bitmap frame = new Bitmap(640, 360)) running.Eyes.Offer(frame, new Rectangle(0, 0, 640, 360));
+                if (!SpinWait.SpinUntil(() => running.Runner.Brains[0].Stopped, 2000) || !running.Observations().Contains("thing (90%"))
+                    wrong.Add("play: saved graph did not react to the frame");
+                Interlocked.Exchange(ref active, 0);
+                if (!SpinWait.SpinUntil(() => SkillsJobs.Count == 0, 2000) || job.GameTurn(game) == null) wrong.Add("play: lost focus");
+                Interlocked.Exchange(ref active, 1);
+                if (job.GameTurn(game) != null || SkillsJobs.Count != 1) wrong.Add("play: restart");
+                Interlocked.Exchange(ref protectedGame, 1);
+                if (!SpinWait.SpinUntil(() => SkillsJobs.Count == 0, 2500) || job.GameTurn(game) == null)
+                    wrong.Add("play: protection started mid-turn");
+                Interlocked.Exchange(ref protectedGame, 0);
+                if (job.GameTurn(game) != null || SkillsJobs.Count != 1) wrong.Add("play: restart after protection");
+                game.Title = "BlockPlacer  ·  Workshop  ·  You";
+                if (!SpinWait.SpinUntil(() => SkillsJobs.Count == 0, 2000) || job.GameTurn(game) == null)
+                    wrong.Add("play: switched players");
+                game.Title = "BlockPlacer  ·  Workshop  ·  Neon";
+                int turns = 0;
+                Func<string, string, string, ClaudeReply> drive = delegate(string system, string tools, string history)
+                {
+                    turns++;
+                    if (turns > 1) throw new Exception("Unexpected extra workshop turn");
+                    if (!system.Contains("Neon's player") || !system.Contains("right-click") ||
+                        SkillsJobs.Count != 1 || SkillsJobs.EyesForApp("BlockPlacer") == null)
+                        wrong.Add("play: active player's controls and runner missing in brain turn");
+                    return Brain.Parsed(J("{'content':[{'type':'text','text':'Checked the workshop.'}],'stop_reason':'end_turn'}"));
+                };
+                List<string> moves = new List<string>();
+                Computer.Act = (name, args, sight) => { moves.Add(name); return "Done."; };
+                Computer.Use = (name, args, picture) => { moves.Add(name); return "Done."; };
+                Job driven = new Job("Play Block Placer") { Drive = drive };
+                string answer = driven.Run();
+                if (turns != 1 || SkillsJobs.Count != 0 || answer != "Checked the workshop.") wrong.Add("play: brain handback " + answer);
+                Interlocked.Exchange(ref protectedGame, 1);
+                Job denied = new Job("Play BlockPlacer") { Drive = drive };
+                if (!denied.Run().Contains("BattlEye") || turns != 1 || SkillsJobs.Count != 0)
+                    wrong.Add("play: protected game sent a brain turn");
+                Interlocked.Exchange(ref protectedGame, 0);
+                // The picture route used by local and other seeing models uses the same player and learning file.
+                Job seeing = new Job("Play BlockPlacer");
+                int seen = 0;
+                seeing.Seer = delegate(byte[] picture, string system, string user)
+                {
+                    if (++seen > 2) throw new Exception("Unexpected extra vision turn");
+                    if (SkillsJobs.Count != 1 || !system.Contains("Neon's player")) wrong.Add("play: missing vision context");
+                    return seen == 1 ? "press{\"keys\":\"e\"}\nlearn{\"text\":\"E opens Storage.\"}" : "done{\"text\":\"Opened Storage.\"}";
+                };
+                string result = seeing.Run();
+                if (seen != 2 || moves.Count != 1 || result != "Opened Storage." || SkillsJobs.Count != 0 ||
+                    !GameNotes.Brief("BlockPlacer").Contains("E opens Storage.") || GameNotes.Brief("Dragonsword").Contains("E opens Storage."))
+                    wrong.Add("play: vision actions or separate learning " + result + " / " + string.Join(",", moves.ToArray()));
+                game.Program = "Dragonsword";
+                game.Title = "Dragonsword";
+                if (other.GameTurn(game) != null || other.LiveReflex == null || other.LiveReflex.Runner.Brains.Length != 0)
+                    wrong.Add("play: wrong game's graphs");
+                Computer.ReflexOn = () => false;
+                if (!SpinWait.SpinUntil(() => SkillsJobs.Count == 0, 2000)) wrong.Add("play: off mid-turn");
+            }
+            finally
+            {
+                job.StopReflex(); other.StopReflex(); watch.StopReflex();
+                Computer.ReflexOn = enabled; Computer.Escape = escape;
+                SkillsGuard.Front = front; SkillsGuard.Alive = alive;
+                Computer.WindowCaption = caption;
+                Computer.Front = activeWindow; Computer.Glimpse = glimpse; Computer.Shoot = shot;
+                Computer.Look = look; Computer.Act = act; Computer.Use = use;
+                GameNotes.Folder = notes;
+                AntiCheat.Processes = processes; AntiCheat.Loaded = loaded;
+                SkillsCard.Use = card; SkillsPaths.Data = root;
+                if (Directory.Exists(data)) Directory.Delete(data, true);
+            }
+        }
+
         private static void SmokeSkills(List<string> checks)
         {
             List<string> wrong = new List<string>();
@@ -1198,12 +1329,13 @@ namespace CapriDesktop
                 wrong.Add("log: " + kept.Count + " lines, first " + (kept.Count > 0 ? kept[0] : "none"));
 
             SkillsGuarded(wrong);
+            SkillsPlaying(wrong);
             string ocr = SkillsSeeing(wrong);
             SkillsTooled(wrong);
             SkillsHanded(wrong);
             SkillsAsked(wrong);
 
-            if (wrong.Count == 0) checks.Add("PASS skills: " + cases + " conformance cases, seen and lost, block world, stop, catalog nodes, requests, another host, folders, clock, latest log lines, stop key and guard, eyes (" + ocr + "), reflex tool, hands, allies, asks");
+            if (wrong.Count == 0) checks.Add("PASS skills: " + cases + " conformance cases, seen and lost, block world, stop, catalog nodes, requests, another host, folders, clock, latest log lines, stop key and guard, eyes (" + ocr + "), reflex tool, foreground game jobs, hands, allies, asks");
             foreach (string line in wrong) checks.Add("FAIL skills: " + line);
         }
     }

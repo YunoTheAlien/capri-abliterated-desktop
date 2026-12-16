@@ -488,7 +488,7 @@ namespace CapriDesktop
             try
             {
                 Brain.SenpaiOn = false;
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 string[] openersHers = Sayings.Pool("openers warm");
                 string waterHers = careLines.Pick("Water"), personaHers = Brain.Personality;
                 string sassyDisk = sassy != null && System.IO.File.Exists(sassy) ? System.IO.File.ReadAllText(sassy) : null;
@@ -540,7 +540,7 @@ namespace CapriDesktop
             }
             finally
             {
-                foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+                mods.Clear();
                 Brain.SenpaiOn = switchWas;
                 mainframe.ModAsk = askWas;
                 // Her own code mods it stopped, laid again and running, so no check after it finds them gone.
@@ -578,7 +578,7 @@ namespace CapriDesktop
                 Brain.SenpaiOn = false;
                 mainframe.ModAsk = delegate { return true; };
                 LangCopies.Code = delegate { return null; };
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 Brain.PersonalityPath = file;
 
                 int[] rows = { 2, 2, 3, 3, 2, 1 };
@@ -637,7 +637,7 @@ namespace CapriDesktop
             }
             finally
             {
-                foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+                mods.Clear();
                 LangCopies.Code = codeWas;
                 CapriDesktop.Notes.Translate = translateWas;
                 Brain.PersonalityPath = pathWas;

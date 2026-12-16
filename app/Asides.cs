@@ -879,6 +879,11 @@ namespace CapriDesktop
 
         private void WatchPush()
         {
+            if (diveMic != null)
+            {
+                if (!diveMic.InFront || !KeyHeld((int)Keys.E)) ReleaseDiveMic(diveMic);
+                return;
+            }
             if (preferences.PushVk == 0 || mainframe.Picking) { if (pushing) PushDone(); return; }
             bool held = PushHeld();
             if (held && !pushing) PushStart();

@@ -234,10 +234,11 @@ namespace CapriDesktop
             if (seconds < 0.3 || DragMoves < 5) return;
             System.Globalization.CultureInfo plain = System.Globalization.CultureInfo.InvariantCulture;
             string lag = dragLagCount == 0 ? "no lag read" : "the Mainframe " + (dragLagSum / dragLagCount).ToString("0", plain) + " px behind the mouse on average, " + dragLagMost.ToString("0", plain) + " px at most";
-            // Two lines: her log keeps 300 characters of each.
+            // Three lines: her log keeps 300 characters of each.
             Brain.Log("mainframe", -1, "Dragged " + seconds.ToString("0.0", plain) + " s, " + DragMoves + " moves, she " + (capri.RidesMainframe ? "on it" : "not on it") + "; " + lag
                 + "; Windows' timer " + dragTimerAt.ToString("0.0", plain) + " to " + TimerStep().ToString("0.0", plain) + " ms; her " + capri.DrawState
                 + ", the Mainframe " + ((ReadWindowStyle(Handle, ExtendedStyle) & 0x8) != 0 ? "always on top" : "not always on top") + ".");
+            Brain.Log("mainframe", -1, "That drag's steps: " + DragSteps.Said() + ".");
             Brain.Log("mainframe", -1, "That drag: her window's work " + ran + "; the Mainframe's own messages " + DragMessagesSaid() + ".");
         }
 
@@ -254,13 +255,13 @@ namespace CapriDesktop
             return plain && held && back ? null : "plain while moving " + plain + ", picture held " + held + ", composited after " + back;
         }
 
-        // A drag's moves paced to the screen: each move Windows asks for goes to where the mouse is, the size kept, and
-        // waits for a frame of the screen first.
+        // A drag's moves paced to the screen: DWM while it answers on time, then the refresh clock without blocking.
         internal string PaceCheck()
         {
             Func<Point> mouseWas = MouseAt;
             Func<bool> heldWas = LeftHeld;
             FormWindowState stateWas = WindowState;
+            Point locationWas = Location;
             if (stateWas == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             IntPtr box = System.Runtime.InteropServices.Marshal.AllocHGlobal(16);
             try
@@ -288,6 +289,8 @@ namespace CapriDesktop
                 WindowMoving(false);
                 if (keyed[0] != asked[0] || keyed[1] != asked[1]) return "a move by the keyboard was put under the mouse at " + keyed[0] + "," + keyed[1];
                 bool right = put[0] == from.X + 37 && put[1] == from.Y + 11 && put[2] - put[0] == Width && put[3] - put[1] == Height;
+                string fallback = moveFrames.FallbackCheck() ?? moveFrames.RetryCheck() ?? FramePace.DozeCheck();
+                if (fallback != null) return fallback;
                 return right ? null : "a move went to " + put[0] + "," + put[1] + " (" + (put[2] - put[0]) + " x " + (put[3] - put[1]) + "), not under the mouse at " + (from.X + 37) + "," + (from.Y + 11) + " (" + Width + " x " + Height + "), after " + waited.ToString("0.0") + " ms";
             }
             finally
@@ -297,6 +300,7 @@ namespace CapriDesktop
                 System.Runtime.InteropServices.Marshal.FreeHGlobal(box);
                 if (windowMoving) WindowMoving(false);
                 WindowState = stateWas;
+                Location = locationWas;
             }
         }
 
@@ -557,13 +561,21 @@ namespace CapriDesktop
             object mine = new object();
             pumpToken = mine;
             IntPtr target = slideCover.Handle;
+            Point screenAt = new Point(Left + Width / 2, Top + Height / 2);
+            FramePace frames = new FramePace();
+            frames.Begin(screenAt);
             System.Threading.Thread framePump = new System.Threading.Thread(delegate()
             {
-                while (pumpToken == mine)
+                try
                 {
-                    if (DwmFlush() != 0) System.Threading.Thread.Sleep(8);
-                    RepaintLater(target, IntPtr.Zero, false);
+                    while (pumpToken == mine)
+                    {
+                        frames.Wait(screenAt);
+                        RepaintLater(target, IntPtr.Zero, false);
+                    }
+                    if (frames.ClockBeats > 0) Brain.Log("mainframe", -1, "That slide's frames: " + frames.ClockBeats + " paced by the clock.");
                 }
+                finally { frames.Dispose(); }
             });
             framePump.IsBackground = true;
             framePump.Name = "Mainframe frames";

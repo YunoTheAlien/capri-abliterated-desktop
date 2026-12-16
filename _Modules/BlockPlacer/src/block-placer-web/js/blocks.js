@@ -21,7 +21,10 @@ export const STOCK = [
 
 // Blocks drawn here that came after the pack's, so every block before them keeps its number: a log with its bark off.
 export const LATER = [
-  { name: 'log_stripped', label: 'Stripped log', folder: 'Natural', rings: true, top: ['#c79a62', '#b5864f', '#9c6f3e'], side: ['#c49660', '#b38550', '#a37645'], bottom: ['#c79a62', '#b5864f', '#9c6f3e'] }
+  { name: 'log_stripped', label: 'Stripped log', folder: 'Natural', rings: true, top: ['#c79a62', '#b5864f', '#9c6f3e'], side: ['#c49660', '#b38550', '#a37645'], bottom: ['#c79a62', '#b5864f', '#9c6f3e'] },
+  // A planted tree's first stage (trees.js), crossed like the other plants until its cell becomes a log.
+  { name: 'sapling', label: 'Sapling', folder: 'Natural', plant: true, sprout: ['#5a3e22', '#4a7a30', '#3e6b2a'] },
+  { name:'vine', label:'Vine', folder:'Natural', plant:true, clippable:true, all:['#486a22','#85a73f'] }
 ];
 
 // A face is 64 x 64 pixels: the block is 16 bits across, so each bit shows 4 x 4 of its picture.
@@ -42,6 +45,15 @@ function face(kind, colours, seed, sideTop) {
   const c = document.createElement('canvas'); c.width = c.height = SIZE;
   const g = c.getContext('2d'), r = rand(seed), pick = [];
   for (let i = 0; i < 256; i++) pick.push(Math.floor(r() * colours.length));
+  if (kind === 'sprout') {
+    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+      const fx = x / BIT, fy = y / BIT, stem = Math.abs(fx - 8) < 0.9 && fy > 6;
+      const leaf = Math.hypot(fx - 5.5, fy - 7) < 2.6 || Math.hypot(fx - 10.5, fy - 5) < 2.6 || Math.hypot(fx - 8, fy - 3.2) < 2;
+      if (!stem && !leaf) continue;
+      g.fillStyle = shade(stem && !leaf ? colours[0] : colours[1 + (Math.floor(fx) + Math.floor(fy)) % 2], 0.9 + r() * 0.2); g.fillRect(x, y, 1, 1);
+    }
+    return c;
+  }
   for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
     const bx = Math.floor(x / BIT), by = Math.floor(y / BIT), fx = x / BIT, fy = y / BIT;
     let col = colours[pick[by * 16 + bx]];
@@ -58,6 +70,42 @@ function face(kind, colours, seed, sideTop) {
   return c;
 }
 
+// Draw the same faces the world uses, including crossed foliage and horizontal tracks.
+export function blockIcon(b) {
+  if (!b || !b.faces) return '';
+
+  const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d');
+  const paint = (im, a, d, e, f, x, y, shadeBy) => {
+    g.save(); g.setTransform(a / SIZE, d / SIZE, e / SIZE, f / SIZE, x, y); g.drawImage(im, 0, 0, SIZE, SIZE);
+    if (shadeBy) { g.fillStyle = 'rgba(0,0,0,' + shadeBy + ')'; g.fillRect(0, 0, SIZE, SIZE); }
+    g.restore();
+  };
+  const side = b.faces.side || b.faces.front || b.faces.top, front = b.faces.front || side, top = b.faces.top || side;
+  if (b.plant) {
+    if (b.flat) paint(top,43,22,43,-22,5,48,0);
+    else {
+      // Far halves first so the stems meet in the middle and transparent corners stay open.
+      for (const near of [false,true]) for (const [dx,dy] of [[68,19],[-43,30]]) {
+        g.save();
+        g.setTransform(dx/SIZE,dy/SIZE,0,61/SIZE,48-dx/2,18-dy/2);
+        const u=near?SIZE/2:0;
+        g.drawImage(front,u,0,SIZE/2,SIZE,u,0,SIZE/2,SIZE);
+        g.restore();
+      }
+    }
+    return c.toDataURL('image/png');
+  }
+  paint(side, 39, 19, 0, 42, 9, 31, 0.3);
+  paint(front, 39, -19, 0, 42, 48, 50, 0.12);
+  paint(top, 39, 19, 39, -19, 9, 31, 0);
+  g.lineJoin = 'round'; g.lineWidth = 1.5; g.strokeStyle = 'rgba(19,14,10,.72)';
+  for (const p of [[[9,31],[48,50],[87,31],[48,12]], [[9,31],[48,50],[48,92],[9,73]], [[48,50],[87,31],[87,73],[48,92]]]) {
+    g.beginPath(); p.forEach(([x,y], i) => i ? g.lineTo(x,y) : g.moveTo(x,y)); g.closePath(); g.stroke();
+  }
+  g.strokeStyle = 'rgba(255,244,220,.18)'; g.lineWidth = 1; g.beginPath(); g.moveTo(10,30); g.lineTo(48,12.5); g.lineTo(86,30); g.stroke();
+  return c.toDataURL('image/png');
+}
+
 import { MORE } from './kenney.js';
 
 export function buildBlocks(extra) {
@@ -68,14 +116,14 @@ export function buildBlocks(extra) {
     byName[b.name] = b;
     if (b.name === 'air') continue;
     const seed = hash(b.name);
-    const kind = b.planks ? 'planks' : b.cobble ? 'cobble' : b.flag ? 'flag' : b.brick ? 'brick' : 'plain';
-    const all = b.all || b.planks || b.cobble || b.flag || b.brick;
+    const kind = b.sprout ? 'sprout' : b.planks ? 'planks' : b.cobble ? 'cobble' : b.flag ? 'flag' : b.brick ? 'brick' : 'plain';
+    const all = b.all || b.planks || b.cobble || b.flag || b.brick || b.sprout;
     b.faces = b.painted || {
       top: face(b.rings ? 'rings' : kind, b.top || all, seed),
       side: face(b.rings ? 'grain' : kind, b.side || all, seed + 1, b.sideTop),
       bottom: face(b.rings ? 'rings' : kind, b.bottom || all, seed + 2)
     };
-    b.icon = b.faces.side.toDataURL();
+    b.icon = blockIcon(b);
   }
   return { list, byName };
 }

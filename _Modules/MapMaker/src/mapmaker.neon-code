@@ -1,11 +1,11 @@
 // capri-mod: 1
 // id: mapmaker
 // name: MapMaker
-// version: 0.4.1
+// version: 0.5.0
 // author: Yuno
 // description: Top-down maps painted and built by hand, or made as a town from a seed: grounds, walls with openings, pieces placed, turned, mirrored and flipped, in four layers. Its own page, made only of its own files.
 // permissions: web
-// requires: api 24
+// requires: api 32
 // kind: app
 // section: fun
 
@@ -25,13 +25,16 @@ public class MapMaker : ICapriMod
     private Map map;
     private readonly List<string> undo = new List<string>(), redo = new List<string>();
     private const int MostUndo = 100, MostSide = 256;
+    // Maps whose file is there but couldn't be read or kept: never written over, so nothing in them is lost.
+    private readonly HashSet<string> unreadable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    // Why the open map's last save failed (null once saved), and a refusal the page says once.
+    private string unsaved, note;
     private static readonly string[] Layers = { "above", "things", "roads", "ground" };
 
     public void Start(ICapriHost host)
     {
         capri = host;
-        Fresh();
-        map = Open(LastMap()) ?? Map.Fresh("Millbrook", 24, 16, library);
+        Ready(true);
         capri.Mainframe.AddTile("MapMaker", "house", delegate { capri.Web.Open("MapMaker", "index.html", FromPage); });
         capri.Mods.Received += delegate(string from, string topic, string data) { Asked(from, topic, data); };
     }
@@ -41,24 +44,43 @@ public class MapMaker : ICapriMod
     public void Stop() { Save(); }
 
     // The library from the page's library.json, read again while it is empty: installed from the directory, the mod
-    // starts before its page is unpacked.
-    private void Fresh()
+    // starts before its page is unpacked. Only the start waits on a locked file.
+    private void Fresh(bool start)
     {
-        if (library == null || library.Empty) library = Library.Read(Path.Combine(capri.Folder, "web", "library", "library.json"));
+        if (library == null || library.Empty) library = Library.Read(Path.Combine(capri.Folder, "web", "library", "library.json"), start ? 20 : 1);
+    }
+
+    // The map opened once the library is there: read without its walls, an old map would be saved changed. The last map,
+    // else Millbrook, else a new name when Millbrook's file is kept as it was.
+    private void Ready(bool start = false)
+    {
+        Fresh(start);
+        if (map != null || library.Empty) return;
+        string last = LastMap();
+        map = Open(last) ?? (FileName(last ?? "") == "Millbrook" ? null : Open("Millbrook")) ?? Map.Fresh(Unique("Millbrook"), 24, 16, library);
     }
 
     // ---------- the page ----------
 
     private void FromPage(string json)
     {
-        Fresh();
+        Ready();
+        if (map == null) return;
         Dictionary<string, object> said = Json.Parse(json) as Dictionary<string, object>;
         if (said == null) return;
         if (said.ContainsKey("ready")) { Show(); return; }
         if (said.ContainsKey("undo")) { Step(undo, redo); return; }
         if (said.ContainsKey("redo")) { Step(redo, undo); return; }
         if (said.ContainsKey("save")) { Save(); Show(); return; }
-        if (said.ContainsKey("open")) { Map opened = Open(Json.Text(said, "open")); if (opened != null) { map = opened; undo.Clear(); redo.Clear(); } Show(); return; }
+        if (said.ContainsKey("open"))
+        {
+            string why, named = Json.Text(said, "open");
+            Map opened = Open(named, out why);
+            if (opened != null) { map = opened; unsaved = null; undo.Clear(); redo.Clear(); }
+            else note = why ?? named.Trim() + " isn't there";
+            Show();
+            return;
+        }
         if (said.ContainsKey("new"))
         {
             string name = Unique(Json.Text(said, "new"));
@@ -66,7 +88,7 @@ public class MapMaker : ICapriMod
             map = said.ContainsKey("seed") ? Town(name, Seeded(Json.Int(said, "seed", 0)), cols, rows) : Map.Fresh(name, cols, rows, library);
             undo.Clear(); redo.Clear(); Save(); Show(); return;
         }
-        if (said.ContainsKey("rename")) { Keep(); Rename(Json.Text(said, "rename")); Show(); return; }
+        if (said.ContainsKey("rename")) { Keep(); if (!Rename(Json.Text(said, "rename"))) undo.RemoveAt(undo.Count - 1); Show(); return; }
         List<object> ops = said.ContainsKey("ops") ? said["ops"] as List<object> : null;
         if (ops != null) { Apply(ops, "you"); Show(); }
     }
@@ -74,13 +96,16 @@ public class MapMaker : ICapriMod
     // The map, the maps there are, and whether undo and redo have anything, to the page.
     private void Show()
     {
-        if (!capri.Web.IsOpen) return;
+        if (!capri.Web.IsOpen || map == null) return;
         StringBuilder text = new StringBuilder("{\"map\":");
         text.Append(map.Write());
         text.Append(",\"maps\":").Append(Json.Write(new List<object>(Maps().ToArray())));
         text.Append(",\"undo\":").Append(undo.Count > 0 ? "true" : "false");
         text.Append(",\"redo\":").Append(redo.Count > 0 ? "true" : "false");
-        text.Append(",\"saved\":true}");
+        text.Append(",\"saved\":").Append(unsaved == null ? "true" : "false");
+        if ((note ?? unsaved) != null) text.Append(",\"why\":").Append(Json.Write(note ?? unsaved));
+        note = null;
+        text.Append('}');
         capri.Web.Send(text.ToString());
     }
 
@@ -91,7 +116,8 @@ public class MapMaker : ICapriMod
     private void Asked(string from, string topic, string data)
     {
         if (topic != "mapmaker do" && topic != "mapmaker look" && topic != "mapmaker town") return;
-        Fresh();
+        Ready();
+        if (map == null) { capri.Mods.SendTo(from, "mapmaker map", "{\"done\":0,\"refused\":\"MapMaker's library isn't unpacked yet\"}"); return; }
         Dictionary<string, object> said = Json.Parse(data) as Dictionary<string, object>;
         if (topic == "mapmaker town") { TownOf(from, said ?? new Dictionary<string, object>()); return; }
         string named = said == null ? "" : Json.Text(said, "map");
@@ -111,7 +137,9 @@ public class MapMaker : ICapriMod
     // A named map that isn't the one open: changed and saved by itself, with no undo, and the open map put back after.
     private void AskedOf(string from, string topic, Dictionary<string, object> said, string named)
     {
-        Map own = Json.Bool(said, "fresh") ? null : Open(named);
+        string why = null;
+        Map own = Json.Bool(said, "fresh") ? null : Open(named, out why);
+        if (why != null) { Refuse(from, why); return; }
         bool made = own == null;
         if (made) own = Map.Fresh(named.Trim(), Math.Min(MostSide, Json.Int(said, "cols", 24)), Math.Min(MostSide, Json.Int(said, "rows", 16)), library);
         int done = 0;
@@ -131,7 +159,8 @@ public class MapMaker : ICapriMod
                     }
             }
             finally { map = open; }
-            if (done > 0 || made) Write(own);
+            Dropped(own);
+            if (done > 0 || made) { why = Write(own); if (why != null) { Refuse(from, why); return; } }
             if (done > 0 && from != "you") capri.Log("MapMaker: " + from + " made " + done + " change(s) to " + own.Name + ".");
         }
         string answer = topic == "mapmaker do" ? "{\"done\":" + done + ",\"map\":" + own.Write() + "}" : "{\"map\":" + own.Write() + ",\"library\":" + library.Names() + "}";
@@ -152,6 +181,7 @@ public class MapMaker : ICapriMod
             done++;
             if (Json.Text(op, "item").Length > 0) map.Used(Json.Text(op, "item"));
         }
+        Dropped(map);
         if (done == 0) { undo.RemoveAt(undo.Count - 1); return 0; }
         redo.Clear();
         Save();
@@ -182,9 +212,10 @@ public class MapMaker : ICapriMod
             }
             case "wall":
             {
+                // A box with no cells lays its outline: a wall runs along cells, it doesn't fill them.
                 if (!library.IsWall(item)) return false;
                 bool any = false;
-                foreach (int[] at in Json.Cells(op)) any |= map.Wall(item, at[0], at[1]);
+                foreach (int[] at in op.ContainsKey("cells") ? Json.Cells(op) : Json.Outline(op)) any |= map.Wall(item, at[0], at[1]);
                 return any;
             }
             case "unwall":
@@ -194,7 +225,12 @@ public class MapMaker : ICapriMod
                 return any;
             }
             case "door":
-                return map.Door(x, y, Json.Text(op, "side"));
+            {
+                // An opening by its type; a side alone, as before line walls, is the family's own open one.
+                string type = Json.Text(op, "type");
+                if (type.Length == 0 && Json.Text(op, "side").Length > 0 && map.Inside(x, y)) type = library.OpeningFor(map.SetOf(y * map.Cols + x));
+                return map.Door(x, y, type, Json.Bool(op, "mirror"), library);
+            }
             case "place":
             {
                 Size size = library.SizeOf(item);
@@ -240,6 +276,14 @@ public class MapMaker : ICapriMod
         return false;
     }
 
+    // Openings an edit took off a run it bent, said once.
+    private void Dropped(Map one)
+    {
+        if (one.Dropped.Count == 0) return;
+        capri.Log("MapMaker: " + one.Name + ": opening(s) at " + string.Join("; ", one.Dropped.ToArray()) + " dropped, no longer on a straight run.");
+        one.Dropped.Clear();
+    }
+
     private static int Turn(int degrees) { return ((degrees / 90 % 4) + 4) % 4 * 90; }
 
     // "mapmaker town" with a map name and a seed: that map made again as a town, the same seed and size the same town.
@@ -251,10 +295,17 @@ public class MapMaker : ICapriMod
         int seed = Seeded(Json.Int(said, "seed", 0));
         Map town = Town(named, seed, Json.Int(said, "cols", TownCols), Json.Int(said, "rows", TownRows));
         if (FileName(named) == FileName(map.Name)) { Keep(); redo.Clear(); town.Name = map.Name; map = town; Save(); Show(); }
-        else { Write(town); if (capri.Web.IsOpen) Show(); }
+        else
+        {
+            string why = Write(town);
+            if (why != null) { Refuse(from, why); return; }
+            Show();
+        }
         if (from != "you") capri.Log("MapMaker: " + from + " made " + town.Name + " a town from seed " + seed + ".");
         capri.Mods.SendTo(from, "mapmaker map", "{\"done\":1,\"seed\":" + seed + ",\"map\":" + town.Write() + "}");
     }
+
+    private void Refuse(string from, string why) { capri.Mods.SendTo(from, "mapmaker map", "{\"done\":0,\"refused\":" + Json.Write(why) + "}"); }
 
     // ---------- undo, saving and the maps there are ----------
 
@@ -284,17 +335,27 @@ public class MapMaker : ICapriMod
         return named.Length == 0 ? "map" : named.Length > 60 ? named.Substring(0, 60) : named;
     }
 
-    private void Save()
+    private bool Save()
     {
-        if (map == null || !Write(map)) return;
+        if (map == null) return false;
+        unsaved = Write(map);
+        if (unsaved != null) return false;
         try { File.WriteAllText(Path.Combine(capri.Folder, "last-map.txt"), map.Name); }
         catch (IOException error) { capri.Log("MapMaker: " + map.Name + " couldn't be saved: " + error.Message); }
+        return true;
     }
 
-    private bool Write(Map one)
+    // Check other maps before replacing them. Leave newer or unreadable maps intact.
+    private string Write(Map one)
     {
-        try { File.WriteAllText(Path.Combine(MapsFolder, FileName(one.Name) + ".json"), one.Write(), new UTF8Encoding(false)); return true; }
-        catch (IOException error) { capri.Log("MapMaker: " + one.Name + " couldn't be saved: " + error.Message); return false; }
+        string why = null;
+        if (one != map || unreadable.Contains(FileName(one.Name))) ReadFile(one.Name, out why);
+        if (why == null)
+            try { File.WriteAllText(Path.Combine(MapsFolder, FileName(one.Name) + ".json"), one.Write(), new UTF8Encoding(false)); return null; }
+            catch (IOException error) { why = one.Name + (InUse(error) ? " is in use" : " couldn't be saved"); capri.Log("MapMaker: " + error.Message); }
+            catch (UnauthorizedAccessException error) { why = one.Name + " couldn't be saved"; capri.Log("MapMaker: " + error.Message); }
+        capri.Log("MapMaker: " + why + ".");
+        return why;
     }
 
     private string LastMap()
@@ -303,14 +364,50 @@ public class MapMaker : ICapriMod
         return File.Exists(last) ? File.ReadAllText(last).Trim() : null;
     }
 
-    private Map Open(string name)
+    private Map Open(string name) { string why; return Open(name, out why); }
+
+    private Map Open(string name, out string why)
     {
+        why = null;
         if (string.IsNullOrWhiteSpace(name)) return null;
-        string file = Path.Combine(MapsFolder, FileName(name) + ".json");
-        if (!File.Exists(file)) return null;
-        try { return Map.Read(Json.Parse(File.ReadAllText(file)) as Dictionary<string, object>, library); }
-        catch (Exception error) { capri.Log("MapMaker: " + name + " couldn't be read: " + error.Message); return null; }
+        Map read = ReadFile(name, out why);
+        if (why != null) capri.Log("MapMaker: " + why + ".");
+        else if (read != null && read.Note.Length > 0) capri.Log("MapMaker: " + read.Name + ": " + read.Note.Trim());
+        return read;
     }
+
+    // A map's file read: the map, null when there is none, or why it is kept as it was (newer, not a map, couldn't be
+    // opened or read). A map from before line walls is copied once as it was before anything saves over it.
+    private Map ReadFile(string name, out string why)
+    {
+        why = null;
+        string file = Path.Combine(MapsFolder, FileName(name) + ".json");
+        if (!File.Exists(file)) { unreadable.Remove(FileName(name)); return null; }
+        Map read = null;
+        try
+        {
+            read = Map.Read(Json.Parse(File.ReadAllText(file)) as Dictionary<string, object>, library);
+            if (read == null) why = "isn't a map";
+            else if (read.Migrated)
+                try
+                {
+                    string kept = Path.Combine(MapsFolder, "before-line-walls");
+                    Directory.CreateDirectory(kept);
+                    if (!File.Exists(Path.Combine(kept, Path.GetFileName(file)))) File.Copy(file, Path.Combine(kept, Path.GetFileName(file)));
+                }
+                catch (Exception error) { why = "couldn't keep a copy as it was"; capri.Log("MapMaker: " + error.Message); }
+        }
+        catch (InvalidDataException error) { why = "was " + error.Message; }
+        catch (IOException error) { why = InUse(error) ? "is in use" : "couldn't be opened"; capri.Log("MapMaker: " + error.Message); }
+        catch (Exception error) { why = "couldn't be read"; capri.Log("MapMaker: " + error.Message); }
+        if (why == null) { unreadable.Remove(FileName(name)); return read; }
+        unreadable.Add(FileName(name));
+        why = name.Trim() + " " + why;
+        return null;
+    }
+
+    // Another program holds the file: a sharing or lock violation.
+    private static bool InUse(Exception error) { int code = error.HResult & 0xFFFF; return code == 32 || code == 33; }
 
     private List<string> Maps()
     {
@@ -327,19 +424,26 @@ public class MapMaker : ICapriMod
         return tried;
     }
 
-    private void Rename(string wanted)
+    // The open map under a new name; false, its old name back and the reason said, when it couldn't be saved. A save
+    // that failed before it still stands.
+    private bool Rename(string wanted)
     {
-        string name = FileName(wanted);
-        if (name == FileName(map.Name)) { map.Name = wanted.Trim(); Save(); return; }
-        string old = Path.Combine(MapsFolder, FileName(map.Name) + ".json");
-        map.Name = Unique(name);
-        Save();
-        if (File.Exists(old)) File.Delete(old);
+        string name = FileName(wanted), was = map.Name, before = unsaved;
+        if (name == FileName(map.Name)) { map.Name = wanted.Trim(); if (Save()) return true; map.Name = was; }
+        else
+        {
+            string old = Path.Combine(MapsFolder, FileName(map.Name) + ".json");
+            map.Name = Unique(name);
+            if (Save()) { if (File.Exists(old)) File.Delete(old); return true; }
+            map.Name = was;
+        }
+        note = unsaved; unsaved = before;
+        return false;
     }
 
     // ---------- towns from a seed ----------
 
-    // A town round a cobbled square and its well: winding roads, homes at uneven gaps, groves between, forest at the
+    // A town round a cobbled square and its well: winding roads, homes at uneven gaps, a log fence one cell in from the
     // edges. The same seed and size make the same town; 32 by 22 is the smallest.
     private const int TownCols = 32, TownRows = 22;
     private static readonly string[] Homes = { "cottage", "stone house", "townhouse" };
@@ -361,7 +465,7 @@ public class MapMaker : ICapriMod
     {
         Random draw = new Random(seed);
         bool[] taken = new bool[cols * rows];
-        List<int[]> road = new List<int[]>(), cobbles = new List<int[]>(), forest = new List<int[]>();
+        List<int[]> road = new List<int[]>(), cobbles = new List<int[]>(), forest = new List<int[]>(), groves = new List<int[]>();
         List<object[]> placed = new List<object[]>();
         Func<int, int, bool> free = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows && !taken[y * cols + x];
         Func<int, int, int, int, bool> room = delegate(int x, int y, int w, int h)
@@ -468,14 +572,22 @@ public class MapMaker : ICapriMod
         foreach (List<int[]> street in streets) homesAlong(street, true);
         foreach (List<int[]> lane in lanes) homesAlong(lane, false);
 
-        // A few groves between, three to six trees each, wherever nothing else is.
+        // What roads and homes took, for the fence; then a few groves between, three to six cells each, wherever
+        // nothing else is, kept as the room they take until there are trees to place.
+        bool[] built = (bool[])taken.Clone();
         for (int g = 0; g < cols * rows / 160; g++)
         {
             int gx = 3 + draw.Next(cols - 6), gy = 3 + draw.Next(rows - 6);
-            for (int t = 3 + draw.Next(4); t > 0; t--) { lay(gx, gy, forest); gx += draw.Next(-1, 2); gy += draw.Next(-1, 2); }
+            for (int t = 3 + draw.Next(4); t > 0; t--) { lay(gx, gy, groves); gx += draw.Next(-1, 2); gy += draw.Next(-1, 2); }
         }
 
-        // Forest one or two cells deep round the edges, wherever nothing else is.
+        // A log fence one cell in from the edges, wherever no road or home was laid first, so a road out leaves a gap.
+        List<int[]> ring = new List<int[]>();
+        for (int y = 1; y < rows - 1; y++)
+            for (int x = 1; x < cols - 1; x++)
+                if ((x == 1 || y == 1 || x == cols - 2 || y == rows - 2) && !built[y * cols + x]) ring.Add(new[] { x, y });
+
+        // Forest one or two cells deep round the edges, wherever nothing else is: kept as the room it takes.
         int[] north = new int[cols], south = new int[cols], west = new int[rows], east = new int[rows];
         for (int x = 0; x < cols; x++) { north[x] = 1 + draw.Next(2); south[x] = 1 + draw.Next(2); }
         for (int y = 0; y < rows; y++) { west[y] = 1 + draw.Next(2); east[y] = 1 + draw.Next(2); }
@@ -495,7 +607,7 @@ public class MapMaker : ICapriMod
         {
             new Dictionary<string, object> { { "op", "paint" }, { "layer", "ground" }, { "item", "dirt road" }, { "cells", cells(road) } },
             new Dictionary<string, object> { { "op", "paint" }, { "layer", "ground" }, { "item", "cobblestone" }, { "cells", cells(cobbles) } },
-            new Dictionary<string, object> { { "op", "wall" }, { "item", "forest edge" }, { "cells", cells(forest) } }
+            new Dictionary<string, object> { { "op", "wall" }, { "item", "wooden log fence" }, { "cells", cells(ring) } }
         };
         foreach (object[] one in placed)
         {
@@ -521,9 +633,16 @@ public class MapMaker : ICapriMod
         public string Name;
         public int Cols, Rows, NextId = 1, Seed;
         public string[] Ground, Roads;
-        // Each wall set's cells, and the opening a cell has on one of its walled sides.
+        // Each wall family's cells, the opening or in-wall piece a straight cell holds, and those mirrored along it.
         public Dictionary<string, HashSet<int>> Walls = new Dictionary<string, HashSet<int>>();
         public Dictionary<int, string> Doors = new Dictionary<int, string>();
+        public HashSet<int> Mirrored = new HashSet<int>();
+        // What reading it changed, said once it is opened; whether it held walls from before line walls; openings an edit
+        // took off a run it bent.
+        public string Note = "";
+        public bool Migrated;
+        public List<string> Dropped = new List<string>();
+        private const int Format = 2;
         public List<Piece> Things = new List<Piece>(), Above = new List<Piece>();
         public List<string> Recents = new List<string>();
 
@@ -558,7 +677,7 @@ public class MapMaker : ICapriMod
             return true;
         }
 
-        // A cell joins a wall set's area (leaving any other); its walls are drawn on the sides its area ends.
+        // A cell joins a wall family (leaving any other, and its opening with it); it joins like cells beside it.
         public bool Wall(string set, int x, int y)
         {
             if (!Inside(x, y)) return false;
@@ -566,8 +685,11 @@ public class MapMaker : ICapriMod
             HashSet<int> cells;
             if (Walls.TryGetValue(set, out cells) && cells.Contains(at)) return false;
             foreach (HashSet<int> other in Walls.Values) other.Remove(at);
+            Doors.Remove(at);
+            Mirrored.Remove(at);
             if (cells == null) Walls[set] = cells = new HashSet<int>();
             cells.Add(at);
+            Bent(x, y);
             return true;
         }
 
@@ -578,35 +700,72 @@ public class MapMaker : ICapriMod
             bool any = false;
             foreach (HashSet<int> cells in Walls.Values) any |= cells.Remove(at);
             any |= Doors.Remove(at);
+            Mirrored.Remove(at);
+            if (any) Bent(x, y);
             return any;
         }
 
-        // An opening on one walled side of a cell, or none ("").
-        public bool Door(int x, int y, string side)
+        // An opening or in-wall piece of the family's own kind on a straight cell, or none (""); the same one again
+        // takes it away.
+        public bool Door(int x, int y, string type, bool mirror, Library library)
         {
             if (!Inside(x, y)) return false;
             int at = y * Cols + x;
-            side = (side ?? "").Trim().ToUpperInvariant();
-            if (side.Length == 0) return Doors.Remove(at);
-            if (side != "N" && side != "E" && side != "S" && side != "W") return false;
-            string set = SetOf(at);
-            if (set == null || !Walled(set, x, y, side)) return false;
+            type = (type ?? "").Trim();
+            if (type.Length == 0) { Mirrored.Remove(at); return Doors.Remove(at); }
+            string set = SetOf(at), kind = library.KindOfDoor(type);
+            if (set == null || kind == null || kind != library.DoorsOf(set) || !Straight(x, y)) return false;
             string was;
-            if (Doors.TryGetValue(at, out was) && was == side) { Doors.Remove(at); return true; }
-            Doors[at] = side;
+            if (Doors.TryGetValue(at, out was) && was == type && Mirrored.Contains(at) == mirror) { Doors.Remove(at); Mirrored.Remove(at); return true; }
+            Doors[at] = type;
+            if (mirror) Mirrored.Add(at); else Mirrored.Remove(at);
             return true;
+        }
+
+        // Walls or the map's edge north and south only, or east and west only: the run its tile is drawn as.
+        public bool Straight(int x, int y)
+        {
+            Func<int, int, bool> has = (cx, cy) => !Inside(cx, cy) || SetOf(cy * Cols + cx) != null;
+            bool n = has(x, y - 1), e = has(x + 1, y), s = has(x, y + 1), w = has(x - 1, y);
+            return n && s && !e && !w || e && w && !n && !s;
+        }
+
+        // A wall laid or taken away bends the runs beside it: an opening no longer on a straight run goes.
+        private void Bent(int x, int y)
+        {
+            int[][] near = { new[] { x, y }, new[] { x, y - 1 }, new[] { x + 1, y }, new[] { x, y + 1 }, new[] { x - 1, y } };
+            foreach (int[] at in near)
+            {
+                if (!Inside(at[0], at[1]) || !Doors.ContainsKey(at[1] * Cols + at[0]) || Straight(at[0], at[1])) continue;
+                Doors.Remove(at[1] * Cols + at[0]);
+                Mirrored.Remove(at[1] * Cols + at[0]);
+                Dropped.Add(at[0] + "," + at[1]);
+            }
+        }
+
+        public static List<int> Border(HashSet<int> cells, int cols, int rows)
+        {
+            List<int> edge = new List<int>();
+            foreach (int at in cells)
+            {
+                int x = at % cols, y = at / cols;
+                bool out_ = false;
+                for (int dy = -1; dy <= 1 && !out_; dy++)
+                    for (int dx = -1; dx <= 1 && !out_; dx++)
+                    {
+                        int nx = x + dx, ny = y + dy;
+                        out_ = nx >= 0 && ny >= 0 && nx < cols && ny < rows && !cells.Contains(ny * cols + nx);
+                    }
+                if (out_) edge.Add(at);
+            }
+            edge.Sort();
+            return edge;
         }
 
         public string SetOf(int at)
         {
             foreach (KeyValuePair<string, HashSet<int>> one in Walls) if (one.Value.Contains(at)) return one.Key;
             return null;
-        }
-
-        public bool Walled(string set, int x, int y, string side)
-        {
-            int nx = x + (side == "E" ? 1 : side == "W" ? -1 : 0), ny = y + (side == "S" ? 1 : side == "N" ? -1 : 0);
-            return !Inside(nx, ny) || !Walls[set].Contains(ny * Cols + nx);
         }
 
         public Piece Find(int id)
@@ -649,8 +808,10 @@ public class MapMaker : ICapriMod
                 if (cells.Count > 0) walls[one.Key] = cells;
             }
             Dictionary<string, object> doors = new Dictionary<string, object>();
-            foreach (KeyValuePair<int, string> one in Doors) doors[one.Key.ToString(CultureInfo.InvariantCulture)] = one.Value;
+            foreach (KeyValuePair<int, string> one in Doors)
+                doors[one.Key.ToString(CultureInfo.InvariantCulture)] = new Dictionary<string, object> { { "type", one.Value }, { "mirror", Mirrored.Contains(one.Key) } };
             Dictionary<string, object> all = new Dictionary<string, object>();
+            all["format"] = Format;
             all["name"] = Name;
             all["cols"] = Cols;
             all["rows"] = Rows;
@@ -681,6 +842,7 @@ public class MapMaker : ICapriMod
         public static Map Read(Dictionary<string, object> all, Library library)
         {
             if (all == null) return null;
+            if (Json.Int(all, "format", 1) > Format) throw new InvalidDataException("made by a newer MapMaker (format " + Json.Int(all, "format", 1) + ")");
             Map map = Fresh(Json.Text(all, "name"), Json.Int(all, "cols", 24), Json.Int(all, "rows", 16), library);
             if (map.Name.Length == 0) map.Name = "Millbrook";
             map.NextId = Math.Max(1, Json.Int(all, "next", 1));
@@ -698,17 +860,73 @@ public class MapMaker : ICapriMod
                     map.Walls[one.Key] = set;
                 }
             Dictionary<string, object> doors = all.ContainsKey("doors") ? all["doors"] as Dictionary<string, object> : null;
+            Dictionary<int, string> sides = new Dictionary<int, string>();
+            int unread = 0;
             if (doors != null)
                 foreach (KeyValuePair<string, object> one in doors)
                 {
                     int at;
-                    if (int.TryParse(one.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out at) && one.Value is string) map.Doors[at] = (string)one.Value;
+                    Dictionary<string, object> door = one.Value as Dictionary<string, object>;
+                    if (!int.TryParse(one.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out at) || at < 0 || at >= map.Cols * map.Rows) unread++;
+                    else if (one.Value is string) sides[at] = (string)one.Value;
+                    else if (door != null && Json.Text(door, "type").Length > 0)
+                    {
+                        map.Doors[at] = Json.Text(door, "type");
+                        if (Json.Bool(door, "mirror")) map.Mirrored.Add(at);
+                    }
+                    else unread++;
                 }
+            if (unread > 0) map.Note += unread + " opening(s) that couldn't be read dropped. ";
+            Migrate(map, library, sides, Json.Int(all, "format", 1) >= 2);
             ReadPieces(all, "things", map.Things, map);
             ReadPieces(all, "above", map.Above, map);
             List<object> recents = all.ContainsKey("recents") ? all["recents"] as List<object> : null;
             if (recents != null) foreach (object one in recents) if (one is string && map.Recents.Count < 27) map.Recents.Add((string)one);
             return map;
+        }
+
+        // Convert old area walls to perimeter lines, preserving openings on straight sections and keeping the original cells on failure.
+        private static void Migrate(Map map, Library library, Dictionary<int, string> sides, bool lines)
+        {
+            HashSet<int> seen = new HashSet<int>();
+            foreach (KeyValuePair<string, string> one in library.Retired)
+            {
+                HashSet<int> old;
+                if (library.IsWall(one.Key) || !map.Walls.TryGetValue(one.Key, out old)) continue;
+                if (lines && library.IsWall(one.Value))
+                {
+                    HashSet<int> renamed = map.Walls.ContainsKey(one.Value) ? map.Walls[one.Value] : new HashSet<int>();
+                    foreach (int at in old) renamed.Add(at);
+                    map.Walls.Remove(one.Key);
+                    map.Walls[one.Value] = renamed;
+                    map.Note += one.Key + " read as " + one.Value + ". ";
+                    continue;
+                }
+                map.Migrated = true;
+                int sided = 0, cells = old.Count;
+                foreach (int at in old) if (sides.ContainsKey(at)) { sided++; seen.Add(at); }
+                string theirs = sided > 0 ? ", its " + sided + " opening(s) dropped" : "";
+                if (!library.IsWall(one.Value)) { map.Note += one.Key + " kept as it was: no " + one.Value + " to read it as" + theirs + ". "; continue; }
+                try
+                {
+                    List<int> edge = Border(old, map.Cols, map.Rows);
+                    HashSet<int> into = map.Walls.ContainsKey(one.Value) ? new HashSet<int>(map.Walls[one.Value]) : new HashSet<int>();
+                    foreach (int at in edge) into.Add(at);
+                    string open = library.OpeningFor(one.Value);
+                    foreach (KeyValuePair<string, HashSet<int>> other in map.Walls) if (other.Key != one.Value) foreach (int at in edge) other.Value.Remove(at);
+                    map.Walls.Remove(one.Key);
+                    map.Walls[one.Value] = into;
+                    int kept = 0;
+                    foreach (int at in edge)
+                        if (sides.ContainsKey(at) && open.Length > 0 && map.Straight(at % map.Cols, at / map.Cols)) { map.Doors[at] = open; kept++; }
+                    map.Note += one.Key + " read as " + one.Value + " round its edge: " + edge.Count + " of " + cells + " cells, "
+                        + kept + " opening(s) kept" + (sided > kept ? ", " + (sided - kept) + " not on a straight cell of the new line dropped" : "") + ". ";
+                }
+                catch (Exception error) { map.Note += one.Key + " kept as it was: " + error.Message + theirs + ". "; }
+            }
+            int stray = 0;
+            foreach (int at in sides.Keys) if (!seen.Contains(at)) stray++;
+            if (stray > 0) map.Note += stray + " old opening(s) on no retired wall dropped. ";
         }
 
         private static void Cells(Dictionary<string, object> all, string key, string[] into, string usual)
@@ -736,33 +954,58 @@ public class MapMaker : ICapriMod
 
     private sealed class Library
     {
-        private readonly List<string> grounds = new List<string>(), walls = new List<string>();
+        private readonly List<string> grounds = new List<string>(), walls = new List<string>(), opens = new List<string>();
         private readonly Dictionary<string, Size> pieces = new Dictionary<string, Size>();
+        // Each wall family's kind of opening, each opening's kind, and old area walls with the family each is read as.
+        private readonly Dictionary<string, string> wallDoors = new Dictionary<string, string>(), doorKinds = new Dictionary<string, string>();
+        public readonly Dictionary<string, string> Retired = new Dictionary<string, string>();
 
         public string FirstGround { get { return grounds.Count > 0 ? grounds[0] : "grass"; } }
         public bool Empty { get { return grounds.Count == 0 && pieces.Count == 0 && walls.Count == 0; } }
         public bool IsGround(string name) { return grounds.Contains(name); }
         public bool IsWall(string name) { return walls.Contains(name); }
         public Size SizeOf(string name) { Size size; return name != null && pieces.TryGetValue(name, out size) ? size : null; }
+        public string DoorsOf(string wall) { string kind; return wall != null && wallDoors.TryGetValue(wall, out kind) ? kind : ""; }
+        public string KindOfDoor(string door) { string kind; return door != null && doorKinds.TryGetValue(door, out kind) ? kind : null; }
+        public string OpeningFor(string wall)
+        {
+            string kind = DoorsOf(wall);
+            foreach (string one in opens) if (doorKinds[one] == kind) return one;
+            return "";
+        }
 
         public string Names()
         {
             Dictionary<string, object> all = new Dictionary<string, object>();
             all["grounds"] = new List<object>(grounds.ToArray());
             all["walls"] = new List<object>(walls.ToArray());
+            all["doors"] = new List<object>(new List<string>(doorKinds.Keys).ToArray());
             List<object> sized = new List<object>();
             foreach (KeyValuePair<string, Size> one in pieces) sized.Add(one.Key + " " + one.Value.W + "x" + one.Value.H);
             all["pieces"] = sized;
             return Json.Write(all);
         }
 
-        public static Library Read(string file)
+        public static Library Read(string file, int most)
         {
             Library library = new Library();
-            Dictionary<string, object> all = File.Exists(file) ? Json.Parse(File.ReadAllText(file)) as Dictionary<string, object> : null;
+            // The page may still be unpacking it: a locked file is tried up to most times 100 ms apart, then read as empty.
+            string text = null;
+            for (int tries = 0; text == null && tries < most && File.Exists(file); tries++)
+                try { text = File.ReadAllText(file); }
+                catch (IOException) { if (tries + 1 < most) System.Threading.Thread.Sleep(100); }
+                catch (UnauthorizedAccessException) { if (tries + 1 < most) System.Threading.Thread.Sleep(100); }
+            Dictionary<string, object> all = text != null ? Json.Parse(text) as Dictionary<string, object> : null;
             if (all == null) return library;
             foreach (Dictionary<string, object> one in Json.Objects(all, "grounds")) library.grounds.Add(Json.Text(one, "name"));
-            foreach (Dictionary<string, object> one in Json.Objects(all, "walls")) library.walls.Add(Json.Text(one, "name"));
+            foreach (Dictionary<string, object> one in Json.Objects(all, "walls")) { library.walls.Add(Json.Text(one, "name")); library.wallDoors[Json.Text(one, "name")] = Json.Text(one, "doors"); }
+            foreach (Dictionary<string, object> one in Json.Objects(all, "doors"))
+            {
+                library.doorKinds[Json.Text(one, "name")] = Json.Text(one, "set");
+                if (Json.Bool(one, "open")) library.opens.Add(Json.Text(one, "name"));
+            }
+            Dictionary<string, object> retired = all.ContainsKey("retired") ? all["retired"] as Dictionary<string, object> : null;
+            if (retired != null) foreach (KeyValuePair<string, object> one in retired) if (one.Value is string) library.Retired[one.Key] = (string)one.Value;
             foreach (Dictionary<string, object> one in Json.Objects(all, "pieces")) library.pieces[Json.Text(one, "name")] = new Size { W = Math.Max(1, Json.Int(one, "w", 1)), H = Math.Max(1, Json.Int(one, "h", 1)) };
             return library;
         }
@@ -941,6 +1184,16 @@ public class MapMaker : ICapriMod
                 List<object> pair = one as List<object>;
                 if (pair != null && pair.Count == 2 && pair[0] is double && pair[1] is double) cells.Add(new[] { (int)(double)pair[0], (int)(double)pair[1] });
             }
+            return cells;
+        }
+
+        // A box's outline, its corners once each.
+        public static List<int[]> Outline(Dictionary<string, object> op)
+        {
+            List<int[]> cells = new List<int[]>();
+            int x = Int(op, "x", -1), y = Int(op, "y", -1), w = Math.Min(MostSide, Math.Max(1, Int(op, "w", 1))), h = Math.Min(MostSide, Math.Max(1, Int(op, "h", 1)));
+            if (x < 0 || y < 0) return cells;
+            for (int dy = 0; dy < h; dy++) for (int dx = 0; dx < w; dx++) if (dy == 0 || dx == 0 || dy == h - 1 || dx == w - 1) cells.Add(new[] { x + dx, y + dy });
             return cells;
         }
 

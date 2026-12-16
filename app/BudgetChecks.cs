@@ -152,18 +152,23 @@ namespace CapriDesktop
                     hers.Bills.Add(new CapriBudgetLine("power", 39));
                     hers.Bills.Add(new CapriBudgetLine("water", 3));
                     hers.Bought.Add(new CapriBudgetLine("groceries", 24));
+                    hers.Given = 50;
                     return hers;
                 });
                 mainframe.BudgetTab(true);
                 Application.DoEvents();
                 if (!(mainframe.BudgetState ?? "").StartsWith("Hers", StringComparison.Ordinal)) wrong.Add("Hers didn't show: " + mainframe.BudgetState);
+                CapriBudget read = HerBudget.Now();
+                if (read == null || read.Given != 50 || !mainframe.BudgetLists("From you")) wrong.Add("what was given her: " + (read == null ? "none" : read.Given + ", From you row " + mainframe.BudgetLists("From you")));
                 crowded = mainframe.BudgetCrowded;
                 if (crowded != null) wrong.Add("Hers: " + crowded);
                 mainframe.BudgetPicture(Path.Combine(output, "budget-hers.png"));
                 HerBudget.Drop("budget-check");
                 if (HerBudget.Now() != null) wrong.Add("a stopped mod's budget stayed");
+                string amount = mainframe.CheckAmount(output);
+                if (amount != null) wrong.Add("the amount box: " + amount);
                 if (wrong.Count > 0) throw new Exception("The Budget window: " + string.Join("; ", wrong.ToArray()));
-                checks.Add("PASS the Budget window in Productivity: pay at its weekly share (a fortnight's halved, a one-off in its week), bills from their start until ended, spending in its week, left over and where it went by kind; budget.json laid out to read and read back; each row's Remove key takes it out of the file; her brain sees a line of it only with her head switch on; Yours and Hers drawn without overlaps (budget-yours.png, budget-hers.png)");
+                checks.Add("PASS the Budget window in Productivity: pay at its weekly share (a fortnight's halved, a one-off in its week), bills from their start until ended, spending in its week, left over and where it went by kind; budget.json laid out to read and read back; each row's Remove key takes it out of the file; her brain sees a line of it only with her head switch on; Yours and Hers drawn without overlaps (budget-yours.png, budget-hers.png); what was given her shows as From you; a mod's amount box takes digits only, lights Give from 1 to the most, fills All, gives on Enter and closes on Esc (amount-empty.png, amount-typed.png)");
             }
             finally
             {

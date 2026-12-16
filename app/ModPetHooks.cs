@@ -192,7 +192,7 @@ namespace CapriDesktop
             };
             try
             {
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 // The mod's items: everything in her Tamagotchi menu that isn't one of hers.
                 Func<int> modItems = delegate
                 {
@@ -254,7 +254,7 @@ namespace CapriDesktop
             finally
             {
                 mainframe.ModAsk = askWas;
-                foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+                mods.Clear();
                 preferences.FedAt = fedWas;
                 preferences.TreatedAt = treatedWas;
                 SavePreferences();
@@ -268,6 +268,15 @@ namespace CapriDesktop
         // mods/tamagotchi as it ships: laid in off once; old settings move into its store and turn it on; it starts
         // as her pet with those points, fills her Tamagotchi menu, pays for a gift and counts it, free with points off.
 #if CHECKS
+        // Her right-click menu's Touch as a list reads it, for the strip's social list to match.
+        private string TouchSaid()
+        {
+            FillTouch();
+            System.Collections.Generic.List<string> said = new System.Collections.Generic.List<string>();
+            foreach (ToolStripItem one in touchItem.DropDownItems) if (one.Available && !(one is ToolStripSeparator)) said.Add(Mainframe.Said(one));
+            return string.Join(", ", said.ToArray());
+        }
+
         private void SmokeTamagotchiMod(List<string> checks, string output)
         {
             string file = null;
@@ -308,7 +317,7 @@ namespace CapriDesktop
                 if (!laid || !carried || !stays)
                     throw new Exception("The Tamagotchi mod wasn't laid in off, or the old game didn't move into it: laid off " + laid + ", moved and turned on " + carried + " (" + string.Join(", ", kept.Keys) + "), left on by a later lay " + stays);
 
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 string data = System.IO.Path.Combine(mods.HomeOf(TamagotchiMod), TamagotchiMod + "-data");
                 if (System.IO.Directory.Exists(data)) System.IO.Directory.Delete(data, true);
                 // Its store as the move left it, with gift giving back on so its menu can be checked.
@@ -364,8 +373,23 @@ namespace CapriDesktop
                 string after = "";
                 foreach (ToolStripItem one in tamagotchiItem.DropDownItems) if (one.Available) after += (after.Length == 0 ? "" : " / ") + (one is ToolStripSeparator ? "-" : one.Text);
                 bool ringed = menuShort && after.EndsWith(" / Wash her / Give gift", StringComparison.Ordinal) && head == "TAMAGOTCHI   Points: 140" && food.Contains("A snack") && presents == "Trinket, Flowers, Plushie, Gift, Pet rock" && wash == "Wash her"
-                    && (rest.Contains("Go to sleep") || rest.Contains("Wake up")) && social == "Head pats";
-                if (!ringed) throw new Exception("The strip's heading or a ring's list is wrong, or Tamagotchi is still on her right-click menu: " + head + " | " + food + " | " + presents + " | " + wash + " | " + rest + " | " + social + " | her menu's Tamagotchi " + onMenu + " | its items " + after + " | tips " + fedTip + " / " + giftTip);
+                    && (rest.Contains("Go to sleep") || rest.Contains("Wake up")) && social == TouchSaid() && social.StartsWith("Head (Pat", StringComparison.Ordinal);
+                if (!ringed) throw new Exception("The strip's heading or a ring's list is wrong, or Tamagotchi is still on her right-click menu: " + head + " | " + food + " | " + presents + " | " + wash + " | " + rest + " | " + social + " (her Touch: " + TouchSaid() + ") | her menu's Tamagotchi " + onMenu + " | its items " + after + " | tips " + fedTip + " / " + giftTip);
+                // Social's list opened from its cell: Head > Pat in it touches her once, as the same pick on her right-click
+                // menu's Touch does.
+                mainframe.RingPress("social");
+                ToolStripDropDown socialList = until(() => mainframe.PetListShown != null) ? mainframe.PetListShown : null;
+                ToolStripMenuItem cellHead = socialList != null && socialList.Items.Count > 0 ? socialList.Items[0] as ToolStripMenuItem : null;
+                int cellWas = MenuTouches;
+                if (cellHead != null && cellHead.Text == "Head" && cellHead.DropDownItems.Count > 0 && cellHead.DropDownItems[0].Text == "Pat") cellHead.DropDownItems[0].PerformClick();
+                int cellTouched = MenuTouches - cellWas;
+                if (socialList != null && socialList.Visible) socialList.Close();
+                FillTouch();
+                ToolStripMenuItem menuHead = touchItem.DropDownItems.Count > 0 ? touchItem.DropDownItems[0] as ToolStripMenuItem : null;
+                int menuWas = MenuTouches;
+                if (menuHead != null && menuHead.DropDownItems.Count > 0) menuHead.DropDownItems[0].PerformClick();
+                if (cellHead == null || cellTouched != 1 || MenuTouches - menuWas != 1)
+                    throw new Exception("Head > Pat from social's list didn't touch her as her menu's does: list " + (socialList == null ? "not shown" : socialList.Items.Count + " places, first " + (cellHead == null ? "none" : cellHead.Text)) + ", touches from it " + cellTouched + ", from her menu " + (MenuTouches - menuWas));
                 // Her mood and her wanting at the strip heading's right end: "clingy (8)", nothing with no mood.
                 string moodWas = Personalities.Attitude;
                 try
@@ -407,6 +431,33 @@ namespace CapriDesktop
                 // The Tamagotchi page's Wash button washes her through the pet game, paid like its menu item.
                 mainframe.PetPress(2);
                 if (!until(() => pet.Heading == "Points: 100")) throw new Exception("The Tamagotchi page's Wash didn't wash her through the pet game: " + pet.Heading);
+                // Her right-click Interactions: Give gift after Feed, the Mainframe Gifts list's own gifts, a pick from it given
+                // and paid as the Mainframe's is.
+                // In the real order: her menu's own Opening fills Interactions, the mods' hook prices, Give gift opened last.
+                menu.Show(new Point(40, 40));
+                interactionsItem.ShowDropDown();
+                giftItem.ShowDropDown();
+                Application.DoEvents();
+                string acts = "", priceGaps = "";
+                foreach (ToolStripItem one in interactionsItem.DropDownItems) if (one.Available) acts += (acts.Length == 0 ? "" : " / ") + one.Text;
+                string wantActs = "Touch / " + feedItem.Text + " / Give gift / " + restItem.Text + " / Wash", giftNames = "";
+                foreach (ToolStripItem one in giftItem.DropDownItems) giftNames += (giftNames.Length == 0 ? "" : ", ") + one.Text;
+                ToolStripMenuItem giftCopy = giftItem.DropDownItems.Count > 0 ? giftItem.DropDownItems[0] as ToolStripMenuItem : null;
+                ToolStripMenuItem petGifts = PetList("gift");
+                for (int i = 0; petGifts != null && i < petGifts.DropDownItems.Count && i < giftItem.DropDownItems.Count; i++)
+                {
+                    ToolStripMenuItem theirs = petGifts.DropDownItems[i] as ToolStripMenuItem, ours = giftItem.DropDownItems[i] as ToolStripMenuItem;
+                    if (theirs != null && ours != null && (theirs.ShortcutKeyDisplayString != ours.ShortcutKeyDisplayString || theirs.Enabled != ours.Enabled)) priceGaps += " " + ours.Text;
+                }
+                int giftCost;
+                bool costRead = giftCopy != null && int.TryParse(giftCopy.ShortcutKeyDisplayString, out giftCost) && giftCost > 0;
+                giftCost = costRead ? int.Parse(giftCopy.ShortcutKeyDisplayString) : 0;
+                if (costRead && giftCopy.Enabled) giftCopy.PerformClick();
+                if (menu.Visible) menu.Close();
+                bool giftGiven = costRead && until(() => pet.Heading == "Points: " + (100 - giftCost)) && ((ICapriHost)host).Store.Get("gifts", "") == "trinket:4";
+                if (acts != wantActs || giftNames != mainframe.RingListFor("comfort") || priceGaps.Length > 0 || !giftGiven)
+                    throw new Exception("Her Interactions' Give gift went wrong: priced unlike the Mainframe's:" + (priceGaps.Length > 0 ? priceGaps : " none") + ", reads " + acts + " (wanted " + wantActs + "), gifts " + giftNames + " (the Mainframe's " + mainframe.RingListFor("comfort") + "), the first priced " + costRead + ", given and paid " + giftGiven + " (" + pet.Heading + ", " + ((ICapriHost)host).Store.Get("gifts", "") + ")");
+                checks.Add("PASS her right-click Interactions read Touch, Feed, Give gift, Sleep or Wake, Wash; Give gift, opened after her menu and the mods' hook as for real, lists the Mainframe Gifts list's own gifts at the same prices and greying, and a trinket picked from it is given and paid as the Mainframe's is");
                 ((ICapriHost)host).Store.Set("points", 20.0);
                 bool shortOf = !pet.CanPay("A proper meal") && !pet.Pay("A proper meal") && pet.Heading == "Points: 20";
                 ((ICapriHost)host).Store.Set("no points", true);
@@ -445,7 +496,7 @@ namespace CapriDesktop
             {
                 preferences = prefsWas;
                 mainframe.ModAsk = askWas;
-                foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+                mods.Clear();
                 // Her own code mods it stopped, laid again and running, so no check after it finds them gone.
                 ModsBack();
             }
@@ -470,10 +521,15 @@ namespace CapriDesktop
             if (Array.IndexOf(laidOff, "neoni") >= 0 || Array.IndexOf(laidOff, TamagotchiMod) < 0) throw new Exception("Neoni wasn't laid in on with Tamagotchi off: off are " + string.Join(", ", laidOff));
             Mods mods = ModList;
             Func<ModFile, string, bool> askWas = mainframe.ModAsk;
+            Func<string[]> newsWas = ModHost.NewsStandIn;
+            bool checkingWas = Keyless.CheckingModReplies;
+            Keyless.CheckingModReplies = true;
             mainframe.ModAsk = delegate { return true; };
             try
             {
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                // Her news a fixed list here, so no step waits on the live feeds.
+                ModHost.NewsStandIn = () => new[] { "Library opens late: Its doors stay open until nine on weekdays (Stand-in News)", "Bridge repainted: Work finishes ahead of the holidays (Stand-in News)" };
+                mods.Clear();
                 if (!mainframe.ImportMod(tama)) throw new Exception("Tamagotchi was refused: " + mainframe.ModStatusText);
                 for (int i = 0; i < 200 && mods.PetId != TamagotchiMod; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                 // Points she had in Tamagotchi carry into Neoni as it takes its place.
@@ -949,6 +1005,28 @@ namespace CapriDesktop
                     bool tendedFood = true;
                     try { ((ICapriHost)townHost).Pet.Tended("fullness", 3); } catch (ArgumentException) { tendedFood = false; }
                     if (tendedFood) throw new Exception("Pet.Tended took fullness, which only Pet.Ate fills.");
+                    // Her news in a check run: the stand-in's list when there is one, else none, the live feeds never read.
+                    {
+                        Func<bool> freeWas = CapriDesktop.Keyless.On;
+                        Func<string[]> standWas = ModHost.NewsStandIn;
+                        string[] given = null, none = null;
+                        try
+                        {
+                            CapriDesktop.Keyless.On = delegate { return true; };
+                            ((ICapriHost)townHost).Brain.News(delegate(string[] got) { given = got; });
+                            for (int i = 0; i < 200 && given == null; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                            ModHost.NewsStandIn = null;
+                            System.Reflection.FieldInfo fetched = typeof(ModHost).GetField("newsAt", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                            object fetchedWas = fetched.GetValue(null);
+                            DateTime asked = DateTime.UtcNow;
+                            ((ICapriHost)townHost).Brain.News(delegate(string[] got) { none = got; });
+                            for (int i = 0; i < 200 && none == null; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                            if (given == null || given.Length != 2 || given[0].IndexOf("Library opens late", StringComparison.Ordinal) < 0 || none == null || none.Length != 0 || !fetched.GetValue(null).Equals(fetchedWas) || DateTime.UtcNow - asked > TimeSpan.FromSeconds(4))
+                                throw new Exception("Her news in a check run went wrong: stand-in " + (given == null ? "none" : given.Length.ToString()) + ", without it " + (none == null ? "none" : none.Length.ToString()));
+                        }
+                        finally { CapriDesktop.Keyless.On = freeWas; ModHost.NewsStandIn = standWas; }
+                        checks.Add("PASS her news in a check run: the stand-in's list when there is one, else none, the live feeds never read");
+                    }
                     // The news for her articles: a feed's items as "title: summary", markup and spacing gone, untitled ones dropped.
                     string[] news = ModHost.ReadFeed("<rss><channel><item><title>Rain &amp; wind</title><description>&lt;p&gt;Storms  hit &lt;b&gt;today&lt;/b&gt;&lt;/p&gt;</description></item><item><title></title></item><item><title>Fair opens</title></item></channel></rss>");
                     if (news.Length != 2 || news[0] != "Rain & wind: Storms hit today" || news[1] != "Fair opens") throw new Exception("The news feed read wrong: " + string.Join(" | ", news));
@@ -1359,14 +1437,19 @@ namespace CapriDesktop
                             petType.GetMethod("BlogPost", every).Invoke(pet, null);
                             for (int i = 0; i < 400 && (bool)petType.GetField("asking", every).GetValue(pet); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                             string work = (string)petType.GetProperty("WorkFolder", every).GetValue(pet, null);
-                            string[] blogs = System.IO.Directory.Exists(work) ? System.IO.Directory.GetFiles(work, "blog-lantern-tips*.md") : new string[0];
+                            // A blog post is her own writing, shelved with it, never left in her work.
+                            string[] blogs = System.IO.Directory.GetFiles(folder, "blog-lantern-tips*.md");
+                            string[] leftInWork = System.IO.Directory.Exists(work) ? System.IO.Directory.GetFiles(work, "blog-lantern-tips*.md") : new string[0];
                             blogFile = blogs.Length > 0 ? blogs[0] : null;
                             string blog = blogFile != null ? System.IO.File.ReadAllText(blogFile) : "";
                             List<string> missed = new List<string>();
+                            if (leftInWork.Length > 0) missed.Add("the blog post was left in her work: " + leftInWork[0]);
                             if (!heldPassed) missed.Add("the dropped piece was taken up or not put away");
                             const string cortaniWho = "Who Cortani is, in her own words: You are Cortani, a small glowing blue hologram who loves stars.";
+                            // An ask that has her be "you" carries who she is in the same person.
+                            const string cortaniYou = "Who you are, in your own words: You are Cortani, a small glowing blue hologram who loves stars.";
                             if (me.Name != "Cortani" || planSystem == null || planSystem.IndexOf(cortaniWho, StringComparison.Ordinal) < 0 || passageSystem == null
-                                || !passageSystem.StartsWith("You are Cortani, writing your own", StringComparison.Ordinal) || passageSystem.IndexOf(cortaniWho, StringComparison.Ordinal) < 0
+                                || !passageSystem.StartsWith("You are Cortani, writing your own", StringComparison.Ordinal) || passageSystem.IndexOf(cortaniYou, StringComparison.Ordinal) < 0
                                 || planSystem.IndexOf("Capri", StringComparison.Ordinal) >= 0 || passageSystem.IndexOf("Capri", StringComparison.Ordinal) >= 0)
                                 missed.Add("with Cortani worn, her writing's asks didn't name Cortani and carry who she is: " + me.Name + " / " + planSystem + " / " + passageSystem);
                             if (planned.IndexOf("## Steps", StringComparison.Ordinal) < 0 || planned.IndexOf("## Now", StringComparison.Ordinal) < 0 || planned.IndexOf("- Lead: Mina", StringComparison.Ordinal) < 0) missed.Add("the plan wasn't kept in steps with its lead: " + planned);
@@ -2266,6 +2349,8 @@ namespace CapriDesktop
                     // With nothing picked, a want for one of her own topics comes before cheaper ones: the one she has most
                     // drive for.
                     string[] topicsWas = Topics.Saved(Topics.Shared);
+                    // Which case this run met, by her live drives, for its PASS line.
+                    string topicCase = "";
                     List<string> withPottery = new List<string>(topicsWas ?? new string[0]) { "Pottery" };
                     Topics.Save(Topics.Shared, withPottery.ToArray());
                     string[] herTopics = { "Pottery" };
@@ -2280,8 +2365,16 @@ namespace CapriDesktop
                         press(house, "Wants");
                         wantsPage = shown("wants for her topic");
                         wantsPage.Close();
-                        if (her.Store.Get("saving for", "") != "A rare find")
-                            throw new Exception("Neoni didn't save for the want of her own topic (" + herTopics[0] + "): she saves for " + her.Store.Get("saving for", ""));
+                        // Food is one pull from her life drive for it: past her topic's drive, a food want comes first instead.
+                        int[] foodDrive = her.Personality.LifeDpi("Food"), topicDrive = her.Personality.Dpi(herTopics[0]);
+                        bool foodFirst = foodDrive != null && foodDrive[0] > (topicDrive == null ? -1 : topicDrive[0]);
+                        string savingFor = her.Store.Get("saving for", "");
+                        bool foodWant = false;
+                        foreach (object one in (System.Collections.IEnumerable)pet.GetType().GetMethod("AllWants", hidden).Invoke(pet, null))
+                            if ((string)one.GetType().GetField("Name").GetValue(one) == savingFor && (string)one.GetType().GetField("Topic").GetValue(one) == "Food") foodWant = true;
+                        topicCase = foodFirst ? "a food want, her drive for food above her topic's (" + savingFor + ")" : "the want of her own topic (" + savingFor + "), her topic's drive above food's";
+                        if (foodFirst ? !foodWant : savingFor != "A rare find")
+                            throw new Exception("Neoni didn't save for the want of her own topic (" + herTopics[0] + ")" + (foodFirst ? " or, her drive for food higher, a food" : "") + ": she saves for " + savingFor);
                     }
                     finally { Topics.Save(Topics.Shared, topicsWas ?? new string[0]); }
                     // Her coop, out the back: two hens to start, its day run as it opens.
@@ -2424,12 +2517,14 @@ namespace CapriDesktop
                     press(pieceBook, "Back");
                     shown("her writing again").Close();
                     // Craft Corner holds the things she makes and sells, each with its price, and none of her books; her
-                    // Computer's Workbook the writing she does for her jobs online, an article on the go and a blog post done.
+                    // Computer's Workbook the writing she does for her jobs online, an article on the go and one done, no blog post.
                     string piecesFolder = System.IO.Path.Combine(((ICapriHost)townHost).Folder, "work");
                     System.IO.Directory.CreateDirectory(piecesFolder);
-                    string fox = System.IO.Path.Combine(piecesFolder, "adoptable-pastel-fox.md"), post = System.IO.Path.Combine(piecesFolder, "blog-five-pantry-swaps.md"), onTheGo = System.IO.Path.Combine(writing, "spring-planting-in-the-hills.md");
+                    string fox = System.IO.Path.Combine(piecesFolder, "adoptable-pastel-fox.md"), post = System.IO.Path.Combine(piecesFolder, "five-pantry-swaps.md"), blogPost = System.IO.Path.Combine(piecesFolder, "blog-three-seed-tips.md"), onTheGo = System.IO.Path.Combine(writing, "spring-planting-in-the-hills.md");
                     System.IO.File.WriteAllText(fox, "# Pastel Fox\n\nkind: adoptable\ntopic: adoptable\nstate: finished\n\n## Plan\n\n- 1/1 adoptable\n\n## Written\n\n### 0\n\nA mint and peach fox with a star on its tail and one ear folded, drawn in soft pastels.\n");
-                    System.IO.File.WriteAllText(post, "# Five Pantry Swaps That Save Money\n\nkind: blog post\ntopic: cooking\nstate: finished\n\n## Plan\n\n- 1/1 blog post\n\n## Written\n\n### 0\n\nSwap one: dried beans for tins. They cost less and keep for months.\n");
+                    System.IO.File.WriteAllText(post, "# Five Pantry Swaps That Save Money\n\nkind: article\ntopic: cooking\nstate: finished\n\n## Plan\n\n- 1/1 article\n\n## Written\n\n### 0\n\nSwap one: dried beans for tins. They cost less and keep for months.\n");
+                    // A blog post is her own writing, never her work: kept out of the Workbook even when left in her work.
+                    System.IO.File.WriteAllText(blogPost, "# Three Seed Tips\n\nkind: blog post\ntopic: gardening\nstate: finished\n\n## Plan\n\n- 1/1 blog post\n\n## Written\n\n### 0\n\nSoak big seeds overnight before they go in.\n");
                     System.IO.File.WriteAllText(onTheGo, "# Spring Planting in the Hills\n\nkind: article\ntopic: gardening\nstate: writing\n\n## Plan\n\n- 1/1 The report in her words\n- 0/1 Her take\n- 0/1 A close\n\n## Set in stone\n\n- Growers are planting two weeks early\n- The late frost spared the vines\n\n## Written\n\n### 0\n\nGrowers across the hills are planting early this year.\n");
                     System.Reflection.MethodInfo readWork = pet.GetType().GetMethod("ReadWork", hidden), saveWork = pet.GetType().GetMethod("SaveWork", hidden);
                     object workBefore = readWork.Invoke(pet, null), withFox = readWork.Invoke(pet, null);
@@ -2455,9 +2550,19 @@ namespace CapriDesktop
                         press(house, "Workbook");
                         Form workbook = shown("her Workbook");
                         List<string> work = rowsOf(workbook).ConvertAll(one => one.Text);
-                        if (!work.Contains("Spring Planting in the Hills") || !work.Contains("Five Pantry Swaps That Save Money") || work.Contains("Pastel Fox") || work.Contains("The Lantern Keeper") || work.IndexOf("Spring Planting in the Hills") > work.IndexOf("Five Pantry Swaps That Save Money"))
+                        if (!work.Contains("Spring Planting in the Hills") || !work.Contains("Five Pantry Swaps That Save Money") || work.Contains("Pastel Fox") || work.Contains("The Lantern Keeper") || work.Contains("Three Seed Tips") || work.IndexOf("Spring Planting in the Hills") > work.IndexOf("Five Pantry Swaps That Save Money"))
                             throw new Exception("Neoni's Workbook isn't her work writing, on the go first: " + string.Join(", ", work.ToArray()));
                         Snap(workbook, System.IO.Path.Combine(output, "neoni-workbook.png"));
+                        // The card's dates line: started today on the go; started and finished today once done.
+                        Func<string> datesShown = () => { Control card = FindAll<Control>(workbook).Find(one => one.GetType().Name == "ShelfCard" && one.Visible); return card == null ? null : (string)card.GetType().GetField("Dates", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public).GetValue(card); };
+                        string cardDay = DateTime.Now.ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture).ToUpperInvariant(), onTheGoDates = datesShown();
+                        if (onTheGoDates != "STARTED " + cardDay) throw new Exception("Neoni's Workbook card on the go doesn't show its start: " + onTheGoDates);
+                        // A finished piece's card carries both its dates under the foot.
+                        Action<string> pick = title => { typeof(Control).GetMethod("OnMouseDown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(rowsOf(workbook).Find(one => one.Text == title), new object[] { new MouseEventArgs(MouseButtons.Left, 1, 40, 10, 0) }); for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); } };
+                        pick("Five Pantry Swaps That Save Money");
+                        Snap(workbook, System.IO.Path.Combine(output, "neoni-workbook-finished.png"));
+                        if (datesShown() != "STARTED " + cardDay + "   FINISHED " + cardDay) throw new Exception("Neoni's finished Workbook card doesn't show both dates: " + datesShown());
+                        pick("Spring Planting in the Hills");
                         press(workbook, "Read so far");
                         Form workBook = shown("her article as a book");
                         Snap(workBook, System.IO.Path.Combine(output, "neoni-workbook-book.png"));
@@ -2466,9 +2571,90 @@ namespace CapriDesktop
                     finally
                     {
                         saveWork.Invoke(pet, new[] { workBefore });
-                        foreach (string made in new[] { fox, post, onTheGo }) if (System.IO.File.Exists(made)) System.IO.File.Delete(made);
+                        foreach (string made in new[] { fox, post, blogPost, onTheGo }) if (System.IO.File.Exists(made)) System.IO.File.Delete(made);
                     }
-                    checks.Add("PASS Neoni's pieces where they live: Her writing in Ink & Ember her books, on the go beside finished; Craft Corner's Her crafts the things she makes and sells, an adoptable with its price and none of her books; her Computer's Workbook her work writing, an article on the go before a blog post done (neoni-writing, neoni-craft and neoni-workbook.png)");
+                    // Her notebook pages follow her side: her switch (its own step, sys.md agreeing, files left in place) and on
+                    // air each close one up and stop its reading; a reading that has ended leaves her next line alone.
+                    {
+                        ICapriPersonality me = ((ICapriHost)townHost).Personality;
+                        ICapriVoice townVoice = ((ICapriHost)townHost).Voice;
+                        bool senpaiWas = Brain.SenpaiOn, airWas = Brain.OnAir, prefAirWas = preferences.OnAir, prefSenpaiWas = preferences.SenpaiOn;
+                        string sidesWas = sidesData;
+                        System.Text.StringBuilder longRead = new System.Text.StringBuilder();
+                        for (int i = 0; i < 40; i++) longRead.Append("This is sentence " + (i + 1) + " of a long page of her notebook, read out in parts. ");
+                        System.Reflection.MethodInfo openPage = pet.GetType().GetMethod("Open", hidden, null, new[] { typeof(string), typeof(Func<Control>) }, null);
+                        System.Reflection.FieldInfo reading = pet.GetType().GetField("notebookReading", hidden);
+                        Func<Control> blank = delegate { return new Panel(); };
+                        Action settle = delegate { for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); } };
+                        Func<bool> pageUp = delegate { Form sheet = mainframe.ModPageShown; return sheet != null && sheet.Visible; };
+                        List<string> sideWrong = new List<string>();
+                        try
+                        {
+                            // A cleanup ever, read through her host from the mark in her data.
+                            string cleanedMark = System.IO.Path.Combine(sidesData, SidesCleanedMark);
+                            bool cleanedHad = System.IO.File.Exists(cleanedMark);
+                            System.IO.File.WriteAllText(cleanedMark, "");
+                            bool cleanedRead = me.SenpaiCleaned;
+                            System.IO.File.Delete(cleanedMark);
+                            bool cleanedGone = !me.SenpaiCleaned;
+                            if (cleanedHad) System.IO.File.WriteAllText(cleanedMark, "");
+                            if (!cleanedRead || !cleanedGone) sideWrong.Add("a cleanup read wrong through her host: marked " + cleanedRead + ", unmarked " + !cleanedGone);
+                            sidesData = null;
+                            Brain.OnAir = false; Brain.SenpaiOn = true;
+                            bool liveRead = me.Senpai;
+                            Brain.OnAir = true;
+                            bool airRead = me.Senpai;
+                            Brain.OnAir = false; Brain.SenpaiOn = false;
+                            bool offRead = me.Senpai;
+                            if (!liveRead || airRead || offRead) sideWrong.Add("her side read wrong: on " + liveRead + ", on air " + airRead + ", off " + offRead);
+                            string otherNotes = (string)pet.GetType().GetProperty("OtherNotebooks", hidden).GetValue(pet, null);
+                            if (otherNotes != System.IO.Path.Combine(((ICapriHost)townHost).Folder, Personalities.SenpaiName, "writing")) sideWrong.Add("her other side's notebooks not in her mod's side folder: " + otherNotes);
+                            preferences.OnAir = false; ReadOnAir(); TellSide();
+                            openPage.Invoke(pet, new object[] { "Ink & Ember > Her journal", blank }); settle();
+                            bool upFirst = pageUp();
+                            reading.SetValue(pet, true); townVoice.ReadAloud(longRead.ToString()); settle();
+                            bool readFirst = aloudParts != null;
+                            SysLines.SetSenpai(true); SwitchedTo(true); settle();
+                            bool closedBySwitch = !pageUp(), stoppedBySwitch = !(bool)reading.GetValue(pet) && aloudParts == null;
+                            openPage.Invoke(pet, new object[] { "Ink & Ember > Her desires", blank }); settle();
+                            bool upAgain = pageUp();
+                            reading.SetValue(pet, true); townVoice.ReadAloud(longRead.ToString()); settle();
+                            bool readAgain = aloudParts != null;
+                            preferences.OnAir = true; ReadOnAir(); settle();
+                            bool closedByAir = !pageUp(), stoppedByAir = !(bool)reading.GetValue(pet) && aloudParts == null;
+                            if (!upFirst || !readFirst || !closedBySwitch || !stoppedBySwitch || !upAgain || !readAgain || !closedByAir || !stoppedByAir)
+                                sideWrong.Add("a notebook page not closed the moment her side changed: up " + upFirst + ", reading " + readFirst + ", closed by her switch " + closedBySwitch + ", reading stopped " + stoppedBySwitch + ", up again " + upAgain + ", reading " + readAgain + ", closed on air " + closedByAir + ", reading stopped " + stoppedByAir);
+                            // Her talk closed ends a reading going, so it can't stay live and cut a later line.
+                            townVoice.ReadAloud(longRead.ToString()); settle();
+                            bool liveBeforeClose = townVoice.Reading && aloudParts != null;
+                            CloseTalk();
+                            bool endedByClose = !townVoice.Reading && aloudParts == null;
+                            if (!liveBeforeClose || !endedByClose) sideWrong.Add("her talk closed didn't end a reading: reading " + liveBeforeClose + ", ended " + endedByClose);
+                            // A reading that has ended, then a line of hers, then her switch with the flag left set: the line stays.
+                            preferences.OnAir = false; ReadOnAir(); settle();
+                            pet.GetType().GetMethod("NotebookReadAloud", hidden).Invoke(pet, new object[] { "A short page of her notebook, read out." });
+                            bool shortLive = townVoice.Reading && (bool)reading.GetValue(pet);
+                            for (int i = 0; i < 800 && (townVoice.Reading || (bool)reading.GetValue(pet)); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                            bool shortEnded = !townVoice.Reading && !(bool)reading.GetValue(pet);
+                            Say("A line of hers after the reading.");
+                            reading.SetValue(pet, true);
+                            SysLines.SetSenpai(false); SwitchedTo(false);
+                            bool lineKept = speech != null;
+                            settle();
+                            if (!shortLive || !shortEnded || !lineKept) sideWrong.Add("a reading that had ended cut her next line at her switch: reading " + shortLive + ", ended and let go " + shortEnded + ", line kept " + lineKept);
+                        }
+                        finally
+                        {
+                            townVoice.Stop();
+                            preferences.OnAir = prefAirWas; ReadOnAir();
+                            if (preferences.SenpaiOn != prefSenpaiWas) { SysLines.SetSenpai(prefSenpaiWas); SwitchedTo(prefSenpaiWas); }
+                            Brain.SenpaiOn = senpaiWas; Brain.OnAir = airWas; TellSide(); settle();
+                            sidesData = sidesWas;
+                        }
+                        if (sideWrong.Count > 0) throw new Exception("Neoni's notebooks didn't follow her side: " + string.Join("; ", sideWrong.ToArray()));
+                        checks.Add("PASS Neoni's notebook pages close the moment her side changes, by her switch or on air, their reading aloud stopped; on air reads as her plain side; her other side's notebooks in her mod's side folder");
+                    }
+                    checks.Add("PASS Neoni's pieces where they live: Her writing in Ink & Ember her books, on the go beside finished; Craft Corner's Her crafts the things she makes and sells, an adoptable with its price and none of her books; her Computer's Workbook her work writing, an article on the go before one done and no blog post, the card's dates line STARTED on the go and STARTED and FINISHED once done (neoni-writing, neoni-craft and neoni-workbook.png)");
                     // Her drawing practice: sittings drawn by her own code and kept, a piece of Craft Corner's with its
                     // own key, her hand for lines growing with each sheet, and the drawing skill she carries readable.
                     {
@@ -3113,7 +3299,7 @@ namespace CapriDesktop
                     press(desiresPage, "Cook together one evening");
                     Snap(desiresPage, System.IO.Path.Combine(output, "neoni-desires.png"));
                     desiresPage.Close();
-                    checks.Add("PASS Neoni: one tile beside Tamagotchi's opens her house; her brain map opens in her thoughts' place (neoni-brain-map.png); every task a topic with its DPI (a game is Gaming, tidying keeping things neat) and every pick leaned by its drive; its fridge opens in a window joined under it, her house keeping its size, and shuts; without her free brains she isn't fed; a writing session runs 15 minutes to 4 hours and ends; her plan zooms with the mouse wheel and moves with a drag; her keys open what they hold in a window joined under her house and her brain key her thoughts joined to its right, a lonely day on her mind there and what she weighed, its colours and the brain map's following her palette (pictured in neoni-drawer and neoni-thoughts.png); her odd jobs in her jobs site's shape, a job given, done, paid and kept with Copy, its text boxes with her slim bar (neoni-odd-jobs and -odd-jobs-done.png); her computer opens her jobs site (pictured in neoni-jobs.png) and her groceries as a website, kinds, stock and her cart, and saves first for a want of her own topics; her garden picks into her fridge and sows again; and her wants, the one she saves for bought from her own pocket when she has enough; her week's bills paid and a book in her store counted a week more; her money worry high while she still owes, none with her bills covered; a want that replaces one she owns sends the old one second-hand and off her wants; her yearly review with no answer keeps her rent and waits; the coop starts with two hens and runs its day; her cookbooks, her own search, Filters key and list, find by name, by diet and by ingredient, each with its time, open a book and Back returns; her writing and Craft Corner in the shelf layout, each piece with its two circles, her drawing practice drawn and kept there with Her sheets, a piece opened as a book with Read aloud ; a day of hers gets round to her work, writing, cookbooks and journal, with a plan for it and groceries, exercise or a hobby among them; her upgrades hers to choose from her own upgrades.json, a thing of its own added and a fridge swapped for a bigger one; her yard's plot as a workshop, nothing sown there; an Atom news feed read as RSS is; her little dance with glowsticks while her music is on; her journal its own window, days down the left; her desires its own window, her requests down the left (pictured in neoni-ink, neoni-ink-tiles, -desires, neoni-upgrades, neoni-writing, -writing-book, -craft, -journal and -journal-book.png, neoni-tiles, -window, -drawer, -computer, -store, -aisle, -wants, -wishlist, -shelf, -hens, -coop, -books, -books-filter and -book.png)");
+                    checks.Add("PASS Neoni: one tile beside Tamagotchi's opens her house; her brain map opens in her thoughts' place (neoni-brain-map.png); every task a topic with its DPI (a game is Gaming, tidying keeping things neat) and every pick leaned by its drive; its fridge opens in a window joined under it, her house keeping its size, and shuts; without her free brains she isn't fed; a writing session runs 15 minutes to 4 hours and ends; her plan zooms with the mouse wheel and moves with a drag; her keys open what they hold in a window joined under her house and her brain key her thoughts joined to its right, a lonely day on her mind there and what she weighed, its colours and the brain map's following her palette (pictured in neoni-drawer and neoni-thoughts.png); her odd jobs in her jobs site's shape, a job given, done, paid and kept with Copy, its text boxes with her slim bar (neoni-odd-jobs and -odd-jobs-done.png); her computer opens her jobs site (pictured in neoni-jobs.png) and her groceries as a website, kinds, stock and her cart, and saves first for " + topicCase + "; her garden picks into her fridge and sows again; and her wants, the one she saves for bought from her own pocket when she has enough; her week's bills paid and a book in her store counted a week more; her money worry high while she still owes, none with her bills covered; a want that replaces one she owns sends the old one second-hand and off her wants; her yearly review with no answer keeps her rent and waits; the coop starts with two hens and runs its day; her cookbooks, her own search, Filters key and list, find by name, by diet and by ingredient, each with its time, open a book and Back returns; her writing and Craft Corner in the shelf layout, each piece with its two circles, her drawing practice drawn and kept there with Her sheets, a piece opened as a book with Read aloud ; a day of hers gets round to her work, writing, cookbooks and journal, with a plan for it and groceries, exercise or a hobby among them; her upgrades hers to choose from her own upgrades.json, a thing of its own added and a fridge swapped for a bigger one; her yard's plot as a workshop, nothing sown there; an Atom news feed read as RSS is; her little dance with glowsticks while her music is on; her journal its own window, days down the left; her desires its own window, her requests down the left (pictured in neoni-ink, neoni-ink-tiles, -desires, neoni-upgrades, neoni-writing, -writing-book, -craft, -journal and -journal-book.png, neoni-tiles, -window, -drawer, -computer, -store, -aisle, -wants, -wishlist, -shelf, -hens, -coop, -books, -books-filter and -book.png)");
                 }
                 finally
                 {
@@ -3128,6 +3314,8 @@ namespace CapriDesktop
             finally
             {
                 mainframe.ModAsk = askWas;
+                ModHost.NewsStandIn = newsWas;
+                Keyless.CheckingModReplies = checkingWas;
                 foreach (Mod one in mods.All.ToArray()) { try { mods.Remove(one); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
             }
         }

@@ -854,6 +854,96 @@ namespace CapriDesktop
                 if (Sides.Joined(joinedSettings, sharedName, false) != sharedAt || SpareFiles.Of(sharedAt).Count != 0) throw new Exception("Joining personality.md a second time changed it.");
                 checks.Add("PASS personality.md is one file in " + Personalities.SettingsName + ": an install with a copy per side keeps the one of the side in use, the other side's copy as a spare only when its words differ, and no copy in either side folder");
 
+                // Her other side ever on: switched on when last run, or a file of that side's in its own folder; neither, never.
+                string everData = System.IO.Path.Combine(root, "ever"), everOther = System.IO.Path.Combine(everData, Personalities.SettingsName, Personalities.SenpaiName);
+                System.IO.Directory.CreateDirectory(everOther);
+                bool emptyEver = Sides.EverOn(everData);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(everOther, "me.md"), "x");
+                bool fileEver = Sides.EverOn(everData);
+                System.IO.File.Delete(System.IO.Path.Combine(everOther, "me.md"));
+                System.IO.File.WriteAllText(System.IO.Path.Combine(everData, "settings.json"), "{ \"Interests\": true }");
+                bool switchEver = Sides.EverOn(everData);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(everData, "settings.json"), "{ \"Interests\": false }");
+                bool offEver = Sides.EverOn(everData);
+                if (emptyEver || !fileEver || !switchEver || offEver || Sides.EverOn(null)) throw new Exception("Her other side's ever-on read wrong: empty folder " + emptyEver + ", a file of its own " + fileEver + ", switched on " + switchEver + ", switched off " + offEver);
+                checks.Add("PASS her other side read as ever on from its switch when last run or a file in its own folder, never from an empty folder or the switch off");
+
+                // Turned off with cleanup: each mod's folder of her other side goes, the rest of its data stays.
+                string modData = System.IO.Path.Combine(root, "mod-data"), modOther = System.IO.Path.Combine(modData, Personalities.SenpaiName, "writing");
+                System.IO.Directory.CreateDirectory(modOther);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(modOther, "journal.md"), "other side");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(modData, "journal.md"), "plain side");
+                int wiped = Mods.WipeSenpaiFolders(new[] { modData, System.IO.Path.Combine(root, "no-mod-data"), null });
+                if (wiped != 1 || System.IO.Directory.Exists(System.IO.Path.Combine(modData, Personalities.SenpaiName)) || System.IO.File.ReadAllText(System.IO.Path.Combine(modData, "journal.md")) != "plain side")
+                    throw new Exception("A mod's folder of her other side wasn't wiped alone: " + wiped + " wiped");
+                checks.Add("PASS her other side turned off with cleanup takes each mod's folder of that side and leaves the rest of its data");
+
+                // The wipe on cleanup: her side folder and each mod's at once, or the mods' once her mods are read.
+                string wipeData = System.IO.Path.Combine(root, "wipe"), wipeOver = System.IO.Path.Combine(wipeData, Personalities.SettingsName, Personalities.SenpaiName);
+                string wipeMod = System.IO.Path.Combine(root, "wipe-mod-data"), wipeModOther = System.IO.Path.Combine(wipeMod, Personalities.SenpaiName);
+                bool dueWas = modSidesDue;
+                try
+                {
+                    System.IO.Directory.CreateDirectory(wipeOver); System.IO.Directory.CreateDirectory(wipeModOther);
+                    WipeOtherFiles(wipeData, new List<string> { wipeMod });
+                    bool bothGone = !System.IO.Directory.Exists(wipeOver) && !System.IO.Directory.Exists(wipeModOther) && !modSidesDue;
+                    System.IO.Directory.CreateDirectory(wipeOver); System.IO.Directory.CreateDirectory(wipeModOther);
+                    WipeOtherFiles(wipeData, null);
+                    bool waited = !System.IO.Directory.Exists(wipeOver) && System.IO.Directory.Exists(wipeModOther) && modSidesDue;
+                    // Still due at the next start when this one ends before her mods are read.
+                    modSidesDue = false;
+                    bool marked = ModSidesMarked(wipeData);
+                    WipeModSides(wipeData, new List<string> { wipeMod });
+                    bool caughtUp = !System.IO.Directory.Exists(wipeModOther) && !modSidesDue && !ModSidesMarked(wipeData);
+                    bool cleanedKept = System.IO.File.Exists(System.IO.Path.Combine(wipeData, SidesCleanedMark));
+                    if (!bothGone || !waited || !marked || !caughtUp || !cleanedKept) throw new Exception("Her other side's wipe went wrong: at once " + bothGone + ", mods not read yet waiting " + waited + ", marked for the next start " + marked + ", once read " + caughtUp + ", the cleanup kept marked " + cleanedKept);
+                }
+                finally { modSidesDue = dueWas; }
+                checks.Add("PASS her other side's wipe takes her folder and each mod's at once, and before her mods are read waits for them, marked in her data for the next start; the cleanup itself stays marked");
+
+                // The same through the start's own step: a wipe still due when her mods are read takes a real mod's folder
+                // of that side. Each mod's own folder of that side is put aside first and back after.
+                if (ModList == null || ModList.All == null || ModList.All.Count == 0) throw new Exception("No mod read to check her other side's wipe on.");
+                List<string> realData = ModDataFolders();
+                Dictionary<string, string> asideOf = new Dictionary<string, string>();
+                string realOther = System.IO.Path.Combine(realData[0], Personalities.SenpaiName), realFile = System.IO.Path.Combine(realOther, "check-due.md");
+                bool realDueWas = modSidesDue;
+                List<string> unrestored = new List<string>();
+                try
+                {
+                    foreach (string one in realData)
+                    {
+                        string other = System.IO.Path.Combine(one, Personalities.SenpaiName), aside = other + ".check-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                        if (System.IO.Directory.Exists(other)) { System.IO.Directory.Move(other, aside); asideOf[other] = aside; }
+                    }
+                    System.IO.Directory.CreateDirectory(realOther);
+                    System.IO.File.WriteAllText(realFile, "other side");
+                    WipeModSides(sidesData, null);
+                    bool realMarked = ModSidesMarked(sidesData);
+                    ModsRead(ModList);
+                    bool realGone = !System.IO.Directory.Exists(realOther) && !modSidesDue && !ModSidesMarked(sidesData);
+                    if (!realMarked || !realGone) throw new Exception("Her other side's wipe left for her mods wasn't done when they were read: marked " + realMarked + ", done " + realGone);
+                }
+                finally
+                {
+                    modSidesDue = realDueWas;
+                    string mark = string.IsNullOrEmpty(sidesData) ? null : System.IO.Path.Combine(sidesData, ModSidesMark);
+                    if (mark != null && System.IO.File.Exists(mark) && !realDueWas) System.IO.File.Delete(mark);
+                    if (System.IO.Directory.Exists(realOther) && !asideOf.ContainsKey(realOther)) System.IO.Directory.Delete(realOther, true);
+                    // Each put back on its own, so one that can't be neither stops the rest nor hides what went wrong above.
+                    foreach (KeyValuePair<string, string> one in asideOf)
+                    {
+                        try
+                        {
+                            if (System.IO.Directory.Exists(one.Key)) System.IO.Directory.Delete(one.Key, true);
+                            System.IO.Directory.Move(one.Value, one.Key);
+                        }
+                        catch (Exception bad) { unrestored.Add(one.Key + " (" + bad.Message + ")"); Brain.Log("files", -1, "A check couldn't put back " + one.Key + ": " + bad.Message); }
+                    }
+                }
+                if (unrestored.Count > 0) throw new Exception("A mod's folder of her other side wasn't put back after the check: " + string.Join("; ", unrestored.ToArray()));
+                checks.Add("PASS her other side's wipe left for her mods is done when her mods are read, a real mod's folder of that side gone and the mark with it");
+
                 // Asking again changes nothing: a second start must not move anything a second time.
                 foreach (string name in theirs)
                     if (Mine(root, name) != System.IO.Path.Combine(settings, name)) throw new Exception("A second start moved " + name + " again.");

@@ -203,6 +203,16 @@ namespace CapriDesktop
         // Line files whose marked sections a censored copy drops when it is made.
         private static readonly string[] Marked = { "lines.md", "touch.md", "watching.md", "moments.md" };
 
+        // On in this folder before: switched on when last run, or her files of that side made in its own folder.
+        internal static bool EverOn(string data)
+        {
+            if (string.IsNullOrEmpty(data)) return false;
+            if (LastRan(data)) return true;
+            string other = Path.Combine(data, Personalities.SettingsName, Personalities.SenpaiName);
+            try { return Directory.Exists(other) && Array.Exists(Both, name => File.Exists(Path.Combine(other, name))); }
+            catch (Exception caughtOne) { Brain.Caught(caughtOne); return false; }
+        }
+
         // The mode she last ran in, read before anything else loads.
         internal static bool LastRan(string data)
         {

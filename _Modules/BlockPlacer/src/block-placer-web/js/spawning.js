@@ -5,7 +5,7 @@ import { SEA, SNOW, rng } from './world.js';
 
 export const SPAWN = {
   zone: 150, bigCell: 1800, bigGap: 900, bossCell: 5400, bossGap: 2700, bigOdds: 0.7, bossOdds: 0.2, denOdds: 0.12,
-  small: [2, 4], denSmall: [2, 4], still: 320, side: 160, ahead: 480, live: 176, away: 224, led: 260, moving: 1.5,
+  small: [1, 3], denSmall: [2, 4], smallMost: 12, spreadSmall: 4, spreadBig: 8, still: 320, side: 160, ahead: 480, live: 176, away: 224, led: 260, moving: 1.5,
   reroll: 24 * 3600e3, refillMin: 10 * 60e3, refillMax: 40 * 60e3, every: 0.5, makeEach: 2, fishStock: 10, keepZones: 4000
 };
 
@@ -19,8 +19,8 @@ export const KINDS = {
   cerbear: K('s', ['pines', 'woods', 'frost'], 1), raptor: K('s', ['warm', 'jungle', 'desert'], 2), crested: K('s', ['jungle', 'woods', 'warm'], 1),
   flyer: K('s', ['shore', 'warm'], 1), shadowStalker: K('s', ['woods', 'pines'], 1), splitSlime: K('s', ['jungle', 'woods', 'shore'], 1),
   zoog: K('s', ['woods'], 1),
-  trex: K('b', DINO, 2), sailBack: K('b', ['desert', 'warm'], 2), clubTail: K('b', ['warm', 'meadow'], 2), threeHorn: K('b', ['meadow', 'warm'], 2),
-  platedBack: K('b', ['woods', 'meadow'], 2), longNeck: K('b', ['jungle', 'woods', 'meadow'], 2),
+  trex: K('b', DINO, 1), sailBack: K('b', ['desert', 'warm'], 1), clubTail: K('b', ['warm', 'meadow'], 3), threeHorn: K('b', ['meadow', 'warm'], 3),
+  platedBack: K('b', ['woods', 'meadow'], 3), longNeck: K('b', ['jungle', 'woods', 'meadow'], 3),
   crystalRaptor: K('s', [], 3, 'grove'), crystalCrested: K('s', [], 2, 'grove'), crystalFlyer: K('s', [], 2, 'grove'),
   crystalRex: K('b', [], 2, 'grove'), crystalSailBack: K('b', [], 1, 'grove'), crystalClubTail: K('b', [], 1, 'grove'),
   crystalThreeHorn: K('b', [], 1, 'grove'), crystalPlatedBack: K('b', [], 1, 'grove'), crystalLongNeck: K('b', [], 1, 'grove'),
@@ -35,11 +35,40 @@ export const KINDS = {
   shoggoth: K('b', [], 1, 'iceRuin'), colourOutOfSpace: K('b', [], 1, 'blight')
 };
 
+// How a kind keeps company on the surface: its word and the fewest and most of a group that walks with its leader.
+// A kind not named here lives alone; den kinds keep their den's own count.
+export const COMPANY = {
+  crab: ['group', 3, 6], chicken: ['group', 3, 6], ferret: ['group', 2, 3], splitSlime: ['group', 2, 3], flyer: ['flock', 3, 5],
+  raptor: ['pack', 3, 5], crested: ['pack', 2, 4],
+  threeHorn: ['herd', 3, 5], longNeck: ['herd', 3, 5], clubTail: ['herd', 2, 4], platedBack: ['herd', 2, 4]
+};
+export const companyOf = kind => (COMPANY[kind] ? COMPANY[kind][0] : 'alone');
+// Each ground's life: how many small groups a zone rolls, the most small creatures it holds, and how likely each way of
+// keeping company is there; herds on open plains and savanna, packs at forest edges and in jungle, crabs on beaches.
+export const BIOME_LIFE = {
+  meadow: { small: [2, 4], most: 12, herd: 1.5, pack: 0.3, group: 1, flock: 0.4, alone: 1 },
+  warm: { small: [2, 3], most: 10, herd: 1.5, pack: 1, group: 0.8, flock: 0.8, alone: 1 },
+  jungle: { small: [2, 4], most: 12, herd: 0.4, pack: 1.5, group: 1, flock: 0.5, alone: 1 },
+  woods: { small: [1, 3], most: 10, herd: 0.3, pack: 1, group: 1, flock: 0.3, alone: 1 },
+  pines: { small: [1, 2], most: 6, herd: 0, pack: 0.4, group: 0.6, flock: 0, alone: 1 },
+  desert: { small: [0, 2], most: 5, herd: 0, pack: 1, group: 0.5, flock: 0.3, alone: 1 },
+  shore: { small: [1, 3], most: 10, herd: 0, pack: 0, group: 1.5, flock: 1, alone: 0.6 },
+  frost: { small: [0, 2], most: 4, herd: 0, pack: 0, group: 0.3, flock: 0, alone: 1 },
+  snow: { small: [0, 1], most: 3, herd: 0, pack: 0, group: 0, flock: 0, alone: 1 }
+};
+const LIFE_ELSE = { small: [1, 3], most: 10, herd: 1, pack: 1, group: 1, flock: 1, alone: 1 };
+export const lifeOf = land => BIOME_LIFE[land] || LIFE_ELSE;
+// A kind's weight on a ground: its own weight times how likely its way of keeping company is there.
+export const weightOn = (kind, land) => KINDS[kind].weight * (lifeOf(land)[companyOf(kind)] ?? 1);
+// The eldritch kinds, kept for the world under the ground: never rolled on the surface, nor their dens.
+export const UNDER = new Set(['zoog', 'deepOne', 'dagon', 'starSpawn', 'cthulhu', 'abyssSerpent', 'ghoul', 'ghast', 'haunter', 'brownJenkin', 'festivalFlyer',
+  'nightGaunt', 'caveBeast', 'dunwichHorror', 'gug', 'moonBeast', 'greatRace', 'flyingPolyp', 'yogSothoth', 'miGo', 'elderThing', 'penguinKing', 'shoggoth', 'colourOutOfSpace']);
+
 // Dens: built once from the world's own blocks where a den zone's middle has the ground for it; horrors have their own.
 export const DENS = {
   scar: { lands: ['desert', 'warm'], weight: 2 }, ruin: { lands: ['meadow', 'woods', 'warm', 'desert', 'pines'], weight: 3 },
-  sunken: { lands: ['shore'], weight: 3 }, iceRuin: { lands: ['snow', 'frost'], weight: 3 }, grove: { lands: ['pines', 'frost', 'woods', 'meadow'], weight: 1 },
-  blight: { lands: ['meadow', 'woods'], weight: 1 }
+  sunken: { lands: ['shore'], weight: 3, under: true }, iceRuin: { lands: ['snow', 'frost'], weight: 3, under: true }, grove: { lands: ['pines', 'frost', 'woods', 'meadow'], weight: 1 },
+  blight: { lands: ['meadow', 'woods'], weight: 1, under: true }
 };
 
 // Fish by the water they live in and how warm it is: catches come from the zone's stock, the zone's roll favouring two.
@@ -101,7 +130,7 @@ export function siteOf(seed, salt, cell, gap, cx, cz) {
 }
 
 // The den kinds and the kinds of a ground by size.
-const kindsFor = (size, land, den) => Object.keys(KINDS).filter(k => { const d = KINDS[k]; return d.size === size && (den ? d.den === den : !d.den && d.lands.includes(land)); });
+const kindsFor = (size, land, den) => Object.keys(KINDS).filter(k => { const d = KINDS[k]; return d.size === size && !UNDER.has(k) && (den ? d.den === den : !d.den && d.lands.includes(land)); });
 
 // Den shapes: cells across and up from the ground at the den's middle, each following the ground where it stands.
 export function denCells(type, r) {
@@ -149,13 +178,26 @@ export function makeSpawner(host, opts = {}) {
   function spotIn(z, r, lands, near, reach) {
     const w = host.world();
     for (let i = 0; i < 24; i++) {
-      const x = Math.floor(near ? near.x + (r() * 2 - 1) * reach : z.zx * S.zone + r() * S.zone), zz = Math.floor(near ? near.z + (r() * 2 - 1) * reach : z.zz * S.zone + r() * S.zone);
+      // Near a point the spot is in a disc of the reach, so no corner sits past it.
+      const a = near ? r() * Math.PI * 2 : 0, d = near ? Math.sqrt(r()) * reach : 0;
+      const x = Math.floor(near ? near.x + Math.cos(a) * d : z.zx * S.zone + r() * S.zone), zz = Math.floor(near ? near.z + Math.sin(a) * d : z.zz * S.zone + r() * S.zone);
+      const column = w.column(x, zz);
+      // Natural slots stay on the ground. A tree's own column and a neighbouring crown must not become a spawn floor.
+      if (column.tree || typeof w.spawn === 'function' && w.spawn(x, zz).y > column.top + 1) continue;
       const land = habitatOf(w, x, zz);
       if (!lands || lands.includes(land)) return { x: x + 0.5, z: zz + 0.5, land };
     }
     return null;
   }
-  const slot = (kind, at, r) => ({ kind, x: at.x, z: at.z, heading: Math.floor(r() * 360), id: null, rec: null, refill: 0, tries: 0 });
+  const slot = (kind, at, r, group, lead) => ({ kind, x: at.x, z: at.z, heading: Math.floor(r() * 360), id: null, rec: null, refill: 0, tries: 0, group: group || null, lead: !!lead, ledBy: null });
+  // A kind's group from one spot: its leader there, the rest round it on the kind's ground, as many as the room left.
+  function company(z, r, kind, at, group, room) {
+    const c = COMPANY[kind], n = c ? Math.min(room, range(r, [c[1], c[2]])) : 1, d = KINDS[kind], spread = d.size === 's' ? S.spreadSmall : S.spreadBig;
+    if (n < 1) return 0;
+    z.slots.push(slot(kind, at, r, n > 1 ? group : null, n > 1));
+    for (let i = 1; i < n; i++) z.slots.push(slot(kind, spotIn(z, r, d.lands.length ? d.lands : null, at, spread) || at, r, group, false));
+    return n;
+  }
 
   // A zone's den: its kind by the ground at a flat spot near its middle, built once.
   function denOf(z, r, force) {
@@ -165,7 +207,7 @@ export function makeSpawner(host, opts = {}) {
     const w = host.world(), m = mid(z);
     for (let i = 0; i < 16; i++) {
       const x = Math.floor(m.x + (r() * 2 - 1) * 50), zz = Math.floor(m.z + (r() * 2 - 1) * 50), land = habitatOf(w, x, zz);
-      const types = Object.keys(DENS).filter(t => DENS[t].lands.includes(land) && (!force || t === force));
+      const types = Object.keys(DENS).filter(t => DENS[t].lands.includes(land) && (force ? t === force : !DENS[t].under));
       if (!types.length || !host.free(x, zz)) continue;
       z.den = { type: pickBy(types, t => DENS[t].weight, r), x: x + 0.5, z: zz + 0.5, cells: null };
       return z.den;
@@ -188,21 +230,21 @@ export function makeSpawner(host, opts = {}) {
     const bossHere = Math.floor(boss.x / S.zone) === z.zx && Math.floor(boss.z / S.zone) === z.zz && boss.r() < S.bossOdds;
     if (bossHere) {
       const land = habitatOf(host.world(), Math.floor(boss.x), Math.floor(boss.z));
-      const fits = Object.keys(KINDS).filter(k => KINDS[k].size === 'x' && DENS[KINDS[k].den].lands.includes(land));
+      const fits = Object.keys(KINDS).filter(k => KINDS[k].size === 'x' && !UNDER.has(k) && DENS[KINDS[k].den].lands.includes(land));
       if (fits.length) { const kind = pickBy(fits, k => KINDS[k].weight, r); if (!z.den || z.den.type !== KINDS[kind].den) { if (!z.den || !z.den.cells) denOf(z, r, KINDS[kind].den); } if (z.den && z.den.type === KINDS[kind].den) z.slots.push(slot(kind, { x: z.den.x, z: z.den.z + 3 }, r)); }
     } else denOf(z, r);
     const den = z.den && z.den.type, m = mid(z);
     const big = siteOf(seed(), 21, S.bigCell, S.bigGap, Math.floor(m.x / S.bigCell), Math.floor(m.z / S.bigCell));
     if (Math.floor(big.x / S.zone) === z.zx && Math.floor(big.z / S.zone) === z.zz && big.r() < S.bigOdds) {
       const at = den ? { x: z.den.x + 4, z: z.den.z + 4, land: null } : spotIn(z, r, null, big, 24);
-      const fits = at && kindsFor('b', at.land, den);
-      if (fits && fits.length) z.slots.push(slot(pickBy(fits, k => KINDS[k].weight, r), at, r));
+      const fits = at && kindsFor('b', at.land, den).filter(k => den || weightOn(k, at.land) > 0);
+      if (fits && fits.length) company(z, r, pickBy(fits, k => (den ? KINDS[k].weight : weightOn(k, at.land)), r), at, z.rolls + ':b', den ? 1 : Infinity);
     }
-    const n = range(r, den ? S.denSmall : S.small);
-    for (let i = 0; i < n; i++) {
+    const life = lifeOf(habitatOf(host.world(), Math.floor(m.x), Math.floor(m.z))), n = range(r, den ? S.denSmall : life.small);
+    for (let i = 0, room = Math.min(S.smallMost, den ? S.smallMost : life.most); i < n && room > 0; i++) {
       const at = den ? spotIn(z, r, null, z.den, 10) : spotIn(z, r, null);
-      const fits = at && kindsFor('s', at.land, den);
-      if (fits && fits.length) z.slots.push(slot(pickBy(fits, k => KINDS[k].weight, r), at, r));
+      const fits = at && kindsFor('s', at.land, den).filter(k => den || weightOn(k, at.land) > 0);
+      if (fits && fits.length) room -= company(z, r, pickBy(fits, k => (den ? KINDS[k].weight : weightOn(k, at.land)), r), at, z.rolls + ':' + i, den ? 1 : room);
     }
     z.fish = { left: S.fishStock, refills: [], likes: Object.keys(FISH_TYPES).sort(() => r() - 0.5).slice(0, 2) };
     if (z.rolls > 1) seen.rerolled++; else seen.rolled++;
@@ -219,9 +261,17 @@ export function makeSpawner(host, opts = {}) {
     while (heap.length && heap[0][0] <= now) {
       const [t, k] = pop(), z = zones.get(k); if (!z || z.due !== t) continue;
       if (now >= z.rolledAt + S.reroll) { roll(z, now); continue; }
-      const r = rng(mix(seed(), 13, z.zx, z.zz, z.rolls, now % 100000));
+      const r = rng(mix(seed(), 13, z.zx, z.zz, z.rolls, now % 100000)), heads = new Map();
+      // Each group's head is picked once, before any member comes back: a living one first, then the leader's spot.
+      for (const o of z.slots) if (o.group && !o.refill) {
+        const h = heads.get(o.group), rank = o => (o.id != null ? 2 : 0) + (o.lead ? 1 : 0);
+        if (!h || rank(o) > rank(h)) heads.set(o.group, o);
+      }
       for (const s of z.slots) if (s.refill && s.refill <= now) {
-        const d = KINDS[s.kind], at = d.den && z.den ? spotIn(z, r, null, z.den, 10) : spotIn(z, r, d.lands.length ? d.lands : null);
+        // A group's member comes back within its spread of where the group's head is now.
+        const d = KINDS[s.kind], head = s.group && heads.get(s.group), near = head && (head.id != null && host.at(head.id) || head);
+        const at = near ? spotIn(z, r, d.lands.length ? d.lands : null, near, d.size === 's' ? S.spreadSmall : S.spreadBig) || spotIn(z, r, null, near, 2)
+          : d.den && z.den ? spotIn(z, r, null, z.den, 10) : spotIn(z, r, d.lands.length ? d.lands : null);
         s.refill = 0; s.rec = null; if (at) Object.assign(s, { x: at.x, z: at.z }); seen.refilled++;
       }
       z.fish.left += z.fish.refills.filter(f => f <= now).length; z.fish.refills = z.fish.refills.filter(f => f > now);
@@ -261,13 +311,25 @@ export function makeSpawner(host, opts = {}) {
           continue;
         }
         if (s.refill || s.gone || made >= S.makeEach || Math.hypot(s.x - p.x, s.z - p.z) > S.live) continue;
-        s.id = host.place(s.kind, s.x, s.z, s.heading, s.rec); made++;
+        s.id = host.place(s.kind, s.x, s.z, s.heading, s.rec); s.ledBy = null; made++;
         if (s.id == null && ++s.tries >= 3) emptied(s, now, z); else if (s.id != null) seen.made++;
       }
       if (z.slots.some(s => s.gone)) z.slots = z.slots.filter(s => !s.gone);
+      if (host.lead) follow(z);
     }
     if (zones.size > S.keepZones) for (const [k, z] of zones) { if (zones.size <= S.keepZones) break; if (!z.slots.some(s => s.id != null) && !(z.den && z.den.cells)) zones.delete(k); }
     seen.ms += performance.now() - t0;
+  }
+  // Each group's members told whom to keep near: its leader while it lives here, else the first member still here; a
+  // tamed one is neither led nor leads.
+  function follow(z) {
+    const heads = new Map(), wild = s => s.id != null && !(host.tamed && host.tamed(s.id));
+    for (const s of z.slots) if (s.group && wild(s) && (!heads.has(s.group) || s.lead)) heads.set(s.group, s);
+    for (const s of z.slots) {
+      if (!s.group || !wild(s)) continue;
+      const h = heads.get(s.group), to = h && h !== s ? h.id : null;
+      if (s.ledBy !== to) { s.ledBy = to; host.lead(s.id, to, KINDS[s.kind].size === 's' ? S.spreadSmall : S.spreadBig); }
+    }
   }
   function emptied(s, now, z) { if (s.left) { s.gone = true; return; } s.tries = 0; s.refill = now + S.refillMin + Math.random() * (S.refillMax - S.refillMin); seen.gone++; push(z); }
 
@@ -292,7 +354,7 @@ export function makeSpawner(host, opts = {}) {
       out.push({ zx: z.zx, zz: z.zz, rolls: z.rolls, at: z.rolledAt, den: z.den || null, fish: z.fish,
         slots: z.slots.filter(s => !s.left).map(s => {
           const a = s.id != null && host.at(s.id), rec = a ? host.record(s.id) : s.rec;
-          return { kind: s.kind, x: a ? a.x : s.x, z: a ? a.z : s.z, heading: a ? a.heading * 180 / Math.PI : s.heading, refill: s.refill, rec };
+          return { kind: s.kind, x: a ? a.x : s.x, z: a ? a.z : s.z, heading: a ? a.heading * 180 / Math.PI : s.heading, refill: s.refill, rec, group: s.group, lead: s.lead };
         }) });
     }
     return out;
@@ -302,7 +364,8 @@ export function makeSpawner(host, opts = {}) {
     for (const d of Array.isArray(list) ? list : []) {
       if (!d || !Number.isInteger(d.zx) || !Number.isInteger(d.zz)) continue;
       const z = { zx: d.zx, zz: d.zz, rolls: d.rolls | 0, rolledAt: Number(d.at) || 0, den: d.den || null, fish: d.fish || { left: 0, refills: [], likes: [] }, due: 0,
-        slots: (d.slots || []).filter(s => s && KINDS[s.kind]).map(s => ({ kind: s.kind, x: +s.x, z: +s.z, heading: +s.heading || 0, id: null, rec: s.rec || null, refill: +s.refill || 0, tries: 0 })) };
+        slots: (d.slots || []).filter(s => s && KINDS[s.kind] && !UNDER.has(s.kind)).map(s => ({ kind: s.kind, x: +s.x, z: +s.z, heading: +s.heading || 0, id: null, rec: s.rec || null, refill: +s.refill || 0, tries: 0,
+          group: typeof s.group === 'string' ? s.group : null, lead: !!s.lead, ledBy: null })) };
       if (z.den && z.den.cells && host.unbuilt) host.unbuilt(z.den.cells);
       zones.set(key(z.zx, z.zz), z); push(z);
     }

@@ -2256,6 +2256,7 @@ namespace CapriDesktop
 
         internal static string Do(string tool, ToolArguments args)
         {
+            Brain.ToolSaid(args);
             string done = DoTool(tool, args);
             try
             {

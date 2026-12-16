@@ -77,6 +77,9 @@ Personality editor	Editor di personalità
 Personality settings	Impostazioni personalità
 Feed her	Dalle da mangiare
 Feed	Nutri
+Give gift	Fai un regalo
+Give	Dai
+All	Tutto
 Interactions	Interazioni
 Touch	Tocca
 Wash	Lava

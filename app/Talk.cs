@@ -3516,7 +3516,7 @@ namespace CapriDesktop
         // a line of Twitch chat read aloud, which shows as its sender wrote it.
         internal static string Unshown(string said, bool chat = false)
         {
-            string shown = Voice.Unsilenced(Sayings.Unpaused(Them.Fill(said ?? "")));
+            string shown = Voice.Unsilenced(Sayings.Unpaused(Them.Fill(said ?? "", !chat)));
             return (chat ? shown : Voice.Uncued(shown)).Trim();
         }
 

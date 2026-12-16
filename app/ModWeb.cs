@@ -123,6 +123,9 @@ namespace CapriDesktop
             }
         }
 
+        // Drops the zip read for this page, so a new install is read again even at the same time and size.
+        internal static void Forget(string web) { lock (PackedPages) PackedPages.Remove(ZipOf(web)); }
+
         // A loose file inside the web folder (older installs, and pages a mod writes itself), or null.
         private static string Loose(string web, string path)
         {
@@ -140,7 +143,18 @@ namespace CapriDesktop
             return page != null && page.Entries.ContainsKey(path);
         }
 
-        // A file of the page's: loose in its web folder first, else from its web.zip; null when it has none.
+        // The archive may contain several versions of the food list.
+        internal static string[] FoodLists(string art)
+        {
+            Packed page = PackedPage(art);
+            List<string> lists = new List<string>();
+            if (page != null)
+                foreach (string name in page.Entries.Keys)
+                    if (name.StartsWith("items-", StringComparison.Ordinal) && name.EndsWith(".txt", StringComparison.Ordinal)
+                        && name.IndexOf('/') < 0) lists.Add(name);
+            return lists.ToArray();
+        }
+
         internal static byte[] Read(string web, string path)
         {
             if (path == null) return null;
@@ -584,11 +598,52 @@ namespace CapriDesktop
                 ModFile reaching = Mods.ReadCode(head + "class P { string s = \"<img src='https://example.org/a.png'>\"; }" + tail), own = Mods.ReadCode(head + "class P { string s = \"https://mod.local/index.html\"; }" + tail);
                 if (Array.IndexOf(reaching.Reaches, Mods.PageReaches) < 0 || Array.IndexOf(own.Reaches, Mods.PageReaches) >= 0 || Array.IndexOf(own.Reaches, Mods.UntrustedSite) >= 0 || Mods.GroupOf(Mods.PageReaches) != 'H')
                     throw new Exception("Her scan didn't mark a page mod naming a site High: " + string.Join(", ", reaching.Reaches) + " / " + string.Join(", ", own.Reaches));
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 if (mainframe.ImportMod(write("webless", null, "public class M : ICapriMod { public void Start(ICapriHost h) { h.Web.Open(null, null, null); } public bool Heard(string w) { return false; } public void Stop() { } }"))
                     || mods.Running != 0 || mainframe.ModStatusText.IndexOf("didn't ask for the web permission", StringComparison.Ordinal) < 0)
                     throw new Exception("A mod without the web permission opened a page: " + mainframe.ModStatusText);
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
+                // Two versions of a page mod made with one fixed time on every entry and on the zip files, at one size: the
+                // second is read once it is laid, and what is laid takes the time it was laid.
+                DateTime fixedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), layStart = DateTime.UtcNow.AddSeconds(-2);
+                Func<string, string> version = delegate(string said)
+                {
+                    string folder = Path.Combine(output, "laid-" + said);
+                    Directory.CreateDirectory(folder);
+                    foreach (string[] one in new[] { new[] { Mods.WebZip, "index.html", "page " + said, "data.json", "{\"v\":\"" + said + "\"}" }, new[] { Mods.ArtZip, "a.png", "art " + said, null, null } })
+                    {
+                        string zipped = Path.Combine(folder, one[0]);
+                        using (System.IO.Compression.ZipArchive made = System.IO.Compression.ZipFile.Open(zipped, System.IO.Compression.ZipArchiveMode.Create))
+                            for (int n = 1; n < one.Length && one[n] != null; n += 2)
+                            {
+                                System.IO.Compression.ZipArchiveEntry entry = made.CreateEntry(one[n], System.IO.Compression.CompressionLevel.NoCompression);
+                                entry.LastWriteTime = new DateTimeOffset(fixedAt);
+                                using (StreamWriter text = new StreamWriter(entry.Open())) text.Write(one[n + 1]);
+                            }
+                        File.SetLastWriteTimeUtc(zipped, fixedAt);
+                    }
+                    string code = Path.Combine(folder, "laidweb" + Mods.CodeExtension);
+                    File.Copy(write("laidweb", "web", "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }"), code, true);
+                    return code;
+                };
+                string first = version("one"), second = version("two");
+                if (new FileInfo(Path.Combine(Path.GetDirectoryName(first), Mods.WebZip)).Length != new FileInfo(Path.Combine(Path.GetDirectoryName(second), Mods.WebZip)).Length)
+                    throw new Exception("The two page zips aren't one size, so this case can't hold them alike.");
+                List<string> stale = new List<string>();
+                if (mods.Import(first, (f, h) => true) == null) throw new Exception("The first page version wasn't taken in.");
+                string laidWeb = Path.Combine(mods.HomeOf("laidweb"), "laidweb-data", "web"), laidArt = Path.Combine(mods.HomeOf("laidweb"), "laidweb-data", "art", "a.png");
+                byte[] readOne = ModWeb.Read(laidWeb, "index.html");
+                if (readOne == null || System.Text.Encoding.UTF8.GetString(readOne) != "page one") stale.Add("the first version's page read " + (readOne == null ? "nothing" : System.Text.Encoding.UTF8.GetString(readOne)));
+                if (mods.Import(second, (f, h) => true) == null) throw new Exception("The second page version wasn't taken in.");
+                byte[] readTwo = ModWeb.Read(laidWeb, "index.html");
+                if (readTwo == null || System.Text.Encoding.UTF8.GetString(readTwo) != "page two") stale.Add("after the second version, its page read " + (readTwo == null ? "nothing" : System.Text.Encoding.UTF8.GetString(readTwo)));
+                string data = Path.Combine(laidWeb, "data.json");
+                if (!File.Exists(data) || File.ReadAllText(data) != "{\"v\":\"two\"}") stale.Add("its laid data.json is " + (File.Exists(data) ? File.ReadAllText(data) : "missing"));
+                foreach (string laidFile in new[] { ModWeb.ZipOf(laidWeb), data, laidArt })
+                    if (!File.Exists(laidFile) || File.GetLastWriteTimeUtc(laidFile) < layStart) stale.Add(Path.GetFileName(laidFile) + " kept " + (File.Exists(laidFile) ? File.GetLastWriteTimeUtc(laidFile).ToString("u") : "nothing") + ", not the time it was laid");
+                if (stale.Count > 0) throw new Exception("A page mod made with fixed times went stale: " + string.Join("; ", stale.ToArray()));
+                checks.Add("PASS laid with fixed times: a second version of a page mod at the first's time and size is read as the new one; its web.zip, data and art take the time they were laid");
+                mods.Clear();
                 const string page = "<!doctype html><title>start</title><img src=\\\"https://example.org/a.png\\\"><script>"
                     + "chrome.webview.addEventListener('message',function(e){document.title=['got',JSON.stringify(e.data)].join(':');});"
                     + "chrome.webview.postMessage({hi:1});fetch('http://127.0.0.1:9/x').catch(function(){});</script>";
@@ -612,7 +667,7 @@ namespace CapriDesktop
                 Func<string, bool> refused = delegate(string part) { lock (ModWeb.Refused) return ModWeb.Refused.Exists(one => one.StartsWith("webpage: ", StringComparison.Ordinal) && one.Contains(part)); };
                 if (!until(() => refused("example.org") && refused("127.0.0.1:9") && refused("going to https://example.com/away"), 10000))
                     lock (ModWeb.Refused) wrong.Add("not every outside address was refused and logged: " + string.Join("; ", ModWeb.Refused.ToArray()));
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 until(() => !mainframe.ModWebOpen("webpage"), 3000);
                 if (mainframe.ModWebOpen("webpage")) wrong.Add("its window stayed open after the mod was removed");
                 if (wrong.Count > 0) throw new Exception("A mod's page went wrong: " + string.Join("; ", wrong.ToArray()));
@@ -620,7 +675,7 @@ namespace CapriDesktop
             }
             finally
             {
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 mainframe.ModAsk = askWas;
             }
         }

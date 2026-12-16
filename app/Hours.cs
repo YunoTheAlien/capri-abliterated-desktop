@@ -165,6 +165,13 @@ namespace CapriDesktop
             return now.Hour >= 0 && now.Hour < 6;
         }
 
+        // Within their hours, or their hours not known yet.
+        internal static bool Awake(DateTime now)
+        {
+            int from, to;
+            return !Usual(out from, out to) || Within(now.Hour, from, to);
+        }
+
         private static bool Within(int hour, int from, int to)
         {
             return from <= to ? hour >= from && hour <= to : hour >= from || hour <= to;

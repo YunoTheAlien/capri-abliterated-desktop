@@ -9,7 +9,7 @@ namespace CapriDesktop
     // loses an app. TOOLS' dropdown and Toggles' Sec: folds read the same list; every app sits in one, else Uncategorised.
     internal sealed partial class Companion
     {
-        internal static readonly string[,] StockSections = { { "capri", "CAPRI" }, { "fun", "Fun" }, { "homelab", "Homelab" }, { "learning", "Learning" }, { "productivity", "Productivity" }, { "utility", "Utility" } };
+        internal static readonly string[,] StockSections = { { "capri", "Main" }, { "fun", "Fun" }, { "homelab", "Homelab" }, { "learning", "Learning" }, { "productivity", "Productivity" }, { "utility", "Utility" } };
         internal const string Uncategorised = "uncategorised", UncategorisedName = "Uncategorised";
         // Other words a mod or plug-in may name a stock section by.
         private static readonly string[,] SectionAliases = { { "games", "fun" }, { "play", "fun" }, { "work", "productivity" }, { "office", "productivity" } };
@@ -45,16 +45,25 @@ namespace CapriDesktop
             }
         }
 
-        // Sections they set before her windows had tiles get CAPRI first and Utility last, once; one removed after stays removed.
+        // Sections they set before her windows had tiles get Main first and Utility last, once; one removed after stays removed.
         internal static void AddWindowSections(Preferences saved)
         {
             if (saved.WindowSectionsAdded) return;
             saved.WindowSectionsAdded = true;
             if (saved.ToolSectionList == null) return;
             List<string> all = new List<string>(saved.ToolSectionList);
-            if (!all.Exists(one => one != null && one.StartsWith("capri|", StringComparison.Ordinal))) all.Insert(0, "capri|CAPRI");
+            if (!all.Exists(one => one != null && one.StartsWith("capri|", StringComparison.Ordinal))) all.Insert(0, "capri|Main");
             if (!all.Exists(one => one != null && one.StartsWith("utility|", StringComparison.Ordinal))) all.Add("utility|Utility");
             saved.ToolSectionList = all.ToArray();
+        }
+
+        // Her own section saved under its old stock name CAPRI is named Main, once; a name they give it later stays.
+        internal static void NameMainSection(Preferences saved)
+        {
+            if (saved.MainSectionNamed) return;
+            saved.MainSectionNamed = true;
+            if (saved.ToolSectionList == null) return;
+            saved.ToolSectionList = Array.ConvertAll(saved.ToolSectionList, one => one == "capri|CAPRI" ? "capri|Main" : one);
         }
 
         internal void SaveSections(List<KeyValuePair<string, string>> all)
@@ -388,7 +397,7 @@ namespace CapriDesktop
                 int panAt = folds.IndexOf(PanPrefix + "Mainframe settings");
                 bool secFirst = panAt > 0 && panAt == intros - 1 && folds.GetRange(0, panAt).TrueForAll(one => one.StartsWith(SecPrefix, StringComparison.Ordinal));
                 // Homelab shows as a fold once the brain hub is in it.
-                if (!order.Replace(" | Sec: Homelab", "").StartsWith("Sec: CAPRI | Sec: Fun | Sec: Learning | Sec: Productivity | Sec: Utility", StringComparison.Ordinal) || !secFirst || folds.IndexOf("Screensaver") != intros + 1 || folds.IndexOf("Pranks") != intros + 2)
+                if (!order.Replace(" | Sec: Homelab", "").StartsWith("Sec: Main | Sec: Fun | Sec: Learning | Sec: Productivity | Sec: Utility", StringComparison.Ordinal) || !secFirst || folds.IndexOf("Screensaver") != intros + 1 || folds.IndexOf("Pranks") != intros + 2)
                     wrong.Add("the left side's order: " + order);
                 if (sectionsRow == null || togglesMenu.DropDownItems.IndexOf(sectionsRow) < 0 || sectionsRow.HasDropDownItems) wrong.Add("no Sections row in General");
                 // A mod names its section by id; other words by the alias table; an unknown one is Uncategorised.
@@ -399,7 +408,7 @@ namespace CapriDesktop
                 string side = mainframe.SectionsText ?? "";
                 // A running mod's own tile (Neoni, on by default) may follow her four boards in Fun.
                 string sideBare = side.Replace(" Rock, paper, scissors Neoni [Homelab]", " Rock, paper, scissors [Homelab]").Replace(" [Homelab] Brain hub [Learning]", " [Homelab] [Learning]");
-                if (!sideBare.StartsWith("[CAPRI] Toggles Colours Personality Security MD editor Memory Growth [Fun] ", StringComparison.Ordinal) || sideBare.IndexOf("Music Chess Connect four Tic-tac-toe Rock, paper, scissors [Homelab] [Learning] Languages Circuit designer Coding teacher [Productivity] Game planner Project planner Budget Workspace [Utility] Modding Streaming", StringComparison.Ordinal) < 0 || sideBare.IndexOf("[Uncategorised]", StringComparison.Ordinal) < 0)
+                if (!sideBare.StartsWith("[Main] Toggles Colours Personality Security MD editor Memory Growth [Fun] ", StringComparison.Ordinal) || sideBare.IndexOf("Music Chess Connect four Tic-tac-toe Rock, paper, scissors [Homelab] [Learning] Languages Circuit designer Coding teacher [Productivity] Game planner Project planner Budget Workspace [Utility] Modding Streaming", StringComparison.Ordinal) < 0 || sideBare.IndexOf("[Uncategorised]", StringComparison.Ordinal) < 0)
                     wrong.Add("the Sections side: " + side);
                 using (System.Drawing.Bitmap shot = mainframe.PictureToggles()) shot.Save(System.IO.Path.Combine(output, "toggles-sections.png"), System.Drawing.Imaging.ImageFormat.Png);
                 mainframe.OpenSections();
@@ -414,7 +423,7 @@ namespace CapriDesktop
                 mainframe.DragSection("Productivity", "Fun", false);
                 Func<string, int> at = delegate(string id) { return Sections.FindIndex(one => one.Key == id); };
                 if (at("productivity") != at("fun") - 1) wrong.Add("Productivity dragged above Fun: " + at("productivity") + " / " + at("fun"));
-                // Ctrl and an arrow, as on TOOLS: a section down one; an app up one in its section; the first app of a
+                // Ctrl and an arrow: a section down one; an app up one in its section; the first app of a
                 // section up into the one before.
                 mainframe.OpenSections();
                 mainframe.ShiftSection("s:productivity", 1);

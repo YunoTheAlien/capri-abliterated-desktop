@@ -75,11 +75,18 @@ namespace CapriDesktop
             ShowUpdateKey();
             if (!quiet) ModSays("Looking in the mods directory for updates...", false);
             List<Mod> installed = new List<Mod>(capri.ModList.All);
+            ModsSheet open = !quiet && browser != null && browser.Visible ? browser : null;
+            int ticket = open == null ? 0 : open.LoadTicket;
             ModRun(delegate
             {
+                List<ModListing> catalog = null;
                 List<ModListing> found = null;
                 string problem = null;
-                try { found = ModDirectory.Newer(ModDirectory.Updates(ModDirectory.BrowseNow(), installed), installed, ModDownloads); }
+                try
+                {
+                    catalog = ModDirectory.BrowseNow();
+                    found = ModDirectory.Newer(ModDirectory.Updates(catalog, installed), installed, ModDownloads);
+                }
                 catch (Exception error) { problem = DirectoryProblem(error, "Couldn't reach the mods directory: "); }
                 try
                 {
@@ -92,7 +99,10 @@ namespace CapriDesktop
                             modUpdates = found;
                         }
                         ShowUpdateKey();
-                        if (browser != null && !browser.IsDisposed) browser.Refill();
+                        // A preview can change without a new mod version. A later reopen owns its own list.
+                        if (open != null && open == browser && open.Visible && ticket == open.LoadTicket && catalog != null)
+                            open.RefreshCatalog(catalog);
+                        else if (browser != null && !browser.IsDisposed) browser.Refill();
                         if (quiet) return;
                         if (problem != null) ModSays(problem, true);
                         else if (found.Count == 0) ModSays("Your mods are up to date.", false);
@@ -521,7 +531,8 @@ namespace CapriDesktop
             private readonly Clock.Ticker statusTimer = new Clock.Ticker("mods window status");
             private readonly Key back, next;
             private readonly Dictionary<string, Image> pictures = new Dictionary<string, Image>();
-            private readonly HashSet<string> asked = new HashSet<string>();
+            private readonly HashSet<string> loading = new HashSet<string>();
+            private readonly HashSet<string> failed = new HashSet<string>();
             private List<ModListing> listings = new List<ModListing>(), shown = new List<ModListing>();
             private int filter, first, ticket;
             private bool installing;
@@ -607,14 +618,15 @@ namespace CapriDesktop
                     string problem = null, trouble = null;
                     try { found = ModDirectory.Browse(out trouble); }
                     catch (Exception error) { problem = DirectoryProblem(error, "Couldn't reach the mods directory: "); }
-                    Back(delegate { if (mine == ticket) Showing(found, problem, mine, trouble); });
+                    Back(delegate { if (mine == ticket) Showing(found, problem, trouble); });
                 });
             }
 
             // trouble: the list is an older one kept from before, and why the fresh one could not be had. Said, and
             // the list still shown, since an old list of mods is far more use than none.
-            private void Showing(List<ModListing> found, string problem, int mine, string trouble = null)
+            private void Showing(List<ModListing> found, string problem, string trouble)
             {
+                failed.Clear();
                 listings = found ?? new List<ModListing>();
                 Fill();
                 if (problem != null) { Says(problem, true); return; }
@@ -631,17 +643,35 @@ namespace CapriDesktop
                 Frame.LookForUpdates(true);
             }
 
+            internal int LoadTicket { get { return ticket; } }
+
+            internal void RefreshCatalog(List<ModListing> catalog)
+            {
+                ++ticket;
+                failed.Clear();
+                listings = catalog;
+                Fill();
+                Says(catalog.Count == 0 ? "No mods in the directory yet." : "", false);
+            }
+
             private void AskForPicture(ModListing listing)
             {
                 string sha = listing.PreviewSha;
-                if (sha == null || !asked.Add(sha)) return;
+                if (sha == null || pictures.ContainsKey(sha) || failed.Contains(sha) || !loading.Add(sha)) return;
+                int mine = ticket;
                 Run(delegate
                 {
                     Image picture = null;
                     try { picture = ModDirectory.Picture(ModDirectory.Preview(listing, ModDirectory.PreviewFolder)); }
                     catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-                    if (picture == null) return;
-                    Back(delegate { pictures[sha] = picture; Fill(); });
+                    Back(delegate
+                    {
+                        loading.Remove(sha);
+                        // Retry a failed request once per catalog, never on every card repaint.
+                        if (picture == null && mine == ticket) { failed.Add(sha); return; }
+                        if (picture != null) pictures[sha] = picture;
+                        Fill();
+                    });
                 });
             }
 

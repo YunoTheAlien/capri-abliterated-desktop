@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -9,6 +10,8 @@ namespace CapriDesktop
     internal sealed partial class Companion
     {
         private bool petDocked;
+        // Hidden while in Tamagotchi mode: she stays drawn in the well and comes back hidden once it closes.
+        private bool petHidden;
 
         internal bool PetDocked { get { return petDocked; } }
 
@@ -32,6 +35,8 @@ namespace CapriDesktop
                 EndWalk();
                 falling = false;
                 dropAfter = false;
+                petHidden = hidden;
+                hidden = false;
                 petDocked = true;
                 if (box.Visible) box.Hide();
                 pill.Hide();
@@ -43,7 +48,8 @@ namespace CapriDesktop
             else
             {
                 petDocked = false;
-                if (!hidden && !docked)
+                if (petHidden) { petHidden = false; ApplyHidden(true); }
+                else if (!hidden && !docked)
                 {
                     if (seat == null && !hanging) anchor = KeepOnScreen(anchor);
                     Location = anchor;
@@ -58,9 +64,6 @@ namespace CapriDesktop
 
         // Gaming Mode wins over Tamagotchi mode: the Mainframe can't be seen over the game.
         private void PetGivesWay() { if (petDocked) mainframe.ShowPetMode(false); }
-
-        // A head pat from Tamagotchi mode's Pat, as a pat on her head counts.
-        internal void PatFromPet() { Petted(); }
 
         // Touches done from the menu, for the checks.
         internal int MenuTouches;
@@ -78,10 +81,17 @@ namespace CapriDesktop
                 return made;
             };
             bool senpai = Brain.SenpaiLive;
-            foreach (string zone in new[] { Touch.Head, Touch.Shoulders, Touch.Middle, Touch.Legs, Touch.Feet })
+            foreach (string zone in TouchOrder(senpai))
             {
                 string place = Touch.Part(zone), at = zone;
                 ToolStripMenuItem folder = new ToolStripMenuItem(char.ToUpperInvariant(place[0]) + place.Substring(1));
+                if (zone == Touch.Upper || zone == Touch.Lower)
+                {
+                    folder.DropDownItems.Add(one("Touch", "stroke", delegate { Touched(at); }));
+                    AddSenpaiTouches(folder, zone, one);
+                    list.DropDownItems.Add(folder);
+                    continue;
+                }
                 if (zone == Touch.Head)
                 {
                     folder.DropDownItems.Add(one("Pat", "stroke", delegate { Petted(); }));
@@ -95,17 +105,19 @@ namespace CapriDesktop
                 else folder.DropDownItems.Add(one("Tickle", zone == Touch.Middle ? "stroke, Ctrl+click" : "Ctrl+click", delegate { Tickle(clock.Elapsed.TotalSeconds); }));
                 list.DropDownItems.Add(folder);
             }
-            if (senpai)
-                foreach (string zone in new[] { Touch.Upper, Touch.Lower })
-                {
-                    string place = Touch.Part(zone), at = zone;
-                    if (string.IsNullOrEmpty(place)) continue;
-                    ToolStripMenuItem folder = new ToolStripMenuItem(char.ToUpperInvariant(place[0]) + place.Substring(1));
-                    folder.DropDownItems.Add(one("Touch", "stroke", delegate { Touched(at); }));
-                    AddSenpaiTouches(folder, zone, one);
-                    list.DropDownItems.Add(folder);
-                }
             return list;
+        }
+
+        // Her places head to toe, one order on both sides; the senpai side's two only while it is live and they are named.
+        internal static List<string> TouchOrder(bool senpai)
+        {
+            List<string> order = new List<string>();
+            foreach (string zone in new[] { Touch.Head, Touch.Shoulders, Touch.Upper, Touch.Middle, Touch.Lower, Touch.Legs, Touch.Feet })
+            {
+                bool other = zone == null || zone == Touch.Upper || zone == Touch.Lower;
+                if (zone != null && (!other || senpai && !string.IsNullOrEmpty(Touch.Part(zone)))) order.Add(zone);
+            }
+            return order;
         }
 
         // On the senpai side, a place's Ctrl+click and hold acts as attached, named as attached; none named in code.
@@ -170,8 +182,8 @@ namespace CapriDesktop
             return touched.Count == 0 ? null : string.Join(" and ", touched.ToArray()) + " (" + lit + " in " + drawn.Size + ")";
         }
 
-        // Tamagotchi mode start to end: she draws into the well, her rings at their levels, a tip's list, her line in its bubble,
-        // Back undocking her with nothing drawn after, Gaming Mode winning both ways, the tile hidden with no pet game.
+        // Tamagotchi mode start to end: the well, rings, tips, her line; Back, Bring here, Hide her and full screen in it,
+        // Gaming Mode winning both ways, no tile with no pet game.
         private void SmokePetMode(System.Collections.Generic.List<string> checks, string output)
         {
             ICapriPet petWas = petStandIn;
@@ -367,6 +379,172 @@ namespace CapriDesktop
                 if (petDocked || !Visible || mainframe.PetShown) wrong.Add("Back didn't put her back: docked " + petDocked + ", shown " + Visible);
                 if (mainframe.PetFramesTaken != taken) wrong.Add("the well was still drawn into after Back");
 
+                // Bring here from Tamagotchi mode closes it: one of her, on the desktop, at the cursor's screen's corner.
+                mainframe.ShowPetMode(true);
+                settle();
+                Rectangle bringArea = Screen.FromPoint(Cursor.Position).WorkingArea;
+                anchor = new Point(bringArea.Left + 10, bringArea.Top + 10);
+                BringHere();
+                int bringX = Left;
+                settle();
+                if (petDocked || mainframe.PetShown || !Visible) wrong.Add("Bring here left Tamagotchi mode open: docked " + petDocked + ", Tamagotchi mode " + mainframe.PetShown + ", her window shown " + Visible);
+                if (bringX != bringArea.Right - Width - 28 || !bringArea.IntersectsWith(Bounds)) wrong.Add("Bring here didn't land her by the cursor: at " + Bounds + ", the cursor's screen " + bringArea);
+                // Hidden in Tamagotchi mode, Bring here shows her without cutting her line or voice chat.
+                mainframe.ShowPetMode(true);
+                settle();
+                ToggleHidden();
+                settle();
+                int turnWas = answerTurn;
+                BringHere();
+                bool lineCut = answerTurn != turnWas;
+                settle();
+                if (petDocked || !Visible || hidden || lineCut) wrong.Add("Bring here while hidden in Tamagotchi mode: docked " + petDocked + ", her window shown " + Visible + ", hidden " + hidden + ", her line cut " + lineCut);
+                // Hidden for full screen in Tamagotchi mode, Bring here closes it with her window kept off the full-screen app.
+                bool bringFullWas = preferences.HideFullScreen;
+                int flashes = 0;
+                EventHandler flash = delegate { if (Visible) flashes++; };
+                try
+                {
+                    preferences.HideFullScreen = true;
+                    mainframe.ShowPetMode(true);
+                    settle();
+                    CheckFullScreen(true);
+                    VisibleChanged += flash;
+                    BringHere();
+                    VisibleChanged -= flash;
+                    if (petDocked || Visible || !hidden || flashes > 0) wrong.Add("Bring here while hidden for full screen in Tamagotchi mode: docked " + petDocked + ", her window shown " + Visible + " and flashed " + flashes + " times");
+                }
+                finally
+                {
+                    VisibleChanged -= flash;
+                    if (fullScreenHidden) CheckFullScreen(false);
+                    preferences.HideFullScreen = bringFullWas;
+                }
+                settle();
+                if (!Visible || hidden) wrong.Add("once full screen ended after Bring here, she wasn't shown");
+                // Hide her and Show her in Tamagotchi mode leave her in the well, drawn; hidden, closing it leaves her hidden.
+                mainframe.ShowPetMode(true);
+                settle();
+                // No glitch on hiding there and no scan on showing: Motion on and her scan let run, so either would play.
+                bool instantWas = instant, motionWas = preferences.Motion, noScanWas = preferences.NoScanWave;
+                Func<bool> fullWas = FullScreen;
+                try
+                {
+                    instant = false;
+                    preferences.Motion = true;
+                    preferences.NoScanWave = false;
+                    scanChecking = true;
+                    FullScreen = delegate { return false; };
+                    if (scanWave != null) scanWave.Stop();
+                    ToggleHidden();
+                    bool glitched = outro != null || veiled;
+                    taken = mainframe.PetFramesTaken;
+                    settle();
+                    if (!petDocked || !mainframe.PetShown || Visible || !IsHidden || glitched || mainframe.PetFramesTaken == taken) wrong.Add("Hide her changed Tamagotchi mode: docked " + petDocked + ", her window shown " + Visible + ", hidden " + IsHidden + ", glitched " + glitched + ", a frame drawn into the well " + (mainframe.PetFramesTaken != taken));
+                    ToggleHidden();
+                    bool scanned = scanWave != null && scanWave.Running;
+                    settle();
+                    if (!petDocked || Visible || IsHidden || scanned) wrong.Add("Show her in Tamagotchi mode put her on the desktop too: docked " + petDocked + ", her window shown " + Visible + ", her scan played " + scanned);
+                }
+                finally
+                {
+                    if (scanWave != null) scanWave.Stop();
+                    instant = instantWas; preferences.Motion = motionWas; preferences.NoScanWave = noScanWas; scanChecking = false; FullScreen = fullWas;
+                }
+                ToggleHidden();
+                mainframe.ShowPetMode(false);
+                settle();
+                if (Visible || !hidden) wrong.Add("closing Tamagotchi mode while she was hidden showed her");
+                // Hidden before it opens: she is drawn in the well all the same, and stays hidden once it closes.
+                mainframe.ShowPetMode(true);
+                taken = mainframe.PetFramesTaken;
+                settle();
+                if (!petDocked || Visible || mainframe.PetFramesTaken == taken) wrong.Add("Tamagotchi mode opened while she was hidden drew nothing into the well");
+                mainframe.ShowPetMode(false);
+                settle();
+                if (Visible || !hidden) wrong.Add("closing Tamagotchi mode opened while she was hidden showed her");
+                SetHidden(false);
+                settle();
+                // Full screen in Tamagotchi mode, with Hide for full screen on: hidden while it lasts, shown once it ends; the
+                // same when the mode opens while she is hidden for it.
+                bool hideFullWas = preferences.HideFullScreen;
+                try
+                {
+                    preferences.HideFullScreen = true;
+                    mainframe.ShowPetMode(true);
+                    settle();
+                    CheckFullScreen(true);
+                    bool hidFull = IsHidden;
+                    CheckFullScreen(false);
+                    if (!hidFull || IsHidden || !petDocked) wrong.Add("full screen in Tamagotchi mode: hidden while it lasted " + hidFull + ", hidden after " + IsHidden + ", docked " + petDocked);
+                    mainframe.ShowPetMode(false);
+                    settle();
+                    if (!Visible || hidden) wrong.Add("after full screen in Tamagotchi mode, closing it left her hidden");
+                    CheckFullScreen(true);
+                    mainframe.ShowPetMode(true);
+                    CheckFullScreen(false);
+                    bool stillHid = IsHidden;
+                    mainframe.ShowPetMode(false);
+                    settle();
+                    if (stillHid || !Visible || hidden) wrong.Add("opened while hidden for full screen, she stayed hidden once it ended: hidden in the mode " + stillHid + ", shown after " + Visible);
+                }
+                finally
+                {
+                    if (fullScreenHidden) CheckFullScreen(false);
+                    preferences.HideFullScreen = hideFullWas;
+                }
+                // A reminder due while she is hidden in Tamagotchi mode: its line plays in the well's voice box, as her talk does,
+                // and brings nothing out of it.
+                Reminders remindersWas = reminders;
+                Func<string, byte[]> speakWas = Speak, freeSpeakWas = FreeSpeak;
+                bool silentWas = preferences.Silent, quietWas = preferences.Quiet, hdWas = preferences.HdVoice, servedWas = preferences.ServerVoice, voiceTestWas = voiceInTest, shushedWas = shushed;
+                int remindVoices = 0;
+                byte[] remindWav = Voice.Wave(new short[8000], 16000);
+                DateTime remindAt = SimTime.Now;
+                string remindFolder = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(settingsPath), "reminders-pet-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    mainframe.ShowPetMode(true);
+                    settle();
+                    ToggleHidden();
+                    settle();
+                    reminders = new Reminders(remindFolder, remindAt);
+                    reminders.Now = delegate { return remindAt; };
+                    reminders.Remind(new ToolArguments { Text = "pet timer", When = "in an hour" });
+                    Speak = FreeSpeak = delegate { System.Threading.Interlocked.Increment(ref remindVoices); return remindWav; };
+                    preferences.Silent = preferences.Quiet = preferences.HdVoice = preferences.ServerVoice = voiceInTest = shushed = false;
+                    CloseTalk();
+                    bool early = CheckReminders(remindAt.AddMinutes(59));
+                    bool reminded = CheckReminders(remindAt.AddMinutes(62));
+                    System.Diagnostics.Stopwatch voiceWait = System.Diagnostics.Stopwatch.StartNew();
+                    while (!(voiceUntil > 0 && remindVoices > 0) && voiceWait.ElapsedMilliseconds < 4500) { Application.DoEvents(); System.Threading.Thread.Sleep(5); }
+                    UpdateTalk(clock.Elapsed.TotalSeconds);
+                    if (early || !reminded || reply == null || !reply.StartsWith("Reminder: pet timer", StringComparison.Ordinal) || !mainframe.PetBubbleShown || voiceUntil <= 0 || remindVoices == 0 || !petDocked || !mainframe.PetShown || Visible || box.Visible || !IsHidden)
+                        wrong.Add("a reminder while hidden in Tamagotchi mode: said early " + early + ", said " + reminded + " (" + reply + "), in the well " + mainframe.PetBubbleShown + ", voiced " + remindVoices + ", docked " + petDocked + ", her window shown " + Visible + ", her bubble out " + box.Visible + ", hidden " + IsHidden);
+                }
+                finally
+                {
+                    CloseTalk();
+                    Speak = speakWas; FreeSpeak = freeSpeakWas;
+                    preferences.Silent = silentWas; preferences.Quiet = quietWas; preferences.HdVoice = hdWas; preferences.ServerVoice = servedWas; voiceInTest = voiceTestWas; shushed = shushedWas;
+                    reminders = remindersWas;
+                    try { if (System.IO.Directory.Exists(remindFolder)) System.IO.Directory.Delete(remindFolder, true); } catch (Exception caughtOne) { Brain.Caught(caughtOne); }
+                }
+                mainframe.ShowPetMode(false);
+                settle();
+                SetHidden(false);
+                settle();
+
+                // Another page puts Tamagotchi mode away and her back on the desktop, as Back does.
+                mainframe.ShowPetMode(true);
+                settle();
+                mainframe.ShowSettings(true);
+                settle();
+                bool pagedDocked = petDocked, pagedShown = Visible;
+                mainframe.ShowSettings(false);
+                settle();
+                if (pagedDocked || mainframe.PetShown || !pagedShown) wrong.Add("another page left Tamagotchi mode open: docked " + pagedDocked + ", her window shown " + pagedShown);
+
                 // Gaming Mode wins: docked on a game, the tile doesn't dock her twice; in Tamagotchi mode, Gaming Mode taking her ends it.
                 docked = true;
                 mainframe.ShowPetMode(true);
@@ -389,7 +567,7 @@ namespace CapriDesktop
                 PetStats.Load = loadWas; PetStats.Store = storeWas; PetStats.Running = runningWas;
             }
             if (wrong.Count > 0) throw new Exception("Tamagotchi mode went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS Tamagotchi mode: she leaves the desktop and is drawn into the well, held from wandering; six rings at their levels with a low one red; a need's tip lists what raises it; her line shows in the well, not her bubble; Back puts her back with nothing more drawn into the well; Gaming Mode wins both ways; no tile with no pet game");
+            checks.Add("PASS Tamagotchi mode: she leaves the desktop and is drawn into the well, held from wandering; six rings at their levels with a low one red; a need's tip lists what raises it; her line shows in the well, not her bubble; Back puts her back with nothing more drawn into the well; Bring here closes it with one of her by the cursor, shown with her line kept when hidden, kept off a full-screen app when hidden for it; Hide her and Show her leave her in the well with no glitch or scan, and hidden she stays hidden once it closes; full screen hides and shows her there; a reminder while hidden there plays its line and voice in the well; another page puts it away; Gaming Mode wins both ways; no tile with no pet game");
         }
 #endif
     }

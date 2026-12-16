@@ -749,13 +749,13 @@ namespace CapriDesktop
             };
             try
             {
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 if (mainframe.ImportMod(write("telepathy", "chat, telepathy", "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }")) || mainframe.ModStatusText.IndexOf("isn't a permission", StringComparison.Ordinal) < 0)
                     throw new Exception("A code mod asking for a permission that doesn't exist was let in: " + mainframe.ModStatusText);
                 if (mainframe.ImportMod(write("sneaky", null, "public class M : ICapriMod { public void Start(ICapriHost h) { h.Chat.Sending += delegate(CapriMessage m) { }; } public bool Heard(string w) { return false; } public void Stop() { } }"))
                     || mods.Running != 0 || mainframe.ModStatusText.IndexOf("didn't ask for the chat permission", StringComparison.Ordinal) < 0 || LiveHosts().Length != 0)
                     throw new Exception("A code mod used a hook it didn't ask for: " + mainframe.ModStatusText);
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 checks.Add("PASS mod hooks: a permission that doesn't exist is refused, and a hook the mod didn't ask for stops it starting and says which");
                 string body = "public class M : ICapriMod { ICapriHost c;\n"
                     + "void Mark(string name, string text) { File.WriteAllText(Path.Combine(c.Folder, name), text); }\n"
@@ -834,7 +834,7 @@ namespace CapriDesktop
                 mainframe.ModAsk = askWas;
                 if (preferences.Size != sizeWas) SetCharacterSize(sizeWas);
                 mainframe.ShowMods(false);
-                foreach (Mod left in mods.All.ToArray()) mods.Remove(left);
+                mods.Clear();
             }
         }
 #endif
@@ -1322,6 +1322,7 @@ namespace CapriDesktop
             {
                 if (over) return;
                 over = true;
+                if (dive != null) { dive.Dispose(); dive = null; }
                 lock (timers) { foreach (ModTimer timer in timers) timer.Cancel(); timers.Clear(); }
                 lock (tools) tools.Clear();
                 HerBudget.Drop(id);
@@ -1333,6 +1334,7 @@ namespace CapriDesktop
                 capri.OnWindow(delegate { capri.DropModHost(this); });
                 if (treeChanged != null) { AddonColours.Changed -= treeChanged; Neon.Repainted -= repainted; }
                 coloursChanged = null;
+                senpaiChanged = null;
                 LetGo();
                 LetGoPet();
             }
@@ -1656,6 +1658,12 @@ namespace CapriDesktop
             {
                 string shown = Clean(cue ?? "", 60);
                 return capri.FromWindow(() => capri.mainframe.ModField(shown, changed, Failed));
+            }
+
+            void ICapriUi.Amount(string cue, int most, Action<int> given)
+            {
+                string shown = Clean(cue ?? "", 30);
+                capri.OnWindow(delegate { if (!over) capri.mainframe.ModAmount(shown, most, delegate(int amount) { if (!over && given != null) given(amount); }, Failed); });
             }
 
             Control ICapriUi.List(Func<string[]> items, bool ticks, Func<int, bool> on, Action<int> clicked) { return ((ICapriUi)this).List(items, ticks, on, clicked, null); }
@@ -2018,13 +2026,19 @@ namespace CapriDesktop
             event Action<string, bool> ICapriVoice.Heard { add { Need("voice"); heard += value; } remove { heard -= value; } }
             bool ICapriVoice.Talking { get { return capri.FromWindow(() => capri.voice.Busy || capri.clock.Elapsed.TotalSeconds < capri.voiceUntil); } }
             void ICapriVoice.Speak(string text) { Say(text); }
-            void ICapriVoice.Stop() { capri.OnWindow(delegate { capri.CloseTalk(); }); }
+            void ICapriVoice.Stop() { capri.OnWindow(delegate { capri.StopAloud(); capri.CloseTalk(); }); }
             void ICapriVoice.ReadAloud(string text)
             {
                 string read = Clean(text, 200000);
                 if (read.Length == 0 || over) return;
-                capri.OnWindow(delegate { capri.ReadAloudFor(read); });
+                capri.OnWindow(delegate { ownReading = capri.ReadAloudFor(read); });
             }
+
+            // Its own reading aloud, the last it started, ended only while still going. API 29.
+            private int ownReading = -1;
+
+            void ICapriVoice.StopReading() { capri.OnWindow(delegate { capri.StopReadingFor(ownReading); }); }
+            bool ICapriVoice.Reading { get { return capri.FromWindow(() => capri.ReadingNow(ownReading)); } }
 
 #if CHECKS
             // For a check: every timer of the mod's that repeats this often, run once now.
@@ -2076,6 +2090,17 @@ namespace CapriDesktop
             string[] ICapriPersonality.Notes { get { Need("personality"); return notes.ToArray(); } }
 
             string ICapriPersonality.Who { get { Need("personality"); return CapriDesktop.Brain.WhoSheIs; } }
+
+            bool ICapriPersonality.Senpai { get { Need("personality"); return CapriDesktop.Brain.SenpaiLive; } }
+
+            bool ICapriPersonality.SenpaiEver { get { Need("personality"); return capri.SenpaiEver; } }
+            bool ICapriPersonality.SenpaiCleaned { get { Need("personality"); return capri.SidesCleaned; } }
+
+            string ICapriPersonality.SenpaiFolder { get { Need("personality"); return Path.Combine(((ICapriHost)this).Folder, Personalities.SenpaiName); } }
+
+            internal Action senpaiChanged;
+
+            event Action ICapriPersonality.SenpaiChanged { add { Need("personality"); senpaiChanged += value; } remove { senpaiChanged -= value; } }
 
             string[] ICapriPersonality.Topics { get { Need("personality"); return capri.FromWindow(() => (string[])(CapriDesktop.Topics.Saved(CapriDesktop.Topics.Shared) ?? new string[0]).Clone()); } }
 
@@ -2294,7 +2319,9 @@ namespace CapriDesktop
                 {
                     Mod found = SkinMod(skin);
                     if (found == null) return false;
-                    if (found.On != on) capri.ModList.Set(found, on, null);
+                    // Her pack, the last model in, refused off: false, as any switch that didn't take.
+                    try { if (found.On != on) capri.ModList.Set(found, on, null); }
+                    catch (ModException) { }
                     capri.mainframe.ModsChanged();
                     return found.On == on;
                 });
@@ -2377,7 +2404,8 @@ namespace CapriDesktop
                 ThreadPool.QueueUserWorkItem(delegate
                 {
                     string[] headlines = new string[0];
-                    try { if (CapriDesktop.Keyless.On()) headlines = Headlines(); }
+                    // A check run reads only its stand-in news, never the live feeds.
+                    try { if (CapriDesktop.Keyless.On()) headlines = !capri.Testing ? Headlines() : NewsStandIn != null ? NewsStandIn() : new string[0]; }
                     catch (Exception error) { Brain.Log("mod " + id, -1, "The news didn't come in: " + error.Message); }
                     capri.Post(delegate
                     {
@@ -2458,6 +2486,7 @@ namespace CapriDesktop
                 // Named by what it is, never by whose it is: no window of hers names that company.
                 new[] { "Top stories", "https://news.google.com/rss?hl=en-AU&gl=AU&ceid=AU:en" }
             };
+            internal static Func<string[]> NewsStandIn;
             private static readonly object newsGate = new object();
             private static string[] newsKept;
             private static DateTime newsAt = DateTime.MinValue;

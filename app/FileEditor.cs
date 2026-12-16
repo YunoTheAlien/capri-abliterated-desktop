@@ -2596,7 +2596,7 @@ namespace CapriDesktop
         }
 
         // The name of a new skill, whether it is for a game, and whether it starts as questions to answer.
-        private sealed class SkillAsk : Form
+        private sealed class SkillAsk : Mainframe.FramedWindow
         {
             private Font face;
 
@@ -2617,7 +2617,6 @@ namespace CapriDesktop
             {
                 float at = Math.Max(1, scale);
                 Text = "New skill.md";
-                FormBorderStyle = FormBorderStyle.FixedDialog;
                 MaximizeBox = false;
                 MinimizeBox = false;
                 ShowInTaskbar = false;

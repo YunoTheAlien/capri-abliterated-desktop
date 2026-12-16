@@ -29,7 +29,7 @@ namespace CapriDesktop
             float[] wide = new float[3];
             try
             {
-                foreach (Mod old in mods.All.ToArray()) mods.Remove(old);
+                mods.Clear();
                 if (!mainframe.ImportMod(town)) throw new Exception("Neoni was refused: " + mainframe.ModStatusText);
                 settle(() => mods.PetId == "neoni");
                 object pet = mods.Pet;
@@ -57,14 +57,28 @@ namespace CapriDesktop
                     if (picture != null) mainframe.PictureJoined("below", Path.Combine(output, picture));
                     return mainframe.JoinedShown("below");
                 };
-                Func<Control, Control> tileIn = delegate(Control under)
+                Func<Control, string, Control> namedTile = delegate(Control under, string label)
                 {
                     Queue<Control> next = new Queue<Control>();
                     if (under != null) next.Enqueue(under);
-                    while (next.Count > 0) { Control one = next.Dequeue(); if (one.AccessibleName == "Block placer") return one; foreach (Control child in one.Controls) next.Enqueue(child); }
+                    while (next.Count > 0) { Control one = next.Dequeue(); if (one.AccessibleName == label) return one; foreach (Control child in one.Controls) next.Enqueue(child); }
                     return null;
                 };
-                if (tileIn(corner(1f, null)) != null) wrong.Add("with no block placer, her Craft Corner still had its tile");
+                Func<Control, Control> tileIn = under => namedTile(under, "Block placer");
+                Control without = corner(1f, null);
+                if (tileIn(without) != null) wrong.Add("with no block placer, her Craft Corner still had its tile");
+                Control diveTile = namedTile(without, "Neoni Dive");
+                if (diveTile == null || namedTile(mainframe.ModPageShown, "Follow her") == null) wrong.Add("missing Dive or the house follow pin");
+                else
+                {
+                    typeof(Control).GetMethod("OnClick", hidden).Invoke(diveTile, new object[] { EventArgs.Empty });
+                    mainframe.ModPageShown.Close();
+                    Application.DoEvents();
+                    DiveWindow open = null;
+                    foreach (Form f in Application.OpenForms) if (f is DiveWindow) open = (DiveWindow)f;
+                    if (open == null || !open.Visible) wrong.Add("Dive did not stay open after leaving the house");
+                    else open.Close();
+                }
                 // The stand-in: it notes what it hears; its page is up while "up" is there, she in it while "in" is.
                 string stand = Path.Combine(output, "block-placer" + Mods.CodeExtension);
                 File.WriteAllText(stand, "// capri-mod: 1\n// id: block-placer\n// name: Block placer\n// version: 0.0.1\n// author: Smoke\n// description: A test.\n"
@@ -92,6 +106,7 @@ namespace CapriDesktop
                 }
                 SetPageSize("neoni", "Neoni", 1f);
                 tile = tileIn(corner(1f, null));
+                if (namedTile(mainframe.JoinedShown("below"), "Neoni Dive") == null) wrong.Add("missing Dive beside Block placer");
                 if (tile == null) wrong.Add("with the block placer on, her Craft Corner had no tile for it");
                 else
                 {

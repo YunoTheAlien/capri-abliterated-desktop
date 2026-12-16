@@ -91,6 +91,16 @@ namespace CapriDesktop
             return null;
         }
 
+        internal static string PlayRefusal()
+        {
+            try
+            {
+                string found = Running();
+                return found == null ? null : "I stopped playing because " + found + " is running.";
+            }
+            catch (Exception) { return "I couldn't check whether this game allows automated play."; }
+        }
+
         internal static string Refusal(string name) { return "Won't do quick moves while " + name + " is running: anti-cheat like that can ban for them."; }
 
         // The games she has said why for, so the reason comes once a game and a short line after it.

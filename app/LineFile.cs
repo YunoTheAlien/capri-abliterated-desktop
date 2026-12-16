@@ -166,7 +166,8 @@ namespace CapriDesktop
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
         }
 
-        internal static Dictionary<string, string[]> PoolsForTest(string body) { return Read(body); }
+        // A pool text's sections, for lines carried apart from any file of hers and for her checks.
+        internal static Dictionary<string, string[]> Parsed(string body) { return Read(body); }
 
         private static Dictionary<string, string[]> Read(string body)
         {

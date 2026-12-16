@@ -5,15 +5,19 @@ const K = 'kenney/';
 const PACK_WATER = true;
 const same = f => ({ top: K + f, side: K + f, bottom: K + f });
 const tsb = (t, s, b) => ({ top: K + t, side: K + s, bottom: K + b });
+// Original BlockPlacer terrain. Existing material IDs also drive pickups and placed-block icons.
+const river = (top, side = top, bottom = top) => ({
+  top: 'riverside/' + top + '.png', side: 'riverside/' + side + '.png', bottom: 'riverside/' + bottom + '.png'
+});
 
 export const KENNEY = {
-  grass: tsb('grass_top.png', 'dirt_grass.png', 'dirt.png'),
-  dirt: same('dirt.png'), stone: same('stone.png'), sand: same('sand.png'),
+  grass: river('turf', 'turf-edge', 'loam'),
+  dirt: river('loam'), stone: river('limestone'), sand: river('sand'),
   ...(PACK_WATER ? { water: same('water.png') } : {}),
   snow: tsb('snow.png', 'dirt_snow.png', 'dirt.png'),
-  planks: same('wood.png'), cobble: same('greystone.png'), flagstone: same('gravel_stone.png'),
+  planks: river('planks'), cobble: river('cobbles'), flagstone: same('gravel_stone.png'),
   brick: same('brick_red.png'), glass: same('glass_frame.png'), leaves: same('leaves_transparent.png'),
-  log: tsb('trunk_top.png', 'trunk_side.png', 'trunk_top.png')
+  log: river('end-grain', 'bark', 'end-grain')
 };
 
 // More blocks, all from the pack: [name, label, folder, faces, flags]
@@ -21,7 +25,7 @@ export const MORE = [
   ['grass_brown', 'Dry grass', 'Farm', same('grass_brown.png'), { plant: true }],
   ['grass_tan', 'Pale grass', 'Farm', same('grass_tan.png'), { plant: true }],
   ['dirt_sand', 'Sandy dirt', 'Natural', same('dirt_sand.png')],
-  ['gravel_dirt', 'Gravel', 'Natural', same('gravel_dirt.png')],
+  ['gravel_dirt', 'Gravel', 'Natural', river('shingle')],
   ['greysand', 'Grey sand', 'Natural', same('greysand.png')],
   ['redsand', 'Red sand', 'Natural', same('redsand.png')],
   // A rock is a small stone on its own in a clear picture: drawn crossed, like a mushroom.
@@ -38,7 +42,7 @@ export const MORE = [
   ['lava', 'Lava', 'Natural', same('lava.png'), { liquid: true }],
   ['leaves_orange', 'Autumn leaves', 'Natural', same('leaves_transparent.png'), { cutout: true }],
   ['trunk_white', 'Birch log', 'Natural', tsb('trunk_white_top.png', 'trunk_white_side.png', 'trunk_white_top.png')],
-  ['trunk_mid', 'Log end', 'Natural', same('trunk_mid.png'), { cutout: true }],
+  ['trunk_mid', 'Log section', 'Natural', tsb('trunk_top.png', 'trunk_side.png', 'trunk_bottom.png')],
   ['cactus', 'Cactus', 'Natural', tsb('cactus_top.png', 'cactus_side.png', 'cactus_inside.png')],
   ['mushroom_brown', 'Brown mushroom', 'Natural', same('mushroom_brown.png'), { plant: true }],
   ['mushroom_red', 'Red mushroom', 'Natural', same('mushroom_red.png'), { plant: true }],
@@ -66,7 +70,7 @@ export const MORE = [
   ['cotton_red', 'Red cotton', 'Colours', same('cotton_red.png')], ['cotton_tan', 'Tan cotton', 'Colours', same('cotton_tan.png')],
   // The oven's front on the one side it faces; its other sides, top and bottom the stone its front is edged in.
   ['oven', 'Oven', 'Furniture', { top: K + 'stone.png', side: K + 'stone.png', bottom: K + 'stone.png', front: K + 'oven.png' }, { use: 'Stove' }],
-  ['table', 'Table', 'Furniture', same('table.png'), { use: 'Table' }],
+  ['table', 'Work table', 'Furniture', same('table.png'), { use: 'Table' }],
   // A track lies flat on the block below it, its clear pixels cut out, turned the way it was placed.
   ['track_straight', 'Track', 'Tracks', same('track_straight.png'), { plant: true, flat: true }],
   ['track_straight_alt', 'Track 2', 'Tracks', same('track_straight_alt.png'), { plant: true, flat: true }],
@@ -252,7 +256,8 @@ export const MORE = [
   ['glow_sodalite_cobble', 'Glowing sodalite cobble', 'Building', same('glow_sodalite_cobble.png')], ['glow_sodalite_cracked_brick', 'Cracked glowing sodalite bricks', 'Building', same('glow_sodalite_cracked_brick.png')],
   ['glow_willemite', 'Glowing willemite', 'Natural', same('glow_willemite.png')], ['glow_willemite_block', 'Glowing willemite block', 'Building', same('glow_willemite_block.png')],
   ['glow_willemite_brick', 'Glowing willemite bricks', 'Building', same('glow_willemite_brick.png')], ['glow_willemite_cobble', 'Glowing willemite cobble', 'Building', same('glow_willemite_cobble.png')],
-  ['glow_willemite_cracked_brick', 'Cracked glowing willemite bricks', 'Building', same('glow_willemite_cracked_brick.png')]
+  ['glow_willemite_cracked_brick', 'Cracked glowing willemite bricks', 'Building', same('glow_willemite_cracked_brick.png')],
+  ['fallen_branch', 'Fallen branch', 'Natural', same('dry_shrub.png'), { plant: true }]
 ];
 export const SINCE_V2 = 'leaves_solid', SINCE_V2_COUNT = 4;
 // The rocks, and the gems and metal ores, among them by name.

@@ -224,13 +224,45 @@ namespace CapriDesktop
         // The graph if it loads against this game's catalog and passes the tool's own limits, or null with why.
         internal static SkillsGraph Checked(string data, string game, string json, out string refused)
         {
-            SkillsCatalog catalog = Catalog(data, game);
+            return Checked(Catalog(data, game), json, out refused);
+        }
+
+        private static SkillsGraph Checked(SkillsCatalog catalog, string json, out string refused)
+        {
             if (string.IsNullOrWhiteSpace(json)) { refused = "unreadable: give the graph's JSON in text"; return null; }
             if (Encoding.UTF8.GetByteCount(json) > catalog.Rules.FileMost) { refused = "too-big: " + (catalog.Rules.FileMost / 1024) + " KB at most"; return null; }
             SkillsGraph graph = SkillsGraph.Load(json, catalog, out refused);
             if (graph == null) return null;
             refused = Problem(graph);
             return refused == null ? graph : null;
+        }
+
+        // Take one snapshot at game start. A malformed save cannot turn a dry run into a live graph.
+        internal static List<SkillsGraph> Saved(string data, string game)
+        {
+            List<SkillsGraph> graphs = new List<SkillsGraph>();
+            if (string.IsNullOrWhiteSpace(data) || string.IsNullOrWhiteSpace(game)) return graphs;
+            string folder = SkillsPaths.AppGraphs(data, game);
+            if (!Directory.Exists(folder)) return graphs;
+            string[] files = Directory.EnumerateFiles(folder, "*.graph.json").Take(FilesMost).ToArray();
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            if (files.Length == 0) return graphs;
+            SkillsCatalog catalog = Catalog(data, game);
+            foreach (string file in files)
+            {
+                try
+                {
+                    FileInfo info = new FileInfo(file);
+                    if (info.Length > FileMost || (info.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    if (NameProblem(info.Name.Substring(0, info.Name.Length - ".graph.json".Length)) != null) continue;
+                    string refused;
+                    SkillsGraph graph = Checked(catalog, File.ReadAllText(file, Encoding.UTF8), out refused);
+                    if (graph != null) graphs.Add(graph);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return graphs;
         }
 
         private static string Problem(SkillsGraph graph)

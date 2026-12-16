@@ -50,7 +50,7 @@ namespace CapriDesktop
         // Her hunger nag: her personality's own when it has them (Emo and Bratty ask for nuggies), else the shared lines.
         private string[] HungerPool(bool hungry)
         {
-            string[] shared = hungry ? HungryLines : PeckishLines, hers = null;
+            string[] shared = hungry ? Moments.WornPool(Moments.Hungry, HungryLines) : Moments.WornPool(Moments.Peckish, PeckishLines), hers = null;
             try { hers = Personalities.Lines(hungry ? "hungry" : "peckish", shared); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
             return hers != null && hers.Length > 0 ? hers : shared;
         }
@@ -96,8 +96,8 @@ namespace CapriDesktop
         {
             if (tamagotchiItem == null || feedItem == null) return;
             bool on = RunningPet != null;
-            // Feed is in Interactions either way; a pet game prices it and may name its dishes. Its points and items
-            // come up from the Mainframe strip's rings and the Tamagotchi page's buttons, never her right-click menu.
+            // Feed is in Interactions either way; a pet game prices it and may name its dishes. Its points come up on the
+            // Mainframe strip; its gifts also show as Give gift in Interactions; its Tamagotchi item stays off her menu.
             tamagotchiItem.Visible = false;
             string heading = on ? AskPet(pet => pet.Heading, "") ?? "" : "";
             pointsLine.Visible = pointsRule.Visible = heading.Length > 0;
@@ -151,9 +151,9 @@ namespace CapriDesktop
             }
         }
 
-        // Interactions on her menu: Touch (a folder for each place on her), Feed, Rest (Sleep or Wake as
-        // she is, switching her) and Wash while a pet game has it.
-        private ToolStripMenuItem interactionsItem, touchItem, restItem, washItem;
+        // Interactions on her menu: Touch (a folder for each place on her), Feed, Give gift while a pet game has gifts,
+        // Rest (Sleep or Wake as she is, switching her) and Wash while a pet game has it.
+        private ToolStripMenuItem interactionsItem, touchItem, giftItem, restItem, washItem;
 
         private void MakeInteractions()
         {
@@ -163,22 +163,59 @@ namespace CapriDesktop
             touchItem.DropDownOpening += delegate { TimedFill("touch menu", FillTouch); };
             restItem = new ToolStripMenuItem("Sleep", null, delegate { Nap(!napAsked && !Asleep); });
             washItem = new ToolStripMenuItem("Wash", null, delegate { ToolStripMenuItem pets = PetWash(); if (pets != null) pets.PerformClick(); });
-            foreach (ToolStripItem one in new ToolStripItem[] { touchItem, feedItem, restItem, washItem }) interactionsItem.DropDownItems.Add(one);
+            giftItem = new ToolStripMenuItem("Give gift");
+            giftItem.DropDownOpening += delegate { FillGifts(); };
+            foreach (ToolStripItem one in new ToolStripItem[] { touchItem, feedItem, giftItem, restItem, washItem }) interactionsItem.DropDownItems.Add(one);
+            LikeMenu(giftItem);
+        }
+
+        // Give gift's items: the Mainframe Gifts list's own, copied as her menu opens so names, prices and greying match;
+        // each pick presses the pet game's item. Hidden with no gifts.
+        private void FillGifts()
+        {
+            Dropped(giftItem);
+            ToolStripMenuItem from = PetList("gift");
+            if (from != null) foreach (ToolStripItem one in from.DropDownItems) { ToolStripMenuItem gift = one as ToolStripMenuItem; if (gift != null && gift.Available) giftItem.DropDownItems.Add(GiftCopy(gift)); }
+            giftItem.Visible = giftItem.DropDownItems.Count > 0;
+        }
+
+        private ToolStripMenuItem GiftCopy(ToolStripMenuItem hers)
+        {
+            ToolStripMenuItem copy = new ToolStripMenuItem(hers.Text, null, hers.HasDropDownItems ? (EventHandler)null : delegate { hers.PerformClick(); });
+            copy.Enabled = hers.Enabled;
+            copy.ShortcutKeyDisplayString = hers.ShortcutKeyDisplayString;
+            copy.ShowShortcutKeys = hers.ShowShortcutKeys;
+            copy.ToolTipText = hers.ToolTipText;
+            foreach (ToolStripItem inner in hers.DropDownItems) { ToolStripMenuItem sub = inner as ToolStripMenuItem; if (sub != null && sub.Available) copy.DropDownItems.Add(GiftCopy(sub)); }
+            if (copy.HasDropDownItems) LikeMenu(copy);
+            return copy;
         }
 
         // Touch's places, made again as it opens so a side switched shows its own; each folder dressed as it is made.
         private void FillTouch()
         {
-            touchItem.DropDownItems.Clear();
-            ToolStripMenuItem list = TouchList();
-            ToolStripItem[] made = new ToolStripItem[list.DropDownItems.Count];
-            list.DropDownItems.CopyTo(made, 0);
-            foreach (ToolStripItem one in made)
+            Dropped(touchItem);
+            using (ToolStripMenuItem list = TouchList())
             {
-                touchItem.DropDownItems.Add(one);
-                ToolStripMenuItem folder = one as ToolStripMenuItem;
-                if (folder != null) LikeMenu(folder);
+                ToolStripItem[] made = new ToolStripItem[list.DropDownItems.Count];
+                list.DropDownItems.CopyTo(made, 0);
+                foreach (ToolStripItem one in made)
+                {
+                    touchItem.DropDownItems.Add(one);
+                    ToolStripMenuItem folder = one as ToolStripMenuItem;
+                    if (folder != null) LikeMenu(folder);
+                }
             }
+        }
+
+        // A refilled list's old items, disposed as they go: each folder's list is a window of its own, held for good if
+        // only cleared.
+        private static void Dropped(ToolStripMenuItem parent)
+        {
+            ToolStripItem[] old = new ToolStripItem[parent.DropDownItems.Count];
+            parent.DropDownItems.CopyTo(old, 0);
+            parent.DropDownItems.Clear();
+            foreach (ToolStripItem one in old) one.Dispose();
         }
 
         // The pet game's Wash her, when it has one.
@@ -194,6 +231,7 @@ namespace CapriDesktop
             if (interactionsItem == null) return;
             restItem.Text = napAsked || Asleep ? "Wake" : "Sleep";
             washItem.Visible = PetWash() != null;
+            FillGifts();
         }
 
         // Her rest items as her state names them: lie down or sit up, sleep or wake.

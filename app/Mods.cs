@@ -176,6 +176,8 @@ namespace CapriDesktop
         // When it plays: her states it fills, and whether it always does (override) or takes turns with hers (rotation).
         [DataMember(Name = "when", EmitDefaultValue = false)] public string[] When;
         [DataMember(Name = "mode", EmitDefaultValue = false)] public string Mode;
+        [DataMember(Name = "seated", EmitDefaultValue = false)] public bool Seated;
+        [DataMember(Name = "talk", EmitDefaultValue = false)] public string Talk;
     }
 
     [DataContract]
@@ -639,7 +641,7 @@ namespace CapriDesktop
             // A page mod's web.zip beside the file it came in (from the directory): checked before the mod goes in, then kept
             // whole as web.zip in its data folder and read from there, never unpacked: one file written, not hundreds.
             string zip = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), WebZip);
-            // Its art.zip the same way (Neoni's dishes): checked first, its pictures laid into its data folder's art after.
+            // Validate artwork before installing either file.
             string art = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), ArtZip);
             bool page = false, pictures = false;
             try
@@ -653,6 +655,10 @@ namespace CapriDesktop
                     string web = Path.Combine(HomeOf(made.File.Id), made.File.Id + "-data", "web");
                     Directory.CreateDirectory(Path.GetDirectoryName(web));
                     File.Copy(zip, ModWeb.ZipOf(web), true);
+                    // Stamped with the time it was laid, not the source's: a zip made with fixed times keeps one, so a
+                    // reader by time would take a new one for the old. Its page is read again from the new zip.
+                    File.SetLastWriteTimeUtc(ModWeb.ZipOf(web), DateTime.UtcNow);
+                    ModWeb.Forget(web);
                     // An older install's loose page goes, so the zip is what is read.
                     if (Directory.Exists(web)) Directory.Delete(web, true);
                     // Its data files (.json) laid loose as well, a handful at most: a mod's own code may read them from its
@@ -670,11 +676,18 @@ namespace CapriDesktop
 
         internal const string WebZip = "web.zip", ArtZip = "art.zip";
 
-        // A mod's pictures from its art.zip, each laid only where none is yet, as the carried ones were: one already there
-        // (theirs or an earlier copy) stays as it is. Straight from the zip, nothing staged.
+        // Neoni can read the archive directly. Older mods still expect loose pictures.
         private static void LayArt(string zip, string to, string id)
         {
+            if (id == "neoni")
+            {
+                Directory.CreateDirectory(to);
+                File.Copy(zip, ModWeb.ZipOf(to), true);
+                ModWeb.Forget(to);
+                return;
+            }
             int laid = 0;
+            DateTime laidAt = DateTime.UtcNow;
             string root = Path.GetFullPath(to).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             using (System.IO.Compression.ZipArchive read = System.IO.Compression.ZipFile.OpenRead(zip))
                 foreach (System.IO.Compression.ZipArchiveEntry entry in read.Entries)
@@ -685,12 +698,15 @@ namespace CapriDesktop
                     if (!into.StartsWith(root, StringComparison.OrdinalIgnoreCase) || File.Exists(into)) continue;
                     Directory.CreateDirectory(Path.GetDirectoryName(into));
                     System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, into, false);
+                    File.SetLastWriteTimeUtc(into, laidAt);
                     laid++;
                 }
             if (laid > 0) Brain.Log("mods", -1, "Laid in " + laid + " of " + id + "'s pictures.");
         }
+        // Each laid file takes the time it was laid, as LayArt's do, not its entry's fixed one.
         private static void LayData(string zip, string web)
         {
+            DateTime laidAt = DateTime.UtcNow;
             string root = Path.GetFullPath(web).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             using (System.IO.Compression.ZipArchive read = System.IO.Compression.ZipFile.OpenRead(zip))
                 foreach (System.IO.Compression.ZipArchiveEntry entry in read.Entries)
@@ -701,6 +717,7 @@ namespace CapriDesktop
                     if (!into.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
                     Directory.CreateDirectory(Path.GetDirectoryName(into));
                     System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, into, true);
+                    File.SetLastWriteTimeUtc(into, laidAt);
                 }
         }
 
@@ -818,14 +835,40 @@ namespace CapriDesktop
             if (Directory.Exists(data)) Directory.Delete(data, true);
         }
 
+#if CHECKS
+        // Every mod taken away, hers too, for a check that starts from none; laid in again after its section, as on a start.
+        internal void Clear()
+        {
+            clearing = true;
+            try { foreach (Mod one in All.ToArray()) Remove(one); }
+            finally { clearing = false; }
+        }
+#endif
+
+        // Set only while a check clears the list; false in the build that ships.
+        private bool clearing = false;
+
         internal void Remove(Mod mod)
         {
+            bool needed = mod.Skin && !mod.File.Accessory && !clearing && Needed(mod);
+            Mod next = needed ? Successor(mod) : null;
+            string none = needed && next == null ? NoneTakes(mod) : null;
+            if (none != null && Hers(mod) && !HerPulled) throw new ModException(none);
             if (mod.Code) RemoveCode(mod);
             if (mod.Skin) RemoveSkin(mod);
             File.Delete(mod.Path);
             HashSet<string> off = Off();
             if (off.Remove(mod.File.Id)) WriteOff(off);
             Load();
+            if (needed)
+            {
+                TakeOver(next == null ? null : All.Find(one => string.Equals(one.File.Id, next.File.Id, StringComparison.OrdinalIgnoreCase)));
+                Apply();
+                // Removed, and hers laid in again, or her own art when hers is pulled: said after the removal is done, so
+                // callers finish theirs first.
+                if (none != null) throw new ModException(none);
+            }
+            else if (Hers(mod)) Apply();
         }
 
         private const int MostZones = 40, MostZoneLines = 400, LongestZoneLine = 400;

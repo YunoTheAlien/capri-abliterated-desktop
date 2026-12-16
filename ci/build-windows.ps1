@@ -52,6 +52,7 @@ $resources += ('/resource:' + (Join-Path $root 'assets\fonts\CapriMainframe-Bold
 $resources += ('/resource:' + (Join-Path $root 'assets\cursor.png') + ',Capri.Cursor.png')
 $resources += ('/resource:' + (Join-Path $root 'assets\words\common-words.txt') + ',Capri.CommonWords.txt')
 $resources += ('/resource:' + (Join-Path $root 'assets\mod-fixes.json') + ',Capri.ModFixes.json')
+$resources += Get-ChildItem -LiteralPath (Join-Path $root 'assets\tool-icons') -Filter '*.png' | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.ToolIcon.' + $_.Name }
 # Her own art's anchors for wearables, once they are made.
 $ownAnchors = Join-Path $root 'assets\anchors.json'
 if (Test-Path -LiteralPath $ownAnchors) { $resources += ('/resource:' + $ownAnchors + ',Capri.Anchors.json') }
@@ -114,6 +115,18 @@ $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\door-intro') -Fi
 if ($Checks -or $Carry) { $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods') -File | Where-Object { $_.Name -eq 'startup-intros.capri-code' -or $_.Name -eq 'grammar.neon-code' }  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Checked.' + $_.Name } }
 # Neoni's pictures (her dishes), in the test build only; the public build's come in Neoni's art.zip from the directory.
 if ($Checks -or $Carry) { $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\neoni-art') -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.NeoniArt.' + $_.Name } }
+# Her food pictures from the block placer's item sheets (ci/pack-neoni-items.py), with her pictures zipped beside them in
+# out\neoni-items\neoni-art.zip for the mods directory; carried like her other pictures, in the test build only.
+$neoniItems = Join-Path $root 'out\neoni-items'
+if (Test-Path -LiteralPath (Join-Path $modules 'BlockPlacer\src\block-placer-web\js\workstations.js')) {
+    & python -I (Join-Path $root 'ci\export-dive-recipes.py') --check
+    if ($LASTEXITCODE -ne 0) { throw 'Neoni workshop recipes are out of date.' }
+}
+if (Test-Path -LiteralPath (Join-Path $modules 'BlockPlacer\item-packs\neoni-provisioning.json')) {
+    & python -I (Join-Path $root 'ci\pack-neoni-items.py') (Join-Path $modules 'BlockPlacer') (Join-Path $root 'mods\neoni-art') (Join-Path $root 'mods\neoni.neon-code') $neoniItems | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Neoni food pictures did not pack.' }
+    if ($Checks -or $Carry) { $resources += Get-ChildItem -LiteralPath (Join-Path $neoniItems 'items') -File | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.NeoniArt.' + $_.Name } }
+}
 # Spout2's SpoutLibrary (BSD 2-Clause), for Transparent through OBS's Spout2 plugin; laid in her folder when used.
 $spout = Join-Path $root 'native\spout\SpoutLibrary.dll'
 if (Test-Path -LiteralPath $spout) { $resources += ('/resource:' + $spout + ',Capri.Spout.SpoutLibrary.dll') }
@@ -127,17 +140,26 @@ $resources += ('/resource:' + (Join-Path $root 'mods\MODDING.md') + ',Capri.Modd
 # Mod templates, laid as loose files into her mods\templates, never read as mods.
 $templates = Join-Path $root 'mods\templates'
 $resources += Get-ChildItem -LiteralPath $templates -File -Recurse | Sort-Object FullName | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Template.' + $_.FullName.Substring($templates.Length + 1).Replace('\', '/') }
-# Her stories, carried so a new install has them with nothing fetched. Only where the pack sits
-# beside the source; a build without it fetches them from its release instead.
-$lorePack = Join-Path (Split-Path -Parent $root) 'packs\lore.md'
-if (Test-Path -LiteralPath $lorePack) {
-    # Compressed: a third of the size, and her prose isn't left as plain strings in the exe.
-    $loreGz = Join-Path $out 'lore.md.gz'
-    $plain = [IO.File]::ReadAllBytes($lorePack)
-    $packed = [IO.File]::Create($loreGz)
-    $zip = New-Object IO.Compression.GZipStream($packed, [IO.Compression.CompressionLevel]::Optimal)
-    $zip.Write($plain, 0, $plain.Length); $zip.Dispose(); $packed.Dispose()
-    $resources += ('/resource:' + $loreGz + ',Capri.Lore.md.gz')
+# Her own model pack, as every model is a pack, her stories inside it: skin.json, personality.md and lore.md from
+# model-packs\Capri, zipped as capri.neon-skin with fixed times (the same files, the same bytes) and laid in on start.
+$herPack = Join-Path (Split-Path -Parent $root) 'model-packs\Capri'
+if (Test-Path -LiteralPath (Split-Path -Parent $herPack)) {
+    foreach ($need in @('skin.json', 'personality.md', 'lore.md')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $herPack $need))) { throw "Her pack has no $need in model-packs\Capri." }
+    }
+    if ((Get-Item -LiteralPath (Join-Path $herPack 'lore.md')).Length -gt 4MB) { throw 'Her lore.md is over the 4 MB a pack may hold.' }
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $herZip = Join-Path $out 'capri.neon-skin'
+    if (Test-Path -LiteralPath $herZip) { Remove-Item -LiteralPath $herZip }
+    $archive = [IO.Compression.ZipFile]::Open($herZip, [IO.Compression.ZipArchiveMode]::Create)
+    foreach ($need in @('skin.json', 'personality.md', 'lore.md')) {
+        $entry = $archive.CreateEntry($need, [IO.Compression.CompressionLevel]::Optimal)
+        $entry.LastWriteTime = New-Object DateTimeOffset 2026, 1, 1, 0, 0, 0, ([TimeSpan]::Zero)
+        $bytes = [IO.File]::ReadAllBytes((Join-Path $herPack $need))
+        $into = $entry.Open(); $into.Write($bytes, 0, $bytes.Length); $into.Dispose()
+    }
+    $archive.Dispose()
+    $resources += ('/resource:' + $herZip + ',Capri.Skin.capri.neon-skin')
 }
 # Pool text from app\pools, gzipped like her stories and read at start by PoolText.cs. A *.local.txt is on this
 # machine only, as the *.local.cs files are: the export leaves it out, so no public build carries one.
@@ -342,6 +364,7 @@ $sources = @(
     'LanguagePair',
     'Layout',
     'LeakChecks',
+    'LeakProbe',
     'Leaks',
     'Learn',
     'LearnCards',
@@ -360,7 +383,6 @@ $sources = @(
     'Logs',
     'Lookout',
     'Lore',
-    'LoreSum',
     'LoveLanguages',
     'MachineSeal',
     'MailBox',
@@ -396,11 +418,13 @@ $sources = @(
     'MainframeSizes',
     'MainframeSlide',
     'MainframeStreaming',
+    'MainframeSwipe',
     'MainframeSystem',
     'MainframeTips',
     'MainframeToggles',
     'MainframeTools',
     'MainframeBudget',
+    'MainframeBorder',
     'MainframeWearables',
     'Mcp',
     'McpOnline',
@@ -445,6 +469,8 @@ $sources = @(
     'ModBookHooks',
     'ModWeb',
     'MapMakerChecks',
+    'NeoniDive', 'DiveWorld', 'DiveView', 'DiveTraveller', 'DiveRecipes', 'DiveWorkshop', 'DiveCounter', 'DiveTown', 'DiveLane', 'DiveAtlas', 'DiveScenery', 'DiveMap', 'DiveLandscape', 'DiveStreets', 'DivePlanning', 'DiveCaves', 'DiveGrotto', 'DiveRiver', 'DiveHearth', 'DiveGather', 'DiveHome', 'DivePlanView', 'DiveBuilder', 'DiveConnections',
+    'DiveAreas', 'DiveLife', 'DiveFixtures', 'DiveFarmView', 'DiveSurfaces', 'DiveSurfaceView', 'DiveFloors',
     'MainframeAnchors',
     'OwnTouchLines',
     'WearFit',
@@ -624,8 +650,8 @@ $local = @(Get-ChildItem -LiteralPath (Join-Path $root 'app') -Filter '*.local.c
 # Silent when there is nothing to compile in: an ordinary build says nothing about what it does not have.
 $stable = @()
 if ($deterministic) { $stable = @('/deterministic', '/langversion:5', ('/pathmap:' + $root + '=.')) }
-# A test build is the number after version.txt with TEST on the end, like 0.9.434TEST; at the 0.9.1 placeholder every
-# release looked newer. build-capri.ps1 stamps first, so only an unstamped build gets this, on a copy.
+# An unstamped direct build takes the number after version.txt without adding a label. build-capri.ps1 stamps release
+# builds first, so only a direct build gets this temporary source copy; the program and its files keep one version form.
 $info = Join-Path $root 'app\AssemblyInfo.cs'
 $counter = Join-Path (Split-Path -Parent $root) 'version.txt'
 $infoText = [IO.File]::ReadAllText($info)
@@ -633,16 +659,16 @@ if ($infoText -match 'AssemblyFileVersion\("0\.9\.1"\)' -and (Test-Path -Literal
     $last = [regex]::Match([IO.File]::ReadAllText($counter), '(\d+)\.(\d+)\.(\d+)')
     if ($last.Success) {
         $patch = [int]$last.Groups[3].Value + 1
-        $testVersion = $last.Groups[1].Value + '.' + $last.Groups[2].Value + '.' + $patch.ToString('000') + 'TEST'
-        $stampedInfo = Join-Path $out 'AssemblyInfo.test.cs'
-        [IO.File]::WriteAllText($stampedInfo, ($infoText -replace 'AssemblyFileVersion\("0\.9\.1"\)', ('AssemblyFileVersion("' + $testVersion + '")')), (New-Object Text.UTF8Encoding $false))
+        $buildVersion = $last.Groups[1].Value + '.' + $last.Groups[2].Value + '.' + $patch.ToString('000')
+        $stampedInfo = Join-Path $out 'AssemblyInfo.build.cs'
+        [IO.File]::WriteAllText($stampedInfo, ($infoText -replace 'AssemblyFileVersion\("0\.9\.1"\)', ('AssemblyFileVersion("' + $buildVersion + '")')), (New-Object Text.UTF8Encoding $false))
         $sources = @($sources | ForEach-Object { if ($_ -eq $info) { $stampedInfo } else { $_ } })
-        Write-Output "Version  $testVersion"
+        Write-Output "Version  $buildVersion"
     }
 }
 # Handed over in a response file: the sources and resources alone come near Windows' 32,767 character limit for a
 # command line, and a build from a longer folder went past it.
-# Outside the test build the one program is the old installs' bridge, built without what it never uses.
+# Outside a check build the one program is the old installs' bridge, built without what it never uses.
 $oneProgram = if ($Checks) { @() } else { @('/define:ONEPROGRAM') }
 $arguments = @($shared + $oneProgram + $stable + $references + $resources + @('/unsafe+', ('/out:' + $app)) + $sources + $local)
 $response = Join-Path $out 'csc-args.rsp'
