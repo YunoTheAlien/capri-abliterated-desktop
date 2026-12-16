@@ -4887,8 +4887,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         }
     }
 
-    // At start, until done: a cleanup since taken first, then her notebooks from before split off her plain side, her
-    // other side on record or not, since a cleanup from before the mark leaves no trace of it.
+    // Clean up first, then retry the notebook split at each start until both files have moved.
     private void NotebooksAtStart()
     {
         NotebooksCleanedUp();

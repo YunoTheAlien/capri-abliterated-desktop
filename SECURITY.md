@@ -44,20 +44,20 @@ A local brain, her own ears and her local voices stay on your PC. A custom brain
 
 ## Windows or your antivirus warned me
 
-This overhaul's builds on GitHub aren't code signed, and each new release starts with no reputation, so you may see **Windows protected your PC**. Press **More info**, then **Run anyway**.
+The Windows builds on GitHub are unsigned. If you see a warning, check your download before running it.
 
-Antivirus apps can flag her too. Taking screenshots, moving the mouse, pressing keys, listening to the mic and starting apps are her job, and they look a lot like what malware does. That usually means a false alarm, but an alert alone can't tell you a file is safe, so check it:
+Use `DesktopNeon-Setup-<version>.zip` for a new installation or a one-time upgrade from single-file Capri releases before 0.9.753. Older split installations update automatically using `CapriCore.dll`, the same file as `DesktopNeonCore.dll`.
 
 1. Only download this overhaul from [its release page](https://github.com/YunoTheAlien/capri-abliterated-desktop/releases/latest).
-2. In PowerShell, from your download folder, run:
+2. Open PowerShell in your download folder. Replace `0.10.128` with the version you downloaded.
 
    ```powershell
-   Get-FileHash -LiteralPath .\Capri-Setup-<version>.exe -Algorithm SHA256
+   Get-FileHash -LiteralPath .\DesktopNeon-Setup-0.10.128.zip -Algorithm SHA256
    ```
 
-3. Compare the `Hash` with the `Capri-Setup-<version>.exe` line (or the line of whichever file you downloaded, such as the zip) in `SHA256SUMS.txt` on the same release. A match means you have the file we published.
+3. Compare the `Hash` with the line for that exact filename in `SHA256SUMS.txt` on the same release. A match confirms you have the published file.
 
-Keep your antivirus on. If it quarantined her and the hash matches, restore that one file.
+Keep your antivirus on. If the hash differs or you still see an alert, leave the file closed and report the issue.
 
 You can also build her yourself from the public code. [CONTRIBUTING.md](CONTRIBUTING.md) has what you need.
 

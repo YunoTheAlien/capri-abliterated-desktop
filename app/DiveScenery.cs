@@ -14,7 +14,7 @@ namespace CapriDesktop
             new Rectangle(1,558,502,435),new Rectangle(506,576,479,418),new Rectangle(995,531,541,468)
         };
 
-        // One adult traveller is one tile tall. Measure the opening from
+        // A traveller is one tile tall. Measure the opening from
         // the beam to the sill, excluding the porch, steps and curtains.
         private const int DoorHeight=Unit*7/8;
         private static readonly Rectangle[] Rooftops={
