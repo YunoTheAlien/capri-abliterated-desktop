@@ -117,7 +117,7 @@ public sealed partial class WorkshopWindow
         bool underground=deep || (Land.CrystalZone && cell.Y<0);
         var cave=deep?Land.CaveLight(cell.X,cell.Z):CaveHabitat.Forest;
         int sun=cave==CaveHabitat.Volcanic?-3:cave==CaveHabitat.Dark?-4:
-            underground?-2:(int)Math.Round(20*Land.Animals.Sunlight);
+            underground?-2:(int)Math.Round((Land.Storm?16:20)*Land.Animals.Sunlight);
         if(lastSky!=sun){
             lastSky=sun;
             terrain.Background=TerrainView.Daylight(sun/20.0,sun==-3,sun==-4);
@@ -161,11 +161,14 @@ public sealed partial class WorkshopWindow
         lastAnimalTick=now;wildlifeTime+=dt;animalDebt+=dt;
         bool moved=animalDebt>=.1;
         probe=Probe.Begin();
+        int rainBefore=Land.RainRevision;
         while(animalDebt>=.1){
             Land.Animals.Advance(Land,Walker,Seat);
             animalDebt-=.1;
         }
         Probe.End("animals simulate",probe);
+        if(rainBefore!=Land.RainRevision)Changed();
+        TerrainView.ShowWeather(Walker);
         probe=Probe.Begin();
         RefreshAnimals(PuppetBudget,CrowdBudget);
         Probe.End("animals draw",probe);
@@ -173,7 +176,7 @@ public sealed partial class WorkshopWindow
         Probe.End("world tick",whole);
     }
     Animal? LookingAt()=>Land.Animals.Aim(Land,Walker.Eye(),Walker.Direction(),
-        Wildlife.Crystals.ContainsKey(Walker.Held())?Wildlife.Reach:Wildlife.HandReach).Target;
+        Wildlife.Crystals.ContainsKey(Walker.Held())?Wildlife.Reach:Wildlife.WeaponReach(Walker.Held())).Target;
     void AnimalLabel(Contact? block){
         if(CraftRunning && ActiveWork is {} w){ShowWork(w);return;}
         var a=LookingAt();
@@ -199,7 +202,9 @@ public sealed partial class WorkshopWindow
             }else if(a.Owner==Seat)OpenTames(a.Id);
             else Notice(a.Owner>=0?"Already tame":"Needs a "+Wildlife.Crystals[Wildlife.Required(a.Form)].Name.ToLowerInvariant());
         }else if(button==MouseButton.Left){
+            int before=a.Health;
             Notice(Land.Animals.Strike(Land,Walker));
+            if(a.Health<before && Walker.Held()==Tile.MatterSpewer){toolHand.Start();Animate();}
             if(a.Health<=0)TerrainView.ShowFall(a,wildlifeTime);
             RefreshAnimals();Changed();DrawBelt();OutdoorAim();
         }

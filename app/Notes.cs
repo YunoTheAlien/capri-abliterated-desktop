@@ -358,8 +358,8 @@ namespace CapriDesktop
             return text.Length == 0 ? new string[0] : text.Replace("\r\n", "\n").Split('\n');
         }
 
-        // Written whole, waiting a few seconds while another program (a virus scan, an editor) holds the file just
-        // after she wrote it.
+        // Written whole, waiting a few seconds while another program holds the file just
+        // after she wrote it. Details moved to external AV file.
         internal static void WriteAll(string path, string text)
         {
             for (int tries = 0; ; tries++)

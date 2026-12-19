@@ -35,6 +35,10 @@ public sealed partial class WorkshopWindow
 
     string FieldHint(Contact hit){
         var at=hit.Target;
+        int capacity=Valley.RainCapacity(hit.Kind);
+        if(capacity>0)return $"{Label(hit.Kind)} · Water {Land.RainWater(at)}/{capacity} · "+
+            (Land.Sheltered(at+new Cell(0,1,0))?"Covered":"Open sky");
+        if(hit.Kind is Farmland or UnderworldFarmland)return Label(hit.Kind)+(Land.WetPlot(at)?" · Wet":" · Dry");
         string Heat()=>$"{Land.ForgeHeat(at)}% heat";
         string KeyName(string action)=>keys[action] switch{Key.LeftCtrl=>"Ctrl",Key.LeftShift=>"Shift",var key=>key.ToString()};
         string Bellows()=>$"{KeyName("run")} + RMB bellows";

@@ -64,14 +64,12 @@ namespace CapriDesktop
 
         private bool Supports(int p,string kind)
         {
-            int at=At(p);
             string host=Kind(p);
             if (host==Desk) return kind!=Sink;
             if (host=="neoni-corner-counter")
             {
                 // The fourth cell in the bounding square is the inside of the L.
-                int turn=Turn(at);
-                return p!=at+new[]{101,100,0,1}[turn];
+                return !CornerApproach(p);
             }
             return host==CounterTile || host=="neoni-straight-counter" ||
                    host=="neoni-clinic-reception" || host=="neoni-cafe-service-counter";

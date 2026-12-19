@@ -5,15 +5,32 @@ namespace BlockPlacer.Workshop;
 
 sealed partial class LandView
 {
+    sealed partial class Batch
+    {
+        // 3270, second silhouette. Keep the original icon projection, but
+        // extend the bases into the bed so none of the stems float.
+        public void SeaCucumbers(int x,int y,int z,bool portrait=false){
+            var tones=PlantRamp("plant-glowing-sea-cucumber");
+            void Stem(double a,double b,double c,int h){
+                void Box(string tint,double u,double v,double w,double width,double height,double depth){
+                    if(portrait)C(tint,u,v,w,width,height,depth);
+                    else Part(x,y,z,tint[0]=='!'?"opaque"+tint:tint,16+u-width/2,v,16+w-depth/2,width,height,depth);
+                }
+                Box(tones[2],a,portrait?b:0,c,5,portrait?h:h+b,5);
+                Box(tones[5],a+.7,b+2,c+.9,3.8,h-1,3.9);
+                Box(tones[6],a+1,b+h+1,c+1,2,2,2);
+            }
+            Stem(-7,3,0,13);Stem(0,2,-4,22);Stem(5,0,3,12);Stem(-2,0,6,7);
+        }
+    }
     // Shared meshes for the hotbar, pack, crafting and wildlife panels.
     static void Provision(Batch b,Tile item){
-        void Gem(double x,double y,double z,int h){
-            b.C("#185582",x,y,z,5,h,5);
-            b.C("!41BAE9",x+.7,y+2,z+.9,3.8,h-1,3.9);
-            b.C("!B1FAFF",x+1,y+h+1,z+1,2,2,2);
+        if(item==GlowingSeaCucumber){
+            b.SeaCucumbers(0,0,0,true);
+            return;
         }
         if(item==StarShard){
-            Gem(-7,3,0,13);Gem(0,2,-4,22);Gem(5,0,3,12);Gem(-2,0,6,7);
+            b.CaveDetail(StarShard,0,0,0);
             return;
         }
         if(item is Perch or Trout or SilverEel){

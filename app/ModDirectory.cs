@@ -58,6 +58,32 @@ namespace CapriDesktop
             }
         }
         internal string Id { get { return Path.GetFileNameWithoutExtension(FileName); } }
+        // Applies equally to a live tree, the saved tree and an already selected update.
+        // The v1.9 browser package was signed too. Trust alone cannot distinguish it.
+        internal bool SupportedGame
+        {
+            get
+            {
+                if (NativeGameId(Folder) || NativeGameId(Id))
+                {
+                    if (WebSha != null || WebSize != 0 || WebManifest != null) return false;
+                    if (string.Equals(Folder, "block-placer", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(Id, "block-placer", StringComparison.OrdinalIgnoreCase))
+                        return Folder == "block-placer" && FileName == "block-placer.neon-code" &&
+                            Tag != null && GameSha != null && GameSize > 0;
+                }
+                return true;
+            }
+        }
+
+        internal static bool NativeGameId(string id)
+        {
+            switch ((id ?? "").ToLowerInvariant())
+            {
+                case "block-placer": case "neoni": case "neon-town": case "neoni-town": case "neoni-dive": return true;
+                default: return false;
+            }
+        }
         internal int KindIndex
         {
             get
@@ -460,7 +486,7 @@ namespace CapriDesktop
             // kind is listed, the old one left for the builds that read only it.
             HashSet<string> newKind = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (ModListing one in found) if (one.FileName.IndexOf(".neon-", StringComparison.OrdinalIgnoreCase) > 0) newKind.Add(one.Folder);
-            found.RemoveAll(one => newKind.Contains(one.Folder) && one.FileName.IndexOf(".capri-", StringComparison.OrdinalIgnoreCase) > 0);
+            found.RemoveAll(one => !one.SupportedGame || newKind.Contains(one.Folder) && one.FileName.IndexOf(".capri-", StringComparison.OrdinalIgnoreCase) > 0);
             found.Sort(delegate(ModListing a, ModListing b) { return Named(a, b); });
             return found;
         }
@@ -717,6 +743,7 @@ namespace CapriDesktop
             List<ModListing> newer = new List<ModListing>();
             foreach (ModListing listing in candidates)
             {
+                if (!listing.SupportedGame) continue;
                 Mod mine = installed.Find(mod => mod != null && mod.File != null && string.Equals(mod.File.Id, listing.Id, StringComparison.OrdinalIgnoreCase));
                 string file;
                 try { file = Download(listing, under); }
@@ -887,6 +914,7 @@ namespace CapriDesktop
 
         internal static string Download(ModListing listing, string under, Action<long> got)
         {
+            if (!listing.SupportedGame) throw new ModException("This game needs its native release. Refresh the Mods directory.");
             byte[] bytes = null;
             if (listing.ManifestSha != null) bytes = JoinParts(FileAt(listing, listing.FileName), listing.FileName, listing.Size, listing.ManifestSha, got);
             else bytes = got == null ? Get(FileAt(listing, listing.FileName), Largest) : GetTold(FileAt(listing, listing.FileName), Largest, got);
@@ -1119,6 +1147,32 @@ namespace CapriDesktop
             finally { Get = before; }
         }
 
+        private static void NativeGamesCheck(List<string> checks, string under)
+        {
+            Func<string,string> entry = path => "{\"path\":\"mods/" + path +
+                "\",\"type\":\"blob\",\"size\":8,\"sha\":\"" + new string('a', 40) + "\"}";
+            Func<string,string,string> pair = (id, zip) => entry(id + "/" + id + ".neon-code") + "," + entry(id + "/" + zip);
+            Func<string,List<ModListing>> read = rows => Parse(Encoding.UTF8.GetBytes("{\"tag\":\"v1.9\",\"tree\":[" + rows + "]}"));
+            string game = pair("block-placer", "game.zip");
+            string old = pair("block-placer", "web.zip");
+            List<ModListing> native = read(game + "," + pair("neoni", "art.zip"));
+            if (native.Count != 2 || !native.Exists(r => r.Id == "block-placer" && r.GameSize == 8) ||
+                !native.Exists(r => r.Id == "neoni" && r.ArtSize == 8))
+                throw new Exception("Native game listings were lost");
+            if (read(old + "," + pair("neoni", "web.zip") + "," + pair("neon-town", "web.zip") +
+                     "," + pair("neoni-town", "web.zip") + "," + pair("neoni-dive", "web.zip")).Count != 0 ||
+                read(game + "," + entry("block-placer/web.zip")).Count != 0 ||
+                read(entry("block-placer/block-placer.neon-code")).Count != 0 ||
+                read(pair("ordinary", "web.zip")).Count != 1)
+                throw new Exception("Unexpected game or web listing");
+            ModListing stale = new ModListing { Folder="block-placer", FileName="block-placer.neon-code", WebSize=8 };
+            if (Newer(new List<ModListing> { stale }, new List<Mod>(), under).Count != 0)
+                throw new Exception("Stale game offered as update");
+            try { Download(stale, under); throw new Exception("Downloaded the browser game"); }
+            catch (ModException) { }
+            checks.Add("PASS native BlockPlacer and Neoni only; old, missing and mixed game packages refused, ordinary page mods kept");
+        }
+
         internal static void SourcesCheck(List<string> checks, string folder)
         {
             Func<string, long, byte[]> getWas = Get;
@@ -1150,6 +1204,8 @@ namespace CapriDesktop
                     if (url.EndsWith("/shared.capri-mod", StringComparison.Ordinal)) return bent ? Encoding.UTF8.GetBytes("{\"format\":1,\"id\":\"shared\",\"name\":\"Bent\"}") : mod;
                     throw new WebException("stand-in");
                 };
+                NativeGamesCheck(checks, folder);
+                if (asked.Count != 0) throw new Exception("Stale game made a network request");
                 string trouble;
                 List<ModListing> found = Browse(out trouble);
                 ModListing shared = found.Find(one => one.Folder == "shared");

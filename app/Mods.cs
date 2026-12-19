@@ -646,7 +646,13 @@ namespace CapriDesktop
             bool page = false, pictures = false;
             try
             {
-                if (File.Exists(zip) && string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase)) { CheckWeb(zip); page = true; }
+                if (File.Exists(zip) && string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (ModListing.NativeGameId(Path.GetFileNameWithoutExtension(file)))
+                        throw new ModException("This game needs its native release, not a web page.");
+                    CheckWeb(zip);
+                    page = true;
+                }
                 if (File.Exists(art)) { CheckArt(art); pictures = true; }
                 if (Path.GetFileName(file).Equals("block-placer.neon-code", StringComparison.OrdinalIgnoreCase))
                     InstallBlockPlacer(fixedUp.File, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), GameZip));
@@ -684,7 +690,7 @@ namespace CapriDesktop
         {
             byte[] code = File.ReadAllBytes(launcher);
             Match pin = Regex.Match(Words(code), @"(?m)^// game: ([a-f0-9]{64})\r?$");
-            if (!pin.Success && !File.Exists(archive)) return; // Local legacy page.
+            if (!pin.Success) throw new ModException("BlockPlacer needs the native launcher and game.zip.");
             if (!pin.Success || !OnTrustedList("block-placer", code))
                 throw new ModException("Refresh the official Mods directory to verify BlockPlacer.");
             if (!File.Exists(archive) || new FileInfo(archive).Length > ModDirectory.LargestWeb)

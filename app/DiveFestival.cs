@@ -6,16 +6,304 @@ namespace CapriDesktop
 {
     internal sealed partial class DiveWorld
     {
+        // Visitor indices are local to S.Visitors, just like the friendship map.
+        // Keep the actual room and tile in Outside so walking survives a save.
+        internal const int StartBreak=100, EndBreak=345, LastReturn=435;
+        internal bool OnBreak(int i)
+        {
+            int j=i-S.Town.Length;
+            return Life.BreakAt!=0 && Life.BreakDay==Life.Day && (uint)j<Visitors.Length &&
+                (j==Life.BreakHost || j==Life.BreakFriend);
+        }
+
+        internal bool OnFishingBreak(int i) { return OnBreak(i) && Life.BreakAt==Docks[1]; }
+
+        private bool FreeMorning(int j)
+        {
+            int i=j+S.Town.Length;
+            var n=S.Visitors[j];
+            if (i==GuestIndex || MeetingSlot(j)>=0 || n.Outside==0 || Z(n.Outside)!=3 ||
+                (Life.MeetDay==Life.Day && Life.MeetWho==i)) return false;
+            // A busy morning or an unresolved errand can take someone off the rota.
+            if (n.ChatDay==Life.Day && n.ProjectChat==2 && n.Reply==0) return false;
+            return n.Stress>=3 || Scatter(Life.Day,j,181)%4!=0;
+        }
+
+        private bool BreakTable(int at)
+        {
+            int room=Z(at);
+            if (room==8 ? !Open(1) : room<12 || room>16) return false;
+            if (!S.Travel.ContainsKey(Cell(room,20,18)) || At(at)!=at || Kind(at)!=TeaTable ||
+                (Turn(at)&1)!=0 || (Seated!=0 && At(Seated)==at)) return false;
+            for(int side=0;side<2;side++)
+                if (!Free(at+side-100) || !Passage(at+side-100,at+side)) return false;
+            return true;
+        }
+
+        private int ChooseTable(int host)
+        {
+            int best=0,rank=-1;
+            foreach (var piece in S.Pieces)
+            {
+                if (piece.Value!=TeaTable || !BreakTable(piece.Key)) continue;
+                int z=Z(piece.Key);
+                if (z!=8 && z!=12+host%5) continue;
+                int score=Scatter(Life.Day,host,piece.Key)%100+(z==8 ? 0 : 35);
+                if (score>rank || (score==rank && piece.Key<best)) { best=piece.Key; rank=score; }
+            }
+            return best;
+        }
+
+        private void PlanBreak(bool loading)
+        {
+            int time=Life.Clock%750;
+            if (Life.BreakAt!=0)
+            {
+                if (Life.BreakDay!=Life.Day || time>=LastReturn || (uint)Life.BreakHost>=Visitors.Length ||
+                    (uint)Life.BreakFriend>=Visitors.Length || Life.BreakHost==Life.BreakFriend ||
+                    (Life.BreakAt!=Docks[1] && !BreakTable(Life.BreakAt)))
+                {
+                    Life.BreakAt=0;
+                    Dirty=true;
+                }
+                else if (!loading) ShareBreak();
+            }
+            if (loading || Life.BreakDay==Life.Day || time<StartBreak || time>=200) return;
+            Life.BreakDay=Life.Day;
+            Life.TogetherSince=0;
+            Life.Lunch=false;
+            Dirty=true;
+            // A full day without company makes a quiet break more attractive.
+            for (int j=0;j<Visitors.Length;j++)
+            {
+                var person=S.Visitors[j];
+                if (Life.Day>1 && person.LastMeet<Life.DateSlot-3 && person.ChatDay<Life.Day-1)
+                    person.Stress=Math.Min(8,person.Stress+1);
+            }
+            int best=int.MinValue;
+            for(int j=0;j<Visitors.Length;j++)
+            {
+                if (!FreeMorning(j)) continue;
+                int table=ChooseTable(j);
+                var a=S.Visitors[j];
+                for(int k=0;k<Visitors.Length;k++)
+                {
+                    if (k==j || !FreeMorning(k)) continue;
+                    var b=S.Visitors[k];
+                    int common=Interests[j]&Interests[k],bond=0;
+                    if (a.Friends!=null) a.Friends.TryGetValue(k,out bond);
+                    if (common==0 && bond<2) continue;
+                    bool river=(common&16)!=0 && !Raining && a.Stress+b.Stress<5 &&
+                        (table==0 || Life.FarmStock[1]<2 || Scatter(Life.Day,j,k)%3==0);
+                    if (!river && table==0) continue;
+                    int score=Scatter(Life.Day,j,k+211)%18+Math.Min(8,bond*2)+a.Stress+b.Stress+
+                        (river && Life.FarmStock[1]<2 ? 12 : 0);
+                    if (a.LastMeet>0 && Life.DateSlot-a.LastMeet<=3) score-=14;
+                    if (b.LastMeet>0 && Life.DateSlot-b.LastMeet<=3) score-=14;
+                    if (score<=best) continue;
+                    best=score;
+                    Life.BreakHost=j;
+                    Life.BreakFriend=k;
+                    Life.BreakAt=river ? Docks[1] : table;
+                }
+            }
+        }
+
+        private int BreakSpot(int side)
+        {
+            if (Life.BreakAt!=Docks[1]) return Life.BreakAt+side;
+            return Docks[1]+(CastDirection(Docks[1])>0 ? 1 : 0)+100*side;
+        }
+
+        private void ShareBreak()
+        {
+            if (Life.SharedDay==Life.Day || Life.Clock%750>=EndBreak) return;
+            var a=S.Visitors[Life.BreakHost];
+            var b=S.Visitors[Life.BreakFriend];
+            if (a.Outside!=BreakSpot(0) || b.Outside!=BreakSpot(1) || a.Motion>0 || b.Motion>0)
+            { Life.TogetherSince=0; return; }
+            if (Life.TogetherSince==0) Life.TogetherSince=Life.Clock;
+            if (Life.Clock-Life.TogetherSince<12) return;
+            Life.SharedDay=Life.Day;
+            RememberFriends(Life.BreakHost,Life.BreakFriend);
+            if (Life.BreakAt==Docks[1])
+            {
+                if (Open(1) && Life.FarmStock[1]<6) Life.FarmStock[1]++;
+            }
+            else if (Z(Life.BreakAt)==8 && Life.FarmStock[1]>0)
+            {
+                Life.FarmStock[1]--;
+                Life.Lunch=true;
+            }
+        }
+
+        private int TableVisitor(int p)
+        {
+            if (p==0 || S.Visitors==null || Life==null || Life.BreakAt==0 || Z(p)!=Z(Life.BreakAt) || Z(p)==3) return -1;
+            for(int side=0;side<2;side++)
+            {
+                int j=side==0 ? Life.BreakHost : Life.BreakFriend;
+                int i=j+S.Town.Length;
+                if (!OnBreak(i)) continue;
+                int at=S.Visitors[j].Outside;
+                if (at==p || (at==Life.BreakAt+side && p==at+100)) return i;
+            }
+            return -1;
+        }
+
+        private bool ChangeRoom(DiveNeighbour n,int to)
+        {
+            if (!Free(to) || to==S.Player || to==S.Her || SpeakerAt(to)>=0) return false;
+            n.Outside=to;
+            n.Route=null;
+            n.Motion=n.Bench=n.Stop=n.Retry=0;
+            Dirty=true;
+            return true;
+        }
+
+        private bool VisitBreak(int j,DiveNeighbour n,bool loading)
+        {
+            int side=j==Life.BreakHost ? 0 : 1,seat=BreakSpot(side),room=Z(seat);
+            bool leaving=Life.Clock%750>=EndBreak;
+            if (loading || n.Motion>0) return true;
+            if (n.Outside==S.Player || n.Outside==S.Her)
+            {
+                foreach (int d in Steps)
+                    if (Passage(n.Outside,n.Outside+d) && !S.Travel.ContainsKey(n.Outside+d) &&
+                        ChangeRoom(n,n.Outside+d)) break;
+                return true;
+            }
+            if (room==3)
+            {
+                if (!leaving)
+                {
+                    WalkTo(n,seat);
+                    if (n.Outside==seat) n.Facing=CastDirection(Docks[1])>0 ? 1 : 3;
+                }
+            }
+            else
+            {
+                int landing=Cell(room,20,17),door=S.Travel[landing+100],aisle=seat-100;
+                if (Z(n.Outside)==3 && !leaving)
+                {
+                    if (n.Outside==door) ChangeRoom(n,landing);
+                    else WalkTo(n,door);
+                }
+                else if (Z(n.Outside)==room)
+                {
+                    if (n.Outside==seat)
+                    {
+                        n.Facing=side==0 ? 1 : 3;
+                        if (leaving) ChangeRoom(n,aisle);
+                    }
+                    else if (leaving)
+                    {
+                        if (n.Outside==landing) ChangeRoom(n,door);
+                        else WalkTo(n,landing);
+                    }
+                    else if (n.Outside==aisle)
+                    {
+                        n.Outside=seat;
+                        n.Facing=side==0 ? 1 : 3;
+                        n.Route=null;
+                        n.Stop=0;
+                        Dirty=true;
+                    }
+                    else WalkTo(n,aisle);
+                }
+            }
+            if (!leaving) return true;
+            if (Z(n.Outside)==3 && n.Outside!=Visitors[j].Corner) WalkTo(n,Visitors[j].Corner);
+            var a=S.Visitors[Life.BreakHost];
+            var b=S.Visitors[Life.BreakFriend];
+            if (a.Outside==Visitors[Life.BreakHost].Corner && b.Outside==Visitors[Life.BreakFriend].Corner)
+            { Life.BreakAt=0; Dirty=true; }
+            return true;
+        }
+
+        internal string BreakPlace { get { return Life.BreakAt==Docks[1] ? "South pier" : Areas[Z(Life.BreakAt)]; } }
+        internal bool SharingTable(int i)
+        {
+            return OnBreak(i) && Level!=3 && Level==Z(Life.BreakAt) && Life.SharedDay==Life.Day &&
+                Life.Clock%750<EndBreak && TableVisitor(Speaker(i).Outside)==i;
+        }
+        private string BreakPartner(int i)
+        {
+            return NamesInTown[S.Town.Length+(i-S.Town.Length==Life.BreakHost ? Life.BreakFriend : Life.BreakHost)];
+        }
+
+        private string BreakStatus(int i)
+        {
+            if (Life.Clock%750>=EndBreak) return "Heading home";
+            return BreakPlace+" with "+BreakPartner(i);
+        }
+
+        private string BreakGreeting(int i)
+        {
+            string other=BreakPartner(i);
+            if (Life.Clock%750>=EndBreak) return Life.SharedDay==Life.Day ? "I needed that time with "+other+"." : "We missed each other. I’ll try again another day.";
+            if (Life.SharedDay!=Life.Day) return "I promised "+other+" a quiet morning. We're meeting at the "+BreakPlace+".";
+            if (OnFishingBreak(i)) return other+" spotted the shadow under the jetty. I nearly dropped my rod!";
+            if (Life.Lunch) return other+" always saves me the crisp edge of the pie.";
+            return other+" hid a plum stone under one of the cups. Watch the left hand.";
+        }
+    }
+
+    internal sealed partial class DiveSession
+    {
+        private void DrawBreak(Graphics g,int cell)
+        {
+            int table=World.Life.BreakAt;
+            if (table==0 || floor==3 || floor!=DiveWorld.Z(table)) return;
+            bool seated=false;
+            for (int side=0;side<2;side++)
+            {
+                int i=World.S.Town.Length+(side==0 ? World.Life.BreakHost : World.Life.BreakFriend);
+                if (!World.OnBreak(i)) continue;
+                var n=World.Speaker(i);
+                if (DiveWorld.Z(n.Outside)!=floor) continue;
+                if (n.Outside==table+side)
+                {
+                    int x=0,y=0,face=side==0 ? 1 : 3;
+                    TeaPosition(table,face,cell,ref x,ref y);
+                    DrawPerson(g,i,face,3,x,y,cell*3/2);
+                    seated=true;
+                }
+                else
+                {
+                    Point offset=ResidentShift(n,cell);
+                    int x=DiveWorld.X(n.Outside)*cell+cell/2+offset.X;
+                    int y=(DiveWorld.Y(n.Outside)+1)*cell+offset.Y;
+                    Oval(g,Color.FromArgb(100,Neon.Ground),x-cell/3,y-cell/6,cell*2/3,cell/5);
+                    DrawPerson(g,i,IdleDirection(n,i),StepPose(n),x,y,cell*3/2);
+                }
+            }
+            // The tabletop hides knees and shoes on its far edge.
+            if (seated && TeaSheet()!=null)
+            {
+                var state=g.Save();
+                g.TranslateTransform((DiveWorld.X(table)+1)*cell,(DiveWorld.Y(table)+1)*cell);
+                g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                float scale=TeaScale*cell/Unit;
+                g.ScaleTransform(scale,scale);
+                DrawTeaTop(g,TeaSheet(),World.Turn(table),false);
+                g.Restore(state);
+            }
+        }
+    }
+
+    internal sealed partial class DiveWorld
+    {
         // Two visitors meet on the public paths. Shopkeepers keep their shifts.
         // Entries are pairs of standing squares, leaving steps and bridge mouths clear.
         private static readonly int[] MeetingSpots={31518,31520,31140,31142,32814,32816,33021,33023,31830,31832};
         internal static readonly string[] OutingNames={
             "Blossom lawn","Mill bend","Spring court","Lantern walk","River lights",
-            "House tea","Shop break","Cave picnic"
+            "House tea","Shop break","Cave echoes","North fishing pier","Lunch at the tea house"
         };
         internal static readonly string[] Activities={
             "Fold paper birds","Fly a kite","Play the cup game","Make a lantern","Count fireworks",
-            "Share a pot of tea","Taste a new blend","Listen for echoes"
+            "Share a pot of tea","Taste a new blend","Listen for echoes","Fish together","Join for lunch"
         };
         internal static readonly DiveChat[] Outings={
             new DiveChat("My paper bird needs a message under its wing. What should we write?",
@@ -41,7 +329,13 @@ namespace CapriDesktop
                 "A pinch of toasted rice.","It tastes like a warm kitchen. I'm keeping your recipe."),
             new DiveChat("It's quiet enough to hear the cave breathe. Want to try an echo?",
                 "Whistle a duet.","Three notes came back. Who sang the third?",
-                "Call our names.","Even the rocks know us now. Let's head back together.")
+                "Call our names.","Even the rocks know us now. Let's head back together."),
+            new DiveChat("See the little rings by the reeds? I saved the last of my bait for us.",
+                "Help me watch the float.","I'll tap the boards when it dips. Give the line a little slack.",
+                "Let's split the catch.","I'll take my half to the inn. Vas can make a pot of chowder stretch."),
+            new DiveChat("Vas just took another pie out of the oven. Can we get you a slice?",
+                "Yes, wrap it for the road.","Here you go. I asked for the corner with all the crispy bits.",
+                "Keep it for the next traveller.","Good call. I'll tell Vas to keep it warm.")
         };
 
         internal int Meeting
@@ -51,16 +345,84 @@ namespace CapriDesktop
                 if (MarketOpen) return 3;
                 if (Fireworks) return 4;
                 int t=Life.Clock%750;
+                // The cup game needs an indoor table. Leave the spring
+                // court available as a place to meet and fold paper birds.
                 return (Life.Day-1+(t<250 ? 0 : t<500 ? 1 : 2))%3;
             }
+        }
+
+        internal int OutdoorActivity { get { return Meeting==2 ? 0 : Meeting; } }
+
+        // One invitation per window. The day seed breaks ties, while the
+        // invitation itself survives a reload or a change of room.
+        private static readonly int[] Interests={
+            18,6,9,18,11,5,25,6,18,12,9
+        }; // paper, wind, trails, lanterns, river
+
+        private void PlanMeeting()
+        {
+            int slot=Life.Clock/250+1;
+            if (Life.DateSlot==slot && Life.Host>=0 && Life.Host<Visitors.Length &&
+                Life.Invitee>=0 && Life.Invitee<Visitors.Length && Life.Host!=Life.Invitee) return;
+            Life.DateSlot=slot;
+            Life.Host=Life.Invitee=-1;
+            int best=int.MinValue;
+            for(int j=0;j<Visitors.Length;j++)
+            {
+                if (OnDuty(j+S.Town.Length) || OnBreak(j+S.Town.Length) || j+S.Town.Length==GuestIndex || (Life.MeetDay==Life.Day && Life.MeetWho==j+S.Town.Length)) continue;
+                var a=S.Visitors[j];
+                for(int k=j+1;k<Visitors.Length;k++)
+                {
+                    if (OnDuty(k+S.Town.Length) || OnBreak(k+S.Town.Length) || k+S.Town.Length==GuestIndex || (Life.MeetDay==Life.Day && Life.MeetWho==k+S.Town.Length)) continue;
+                    var b=S.Visitors[k];
+                    int affinity=0;
+                    if (a.Friends!=null) a.Friends.TryGetValue(k,out affinity);
+                    int common=Interests[j]&Interests[k];
+                    int score=Scatter(slot,j+3,k+19)%19+Math.Min(8,affinity*2)+
+                        (common==0 ? 0 : (common&(1<<Meeting))!=0 ? 14 : 6)-
+                        (a.LastMeet>0 && slot-a.LastMeet<=1 ? 24 : 0)-
+                        (b.LastMeet>0 && slot-b.LastMeet<=1 ? 24 : 0);
+                    score+=Meeting==4 ? -a.Stress-b.Stress : a.Stress+b.Stress;
+                    if (score<=best) continue;
+                    best=score;
+                    Life.Host=j;
+                    Life.Invitee=k;
+                }
+            }
+            Dirty=true;
+        }
+
+        private void RememberMeeting()
+        {
+            if (Life.SharedSlot==Life.DateSlot || Life.Clock%750>=MarketEnd || !MeetingOpen ||
+                Life.Host<0 || Life.Invitee<0) return;
+            var a=S.Visitors[Life.Host];
+            var b=S.Visitors[Life.Invitee];
+            if (a.Outside!=MeetingPoint(0) || b.Outside!=MeetingPoint(1)) return;
+            Life.SharedSlot=Life.DateSlot;
+            RememberFriends(Life.Host,Life.Invitee);
+        }
+
+        private void RememberFriends(int first,int second)
+        {
+            foreach(int j in new[]{first,second})
+            {
+                var n=S.Visitors[j];
+                int other=j==first ? second : first, bond;
+                if (n.Friends==null) n.Friends=new System.Collections.Generic.Dictionary<int,int>();
+                n.Friends.TryGetValue(other,out bond);
+                n.Friends[other]=Math.Min(10,bond+1);
+                n.LastMeet=Life.DateSlot;
+                n.Stress=Math.Max(0,n.Stress-2);
+            }
+            Dirty=true;
         }
 
         private int MeetingSlot(int j)
         {
             int t=Life.Clock%750;
-            if (t>=MarketEnd) return -1;
-            int first=((Life.Day-1)*3+(t<250 ? 0 : t<500 ? 2 : 4))%Visitors.Length;
-            return j==first ? 0 : j==(first+1)%Visitors.Length ? 1 : -1;
+            if (t>=MarketEnd || MeetingReserved(j+S.Town.Length)) return -1;
+            return j==Life.Host ? 0 : j==Life.Invitee ? 1 : -1;
         }
 
         internal int MeetingPoint(int slot) { return MeetingSpots[2*Meeting+slot]; }
@@ -142,13 +504,19 @@ namespace CapriDesktop
 
         internal int OutingFor(int i)
         {
+            if (SharingTable(i))
+                return Life.Lunch && Life.FarmStock[1]>0 ? 9 : 2;
             if (Level==3)
             {
-                if (AtMeeting(i) || (i<S.Town.Length && AtStall(i))) return Meeting;
+                if (BookedNow(i) && Life.MeetKind==1 && Dock(X(Speaker(i).Outside),Y(Speaker(i).Outside))==0) return 8;
+                if (AtMeeting(i) || (i<S.Town.Length && AtStall(i))) return OutdoorActivity;
                 return -1;
             }
-            if (GuestIndex==i && ClearForVisit()) return Cave ? 7 : Level<=2 ? 5 : 6;
-            return i<S.Town.Length && AtShop(i) ? 6 : -1;
+            if (GuestIndex!=i || !ClearForVisit()) return -1;
+            if (Cave) return 7;
+            if (!Covered(Guest.Outside) || !Covered(S.Player) || !TeaPlace(Guest.Outside)) return -1;
+            if (BookedNow(i) && Life.MeetKind==0) return 5;
+            return (Life.Day+i)%3==0 ? 2 : Level==8 ? 6 : 5;
         }
 
         internal bool JoinOuting(int i,int activity,int choice)
@@ -161,6 +529,11 @@ namespace CapriDesktop
             n.Outing=activity;
             n.OutingReply=choice;
             n.Memories|=1<<activity;
+            if (activity==9 && choice==0)
+            {
+                Life.FarmStock[1]--;
+                S.Meals++;
+            }
             Dirty=true;
             return true;
         }
@@ -229,7 +602,7 @@ namespace CapriDesktop
             if (TradedTonight(i)) return i==5 ? "Delivered" : "Sold out";
             if (i==5) return "+9 coins";
             if (AtStall(i)) return MarketOffer(i).Price+" coins";
-            return Life.Clock%750<MarketDeparture(i) ? "Later tonight" : S.Town[i].Outside==0 ? "Away" : "On the way";
+            return "Closed";
         }
 
         internal bool FestivalTrade(int slot)
@@ -328,12 +701,14 @@ namespace CapriDesktop
         private static readonly Color[] Paper={Color.FromArgb(254,112,146),Color.FromArgb(62,217,206),
             Color.FromArgb(255,119,44),Color.FromArgb(142,178,255)};
 
-        private void FestivalDusk(Graphics g,Rectangle visible,int cell)
+        private void Daylight(Graphics g,Rectangle visible,int cell)
         {
             if (visible.IsEmpty) return;
             int t=World.Life.Clock%750;
-            int fade=Math.Min(36,Math.Min(t-DiveWorld.MarketStart+36,DiveWorld.MarketEnd+36-t));
-            if (fade>0) Box(g,Color.FromArgb(fade*4,20,17,63),visible.X*cell,visible.Y*cell,visible.Width*cell,visible.Height*cell);
+            int fade=Math.Max(0,Math.Min(120,Math.Max(120-2*t,t-482)));
+            int amber=Math.Max(0,52-Math.Min(Math.Abs(t-42),Math.Abs(t-520)));
+            if (fade>0) Box(g,Color.FromArgb(fade,20,23,64),visible.X*cell,visible.Y*cell,visible.Width*cell,visible.Height*cell);
+            if (amber>0) Box(g,Color.FromArgb(amber,250,141,63),visible.X*cell,visible.Y*cell,visible.Width*cell,visible.Height*cell);
         }
 
         // Draw above the roofs and behind actors, anchored to the town square.
@@ -442,27 +817,11 @@ namespace CapriDesktop
                 g.RotateTransform(wave*13);
                 FestivalPiece(g,sheet,Kite,0,cell/10,cell*2/3);
             }
-            else if (eventId==0)
+            else if (eventId==0 || eventId==2)
             {
                 g.TranslateTransform(wave*.24f*cell,(-.49f+.1f*wave)*cell);
                 g.RotateTransform(wave*8);
                 FestivalPiece(g,sheet,Crane,0,0,cell*5/9);
-            }
-            else if (eventId==2)
-            {
-                int width=cell*11/10;
-                g.TranslateTransform(0,cell*.57f);
-                Oval(g,Color.FromArgb(92,29,18,14),-width/2,-width/5,width,width*3/5);
-                FestivalPiece(g,sheet,Tray,0,0,width);
-                int dx=(int)(cell*.26*Math.Cos(tick*.04)),dy=(int)(cell*.14*Math.Sin(tick*.04));
-                // Draw the far cup first as the two swap places.
-                for (int i=0;i<2;i++)
-                {
-                    int side=(dy>0)==(i==0) ? -1 : 1;
-                    int px=side*dx,py=side*dy-cell/16;
-                    Oval(g,Color.FromArgb(134,49,22,10),px-cell/7,py-cell/16,cell*2/7,cell/8);
-                    FestivalPiece(g,sheet,side>0 ? RedCup : JadeCup,px,py-cell/10,cell*2/7);
-                }
             }
             else
             {
@@ -500,6 +859,26 @@ namespace CapriDesktop
                 if (produce!=null) g.DrawImage(produce,middle-width/2,bottom-width*9/20,width,width*9/20);
             }
             Bitmap lanterns=Picture("gatherings");
+            if (lanterns!=null)
+            {
+                // Winter's annual release plus the lanterns the player made
+                // with neighbours. Launch from the eaves, never from feet.
+                int releases=season==3 ? 7 : 0;
+                for(int j=0;j<DiveWorld.NamesInTown.Length;j++)
+                {
+                    var person=World.Speaker(j);
+                    if (person.Project>=4 && person.ProjectDay==World.Life.Day) releases++;
+                }
+                for(int j=0;j<releases;j++)
+                {
+                    double lift=((uint)tick+71u*(uint)j)%248/248.0;
+                    int x=middle+((j*53)%81-40)*cell/19+(int)(Math.Sin(lift*6+j)*cell*.34);
+                    int y=eave-(int)(lift*cell*5);
+                    int r=(int)(cell*(.22-.13*lift));
+                    if (paperGlow!=null) g.DrawImage(paperGlow,x-3*r,y-3*r,6*r,6*r);
+                    FestivalPiece(g,lanterns,Lantern,x,y,2*r);
+                }
+            }
             if (lanterns!=null)
             using (var cord=new Pen(Color.FromArgb(63,36,37),Math.Max(1,cell/28f)))
             {

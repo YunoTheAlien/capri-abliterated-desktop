@@ -26,7 +26,11 @@ sealed partial class LandView
         }
         foreach(var lot in land.Lots){
             if(villagers.Children.Count>=16)break;
-            foreach(var person in lot.Staff)Draw(person,land.WorkerAt(lot,person),person.Call!=null || lot.WorkTime<3000?0:180);
+            foreach(var person in lot.Staff){
+                double facing=person.Call!=null || lot.WorkTime<3000?0:180;
+                if(land.Visiting(lot,person) is {Together:>=0 and <=12} v)facing=v.West==person.Identity?90:-90;
+                Draw(person,land.WorkerAt(lot,person),facing);
+            }
         }
         foreach(var town in land.Villages)
             if(town.Arrival is {} guest && town.Manager!=null && villagers.Children.Count<16)Draw(guest,town.Centre+new Cell(0,0,1),0);
@@ -111,11 +115,14 @@ sealed partial class LandView
             foreach(var (p,t) in plan.Steps){
                 if(p.Y<0)continue;
                 if(plan.Shapes.TryGetValue(p,out var shape)){batch.Design(shape,p.X,p.Y,p.Z);continue;}
-                if(Valley.Wheel(t)){batch.WheelFrame(p.X,p.Y,p.Z,Valley.WheelRadius(t),true);continue;}
+                if(Valley.Wheel(t)){batch.WheelFrame(p.X,p.Y,p.Z,Valley.WheelRadius(t),plan.Across.Contains(p));continue;}
                 if(Valley.Model(t) || t==CopperRoof)batch.Prop(t,p.X,p.Y,p.Z);
                 else for(int i=0;i<6;i++)if(Exposed(t,plan.Blocks.GetValueOrDefault(p+sides[i])))batch.Quad(Face(t,i),i,p.X,p.Y,p.Z);
             }
-            foreach(var (p,t) in plan.Furniture)batch.Prop(t,p.X,p.Y,p.Z);
+            foreach(var (p,t) in plan.Furniture){
+                if(ColonyBlocks.Decor(t))batch.Design(ColonyBlocks.Shape(t,plan.FurniturePose[p]),p.X,p.Y,p.Z);
+                else batch.Prop(t,p.X,p.Y,p.Z);
+            }
             batch.Prop(Letterbox,-2,0,0);batch.Prop(VillageSign,2,0,0);
             model=batch.Build();
             if(!plan.Styled)plans.Add(plan,model);

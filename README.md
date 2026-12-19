@@ -42,6 +42,8 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 
 ## What this build adds
 
+DesktopNeon 0.10.170 gives Neoni Town its own clock and calendar. Plan visits and fishing trips with neighbours, follow the east road to Mulberry Green and take the south pier to Tidebell Beach. The BlockPlacer update fits blades, hilts and shovel heads to their tools.
+
 DesktopNeon 0.10.160 downloads large mod artwork in parts and checks each part before installation. Neoni reviews her writing for repeated sentences. In Neoni Dive, explore the seasonal town or use Trees in Build to paint a treeline.
 
 DesktopNeon 0.10.128 brings more seated poses and touch zones for model packs. Browse mods handles large downloads in parts and refreshes model previews. Choose Update mods for Neoni Dive and its town, MapMaker and BlockPlacer. Setup can now update an existing installation even if you renamed its folder.

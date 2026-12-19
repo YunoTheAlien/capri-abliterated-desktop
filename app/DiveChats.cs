@@ -183,7 +183,11 @@ namespace CapriDesktop
                 int seated=BenchSpeaker(at);
                 if (seated>=0) return seated;
             }
-            if (Z(at)!=3) return at==Guest.Outside && Z(at)==Level ? GuestIndex : -1;
+            if (Z(at)!=3 && Z(at)!=Harbour)
+            {
+                if (at==Guest.Outside && Z(at)==Level) return GuestIndex;
+                return TableVisitor(at);
+            }
             int local=ResidentAt(at);
             if (local>=0) return local;
             if (S.Visitors!=null)
@@ -200,6 +204,9 @@ namespace CapriDesktop
         // Older towns have just the shop array. Keep that contract intact for deliveries and festivals.
         private void ReadVisitors()
         {
+            if ((uint)Life.MeetWho>=NamesInTown.Length || (uint)Life.MeetKind>=PlacesToMeet.Length ||
+                Life.MeetDay<Life.Day || Life.MeetDay>Life.Day+1)
+                Life.MeetDay=Life.MeetWho=Life.MeetKind=Life.ReadyDay=0;
             if (S.Visitors==null) S.Visitors=new DiveNeighbour[Visitors.Length];
             if (S.Visitors.Length!=Visitors.Length) throw new System.IO.InvalidDataException("Unknown visitors");
             for(int j=0;j<Visitors.Length;j++)
@@ -207,7 +214,7 @@ namespace CapriDesktop
                 var n=S.Visitors[j];
                 if (n==null) S.Visitors[j]=n=new DiveNeighbour();
                 if (n.Chats<0 || n.Chats>n.ChatDay || n.ChatDay>Life.Day || (n.Chats==0)!=(n.ChatDay==0) ||
-                    n.Reply<0 || n.Reply>1) throw new System.IO.InvalidDataException("Invalid visitor conversation");
+                    n.Reply<0 || n.Reply>1 || !ValidProject(n)) throw new System.IO.InvalidDataException("Invalid visitor conversation");
                 n.Facing=2;
             }
             VisitLane(true);
@@ -217,12 +224,162 @@ namespace CapriDesktop
         // A visit is a local appearance of a saved speaker. Keep their home route and
         // delivery state intact. Reconstruct the same rota on load and on room entry.
         internal readonly DiveNeighbour Guest=new DiveNeighbour();
+        internal const int MeetStart=375, MeetEnd=500;
+        internal static readonly string[] PlacesToMeet={"Tea at home","North fishing pier","Glowpool entrance"};
+        internal static string TownTime(int clock)
+        {
+            int minutes=360+clock%750*1080/750;
+            return (minutes/60).ToString("00")+":"+(minutes%60).ToString("00");
+        }
+        internal string Appointment
+        {
+            get
+            {
+                if (Life.MeetWho<0 || Life.MeetWho>=NamesInTown.Length || Life.MeetKind<0 || Life.MeetKind>=PlacesToMeet.Length ||
+                    Life.MeetDay<Life.Day || (Life.MeetDay==Life.Day && Life.Clock%750>=MeetEnd)) return "";
+                return NamesInTown[Life.MeetWho]+"   ·   "+PlacesToMeet[Life.MeetKind]+"   ·   Day "+Life.MeetDay+"   15:00–18:00";
+            }
+        }
+        internal bool Invite(int i,int kind)
+        {
+            if (kind<0 || kind>=PlacesToMeet.Length || Appointment!="" || !CanChat(i)) return false;
+            Life.MeetDay=Life.Day+1;
+            Life.MeetWho=i;
+            Life.MeetKind=kind;
+            Life.ReadyDay=0;
+            Dirty=true;
+            return true;
+        }
+        internal bool MeetingReserved(int i)
+        {
+            int t=Life.Clock%750;
+            return Life.MeetDay==Life.Day && Life.MeetWho==i && t>=315 && t<MeetEnd;
+        }
+        internal bool BookedNow(int i)
+        {
+            return MeetingReserved(i) && Life.ReadyDay==Life.Day && Life.Clock%750>=MeetStart;
+        }
+        internal void DressAtHome(int i,int style)
+        {
+            var n=Speaker(i);
+            if (n.DressDay==Life.Day && n.Dress==style) return;
+            n.DressDay=Life.Day;
+            n.Dress=style;
+            Dirty=true;
+        }
+        internal void PrepareMeeting(int i)
+        {
+            Life.ReadyDay=Life.Day;
+            DressAtHome(i,Life.MeetKind==2 ? 2 : -1);
+        }
+
+        private bool WalkToDock(DiveNeighbour n,int home)
+        {
+            if (n.Outside==0)
+            {
+                if (!Free(home) || SpeakerAt(home)>=0 || S.Player==home || S.Her==home) return true;
+                n.Outside=home; n.Route=null; n.Stop=0;
+            }
+            int pier=Docks[0];
+            foreach(int p in new[]{pier,pier+1,pier+100,pier+101})
+            {
+                if (p==S.Player || p==S.Her || !Free(p) || (p!=n.Outside && SpeakerAt(p)>=0)) continue;
+                WalkTo(n,p);
+                if (n.Outside==p) n.Facing=CastDirection(pier)>0 ? 1 : 3;
+                break;
+            }
+            return true;
+        }
+
+        private void WalkTo(DiveNeighbour n,int target)
+        {
+            n.Bench=0;
+            if (n.Outside==target || n.Motion>0 || n.Retry>Life.Clock) return;
+            if (n.Stop!=target || n.Route==null || n.Route.Count==0 ||
+                !Free(n.Route.Peek()) || !Passage(n.Outside,n.Route.Peek()))
+            {
+                n.Route=null;
+                if (!FindResidentRoute(n,n.Outside,target,null,target,true))
+                { n.Retry=Life.Clock+5; return; }
+                n.Stop=target;
+            }
+            int next=n.Route.Peek();
+            if (next==S.Player || next==S.Her || SpeakerAt(next)>=0)
+            { n.Route=null; n.Retry=Life.Clock+2; return; }
+            n.From=n.Outside;
+            n.Outside=n.Route.Dequeue();
+            n.Facing=Array.IndexOf(Steps,next-n.From);
+            n.Motion=8;
+            n.Stride^=2;
+            Dirty=true;
+        }
+
+        // Use built cottages as changing rooms. A blocked path delays a
+        // departure instead of changing clothes in the middle of the street.
+        private bool GoHome(int j,DiveNeighbour n)
+        {
+            int i=j+S.Town.Length,door;
+            if (!S.Travel.TryGetValue(Cell(12+j%5,20,18),out door) &&
+                !S.Travel.TryGetValue(Cell(16,20,18),out door)) door=HomeStep;
+            bool preparing=MeetingReserved(i);
+            int time=Life.Clock%750;
+            int target=Life.Day%2==0 ? 0 : GrowingSeason==1 ? 1 : 3;
+            bool festival=time>=500 && time<MarketEnd && (Life.Day%2==0 || Pavilion!=0);
+            if (!preparing && MeetingSlot(j)<0 && n.Outside!=0 && n.Dress!=2) return false;
+            if (!preparing && (!festival || (n.DressDay==Life.Day && n.Dress==target))) return false;
+            if (BookedNow(i)) return Life.MeetKind!=1 || WalkToDock(n,door);
+            if (n.Outside!=0 && n.Outside!=door && Free(n.Outside))
+            {
+                WalkTo(n,door);
+                return true;
+            }
+            n.Motion=n.Stop=n.Bench=0;
+            n.Route=null;
+            if (preparing)
+            {
+                n.Outside=0;
+                PrepareMeeting(i);
+                return true;
+            }
+            DressAtHome(i,target);
+            n.Outside=door;
+            return false;
+        }
+
         internal int GuestIndex=-1;
+        internal int DrillTicks, DrillFace, DrillWeapon, DrillActor;
+
+        // Practice is a demonstration in an already safe room. It never
+        // spawns enemies, damages anyone or consumes the day's invitation.
+        internal int PracticeFacing(int i)
+        {
+            if (!Cave || GuestIndex!=i || !CanChat(i) || Guest.Outside==0) return -1;
+            for(int offset=0;offset<4;offset++)
+            {
+                int face=(S.Facing+offset)%4;
+                int at=Guest.Outside+Steps[face];
+                if (at!=S.Player && at!=S.Her && Free(at) && Passage(Guest.Outside,at) && !S.Travel.ContainsKey(at)) return face;
+            }
+            return -1;
+        }
+
+        internal bool Practice(int i,bool magic)
+        {
+            int face=PracticeFacing(i);
+            if (face<0) return false;
+            DrillFace=face;
+            DrillActor=i;
+            DrillWeapon=magic ? 1 : 0;
+            Guest.Facing=face;
+            Guest.Motion=0;
+            DrillTicks=24;
+            return true;
+        }
         private int guestSlot=-1,guestDoor;
 
         private bool ClearForVisit()
         {
-            if (Level==3) return false;
+            if (Level==3 || Level==Harbour) return false;
             if (Cave)
                 foreach (int monster in S.Monsters.Keys)
                     if (Z(monster)==Level) return false;
@@ -231,7 +388,7 @@ namespace CapriDesktop
 
         private bool GuestSpace(int p)
         {
-            if (Z(p)!=Level || p==S.Player || p==S.Her || p==S.Wake || !Free(p) || At(p)!=0 ||
+            if (Z(p)!=Level || p==S.Player || p==S.Her || p==S.Wake || !Free(p) || At(p)!=0 || TableVisitor(p)>=0 ||
                 S.Travel.ContainsValue(p) || (Level==0 && AnimalAt(p)!=null)) return false;
             // Leave room on both sides of doors and at the shop counter.
             if (Level>=7 && Level<12 && Y(p)<=14) return false;
@@ -331,12 +488,18 @@ namespace CapriDesktop
         {
             if (!ClearForVisit())
             {
+                DrillTicks=0;
                 GuestIndex=guestSlot=-1;
                 Guest.Bench=Guest.Outside=Guest.Motion=0;
                 return;
             }
+            if (DrillTicks>0 && GuestIndex==DrillActor && GuestSpace(Guest.Outside)) return;
+            DrillTicks=0;
             int slot=Life.Clock/250;
+            int planned=BookedNow(Life.MeetWho) && (Life.MeetKind==0 && Level==0 || Life.MeetKind==2 && Level==4) ? Life.MeetWho : -1;
+            if (planned>=0) slot=-2-Life.MeetDay;
             if (slot!=guestSlot || Z(Guest.Outside)!=Level || GuestIndex<0 || !GuestSpace(Guest.Outside) ||
+                (planned<0 && (MeetingReserved(GuestIndex) || OnDuty(GuestIndex))) ||
                 (GuestIndex<S.Town.Length ? Speaker(GuestIndex).Outside!=0 || MarketOpen :
                     MeetingSlot(GuestIndex-S.Town.Length)>=0))
             {
@@ -350,6 +513,8 @@ namespace CapriDesktop
                 for (int j=0;j<NamesInTown.Length;j++)
                 {
                     int i=(5+Life.Day-1+Level*5+slot%3*7+j)%NamesInTown.Length;
+                    if (planned>=0) i=planned;
+                    else if (MeetingReserved(i) || OnBreak(i) || OnDuty(i) || Z(Speaker(i).Outside)==Harbour) continue;
                     if (i<S.Town.Length && (Level==7+i || !Open(i) || MarketOpen || Speaker(i).Outside!=0)) continue;
                     if (i>=S.Town.Length && MeetingSlot(i-S.Town.Length)>=0) continue;
                     GuestIndex=i;
@@ -407,9 +572,15 @@ namespace CapriDesktop
         // Visitors stay on the public paths near their own corners. They never reserve a shop route.
         internal void VisitLane(bool loading)
         {
+            PlanMeeting();
+            PlanBreak(loading);
+            RememberMeeting();
             for(int j=0;j<Visitors.Length;j++)
             {
                 var n=S.Visitors[j];
+                if (OnBreak(j+S.Town.Length) && VisitBreak(j,n,loading)) continue;
+                if (WorkWalk(j+S.Town.Length,n,loading)) continue;
+                if (GoHome(j,n)) continue;
                 int home=Visitors[j].Corner, at=n.Outside;
                 if (VisitMeeting(j,n,loading)) continue;
                 if (at==0 || at==S.Player || at==S.Her || Distance(at,home)>3 || !VisitorSpace(at) ||
@@ -447,11 +618,16 @@ namespace CapriDesktop
         {
             if (i>=0 && i==GuestIndex && Level!=3)
                 return ClearForVisit() && BesideSpeaker(Guest);
+            if (OnBreak(i) && Level!=3 && Z(Speaker(i).Outside)==Level)
+            {
+                int seat=Speaker(i).Outside;
+                return BesideSpeaker(Speaker(i)) || (At(seat)==Life.BreakAt && Adjacent(seat+100));
+            }
             if (i>=S.Town.Length)
-                return i<NamesInTown.Length && Level==3 && Speaker(i).Outside!=0 && BesideSpeaker(Speaker(i));
+                return i<NamesInTown.Length && (Level==3 || Level==Harbour) && Z(Speaker(i).Outside)==Level && BesideSpeaker(Speaker(i));
             if (i<0 || i>=S.Town.Length || !Open(i)) return false;
             int outside=S.Town[i].Outside;
-            return outside==0 ? AtShop(i) : Level==3 && BesideSpeaker(S.Town[i]);
+            return outside==0 ? !MeetingReserved(i) && AtShop(i) : Level==3 && BesideSpeaker(S.Town[i]);
         }
 
         internal int ChatTarget(int square)
@@ -462,10 +638,142 @@ namespace CapriDesktop
 
         internal bool Chatted(int i) { return Speaker(i).ChatDay==Life.Day; }
 
+        // Lanterns belong to their makers. A helper can be asked for several
+        // favours but answers one per day, oldest first. Store the scene as
+        // well as the result so Recall never jumps ahead after an answer.
+        private sealed class LanternStory
+        {
+            internal readonly int Friend;
+            internal readonly string Why, Shape, Other, Gift, Origin, Likes;
+            internal LanternStory(int friend,string why,string shape,string other,string gift,string origin,string likes)
+            {
+                Friend=friend; Why=why; Shape=shape; Other=other; Gift=gift; Origin=origin; Likes=likes;
+            }
+        }
+        private static readonly LanternStory[] Lanterns={
+            new LanternStory(10,"Mum wrapped our first sale in flower paper.","apple blossom","pear leaf","seeds","I saved these seeds from her last apple tree.","tomato"),
+            new LanternStory(5,"We used to brew tea by the docks at dawn.","steam spiral","rising sun","meal","I packed an extra lunch before I left the tea house.","fresh herbs"),
+            new LanternStory(14,"My first forge had a hole in its roof. Best view in town.","spark","star","iron_ingot","I cast you a bar from the old bell mould.","raw_iron"),
+            new LanternStory(10,"I found my old seed book pressed full of petals.","marigold","daisy","fresh herbs","These grew beside the first flowers in my garden.","seeds"),
+            new LanternStory(11,"My night patients miss seeing the sky.","crescent","comet","meal","I cooked an extra supper on my night shift.","fresh herbs"),
+            new LanternStory(13,"Dad drew little fish on the tide charts for me.","silver fin","curling wave","meal","I grilled the last fish from our morning catch.","lamp"),
+            new LanternStory(12,"On my first night run I followed a fox home.","fox tail","paw print","bark","I picked this up where the trail forks.","meal"),
+            new LanternStory(11,"I still have the ticket from my first show.","treble clef","little drum","meal","The stage crew made us supper after rehearsal.","lamp"),
+            new LanternStory(5,"We used to guide the last ferry in by hand.","anchor","sail","planks","I kept a sound board when we replaced the pier.","planks"),
+            new LanternStory(15,"My first kite came apart above the river.","swallow","long ribbon","small_gear","I made a spare gear for the kite reel. It's yours.","bark"),
+            new LanternStory(9,"Every winter I miss the bees in the window box.","honeycomb","bee wing","seeds","These seeds came from my busiest window box.","seeds"),
+            new LanternStory(7,"The first time I went on air only one person called.","radio tower","sound wave","gear","I found a spare gear in my old tuning dial.","gear"),
+            new LanternStory(8,"I carved my initials in the first boat we built.","oak leaf","little boat","planks","I planed this board from the same oak.","log"),
+            new LanternStory(8,"There is a whole garden under the ferry landing.","sea fan","starfish","rocks","I brought this smooth stone up from the landing.","lamp"),
+            new LanternStory(12,"The clock used to strike thirteen on my birthday.","brass cog","clock hand","gear","I kept this gear when I fixed the tower clock.","iron_ingot"),
+            new LanternStory(9,"My sister taught me to fold light into paper.","moth","butterfly","lamp","I made you a lamp from her old pattern.","lamp")
+        };
+
+        private bool ValidProject(DiveNeighbour n)
+        {
+            return n.Project>=0 && n.Project<=5 && n.ProjectChat>=0 && n.ProjectChat<=6 &&
+                n.ProjectChats>=0 && n.ProjectChats<=n.Chats && n.Pattern>=0 && n.Pattern<=1 &&
+                n.ProjectDay>=0 && n.ProjectDay<=Life.Day && n.GiftDay>=0 && n.GiftDay<=Life.Day &&
+                n.Helping>=0 && n.Helping<=NamesInTown.Length && (n.ProjectChat!=2 || n.Helping>0);
+        }
+
+        private int RequestFor(int i)
+        {
+            int pick=-1;
+            for(int j=0;j<Lanterns.Length;j++)
+                if (Lanterns[j].Friend==i && Speaker(j).Project==1 &&
+                    (pick<0 || Speaker(j).ProjectDay<Speaker(pick).ProjectDay)) pick=j;
+            return pick;
+        }
+
+        private int ProjectScene(int i)
+        {
+            var n=Speaker(i);
+            if (Chatted(i)) return n.ProjectChat;
+            if (n.Project==4 && Life.Day>n.ProjectDay) return 5;
+            if (n.Project==2) return 3;
+            if (RequestFor(i)>=0) return 2;
+            if (n.Project==0 && n.Chats-n.ProjectChats>=(i<S.Town.Length ? 5 : 2)) return 1;
+            if (n.Project==1 && n.ProjectChat!=4) return 4;
+            if ((n.Project==3 || n.Project==4) && n.ProjectChat!=6) return 6;
+            return 0;
+        }
+
+        internal string StoryHint(int i)
+        {
+            var n=Speaker(i);
+            if (n.Project==1) return "Ask "+NamesInTown[Lanterns[i].Friend]+" for help with the frame.";
+            if (n.Project==2) return "The frame is ready. Come back to choose a pattern.";
+            if (n.Project==3) return "Meet at the pavilion at dusk during a night market.";
+            if (n.Project==4) return "Come back the day after the launch.";
+            int source=RequestFor(i);
+            return source<0 ? "" : NamesInTown[source]+" needs a hand with a lantern frame.";
+        }
+
+        internal string Present(int i)
+        {
+            string item=Lanterns[i].Likes;
+            return Held(item)>0 ? item : "";
+        }
+
+        internal bool GivePresent(int i)
+        {
+            if (!CanChat(i) || Speaker(i).GiftDay==Life.Day) return false;
+            string item=Present(i);
+            if (item=="") return false;
+            Give(item,-1);
+            Speaker(i).GiftDay=Life.Day;
+            Speaker(i).Stress=Math.Max(0,Speaker(i).Stress-1);
+            Dirty=true;
+            return true;
+        }
+
+        internal int ReleaseLanterns()
+        {
+            if (Level!=3 || !MarketOpen || Distance(S.Player,Pavilion)>6) return 0;
+            int count=0;
+            for(int i=0;i<Lanterns.Length;i++)
+            {
+                var n=Speaker(i);
+                if (n.Project!=3) continue;
+                n.Project=4;
+                n.ProjectDay=Life.Day;
+                Dirty=true;
+                count++;
+            }
+            return count;
+        }
+
         // Keep the five story conversations in order. Afterwards rotate the everyday topics.
         internal DiveChat Conversation(int i)
         {
-            int index=Speaker(i).Chats-(Chatted(i) ? 1 : 0);
+            var n=Speaker(i);
+            var story=Lanterns[i];
+            string friend=NamesInTown[story.Friend];
+            switch(ProjectScene(i))
+            {
+                case 1: return new DiveChat("Would you make a lantern with me for market night?",
+                    "I'll help.","Ask "+friend+" for a frame. I'll dig out the paper.",
+                    "Another time.","I'll keep the paper safe. There's no hurry.");
+                case 2:
+                    int maker=Chatted(i) ? n.Helping-1 : RequestFor(i);
+                    return new DiveChat("A frame for "+NamesInTown[maker]+"? I've got some willow left. Give me a hand?",
+                        "I'll bend the willow.","Hold it there. One knot and it's ready. Tell "+NamesInTown[maker]+".",
+                        "I can't stay.","Leave the willow to soak. We can try again tomorrow.");
+                case 3: return new DiveChat("The frame held! Which shape should we cut into the paper?",
+                    "A "+story.Shape+".","I'll cut the "+story.Shape+". Look for it above the pavilion at dusk.",
+                    "A "+story.Other+".","A "+story.Other+" it is. Come to the pavilion on market night.");
+                case 4: return new DiveChat("I've cut the paper to size. Any word about our frame?",
+                    "I'll find "+friend+".","Ask about the willow. It bends without splitting.",
+                    "It'll have to wait.","That's fine. I'll keep it flat under a book.");
+                case 5: return new DiveChat(story.Origin+" Would you like it?",
+                    "Thank you. I'll take it.","It's yours. I'll remember our "+(n.Pattern==0 ? story.Shape : story.Other)+".",
+                    "Please keep it.","I'll save it for someone who needs it. Thanks for helping.");
+                case 6: return new DiveChat("We should keep the paper cuttings. What could I do with them?",
+                    "Make a bookmark.","I'll tuck it into my favourite page.",
+                    "Send one to "+friend+".","I'll slip a thank-you note in with it.");
+            }
+            int index=Math.Max(0,n.Chats-n.ProjectChats-(Chatted(i) ? 1 : 0));
             if (i>=S.Town.Length)
             {
                 var rounds=Visitors[i-S.Town.Length].Topics;
@@ -489,19 +797,26 @@ namespace CapriDesktop
         internal string Greeting(int i)
         {
             var n=Speaker(i);
+            int scene=ProjectScene(i);
+            if (scene==1 || scene==3) return Lanterns[i].Why;
+            if (scene==2) return "Careful of the bucket. I'm soaking willow.";
+            if (scene==5) return "I saw our "+(n.Pattern==0 ? Lanterns[i].Shape : Lanterns[i].Other)+" drift above the roofs.";
+            if (scene>0) return StoryHint(i);
+            if (OnBreak(i)) return BreakGreeting(i);
+            int chats=n.Chats-n.ProjectChats;
             if (i>=S.Town.Length)
             {
                 var visitor=Visitors[i-S.Town.Length];
-                if (n.Chats>0)
+                if (chats>0 && n.ProjectChat==0)
                 {
-                    var lastChat=visitor.Topics[(n.Chats-1)%visitor.Topics.Length];
+                    var lastChat=visitor.Topics[(chats-1)%visitor.Topics.Length];
                     if (lastChat.FollowUp!=null) return lastChat.FollowUp[n.Reply];
                 }
                 return visitor.Hello;
             }
-            if (n.Chats>0 && n.Chats<=5)
+            if (chats>0 && chats<=5 && n.ProjectChat==0)
             {
-                var last=Stories[i][n.Chats-1];
+                var last=Stories[i][chats-1];
                 if (last.FollowUp!=null) return last.FollowUp[n.Reply];
             }
             if (AtStall(i)) return FestivalGreetings[i];
@@ -514,6 +829,31 @@ namespace CapriDesktop
         {
             if (choice<0 || choice>1 || !CanChat(i) || Chatted(i)) return false;
             DiveNeighbour n=Speaker(i);
+            n.ProjectChat=ProjectScene(i);
+            if (n.ProjectChat>0) n.ProjectChats++;
+            switch(n.ProjectChat)
+            {
+                case 1:
+                    if (choice==0) { n.Project=1; n.ProjectDay=Life.Day; }
+                    break;
+                case 2:
+                    n.Helping=RequestFor(i)+1;
+                    if (choice==0)
+                    {
+                        Speaker(n.Helping-1).Project=2;
+                        n.Stress=Math.Min(8,n.Stress+2);
+                    }
+                    break;
+                case 3: n.Pattern=choice; n.Project=3; break;
+                case 5:
+                    n.Project=5;
+                    if (choice==0)
+                    {
+                        string item=Lanterns[i].Gift;
+                        Give(item,1);
+                    }
+                    break;
+            }
             n.Reply=choice;
             n.ChatDay=Life.Day;
             n.Chats++;

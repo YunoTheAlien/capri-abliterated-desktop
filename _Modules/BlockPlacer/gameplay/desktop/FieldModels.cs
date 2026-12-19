@@ -10,28 +10,30 @@ sealed partial class LandView
     {
         // Small emissive facets share a material per colour. No individual
         // light objects and no animation timer on a plant or mineral.
-        void Grove(Tile kind,int x,int y,int z){
+        public void Grove(Tile kind,int x,int y,int z,bool submerged=false){
             void Box(string tint,double a,double b,double c,double w,double h,double d)=>
                 Part(x,y,z,tint,a,b,c,w,h,d);
             int seed=Math.Abs(unchecked(x*43+z*71)%7);
             if(kind==Bellcap){
+                var cap=PlantRamp("plant-bellcap");
                 for(int i=0;i<3;i++){
                     double a=6+9*i,c=i==1?9:21,h=i==1?21+seed:8+seed;
                     double r=i==1?8:5;
-                    Box("#5A4078",a-1,0,c-1,3,h,3);
-                    Box("!FF99D9",a-r,h-2,c-r,2*r,2,r*2);
-                    Box("#773485",a-r-1,h,c-r-1,2*r+2,3,r*2+2);
-                    Box("#BE49AD",a-r+1,h+3,c-r+1,2*r-2,2,r*2-2);
-                    Box("!FF8BC7",a-2,h+5,c-2,4,1,4);
-                    Box("!FFBA8B",a-r,h+1,c+r+.8,2,2,.7);
+                    Box(cap[1],a-1,0,c-1,3,h,3);
+                    Box(cap[5],a-r,h-2,c-r,2*r,2,r*2);
+                    Box(cap[2],a-r-1,h,c-r-1,2*r+2,3,r*2+2);
+                    Box(cap[3],a-r+1,h+3,c-r+1,2*r-2,2,r*2-2);
+                    Box(cap[5],a-2,h+5,c-2,4,1,4);
+                    Box(cap[6],a-r,h+1,c+r+.8,2,2,.7);
                 }
             }else if(kind==GlowReed){
+                var reed=PlantRamp("plant-glow-reed");
                 for(int i=0;i<5;i++){
                     int a=5+i*5,c=7+(i*13+seed)%17,h=8+(5*i+seed)%15;
-                    Box("#266966",a,0,c,2,h,2);
-                    Box("#37A596",a-2,5,c,2,6,2);
-                    Box("!2CEAD5",a-1,h-1,c-1,4,6,4);
-                    Box("!B5FFEC",a,h+5,c,2,2,2);
+                    Box(reed[1],a,0,c,2,h,2);
+                    Box(reed[3],a-2,5,c,2,6,2);
+                    Box(submerged?"opaque"+reed[5]:reed[5],a-1,h-1,c-1,4,6,4);
+                    Box(submerged?"opaque"+reed[6]:reed[6],a,h+5,c,2,2,2);
                 }
             }else{
                 CaveDetail(kind,x,y,z);
@@ -93,38 +95,56 @@ sealed partial class LandView
                     }
                     break;
                 case RipeBush:case BerryBush:
+                    var bush=PlantRamp("plant-berry-bush");
                     Box("bark",13,0,13,5,10,5);
-                    Box(dark,5,3,6,22,10,20);
-                    Box("shrub",2,7,6,11,10,14);Box("shrub",17,8,4,13,9,15);
-                    Box("shrub",6,6,16,18,11,12);Box("shrub",9,12,3,13,8,10);
-                    Box("shrub",8,13,13,12,9,10);Box("shrub",18,11,16,9,8,9);
-                    Box(green,12,22,14,6,2,6);
+                    Box(bush[1],5,3,6,22,10,20);
+                    Box(bush[3],2,7,6,11,10,14);Box(bush[3],17,8,4,13,9,15);
+                    Box(bush[3],6,6,16,18,11,12);Box(bush[3],9,12,3,13,8,10);
+                    Box(bush[3],8,13,13,12,9,10);Box(bush[3],18,11,16,9,8,9);
+                    Box(bush[5],12,22,14,6,2,6);
                     if(kind==RipeBush){
+                        var berry=PlantRamp("plant-ripe-bush");
                         for(int i=0;i<4;i++){
                             int a=i==0?1:i==1?25:i==2?13:9;
                             int c=i==0?13:i==1?18:i==2?25:1;
-                            Box("#68221E",a,13,c,5,5,5);Box(red,a+2,16,c+1,4,4,4);
-                            Box("#FA6941",a+1,18,c+2,2,2,2);Box(lime,a+3,20,c+1,2,1,3);
+                            Box(berry[2],a,13,c,5,5,5);Box(berry[4],a+2,16,c+1,4,4,4);
+                            Box(berry[8],a+1,18,c+2,2,2,2);Box(berry[7],a+3,20,c+1,2,1,3);
                         }
                     }
                     break;
                 case Mushrooms:
+                    var caps=PlantRamp("plant-woodland-mushrooms");
                     for(int i=0;i<3;i++){
                         int a=4+i*9,c=i==1?7:18,h=i==1?10:i==0?7:5;
-                        Box("#F1D097",a,0,c,4,h,4);Box("#CDA977",a-2,h-1,c-2,8,2,8);
-                        Box("#92532E",a-3,h+1,c-3,10,3,10);Box("#CA8548",a-2,h+4,c-2,8,2,8);
-                        Box("#EDB972",a,h+6,c,3,1,3);
+                        Box(caps[7],a,0,c,4,h,4);Box(caps[4],a-2,h-1,c-2,8,2,8);
+                        Box(caps[1],a-3,h+1,c-3,10,3,10);Box(caps[3],a-2,h+4,c-2,8,2,8);
+                        Box(caps[5],a,h+6,c,3,1,3);
                     }
                     break;
                 case Cactus:
                     DesertCactus(x,y,z);break;
+                case >=CedarSapling and <=StarSapling:{
+                    string wood="yard/"+Forest.Material(kind)+"/";
+                    string leaf=wood+"leaves";
+                    Box(wood+"bark",14,0,14,4,17,4);
+                    if(kind is PineSapling or CedarSapling){
+                        Box(leaf,6,5,9,20,5,14);Box(leaf,9,5,6,14,5,20);
+                        Box(leaf,10,11,10,12,5,12);Box(leaf,13,16,13,6,5,6);
+                    }else{
+                        int spread=kind==AspenSapling?4:7;
+                        Box(leaf,12-spread,7,10,10,6,9);Box(leaf,10+spread,10,14,10,6,9);
+                        Box(leaf,10,14,10,12,6,12);Box(leaf,12,19,12,6,2,6);
+                    }
+                    break;
+                }
                 case Sapling:case BirchSapling:
+                    var shoot=PlantRamp(kind==Sapling?"plant-sapling":"plant-birch-sapling");
                     Box(kind==Sapling?"bark":"trunk_white_side",14,0,14,4,14,4);
-                    Box(dark,9,6,13,6,3,6);
-                    Box(green,6,9,12,8,4,7);Box(lime,17,11,13,8,4,7);
-                    Box(kind==Sapling?"shrub":lime,12,15,12,8,5,8);
-                    Box("shrub",17,12,14,6,5,5);Box(lime,7,13,13,5,2,5);
-                    Box(green,13,20,13,4,2,5);
+                    Box(shoot[0],9,6,13,6,3,6);
+                    Box(shoot[2],6,9,12,8,4,7);Box(shoot[5],17,11,13,8,4,7);
+                    Box(shoot[4],12,15,12,8,5,8);
+                    Box(shoot[3],17,12,14,6,5,5);Box(shoot[5],7,13,13,5,2,5);
+                    Box(shoot[2],13,20,13,4,2,5);
                     break;
             }
         }

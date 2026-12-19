@@ -104,6 +104,7 @@ public sealed partial class Valley
         int id=worker.Look+1;
         if(Sheltering(lot))return lot.Front+new Cell(lot.Staff.IndexOf(worker)==1?1:-1,0,worker.Job==12?0:-3);
         if(worker.Call is {} call)return call.Position;
+        if(Visiting(lot,worker) is {} visit)return visit.Position(worker.Identity);
         if(lot.From is Cell a && lot.To is Cell b && OnRoute(lot,worker)){
             int leg=Math.Clamp(lot.WorkTime/2000,0,2);
             return Cell.At(System.Numerics.Vector3.Lerp((leg==0?lot.Front:leg==1?a:b).Centre,
@@ -142,6 +143,9 @@ public sealed partial class Valley
     string? WorkPause(VillageLot lot,Tenant worker){
         if(Sheltering(lot))return worker.Job==12?"Guarding":"Sheltering";
         if(worker.Call is {} call)return call.Elapsed<call.Travel?"On the way":call.ToPlayer?"Arrived":"At meeting point";
+        if(Visiting(lot,worker) is {} visit)return visit.Together switch{
+            <0=>"Walking to the table",>=12=>"Returning home",_=>visit.Meal?"Sharing bread":"Talking at the table"
+        };
         if(OnRoute(lot,worker))return lot.WorkTime switch{<2000=>"Going to pickup",<4000=>"Delivery route",_=>"Returning"};
         int id=worker.Look+1;
         if(Warded(lot.Store,1,id) || Warded(lot.Front,2,id))return "Ward blocked";
@@ -181,17 +185,24 @@ public sealed partial class Valley
             if(lot.WorkTime<6000)continue;
             lot.WorkTime-=6000;lot.From=lot.To=null;
             var stock=Contents(lot.Store)!;
+            bool missed=false,baked=false;
             foreach(var worker in lot.Staff){
-                if(worker.Call!=null)continue;
+                if(worker.Call!=null || Visiting(lot,worker)!=null)continue;
                 int id=worker.Look+1;
                 if(Warded(lot.Store,1,id) || Warded(lot.Front,2,id))continue;
                 if(worker.Job is 8 or 10 || lot.Grow && worker==lot.Staff[0])changed|=Dispatch(lot,worker);
                 if(!BenchClear(lot) || WorkWarded(lot,id))continue;
                 foreach(var output in Outputs(worker.Job)){
+                    if(output.Input==Flour && output.LacksInput(stock) && CanCredit(stock,output.Item,output.Count))missed=true;
                     if(output.Blocked(stock)!=null)continue;
+                    if(output.Input==Flour)baked=true;
                     output.Apply(stock);changed=true;
                 }
             }
+            // One observation per working shift, even with two innkeepers sharing the same bin.
+            int shortage=lot.Receive && missed && !baked && stock.GetValueOrDefault(Flour)==0
+                ?Math.Min(VillageLot.FlourThreshold,lot.FlourMisses+1):0;
+            if(lot.FlourMisses!=shortage){lot.FlourMisses=shortage;changed=true;}
         }
         return changed;
     }

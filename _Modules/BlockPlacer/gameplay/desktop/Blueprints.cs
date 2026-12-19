@@ -77,13 +77,14 @@ public sealed partial class WorkshopWindow
         Branch("Structures",Sprite("build-directory",2,24),structures,false,structures && planTreeOpen,()=>Expand(BuildBranch.Structures));
         if(structures && planTreeOpen){
             void Group(string name,int first,Tile icon){
-                bool active=(structureDesign>=VillagePlan.Colony)==(first>=VillagePlan.Colony);
+                bool active=StructureFirst==first;
                 Branch(name,ItemArt(icon,26),active,true,false,()=>{
                     structureDesign=first;blueprintQuery="";Blueprints();
                 });
             }
             Group("Village",0,Tile.Letterbox);
             Group("Colony",VillagePlan.Colony,Tile.VillageSign);
+            Group("District",VillagePlan.District,Tile.DecorOakShingles);
         }
         Branch("Rail",ItemArt(Tile.FreightRail,24),rail,false,rail && planTreeOpen,()=>Expand(BuildBranch.Rail));
         if(rail && planTreeOpen){

@@ -68,7 +68,7 @@ public sealed partial class WorkshopWindow
     string PartName(ExplorerState.Ingredient slot){
         var material=slot.Choices[0];
         return (product,material) switch{
-            (IronPick,IronPickHead)=>"Head",(IronPickHead,IronIngot)=>"Head blank",
+            (Shovel,IronShovelHead) or (IronPick,IronPickHead)=>"Head",(IronPickHead,IronIngot)=>"Head blank",
             (IronBlade,IronIngot)=>"Blade blank",(SwordGuard,IronIngot)=>"Guard blank",
             (Pommel,IronIngot)=>"Weight",(SwordGrip,Stick)=>"Core",
             (IronSword,IronBlade)=>"Blade",(IronSword,SwordGrip)=>"Grip",

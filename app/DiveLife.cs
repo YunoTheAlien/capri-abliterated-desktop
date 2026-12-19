@@ -18,6 +18,15 @@ namespace CapriDesktop
         [DataMember] internal bool Follow, Branches, Pens;
         [DataMember] internal int Health=10, Clock, Worked, Milk, Wool, Eggs;
         [DataMember(EmitDefaultValue=false)] internal int MarketDay, MarketTrades;
+        [DataMember(EmitDefaultValue=false)] internal int DateSlot, Host, Invitee, SharedSlot;
+        [DataMember(EmitDefaultValue=false)] internal int[] FarmStock;
+        [DataMember(EmitDefaultValue=false)] internal int BrewDay, BrewReady, BrewCups;
+        [DataMember(EmitDefaultValue=false)] internal int HarvestDay;
+        [DataMember(EmitDefaultValue=false)] internal int MeetDay, MeetWho, MeetKind, ReadyDay;
+        [DataMember(EmitDefaultValue=false)] internal int BreakDay, BreakHost, BreakFriend, BreakAt, TogetherSince, SharedDay;
+        [DataMember(EmitDefaultValue=false)] internal bool Lunch;
+        [DataMember(EmitDefaultValue=false)] internal int RestSteps;
+        [DataMember(EmitDefaultValue=false)] internal HashSet<int> MarketBeds;
         [DataMember] internal List<DiveAnimal> Animals=new List<DiveAnimal>();
         internal int Day { get { return Clock/750+1; } }
     }
@@ -28,6 +37,7 @@ namespace CapriDesktop
         internal DiveLife Life { get { return S.Life; } }
         internal string Activity="At home";
         internal int HerMotion, HerStrike, HerHurt;
+        internal int DefendFace, DefendWeapon, DefendTarget;
         internal int HerSpan=10;
         internal float LifeFraction;
         private int pause, breakIndex;
@@ -283,7 +293,7 @@ namespace CapriDesktop
             if (a.At!=S.Player && (Distance(a.At,S.Player)>1 || !Passage(a.At,S.Player))) { Message="Step closer to the "+Breeds[a.Type].ToLowerInvariant(); return; }
             Care(a,S.Player);
             Message=a.Type<3 ? "Playing with the "+Breeds[a.Type].ToLowerInvariant() :
-                a.Type==Rooster ? "Rooster fed" : a.Ready>0 && a.Ready<=Life.Clock ? "Farm goods ready    •    P to collect" : a.Ready>0 ? "Fed    •    Ready in "+((a.Ready-Life.Clock)*32+99)/100+"s" : "Feed again tomorrow";
+                a.Type==Rooster ? "Rooster fed" : a.Ready>0 && a.Ready<=Life.Clock ? "Farm goods ready    •    P to collect" : a.Ready>0 ? "Fed    •    Ready in "+SecondsUntil(a.Ready-Life.Clock) : "Feed again tomorrow";
         }
 
         private void Graze()
@@ -317,6 +327,7 @@ namespace CapriDesktop
             if (Guest.Motion>0) Guest.Motion--;
             if (HerMotion>0 && --HerMotion==0) HerWalk=0;
             if (HerStrike>0) HerStrike--;
+            if (DrillTicks>0) DrillTicks--;
             if (HerHurt>0) HerHurt--;
             foreach (var a in Life.Animals) if (a.Motion>0) a.Motion--;
         }
@@ -463,13 +474,24 @@ namespace CapriDesktop
         // One active day is four minutes. Menus and inactive windows pause it.
         internal void LifeStep()
         {
-            ScanHouse(Now);
+            TownStep();
+            HouseholdStep();
+        }
+
+        internal void TownStep()
+        {
             Life.Clock++;
+            if (Level==3 && MarketOpen) ReleaseLanterns();
             ResidentStep();
             VisitLane(false);
             RoomVisit();
             if (Life.Clock%10==0) Dirty=true;
             WaterOpenFields();
+        }
+
+        internal void HouseholdStep()
+        {
+            ScanHouse(Now);
             Graze();
             if (Life.Follow)
             {
@@ -479,6 +501,10 @@ namespace CapriDesktop
                     foreach (int p in CaveDistances(2,S.Her).Keys)
                         if (S.Monsters.ContainsKey(p))
                         {
+                            DefendTarget=p;
+                            DefendWeapon=S.Relic;
+                            int dx=X(p)-X(S.Her),dy=Y(p)-Y(S.Her);
+                            DefendFace=Math.Abs(dx)>Math.Abs(dy) ? (dx>0 ? 1 : 3) : (dy>0 ? 2 : 0);
                             HitSlime(p);
                             HerStrike=14;
                             Activity="Defending";
@@ -491,7 +517,7 @@ namespace CapriDesktop
             if (Life.Health<10)
             {
                 Activity="Resting by the bed";
-                if (Life.Clock%8==0) { Life.Health++; Dirty=true; }
+                if (++Life.RestSteps>=8) { Life.RestSteps=0; Life.Health++; Dirty=true; }
                 return;
             }
             if (pause>0) { pause--; return; }

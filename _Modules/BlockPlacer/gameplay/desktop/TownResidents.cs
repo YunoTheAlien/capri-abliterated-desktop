@@ -24,9 +24,10 @@ public sealed partial class WorkshopWindow
         if(!townFrames.TryGetValue((index,direction),out var frame)){
             string name=Valley.TownNames[index].ToLowerInvariant();
             if(!townSheets.TryGetValue(index,out var sheet)){
+                using var file=BlockPlacer.Rendering.TownSheets.Open(name);
                 var art=new BitmapImage();
                 art.BeginInit();
-                art.UriSource=new Uri($"pack://application:,,,/BlockPlacer;component/Town/dive-walk-{name}.png");
+                art.StreamSource=file;
                 art.DecodePixelWidth=640;art.CacheOption=BitmapCacheOption.OnLoad;
                 art.EndInit();art.Freeze();
                 townSheets[index]=sheet=art;

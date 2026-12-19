@@ -13,31 +13,18 @@ sealed partial class LandView
     // number of mushrooms and leaves never changes the number of lights.
     const int GroveSpan=16;
     static Material GrovePaint(string name){
-        if(name=="grove-lava"){
-            var lake=new EmissiveMaterial(TerrainBrush(name));
-            lake.Freeze();
-            return lake;
-        }
         var face=TerrainBrush(name);
         ImageBrush light;
         if(Reviewed(name) is string id){
-            // The approved review stores the glowing pixels as row-major offsets.
-            // Build this once per material so light and silhouette use the same tile.
-            ReadOnlySpan<byte> lit=id switch{
-                "bloom-bark"=>[76,100,171,187,198],
-                "glow-moss"=>[51,52,53,92,93,102,103,168,169,170,194,195,220,221],
-                "grotto-floor"=>[34,50,51,94,109,151,167,168,205],
-                "grotto-wall"=>[54,55,109,110,152,179,194,235],
-                "lantern-crown"=>[21,59,75,81,118,119,173,178,179,201],
-                "orchid-cap"=>[40,41,51,94,118,146,171,172,198,213,237],
-                _=>throw new InvalidOperationException(id)
-            };
-            var pixels=new int[256];
+            var pixels=Pixels(Art(name));
             var emission=new int[256];
-            new FormatConvertedBitmap(Art(name),PixelFormats.Bgra32,null,0).CopyPixels(pixels,64,0);
-            foreach(int i in lit)emission[i]=pixels[i];
+            foreach(int i in Emission(id))emission[i]=pixels[i];
+            if(Emission(id).IsEmpty){
+                var plain=new DiffuseMaterial(face);
+                plain.Freeze();return plain;
+            }
             light=face.Clone();
-            light.ImageSource=BitmapSource.Create(16,16,96,96,PixelFormats.Bgra32,null,emission,64);
+            light.ImageSource=PixelTile(emission);
         }else light=TerrainBrush(name+"-lit");
         var result=new MaterialGroup{Children={new DiffuseMaterial(face),new EmissiveMaterial(light)}};
         result.Freeze();

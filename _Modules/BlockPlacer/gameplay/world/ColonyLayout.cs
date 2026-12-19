@@ -4,15 +4,17 @@ namespace BlockPlacer.Gameplay;
 
 // The same local drawing feeds the flatworld, the Hammer and staged construction.
 // Keep explicit air cuts in the drawing for the underground mine.
-public sealed class ColonyLayout
+public sealed partial class ColonyLayout
 {
     public sealed record Piece(Tile Tile,BlockDesign? Shape=null,bool Side=false);
     readonly int family;
+    readonly bool district;
     Cell start;
     readonly Dictionary<Cell,Piece> cells=[];
     public IReadOnlyDictionary<Cell,Piece> Cells=>cells;
-    public ColonyLayout(int id,int style){
-        family=style;StylePlot(id);
+    public ColonyLayout(int id,int style,bool district=false){
+        family=style;this.district=district;
+        if(district)DistrictPlot(id);else StylePlot(id);
     }
     public static void FitWheel(WaterwheelDrive drive){
         drive.Fit(GearWork.Wood,new(){[GearWork.Wood]=1});
@@ -20,7 +22,14 @@ public sealed class ColonyLayout
         drive.Clutch(true);drive.Brake(false);
     }
     Cell At(int x,int y,int z)=>start+new Cell(x,y,z);
-    void Put(int x,int y,int z,string key)=>cells[At(x,y,z)]=new(CustomBlock,ColonyBlocks.Design(ColonyBlocks.ForPlot(key,family)));
+    void Put(int x,int y,int z,string key){
+        var choice=ColonyBlocks.ForPlot(key,family);
+        if(district)choice=key switch{
+            "slateL"=>new("shingles",family,1),"slateR"=>new("shingles",family,3),
+            _ when choice.Key=="roofF"=>choice with {Key="shingles"},_=>choice
+        };
+        cells[At(x,y,z)]=new(CustomBlock,ColonyBlocks.Design(choice));
+    }
     void Native(int x,int y,int z,Tile tile)=>cells[At(x,y,z)]=new(tile);
     void Band(int x,int x2,int y,int z,int z2,string key){
         for(int a=x;a<=x2;a++)for(int b=z;b<=z2;b++)Put(a,y,b,key);

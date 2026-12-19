@@ -738,6 +738,12 @@ namespace CapriDesktop
         internal readonly List<string> Log = new List<string>();
         // Each node as a run reaches it and each event as it fires, as tick:id:type, while a check watches.
         internal List<string> Trace;
+        internal Action<string> Reached, TrialAct;
+        // Index the immutable graph once. Keep page and node order within each phase.
+        private readonly List<KeyValuePair<SkillsPage, SkillsNode>> starts = new List<KeyValuePair<SkillsPage, SkillsNode>>();
+        private readonly List<KeyValuePair<SkillsPage, SkillsNode>> ticks = new List<KeyValuePair<SkillsPage, SkillsNode>>();
+        private readonly List<KeyValuePair<SkillsPage, SkillsNode>> timed = new List<KeyValuePair<SkillsPage, SkillsNode>>();
+        private readonly List<KeyValuePair<SkillsPage, SkillsNode>> senses = new List<KeyValuePair<SkillsPage, SkillsNode>>();
         internal int Ticks;
 
         internal SkillsBrain(SkillsGraph graph, object host, int seed)
@@ -746,6 +752,16 @@ namespace CapriDesktop
             Host = host;
             this.seed = 1 + Math.Abs((long)seed * 7919) % 2147483646;
             foreach (KeyValuePair<string, object> v in graph.VarValues) Vars[v.Key] = Copy(v.Value);
+            foreach (SkillsPage page in graph.Pages)
+                foreach (SkillsNode node in page.Nodes)
+                {
+                    SkillsDef def = graph.Catalog.Find(node.Type);
+                    var entry = new KeyValuePair<SkillsPage, SkillsNode>(page, node);
+                    if (def.Event == "start") starts.Add(entry);
+                    if (def.Event == "tick") ticks.Add(entry);
+                    if (def.Event == "timer") timed.Add(entry);
+                    if (def.Hook != null && def.Kind == "event") senses.Add(entry);
+                }
         }
 
         private static object Copy(object value)
@@ -812,7 +828,7 @@ namespace CapriDesktop
             SkillsNode node = run.Page.Node(run.At);
             if (node == null) { run.At = -1; return Ended(run); }
             SkillsDef def = Graph.Catalog.Find(node.Type);
-            if (Trace != null) Trace.Add(Ticks + ":" + node.Id + ":" + node.Type);
+            Record(node);
             object result;
             try { result = def.Run != null ? def.Run(Context(run, run.Page, node, 0)) : ""; }
             catch (Exception caught) { Note(def.Title + ": " + caught.Message); result = null; }
@@ -833,7 +849,11 @@ namespace CapriDesktop
         private void Note(string line) { SkillsData.Keep(Log, line, LogMost); }
 
         // A hook that turned its act down itself, logged as the guard's refusals are.
-        internal void Refused(string hook, string why) { Note("refused " + hook + ": " + why); }
+        internal void Refused(string hook, string why)
+        {
+            if (TrialAct != null && why == "refused: no job runs it") TrialAct(hook);
+            else Note("refused " + hook + ": " + why);
+        }
 
         private bool Follow(SkillsRun run, string pin)
         {
@@ -943,20 +963,19 @@ namespace CapriDesktop
         private void Fire(SkillsPage page, SkillsNode node, Dictionary<string, object> outs)
         {
             lastOut[page.Key(node.Id)] = outs;
-            if (Trace != null) Trace.Add(Ticks + ":" + node.Id + ":" + node.Type);
+            Record(node);
             Start(page, node.Id, "", outs, null);
         }
 
-        private IEnumerable<KeyValuePair<SkillsPage, SkillsNode>> EventNodes(string kind)
+        private void Record(SkillsNode node)
         {
-            foreach (SkillsPage page in Graph.Pages)
-                foreach (SkillsNode node in page.Nodes)
-                    if (Graph.Catalog.Find(node.Type).Event == kind) yield return new KeyValuePair<SkillsPage, SkillsNode>(page, node);
+            if (Reached != null) Reached(node.Type);
+            if (Trace != null) Trace.Add(Ticks + ":" + node.Id + ":" + node.Type);
         }
 
         private void Senses()
         {
-            foreach (KeyValuePair<SkillsPage, SkillsNode> timer in EventNodes("timer"))
+            foreach (var timer in timed)
             {
                 double every = Math.Max(0.1, Context(null, timer.Key, timer.Value, 0).Number("every")), at;
                 long key = timer.Key.Key(timer.Value.Id);
@@ -964,20 +983,21 @@ namespace CapriDesktop
                 if (Time - at >= every) { timers[key] = Time; Fire(timer.Key, timer.Value, new Dictionary<string, object>()); }
             }
             // A sense hook fires once as what it senses comes in and again only after it has gone, or once as it goes.
-            foreach (SkillsPage page in Graph.Pages)
-                foreach (SkillsNode node in page.Nodes)
-                {
-                    SkillsDef def = Graph.Catalog.Find(node.Type);
-                    SkillsHook hook;
-                    if (def.Hook == null || def.Kind != "event" || !Graph.Catalog.Rules.Hooks.TryGetValue(def.Hook, out hook)) continue;
-                    Dictionary<string, object> sensed;
-                    try { sensed = hook.Sense(Context(null, page, node, 0)); }
-                    catch (Exception caught) { Note(def.Title + ": " + caught.Message); sensed = null; }
-                    long key = page.Key(node.Id);
-                    bool was = edges.Contains(key);
-                    if (sensed != null && !was) { edges.Add(key); if (!hook.FiresAsItGoes) Fire(page, node, sensed); }
-                    else if (sensed == null && was) { edges.Remove(key); if (hook.FiresAsItGoes) Fire(page, node, new Dictionary<string, object>()); }
-                }
+            foreach (var entry in senses)
+            {
+                SkillsPage page = entry.Key;
+                SkillsNode node = entry.Value;
+                SkillsDef def = Graph.Catalog.Find(node.Type);
+                SkillsHook hook;
+                if (!Graph.Catalog.Rules.Hooks.TryGetValue(def.Hook, out hook)) continue;
+                Dictionary<string, object> sensed;
+                try { sensed = hook.Sense(Context(null, page, node, 0)); }
+                catch (Exception caught) { Note(def.Title + ": " + caught.Message); sensed = null; }
+                long key = page.Key(node.Id);
+                bool was = edges.Contains(key);
+                if (sensed != null && !was) { edges.Add(key); if (!hook.FiresAsItGoes) Fire(page, node, sensed); }
+                else if (sensed == null && was) { edges.Remove(key); if (hook.FiresAsItGoes) Fire(page, node, new Dictionary<string, object>()); }
+            }
         }
 
         // An act hook with its pins and settings; a true / false answer goes out on its done pin when it has one.
@@ -987,7 +1007,7 @@ namespace CapriDesktop
             string why = hook.Safe ? null : Ask(true);
             if (why != null)
             {
-                Note("refused " + hook.Name + ": " + why);
+                Refused(hook.Name, why);
                 if (why.StartsWith("stop", StringComparison.Ordinal)) Stop();
                 else if (why.StartsWith("pause", StringComparison.Ordinal)) Paused = why;
                 return null;
@@ -1032,9 +1052,9 @@ namespace CapriDesktop
             if (!started)
             {
                 started = true;
-                foreach (KeyValuePair<SkillsPage, SkillsNode> start in EventNodes("start")) Fire(start.Key, start.Value, new Dictionary<string, object>());
+                foreach (var start in starts) Fire(start.Key, start.Value, new Dictionary<string, object>());
             }
-            foreach (KeyValuePair<SkillsPage, SkillsNode> tick in EventNodes("tick")) Fire(tick.Key, tick.Value, new Dictionary<string, object> { { "seconds", seconds } });
+            foreach (var tick in ticks) Fire(tick.Key, tick.Value, new Dictionary<string, object> { { "seconds", seconds } });
             Senses();
             StateTick();
             foreach (SkillsRun run in runs.ToArray())

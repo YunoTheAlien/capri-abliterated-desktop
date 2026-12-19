@@ -27,6 +27,7 @@ namespace CapriDesktop
         {
             int z=DiveWorld.Z(p);
             if (z==3) return p;
+            if (z==DiveWorld.Harbour) return DiveWorld.Docks[1];
             if (z>=7 && z<12) return World.S.Lots[z-7];
             foreach (var gate in World.S.Travel)
             {
@@ -219,7 +220,7 @@ namespace CapriDesktop
                     g.DrawRectangle(ink,x,y,80,29);
                     for(int i=0;i<10;i++) g.DrawLine(faded,x+i*8,y,x+i*8+1,y+29);
                 }
-                int[] centres={34117,34818,33352,34848};
+                int[] centres={34117,34818,33352,34848,31571,35072};
                 using(var font=new Font("Georgia",21,FontStyle.Italic|FontStyle.Bold,GraphicsUnit.Pixel))
                 using(var brush=new SolidBrush(Ink))
                 using(var format=new StringFormat {Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center})
@@ -227,7 +228,7 @@ namespace CapriDesktop
                     {
                         Point c=MapPoint(centres[i]);
                         Oval(g,Color.FromArgb(218,222,186,129),c.X-111,c.Y-20,222,40);
-                        g.DrawString(DiveWorld.ForestNames[i],font,brush,c,format);
+                        g.DrawString(i<4 ? DiveWorld.ForestNames[i] : i==4 ? "Mulberry Green" : "Mulberry Orchard",font,brush,c,format);
                     }
                 foreach (var pair in World.S.Pieces)
                 {
@@ -253,7 +254,7 @@ namespace CapriDesktop
                     int tip=DiveWorld.CastDirection(p)>0 ? box.Right : box.X;
                     g.FillEllipse(ink.Brush,tip-3,box.Y+3,6,6);
                     g.FillEllipse(ink.Brush,tip-3,box.Y+31,6,6);
-                    places.Add(new MapPlace {At=p,Name="Fishing  ·  "+String.Join(" / ",DiveWorld.FishNames[i]),Icon=box});
+                    places.Add(new MapPlace {At=p,Name=i==1 ? "Moon carp  /  Face south + F for Tidebell Beach" : "Fishing  ·  "+String.Join(" / ",DiveWorld.FishNames[i]),Icon=box});
                 }
                 g.DrawRectangle(ink,7,7,map.Width-15,map.Height-15);
                 g.DrawRectangle(faded,11,11,map.Width-23,map.Height-23);
@@ -375,18 +376,9 @@ namespace CapriDesktop
                         Point[] arrow={new Point(door.X,door.Y),new Point(door.X-8,door.Y+12),new Point(door.X+8,door.Y+12)};
                         g.FillPolygon(Brushes.Gold,arrow);
                         g.DrawPolygon(Pens.Black,arrow);
-                        int resident=s.Town[selected].Outside;
-                        if (resident!=0)
-                        {
-                            Point pos=Project(DiveSession.MapPoint(resident));
-                            MapMarker(g,resident,Color.Gold,0);
-                            int leftName=Math.Max(4,Math.Min(w-104,pos.X-50));
-                            PanelAt(g,Neon.Deep,leftName,pos.Y-34,100,23);
-                            TextAt(g,DiveWorld.NamesInTown[selected],Neon.Amber,leftName,pos.Y-34,100,23,15);
-                        }
                     }
                 }
-                bool meeting=selected<0 && world.MeetingOpen;
+                bool meeting=selected<0 && (world.MarketOpen || world.Fireworks) && world.MeetingOpen;
                 if (meeting)
                 {
                     int spot=world.MeetingPoint(0)+1;
@@ -397,6 +389,12 @@ namespace CapriDesktop
                     TextAt(g,DiveWorld.OutingNames[world.Meeting],Neon.Lit,pinLeft,topY,180,30,16);
                 }
                 int player=session.OnMap(s.Player),her=session.OnMap(s.Her);
+                Point pier=Project(DiveSession.MapPoint(DiveWorld.Docks[1]));
+                if (pier.Y>=50 && pier.Y<h-46 && pier.X>=0 && pier.X+158<w)
+                {
+                    PanelAt(g,Neon.Deep,pier.X+22,pier.Y-21,136,25);
+                    TextAt(g,"Tidebell Beach",Neon.Cyan,pier.X+22,pier.Y-21,136,25,15);
+                }
                 MapMarker(g,player,Color.DeepSkyBlue,player==her ? -7 : 0);
                 MapMarker(g,her,Color.HotPink,player==her ? 7 : 0);
                 TextAt(g,"●  You",Color.DeepSkyBlue,20,h-44,76,36,17,false);
@@ -405,7 +403,7 @@ namespace CapriDesktop
                 var hover=MapHover();
                 if (hover==null)
                 {
-                    TextAt(g,meeting ? DiveWorld.Activities[world.Meeting] : selected<0 && world.Pavilion!=0 ? "Gold   ·   Pavilion night market" : "Hover over a building or dock",Neon.SheetDim,w/2-119,h-44,238,36,16);
+                    TextAt(g,meeting ? DiveWorld.Activities[world.OutdoorActivity] : selected<0 && world.Pavilion!=0 ? "Gold   ·   Pavilion night market" : "Hover over a building or dock",Neon.SheetDim,w/2-119,h-44,238,36,16);
                     return;
                 }
                 Point a=Project(hover.Icon.Location),b=Project(new Point(hover.Icon.Right,hover.Icon.Bottom));

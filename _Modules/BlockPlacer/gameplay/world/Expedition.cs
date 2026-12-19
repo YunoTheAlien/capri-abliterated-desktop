@@ -39,18 +39,18 @@ public sealed class Expedition
         Dictionary<Tile,PartRun[]>?[]? Packs=null,Valley.Belt[]? Belts=null,Valley.BeltLoad[]? Cargo=null,Valley.FactorySave? Factory=null,
         VillageLot[]? Lots=null,WardZone[]? Wards=null,Settlement[]? Villages=null,ushort Travellers=0,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-        bool Flat=false);
+        bool Flat=false,Boundary[]? Boundaries=null,bool VariedForest=false,Valley.RainStore[]? Rain=null);
     static readonly JsonSerializerOptions options=new(){IncludeFields=true};
     static string FileName(bool crystal)=>crystal?"CrystalBasin.v1.json":"Riverside.v1.json";
     Expedition(Snapshot s,bool crystal){
-        Land=new(s.Seed,crystal){Growth=s.Growth??new(),Flat=s.Flat};
+        Land=new(s.Seed,crystal){Growth=s.Growth??new(),Flat=s.Flat,VariedForest=s.VariedForest};
         Players=s.Players;
         if(s.Version!=1 || Players is not {Length:2} || s.Changes==null)throw new InvalidDataException();
         foreach(var p in Players){
             if(p==null || !float.IsFinite(p.Yaw+p.Pitch) || Math.Abs(p.Pitch)>1.57 ||
                !Valley.Inside(Cell.At(p.Feet)) || p.Selected is <0 or >9 || p.Food is not (>=0 and <=ExplorerState.Full) || p.Bag==null ||
                p.HorizontalRegions is <1 or >ExplorerState.MaxHorizontal || p.VerticalRegions is <1 or >ExplorerState.MaxVertical ||
-               !p.ValidHotbars() || !Valley.ValidLabel(p.InventoryName) ||
+               !p.ValidHotbars() || !Valley.ValidLabel(p.InventoryName) || p.Yard?.Valid!=true ||
                p.Bag.Any(b=>b.Key<=Air || !Enum.IsDefined(b.Key) || b.Key==Floor || b.Value is <=0 or >100000000))throw new InvalidDataException();
         }
         if(s.Packs!=null){
@@ -59,7 +59,7 @@ public sealed class Expedition
         }
         var designs=(s.Designs??[]).Select(parts=>new BlockDesign(parts)).ToArray();
         foreach(var edit in s.Changes.OrderBy(e=>e!=null && Valley.WheelRadius(e.Site?.Plan??e.Value)>0)){
-            if(edit==null || !Valley.Inside(edit.At) || !Valley.WorldTile(edit.Value))throw new InvalidDataException();
+            if(edit==null || !Valley.Inside(edit.At) || !Valley.WorldTile(edit.Value) || BoundaryParts.Supports(edit.Value))throw new InvalidDataException();
             if(edit.ShaftX && edit.Value!=Axle && Valley.WheelRadius(edit.Site?.Plan??edit.Value)==0)
                 throw new InvalidDataException("Invalid shaft orientation");
             if(Valley.Wheel(edit.Value)!=(edit.Drive!=null) || edit.Value!=BuildSite && edit.Site!=null || edit.Order==null && edit.Loaded!=null ||
@@ -97,6 +97,7 @@ public sealed class Expedition
                 FittedStock.Load(store,edit.Fittings);
             }
         }
+        foreach(var assembly in s.Boundaries??[])Land.RestoreBoundary(assembly);
         foreach(var belt in s.Belts??[])
             if(Land.FitBelt(belt.Start,belt.End,true)!=null)throw new InvalidDataException("Invalid drive belt");
         Land.RestoreCargo(s.Cargo);
@@ -107,6 +108,7 @@ public sealed class Expedition
         foreach(var village in Land.Villages.Where(v=>!v.ReceivedVisitor && v.Manager!=null))Land.Welcome(village);
         Land.RestoreWards(s.Wards);
         Land.RestorePlants(s.Crops,s.GrowingTime);
+        Land.RestoreRain(s.Rain);
         Land.Animals.Restore(Land,s.Animals);
         for(int seat=0;seat<Players.Length;seat++){
             var owned=Land.Animals.Tames(seat).Where(a=>a.Stand==null).Select(a=>a.Id).ToHashSet();
@@ -139,13 +141,15 @@ public sealed class Expedition
             return id;
         }
         var data=new Snapshot(1,Land.Seed,Players,Land.Edits.Select(p=>
+            BoundaryParts.Supports(p.Value)?new Edit(p.Key,Air):
             new Edit(p.Key,p.Value,Land.Original(p.Key)==p.Value?Air:Land.Original(p.Key),Land.Contents(p.Key),Land.ChestName(p.Key),
                 Land.RestingPart(p.Key)?.SavePart(Players),Index(p.Key),FittedStock.Save(Land.Contents(p.Key)),
                 Land.SiteAt(p.Key),Land.OrderAt(p.Key),FittedStock.Save(Land.OrderAt(p.Key)?.Stock),Land.ForgeHeat(p.Key),
                 Land.DriveAt(p.Key)?.Save(),Land.ShaftAlongX(p.Key))).ToArray(),
             Land.Growing.ToArray(),Land.GrowingTime,Land.Growth,Land.Animals.Save(),
             designs.OrderBy(pair=>pair.Value).Select(pair=>pair.Key.Parts.ToArray()).ToArray(),Players.Select(p=>FittedStock.Save(p.Bag)).ToArray(),
-            Land.Belts.ToArray(),Land.SaveCargo(),Land.SaveFactory(),Land.Lots.ToArray(),Land.Wards.ToArray(),Land.Villages.ToArray(),Land.Travellers,Land.Flat);
+            Land.Belts.ToArray(),Land.SaveCargo(),Land.SaveFactory(),Land.Lots.ToArray(),Land.Wards.ToArray(),Land.Villages.ToArray(),Land.Travellers,Land.Flat,
+            Land.Boundaries.ToArray(),Land.VariedForest,Land.SaveRain());
         using(var stream=File.Create(path+".tmp"))JsonSerializer.Serialize(stream,data,options);
         if(File.Exists(path))File.Replace(path+".tmp",path,Recovered?path+".damaged":path+".bak");
         else File.Move(path+".tmp",path);

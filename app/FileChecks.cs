@@ -343,9 +343,16 @@ namespace CapriDesktop
                     if (taken == null) { wrong.Add(Path.GetFileName(zip) + " wasn't taken in"); continue; }
                     // Every file a real pack carries is one her packs know: nothing asked.
                     if (asked.Count > 0) wrong.Add(Path.GetFileName(zip) + " asked about " + string.Join(", ", asked.ToArray()));
-                    // Delta's curled sleep, drawn for her sleeping, takes turns with the other sleeping loops.
-                    if (taken.File.Id == "wolfgirl-1" && (taken.File.Moves == null || !Array.Exists(taken.File.Moves, move => move.Name == "curled_sleep" && move.Strip == "curled_sleep.png" && move.Loop && move.Mode == "rotation" && move.When != null && Array.IndexOf(move.When, "sleeping") >= 0)))
-                        wrong.Add(Path.GetFileName(zip) + " has no curled_sleep loop in sleeping rotation");
+                    // Delta's full-size curl is the built-in sleep slot. The narrow duplicate must stay retired.
+                    if (taken.File.Id == "wolfgirl-1")
+                    {
+                        string home = real.SkinHome(taken.File.Id);
+                        foreach (string strip in new[] { "sleep.png", "perch_blink.png", "laydown_sleep.png" })
+                            if (!File.Exists(Path.Combine(home, strip))) wrong.Add(Path.GetFileName(zip) + " missing " + strip);
+                        if (File.Exists(Path.Combine(home, "curled_sleep.png")) ||
+                            (taken.File.Moves != null && Array.Exists(taken.File.Moves, move => move.Name == "curled_sleep")))
+                            wrong.Add(Path.GetFileName(zip) + " still carries the tiny curl");
+                    }
                     real.Wear(taken.File.Id);
                     bool lore = PackEntry(File.ReadAllBytes(zip), "lore.md") != null;
                     if (real.ModelNow() != taken.File.Id || real.HerPackWorn || !real.Offered.Exists(one => one.File.Id == taken.File.Id) || real.Offered.Exists(one => one.File.Id == Mods.OwnModel) || real.HerPack == null

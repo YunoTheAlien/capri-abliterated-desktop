@@ -15,8 +15,13 @@ namespace CapriDesktop
         // A trip can be saved at the destination, on the walk home or after pickup.
         [DataMember(EmitDefaultValue=false)] public int ErrandDay, ParcelDay, CollectedDay;
         [DataMember(EmitDefaultValue=false)] public int Chats, ChatDay, Reply;
+        [DataMember(EmitDefaultValue=false)] public int Project, ProjectDay, ProjectChat, ProjectChats, Pattern, Helping, GiftDay;
+        [DataMember(EmitDefaultValue=false)] public int Stress, LastMeet;
+        [DataMember(EmitDefaultValue=false)] public int CatchDay;
+        [DataMember(EmitDefaultValue=false)] public int DressDay, Dress;
+        [DataMember(EmitDefaultValue=false)] public Dictionary<int,int> Friends;
         [DataMember(EmitDefaultValue=false)] public int OutingDay, Outing, OutingReply, Memories;
-        internal int Hearts { get { return Math.Min(5,Math.Min(5,Chats)+Math.Min(2,Done)+(Memories==0 ? 0 : 1)); } }
+        internal int Hearts { get { return Math.Min(5,Math.Min(5,Chats)+Math.Min(2,Done)+(Memories==0 ? 0 : 1)+(GiftDay==0 ? 0 : 1)); } }
         internal bool ParcelReady { get { return Done>0 && ParcelDay>CollectedDay; } }
         internal int From, Motion, Facing, Stride, Stop, Shift, Retry, Bench;
         internal bool Arrived;
@@ -49,6 +54,123 @@ namespace CapriDesktop
         // The first five positions own shops. Append visitors without reordering saved friendships.
         internal static readonly string[] NamesInTown = { "Lucy", "Vas", "Lee", "Clover", "Anna",
             "Cherry", "Chesa", "Fiona", "Justin", "Kira", "Kora", "Laura", "Lex", "Luna", "Ren", "Sophie" };
+        // Indexed by the saved friendship order. The first five already run shops.
+        internal static readonly string[] Jobs={"Shopkeeper","Innkeeper","Blacksmith","Farmer","Nurse",
+            "Fisher","Vet","Waitress","Ferry captain","Bartender","Farmhand","Mayor","Carpenter","Diver","Clockmaker","Lantern maker"};
+        private const int WorkStart=209, WorkEnd=490;
+        private bool ShiftToday(int i)
+        {
+            return i>=S.Town.Length && (Life.Day+i)%5!=0 &&
+                !(Life.MeetDay==Life.Day && Life.MeetWho==i);
+        }
+        internal bool OnDuty(int i)
+        {
+            int t=Life.Clock%750;
+            return t>=WorkStart && t<WorkEnd && ShiftToday(i) && !OnBreak(i) && MeetingSlot(i-S.Town.Length)<0;
+        }
+
+        // Follow moved lots. Keep the doorstep open and use the street for an
+        // unfinished shop or a blocked approach, without touching player builds.
+        private int WorkSpot(int i)
+        {
+            int room,side=1;
+            switch (i)
+            {
+                case 5: return Jetty-300;
+                case 6: room=11; break;
+                case 7: room=8; side=-1; break;
+                case 8: return Jetty-199;
+                case 9: room=OrchardKitchen; break;
+                case 10: return Free(32968) ? 32968 : Visitors[i-S.Town.Length].Corner;
+                case 11: room=TownHall; break;
+                case 12: room=Joinery; side=-1; break;
+                case 13: return Cell(Harbour,12,9);
+                case 14: room=Joinery; break;
+                case 15: room=7; break;
+                default: return Visitors[i-S.Town.Length].Corner;
+            }
+            int front;
+            if (room<12) front=ShopStep(room-7);
+            else if (!S.Travel.TryGetValue(Cell(room,20,18),out front)) return Visitors[i-S.Town.Length].Corner;
+            for(int row=0;row<=2;row++)
+            {
+                int spot=front+side+100*row;
+                if (Free(spot) && !S.Travel.ContainsValue(spot)) return spot;
+            }
+            return Visitors[i-S.Town.Length].Corner;
+        }
+
+#if CHECKS
+        internal string RosterStatus(int i)
+        {
+            if (i<S.Town.Length) return !Open(i) ? "Awaiting shop" : ResidentStatus(i);
+            if (OnBreak(i) || i==GuestIndex || AtMeeting(i)) return ResidentStatus(i);
+            if (Z(Speaker(i).Outside)==Harbour && !OnDuty(i)) return "Leaving beach";
+            if (!ShiftToday(i)) return MeetingReserved(i) ? "Meeting you" : "Day off";
+            if (OnDuty(i)) return ResidentStatus(i);
+            return Life.Clock%750<WorkStart ? "Starts "+TownTime(WorkStart) : "Off duty";
+        }
+#endif
+        internal int WorkItem(int i)
+        {
+            if (!OnDuty(i)) return -1;
+            switch(i)
+            {
+                case 5: return 7;
+                case 7: case 9: return 8;
+                case 8: case 10: case 12: case 15: return 9;
+                default: return -1;
+            }
+        }
+
+        private bool WorkWalk(int i,DiveNeighbour n,bool loading)
+        {
+            bool shift=OnDuty(i),beach=Z(n.Outside)==Harbour;
+            if (!shift && !beach) return false;
+            if (!loading && n.Motion==0 && (n.Outside==S.Player || n.Outside==S.Her))
+            {
+                foreach (int d in Steps)
+                    if (Passage(n.Outside,n.Outside+d) && !S.Travel.ContainsValue(n.Outside+d) &&
+                        ChangeRoom(n,n.Outside+d)) break;
+                return true;
+            }
+            int post=WorkSpot(i);
+            int pier=Docks[1]+(i==8 ? 1 : 0);
+            int path=Trail+(i==8 ? 1 : 0);
+            if (beach && !shift)
+            {
+                if (!loading && n.Motion==0)
+                {
+                    if (n.Outside!=path) WalkTo(n,path);
+                    else if (ChangeRoom(n,pier)) n.Stop=Visitors[i-S.Town.Length].Corner;
+                }
+                return true;
+            }
+            if (n.Outside==0 || !Free(n.Outside)) return false;
+            if (loading || n.Motion>0) return true;
+            if (!beach && Z(post)==Harbour)
+            {
+                if (n.Outside==pier) ChangeRoom(n,path);
+                else WalkTo(n,pier);
+                return true;
+            }
+            if (n.Outside!=post) { WalkTo(n,post); return true; }
+            n.Facing=i==5 ? 3 : i==8 ? 1 : 2;
+            if (i==5 && n.CatchDay!=Life.Day && Open(1) && Life.FarmStock[1]<6)
+            {
+                n.CatchDay=Life.Day;
+                Life.FarmStock[1]++;
+                Dirty=true;
+            }
+            if (i==10) CollectFarmDelivery();
+            if (i==9 && Life.BrewDay!=Life.Day && Life.BrewCups==0 && Life.FarmStock[2]>1 && IsTap(BrewStand))
+            {
+                Life.FarmStock[2]--;
+                StartBrew();
+            }
+            return true;
+        }
+
         // The return tile is the actual front step, even before the shop opens.
         internal int ShopStep(int i)
         {
@@ -89,8 +211,7 @@ namespace CapriDesktop
             if (n.Done==0) return "Make one delivery to unlock";
             if (n.ParcelReady) return "Ready at counter";
             if (n.CollectedDay==Life.Day) return "Collected today";
-            if (n.ErrandDay==Life.Day) return "Ready on return";
-            return Life.Clock%750<ErrandStart(i)+ErrandLength ? "After today's errand" : "Next errand tomorrow";
+            return "Awaiting delivery";
         }
 
         internal void CollectParcel(int i)
@@ -131,18 +252,39 @@ namespace CapriDesktop
         internal bool Open(int i) { return S.Travel.ContainsKey(S.Lots[i]); }
 
         private static readonly string[] Errands={"cart","well","mill",Greenhouse,TownBoard};
-        private static readonly string[] ErrandNames={"Sorting produce","Filling the kettle","Checking the wheel","Tending seedlings","Posting clinic hours"};
         private static readonly string[] Breaks={"arbour","neoni-public-bench","cherry","well","roses"};
-        private static readonly string[] BreakNames={"At the pavilion","Resting on the bench","Under the blossoms","At the spring","By the roses"};
-        private static readonly string[] Work={"Selling produce","Brewing tea","Repairing tools","Packing seeds","Seeing patients"};
         private readonly Dictionary<int,int> laneParents=new Dictionary<int,int>();
         private readonly Queue<int> laneSearch=new Queue<int>();
 
-        internal string ResidentStatus(int i)
+#if CHECKS
+        private static readonly string[] ErrandNames={"Sorting produce","Filling the kettle","Checking the wheel","Tending seedlings","Posting clinic hours"};
+        private static readonly string[] BreakNames={"At the pavilion","Resting on the bench","Under the blossoms","At the spring","By the roses"};
+        private static readonly string[] Work={"Selling produce","Brewing tea","Repairing tools","Packing seeds","Seeing patients"};
+        private string ResidentStatus(int i)
         {
+            if (OnBreak(i)) return BreakStatus(i);
             if (i==GuestIndex && Level!=3)
                 return Cave ? "Exploring "+Areas[Level] : Level<=2 ? "Visiting Neoni House" : "Visiting "+Areas[Level];
             if (AtMeeting(i)) return OutingNames[Meeting];
+            if (OnDuty(i))
+            {
+                int post=WorkSpot(i);
+                if (Speaker(i).Outside!=post) return Z(post)==Harbour ? "To the beach" : "To work";
+                switch (i)
+                {
+                    case 5: return "Sea fishing";
+                    case 6: return "Clinic rounds";
+                    case 7: return "Serving lunch";
+                    case 8: return "At the ferry";
+                    case 9: return "Mixing drinks";
+                    case 10: return "Market harvest";
+                    case 11: return "Town notices";
+                    case 12: return "Joinery";
+                    case 13: return "Reef survey";
+                    case 14: return "Clock repairs";
+                    case 15: return "Market lanterns";
+                }
+            }
             if (i>=S.Town.Length) return Visitors[i-S.Town.Length].Role;
             var n=S.Town[i];
             if (n.Outside==0) return Work[i];
@@ -153,6 +295,7 @@ namespace CapriDesktop
             if (n.Shift==2 && i==4 && GrowingSeason==3) return "By the planter";
             return n.Shift==1 ? ErrandNames[i] : BreakNames[i];
         }
+#endif
 
         internal int ResidentAt(int at)
         {
@@ -174,23 +317,111 @@ namespace CapriDesktop
 
         private static int ErrandStart(int i) { return 18+46*i; }
         private static int BreakStart(int i) { return 430+29*i; }
-        internal string ResidentHours(int i)
+        // Only the person in this conversation can volunteer their plans.
+        internal string AskToday(int i)
         {
+            if (!CanChat(i)) return "";
             int time=Life.Clock%750;
+            if (Life.MeetDay==Life.Day && Life.MeetWho==i && Appointment!="")
+                return time<MeetEnd ? "Our plan for today? "+PlacesToMeet[Life.MeetKind]+" at 15:00." : "I'm done for today.";
+            if (OnBreak(i)) return BreakGreeting(i);
+            if (AtMeeting(i)) return Fireworks ? "I came to watch the fireworks from the riverbank." :
+                MarketOpen ? "I'm folding lanterns at the night market." : "I'm spending some time at "+OutingNames[Meeting]+".";
+            if (i>=S.Town.Length)
+            {
+                if (MeetingSlot(i-S.Town.Length)>=0) return "I'm meeting a friend in town today.";
+                if (!ShiftToday(i)) return "I've got today off. What did you have in mind?";
+                if (time>=WorkEnd) return "I'm finished for the day. It's good to see you.";
+                string[] posts={"the pier","the clinic","the tea house","the ferry","the orchard kitchen","the garden",
+                    "the town hall","the joinery","the reef","the joinery","the market"};
+                return "I'm at "+posts[i-S.Town.Length]+" from "+TownTime(WorkStart)+" until "+TownTime(WorkEnd)+".";
+            }
             int job=ErrandStart(i),rest=BreakStart(i);
             if (S.Town[i].Outside!=0)
             {
-                if (ShiftAt(i,time)==1) return "Heads back in "+SecondsUntil(job+ErrandLength-time);
-                if (ShiftAt(i,time)==2) return "Heads back in "+SecondsUntil(rest+BreakLength-time);
-                if (ShiftAt(i,time)==3) return "Heads back in "+SecondsUntil(MarketEnd-time);
-                return "Walking back to work";
+                if (ShiftAt(i,time)==1) return "I'm running errands until "+TownTime(job+ErrandLength)+".";
+                if (ShiftAt(i,time)==2) return "I'm on my break until "+TownTime(rest+BreakLength)+".";
+                if (ShiftAt(i,time)==3) return "I'm helping at the market until "+TownTime(MarketEnd)+".";
+                return "I'm on my way back to work.";
             }
-            if (time<job) return "Errand in "+SecondsUntil(job-time);
-            if (time<rest) return "Break in "+SecondsUntil(rest-time);
-            if (MarketTonight && time<MarketDeparture(i)) return "Leaves in "+SecondsUntil(MarketDeparture(i)-time);
-            return "Errand in "+SecondsUntil(750+job-time);
+            if (time<job) return "I've got an errand to run at "+TownTime(job)+".";
+            if (time<rest) return "I'll take a break at "+TownTime(rest)+".";
+            if (MarketTonight && time<MarketDeparture(i)) return "I'm leaving for the market at "+TownTime(MarketDeparture(i))+".";
+            return "I'll be here for the rest of today.";
         }
-        private static string SecondsUntil(int steps) { return ((steps*32+99)/100)+"s"; }
+
+        internal bool IsTap(int p) { return p==BrewStand && Kind(p)=="crates"; }
+        internal string TapAction { get { return Life.BrewCups==0 ? "Brew" : Life.Clock<Life.BrewReady ? "Check" : "Drink"; } }
+        internal string TapHint
+        {
+            get
+            {
+                if (Life.BrewCups==0) return "Brew three cups with one fresh herb";
+                if (Life.Clock<Life.BrewReady) return "Garden brew ready in "+SecondsUntil(Life.BrewReady-Life.Clock);
+                return "Garden brew   ·   "+Life.BrewCups+" left   ·   +3 HP";
+            }
+        }
+        private void StartBrew()
+        {
+            Life.BrewDay=Life.Day;
+            Life.BrewReady=Life.Clock+50;
+            Life.BrewCups=3;
+            Dirty=true;
+        }
+        private string ServeBrew()
+        {
+            if (Life.BrewCups==0)
+            {
+                if (Held("fresh herbs")==0) return "Bring one fresh herb for the next batch.";
+                Give("fresh herbs",-1);
+                StartBrew();
+            }
+            if (Life.Clock<Life.BrewReady) return TapHint;
+            if (S.Health>=10) return "Full health. Save a cup for later.";
+            Life.BrewCups--;
+            S.Health=Math.Min(10,S.Health+3);
+            Dirty=true;
+            return "A cup of garden brew. "+Life.BrewCups+" left.";
+        }
+
+        internal string WorkOffer(int i)
+        {
+            if (i<S.Town.Length || !CanChat(i) || !OnDuty(i) || Speaker(i).Outside!=WorkSpot(i)) return "";
+            switch (i)
+            {
+                case 6: return Together && Life.Health<10 ? "Pet care · 2 coins" : "";
+                case 7: return Life.FarmStock[1]>0 && Open(1) ? "Lunch · 2 coins" : "";
+                case 9: return !IsTap(BrewStand) ? "" : Life.BrewCups==0 ? "Brew · 1 herb" : TapAction+" garden brew";
+                case 12: return "1 board · 2 logs";
+                default: return "";
+            }
+        }
+        internal string AcceptWork(int i)
+        {
+            if (WorkOffer(i)=="") return "I can't do that just now.";
+            if (i==9) return ServeBrew();
+            if (i==12)
+            {
+                if (S.Timber<2) return "Bring me two logs and I'll cut a board.";
+                S.Timber-=2;
+                S.Boards++;
+                Dirty=true;
+                return "One board. Mind the rough edge.";
+            }
+            if (S.Coins<2) return "You'll need two coins.";
+            S.Coins-=2;
+            Dirty=true;
+            if (i==6)
+            {
+                Life.Health=Math.Min(10,Life.Health+4);
+                return "All patched up. Give your pet a little rest.";
+            }
+            Life.FarmStock[1]--;
+            S.Meals++;
+            return "I packed you a lunch from today's delivery.";
+        }
+        internal const int DayTick=8;
+        private static string SecondsUntil(int steps) { return ((steps*DayTick*32+999)/1000)+"s"; }
 
         // One search per trip, or when the next step or destination changes.
         // Walk the live tile graph so both bridges, gates and player fences apply.
@@ -238,6 +469,10 @@ namespace CapriDesktop
                 if (!Open(i)) continue;
                 var n=S.Town[i];
                 int shift=ShiftAt(i,Life.Clock);
+                if (MeetingReserved(i)) shift=0;
+                if (n.Outside==0 && MeetingReserved(i)) PrepareMeeting(i);
+                if (BookedNow(i) && Life.MeetKind==1 && WalkToDock(n,ShopStep(i))) continue;
+                if (n.Outside==0 && shift==3) DressAtHome(i,Season==1 ? 1 : 4);
                 n.Bench=0;
                 if (n.Outside==0 && shift==0) continue;
                 int home=ShopStep(i);
@@ -296,6 +531,7 @@ namespace CapriDesktop
                     {
                         n.Arrived=true;
                         n.ErrandDay=shift==1 ? Life.Day : 0;
+                        if (i==0 && shift==1) CollectFarmDelivery();
                         Dirty=true;
                         for(int j=0;j<4;j++) if(At(start+Steps[j])==n.Stop) n.Facing=j;
                         if (shift==3) n.Facing=i==0 || i==4 ? 1 : i==3 ? 3 : 2;
@@ -349,7 +585,7 @@ namespace CapriDesktop
                 DiveNeighbour n = S.Town[i];
                 if (n == null || n.Paid < 0 || n.Paid > TotalCost(i) || n.Done < 0 || n.Specials < 0 || n.Specials > n.Done ||
                     n.Chats<0 || n.Chats>n.ChatDay || n.ChatDay>Life.Day || (n.Chats==0)!=(n.ChatDay==0) ||
-                    n.Reply<0 || n.Reply>1 ||
+                    n.Reply<0 || n.Reply>1 || !ValidProject(n) ||
                     (Open(i) ? Kind(S.Lots[i]) != Buildings[i] || n.Paid != TotalCost(i) :
                         Kind(S.Lots[i]) != "site" || n.Done > 0 || n.Accepted || n.Chats>0))
                     throw new InvalidDataException("Unknown plot");
@@ -380,6 +616,11 @@ namespace CapriDesktop
             if (amount == 0) { Message = "Bring " + NameOf(part) + " for the " + StageName(i).ToLowerInvariant(); return; }
             Give(part, -amount);
             S.Town[i].Paid += amount;
+            if (Stage(i)!=stage)
+            {
+                FitShop(i,Stage(i));
+                if (Stage(i)==3) SeparateFurniture(false);
+            }
             Revision++;
             Message = Stage(i) != stage ? "Finished the " + before.ToLowerInvariant() : "Added " + amount + " " + NameOf(part);
         }
@@ -424,6 +665,39 @@ namespace CapriDesktop
             }
         }
 
+        // Lucy collects one ripe community crop per order at the cart.
+        // Only the original market beds participate. A player harvest or
+        // replant takes a bed out of the rotation permanently.
+        internal void CollectFarmDelivery()
+        {
+            if (Life.HarvestDay==Life.Day || Life.MarketBeds==null) return;
+            Life.HarvestDay=Life.Day;
+            for(int line=0;line<3;line++)
+            {
+                if (Life.FarmStock[line]>=6 || (line>0 && !Open(1))) continue;
+                int selected=0;
+                foreach(int p in Life.MarketBeds)
+                {
+                    if (Z(p)!=3 || Kind(p)!="neoni-grow-bed-mature" || !S.Plantings.ContainsKey(p) ||
+                        p==S.Player || p==S.Her || S.Watered.ContainsKey(p)) continue;
+                    int crop=Plant(p);
+                    if ((line==2 ? crop==2 : line==1 ? crop==4 || crop==6 : crop==0) &&
+                        (selected==0 || p<selected)) selected=p;
+                }
+                if (selected==0) continue;
+                S.Pieces[selected]="neoni-grow-bed-seedlings";
+                S.Due[selected]=Now+GrowthTime(selected);
+                ResourceRevision++;
+                Life.FarmStock[line]+=line==2 ? 3 : 1;
+            }
+            Dirty=true;
+        }
+
+        internal static int FarmLine(int i,int slot)
+        {
+            return i==0 && slot==0 ? 0 : i==1 && (slot==0 || slot==1) ? slot+1 : -1;
+        }
+
         internal void Trade(bool sell, int slot = 0)
         {
             int i = Shop;
@@ -432,6 +706,8 @@ namespace CapriDesktop
             {
                 if (Count(S.Crop) < 1) { Message = "No " + Food[S.Crop] + " to sell"; return; }
                 Add(S.Crop, -1);
+                if (i==0) Life.FarmStock[0]++;
+                if (i==1) Life.FarmStock[S.Crop==2 ? 2 : 1]++;
                 S.Coins += 3;
                 Message = "Sold one " + Food[S.Crop] + "    +3 coins";
                 return;
@@ -439,6 +715,9 @@ namespace CapriDesktop
             if (slot < 0 || slot >= Stockrooms[i].Length) return;
             DiveNeighbour n = S.Town[i];
             DiveOffer offer = Stockrooms[i][slot];
+            int supply=FarmLine(i,slot);
+            if (supply>=0 && Life.FarmStock[supply]<=0)
+            { Message="Sold out   ·   Bring a crop or wait for the cart"; return; }
             if (slot == 2 && n.Specials >= n.Done) { Message = "Complete a request to restock this special"; return; }
             if (S.Coins < offer.Price) { Message = "Need more coins"; return; }
             if (offer.Item == "heal")
@@ -448,6 +727,7 @@ namespace CapriDesktop
             }
             else Give(offer.Item, offer.Count);
             S.Coins -= offer.Price;
+            if (supply>=0) Life.FarmStock[supply]--;
             if (slot == 2) n.Specials++;
             Dirty = true;
             Message = offer.Label + "    •    " + S.Coins + " coins left";

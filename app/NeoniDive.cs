@@ -100,7 +100,8 @@ namespace CapriDesktop
             private readonly List<Keys> directions = new List<Keys>();
             private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
             private long lastFrame, lastWalk;
-            private int pendingFace = -1, logicTime, pendingDoor;
+            private const int TurnDelay=135;
+            private int pendingFace = -1, logicTime, pendingDoor, turnWait;
             private int tick, selection, look, progress, flash, target, messageUntil;
             private int hovered, moving, turns;
             private Point buildCursor;
@@ -112,7 +113,11 @@ namespace CapriDesktop
             private bool building, guide, choosing, saveFailed;
             private Point origin;
             private const int TopBar = 52, BottomBar = 76;
-            private bool Busy { get { return atlas!=null || festival || talking>=0 || household || journal || choosing || guide || basket || counter != 0 || world.Job >= 0 || world.Shop >= 0; } }
+            private bool calendar;
+#if CHECKS
+            private bool roster;
+#endif
+            private bool Busy { get { return calendar || atlas!=null || festival || talking>=0 || household || journal || choosing || guide || basket || counter != 0 || world.Job >= 0 || world.Shop >= 0; } }
             private bool basket;
             private int food;
             private readonly string[] stock = new string[DiveWorld.Meal + 1];
@@ -226,7 +231,11 @@ namespace CapriDesktop
                     {
                         world.AnimateLife();
                         if (world.FishingStep()) ShowMessage();
-                        if (!building && adopting<0 && tick%10==0) world.LifeStep();
+                        if (!building && adopting<0)
+                        {
+                            if (tick%DiveWorld.DayTick==0) world.TownStep();
+                            if (tick%10==0) world.HouseholdStep();
+                        }
                         if (world.Swing > 0) world.Swing--;
                         if (world.Hurt > 0) world.Hurt--;
                         if (world.Damage > 0) world.Damage--;
@@ -236,7 +245,7 @@ namespace CapriDesktop
                             world.Chase();
                             if (before != world.Level) { ClearWalk(); ShowMessage(); }
                         }
-                        if (!building && held.Contains(Keys.Space)) world.Strike();
+                        if (!building && !Gathering && held.Contains(Keys.Space)) world.Strike();
                     }
                 }
                 if (!Busy && owner.diveMic!=this) world.LifeFraction=logicTime/32f;
@@ -258,6 +267,7 @@ namespace CapriDesktop
             {
                 gathering = 0;
                 directions.Clear();
+                turnWait=0;
                 pendingFace = -1;
                 pendingDoor=0;
                 world.StepLeft = 0;
@@ -267,13 +277,18 @@ namespace CapriDesktop
 
             private void WalkFrame(int elapsed)
             {
+                if (turnWait>0)
+                {
+                    turnWait=Math.Max(0,turnWait-elapsed);
+                    if (turnWait>0) return;
+                }
                 double left = world.StepLeft;
                 world.StepLeft = Math.Max(0,left-elapsed);
                 if (world.StepLeft > 0) return;
                 int face = pendingFace;
                 pendingFace = -1;
                 if (face < 0 && directions.Count > 0) face = Face(directions[directions.Count-1]);
-                int door=face<0 ? 0 : world.At(s.Player+DiveWorld.Steps[face]);
+                int door=face<0 ? 0 : world.ApproachDoor(face);
                 if (building && world.Doorway(door)) { world.Walk=0; return; }
                 if (door!=0 && session.LoadingDoor(door) && world.AtDoorway(door,face))
                 {
@@ -290,7 +305,7 @@ namespace CapriDesktop
                         ShowMessage();
                         SaveTown();
                     }
-                    else if (left > 0) world.StepLeft -= elapsed-left;
+                    else if (left > 0) world.StepLeft = Math.Max(0,world.StepLeft-(elapsed-left));
                     lastWalk = clock.ElapsedMilliseconds;
                     if (world.Level==before) messageUntil = Math.Min(messageUntil,tick+16);
                 }
@@ -303,6 +318,19 @@ namespace CapriDesktop
                 gathering = 0;
                 directions.Add(key);
                 pendingFace = Face(key);
+                // Only the first press from rest waits. A held route can
+                // still corner or reverse without a pause between tiles.
+                if (world.StepLeft<=0 && (directions.Count==1 || turnWait>0))
+                {
+                    if (world.CastTicks==0 && world.Seated==0 && s.Facing!=pendingFace)
+                    {
+                        s.Facing=pendingFace;
+                        world.Dirty=true;
+                    }
+                    turnWait=TurnDelay;
+                    Invalidate();
+                    return;
+                }
                 // A reversal retraces the unfinished part immediately, without jumping a tile.
                 if (world.StepLeft > 0 && world.Previous == s.Player + DiveWorld.Steps[pendingFace])
                 {
@@ -336,10 +364,11 @@ namespace CapriDesktop
             protected override void OnKeyUp(KeyEventArgs e)
             {
                 held.Remove(e.KeyCode);
-                if (directions.Remove(e.KeyCode) && directions.Count > 0)
+                if (directions.Remove(e.KeyCode))
                 {
                     if (pendingFace==Face(e.KeyCode)) pendingFace=-1;
-                    if (world.StepLeft==0 && !Busy && owner.diveMic!=this) WalkFrame(0);
+                    if (directions.Count==0) turnWait=0;
+                    else if (world.StepLeft==0 && !Busy && owner.diveMic!=this) WalkFrame(0);
                 }
                 if (e.KeyCode == Keys.E) owner.ReleaseDiveMic(this);
                 base.OnKeyUp(e);
@@ -347,7 +376,9 @@ namespace CapriDesktop
 
             private void Cancel()
             {
-                if (atlas!=null) CloseMap();
+                if (calendar) calendar=false;
+                else if (social>0) social=0;
+                else if (atlas!=null) CloseMap();
                 else if (festival) festival=false;
                 else if (talking>=0) ClearChat();
                 else if (household) household=false;
@@ -407,6 +438,14 @@ namespace CapriDesktop
                 if (key == Keys.F3) { counters = !counters; Invalidate(); return; }
                 if (key==Keys.Escape && world.CastTicks>0) { world.CastTicks=0; return; }
                 if (key == Keys.Escape) { Cancel(); return; }
+#if CHECKS
+                if (key==Keys.N && (calendar || (!Busy && !building)))
+                { ClearWalk(); roster=!calendar || !roster; calendar=roster; return; }
+                if (key==Keys.L && calendar && roster) { roster=false; return; }
+                if (!calendar) roster=false;
+#endif
+                if (calendar) { if (key==Keys.L || key==Keys.F || key==Keys.Enter) calendar=false; return; }
+                if (key==Keys.L && !Busy && !building) { ClearWalk(); calendar=true; return; }
                 if (atlas!=null) { if (key==Keys.M) CloseMap(); return; }
                 if (owner.diveMic == this) return;
                 if (talking>=0) { ChatKey(key); return; }
@@ -454,6 +493,12 @@ namespace CapriDesktop
                 if (key==Keys.Z) { ToggleCloseView(); return; }
                 if (key == Keys.OemMinus || key == Keys.Subtract) Zoom(-8);
                 if (key == Keys.Oemplus || key == Keys.Add) Zoom(8);
+                if (!building && key==Keys.X && world.CastTicks==0 && world.Swing==0 && !Gathering)
+                {
+                    world.ChangeCarry();
+                    ShowMessage();
+                    return;
+                }
                 if (!building && key>=Keys.D1 && key<=Keys.D4)
                 {
                     world.Equip((int)key-(int)Keys.D1);
@@ -490,8 +535,14 @@ namespace CapriDesktop
                     if (world.CastTicks==0) { ShowMessage(); SaveTown(); }
                     return;
                 }
-                if (key == Keys.F || key == Keys.E) Interact(world.Nearby());
-                if (key == Keys.Space) world.Strike();
+                if (key == Keys.F || key == Keys.E)
+                {
+                    int at=ActionTarget();
+                    if (key==Keys.F && world.Cave && at==0 && !Gathering) world.Strike();
+                    else if (at!=0 && world.ChatTarget(at)>=0 && world.SpeakerAt(at)>=0) StartChat(world.ChatTarget(at));
+                    else Interact(at);
+                }
+                if (key == Keys.Space && !Gathering) world.Strike();
             }
 
             private void Choose()
@@ -499,7 +550,7 @@ namespace CapriDesktop
                 bool first = s.Look < 0;
                 s.Look = look; choosing = false; world.Dirty = true;
                 SaveTown();
-                if (first) Notice("Welcome home    •    H for your field guide");
+                if (first) Notice("Lee left a Tide blade and Justin's spare rod for you    •    H for help");
             }
 
             private void Interact(int at)
@@ -788,6 +839,22 @@ namespace CapriDesktop
                 if (!Body.Contains(e.Location)) return;
                 e=InGame(e);
                 if (owner.diveMic == this) return;
+                if (calendar)
+                {
+#if CHECKS
+                    if (roster && new Rectangle(Body.Width/2+45,Body.Height/2-166,142,35).Contains(e.Location))
+                    { roster=false; return; }
+#endif
+                    calendar=false;
+                    return;
+                }
+                if (!Busy && !building && e.Y>=TopBar+8 && e.Y<TopBar+39 && e.X>=322 && e.X<590)
+                {
+#if CHECKS
+                    roster=false;
+#endif
+                    ClearWalk(); calendar=true; return;
+                }
                 if (atlas!=null)
                 {
                     if (e.Button==MouseButtons.Right || (e.Y<50 && e.X>Body.Width-140)) CloseMap();

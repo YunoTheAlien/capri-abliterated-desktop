@@ -1141,7 +1141,7 @@ namespace CapriDesktop
         // Each line keeps its cause and its fix inside the note that shows it.
         private void SmokeSmallWording(List<string> checks)
         {
-            // A14: her brain's and HD voice's server zips pass their checksum first, so a missing .exe means antivirus took it.
+            // A14 checks the missing server messages. Details moved to external AV file.
             foreach (string gone in new[] { Engine.ServerGone, QwenVoice.ServerGone })
                 if (gone.Length > 70 || !gone.StartsWith("Your antivirus", StringComparison.Ordinal) || !gone.EndsWith(" Allow it, then try again.", StringComparison.Ordinal))
                     throw new Exception("A missing server line doesn't name the antivirus and the fix inside its note: " + gone);

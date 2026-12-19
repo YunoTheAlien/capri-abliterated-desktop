@@ -56,6 +56,6 @@ public sealed partial class Valley
             }
             changed=true;
         }
-        return changed;
+        return TableTime(ms) | changed;
     }
 }

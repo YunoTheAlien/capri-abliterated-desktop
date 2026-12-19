@@ -21,7 +21,7 @@ namespace CapriDesktop
         internal static string Titled(string path)
         {
             // Kept by the file's time and size: her list asks for every pack's title often, and opening each file every
-            // time held her window for seconds behind a slow disk or a scanner.
+            // time held her window for seconds on a slow disk. Details moved to external AV file.
             FileInfo about;
             try { about = string.IsNullOrEmpty(path) ? null : new FileInfo(path); }
             catch (Exception) { about = null; }

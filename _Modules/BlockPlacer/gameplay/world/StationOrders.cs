@@ -112,10 +112,12 @@ public sealed partial class ExplorerState
         var stock=new Sources(this,[job.Stock]);
         if(stock.Capacity(job.Product,recipe)<job.Count)return "Check tools and pack space";
         int n=checked((int)stock.OutputFor(recipe,job.Count));
-        stock.Pay(recipe,job.Count,job.Product,job.ToolRows);Give(job.Product,n);
+        var tool=stock.Pay(recipe,job.Count,job.Product,job.ToolRows);
+        Give(job.Product,n);
         land.SetOrder(h.Target,null);
         if(Valley.CanPlace(job.Product) || WorkshopRecipes.Tool(job.Product) ||
-           job.Product is Pick or Hatchet or IronPick or BuilderHammer or FishingRod or Clippers)Equip(job.Product);
+           job.Product is Pick or Hatchet or IronPick or Shovel or BuilderHammer or FishingRod or Clippers)Equip(job.Product);
+        land.FinishedTool(h.Target,job.Product,tool);
         return null;
     }
 }

@@ -93,7 +93,7 @@ namespace CapriDesktop
 
         private static Bitmap ReadSheet(string art,string key)
         {
-            using (var data=new MemoryStream(ModWeb.Read(art,"dive-"+key+".png")))
+            using (var data=new MemoryStream(ModWeb.Read(art,key=="house-dishes" ? "dishes.png" : "dive-"+key+".png")))
             using (Image loaded=Image.FromStream(data))
             {
                 Bitmap source=new Bitmap(loaded);
@@ -1048,16 +1048,55 @@ namespace CapriDesktop
 
         // Offset from the centre of a standing traveller's tile. In profile
         // the near hand hangs at the belt, not at the leading edge of the face.
-        internal static Point GripOffset(int facing,int cell)
+        // Measured from the centred feet of the upright and extended-arm frames.
+        internal static Point GripOffset(int facing,int cell,bool reaching)
         {
             int side=facing>=2 ? -1 : 1;
-            return new Point(side*cell*((facing&1)==0 ? 11 : 2)/64,cell*10/64);
+            int dx=(facing&1)==0 ? 12 : reaching ? 21 : 2;
+            int dy=reaching ? (facing==2 ? 54 : 52) : 42;
+            return new Point(side*cell*dx/64,-cell*dy/64);
+        }
+
+        // Common tool coordinates: shaft on x=0, wrapped grip on y=0, tip up.
+        private static readonly int[] Shafts={225,577,955,1322,190,575,932,1322};
+        private static readonly int[] ToolWidths={170,208,200,194,270,298,226,170};
+        internal void HandTool(Graphics g,int index,float x,float y,float angle,float length,int side)
+        {
+            Bitmap sheet=Picture("hand-tools");
+            if (sheet==null) return;
+            int width=ToolWidths[index];
+            var state=g.Save();
+            g.TranslateTransform(x,y);
+            g.RotateTransform(angle);
+            float scale=length/386f;
+            g.ScaleTransform(side*scale,scale);
+            g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+            g.DrawImage(sheet,new Rectangle(-width/2,-400,width,488),
+                new Rectangle(Shafts[index]-width/2,index<4 ? 9 : 521,width,488),GraphicsUnit.Pixel);
+            g.Restore(state);
+        }
+
+        private void CastLine(Graphics g,int cell,int tick,int grip,int hand,int dir,float angle,int fx,int fy,int water,bool hooked)
+        {
+            float length=cell*1.18f;
+            int tip=grip+(int)(Math.Sin(angle*Math.PI/180)*length);
+            int top=hand-(int)(Math.Cos(angle*Math.PI/180)*length);
+            HandTool(g,7,grip,hand,angle,length,dir);
+            using (var line=new Pen(Color.FromArgb(202,Color.Ivory),Math.Max(1,cell/44f)))
+            {
+                g.DrawBezier(line,tip,top,fx,top,fx,water,fx,fy);
+                int r=Math.Max(3,(hooked ? 12+tick%14 : 9+tick%6)*cell/Unit);
+                g.DrawEllipse(line,fx-r,fy-r/2,2*r,r);
+            }
+            int half=Math.Max(2,cell*6/Unit);
+            Oval(g,Color.Ivory,fx-half,fy-half*3/2,2*half,2*half-1);
+            Oval(g,Color.OrangeRed,fx-half+1,fy-half*5/3,2*half-2,half+1);
         }
 
         private void FishingLine(Graphics g,int cell,int tick)
         {
             int p=World.S.Player, x=DiveWorld.X(p)*cell+cell/2, y=DiveWorld.Y(p)*cell;
-            int dock=DiveWorld.Docks[World.FishingDock], dir=DiveWorld.CastDirection(dock);
+            int dock=World.FishingSpot, dir=DiveWorld.CastDirection(dock);
             if (World.CastTicks>0)
             {
                 Point step=Shift(p,World.Previous,cell);
@@ -1065,21 +1104,11 @@ namespace CapriDesktop
                 int fx=(DiveWorld.X(dock)+1)*cell+dir*cell*8/5;
                 int fy=y+cell*2/3+(int)(Math.Sin(tick*.24)*3);
                 y+=step.Y;
-                Point offset=GripOffset(World.S.Facing,cell);
-                int grip=x+offset.X,hand=y+cell/2+offset.Y;
-                int tip=grip+dir*cell*(World.Hooked ? 8 : 10)/10,top=hand-cell*(World.Hooked ? 9 : 7)/10;
-                using (var pole=new Pen(Color.SaddleBrown,cell/16f))
-                using (var line=new Pen(Color.FromArgb(202,Color.Ivory),Math.Max(1,cell/44f)))
-                {
-                    g.DrawLine(pole,grip,hand,tip,top);
-                    g.DrawLine(line,grip,hand-2,tip,top-2);
-                    Oval(g,Color.FromArgb(255,188,136,75),grip-cell/18,hand-cell/18,cell/9,cell/9);
-                    g.DrawBezier(line,tip,top,fx,top,fx,y,fx,fy);
-                    int r=World.Hooked ? 12+tick%14 : 9+tick%6;
-                    g.DrawEllipse(line,fx-r,fy-r/2,2*r,r);
-                }
-                Oval(g,Color.Ivory,fx-6,fy-9,12,11);
-                Oval(g,Color.OrangeRed,fx-5,fy-10,10,7);
+                Point offset=GripOffset(World.S.Facing,cell,true);
+                int grip=x+offset.X,hand=y+cell+offset.Y;
+                float cast=Math.Min(1,(World.CastTicks+World.LifeFraction)/9f);
+                float angle=dir*(World.Hooked ? 22 : -20+70*cast);
+                CastLine(g,cell,tick,grip,hand,dir,angle,fx,fy,y,World.Hooked);
                 if (World.Hooked) Label(g,"!",Color.Gold,fx-16,fy-55,32,40,30);
             }
             if (World.StepLeft>0 || (World.CastTicks>0 && !World.Hooked)) return;
@@ -1088,66 +1117,168 @@ namespace CapriDesktop
             Label(g,World.RodHint,World.Hooked ? Color.Gold : Color.White,x-47,y-42,94,26,17);
         }
 
-        private static readonly Rectangle[] RelicArt={
-            Rectangle.FromLTRB(109,7,299,346),Rectangle.FromLTRB(480,3,672,346),
-            Rectangle.FromLTRB(860,4,1052,346),Rectangle.FromLTRB(1244,6,1419,346)
-        };
         private static readonly Color[] Magic={Color.Aqua,Color.Violet,Color.Orange,Color.SpringGreen};
 
         internal void RelicIcon(Graphics g,int index,Rectangle box)
         {
-            Bitmap sheet=Picture("relics");
-            if (sheet!=null) g.DrawImage(sheet,box,RelicArt[index],GraphicsUnit.Pixel);
+            HandTool(g,index,box.X+box.Width/2,box.Y+box.Height*.82f,0,box.Height*.8f,1);
         }
 
-        private void DrawRelic(Graphics g,int x,int y,int cell,int facing)
+        // A carry pose has a socket even if no prop is supplied. Actors
+        // retain their own outfit, colours and walking legs. The upper
+        // body stays in the reaching frame while the feet change stride.
+        internal enum Hold { Free, Single, Both }
+        private void CarryBody(Graphics g,int actor,int x,int y,int cell,int face,int frame)
         {
-            int index=World.S.Relic,side=facing>=2 ? -1 : 1;
-            Color colour=Magic[index];
-            float t=1-Math.Max(0,World.Swing-World.LifeFraction)/(World.Wand ? 11f : 6f);
-            // The sprite points up. Rotate around its handle and mirror the
-            // curved edge in the left hand. North draws behind the traveller.
-            Point offset=GripOffset(facing,cell);
-            float gripX=x+offset.X,gripY=y-cell/2+offset.Y;
-            float angle=facing*90;
-            if (World.Swing==0) angle+=facing==0 ? 20 : facing==2 ? 28 : -side*38;
-            else if (!World.Wand) angle+=side*(t-.5f)*124;
-            else if (facing==0) angle=12;
-            float length=cell*(World.Wand ? .64f : .74f);
-            double radians=angle*Math.PI/180;
-            Point tip=new Point((int)Math.Round(gripX+Math.Sin(radians)*length),
-                (int)Math.Round(gripY-Math.Cos(radians)*length));
-            var state=g.Save();
-            g.TranslateTransform(gripX,gripY);
-            g.RotateTransform(angle);
-            g.ScaleTransform(side,1);
-            int width=cell/2;
-            RelicIcon(g,index,new Rectangle(-width/2,-(int)length,width,cell*9/10));
-            g.Restore(state);
-            if (World.Swing==0) return;
-            if (World.Wand && World.SpellPath.Count>0)
+            if (actor<PartySheets.Length) DrawFrame(g,PartySheets[actor],face,frame,x,y,cell*3/2);
+            else DrawPerson(g,actor-PartySheets.Length,face,frame,x,y,cell*3/2);
+        }
+
+        private void CarryPart(Graphics g,int prop,Point grip,int cell,int face,int phase)
+        {
+            if (prop<0) return;
+            int side=face>=2 ? -1 : 1;
+            int x=grip.X,y=grip.Y;
+            int sway=phase==1 ? 4 : phase==2 ? -4 : 0;
+            if (prop<8)
             {
-                using (var glow=new Pen(Color.FromArgb((int)(130*(1-t)),colour),8))
-                using (var core=new Pen(Color.FromArgb((int)(245*(1-t)),Color.White),2))
+                int tilt=prop==7 ? 14 : prop>=4 ? ((face&1)==0 ? 28 : 12) : face==2 ? 48 : 28;
+                HandTool(g,prop,x,y,side*(tilt+sway),cell*(prop==7 ? 1.14f : prop>=4 ? .78f : .9f),side);
+                return;
+            }
+            int width=cell*3/5;
+            if (prop==8)
+            {
+                Bitmap plate=Picture("gatherings");
+                if (plate==null) return;
+                FestivalPiece(g,plate,Tray,x,y-cell/18,width);
+                FestivalPiece(g,plate,JadeCup,x-cell/10,y-cell/7,cell/6);
+                FestivalPiece(g,plate,RedCup,x+cell/10,y-cell/7,cell/6);
+            }
+            else if (prop==9) StreetIcon(g,"neoni-parcel",new Rectangle(x-width/2,y-width*4/5,width,width),0);
+            else if (prop==10)
+            {
+                Bitmap dishes=Picture("house-dishes");
+                if (dishes!=null && dishes.Width>=1232 && dishes.Height>=112)
+                    g.DrawImage(dishes,new Rectangle(x-width/2,y-width/2,width,width*3/5),
+                        new Rectangle(1120,0,112,112),GraphicsUnit.Pixel);
+                else CarryPart(g,8,grip,cell,face,phase);
+            }
+        }
+
+        internal static Point CarryGrip(int x,int y,int cell,int face,int phase,Hold pose)
+        {
+            Point grip=GripOffset(face,cell,true);
+            if (pose==Hold.Both && (face&1)==0) grip.X=0;
+            return new Point(x+grip.X,y+grip.Y+(phase==0 ? 0 : cell/42));
+        }
+
+        private void Carry(Graphics g,int actor,int x,int y,int cell,int face,int phase,Hold pose,int prop=-1)
+        {
+            if (pose==Hold.Free) { CarryBody(g,actor,x,y,cell,face,phase); return; }
+            Point grip=CarryGrip(x,y,cell,face,phase,pose);
+            if (face==0) CarryPart(g,prop,grip,cell,face,phase);
+            int waist=y-cell*5/8,top=y-2*cell;
+            var legs=g.Save();
+            g.SetClip(Rectangle.FromLTRB(x-cell,waist,x+cell,y+1),CombineMode.Intersect);
+            CarryBody(g,actor,x,y,cell,face,phase);
+            g.Restore(legs);
+            int sections=pose==Hold.Both && (face&1)==0 ? 2 : 1;
+            for(int half=0;half<sections;half++)
+            {
+                var state=g.Save();
+                int left=half==0 ? x-cell : x;
+                int right=x+cell;
+                int shoulder=y-cell*17/16;
+                if (half==0)
                 {
-                    Point from=tip;
-                    for (int i=World.SpellPath.Count-2;i>=0;i--)
+                    g.SetClip(Rectangle.FromLTRB(left,top,right,waist),CombineMode.Intersect);
+                    if (sections==2) g.ExcludeClip(Rectangle.FromLTRB(x,shoulder,right,waist));
+                }
+                else g.SetClip(Rectangle.FromLTRB(left,shoulder,right,waist),CombineMode.Intersect);
+                int arm=(face&1)!=0 ? 2 : sections==2 && face==0 ? 2-half : half+1;
+                CarryBody(g,actor,x,y+(phase==0 ? 0 : cell/42),cell,face,arm);
+                g.Restore(state);
+            }
+            if (face!=0) CarryPart(g,prop,grip,cell,face,phase);
+        }
+
+        // Combat shares the same registered hands and feet across the three
+        // presets, Capri and the outfit sheets. Time is local to the attacker.
+        private static float Ease(float t)
+        {
+            t=Math.Max(0,Math.Min(1,t));
+            return t*t*(3-2*t);
+        }
+
+        private void Attack(Graphics g,int actor,int x,int y,int cell,int face,int weapon,float t,int target)
+        {
+            bool magic=(weapon&1)!=0;
+            float load=Ease(t/.28f),cut=Ease((t-.25f)/.34f),recover=Ease((t-.64f)/.36f);
+            float reach=cut-recover;
+            int side=face>=2 ? -1 : 1;
+            int dx=face==1 ? 1 : face==3 ? -1 : 0,dy=face==0 ? -1 : face==2 ? 1 : 0;
+            int travel=(int)(cell*(.16f*reach-.045f*(load-cut)));
+            x+=dx*travel;
+            y+=dy*travel+(int)(cell*.035f*(load-cut));
+            bool extended=t>=.26f && t<.84f;
+            int pose=extended ? ((face&1)==0 ? 1 : 2) : 0;
+            Point hand=GripOffset(face,cell,extended);
+            float gx=x+hand.X,gy=y+hand.Y;
+            float ready=face==0 ? 24 : face==2 ? 32 : -side*42;
+            float wind=face==0 || face==2 ? side : -side;
+            float arc=magic ? 62*(load-cut) : 62*load-116*cut+54*recover;
+            float angle=face*90+ready*(1-load+recover)+wind*arc;
+            float size=cell*(magic ? .84f : .98f);
+            double radians=angle*Math.PI/180;
+            float tipX=gx+(float)Math.Sin(radians)*size,tipY=gy-(float)Math.Cos(radians)*size;
+            if (face==0) HandTool(g,weapon,gx,gy,angle,size,side);
+            if (actor<PartySheets.Length) DrawFrame(g,PartySheets[actor],face,pose,x,y,cell*3/2);
+            else DrawPerson(g,actor-PartySheets.Length,face,pose,x,y,cell*3/2);
+            if (face!=0) HandTool(g,weapon,gx,gy,angle,size,side);
+            Color ink=Magic[weapon];
+            if (magic)
+            {
+                float flight=Ease((t-.46f)/.42f);
+                float tx=target==0 ? tipX+dx*cell : (DiveWorld.X(target)+.5f)*cell;
+                float ty=target==0 ? tipY+dy*cell : (DiveWorld.Y(target)+.5f)*cell;
+                float px=tipX+(tx-tipX)*flight,py=tipY+(ty-tipY)*flight;
+                float r=cell*(.035f+.12f*load+.12f*Ease((t-.8f)/.2f));
+                int alpha=(int)(235*(1-Ease((t-.86f)/.14f)));
+                if (flight>0)
+                {
+                    float trail=Math.Max(0,flight-.28f);
+                    using (var ray=new Pen(Color.FromArgb(alpha/2,ink),Math.Max(1,cell*.07f)))
+                        g.DrawLine(ray,tipX+(tx-tipX)*trail,tipY+(ty-tipY)*trail,px,py);
+                }
+                using (var haze=new SolidBrush(Color.FromArgb(alpha/3,ink)))
+                using (var core=new SolidBrush(Color.FromArgb(alpha,Color.White)))
+                using (var ring=new Pen(Color.FromArgb(alpha,ink),Math.Max(1,cell/32)))
+                {
+                    g.FillEllipse(haze,px-r*1.6f,py-r*1.6f,r*3.2f,r*3.2f);
+                    g.DrawEllipse(ring,px-r,py-r,2*r,2*r);
+                    g.FillEllipse(core,px-r*.44f,py-r*.44f,r*.88f,r*.88f);
+                    for(int i=0;i<4;i++)
                     {
-                        int p=World.SpellPath[i];
-                        Point to=new Point(DiveWorld.X(p)*cell+cell/2,DiveWorld.Y(p)*cell+cell/2);
-                        g.DrawLine(glow,from,to);
-                        g.DrawLine(core,from,to);
-                        from=to;
+                        double a=t*5+i*Math.PI/2;
+                        g.DrawLine(ring,px+(float)Math.Sin(a)*r,py+(float)Math.Cos(a)*r,
+                            px+(float)Math.Sin(a)*2*r,py+(float)Math.Cos(a)*2*r);
                     }
-                    int r=4+(int)(cell*t/3);
-                    g.DrawEllipse(glow,from.X-r,from.Y-r,r*2,r*2);
                 }
             }
-            else
+            else if (cut>0 && t<.84f)
             {
-                int radius=(int)(cell*(.32f+t*(World.Wand ? .46f : 1.94f)));
-                using (var ring=new Pen(Color.FromArgb((int)(218*(1-t)),colour),4))
-                    g.DrawArc(ring,x-radius,y-cell/2-radius*2/3,radius*2,radius*4/3,facing*90-246,312);
+                // A short taper follows the cutting edge. It ends inside
+                // the same forward quadrant as the hit test.
+                for(int i=0;i<6;i++)
+                {
+                    float start=Math.Max(0,cut-(i+1)*.085f),end=Math.Max(0,cut-i*.085f);
+                    if (end<=start) continue;
+                    float radius=size*(.94f-.018f*i);
+                    int alpha=(int)((205-30*i)*(1-Ease((t-.57f)/.27f)));
+                    using (var pen=new Pen(Color.FromArgb(alpha,i==0 ? Color.White : ink),Math.Max(1,cell*(.085f-i*.012f))))
+                        g.DrawArc(pen,gx-radius,gy-radius,2*radius,2*radius,face*90-90+wind*(62-116*start),-wind*116*(end-start));
+                }
             }
         }
 
@@ -1170,7 +1301,7 @@ namespace CapriDesktop
                 chairBack=TeaSeat(cell,ref x,ref y);
             }
             if (floor==0) Farm(g,cell,tick,compact);
-            if (floor==3 || (floor>=7 && floor<12)) DrawResidents(g,cell);
+            if (floor==3 || floor==DiveWorld.Harbour || (floor>=7 && floor<12)) DrawResidents(g,cell,tick);
             if (CaveView) CaveCreatures(g,cell,tick,true);
             bool companionHere=DiveWorld.Z(s.Her)==floor;
             bool behind=companionHere && (DiveWorld.Y(s.Her)+1)*cell+HerShift(cell).Y<y;
@@ -1183,19 +1314,34 @@ namespace CapriDesktop
                 if (depth<1) Oval(g,Color.FromArgb((int)(110*(1-depth)),Neon.Ground),x-cell/3,y-cell/6,cell*2/3,cell/5);
                 if (depth==0) CastShadow(g,x,y,cell,false,null);
                 GraphicsState swimmer=Waterline(g,x,y,cell,depth,tick,moving,out line,out bob);
-                bool armed=CaveView && (!Opened || !Window.Gathering);
+                bool working=Opened && Window.Gathering && !moving;
+                bool armed=CaveView && !working;
                 int facing=armed ? World.SpellFacing : s.Facing;
-                if (armed && facing==0) DrawRelic(g,x,y,cell,facing);
-                if (World.Damage % 4 < 3) Actor(g,s.Look,facing,WalkPose(false),x,y+bob,cell*3/2,World.Seated!=0);
+                bool reach=working ? Window.Reaching : World.CastTicks>0;
+                int pose=reach ? ((facing&1)==0 ? 1 : 2) : WalkPose(false);
+                if (working && facing==0) Window.WorkTool(g,x,y,cell);
+                if (armed && s.Look>=0 && World.Swing>0)
+                    Attack(g,DiveWorld.Preset(s.Look),x,y,cell,facing,s.Relic,
+                        1-(World.Swing-World.LifeFraction)/World.SwingSpan,World.SpellPath.Count>0 ? World.SpellPath[0] : 0);
+                else if (World.Damage%4<3)
+                {
+                    int prop=working || depth>0 || World.Seated!=0 || World.CastTicks>0 || (Opened && Window.BuildingNow) ?
+                        -1 : World.Carried;
+                    if (prop>=0 && s.Look>=0)
+                        Carry(g,DiveWorld.Preset(s.Look),x,y,cell,facing,pose,prop>=8 ? Hold.Both : Hold.Single,prop);
+                    else Actor(g,s.Look,facing,pose,x,y+bob,cell*3/2,World.Seated!=0);
+                }
+                if (working && facing!=0) Window.WorkTool(g,x,y,cell);
                 Wake(g,swimmer,x,line,cell,depth,tick,s.Facing,moving);
                 if (chairBack) TeaChairBack(g,cell);
+                if (World.Seated!=0 && s.Facing==0 && World.Kind(World.Seated)==DiveWorld.OfficeChair)
+                    OfficeSeat(g,new Rectangle(DiveWorld.X(World.Seated)*cell,DiveWorld.Y(World.Seated)*cell,cell,cell),0,true);
                 if (World.Damage > 0)
                 {
                     int hit = y - cell*3/2 - (20-World.Damage)*cell/28;
                     Box(g,Neon.Ground,x-32,hit-9,64,20);
                     Label(g,"-2 HP",Neon.Rose,x-32,hit-9,64,20,15);
                 }
-                if (armed && facing!=0) DrawRelic(g,x,y,cell,facing);
             }
             if (companionHere && !behind) DrawCompanion(g,s,cell,tick,compact);
             if (CaveView) CaveCreatures(g,cell,tick,false);
@@ -1227,7 +1373,10 @@ namespace CapriDesktop
             Bitmap sheet=StockCompanion!=null && !StockCompanion() ? walking() : null;
             if (herDepth==0) CastShadow(g,hx+cell/2,hy+cell,cell,true,sheet);
             GraphicsState companion=Waterline(g,hx+cell/2,hy+cell,cell,herDepth,tick+9,paddling,out herLine,out herBob);
-            CompanionPose(g,sheet,hx,hy+herBob,cell);
+            if (World.HerStrike>0 && CaveView && sheet==null)
+                Attack(g,3,hx+cell/2,hy+cell,cell,World.DefendFace,World.DefendWeapon,
+                    1-(World.HerStrike-World.LifeFraction)/14f,World.DefendTarget);
+            else CompanionPose(g,sheet,hx,hy+herBob,cell);
             Wake(g,companion,hx+cell/2,herLine,cell,herDepth,tick+9,World.HerFacing,paddling);
             if (!compact)
             {
@@ -1245,19 +1394,13 @@ namespace CapriDesktop
                     for (int person=0;person<DiveWorld.NamesInTown.Length;person++)
                     {
                         var resident=World.Speaker(person);
-                        if (resident.Outside==0) continue;
+                        if (DiveWorld.Z(resident.Outside)!=floor) continue;
                         int gap=hy-DiveWorld.Y(resident.Outside)*cell;
                         if (Math.Abs(hx-DiveWorld.X(resident.Outside)*cell)<cell/3+42 && gap>cell/3 && gap<cell*4/3+21)
                             badge=hy+cell+2;
                     }
                 Box(g, Neon.Deep, hx + cell / 2 - 42, badge, 84, 19);
                 Label(g, Brain.HerName, World.HerHurt>0 ? Neon.Rose : Neon.Cyan, hx + cell / 2 - 42, badge, 84, 19, 13);
-            }
-            if (World.HerStrike>6)
-            {
-                int radius=cell*(15-World.HerStrike)/4;
-                using (Pen ring=new Pen(Neon.Amber,3))
-                    g.DrawEllipse(ring,hx+cell/2-radius,hy+cell/2-radius,2*radius,2*radius);
             }
         }
 
@@ -1375,6 +1518,28 @@ namespace CapriDesktop
             Rectangle visible = Rectangle.Intersect(bounds,Rectangle.FromLTRB(
                 (int)Math.Floor(clip.Left/cell)-1,(int)Math.Floor(clip.Top/cell)-1,
                 (int)Math.Ceiling(clip.Right/cell)+1,(int)Math.Ceiling(clip.Bottom/cell)+1));
+            if (level==DiveWorld.Harbour)
+            {
+                int previous=floor;
+                floor=level;
+                try
+                {
+                    Bitmap shore=Picture("coast"),ship=Picture("ferry");
+                    if (shore!=null) g.DrawImage(shore,cell,cell,bounds.Width*cell,bounds.Height*cell);
+                    int w=9*cell,x=17*cell+cell/2,y=16*cell+(int)(Math.Sin(tick*.04)*cell/24);
+                    if (ship!=null)
+                    {
+                        int h=w*ship.Height/ship.Width;
+                        Oval(g,Color.FromArgb(85,Neon.Ground),x+cell/3,y-cell/2,w-cell,cell*2/3);
+                        g.DrawImage(ship,x,y-h,w,h);
+                    }
+                    Daylight(g,visible,cell);
+                    Actors(g,cell,tick,compact);
+                    if (!compact && World.FishingDock>=0) FishingLine(g,cell,tick);
+                }
+                finally { floor=previous; g.Restore(state); }
+                return;
+            }
             Cache(level,bounds,visible);
             if (!visible.IsEmpty)
                 DrawLayer(g,ground,bounds,visible,cell,compact);
@@ -1383,13 +1548,14 @@ namespace CapriDesktop
             if (floor==3) Reflections(g,visible,cell,tick);
             else PondGlints(g,visible,cell,tick);
             if (floor==3 && (building || cell<64)) TownSigns(g,visible,cell);
-            if (floor==3 && !building) FestivalDusk(g,visible,cell);
+            if ((floor==0 || floor==3) && !building) Daylight(g,visible,cell);
             DrawLights(g,visible,cell);
             if (floor==0) PastureGates(g,visible,cell,compact);
             if (!building) Weather(g,visible,cell,tick);
             if (floor==3 && !building && World.MarketOpen) FestivalLights(g,visible,cell,tick);
             if (floor==3 && !building && World.Fireworks) FireworkDisplay(g,visible,cell,tick);
             if (floor==3 && !building) MeetingProps(g,visible,cell,tick);
+            if (!building) DrawBreak(g,cell);
             Actors(g, cell, tick, compact);
             if (!building && floor!=3) DrawGuest(g,cell);
             if (floor==3 && !compact && !building && World.FishingDock>=0) FishingLine(g,cell,tick);
@@ -1407,7 +1573,7 @@ namespace CapriDesktop
                     for (int person=0;person<DiveWorld.NamesInTown.Length;person++)
                     {
                         var n=World.Speaker(person);
-                        if (n.Outside!=0 && n.Outside!=World.S.Player && n.Outside!=World.S.Her &&
+                        if (DiveWorld.Z(n.Outside)==3 && n.Outside!=World.S.Player && n.Outside!=World.S.Her &&
                             nearby.Contains(DiveWorld.X(n.Outside),DiveWorld.Y(n.Outside)))
                             Foreground(g,bounds,n.Outside,cell,ResidentShift(n,cell));
                     }
@@ -1548,7 +1714,7 @@ namespace CapriDesktop
                 g.SetClip(new Rectangle(0,TopBar,w,h-TopBar-BottomBar),CombineMode.Intersect);
                 session.DrawScene(g,origin,cell,tick,false,building,building && DiveWorld.Hanging(BuildKind));
                 g.Restore(mapClip);
-                HarvestHint(g,cell);
+                InteractionHint(g,cell);
                 DrawGather(g,cell);
                 if (building)
                 {
@@ -1604,12 +1770,15 @@ namespace CapriDesktop
                 {
                     TextAt(g, "Wood  " + s.Timber + "      Stone  " + s.Stone + "      Ore  " + s.Ore + "      Boards  " + s.Boards +
                         "      Iron  " + s.Bars + "      Seeds  " + s.Seeds + "      " + DiveWorld.Food[s.Crop] + "  " + world.Count(s.Crop), Neon.White, 210, y0 + 4, w - 220, 32, w<900 ? 14 : 16);
-                    int near = world.Nearby();
-                    string hint = near == 0 ? (world.Cave ? "Space   "+DiveWorld.Relics[s.Relic] : "WASD   Walk      Wheel   Zoom      Z   Close / wide") : "F   " + world.Hint(near);
-                    if (near==0 && world.Level==3 && !Busy && world.MeetingOpen)
-                        hint="M   "+DiveWorld.OutingNames[world.Meeting]+"    ·    "+DiveWorld.Activities[world.Meeting]+"    ·    Chat, then invite";
+                    int near = ActionTarget();
+                    string hint = near == 0 ? (world.Cave ? "F / Space   "+DiveWorld.Relics[s.Relic] : "Tap to turn    Hold to walk    Wheel   Zoom    Z   Close / wide") : "F   " + world.Hint(near);
+                    if (near==0 && world.Level==3 && !Busy && (world.MarketOpen || world.Fireworks) && world.MeetingOpen)
+                        hint="M   "+DiveWorld.OutingNames[world.Meeting]+"    ·    "+DiveWorld.Activities[world.OutdoorActivity]+"    ·    Chat, then invite";
                     if (world.Doorway(near)) hint="Walk through   "+DiveWorld.Areas[DiveWorld.Z(s.Travel[near])];
                     if (world.FishingDock>=0) hint=world.RodHint;
+                    if (world.FishingDock==1) hint+="     South edge   Face down + F for Tidebell Beach";
+                    if (world.Level==DiveWorld.Harbour && near==0 && world.FishingDock<0)
+                        hint="North trail   Lantern Lane      /      Face ferry + F   Return      /      Dock tip   Fish";
                     if (!Busy && near!=0 && world.ChatTarget(near)>=0) hint+="      T   Chat";
                     if (world.InWater(s.Player) && world.Seated==0) hint=near==0 ? "Swimming    WASD to swim or climb out" : "Swimming    "+hint;
                     string regrowth = RegrowthHint();
@@ -1835,7 +2004,8 @@ namespace CapriDesktop
                 g.TranslateTransform(w / 2, h / 2);
                 PanelAt(g, Neon.Rule, -322, -182, 644, 364);
                 PanelAt(g, Neon.Band, -320, -180, 640, 360);
-                if (festival) FestivalPanel(g);
+                if (calendar) TownCalendar(g);
+                else if (festival) FestivalPanel(g);
                 else if (household) Household(g);
                 else if (choosing) Wardrobe(g);
                 else if (counter != 0) Counter(g);
@@ -1844,7 +2014,7 @@ namespace CapriDesktop
                 {
                     TextAt(g, "Lantern Lane    /    Field guide", Neon.Cyan, -290, -164, 580, 34, 23, false);
                     string[] lines = {
-                        "WASD or arrows to walk and swim. V changes your look. B then 0 for tops.",
+                        "Tap WASD or arrows to turn. Hold to walk or swim. V changes your look.",
                         "Hold E to talk. C asks her to follow or go home. P opens pets and farm.",
                         "Tap F once to gather. Moving cancels. A crafted tool saves one swing.",
                         "Drag beds in Build. I picks a crop. Stand on a square and press F to tend it.",
@@ -1853,7 +2023,7 @@ namespace CapriDesktop
                         "B builds. 1 moves. R rotates. In town, 2 builds a cottage and 3 a fence.",
                         "Use the down stairs for the smithy and the up stairs for the upper room.",
                         "J shows requests. F builds or invites at a plot. T chats with a resident.",
-                        "1–4 gear. Space fights in caves. Press F to cast and reel at a dock.",
+                        "1–4 gear. X changes carry. F or Space attacks. F fishes at a dock.",
                         "Q eats a meal. Rest at any house bed to set your return point. R goes home.",
                         "G stores and T takes. Shift moves a stack. Esc leaves. Click to return."
                     };

@@ -13,7 +13,7 @@ public sealed partial class WorkshopWindow
     static readonly Geometry minusShape=Geometry.Parse("M1,7 H17 V11 H1 Z"),
         plusShape=Geometry.Parse("M7,1 H11 V7 H17 V11 H11 V17 H7 V11 H1 V7 H7 Z");
     bool chestsFirst;
-    Tile product,jobItem;
+    Tile product,jobItem,buildingProduct;
     int quantity,remaining,filter;
 
     string query="";
@@ -37,11 +37,12 @@ public sealed partial class WorkshopWindow
             jobItem=work.Product;remaining=quantity=work.Count;chestsFirst=work.NearbyFirst;
             if(work.Choices!=null)foreach(var pair in work.Choices)selectedParts[pair.Key]=pair.Value;
         }else SelectRecipe(Surface() switch{JoinerBench=>DecorOakBoards,Stonecutter=>DecorMasonry,MatterForge=>RunedPickHead,EtchingTank=>EtchedBoard,HandStone=>IronChisel,SolderBench=>MagiChip,Anvil or TripHammer=>IronGear,Oven=>Bread,Forge=>Walker.Held()==RawCopper?CopperIngot:ExplorerState.IsTongs(Walker.Held()) || Walker.Held()==Crucible?HotCrucible:IronIngot,Table=>Flagstone,Spot=>Walker.Supplies(Land).Ready(Hatchet)?Hatchet:Walker.Supplies(Land).Ready(Tile.Pick)?Tile.Pick:FlintAxeHead,_=>Spot});
+        if(work==null && !Walker.Creative)buildingProduct=ExplorerState.BuildingProducts(Surface()).FirstOrDefault();
         OpenPanel(PanelId.Craft);
     }
     void ClearCraft(){
         showingParts=false;partFilter=0;partQuery="";selectedParts.Clear();DiscardBatch();
-        jobItem=product=Air;remaining=filter=0;quantity=1;
+        buildingProduct=jobItem=product=Air;remaining=filter=0;quantity=1;
         query="";offset=0;
     }
     void FinishBatch(CraftWork work){
@@ -64,13 +65,13 @@ public sealed partial class WorkshopWindow
         panel=PanelId.Home;
         DrawBelt();OutdoorAim();
     }
-    static int GroupOf(Tile t)=>AnimalFood.Recipes.ContainsKey(t)?4:t is BuilderHammer or FishingRod or Tile.Pick or IronPick or Hatchet or Clippers || WorkshopRecipes.Tool(t) || Wildlife.Crystals.ContainsKey(t)?1:Valley.CanPlace(t)?2:3;
+    static int GroupOf(Tile t)=>AnimalFood.Recipes.ContainsKey(t)?4:t is BuilderHammer or FishingRod or Tile.Pick or IronPick or Shovel or Hatchet or Clippers || WorkshopRecipes.Tool(t) || Wildlife.Crystals.ContainsKey(t)?1:Valley.CanPlace(t)?2:3;
     static string StationName(Tile t)=>t switch{JoinerBench or Stonecutter=>Label(t),MatterForge=>"Matter forge",TripHammer=>"Trip hammer",EtchingTank=>"Etching tank",Spot=>"Stone spot",Table=>"Work table",Oven=>"Stone oven",Forge=>"Forge",Anvil=>"Anvil",HandStone=>"Grindstone",SolderBench=>"Soldering bench",_=>"By hand"};
     static string WhereFound(Tile t)=>t switch{
         GearCasting=>"Pour into a gear mould",CosmicMushroom=>"Crystal Groves",StarShard=>"Star quartz · Basin",Carrot or Potato=>"Plant tuft drops",PrimeMeat=>"Large wildlife",
         Perch or Trout or SilverEel=>"Fish with seeds",Seeds=>"Wheat or tufts",
         Flint=>"Loose flint",Pebble=>"Loose rocks",Stick=>"Branches",Bark or Fibre or Litter=>"Branches or leaves",
-        Log or Birch=>"Fell a tree",LooseGravel=>"Break gravel",Snowball=>"Break snow",
+        _ when Forest.Trunk(t) || t is Log or Birch or Starwood=>"Fell a tree",LooseGravel=>"Break gravel",Snowball=>"Break snow",
         LooseBrick=>"Fire clay",Dirt=>"Dig soil",Clay=>"Riverbanks",Wheat=>"Wild wheat",
         Flower=>"Wildflowers",AnimalBone or RawMeat=>"Wildlife",Apple=>"Oak leaves",Mushroom=>"Mushroom patch",Berries=>"Berry bushes",Sand=>"Riverbanks",
         RawIron or RawCopper or RawGold or CoalPiece=>"Mine ore",_=>""
@@ -199,9 +200,20 @@ public sealed partial class WorkshopWindow
             RecipeFilters(tabs,filter,g=>{filter=g;Refresh(true);});
             var matches=ExplorerState.Recipes.Keys.Where(t=>ExplorerState.OfferedAt(surface,t) && (filter==0 || GroupOf(t)==filter)
                 && Label(t).Contains(query.Trim(),StringComparison.OrdinalIgnoreCase)).ToList();
+            var building=Walker.Creative || remaining!=0 || ActiveWork!=null || filter is not (0 or 2)
+                ?Array.Empty<Tile>():ExplorerState.BuildingProducts(surface)
+                    .Where(t=>Label(t).Contains(query.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
+            if(!building.Contains(buildingProduct))buildingProduct=matches.Count==0?building.FirstOrDefault():Air;
             if(matches.Count!=0 && !matches.Contains(product))SelectRecipe(matches[0]);
-            if(first && offset==0 && matches.IndexOf(product)>4)offset=(matches.IndexOf(product)-2)*46;
+            int index=matches.IndexOf(product)+building.Length;
+            if(first && buildingProduct==Air && offset==0 && index>4)offset=(index-3)*46;
             first=false;
+            foreach(var piece in building){
+                var button=RecipeButton(BuildArt(piece,35),Label(piece),Compact("Select",12,gold,true),
+                    buildingProduct==piece,()=>{buildingProduct=piece;Refresh(false);});
+                AutomationProperties.SetName(button,Label(piece)+", building recipe");
+                list.Children.Add(button);
+            }
             foreach(var item in matches){
                 var formula=ExplorerState.AtStation(surface,item,item==product?selectedParts:null);
                 int missing=formula.Parts.Sum(p=>Math.Max(0,p.Count-stock.Available(p)))
@@ -209,23 +221,28 @@ public sealed partial class WorkshopWindow
                 var status=Compact(missing>0?"Need "+missing:powered?"Ready":"No power",12,ChangeColour(missing==0 && powered?1:-1),true);
                 string name=item==Spot?"Stone spot":Label(item);
                 if(AnimalFood.Feeds.ContainsKey(item))name=name.Replace(" feed","").Replace("Medium ","Med. ");
-                var button=RecipeButton(BuildArt(item,35),name,status,product==item,()=>{SelectRecipe(item);Refresh(false);});
+                var button=RecipeButton(BuildArt(item,35),name,status,buildingProduct==Air && product==item,()=>{buildingProduct=Air;SelectRecipe(item);Refresh(false);});
                 AutomationProperties.SetName(button,Label(item)+", recipe");
                 OfferBinding(button,item);
                 button.ToolTip=Label(item);
                 list.Children.Add(button);
             }
-            if(matches.Count==0)list.Children.Add(Text("No matching recipes",14,muted));
+            if(matches.Count==0 && building.Length==0)list.Children.Add(Text("No matching recipes",14,muted));
             var target=offset;
             if(!scroll.IsLoaded)scroll.Loaded+=(_,_)=>scroll.ScrollToVerticalOffset(target);
             scroll.ScrollToVerticalOffset(target);
             right.Children.Clear();
-            if(matches.Count!=0)RecipeDetails(right,surface,stock);
+            if(buildingProduct!=Air)BoundaryOptions(right,buildingProduct,surface);
+            else if(matches.Count!=0)RecipeDetails(right,surface,stock);
         }
         search.TextChanged+=(_,_)=>{query=search.Text;Refresh(true);};
         Refresh(false);FitPanel(body);
     }
     static string UseOf(Tile t)=>t switch{
+        MatterChamber=>"Glass core for the matter spewer",MatterCharge=>"One pulse per charge",
+        MatterSpewer=>"7 damage · Uses matter charges",
+        SweptGuard=>"Reduces blade wear",BraidedGrip=>"Faster strikes",HeavyPommel=>"+1 damage · Slower strikes",
+        CopperBlade or SteelBlade or RunedBlade=>"Sword blade",
         HotCrucible=>"Lift with empty tongs",Etchant=>"Etch a board in the tank",BlankBoard=>"Load with etching acid",EtchedBoard=>"Fit components at the soldering bench",
         Tongs=>"Carry a hot crucible",SandMould=>"Press a wooden gear into the sand",WoodWheel=>"Use as a wheel or make a gear",
         CustomBlock=>"Places your saved Block editor design",
@@ -252,6 +269,8 @@ public sealed partial class WorkshopWindow
         SoulCrystal=>"Capture small wildlife",BlueCrystal=>"Capture foxes and small wildlife",
         RadiantCrystal=>"Capture with the highest power",Pedestal=>"Display a tame as a hologram",
         Bone=>"Break down an animal bone",LooseBrick=>"Fired clay for brickwork",IronPick=>"Mine rock and ore faster",
+        Shovel=>"Dig soil, sand, gravel, clay and snow",
+        CopperShovelHead or IronShovelHead or SteelShovelHead or RunedShovelHead=>"Fit to a shovel",
         IronPickHead or CopperPickHead or SteelPickHead or RunedPickHead=>"Fit to a metal pick",
         IronAxeHead or SteelAxeHead or RunedAxeHead=>"Fit to a hatchet",
         IronIngot=>"Forge an iron pick head",CopperIngot=>"Shape copper roof tiles",GoldIngot=>"Refined gold",
@@ -263,8 +282,8 @@ public sealed partial class WorkshopWindow
         int capacity=Math.Min(product==HotCrucible?1:CraftWork.ManualLimit,stock.Capacity(product,formula));
         quantity=ActiveWork?.Product==product?remaining:Math.Clamp(quantity,1,Math.Max(1,capacity));
         if(ExplorerState.PreviewTool(product,formula,stock) is {} edge){
-            RecipePreview(right,ToolName(product,edge),quantity.ToString(),LandView.ToolIcon(product,81,edge.Head),
-                (quantity>1?"First · ":"")+Label(edge.Head),("Strike",$"{edge.StrikeMs} ms"),("Durability",$"{edge.Remaining} / {edge.Maximum}"));
+            RecipePreview(right,ToolName(product,edge),quantity.ToString(),LandView.ToolIcon(product,81,edge.Head,edge.Hilt),
+                (quantity>1?"First · ":"")+(edge.Damage>0?$"Damage   {edge.Damage}":Label(edge.Head)),("Strike",$"{edge.StrikeMs} ms"),("Durability",$"{edge.Remaining} / {edge.Maximum}"));
         }else RecipePreview(right,Label(product),stock.OutputFor(formula,quantity).ToString(),BuildArt(product,81),UseOf(product),
             ("Per craft",$"× {stock.OutputFor(formula,1)}"),("In pack",Walker.Bag.GetValueOrDefault(product).ToString()));
         RecipeCaption(right,"REQUIRED");

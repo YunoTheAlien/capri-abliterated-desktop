@@ -6,7 +6,7 @@ sealed partial class LandView
     {
         public void DesertCactus(int x,int y,int z,bool lower=false,bool upper=false){
             int seed=unchecked(x*73856093^y*19349663^z*83492791)&int.MaxValue;
-            const string deep="#28633C",green="#499546",lime="#95BE52",bloom="#F04D52";
+            const string deep="cactus-side",green="cactus-side",lime="#95BE52",bloom="#F04D52";
             void Box(string c,double dx,double dy,double dz,double w,double h,double d)=>
                 C(c,x*32+16+dx,y*32+dy,z*32+16+dz,w,h,d);
             void Stem(int a,int b,int bottom,int h,int w,bool tip,bool flower){
@@ -18,7 +18,7 @@ sealed partial class LandView
                         Box("#EBD68B",a+1,bottom+i,b+s*(w*.5+.7),.8,1,1.4);
                 }
                 if(!tip)return;
-                Box("#7BAA3A",a,bottom+h,b,w-2,1.4,w-2);
+                Box("cactus-crown",a,bottom+h,b,w-2,1.4,w-2);
                 if(!flower)return;
                 Box(bloom,a,bottom+h+1,b,5,1.5,2);Box("#B92F49",a,bottom+h+1,b,2,1.5,5);
                 Box("#FFCC43",a,bottom+h+2,b,2,1.8,2);

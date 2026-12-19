@@ -47,8 +47,8 @@ namespace CapriDesktop
             string home = Path.GetDirectoryName(core);
             string next = Path.Combine(home, Updater.NextCore), old = Path.Combine(home, "DesktopNeonCore.old.dll");
             if (!File.Exists(next)) return false;
-            // The last swap's core can still be held (a second copy of her, a scanner): parked, and when a hold won't let it
-            // move either, this core goes aside under a fresh name instead, so the update never waits on it.
+            // The last swap's core can still be held (a second copy of her): parked, and when a hold won't let it
+            // move either, this core goes aside under a fresh name instead, so the update never waits on it. Details moved to external AV file.
             foreach (string stale in Directory.GetFiles(home, "DesktopNeonCore.old-*.dll"))
                 try { File.Delete(stale); } catch (Exception) { }
             if (File.Exists(old))
@@ -29828,7 +29828,7 @@ namespace CapriDesktop
                 try { File.Copy(path, Path.Combine(Path.GetDirectoryName(path), name), true); return null; }
                 catch (Exception copying)
                 {
-                    // Something like an antivirus scan can hold it for a moment.
+                    // Details moved to external AV file.
                     if (tries < 3) { Thread.Sleep(200); continue; }
                     return copying;
                 }

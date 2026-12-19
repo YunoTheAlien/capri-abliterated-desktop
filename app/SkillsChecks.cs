@@ -31,6 +31,83 @@ namespace CapriDesktop
 
         private static string J(string text) { return text.Replace('\'', '"'); }
 
+        // The station check uses real client pixels. Only a point returns to its private game window.
+        private static int[] CraftPoint(string path, string action, string recipe)
+        {
+            List<SkillsSighting> marks = new List<SkillsSighting>();
+            using (Bitmap frame = new Bitmap(path))
+            {
+                if (frame.Width != 960 || frame.Height != 602) throw new InvalidDataException("Unexpected station frame size");
+                List<ReadWord> words = Ocr.Words(frame, 2, 400);
+                // Match a whole row. Names can share their first word, and the search box repeats the query.
+                List<ReadWord> matches = new List<ReadWord>();
+                foreach (ReadWord word in words)
+                {
+                    if (word.Box.Left < 195 || word.Box.Left > 230 || word.Box.Top < 180 || word.Box.Bottom >= 467) continue;
+                    List<ReadWord> row = words.FindAll(w => w.Box.Left >= 195 && w.Box.Right < 330 && Math.Abs(w.Box.Top - word.Box.Top) <= 3);
+                    string name = string.Join(" ", row.ConvertAll(w => w.Text.Trim()).ToArray());
+                    if (string.Equals(name, recipe, StringComparison.OrdinalIgnoreCase)) matches.Add(word);
+                }
+                if (matches.Count != 1) throw new InvalidDataException("No unique visible recipe row for " + recipe);
+                Rectangle box = matches[0].Box;
+                // OCR sometimes drops the small status text. Check the colour beside this row only.
+                int green = 0, red = 0;
+                for (int x = 330; x < 405; x++)
+                    for (int y = box.Top - 1; y < box.Bottom + 2; y++)
+                    {
+                        Color c = frame.GetPixel(x, y);
+                        if (c.G > 160 && c.G > c.R + 20 && c.B < 154) green++;
+                        if (c.R > 195 && c.G < 162 && c.B < 138 && c.R > c.G + 75) red++;
+                    }
+                if (red >= 40 && green == 0) return new int[0];
+                if (green < 40 || red != 0 || action == "stop") throw new InvalidDataException("Unconfirmed recipe status");
+                if (action == "select")
+                {
+                    marks.Add(new SkillsSighting { Label = "recipe", Score = 1, X = box.X, Y = box.Y, Width = box.Width, Height = box.Height });
+                }
+                else if (action == "craft")
+                {
+                    var heading = words.FindAll(w => w.Box.Left >= 425 && w.Box.Left < 730 && w.Box.Top >= 75 && w.Box.Bottom < 108);
+                    if (!string.Equals(string.Join(" ", heading.ConvertAll(w => w.Text.Trim()).ToArray()), recipe, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Selected recipe differs from the goal");
+                    // The enabled hammer has a long gold top and bottom border. Its height varies with the ingredient list.
+                    List<Rectangle> edges = new List<Rectangle>();
+                    for (int y = 220; y < 475; y++)
+                    {
+                        int left = 0;
+                        for (int x = 590; x < 815; x++)
+                        {
+                            Color c = frame.GetPixel(x, y);
+                            if (c.R > 224 && c.G > 156 && c.B < 115) { if (left == 0) left = x; continue; }
+                            if (left != 0 && x - left >= 80 && x - left <= 105) edges.Add(new Rectangle(left, y, x - left, 1));
+                            left = 0;
+                        }
+                    }
+                    foreach (Rectangle top in edges)
+                        foreach (Rectangle bottom in edges)
+                            if (Math.Abs(top.Left - bottom.Left) <= 2 && bottom.Y - top.Y >= 28 && bottom.Y - top.Y <= 34)
+                                marks.Add(new SkillsSighting { Label = "hammer", Score = 1, X = top.X, Y = top.Y, Width = top.Width, Height = bottom.Y - top.Y });
+                }
+                else throw new InvalidDataException("Unknown action");
+            }
+            if (marks.Count != 1) throw new InvalidDataException("Expected one visible target for " + action + ", found " + marks.Count);
+            SkillsStandInEyes eyes = new SkillsStandInEyes();
+            eyes.Frames.Add(marks);
+            List<string> wrong = new List<string>();
+            string graph = "{'name':'station','vars':[{'name':'point','type':'point','value':null}],'pages':[{'name':'Main','nodes':[" +
+                "{'id':1,'type':'seen','set':{'label':'" + (action == "craft" ? "hammer" : "recipe") + "'}},{'id':2,'type':'set','set':{'var':'point'}}]," +
+                "'wires':[{'from':[1,''],'to':[2,'']},{'from':[1,'centre'],'to':[2,'value']}]}]}";
+            SkillsBrain brain = SkillsOf(graph, SkillsScreen.Shipped(), eyes, wrong, "craft");
+            if (brain == null) throw new InvalidDataException(string.Join(", ", wrong.ToArray()));
+            brain.Tick(1.0 / SkillsRunner.Rate);
+            double[] point = brain.Vars["point"] as double[];
+            if (point == null) throw new InvalidDataException("No point from graph");
+            brain.Vars["point"] = null;
+            brain.Tick(1.0 / SkillsRunner.Rate);
+            if (brain.Vars["point"] != null) throw new InvalidDataException("Repeated an unchanged observation");
+            return new[] { (int)point[0], (int)point[1] };
+        }
+
         private static SkillsBrain SkillsOf(string json, SkillsCatalog catalog, object host, List<string> wrong, string name)
         {
             string refused;
@@ -443,7 +520,18 @@ namespace CapriDesktop
                 SkillsTool.Base = withTap;
                 string tried = tool("try", null, J("{'name':'t','vars':[{'name':'n','type':'number','value':0}],'pages':[{'name':'Main','nodes':[{'id':1,'type':'tick'},{'id':2,'type':'tap'},{'id':3,'type':'set','set':{'var':'n'}},{'id':4,'type':'maths','set':{'op':'+','b':1}},{'id':5,'type':'get','set':{'var':'n'}}]," +
                     "'wires':[{'from':[1,''],'to':[3,'']},{'from':[3,''],'to':[2,'']},{'from':[4,''],'to':[3,'value']},{'from':[5,''],'to':[4,'a']}]}]}"));
+                // More acts in one tick than fit in the diagnostic log.
+                List<string> burst = new List<string>(), links = new List<string>();
+                for (int i = 1; i <= 51; i++)
+                {
+                    burst.Add("{'id':" + i + ",'type':'start'}");
+                    burst.Add("{'id':" + (i + 51) + ",'type':'tap'}");
+                    links.Add("{'from':[" + i + ",''],'to':[" + (i + 51) + ",'']}");
+                }
+                string busy = tool("try", null, J("{'name':'burst','pages':[{'name':'Main','nodes':[" +
+                    string.Join(",", burst.ToArray()) + "],'wires':[" + string.Join(",", links.ToArray()) + "]}]}"));
                 SkillsTool.Base = baseWas;
+                if (tapped != 0 || !busy.Contains("test.tap 51 times") || !busy.Contains("tap 51")) wrong.Add("burst trial: " + busy);
                 if (tapped != 0 || !tried.Contains("Would act: test.tap 90 times") || !tried.Contains("n = 90") || !tried.Contains("at 30 a second"))
                     wrong.Add("reflex tool, dry run: tapped " + tapped + ", " + tried);
 

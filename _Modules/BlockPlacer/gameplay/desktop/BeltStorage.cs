@@ -35,7 +35,8 @@ public sealed partial class WorkshopWindow
             bool locked=Walker.Creative || line.Closed && (!port || item!=null && (input || !line.Ready));
             var box=new Grid{Margin=new Thickness(3),SnapsToDevicePixels=true,Background=Brushes.Transparent};
             var face=new Grid();
-            if(item!=null && !locked)face.Children.Add(BuildArt(item.Item,pitch-12));
+            var fitting=locked?null:item?.Tool;
+            if(item!=null && !locked)face.Children.Add(StockArt(item.Item,pitch-12,fitting));
             else if(item!=null)face.Children.Add(Text("◆",16,gold,true));
             var take=Pick(face,()=>{
                 if(Walker.TakeBelt(Land,hit,slot)){Changed();OutdoorStorage();}
@@ -44,7 +45,8 @@ public sealed partial class WorkshopWindow
             take.Margin=new Thickness(0);take.Padding=new Thickness(1);
             take.HorizontalContentAlignment=HorizontalAlignment.Center;
             take.IsEnabled=item!=null && !locked;
-            string label=locked?item==null?"Locked":"In transit":item==null?"Empty":Label(item.Item);
+            string label=locked?item==null?"Locked":"In transit":item==null?"Empty":
+                fitting is {} stats?ToolName(item.Item,stats):Label(item.Item);
             take.ToolTip=label+(item==null || locked?"":"  /  Take"+FittingNote(item));
             ToolTipService.SetShowOnDisabled(take,true);
             System.Windows.Automation.AutomationProperties.SetName(take,$"{label}, belt slot {i+1}");

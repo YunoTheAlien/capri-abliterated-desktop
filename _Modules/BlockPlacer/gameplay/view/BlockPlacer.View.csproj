@@ -4,8 +4,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <TownArt>../../../../mods/neoni-art</TownArt>
+    <TownArt Condition="Exists('../../../../CapriSourceFiles/mods/neoni-art')">../../../../CapriSourceFiles/mods/neoni-art</TownArt>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The Neoni Town sheets ride here, not in the game's own DLL: TownSheets.cs says why. -->
+    <EmbeddedResource Include="$(TownArt)/dive-walk-*.png"
+                      Exclude="$(TownArt)/dive-walk-*-*.png;$(TownArt)/dive-walk-capri.png"
+                      LogicalName="Town/%(Filename)%(Extension)" />
     <Compile Remove="WorkshopMeshes.cs" />
     <ProjectReference Include="../BlockPlacer.Gameplay.csproj" />
   </ItemGroup>

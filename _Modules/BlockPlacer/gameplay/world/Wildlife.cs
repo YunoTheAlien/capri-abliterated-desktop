@@ -250,7 +250,7 @@ public sealed partial class Wildlife(bool crystal=false)
             int h=c.Y+d;
             var below=land.Block(c.X,h-1,c.Z);
             if(!(Valley.Solid(below) || swim && below==Water) ||
-                below is StarLeaves or Starwood or GlowCap or GlowGills or GlowRim or GlowStem or Leaves or Aspen or Log or Birch or Chest or Pedestal || Valley.Station(below))continue;
+                Forest.Crown(below) || Forest.Trunk(below) || below is StarLeaves or Starwood or GlowCap or GlowGills or GlowRim or GlowStem or Leaves or Aspen or Log or Birch or Chest or Pedestal || Valley.Station(below))continue;
             if(Fits(land,pos with {Y=h},form) && (d<=0 || Free(land,c.X,h+1,c.Z))){y=h;return true;}
         }
         y=0;return false;
@@ -278,6 +278,7 @@ public sealed partial class Wildlife(bool crystal=false)
             if(wasNight!=Night)SetHabitats(land,true);
         }
         activeTicks++;
+        if(activeTicks%10==0)land.CollectRain();
         turn++;
         foreach(var a in active){
             // Only recheck an obstructed youngster once per active second.
@@ -385,21 +386,24 @@ public sealed partial class Wildlife(bool crystal=false)
         kept[a.Id]=a;
     }
     public string Strike(Valley land,ExplorerState p){
-        var a=Aim(land,p.Eye(),p.Direction(),HandReach).Target;
+        var a=Aim(land,p.Eye(),p.Direction(),WeaponReach(p.Held())).Target;
         if(a==null)return "Out of reach";
         if(a.Owner>=0)return a.Name+" is tame";
+        int damage=p.Attack(out var reason);
+        if(damage==0)return reason;
         Remember(a);
-        a.Health--;
+        a.Health=Math.Max(0,a.Health-damage);
         Startle(land,p,a);
         if(a.Health>0)return $"{a.Name}   {a.Health} / {a.Form.Health}";
         kept.Remove(a.Id);active.Remove(a);
         if(!p.Creative){
-            foreach(var drop in Drops(a.Kind,a.Young))p.Give(drop.Item,drop.Count);
+            foreach(var drop in Drops(a.Kind,a.Young))land.Collect(p,a.Feet,drop.Item,drop.Count);
             p.Gathered++;
         }
         return a.Name+"   ·   Collected";
     }
     public const float Reach=10,HandReach=3.5f;
+    public static float WeaponReach(Tile item)=>item==MatterSpewer?Reach:HandReach;
     public Animal? Bound(ExplorerState p,int seat,int slot)=>p.SoulAt(slot) is long id &&
         kept.TryGetValue(id,out var pet) && pet.Owner==seat && pet.Stand==null?pet:null;
     public sealed record Cast(Vector3 From,Vector3 Direction,Tile Item,int Owner,float Range,long? Occupant=null,bool Recall=false);

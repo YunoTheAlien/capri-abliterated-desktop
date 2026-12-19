@@ -9,5 +9,6 @@
   <ItemGroup>
     <Compile Include="Commands.cs" />
     <Compile Include="world/*.cs" />
+    <EmbeddedResource Include="world/BoundaryStock.gz" LogicalName="BoundaryStock.gz" />
   </ItemGroup>
 </Project>

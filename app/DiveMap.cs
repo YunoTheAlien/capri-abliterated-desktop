@@ -20,11 +20,11 @@ namespace CapriDesktop
             }
         }
 
-        private void Borders(int z, int firstRow = 1)
+        private void Borders(int z, int firstRow = 1,int firstColumn=1)
         {
             Rectangle b = Bounds(z);
             for (int y = Math.Max(firstRow,b.Top); y < b.Bottom; y++)
-                for (int x = b.Left; x < b.Right; x++)
+                for (int x = Math.Max(firstColumn,b.Left); x < b.Right; x++)
                 {
                     int at = Cell(z, x, y);
                     int dx = Math.Min(x - b.Left, b.Right - 1 - x), dy = Math.Min(y - b.Top, b.Bottom - 1 - y);
@@ -97,9 +97,8 @@ namespace CapriDesktop
                 if (opened[i]) Portal(at, Buildings[i], Cell(z, 20, 17));
                 else Put(at, "site");
                 Portal(Cell(z, 20, 18), "exit", Doorsteps[i]);
-                Put(Cell(z, 19, 13), "keeper");
-                Put(Cell(z, 20, 13), "counter");
-                Furnish(z);
+                ShopShell(z);
+                if (opened[i]) FitShop(i,3);
             }
             Put(Board, "neoni-community-notice-board");
             Put(30910, "neoni-grocery-produce-display");
@@ -128,13 +127,26 @@ namespace CapriDesktop
             return Math.Pow((x - 11.4) / 3.6, 2) + Math.Pow((y - 22.65) / 1.98, 2) < 1;
         }
 
-        private void Furnish(int z)
+        private void ShopShell(int z)
         {
             Rectangle room = Bounds(z);
             for (int y = room.Top; y < room.Bottom; y++)
                 for (int x = room.Left; x < room.Right; x++)
                     if ((x == room.Left || x == room.Right-1 || y == room.Top || y == room.Bottom-1) && At(Cell(z,x,y)) == 0)
                         Put(Cell(z,x,y), "wall");
+        }
+
+        // Foundations support the counter. Finish the workroom with the
+        // final fittings. Older sites already carry their original layout.
+        private void FitShop(int i,int stage)
+        {
+            int z=i+7;
+            if (stage>=1 && At(Cell(z,19,13))==0 && At(Cell(z,20,13))==0)
+            {
+                Put(Cell(z,19,13),"keeper");
+                Put(Cell(z,20,13),"counter");
+            }
+            if (stage<3 || At(Cell(z,18,12))!=0) return;
             Action<int, int, string> place = (x, y, item) => Put(Cell(z, x, y), "neoni-" + item);
             Put(Cell(z,18,12), "hutch");
             place(17,12,"trailing-houseplant");
@@ -154,13 +166,12 @@ namespace CapriDesktop
             if (z == 8)
             {
                 place(17,14,"cafe-booth"); place(22,14,"cafe-booth");
-                place(17,15,"cafe-table-for-two"); place(22,15,"cafe-table-for-two");
-                place(17,17,"low-bookshelf"); place(22,17,"coffee-table");
+                place(17,16,"cafe-table-for-two"); place(22,16,"cafe-table-for-two");
             }
             if (z == 9)
             {
                 place(17,14,"parts-shelf"); place(23,14,"parcel");
-                place(17,15,"workstation-east"); place(22,15,"workstation-west");
+                place(17,15,"workstation-west"); place(22,15,"workstation-east");
                 place(17,17,"parts-shelf"); place(22,17,"parts-shelf");
             }
             if (z == 10)

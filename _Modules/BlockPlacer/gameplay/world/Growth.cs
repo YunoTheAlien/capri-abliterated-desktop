@@ -14,7 +14,7 @@ public sealed record GrowthRules(double ShortMin=120,double ShortMax=300,double 
         return min+Random.Shared.NextDouble()*(max-min);
     }
 }
-public sealed record Plant(Cell Root,Tile Kind,int Stage,double Remaining,double Last,Cell[] Crown);
+public sealed record Plant(Cell Root,Tile Kind,int Stage,double Remaining,double Last,Cell[] Crown,bool Regional=false);
 
 public sealed partial class Valley
 {
@@ -25,13 +25,16 @@ public sealed partial class Valley
     readonly Queue<Plant> pending=[];
     public IEnumerable<Plant> Growing=>plants.Values;
     public int GrowingCount=>plants.Count;
-    static bool Tree(Tile kind)=>kind is Sapling or BirchSapling;
-    static Tile Wood(Tile kind)=>kind==BirchSapling?Birch:Log;
-    static Tile Leaf(Tile kind)=>kind==BirchSapling?Aspen:Leaves;
-    static int HeightOf(Tile kind,int stage)=>stage switch{1=>1,2=>3,3=>5,4=>kind==BirchSapling?7:8,_=>0};
+    static bool Tree(Tile kind)=>Forest.Seedling(kind);
+    static Tile Wood(Tile kind)=>kind switch{BirchSapling=>Birch,Sapling=>Log,_=>Forest.Stem(kind)};
+    static Tile Leaf(Tile kind)=>kind switch{BirchSapling=>Aspen,Sapling=>Leaves,_=>Forest.LeavesFor(Wood(kind))};
+    static int HeightOf(Tile kind,int stage)=>stage switch{
+        1=>1,2=>3,3=>5,4=>kind switch{BirchSapling or CherrySapling=>7,JungleSapling or PineSapling=>9,_=>8},_=>0
+    };
     static Tile AtRoot(Tile kind,int stage)=>stage==0?kind:kind==Sprout?GreenWheat:Wood(kind);
-    public static bool Soil(Tile b)=>b is Grass or Dirt;
-    internal void Sow(Cell root,Tile kind)=>Schedule(new(root,kind,0,Growth.Roll(false),GrowingTime,[]));
+    public static bool Soil(Tile b)=>b is Grass or Dirt or Farmland or UnderworldFarmland;
+    internal void Sow(Cell root,Tile kind)=>Schedule(new(root,kind,0,Growth.Roll(false),GrowingTime,[],
+        Tree(kind) && (kind is not (Sapling or BirchSapling) || VariedForest && !CrystalZone)));
     void Schedule(Plant p){
         plants.Add(p.Root,p);
         pending.Enqueue(p);
@@ -51,7 +54,7 @@ public sealed partial class Valley
         if(!Growth.Valid || !double.IsFinite(time) || time<0)throw new InvalidDataException("Invalid growth settings");
         GrowingTime=time;
         foreach(var p in records??[]){
-            if(p==null || !Inside(p.Root) || !CosmicStarter(p.Kind) && p.Kind is not (Sapling or BirchSapling or Sprout or BerryBush or CarrotTop or PotatoEye) ||
+            if(p==null || !Inside(p.Root) || !CosmicStarter(p.Kind) && !Tree(p.Kind) && p.Kind is not (Sprout or BerryBush or CarrotTop or PotatoEye) ||
                 p.Stage<0 || p.Stage>(Tree(p.Kind)?3:p.Kind==Sprout?1:0) ||
                 p.Remaining is not (>=0 and <=86400) || p.Last<0 || p.Last>time || !double.IsFinite(p.Last) ||
                 p.Crown==null || p.Crown.Length>75 || plants.ContainsKey(p.Root) || treeCells.ContainsKey(p.Root) ||
@@ -76,7 +79,7 @@ public sealed partial class Valley
                 var c=plant.Root with {Y=y};
                 if(treeCells.TryGetValue(c,out var root) && root==plant.Root)continue;
                 var cover=Block(c);
-                if(cover is Leaves or Aspen or Ice or Water)scale*=.6;
+                if(Forest.Crown(cover) || cover is Leaves or Aspen or Ice or Water)scale*=.6;
                 else if(cover!=Glass)return 0;
             }
         }
@@ -84,7 +87,7 @@ public sealed partial class Valley
             var cell=plant.Root with {Y=y};
             if(treeCells.GetValueOrDefault(cell)==plant.Root && treeCells.ContainsKey(cell))continue;
             var tile=Block(cell);
-            if(tile is Leaves or Aspen or Ice or Water)scale*=.6;
+            if(Forest.Crown(tile) || tile is Leaves or Aspen or Ice or Water)scale*=.6;
             else if(Solid(tile) && tile!=Glass)return 0;
         }
         return scale;
@@ -104,7 +107,7 @@ public sealed partial class Valley
                 pending.Enqueue(p);continue;
             }
             var soil=Block(p.Root+new Cell(0,-1,0));
-            bool glow=soil==GlowSoil && CosmicStarter(p.Kind);
+            bool glow=soil is GlowSoil or UnderworldFarmland && (CosmicStarter(p.Kind) || p.Kind==StarSapling);
             if(!glow && !Soil(soil)){CancelGrowth(p.Root);continue;}
             double light=glow?1:Sky(p);
             double left=Math.Max(0,p.Remaining-(GrowingTime-p.Last)*Growth.Rate*light);
@@ -134,25 +137,35 @@ public sealed partial class Valley
             return true;
         }
         int height=HeightOf(p.Kind,next),old=HeightOf(p.Kind,p.Stage);
-        if(p.Root.Y+height>=Ceiling)return false;
+        bool mature=next==4 && p.Regional;
+        if(p.Root.Y+height+(mature?1:0)>=Ceiling)return false;
         bool Occupied(Cell c)=>Animals.Occupied(c) || players.Any(player=>player.Touches(c));
         for(int i=old;i<height;i++){
             var c=p.Root+new Cell(0,i,0);
-            if(Occupied(c) || i>0 && Block(c)!=Air && !p.Crown.Contains(c))return false;
+            if(Occupied(c) || Reserved(c) || OnTrack(c) || InBelt(c) || i>0 && Block(c)!=Air && !p.Crown.Contains(c))return false;
         }
         CancelGrowth(p.Root);
         foreach(var c in p.Crown)Set(c,Air);
+        bool Free(Cell c)=>Inside(c) && Block(c)==Air && !Occupied(c) && !Reserved(c) && !OnTrack(c) && !InBelt(c);
+        if(mature){
+            var ground=p.Root+new Cell(0,-1,0);
+            Forest.Shape(Profile,ground,Forest.Stem(p.Kind),height,(x,y,z,tile)=>{
+                var c=ground+new Cell(x,y,z);
+                if(x==0 && z==0 && y<=height || Free(c))Set(c,tile);
+            });
+            return true;
+        }
         for(int i=old;i<height;i++)Set(p.Root+new Cell(0,i,0),Wood(p.Kind));
         var crown=new List<Cell>();
         if(height>=3){
             for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++)for(int y=height-2;y<=height;y++){
                 var c=p.Root+new Cell(x,y,z);
-                if(Inside(c) && InCrown(p.Root,c,height) && Block(c)==Air && !Occupied(c)){
+                if(InCrown(p.Root,c,height) && Free(c)){
                     Set(c,Leaf(p.Kind));crown.Add(c);
                 }
             }
         }
-        if(next<4)Schedule(new(p.Root,p.Kind,next,Growth.Roll(true),GrowingTime,crown.ToArray()));
+        if(next<4)Schedule(new(p.Root,p.Kind,next,Growth.Roll(true),GrowingTime,crown.ToArray(),p.Regional));
         return true;
     }
 }

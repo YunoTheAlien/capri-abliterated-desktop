@@ -53,6 +53,7 @@ namespace CapriDesktop
         private void MineFloor(Graphics g,Rectangle b)
         {
             int width=b.Width*Unit,height=b.Height*Unit;
+            int[] gritMap=KyotoSamples(1);
             Color dust=floor==4 ? Color.FromArgb(77,81,67) :
                 floor==5 ? Color.FromArgb(96,71,52) : Color.FromArgb(75,65,72);
             using (var bed=new Bitmap(width,height))
@@ -70,6 +71,7 @@ namespace CapriDesktop
                             int patch=Noise(x,v,6)-128,grit=Noise(x+31,v,3)-128;
                             int wet=Math.Max(0,(grit-patch-54)/5);
                             int value=patch/6+grit/9+grain*2/3+Gravel(x,v,53+grit/3);
+                            if (gritMap!=null) value+=(((gritMap[(v&255)*256+(x&255)]>>8)&255)-134)/2;
                             int red=Math.Max(0,dust.R+value-wet);
                             int green=Math.Max(0,dust.G+value-wet/3);
                             int blue=Math.Max(0,dust.B+value+wet/3);

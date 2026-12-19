@@ -64,7 +64,7 @@ public sealed partial class Valley
             if(empty!=null){
                 if(!Warded(empty.Front)){
                     Recruit(empty,Visitor(empty,VillagePlan.Suggested(empty.Parcel.Design),-1));empty.Pickup=true;
-                    if(empty.Parcel.Design==1)Recruit(empty,Visitor(empty,8,-1));
+                    if(empty.Parcel.Design is 1 or VillagePlan.District+19)Recruit(empty,Visitor(empty,8,-1));
                     if(VillagePlan.Suggested(empty.Parcel.Design)==0 &&
                        !village.Any(l=>l.Staff.Any(t=>t.Job==7)))Recruit(empty,Visitor(empty,7,-1));
                 }
@@ -78,6 +78,9 @@ public sealed partial class Valley
             // The first farmer normally brings a courier. A custom farm may
             // need its own dispatch building instead.
             int homes=village.Count(l=>l.Staff.Any(t=>t.Job==0));
+            bool NeedsMill()=>!Worker(4) && village.Any(l=>l.FlourMisses==VillageLot.FlourThreshold &&
+                l.Phase==BuildPhase.Open && l.Receive && !Sheltering(l) && l.Staff.Any(t=>t.Job==2) &&
+                Contents(l.Store)?.GetValueOrDefault(Flour)==0);
             int design=!Worker(1)?1:
                 !Worker(7)?VillagePlan.WoodLodge:
                 !Worker(8) && !Worker(10)?VillagePlan.PostOffice:
@@ -85,16 +88,45 @@ public sealed partial class Valley
                 !Worker(9) && village.Any(l=>l.Pickup && Contents(l.Store)?.Values.Any(n=>n>=64)==true)?VillagePlan.Warehouse:
                 !Worker(5)?5:!Worker(3)?3:!Worker(2)?2:!Worker(4)?4:6;
             if(Worker(1) && people>=4+village.Sum(l=>l.Staff.Count(t=>t.Job==1))*8)continue;
-            var next=new Parcel{Design=design,Style=VillageStyle(VillageOf(centre))};
-            foreach(var d in new Cell[]{new(15,0,0),new(-15,0,0),new(0,0,-15),new(15,0,-15),new(-15,0,-15),new(0,0,15),new(15,0,15),new(-15,0,15)}){
-                var front=centre.Front+d;
-                if(Ground(front,next.Plan).Any(c=>Warded(c+new Cell(0,-1,0),next.Plan.Height+1,builder)))continue;
-                if(design==4 && !Enumerable.Range(-next.Plan.Radius,2*next.Plan.Radius+1)
-                    .Any(x=>Block(front+new Cell(x,-1,1))==Water))continue;
-                if(StartLot(front,next,players,autonomous:true,parent:centre)!=null)continue;
-                lots[^1].Community=centre.Front;break;
-            }
+            // Keep essential jobs and beds first. A large mill may not fit any nearby plot.
+            if(design is 5 or 3 or 4 && NeedsMill() && PlanNeighbour(centre,VillagePlan.Windmill,builder,players))continue;
+            PlanNeighbour(centre,design,builder,players);
         }
         return changed;
+    }
+    bool PlanNeighbour(VillageLot centre,int design,int builder,ExplorerState[] players){
+        // Only an explicitly selected district centre opts into larger lots.
+        // Keep the demand order, delivery limits and shore test of the original jobs.
+        bool district=centre.Parcel.Design>=VillagePlan.District;
+        bool waterfront=design==4;
+        if(district)design=VillagePlan.District+(design switch{
+            0=>0,VillagePlan.PorchHouse=>2,VillagePlan.LoftHouse=>4,1=>19,2=>12,3=>6,4=>18,
+            5=>11,6=>8,VillagePlan.WoodLodge=>5,VillagePlan.PostOffice=>1,
+            VillagePlan.Warehouse=>3,VillagePlan.Windmill=>10,_=>throw new InvalidDataException("Unknown district job")
+        });
+        var next=new Parcel{Design=design,Style=VillageStyle(VillageOf(centre))};
+        var plan=next.Plan;
+        int side=Math.Max(15,centre.Parcel.Plan.Radius+plan.Radius+2);
+        int back=Math.Max(15,centre.Parcel.Plan.Depth+2),ahead=Math.Max(15,plan.Depth+2);
+        if(district){
+            side=Math.Max(25,side);
+            ahead=back=27;
+        }
+        Cell[] sites=[new(side,0,0),new(-side,0,0),new(0,0,-back),new(side,0,-back),new(-side,0,-back),
+            new(0,0,ahead),new(side,0,ahead),new(-side,0,ahead)];
+        // Put noisy yards on the back lane, orchards and homes on the sunny side.
+        if(district)sites=sites.OrderBy(d=>Math.Abs(d.Z-(VillagePlan.Plot(design) switch{
+            3 or 5 or 6 or 8 or 10 or 18=>-back,0 or 2 or 4 or 19=>ahead,_=>0
+        }))).ToArray();
+        foreach(var d in sites){
+            var front=centre.Front+d;
+            if(district && !InRange(centre.Front,front,40))continue;
+            if(wards.Count!=0 && Ground(front,plan).Any(c=>Warded(c+new Cell(0,-1,0),plan.Height+1,builder)))continue;
+            if(waterfront && !Enumerable.Range(-plan.Radius,2*plan.Radius+1)
+                .Any(x=>Block(front+new Cell(x,-1,1))==Water))continue;
+            if(StartLot(front,next,players,autonomous:true,parent:centre)!=null)continue;
+            lots[^1].Community=centre.Front;return true;
+        }
+        return false;
     }
 }

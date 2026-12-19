@@ -13,15 +13,31 @@ namespace BlockPlacer.Workshop;
 public sealed partial class WorkshopWindow
 {
     ToolStats? FirstTool(Tile item)=>!Walker.Creative && ToolStats.Modular(item)?Walker.Fitted(item)?.Tool:null;
-    string CarriedName(Tile item)=>FirstTool(item) is {} edge?ToolName(item,edge):Label(item);
-    static string ToolName(Tile item,ToolStats stats)=>stats.Head switch{
+    string CarriedName(Tile item)=>FirstTool(item) is {} edge?ToolName(item,edge):
+        !Walker.Creative && Walker.Fitted(item)?.Finish is {} choice?FinishName(item,choice):Label(item);
+    static string FinishName(Tile item,BoundaryChoice choice){
+        var mat=BoundaryParts.Materials[choice.Material];
+        string metal=!mat.Wood && (item==Tile.Fence || (item==Tile.Gate?!(choice.Panel && choice.Plain):choice.Inlay))
+            ?" · "+choice.Metal:"";
+        string size=item==Tile.Gate?$" · {choice.Width} wide"+(!mat.Wood && choice.Panel?" · panel":""):
+            item==Tile.Fence && !mat.Wood && choice.Tall?" · double":"";
+        return mat.Name+" "+Label(item).ToLowerInvariant()+metal+size;
+    }
+    static string ToolName(Tile item,ToolStats stats)=>ToolName(item,stats.Head);
+    internal static string ToolName(Tile item,Tile head)=>head switch{
+        Tile.CopperBlade=>"Copper sword",Tile.SteelBlade=>"Steel sword",Tile.RunedBlade=>"Runed sword",
+        Tile.CopperShovelHead=>"Copper shovel",Tile.IronShovelHead=>"Iron shovel",
+        Tile.SteelShovelHead=>"Steel shovel",Tile.RunedShovelHead=>"Runed shovel",
         Tile.CopperPickHead=>"Copper pick",Tile.SteelPickHead=>"Steel pick",Tile.RunedPickHead=>"Runed pick",
         Tile.IronAxeHead=>"Iron hatchet",Tile.SteelAxeHead=>"Steel hatchet",Tile.RunedAxeHead=>"Runed hatchet",
         _=>Label(item)
     };
-    FrameworkElement CarriedArt(Tile item,int size)=>FirstTool(item) is {} stats
-        ?LandView.ToolIcon(item,size,stats.Head):BuildArt(item,size);
+    FrameworkElement CarriedArt(Tile item,int size)=>!Walker.Creative && Walker.Fitted(item)?.Finish is {} choice
+        ?LandView.PartPreview(item,choice,size):StockArt(item,size,FirstTool(item));
+    FrameworkElement StockArt(Tile item,int size,ToolStats? tool)=>tool is {} stats
+        ?LandView.ToolIcon(item,size,stats.Head,stats.Hilt):BuildArt(item,size);
     static string FittingNote(FittedPart? part){
+        if(part?.Finish is {} choice)return "\n"+FinishName(part.Item,choice);
         if(part?.Drive is {} d){
             string Life(long ticks)=>ticks==0?"Empty":Math.Ceiling(TimeSpan.FromTicks(ticks).TotalHours)+"h";
             return $"\nWood {Life(d.Wood)} · Iron {Life(d.Iron)}";
@@ -30,7 +46,8 @@ public sealed partial class WorkshopWindow
         string names=string.Join(" · ",part.Inputs.GroupBy(i=>i.Item).Select(g=>
             Label(g.Key)+(g.Count()>1?" × "+g.Count():"")));
         return "\n"+names+(part.StrikeMs>0?$"\nStrike   {part.StrikeMs} ms":"")+
-            (part.Tool is {} stats?$"\nDurability   {stats.Remaining} / {stats.Maximum}":"");
+            (part.Tool is {} stats?$"\nDurability   {stats.Remaining} / {stats.Maximum}":"")+
+            (part.Tool is {Damage:>0} weapon?$"\nDamage   {weapon.Damage}":"");
     }
     bool byAmount;
     Tile? pending;
@@ -326,9 +343,10 @@ public sealed partial class WorkshopWindow
             var upper=new WrapPanel();sources.Add(upper);
             foreach(var kind in byAmount?chest.Keys.OrderByDescending(t=>chest[t]):chest.Keys.OrderBy(Label)){
                 var stored=ExplorerState.StoredPart(Land,atChest,kind);
-                string titleText=stored?.Tool is {} stats?ToolName(kind,stats):Label(kind);
+                var fitting=stored?.Tool;
+                string titleText=fitting is {} stats?ToolName(kind,stats):Label(kind);
                 var cell=new Grid{Width=44,Height=43};
-                cell.Children.Add(stored?.Tool is {} head?LandView.ToolIcon(kind,40,head.Head):BuildArt(kind,40));
+                cell.Children.Add(stored?.Finish is {} choice?LandView.PartPreview(kind,choice,40):StockArt(kind,40,fitting));
                 var amount=Compact(chest[kind].ToString(),13,bright,true);
                 amount.VerticalAlignment=VerticalAlignment.Bottom;amount.HorizontalAlignment=HorizontalAlignment.Right;
                 amount.Background=earth;cell.Children.Add(amount);
@@ -367,11 +385,12 @@ public sealed partial class WorkshopWindow
                 else{pending=t;OutdoorStorage();}
             },pending==t);
             string tip=CarriedName(t);
-            if(!Walker.Creative)tip+=FittingNote(Walker.Fitted(t));
+            if(!Walker.Creative && !BoundaryParts.Supports(t))tip+=FittingNote(Walker.Fitted(t));
             if(ExplorerState.Nourishment(t)>0)tip+="\nHunger +"+ExplorerState.Nourishment(t);
-            if(t is Tile.Sapling or Tile.BirchSapling or Tile.Seeds or Tile.BerryBush)tip+="\nPlant on grass or dirt";
+            if(t==Tile.StarSapling)tip+="\nPlant on glow soil, grass or dirt";
+            else if(Forest.Seedling(t) || t is Tile.Seeds or Tile.BerryBush)tip+="\nPlant on grass or dirt";
             if(t==Tile.Cactus)tip+="\nPlant on sand";
-            if(ExplorerState.HarvestParts.TryGetValue(t,out var parts)){
+            if(ExplorerState.HarvestParts.TryGetValue(t,out var parts) && parts.Length!=0){
                 tip+="\nWhen broken   ·   "+string.Join(", ",parts.Select(p=>Label(p.Item)+(p.Chance<1?" "+p.Chance.ToString("0%"):"")));
                 if(t==Tile.Stone)tip+="\nWhole stone needs a quarry";
             }
@@ -419,13 +438,30 @@ public sealed partial class WorkshopWindow
         }
         if(pending is Tile item){
             detail.Children.Add(SectionBand("SELECTED"));
-            detail.Children.Add(CarriedArt(item,68));
+            bool boundary=Walker.Creative && BoundaryParts.Supports(item);
+            if(!boundary)detail.Children.Add(CarriedArt(item,68));
             var label=Text(CarriedName(item),14,gold,true);label.TextWrapping=TextWrapping.Wrap;detail.Children.Add(label);
+            if(boundary)BoundaryOptions(detail,item);
             var fitted=Walker.Creative && item!=Tile.Letterbox?null:Walker.Fitted(item);
+            if(fitted?.Finish!=null){
+                var choices=Walker.Finishes(item).DistinctBy(c=>FinishName(item,c)).ToArray();
+                if(choices.Length>1){
+                    var picker=new ComboBox{Style=(Style)Resources["BoundaryPicker"],ToolTip="Choose a carried finish",
+                        ItemsSource=choices.Select(c=>FinishName(item,c)).ToArray(),SelectedIndex=0,MaxDropDownHeight=240};
+                    picker.SelectionChanged+=(_,_)=>{
+                        if(picker.SelectedIndex<=0)return;
+                        Walker.SelectFinish(item,choices[picker.SelectedIndex]);Changed();OutdoorStorage();
+                    };
+                    detail.Children.Add(picker);
+                }
+            }
             if(fitted?.Tool is {} stats){
+                if(stats.Damage>0)detail.Children.Add(Compact($"Damage   {stats.Damage}",13,bright));
                 detail.Children.Add(Compact($"Strike   {stats.StrikeMs} ms",13,bright));
                 detail.Children.Add(Compact($"Durability   {stats.Remaining} / {stats.Maximum}",13,bright));
             }
+            if(item==Tile.MatterSpewer && !Walker.Creative)
+                detail.Children.Add(Compact($"Charges   {Walker.Bag.GetValueOrDefault(Tile.MatterCharge)}",13,bright));
             if(fitted?.Building is Parcel parcel){
                 detail.Children.Add(Text(VillagePlan.Names[parcel.Design],13,bright,true));
                 detail.Children.Add(OptionButton("Deploy",()=>{

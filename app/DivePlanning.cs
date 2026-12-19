@@ -209,7 +209,9 @@ namespace CapriDesktop
             new[] {1013,1413}, new[] {1409,1417,1518,1520},
             new[] {1023,1623,1630}, new[] {1620,1623},
             new[] {1520,2020}, new[] {2014,2016},
-            new[] {2423,2425,2325}, new[] {2425,2426}
+            new[] {2423,2425,2325}, new[] {2425,2426},
+            new[] {1151,1165,1167,1369,1371,1173,975}, // joinery above the green
+            new[] {1369,1666,1965,2066,2169,2171,2372,2772,2874,2877}
         };
         internal static readonly int[][] Tracks={
             new[] {620,1020},                    // cave gate
@@ -227,8 +229,124 @@ namespace CapriDesktop
             new[] {3525,3534},                    // fishing spur
             new[] {4638,4645,4652,5052},
             new[] {3145,4045,4645}, new[] {4038,4045},
-            new[] {2512,2812,2816,2717,2720}     // spring walk
+            new[] {2512,2812,2816,2717,2720},    // spring walk
+            new[] {1173,1176,1478,1778,1976,2171},
+            new[] {1965,2665,2867,2871,3471,3867,4667,4652},
+            new[] {2875,2871},new[] {2877,3477,3779,4077,4473,4671,4667}
         };
+
+        internal const int TownHall=18,Joinery=19,OrchardKitchen=20;
+        internal const int BrewStand=201522;
+
+        // The first east road was a square with matched pairs on each side.
+        // Refit only original pieces and keep occupied or edited sites intact.
+        private void FitOrchard()
+        {
+            int destination;
+            const int old=30875, shop=30673;
+            SetBack(30673,"shrub",30569);
+            SetBack(30677,"stone",30679);
+            SetBack(31779,"stone",31881);
+            SetBack(32573,"lantern",32571);
+            if (S.Travel.TryGetValue(old,out destination) && Z(destination)==Joinery &&
+                Kind(old)==Cottage && TownFits(shop,Cottage,0,old))
+            {
+                S.Travel.Remove(old);
+                S.Travel[shop]=destination;
+                S.Travel[Cell(Joinery,20,18)]=Landing(shop,Foot(Cottage));
+                ShiftPiece(old,shop,Cottage,0);
+            }
+            SetBack(31073,"lantern",30972);
+            SetBack(31768,"neoni-public-bench",31462);
+            SetBack(31774,"neoni-public-bench",31873);
+            SetBack(31771,"roses",31576);
+            SetBack(31079,"roses",31863);
+            SetBack(31080,"crates",30877);
+            SetBack(33779,"apple",33681);
+            SetBack(34079,"apple",34280);
+            SetBack(32364,"apple",31980);
+            SetBack(32662,"apple",32863);
+            SetBack(33064,"apple",33262);
+            SetBack(33362,"apple",33465);
+            SetBack(33764,"apple",33963);
+            SetBack(34062,"apple",34262);
+            SetBack(32379,"apple",32276);
+            SetBack(32681,"apple",32281);
+            SetBack(33079,"apple",33180);
+            SetBack(33381,"apple",33579);
+            if (At(BrewStand)==BrewStand && Kind(BrewStand)==TeaTable && Turn(BrewStand)==0 &&
+                !HasTop(BrewStand) && !Reserved(BrewStand) && !Reserved(BrewStand+1))
+            {
+                Remove(BrewStand);
+                Put(BrewStand,"crates");
+            }
+            S.OrchardFitted=Dirty=true;
+        }
+
+        private void ExtendGreen()
+        {
+            // Only open the former forest edge. All fixtures begin east of
+            // the old bounds. Never seed the district again after a move.
+            for(int y=5;y<=52;y++)
+                for(int x=58;x<=60;x++)
+                {
+                    int p=Cell(3,x,y);
+                    if (Kind(p)=="canopy") Remove(p);
+                }
+            Borders(3,1,61);
+            KeepForestBorder(3);
+            BuildCottage(30863,TownHall);
+            BuildCottage(30875,Joinery);
+            BuildCottage(32575,OrchardKitchen);
+            Put(181217,"neoni-low-bookshelf");
+            Put(181222,"neoni-low-bookshelf");
+            Put(181219,Desk);
+            Put(181319,OfficeChair);
+            Put(181517,"neoni-waiting-room-chairs");
+            Put(181523,"neoni-porch-planter");
+            Put(191217,"neoni-craft-workbench");
+            Put(191221,"neoni-repair-workbench");
+            Put(191220,"neoni-pantry-cabinet");
+            Put(191523,"neoni-porch-planter");
+            Put(201217,CounterTile);
+            Put(201218,CounterTile);
+            Put(201219,"neoni-starter-stove");
+            Put(201220,"neoni-pantry-cabinet");
+            Put(201222,"neoni-grocery-produce-display");
+            Put(201517,TeaTable);
+            Put(201522,TeaTable);
+            foreach(int p in new[]{31062,31073,31669,32573,33374,34466}) StreetItem(p,"lantern");
+            foreach(int p in new[]{30970,31571,32362,33563,34272,35073}) StreetItem(p,"cherry");
+            foreach(int p in new[]{31768,31774,33675,34570}) StreetItem(p,"neoni-public-bench");
+            foreach(int p in new[]{31067,31079,31771,32779,34563,34675}) StreetItem(p,"roses");
+            StreetItem(31061,"guidepost");
+            StreetItem(31080,"crates");
+            StreetItem(32367,Greenhouse);
+            StreetItem(32769,"crates");
+            StreetItem(33075,"well");
+            for(int row=0;row<4;row++)
+                for(int col=0;col<4;col++)
+                {
+                    int p=Cell(3,67+col,30+row);
+                    StreetItem(p,"neoni-grow-bed-mature");
+                    if (!CropTile(Kind(p))) continue;
+                    S.Plantings[p]=row*2;
+                    if (Life.MarketBeds==null) Life.MarketBeds=new HashSet<int>();
+                    Life.MarketBeds.Add(p);
+                }
+            foreach(int x in new[]{62,64,79,81})
+                foreach(int y in new[]{23,26,30,33,37,40})
+                    StreetItem(Cell(3,x,y),"apple");
+            foreach(int p in new[]{30564,30571,30578,31562,31680,32380,33762,34363,34179,35062,34968,34979})
+            {
+                StreetItem(p,"tree");
+                StreetItem(p+102,"shrub");
+                StreetItem(p+99,"stone");
+            }
+            Outcrop(35163,"...###....","..####..##","..###..###");
+            Outcrop(33770,"..###","..####","...##");
+            S.EastGreen=Dirty=true;
+        }
 
         private static readonly HashSet<int> StreetCells=StreetLayout();
         private static HashSet<int> StreetLayout()
@@ -402,7 +520,12 @@ namespace CapriDesktop
                 foreach (int d in BedOffsets)
                 {
                     StreetItem(p+d,"neoni-grow-bed-mature");
-                    if (Kind(p+d)=="neoni-grow-bed-mature") S.Plantings[p+d]=(crop/2)*2;
+                    if (Kind(p+d)=="neoni-grow-bed-mature")
+                    {
+                        S.Plantings[p+d]=(crop/2)*2;
+                        if (Life.MarketBeds==null) Life.MarketBeds=new HashSet<int>();
+                        Life.MarketBeds.Add(p+d);
+                    }
                 }
                 crop++;
             }

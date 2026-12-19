@@ -110,7 +110,6 @@ namespace CapriDesktop
                 g.Restore(state);
                 return;
             }
-            if (kind==DiveWorld.OfficeChair) { FurnishingPart(g,kind,new Rectangle(0,0,Unit,Unit)); return; }
             Bitmap image=Picture(kind==DiveWorld.CounterTile ? "neoni-straight-counter" : kind=="work-table" ? "neoni-repair-workbench" : kind);
             if (image==null) return;
             int w=size.Width*Unit, h=size.Height*Unit;
@@ -119,8 +118,9 @@ namespace CapriDesktop
             if (DiveWorld.Sofa(kind)) { Sofa(g,start,kind,turn,moving); return; }
             bool left=World.Joined(start,-across,turn,kind,moving);
             bool right=World.Joined(start+across*(size.Width-1),across,turn,kind,moving);
-            if (floor==3 && (kind=="neoni-craft-workbench" || kind=="neoni-grocery-produce-display") &&
-                MarketTable(g,kind=="neoni-craft-workbench",w,turn,left,right)) return;
+            bool tools=kind=="neoni-craft-workbench" || kind=="neoni-repair-workbench" || kind=="work-table";
+            if ((tools || (floor==3 && kind=="neoni-grocery-produce-display")) &&
+                MarketTable(g,tools,w,turn,left,right,tools && floor!=3 ? kind : null)) return;
             if (kind=="neoni-corner-counter")
             {
                 // Split at the elbow so both arms are exactly one tile deep.
@@ -372,6 +372,20 @@ namespace CapriDesktop
             return box;
         }
 
+        // Share the oven's top edge. Keep the base on the floor, and carry
+        // the projected slab into placement previews and tabletop anchors.
+        private Rectangle CounterHeight(int at,string kind,Rectangle box,int width)
+        {
+            if (kind!=DiveWorld.CounterTile && kind!="neoni-straight-counter" &&
+                kind!="neoni-sink-counter" && kind!="neoni-corner-counter") return box;
+            if (!Headroom(at,width)) return box;
+            int rise=box.Width*10/(width*Unit);
+            if (kind!="neoni-corner-counter" && box.Height<=box.Width) rise=box.Height*10/Unit;
+            box.Y-=rise;
+            box.Height+=rise;
+            return box;
+        }
+
         private bool UprightFixture(Graphics g,int at,string kind,Rectangle box,int turn)
         {
             if (kind==DiveWorld.Chest) { DrawChest(g,box); return true; }
@@ -449,6 +463,8 @@ namespace CapriDesktop
             Size size=World.Foot(kind);
             int width=(turn&1)==0 ? size.Width : size.Height, height=(turn&1)==0 ? size.Height : size.Width;
             box=FittingBox(at,box,width,height);
+            box=CounterHeight(at,kind,box,width);
+            if (kind==DiveWorld.OfficeChair) { OfficeSeat(g,box,turn); return; }
             int right=at+width-1;
             if (kind==Booth && floor==8)
             {

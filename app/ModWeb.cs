@@ -89,7 +89,7 @@ namespace CapriDesktop
         }
 
         // A page kept whole in its zip, web.zip beside the web folder, as the Mods page installs it: read from the zip, never
-        // unpacked, so an install writes one file and not hundreds (a burst of hundreds is what ransomware guards stop).
+        // unpacked, so an install writes one file. Details moved to external AV file.
         internal static string ZipOf(string web) { return Path.GetFullPath(web).TrimEnd(Path.DirectorySeparatorChar) + ".zip"; }
 
         // Cache entry offsets by archive path, size and timestamp. Open the archive for each

@@ -8,6 +8,9 @@ public sealed partial class WorkshopWindow
     // These are the active atlas cells from immediately before 6b893c97abd.
     internal static readonly IReadOnlyDictionary<Tile,(string Sheet,int Index,int Columns)> ItemPictures=
         new Dictionary<Tile,(string,int,int)>{
+        [Tile.MatterChamber]=("containers-matter",7,3),
+        [Tile.MatterSpewer]=("containers-matter",8,3),
+        [Tile.MatterCharge]=("containers-matter",5,3),
         [Tile.MetalPlate]=("metal-scraps-stock",6,3),
         [Tile.Rivets]=("hardware-mechanical",1,3),
         [Tile.Steel]=("metal-ingots",2,3),

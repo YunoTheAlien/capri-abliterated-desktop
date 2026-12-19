@@ -226,6 +226,7 @@ namespace CapriDesktop
         private void Foreground(Graphics g, Rectangle bounds, int pos, int cell,Point offset)
         {
             int cx = DiveWorld.X(pos), cy = DiveWorld.Y(pos);
+            if (floor==3 && DiveWorld.Dock(cx,cy)>=0) return;
             float x = cx+.5f+offset.X/(float)cell, feet = cy+1+offset.Y/(float)cell;
             cx=(int)x;
             cy=(int)Math.Round(feet)-1;

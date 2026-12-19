@@ -40,20 +40,42 @@ namespace CapriDesktop
             return true;
         }
 
+        // Crop the chair from each matching workstation. The wheels belong
+        // at the foot of the sprite even when the sitter faces north.
+        private void OfficeSeat(Graphics g,Rectangle box,int turn,bool backOnly=false)
+        {
+            GraphicsState state=g.Save();
+            g.TranslateTransform(box.X,box.Y);
+            g.ScaleTransform(box.Width/64f,box.Height/64f);
+            switch (turn&3)
+            {
+                case 0:
+                    if (backOnly) g.SetClip(new Rectangle(0,34,64,30),CombineMode.Intersect);
+                    Sample(g,"neoni-workstation-north",new Rectangle(85,136,85,89),new Rectangle(6,4,52,55),
+                        6,16,13,13,16,7,22,5,41,5,49,7,51,13,58,16,58,59,6,59);
+                    break;
+                case 1:
+                    Sample(g,"neoni-workstation-east",new Rectangle(50,79,64,91),new Rectangle(12,3,42,56));
+                    break;
+                case 2:
+                    Sample(g,"neoni-workstation-south",new Rectangle(85,32,85,80),new Rectangle(6,5,52,51));
+                    break;
+                case 3:
+                    Sample(g,"neoni-workstation-west",new Rectangle(141,79,65,91),new Rectangle(10,3,42,56));
+                    break;
+            }
+            g.Restore(state);
+        }
+
         private bool FurnishingPart(Graphics g,string kind,Rectangle box)
         {
-            if (kind!=DiveWorld.OfficeChair && kind!=DiveWorld.Desk && !DiveWorld.TopItem(kind)) return false;
+            if (kind==DiveWorld.OfficeChair) { OfficeSeat(g,box,0); return true; }
+            if (kind!=DiveWorld.Desk && !DiveWorld.TopItem(kind)) return false;
             if (TablePicture(g,kind,box,0)) return true;
             GraphicsState state=g.Save();
             g.TranslateTransform(box.X,box.Y);
             g.ScaleTransform(box.Width/64f,box.Height/64f);
             if (kind==DiveWorld.Desk) Desktop(g,false,false);
-            else if (kind==DiveWorld.OfficeChair)
-            {
-                g.TranslateTransform(64,0);
-                g.RotateTransform(90);
-                Sample(g,"neoni-workstation-west",new Rectangle(139,79,67,91),new Rectangle(9,3,46,58));
-            }
             else if (kind==DiveWorld.Monitor)
             {
                 Sample(g,"neoni-workstation-north",new Rectangle(70,31,116,50),new Rectangle(5,1,54,23),
@@ -125,6 +147,7 @@ namespace CapriDesktop
                 int dx=DiveWorld.X(support)-DiveWorld.X(anchor),dy=DiveWorld.Y(support)-DiveWorld.Y(anchor);
                 Rectangle slab=FittingBox(anchor,new Rectangle(box.X-dx*box.Width,box.Y-dy*box.Height,
                     size.Width*box.Width,size.Height*box.Height),size.Width,size.Height);
+                slab=CounterHeight(anchor,World.Kind(anchor),slab,size.Width);
                 box=new Rectangle(slab.X+dx*slab.Width/size.Width,slab.Y+dy*slab.Height/size.Height,
                     slab.Width/size.Width,slab.Height/size.Height);
             }

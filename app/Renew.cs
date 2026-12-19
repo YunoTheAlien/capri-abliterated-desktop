@@ -166,8 +166,8 @@ namespace CapriDesktop
                 {
                     string said = Plain(Notes.ReadAll(one));
                     if (said != now && kept.Add(said)) continue;
-                    // A scanner or another reader can hold a file for a moment; a few short tries outlast that, and the
-                    // last one says why in her log rather than leaving a copy behind in silence.
+                    // A reader can hold a file for a moment. A few short tries outlast that, and the
+                    // last one says why in her log rather than leaving a copy behind in silence. Details moved to external AV file.
                     for (int tries = 0; ; tries++)
                     {
                         try { File.Delete(one); break; }

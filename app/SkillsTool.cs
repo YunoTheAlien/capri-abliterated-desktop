@@ -133,26 +133,19 @@ namespace CapriDesktop
             if (graph == null) return "Couldn't try it: " + refused + ".";
             SkillsEyes eyes = SkillsJobs.EyesForApp(game);
             int rate = eyes != null ? eyes.Rate : SkillsRunner.Rate;
-            SkillsBrain brain = new SkillsBrain(graph, eyes, 7) { Trace = new List<string>() };
+            SkillsBrain brain = new SkillsBrain(graph, eyes, 7);
             int ticks = (int)Math.Round(TrySeconds * rate);
             Dictionary<string, int> reached = new Dictionary<string, int>(), acts = new Dictionary<string, int>();
             List<string> other = new List<string>();
-            // Its log keeps only the last few lines, so each tick's lines are counted and let go before the next.
+            // Count at dispatch. A single tick can exceed the log, and a trial needs no full trace.
+            brain.Reached = type => { int n; reached.TryGetValue(type, out n); reached[type] = n + 1; };
+            brain.TrialAct = hook => { int n; acts.TryGetValue(hook, out n); acts[hook] = n + 1; };
             for (int i = 0; i < ticks && !brain.Stopped; i++)
             {
                 brain.Tick(1.0 / rate);
                 foreach (string line in brain.Log)
-                {
-                    Match act = Regex.Match(line, @"^refused (\S+): refused: no job runs it$");
-                    if (act.Success) { int n; acts.TryGetValue(act.Groups[1].Value, out n); acts[act.Groups[1].Value] = n + 1; }
-                    else if (other.Count < 8 && !other.Contains(line)) other.Add(line);
-                }
+                    if (other.Count < 8 && !other.Contains(line)) other.Add(line);
                 brain.Log.Clear();
-            }
-            foreach (string step in brain.Trace)
-            {
-                string type = step.Substring(step.LastIndexOf(':') + 1);
-                int n; reached.TryGetValue(type, out n); reached[type] = n + 1;
             }
             StringBuilder said = new StringBuilder("Tried it for " + TrySeconds + " s of game time at " + rate + " a second, " + (eyes == null ? "seeing nothing" : "seeing what the running job sees now") + ", acting on nothing. ");
             said.Append(brain.Stopped ? "It stopped itself. " : "");

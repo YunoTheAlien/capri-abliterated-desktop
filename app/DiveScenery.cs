@@ -51,6 +51,7 @@ namespace CapriDesktop
             Bitmap sheet=SnowSheet("cottages");
             if (sheet==null || sheet.Width!=1536 || sheet.Height!=1024) return false;
             int i=World.CottageRoom(at)-12;
+            if (i>=DiveWorld.TownHall-12) i-=DiveWorld.TownHall-12;
             if (i<0 || i>4) i=5;
             DoorScale(g,sheet,CottagePanel(i),CottageLintels[i],CottageSills[i],32,face);
             return true;
@@ -1090,13 +1091,18 @@ namespace CapriDesktop
                 Oval(g,shade,-18,30,36,34);
                 g.DrawImage(art,new Rectangle(-19,-69,38,51),TeaPieces[4],GraphicsUnit.Pixel);
             }
+            DrawTeaTop(g,art,turn,snow);
+            if (!across) g.DrawImage(art,new Rectangle(-19,22,38,40),TeaPieces[5],GraphicsUnit.Pixel);
+            g.Restore(state);
+            return true;
+        }
+
+        private static void DrawTeaTop(Graphics g,Bitmap art,int turn,bool snow)
+        {
             var top=g.Save();
             if (turn>=2) g.ScaleTransform(-1,1);
             g.DrawImage(art,new Rectangle(-30,-32,60,58),TeaPieces[snow ? 1 : 0],GraphicsUnit.Pixel);
             g.Restore(top);
-            if (!across) g.DrawImage(art,new Rectangle(-19,22,38,40),TeaPieces[5],GraphicsUnit.Pixel);
-            g.Restore(state);
-            return true;
         }
 
         private bool TeaSeat(int cell,ref int x,ref int y)
@@ -1114,10 +1120,15 @@ namespace CapriDesktop
             }
             if (World.Kind(at)!=DiveWorld.TeaTable || TeaSheet()==null) return false;
             int face=World.S.Facing;
+            TeaPosition(at,face,cell,ref x,ref y);
+            return face==0;
+        }
+
+        private void TeaPosition(int at,int face,int cell,ref int x,ref int y)
+        {
             float scale=TeaScale*cell/Unit;
             x=(DiveWorld.X(at)+1)*cell+(int)Math.Round((face==1 ? -45 : face==3 ? 45 : 0)*scale);
             y=(DiveWorld.Y(at)+1)*cell+(int)Math.Round((face==0 ? 55 : face==2 ? -27 : 16)*scale);
-            return face==0;
         }
 
         private void TeaChairBack(Graphics g,int cell)
@@ -1171,7 +1182,7 @@ namespace CapriDesktop
             return true;
         }
 
-        private bool MarketTable(Graphics g,bool tools,int width,int turn,bool left,bool right)
+        private bool MarketTable(Graphics g,bool tools,int width,int turn,bool left,bool right,string workshop=null)
         {
             Bitmap bench=tools ? Picture("renovation") : null;
             Bitmap bazaar=bench==null ? Bazaar() : null;
@@ -1214,8 +1225,20 @@ namespace CapriDesktop
             if (tools && bench!=null)
             {
                 // Shorten the working plane, keep the full front rail and legs.
-                g.DrawImage(art,new Rectangle(0,-18,width,43),Rectangle.FromLTRB(a,table.Top,b,840),GraphicsUnit.Pixel);
-                g.DrawImage(art,new Rectangle(0,25,width,39),Rectangle.FromLTRB(a,840,b,table.Bottom),GraphicsUnit.Pixel);
+                var surface=workshop==null ? null : Picture(workshop=="neoni-craft-workbench" ? workshop : "neoni-repair-workbench");
+                if (workshop!=null && surface!=null)
+                {
+                    // The original interior sprites only show the work surface.
+                    // Stand it on the same rail and legs as the street bench.
+                    var srcTop=workshop=="neoni-craft-workbench" ? Rectangle.FromLTRB(54,7,330,104) : Rectangle.FromLTRB(60,7,324,110);
+                    DrawTrimmed(g,workshop,surface,new Rectangle(0,-21,width,44),srcTop);
+                    DrawTrimmed(g,workshop,art,new Rectangle(0,23,width,41),Rectangle.FromLTRB(a,840,b,table.Bottom));
+                }
+                else
+                {
+                    g.DrawImage(art,new Rectangle(0,-18,width,43),Rectangle.FromLTRB(a,table.Top,b,840),GraphicsUnit.Pixel);
+                    g.DrawImage(art,new Rectangle(0,25,width,39),Rectangle.FromLTRB(a,840,b,table.Bottom),GraphicsUnit.Pixel);
+                }
             }
             else g.DrawImage(art,new Rectangle(0,inset-rise,width,Unit+rise-2*inset),src,GraphicsUnit.Pixel);
             g.Restore(state);

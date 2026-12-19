@@ -254,7 +254,7 @@ namespace CapriDesktop
 
         internal bool Crashed { get { lock (gate) return server != null && server.HasExited; } }
 
-        // The zip passed its checksum, so a missing server means antivirus took it. Fits the BRAIN note.
+        // Details moved to external AV file.
         internal const string ServerGone = "Your antivirus likely took llama-server.exe. Allow it, then try again.";
 
         // Smart App Control or S mode refusing her engine, said plainly with the free key that needs no engine (Lachu).

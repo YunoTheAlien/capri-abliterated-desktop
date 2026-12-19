@@ -81,7 +81,7 @@ sealed class Observer
     readonly Dictionary<string,Quaternion> pose=[];
     readonly ModelVisual3D tool=new(),body=new(),blade=new();
     readonly MatrixTransform3D grip=new();
-    Tile equipped,edge;
+    LandView.ToolShape? shown;
     double lastDistance;
     float gait;
     int remainder;
@@ -108,15 +108,11 @@ sealed class Observer
         }
     }
     public void Update(ExplorerState p,ToolSwing swing,int ms,ActivePoint[] actions,bool jumpHeld){
-        bool changed=equipped!=swing.Kind || edge!=swing.Head;
+        var equipped=swing.Kind;
+        bool changed=!ReferenceEquals(shown,swing.Shape);
         if(changed){
-            edge=swing.Head;
-            equipped=swing.Kind;
-            if(equipped==Tile.Air)body.Content=blade.Content=null;
-            else{
-                var model=LandView.Tool(equipped,head:edge);
-                body.Content=model.Body;blade.Content=model.Jaw;
-            }
+            shown=swing.Shape;
+            body.Content=shown?.Body;blade.Content=shown?.Jaw;
         }
         var world=Matrix4x4.CreateRotationY(MathF.PI-p.Yaw)*Matrix4x4.CreateTranslation(p.Feet);
         // Look can run more than once per frame. Only the game clock advances springs.

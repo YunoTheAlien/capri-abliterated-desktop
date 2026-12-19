@@ -30,7 +30,16 @@ public static class ColonyBlocks
         new("canvas","Sailcloth",Fibre),new("cloth","Pennant",Fibre),new("R","Banner",Fibre),
         new("crate","Crate"),new("bookcase","Bookcase"),new("vials","Bottles",Sand),new("target","Target"),
         new("hive","Hive",Wheat),new("O","Foliage",Litter),new("frond","Flowers",Litter),
-        new("P","Grain",Wheat),new("Q","Straw",Wheat),new("stoneStep","Stone stairs",Pebble)
+        new("P","Grain",Wheat),new("Q","Straw",Wheat),new("stoneStep","Stone stairs",Pebble),
+        new("cupboard","Base cabinet"),
+        new("dresser","Dish rack"),
+        new("dining","Dining table"),
+        new("seat","Padded stool"),
+        new("sofa","Settee section"),
+        new("bed","Bed section"),
+        new("lattice","Lattice screen"),
+        new("shingles","Shingle course"),
+        new("runner","Woven rug"),
     ];
     internal static readonly Dictionary<string,Part> ByKey=Parts.ToDictionary(p=>p.Key);
     public static Part Lookup(ColonyChoice choice)=>ByKey[choice.Key];
@@ -77,8 +86,17 @@ public static class ColonyBlocks
         [DecorOakHive]=new("hive",0),[DecorBirchHive]=new("hive",1),[DecorStarHive]=new("hive",2),
         [DecorFoliage]=new("O",0),[DecorOakFlowers]=new("frond",0),[DecorBirchFlowers]=new("frond",1),
         [DecorStarFlowers]=new("frond",2),[DecorGrain]=new("P",0),[DecorStraw]=new("Q",0),[DecorStoneStairs]=new("stoneStep",0),
+        [DecorOakCabinet]=new("cupboard",0),[DecorBirchCabinet]=new("cupboard",1),[DecorStarCabinet]=new("cupboard",2),
+        [DecorOakDresser]=new("dresser",0),[DecorBirchDresser]=new("dresser",1),[DecorStarDresser]=new("dresser",2),
+        [DecorOakTable]=new("dining",0),[DecorBirchTable]=new("dining",1),[DecorStarTable]=new("dining",2),
+        [DecorOakSeat]=new("seat",0),[DecorBirchSeat]=new("seat",1),[DecorStarSeat]=new("seat",2),
+        [DecorOakSofa]=new("sofa",0),[DecorBirchSofa]=new("sofa",1),[DecorStarSofa]=new("sofa",2),
+        [DecorOakBed]=new("bed",0),[DecorBirchBed]=new("bed",1),[DecorStarBed]=new("bed",2),
+        [DecorOakLattice]=new("lattice",0),[DecorBirchLattice]=new("lattice",1),[DecorStarLattice]=new("lattice",2),
+        [DecorOakShingles]=new("shingles",0),[DecorBirchShingles]=new("shingles",1),[DecorStarShingles]=new("shingles",2),
+        [DecorOakRunner]=new("runner",0),[DecorBirchRunner]=new("runner",1),[DecorStarRunner]=new("runner",2),
     };
-    public static bool Decor(Tile t)=>t is >=DecorOakFrame and <=DecorStoneStairs;
+    public static bool Decor(Tile t)=>t is >=DecorOakFrame and <=DecorStoneStairs or >=DecorOakCabinet and <=DecorStarRunner;
     static readonly Lazy<HashSet<BlockDesign>> finishes=new(()=>Items.Keys.SelectMany(t=>
         Enumerable.Range(0,8).Select(i=>Shape(t,i))).ToHashSet());
     public static bool Finished(BlockDesign d)=>finishes.Value.Contains(d);
@@ -86,7 +104,7 @@ public static class ColonyBlocks
         uint c=design.Parts[0].Colour;
         return c==neutral[0] || c==neutral[1] || c==neutral[2] || woods.Any(w=>c==w[5] || c==w[6] || c==w[7]);
     }
-    public static bool Shaped(Tile t)=>t==CustomBlock || Decor(t);
+    public static bool Shaped(Tile t)=>t==CustomBlock || BoundaryParts.Supports(t) || Decor(t);
     public static string Label(Tile t){
         var c=Items[t];var name=Lookup(c).Name;
         return c.Key is "stoneStep" or "brick" or "A" or "B" or "C" or "cap" or "light" or "M" or "N" or "rope" or "O" or "P" or "Q"
@@ -163,6 +181,48 @@ public static class ColonyBlocks
         }
         void Half(char c,int y)=>Box(c,0,y,0,16,8,16);
         switch(kind){
+            case "cupboard":
+                Box('D',0,0,0,16,14,13);Box('F',0,14,0,16,2,16);
+                foreach(int u in new[]{1,8}){
+                    Box('E',u,1,13,7,9,1);Box('G',u+1,2,14,5,7,1);
+                    Box('N',u==1?6:9,7,15,1,2,1);
+                }
+                Box('G',1,11,13,14,2,1);Box('N',6,11,14,4,1,1);break;
+            case "dresser":
+                Box('D',0,0,0,16,16,2);
+                foreach(int x in new[]{0,15})Box('E',x,0,2,1,16,8);
+                foreach(int h in new[]{0,7,15})Box('G',1,h,2,14,1,8);
+                foreach(int h in new[]{1,8}){
+                    Box('H',2,h,3,6,2,5);Box('F',3,h+2,3,4,1,5);
+                    Box('R',10,h,4,4,4,4);Box('N',11,h+4,5,2,1,2);
+                }
+                break;
+            case "dining":case "seat":
+                foreach(int a in new[]{2,12})foreach(int b in new[]{2,12})Box('D',a,0,b,2,kind=="seat"?6:11,2);
+                if(kind=="seat"){Box('G',1,6,1,14,1,14);Box('R',1,7,1,14,2,14);}
+                else{Box('E',0,11,0,16,2,16);Box('F',0,13,0,16,1,16);}
+                break;
+            case "sofa":
+                Box('D',0,0,1,16,5,14);Box('E',0,5,1,16,9,3);
+                Box('R',0,5,4,16,3,12);Box('R',0,8,4,16,6,2);Box('H',0,8,6,5,4,3);break;
+            case "bed":
+                Box('D',0,0,0,16,4,16);Box('H',0,4,0,16,3,16);
+                Box('R',0,7,0,16,1,16);Box('F',0,8,1,16,1,2);break;
+            case "runner":
+                Box('R',0,0,0,16,1,16);
+                foreach(int i in new[]{1,13})Box('F',i,1,0,2,.25f,16);break;
+            case "lattice":
+                foreach(int u in new[]{0,3,6,9,12,15})Box('D',u,0,8,1,16,2);
+                foreach(int v in new[]{1,7,13})Box('E',0,v,6,16,2,2);
+                break;
+            case "shingles":
+                Half('I',0);Box('I',0,8,0,16,7,8);
+                foreach(int i in new[]{0,8}){
+                    int h=i==0?15:8;
+                    Box('J',0,h,i,16,1,7);Box('K',0,h-1,i+7,16,1,1);
+                    Box('I',i==0?5:10,h,i,1,1,7);
+                }
+                break;
             case "slateL":case "slateR":
                 int offset=kind[^1]=='L'?8:0;
                 Half('I',0);Box('I',offset,8,0,8,7,16);

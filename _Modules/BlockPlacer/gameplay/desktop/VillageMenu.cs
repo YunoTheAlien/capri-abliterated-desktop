@@ -64,9 +64,9 @@ public sealed partial class WorkshopWindow
         head.Children.Add(Heading(heading,leaf??heading,village:village));body.Children.Add(head);
         return body;
     }
-    int StructureFirst=>structureDesign>=VillagePlan.Colony?VillagePlan.Colony:0;
+    int StructureFirst=>structureDesign>=VillagePlan.District?VillagePlan.District:structureDesign>=VillagePlan.Colony?VillagePlan.Colony:0;
     void StructureChoices(WrapPanel items,DockPanel details){
-        int end=StructureFirst==0?VillagePlan.Colony:VillagePlan.Names.Length;
+        int end=StructureFirst switch{0=>VillagePlan.Colony,VillagePlan.Colony=>VillagePlan.District,_=>VillagePlan.Names.Length};
         for(int i=StructureFirst;i<end;i++){
             int id=i;
             var card=new StackPanel();
@@ -211,6 +211,10 @@ public sealed partial class WorkshopWindow
         controls.Children.Add(VillageButton(home.Pickup?"Pickup on":"Pickup off",()=>{home.Pickup=!home.Pickup;refresh();},home.Pickup));
         controls.Children.Add(VillageButton(home.Receive?"Delivery on":"Delivery off",()=>{home.Receive=!home.Receive;refresh();},home.Receive));
         if(Land.Manages(home,Seat))body.Children.Add(controls);
+        if(Land.Manages(home,Seat) && home.Parcel.Design-VillagePlan.District is 0 or 2 or 4 or 11 or 12)
+            body.Children.Add(VillageButton(home.ShareBread?"Share 1 bread per visit":"Bread sharing off",()=>{
+                home.ShareBread=!home.ShareBread;refresh();
+            },home.ShareBread));
         var list=new StackPanel();
         foreach(var stop in Land.Directory(home)){
             var address=Text(Land.Address(stop),14,stop==home?gold:bright,true);

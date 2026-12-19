@@ -122,7 +122,7 @@ public sealed partial class ExplorerState
         if(Bag.GetValueOrDefault(Seeds)<1)return "Need wheat seeds for bait.";
         var kind=Random.Shared.Next(10) switch{<6=>Perch,<9=>Trout,_=>SilverEel};
         if(Bag.GetValueOrDefault(kind)>=100000000)return "No room for fish.";
-        Spend(Seeds);Give(kind);Gathered++;
+        Spend(Seeds);land.Collect(this,hit.Target.Centre+Vector3.UnitY*(Valley.WaterSurface-.5f),kind);Gathered++;
         return "Caught "+AnimalFood.Label(kind).ToLowerInvariant();
     }
 }

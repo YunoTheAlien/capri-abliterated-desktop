@@ -8,38 +8,30 @@ namespace BlockPlacer.Workshop;
 
 sealed partial class LandView
 {
-    // Share one four-block ripple pattern. Use a separate, lighter underside so
-    // looking up from the river shows the boundary even with dark terrain behind it.
-    static Brush WaterBrush(bool below,PoolColour tint=PoolColour.Natural){
-        const int size=128;
-        var pixels=new uint[size*size];
-        uint baseColour=below?0x884AB5CF:0x962382AB;
-        Array.Fill(pixels,baseColour);
-        var random=new Random(715);
-        for(int i=0;i<160;i++){
-            int x=random.Next(size),z=random.Next(size),width=random.Next(3,16);
-            uint colour=(i%5) switch{
-                0=>0x732FA6BE,1=>0x90237F9C,2=>0x87256088,3=>0x90439FBB,_=>0x6E68CCD8
-            };
-            for(int u=0;u<width;u++)for(int v=0;v<2;v++)
-                pixels[((z+v+(u>width*.6?1:0))%size)*size+(x+u)%size]=colour;
-            if(i%7==0)for(int u=0;u<width/2;u++)
-                pixels[((z+1)%size)*size+(x+u)%size]=below?0xCEE1FFFF:0xB5BCEFFF;
-        }
-        if(tint!=PoolColour.Natural){
-            for(int i=0;i<pixels.Length;i++){
-                uint alpha=pixels[i]&0xFF000000;
-                bool glint=alpha>=0xB5000000;
-                pixels[i]=alpha|(tint==PoolColour.Amber
-                    ?glint?0xFFF9BBu:0x40FF8010u
-                    :tint==PoolColour.Purple?glint?0xFFE9FFu:0x409F4AFFu
-                    :glint?0xC0F9F1u:0x10BCB6u);
-            }
-        }
-        var bitmap=BitmapSource.Create(size,size,96,96,PixelFormats.Bgra32,null,pixels,size*4);
-        var brush=new ImageBrush(bitmap);
+    // One WPF clock per displayed liquid material. All faces share its frame.
+    // Decode once at the reviewer cadence, without advancing simulation time.
+    internal static ImageBrush LiquidBrush(string name)=>LiquidBrush(name,out _);
+    internal static ImageBrush LiquidBrush(string name,out System.Windows.Media.Animation.AnimationClock clock){
+        bool below=name=="subsurface";
+        var source=Art(below?"water":name);
+        if(source.PixelWidth!=16 || source.PixelHeight!=384)throw new InvalidOperationException(name);
+        var frames=new System.Windows.Media.Animation.ObjectAnimationUsingKeyFrames{
+            Duration=TimeSpan.FromMilliseconds(24*130),
+            RepeatBehavior=System.Windows.Media.Animation.RepeatBehavior.Forever
+        };
+        var brush=new ImageBrush{TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,Viewport=new(0,0,1,1)};
         RenderOptions.SetBitmapScalingMode(brush,BitmapScalingMode.NearestNeighbor);
-        brush.Freeze();return brush;
+        for(int i=0;i<24;i++){
+            var frame=new CroppedBitmap(source,new Int32Rect(0,i*16,16,16));
+            var bitmap=PixelTile(Pixels(frame));
+            if(i==0)brush.ImageSource=bitmap;
+            frames.KeyFrames.Add(new System.Windows.Media.Animation.DiscreteObjectKeyFrame(bitmap,
+                System.Windows.Media.Animation.KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(i*130))));
+        }
+        if(below)brush.Opacity=.82;
+        clock=frames.CreateClock();
+        brush.ApplyAnimationClock(ImageBrush.ImageSourceProperty,clock);
+        return brush;
     }
 }
 

@@ -676,16 +676,18 @@ if ($Store) {
     Write-Output ("Hash     " + (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant())
     return
 }
-# -Split: the same sources again as DesktopNeonCore.dll, beside her native starter DesktopNeon.exe, in split\. The
-# starter is built only when its source is newer than the last one, so its hash holds from build to build.
+# The working tree and the toGithub export share the published launcher outside both build directories.
+# A different linker can change the EXE even when its source is identical.
 if ($Split) {
     $splitOut = Join-Path $out 'split'
     New-Item -ItemType Directory -Path $splitOut -Force | Out-Null
-    $starter = Join-Path $root 'out\starter\DesktopNeon.exe'
-    $starterNewest = (Get-ChildItem -LiteralPath (Join-Path $root 'native\starter') -File | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum
-    if (-not (Test-Path -LiteralPath $starter) -or (Get-Item -LiteralPath $starter).LastWriteTimeUtc -lt $starterNewest) {
-        & cmd.exe /c ('"' + (Join-Path $root 'ci\build-starter.cmd') + '"') | Out-Null
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $starter)) { throw 'Her starter could not be built; it needs Visual Studio''s C++ tools.' }
+    $starter = Join-Path (Split-Path -Parent $root) 'launcher\0.10.128\DesktopNeon.exe'
+    $starterHash = 'ec863d6af9fa4d82aa3b71b3b272c089d451180aab2619203f7a29780d22041e'
+    if (-not (Test-Path -LiteralPath $starter -PathType Leaf)) {
+        throw "Place DesktopNeon.exe from the v0.10.128 GitHub release at $starter before building with -Split."
+    }
+    if ((Get-FileHash -LiteralPath $starter -Algorithm SHA256).Hash -ne $starterHash) {
+        throw "The launcher at $starter does not match the published v0.10.128 SHA-256."
     }
     $core = Join-Path $splitOut 'DesktopNeonCore.dll'
     $library = @($shared | ForEach-Object { if ($_ -eq '/target:winexe') { '/target:library' } else { $_ } })
@@ -695,7 +697,11 @@ if ($Split) {
     $coreFailed = $LASTEXITCODE -ne 0
     Remove-Item -LiteralPath $response -Force -ErrorAction SilentlyContinue
     if ($coreFailed) { throw 'DesktopNeonCore.dll compilation failed.' }
-    Copy-Item -LiteralPath $starter -Destination (Join-Path $splitOut 'DesktopNeon.exe') -Force
+    $splitStarter = Join-Path $splitOut 'DesktopNeon.exe'
+    Copy-Item -LiteralPath $starter -Destination $splitStarter -Force
+    if ((Get-FileHash -LiteralPath $splitStarter -Algorithm SHA256).Hash -ne $starterHash) {
+        throw 'The packaged DesktopNeon.exe failed verification.'
+    }
     # DesktopNeon-Setup.exe beside them: native too, it fetches the starter and her core from her release and runs her own
     # installer from them. Built only when its source changes, so its hash holds as the starter's does.
     $installer = Join-Path $root 'out\setup\DesktopNeon-Setup.exe'

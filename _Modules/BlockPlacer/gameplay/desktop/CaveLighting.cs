@@ -21,7 +21,8 @@ sealed partial class LandView
             Water when water==PoolColour.Turquoise=>(0x42BDB3,8),
             Water=>(0x488BB0,7),
             GlowGills or GlowRim or Starcap=>(0xFF90CC,10),
-            Lightvine=>(0x5DDACA,6),
+            Lightvine or GlowReed=>(0x5DDACA,6),
+            GlowingSeaCucumber=>(0x4AC8FF,6),
             _=>(0x4FDBFF,10)
         };
         sources??=new Glow[8];

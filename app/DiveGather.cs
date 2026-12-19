@@ -9,8 +9,12 @@ namespace CapriDesktop
         internal sealed partial class DiveWindow
         {
             private const int Stroke = 280;
+            private float Phase { get { return (workTime%Stroke)/(float)Stroke; } }
+            internal bool Reaching { get { return Phase>=.32f && Phase<.91f; } }
+            private static int ToolIndex(string kind) { return kind=="shrub" ? 6 : DiveWorld.Tree(kind) ? 4 : 5; }
             private int gathering, workTime, strokes;
             internal bool Gathering { get { return gathering!=0; } }
+            internal bool BuildingNow { get { return building; } }
             private string resource;
 
             private void Gather(int at, string kind)
@@ -53,29 +57,59 @@ namespace CapriDesktop
                 return seconds > 0 ? name + " returns in " + seconds + "s" : name + " returns when clear";
             }
 
-            private void HarvestHint(Graphics g,int cell)
+            private int ActionTarget()
             {
-                if (Busy || building || gathering!=0 || world.StepLeft>0 || adopting>=0) return;
+                if (!world.Cave) return world.Nearby();
+                int ahead=s.Player+DiveWorld.Steps[s.Facing];
+                // Keep a fight pointed forward. A rock behind the player
+                // must never turn a swing into a mining job.
+                if (s.Monsters.ContainsKey(ahead)) return 0;
                 int at=world.Nearby();
+                if (at==0 || at==ahead || at==world.At(ahead) || s.Travel.ContainsKey(at)) return at;
+                return world.ChatTarget(at)>=0 ? at : 0;
+            }
+
+            private string ActionWord(int at)
+            {
+                if (world.Crossing) return world.Level==3 ? "Visit" : world.Boarding ? "Board" : "Return";
+                if (world.FishingDock>=0) return world.CastTicks==0 ? "Fish" : "Reel";
+                if (at==0) return world.Cave ? (world.Wand ? "Cast" : "Swing") : "";
+                if (world.SpeakerAt(at)>=0) return world.ChatTarget(at)>=0 ? "Talk" : "View";
+                if (s.Travel.ContainsKey(at)) return world.Level==3 ? "Visit" : world.Doorway(at) ? "Exit" : "Enter";
                 string kind=world.Kind(at);
-                string verb=kind=="shrub" ? "Cut" : DiveWorld.Tree(kind) ? "Chop" : kind=="stone" || kind=="ore" ? "Mine" :
-                    kind=="neoni-grow-bed-mature" ? "Pick" : null;
-                if (verb==null) return;
-                int x=origin.X+DiveWorld.X(at)*cell+world.Foot(kind).Width*cell/2;
-                int y=origin.Y+DiveWorld.Y(at)*cell;
-                int top=Math.Max(TopBar+2,y-(DiveWorld.Tree(kind) ? cell : 0)-24);
-                int width=verb=="Pick" ? 62 : 49;
-                int left=Math.Max(2,Math.Min(Body.Width-width-2,x-width/2));
-                PanelAt(g,Color.FromArgb(198,40,28,22),left,top,width,22);
-                TextAt(g,verb=="Pick" ? "(F) Pick" : "(F)",Neon.Amber,left,top,verb=="Pick" ? width : 24,22,15);
-                if (verb=="Pick") return;
-                GraphicsState saved=g.Save();
-                g.SmoothingMode=SmoothingMode.AntiAlias;
-                g.TranslateTransform(left+27,top+18);
-                g.RotateTransform(-47);
-                g.ScaleTransform(.39f,.39f);
-                Tool(g,DiveWorld.Tree(kind) || kind=="shrub");
-                g.Restore(saved);
+                if (world.IsTap(at)) return world.TapAction;
+                if (DiveWorld.Tree(kind)) return "Chop";
+                if (kind=="stone" || kind=="ore") return "Mine";
+                if (kind=="shrub") return "Cut";
+                if (kind=="neoni-grow-bed-empty") return "Plant";
+                if (kind=="neoni-grow-bed-seedlings") return s.Watered.ContainsKey(at) ? "Check" : "Water";
+                if (kind=="neoni-grow-bed-mature") return "Harvest";
+                if (DiveWorld.Seat(kind)) return world.Seated==0 ? "Sit" : "Stand";
+                if (DiveWorld.IsCounter(at)) return "Trade";
+                if (DiveWorld.Station(kind)>=0) return "Craft";
+                if (DiveWorld.Light(kind)) return s.Lights.ContainsKey(at) ? "Off" : "On";
+                if (DiveWorld.IsBed(kind)) return world.Level<=2 ? "Rest" : "Check";
+                if (kind=="site") return "Build";
+                if (kind=="well") return "Drink";
+                if (kind==DiveWorld.TownBoard || kind=="guidepost" || kind=="cart") return "Read";
+                if (DiveWorld.FarmPickup(kind) && world.ProduceReady>0) return "Collect";
+                return "Open";
+            }
+
+            private void InteractionHint(Graphics g,int cell)
+            {
+                if (Busy || building || Gathering || adopting>=0 || world.Swing>0 || world.StepLeft>0) return;
+                string word=ActionWord(ActionTarget());
+                if (word.Length==0) return;
+                int x=origin.X+DiveWorld.X(s.Player)*cell+cell/2;
+                int y=origin.Y+(DiveWorld.Y(s.Player)+1)*cell;
+                int w=44+8*word.Length;
+                int left=x+cell/2+w<Body.Width ? x+cell/2 : Math.Max(2,x-cell/2-w);
+                int top=Math.Max(TopBar+2,Math.Min(Body.Height-BottomBar-29,y-cell-12));
+                PanelAt(g,Color.FromArgb(227,17,31,35),left,top,w,26);
+                PanelAt(g,Neon.Amber,left+3,top+3,20,20);
+                TextAt(g,"F",Neon.Ground,left+3,top+3,20,20,15);
+                TextAt(g,word,Neon.White,left+24,top,w-24,26,16);
             }
 
             private void DrawGather(Graphics g, int cell)
@@ -92,42 +126,28 @@ namespace CapriDesktop
                 PanelAt(g,Neon.Hover,left+2,top+19,58,5);
                 PanelAt(g,Neon.Amber,left+2,top+19,58*(strokes*Stroke-workTime)/(strokes*Stroke),5);
 
-                // Local coordinates point right, from the traveller's hand to the trunk or rock.
-                GraphicsState state = g.Save();
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                int dx = DiveWorld.X(contact)-DiveWorld.X(s.Player), dy = DiveWorld.Y(contact)-DiveWorld.Y(s.Player);
-                Point hand=DiveSession.GripOffset(s.Facing,cell);
-                g.TranslateTransform(x-dx*cell+hand.X,y-dy*cell+hand.Y);
-                g.ScaleTransform(cell/64f,cell/64f);
-                if (dx < 0) g.ScaleTransform(-1,1);
-                else if (dy != 0) g.RotateTransform(90*dy);
-                // A north-facing hand is below the centre of its tile.
-                // Reach the near edge of the resource in each direction.
-                g.ScaleTransform((50-dy*10)/42f,1);
-                double phase = workTime % Stroke / (double)Stroke;
-                if (workTime > Stroke || phase > .76)
-                {
-                    float t = (float)((phase + .24) % 1);
-                    for (int i=-2; i<=2; i++)
-                        DiveSession.Box(g,tree ? Color.Wheat : Neon.Cyan,53+(int)(i*t*23),-3-(int)(Math.Sin(t*Math.PI)*22)+i*i,5,3);
-                }
-                double travel = phase < .76 ? phase/.76 : (1-phase)/.24;
-                g.RotateTransform((float)(-75 + 76*Math.Sin(travel*Math.PI/2)));
-                Tool(g,tree || resource=="shrub");
-                DiveSession.Oval(g,Color.Bisque,-5,-5,10,10);
-                g.Restore(state);
             }
 
-            private static void Tool(Graphics g,bool tree)
+            internal void WorkTool(Graphics g,int x,int y,int cell)
             {
-                DiveSession.Box(g,Neon.Ground,-6,-4,49,8);
-                DiveSession.Box(g,Color.Peru,-4,-2,45,4);
-                DiveSession.Box(g,Color.Wheat,0,-2,36,1);
-                Point[] head = tree ? new[] { new Point(33,-8),new Point(44,-8),new Point(49,13),new Point(29,13) }
-                    : new[] { new Point(30,-16),new Point(43,-7),new Point(44,6),new Point(32,17),new Point(36,4),new Point(36,-6) };
-                g.FillPolygon(Brushes.LightSteelBlue,head);
-                using (Pen edge = new Pen(Neon.Ground,2)) g.DrawPolygon(edge,head);
-                if (tree) g.DrawLine(Pens.White,31,11,47,11);
+                int face=s.Facing, side=face>=2 ? -1 : 1;
+                Point hand=DiveSession.GripOffset(face,cell,Reaching);
+                float phase=Phase;
+                // Raise, drive through contact, then recover on the same beat
+                // that spends a stroke. Keep the head on the cutting side.
+                float t=phase<.32f ? 0 : phase<.72f ? (phase-.32f)/.4f : (1-phase)/.28f;
+                float drive=t*t*(3-2*t);
+                float angle=face*90-side*(82-101*drive);
+                float length=cell*(face==0 ? .86f : face==2 ? 1.02f : .78f);
+                session.HandTool(g,ToolIndex(resource),x+hand.X,y+hand.Y,angle,length,side);
+                if (phase<.69f) return;
+                float u=(phase-.69f)/.31f;
+                int contact=s.Player+DiveWorld.Steps[face];
+                int cx=DiveWorld.X(contact)*cell+cell/2;
+                int cy=DiveWorld.Y(contact)*cell+cell/2;
+                Color chip=resource=="shrub" ? Color.YellowGreen : DiveWorld.Tree(resource) ? Color.Wheat : Color.Silver;
+                for (int i=-2;i<=2;i++)
+                    DiveSession.Box(g,chip,cx+(int)(i*u*cell*.24),cy-(int)(Math.Sin(u*Math.PI)*cell*.32)+i*i,Math.Max(2,cell/15),Math.Max(1,cell/22));
             }
         }
     }

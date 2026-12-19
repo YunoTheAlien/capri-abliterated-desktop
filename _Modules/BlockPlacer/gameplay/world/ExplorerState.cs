@@ -174,6 +174,7 @@ public sealed partial class ExplorerState
             else{d=z;z+=Math.Abs(1/dir.Z);cell+=new Cell(0,0,sz);}
             if(d>5.5f || !Valley.Inside(cell))break;
             var b=land.Block(cell);
+            if(b==Water && !surface && land.BedPlant(cell) is not Air and var plant)b=plant;
             if(b==Air || Valley.Pool(b) && !surface)continue;
             if(ColonyBlocks.Shaped(b)){
                 float until=Math.Min(5.5f,Math.Min(x,Math.Min(y,z))+.0001f);
@@ -194,19 +195,25 @@ public sealed partial class ExplorerState
         Trace(land,out _,Valley.Wheel(Held()) || Held()==BuilderHammer && Valley.Wheel(BuildChoice));
     public string? Place(Valley land,bool spot,ExplorerState other,BlockDesign? design=null){
         if(PlacementTarget(land) is not Contact h)return "Out of reach";
+        if(!spot && h.Kind==Gate && Held() is not (Fence or StoneWall))return land.ToggleGate(h.Target,this,other);
         bool extend=ExtendShaft(land,h);
         if(!extend && HandleSite(land,h,out var siteResult))return siteResult;
         if(!extend && land.OrderAt(h.Target) is {} order)return WorkOrder(land,h,order);
         if(h.Kind==RipeBush && Held()!=Clippers && !Creative){
             land.Set(h.Target,BerryBush);land.Sow(h.Target,BerryBush);
-            Give(Berries,Random.Shared.Next(2,5));Gathered++;return null;
+            land.Collect(this,h.Target.Centre,Berries,Random.Shared.Next(2,5));Gathered++;return null;
         }
-        if(Valley.CosmicStarter(h.Kind) || h.Kind is CarrotTop or PotatoEye or BerryBush or Sprout or GreenWheat or Sapling or BirchSapling)return "Still growing";
+        if(Valley.CosmicStarter(h.Kind) || Forest.Seedling(h.Kind) || h.Kind is CarrotTop or PotatoEye or BerryBush or Sprout or GreenWheat)return "Still growing";
         if(Valley.Loose(h.Kind))return Harvest(land,h)?null:"Needs a tool";
         Tile item=spot?Spot:Held()==BuilderHammer?BuildChoice:Held();
         if(!extend && Valley.Station(h.Kind) || h.Kind==Chest)return "Open the work surface";
         if(!spot && Held()==BuilderHammer && !Plans.Contains(item))return "Choose a blueprint";
         if(!Valley.CanPlace(item))return "Choose a block";
+        if(BoundaryParts.Supports(item)){
+            var error=land.PlaceBoundary(h.Before,item,(int)MathF.Round(Yaw/(MathF.PI/2))&3,this,other,h.Before.Y<h.Target.Y);
+            if(error==null)Built++;
+            return error;
+        }
         if(ColonyBlocks.Decor(item))design=ColonyBlocks.Shape(item,((int)MathF.Round(Yaw/(MathF.PI/2))&3)+(h.Before.Y<h.Target.Y?4:0));
         if(item==CustomBlock && design==null)return "Save a design in Block editor first";
         int radius=Valley.WheelRadius(item);
@@ -221,9 +228,10 @@ public sealed partial class ExplorerState
         if(land.OnTrack(h.Before))return "Clear the transport route first";
         if(land.InBelt(h.Before))return "Clear the drive belt first";
         if(!Valley.Inside(h.Before) || land.Block(h.Before) is not (Air or Water or Lava))return "No room";
-        bool sow=Valley.CosmicStarter(item) || item is CarrotTop or PotatoEye or Seeds or BerryBush or Sapling or BirchSapling;
+        bool glow=Valley.CosmicStarter(item) || item==StarSapling;
+        bool sow=glow || Forest.Seedling(item) || item is CarrotTop or PotatoEye or Seeds or BerryBush;
         if((item==Pedestal || Valley.CastingProp(item) || Valley.Station(item) || Valley.Loose(item) || sow) && h.Before.Y<=h.Target.Y)return "Choose the top of a block";
-        if(sow && (!(Valley.Soil(h.Kind) || Valley.CosmicStarter(item) && h.Kind==GlowSoil) || land.Block(h.Before)!=Air))return Valley.CosmicStarter(item)?"Plant on glow soil, grass or dirt":"Plant on grass or dirt";
+        if(sow && (!(Valley.Soil(h.Kind) || glow && h.Kind==GlowSoil) || land.Block(h.Before)!=Air))return glow?"Plant on glow soil, grass or dirt":"Plant on grass or dirt";
         if(item==Cactus && (h.Kind!=Sand || land.Block(h.Before)!=Air))return "Plant on sand";
         if(Valley.Solid(item) && land.Animals.Occupied(h.Before))return "Animal in the way";
         bool Occupied(ExplorerState p)=>ColonyBlocks.Shaped(item)
@@ -247,14 +255,17 @@ public sealed partial class ExplorerState
         if(sow)land.Sow(h.Before,placed);
         Built++;return null;
     }
-    static bool WoodTarget(Tile t)=>t is JoinerBench or Starwood or Log or Birch or Planks or Table or Chest or Shingle or Axle or WoodGear or IronGear or CastGear or Watermill or Wheel3 or Wheel5 or Wheel7 or DoubleBellows;
+    static bool WoodTarget(Tile t)=>Forest.Trunk(t) || t is JoinerBench or Starwood or Log or Birch or Planks or Table or Chest or Shingle or Axle or WoodGear or IronGear or CastGear or Watermill or Wheel3 or Wheel5 or Wheel7 or DoubleBellows;
     static bool RockTarget(Tile t)=>t is Stonecutter or PrismBase or PrismTip or GrottoStone or Stone or Cobble or Brick or Flagstone or Coal or Copper or Iron or Gold or Diamond or Oven or Forge or MatterForge or Anvil or TripHammer or HandStone or EtchingTank or SolderBench or CopperRoof or Pedestal;
+    bool Digging(Tile source)=>Held()==Shovel && (Valley.Soil(source) ||
+        source is DirtPath or Sand or Gravel or Snow or ClayBank or GlowSoil);
     public int Milliseconds(Tile t){
         if(Valley.Detail(t) && t!=Ward)return 0;
         if(t is BuildSite or HotCrucible)return 0;
         if(Creative)return 110;
         return t switch{
-            var plant when Valley.Loose(plant)=>150, StarLeaves or Leaves or Aspen=>Held()==Clippers?StrikeTime(Clippers):370,
+            var plant when Valley.Loose(plant)=>150, _ when Forest.Crown(t) || t is StarLeaves or Leaves or Aspen=>Held()==Clippers?StrikeTime(Clippers):370,
+            _ when Digging(t)=>StrikeTime(Shovel),
             _ when WoodTarget(t)=>Held()==Hatchet?StrikeTime(Hatchet):0,
             _ when RockTarget(t)
                 =>Held() switch{IronPick or Pick=>StrikeTime(Held()),_=>0},
@@ -267,27 +278,33 @@ public sealed partial class ExplorerState
         if(land.Pulley(hit.Target) is {} belt && land.Line(belt).Loaded)return false;
         if(land.OrderAt(hit.Target)!=null || land.OrderAt(hit.Target+new Cell(0,1,0))!=null || land.Block(hit.Target+new Cell(0,1,0))==HotCrucible)return false;
         var source=land.Original(hit.Target);
+        var recover=Creative?null:land.BoundaryAt(hit.Target);
+        if(recover is {Crafted:true} && Bag.GetValueOrDefault(source)>=100000000)return false;
         if(land.Animals.Displayed(hit.Target)!=null || Trace(land)!=hit || Milliseconds(source)==0 || land.Contents(hit.Target)?.Count>0)return false;
         if(!Creative && land.DriveAt(hit.Target)!=null && Bag.GetValueOrDefault(source)>=100000000)return false;
         if(!Creative && land.Pulley(hit.Target)!=null && Bag.GetValueOrDefault(DriveBelt)>=100000000)return false;
-        if(!Creative && (WoodTarget(source) || RockTarget(source)) && !UseEdge())return false;
+        if(!Creative && (WoodTarget(source) || RockTarget(source) || Digging(source)) && !UseEdge())return false;
         if(!Creative && land.DriveAt(hit.Target) is {} drive){
             var assembly=new FittedPart(source){Drive=drive.Save() with {Braked=true}};
             FittedStock.Append(Bag,source,[new(assembly,1)]);
         }
         if(!Creative && land.Pulley(hit.Target)!=null){
-            Give(DriveBelt);
+            land.Collect(this,hit.Target.Centre,DriveBelt);
         }
         Cell above=hit.Target+new Cell(0,1,0);
         var extra=land.Block(above);
         if(extra==Cactus){
             int height=1;
             while(height<3 && land.Block(above.X,above.Y+height,above.Z)==Cactus)height++;
-            for(int i=height-1;i>0;i--){land.Set(above+new Cell(0,i,0),Air);Drop(Cactus);}
+            for(int i=height-1;i>0;i--){land.Set(above+new Cell(0,i,0),Air);Drop(land,above,Cactus);}
         }
-        land.Set(hit.Target,Air);
-        if(Valley.Loose(extra) || extra is Spot or MillCasting or SandMould or GearMould or PouredGear or Crucible){land.Set(above,Air);Drop(extra);}
-        Drop(source);
+        if(extra==Water && land.BedPlant(above) is not Air and var growth){
+            land.Set(above,Water);Drop(land,above,growth);
+        }
+        land.Set(hit.Target,land.Block(hit.Target)==Water?Water:Air);
+        if(recover is {Crafted:true})GiveBuildingPart(recover.Kind,recover.Choice,1);
+        if(Valley.Loose(extra) || extra is Spot or MillCasting or SandMould or GearMould or PouredGear or Crucible){land.Set(above,Air);Drop(land,above,extra);}
+        Drop(land,hit.Target,source);
         return true;
     }
     // Only committed stages change the world. Resume after an interrupted
@@ -306,21 +323,25 @@ public sealed partial class ExplorerState
         if(next!=h.Kind)land.Set(h.Target,next,source);
         return h with {Kind=next};
     }
-    void Drop(Tile kind){
+    void Drop(Valley land,Cell at,Tile kind){
         if(Creative)return;
         Gathered++;
-        if(Held()==Clippers && kind is BerryBush or RipeBush){Give(BerryBush);return;}
-        if(Held()==Clippers && kind is GlowSoil or StarLeaves or Bellcap or GlowReed or Leaves or Aspen or Grass or Flower or Tuft){
-            Give(kind);return;
+        void Award(Tile item,int count=1)=>land.Collect(this,at.Centre-Vector3.UnitY*.5f,item,count);
+        if(Held()==Clippers && kind is BerryBush or RipeBush){Award(BerryBush);return;}
+        if(Held()==Clippers && (Forest.Crown(kind) || kind is GlowSoil or StarLeaves or Bellcap or GlowReed or Leaves or Aspen or Grass or Flower or Tuft)){
+            Award(kind);return;
         }
         foreach(var part in HarvestParts[kind])
             if(part.Chance>=1 || Random.Shared.NextDouble()<part.Chance)
-                Give(part.Item,Random.Shared.Next(part.Min,part.Max+1));
+                Award(part.Item,Random.Shared.Next(part.Min,part.Max+1));
     }
     public readonly record struct Part(Tile Item,int Min=1,int Max=1,double Chance=1);
     // Native subset of harvest.js. No automatic full-cube fallback for new tiles.
     public static readonly IReadOnlyDictionary<Tile,Part[]> HarvestParts=new Dictionary<Tile,Part[]>{
         [Ward]=[new(Ward)],
+        [TimberBoards]=[],[TimberLog]=[],[LargeBricks]=[],[BuildingStairs]=[],[StoneWall]=[],
+        [Fence]=[],[Gate]=[], // Only paid assemblies return the original fitted piece.
+        [GlowingSeaCucumber]=[new(GlowingSeaCucumber)],
         [Funnel]=[new(Funnel)],[Hopper]=[new(Hopper)],[ItemFilter]=[new(ItemFilter)],[PoweredGrinder]=[new(PoweredGrinder)],
         [Splitter]=[new(Splitter)],[MechanicalArm]=[new(MechanicalArm)],[ProgramBlock]=[new(ProgramBlock)],
         [Axle]=[new(Axle)],[WoodGear]=[new(Axle),new(WoodGear)],[IronGear]=[new(Axle),new(IronGear)],
@@ -332,7 +353,7 @@ public sealed partial class ExplorerState
         [Lightvine]=[new(Fibre),new(StarShard,1,1,.14)],[GlowFern]=[new(Fibre),new(Seeds,1,1,.2)],
         [PrismCluster]=[new(StarShard,1,3)],[PrismBase]=[new(StarShard,2,4)],[PrismTip]=[new(StarShard,1,3)],
         [GrottoStone]=[new(Pebble,2,4),new(StarShard,1,1,.08)],[GlowSoil]=[new(Dirt),new(StarSpores,1,1,.08)],
-        [Starwood]=[new(Starwood),new(Bark)],[StarLeaves]=[new(Litter),new(Stick),new(CrystalApple,1,1,.12)],
+        [Starwood]=[new(Starwood),new(Bark)],[StarLeaves]=[new(Litter),new(Stick),new(CrystalApple,1,1,.12),new(StarSapling,1,1,.12)],
         [GlowCap]=[new(CosmicMushroom)],[GlowGills]=[new(StarSpores)],[GlowRim]=[new(StarShard)],
         [GlowStem]=[new(Fibre,1,2)],[Starcap]=[new(CosmicMushroom),new(StarSpores)],
         [StarCluster]=[new(CosmicMushroom,2,3),new(StarSpores)],
@@ -365,5 +386,6 @@ public sealed partial class ExplorerState
         [Spot]=[new(Pebble,3,3),new(Stick,4,4)], [Table]=[new(Planks,2,3),new(Stick,1,2)], [Anvil]=[new(Anvil)],
         [JoinerBench]=[new(JoinerBench)],[Stonecutter]=[new(Stonecutter)],
         [EtchingTank]=[new(EtchingTank)], [HandStone]=[new(HandStone)], [SolderBench]=[new(SolderBench)]
-    }.Concat(ColonyBlocks.Items.Keys.Select(t=>new KeyValuePair<Tile,Part[]>(t,[new(t)]))).ToDictionary();
+    }.Concat(Forest.Drops()).Concat(ColonyBlocks.Items.Keys.Concat(Enum.GetValues<Tile>().Where(t=>t is >=DirtPath and <=StandingBucket))
+        .Select(t=>new KeyValuePair<Tile,Part[]>(t,[new(t)]))).ToDictionary();
 }

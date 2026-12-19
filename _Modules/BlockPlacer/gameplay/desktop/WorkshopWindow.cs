@@ -14,7 +14,12 @@ namespace BlockPlacer.Workshop;
 public sealed partial class WorkshopWindow : Window
 {
     string Region=>journey?.Land.CrystalZone==true?"Crystal Basin":"Riverside";
-    string WindowTitle=>FlatTour?"BlockPlacer · PgUp / PgDn buildings · F6 blocks · F7 flight · Middle click to copy":
+    string WindowTitle=>KyotoKitchen.Joinery?"BlockPlacer · Mulberry joinery · PgUp / PgDn views · F6 entry · F7 flight":
+        KyotoKitchen.Quarry?"BlockPlacer · Glowpool quarry · PgUp / PgDn views · F6 path · F7 flight":
+        KyotoKitchen.Smith?"BlockPlacer · Lee’s smithy · PgUp / PgDn views · F6 entry · F7 flight":
+        KyotoKitchen.House?"BlockPlacer · Neoni House · PgUp / PgDn rooms · F6 entry · F7 flight":
+        KyotoKitchen.Active?"BlockPlacer · Kyoto kitchen · PgUp / PgDn views · F6 doorway · F7 flight":
+        FlatTour?"BlockPlacer · PgUp / PgDn buildings · F6 blocks · F7 flight · Middle click to copy":
         villageTest && TownTames?"BlockPlacer · Town and Tames · Esc for Home":
         villageTest?"BlockPlacer · Village · Shift + RMB with hammer · F6 restock":factoryTest?"BlockPlacer · Riverside works · RMB wheel brake · F6 restock":
         cargoTest?"BlockPlacer · Belt storage · RMB wheel brake · F6 restock":
@@ -31,6 +36,13 @@ public sealed partial class WorkshopWindow : Window
     public static void Main()
     {
         var app=new Application();
+        var args=Environment.GetCommandLineArgs();
+        if(args.Contains("--timber-road")){app.Run(new ForestWalk(new ForestDistrict()));return;}
+        int plan=args.Contains("--joinery-plan")?6:args.Contains("--quarry-plan")?5:
+            args.Contains("--smith-plan")?4:args.Contains("--house-plan")?0:-1;
+        if(plan>=0){
+            app.Run(new HousePlan(plan));return;
+        }
         bool practice=Environment.GetCommandLineArgs().Any(x=>x is "--craft-practice" or "--flint-trial");
 
         bool yard=!practice && Environment.GetCommandLineArgs().Contains("--model-yard");
@@ -42,7 +54,9 @@ public sealed partial class WorkshopWindow : Window
         bool claims=TownTames || Environment.GetCommandLineArgs().Contains("--village-claims");
         bool village=!practice && !yard && (FlatTour || claims || Environment.GetCommandLineArgs().Contains("--village-test"));
         var profile=village?(TownTames?"TownTames":claims?"VillageClaims":"VillageTrial"):factory?"RiversideWorks":cargo?"BeltStorage":belts?"BeltWorkshop":mill?"MillworksTest":stations?"StationTest":practice?"CraftPractice":yard?"ModelYard":"Workshop";
-        if(FlatTour)profile=ColonyYard.Styles?"ColonyStyles2":"ColonyFlatworld";
+        if(FlatTour)profile=KyotoKitchen.Joinery?"NeoniJoinery01":KyotoKitchen.Quarry?"NeoniQuarry01":
+            KyotoKitchen.Smith?"NeoniSmithy01":KyotoKitchen.House?"NeoniHouse03":KyotoKitchen.Active?"KyotoKitchen01":
+            ColonyYard.Styles?"ColonyStyles2":"ColonyFlatworld";
         bool check=Guid.TryParseExact(Environment.GetEnvironmentVariable("DESKTOPNEON_STORE_CHECK"),"N",out var test);
         if(check)profile="Check-"+test.ToString("N");
         using var focus=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\DesktopNeon.BlockPlacer.Focus."+profile);

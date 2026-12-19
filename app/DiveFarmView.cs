@@ -546,16 +546,58 @@ namespace CapriDesktop
                     "P   "+Brain.HerName+"    "+world.Life.Health+" HP    •    "+world.Activity;
                 PanelAt(g,Color.FromArgb(218,Neon.Deep),12,y,306,31);
                 TextAt(g,label,Neon.Cyan,18,y,294,31,14);
-                if (world.Level==0 || world.Level==3)
                 {
-                    PanelAt(g,Color.FromArgb(218,Neon.Deep),322,y,184,31);
-                    TextAt(g,world.SeasonName+"   •   Day "+world.Life.Day+"   "+world.Sky,world.Cloud>=80 ? Neon.Cyan : Neon.Amber,322,y,184,31,14);
-                    if (world.MarketTonight && world.Life.Clock%750>=DiveWorld.MarketStart-100 && world.Life.Clock%750<DiveWorld.MarketEnd)
+                    int hour=world.Life.Clock%750;
+                    PanelAt(g,Color.FromArgb(218,Neon.Deep),322,y,268,31);
+                    TextAt(g,"L   "+DiveWorld.TownTime(hour)+"   ·   "+world.SeasonName+"   Day "+world.Life.Day+"   "+world.Sky,world.Cloud>=80 ? Neon.Cyan : Neon.Amber,322,y,268,31,14);
+                    if (world.Appointment!="")
                     {
-                        PanelAt(g,Color.FromArgb(218,Neon.Deep),510,y,262,31);
-                        TextAt(g,"M   Night market   ·   "+world.MarketTime,Neon.Amber,510,y,262,31,14);
+                        PanelAt(g,Color.FromArgb(218,Neon.Deep),322,y+33,Math.Min(433,Body.Width-328),26);
+                        TextAt(g,world.Appointment,Neon.Cyan,322,y+33,Math.Min(433,Body.Width-328),26,13);
+                    }
+                    if (world.MarketTonight && hour>=DiveWorld.MarketStart-100 && hour<DiveWorld.MarketEnd)
+                    {
+                        PanelAt(g,Color.FromArgb(218,Neon.Deep),594,y,262,31);
+                        TextAt(g,"M   Night market   ·   "+world.MarketTime,Neon.Amber,594,y,262,31,14);
                     }
                 }
+            }
+
+            private void TownCalendar(Graphics g)
+            {
+                int today=world.Life.Day;
+                TextAt(g,"Lantern Lane    ·    "+DiveWorld.TownTime(world.Life.Clock),Neon.White,-302,-166,408,35,23,false);
+#if CHECKS
+                if (roster)
+                {
+                    PanelAt(g,Neon.Rule,45,-166,142,35);
+                    TextAt(g,"L   Calendar",Neon.Cyan,45,-166,142,35,16);
+                    for (int i=0;i<DiveWorld.Jobs.Length;i++)
+                    {
+                        int left=i/8*309-303,top=i%8*31-117;
+                        if (i%2==0) PanelAt(g,Neon.Deep,left,top,297,31);
+                        TextAt(g,DiveWorld.NamesInTown[i],Neon.White,left+5,top,67,31,14,false);
+                        TextAt(g,DiveWorld.Jobs[i],Neon.Amber,left+72,top,110,31,14,false);
+                        TextAt(g,world.RosterStatus(i),Neon.Cyan,left+181,top,114,31,13,false);
+                    }
+                    TextAt(g,"Tidebell Beach     /     South pier, face down at the end and press F",Neon.White,-302,133,604,32,15);
+                    return;
+                }
+#endif
+                TextAt(g,"L   Close",Neon.Cyan,184,-164,118,33,16);
+                for(int d=0;d<8;d++)
+                {
+                    int day=today+d,season=(day-1)/2%4;
+                    int x=-302+d%4*152,y=-116+d/4*91;
+                    bool date=day==world.Life.MeetDay && world.Appointment!="";
+                    PanelAt(g,d==0 ? Neon.Rule : Neon.Deep,x,y,145,84);
+                    TextAt(g,(d==0 ? "Today  " : DiveWorld.Seasons[season]+"  ")+day,Neon.White,x,y+3,145,24,16);
+                    TextAt(g,day%2==0 ? "Fireworks" : world.Pavilion!=0 ? DiveWorld.Festivals[season] : "Open evening",Neon.Amber,x,y+28,145,23,14);
+                    TextAt(g,date ? "15:00  "+DiveWorld.NamesInTown[world.Life.MeetWho] : DiveWorld.TownTime(DiveWorld.MarketStart),date ? Neon.Cyan : Neon.Faint,x,y+54,145,22,14);
+                }
+                TextAt(g,world.Appointment!="" ? world.Appointment : "Talk to a neighbour and choose Y to make plans.",Neon.Cyan,-302,76,604,32,16);
+                string news="Evenings    "+DiveWorld.TownTime(DiveWorld.MarketStart)+"–"+DiveWorld.TownTime(DiveWorld.MarketEnd)+"   ·   Town time pauses while you read.";
+                TextAt(g,news,Neon.White,-302,117,604,32,15);
             }
 
             private void Household(Graphics g)

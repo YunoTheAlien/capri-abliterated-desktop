@@ -4,7 +4,7 @@ namespace BlockPlacer.Gameplay;
 
 // World snapshots are rigid, independent of the owner's mutable editor document.
 public readonly record struct DesignPart(Vector3 Centre,Vector3 Size,Quaternion Rotation,uint Colour,byte Form);
-public sealed class BlockDesign : IEquatable<BlockDesign>
+public sealed partial class BlockDesign : IEquatable<BlockDesign>
 {
     readonly int hash;
     public bool FillsCell {get;}
@@ -44,7 +44,7 @@ public sealed class BlockDesign : IEquatable<BlockDesign>
     readonly record struct Slab(Vector3 Axis,float Min,float Max);
     sealed class Hull
     {
-        readonly Slab[] slabs;
+        internal readonly Slab[] slabs;
         public Hull(DesignPart part){
             var vertices=new List<Vector3>();
             var axes=new List<Vector3>{Vector3.UnitX,Vector3.UnitY,Vector3.UnitZ};

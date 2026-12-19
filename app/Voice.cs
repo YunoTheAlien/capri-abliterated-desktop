@@ -4073,7 +4073,7 @@ namespace CapriDesktop
 
         internal bool Awake { get { lock (gate) return awake && (server == null || !server.HasExited); } }
 
-        // The zip passed its checksum, so a missing server means antivirus took it. Fits the VOICE note.
+        // Details moved to external AV file.
         internal const string ServerGone = "Your antivirus likely took tts-server.exe. Allow it, then try again.";
 
         internal void Install(Action<string, long, long> progress)

@@ -35,7 +35,9 @@ public sealed partial class Valley
     public bool TakeHouse(Settlement town,ExplorerState[] players,int seat){
         if(!Known(town) || !town.ManagedBy(seat) || town.Arrival is not {} guest ||
            players[seat].Bag.GetValueOrDefault(Letterbox)>=100000000)return false;
-        var home=new Parcel{Design=VillagePlan.Home(guest.Look%16/3),Style=VillageStyle(town),MoveIn=true,Previous=[guest]};
+        int type=guest.Look%16/3;
+        int design=Lot(town.Centre)?.Parcel.Design>=VillagePlan.District?VillagePlan.District+2*(type%3):VillagePlan.Home(type);
+        var home=new Parcel{Design=design,Style=VillageStyle(town),MoveIn=true,Previous=[guest]};
         var player=players[seat];
         FittedStock.Append(player.Bag,Letterbox,[new(new(Letterbox){Building=home},1)]);
         player.Give(Letterbox);TrackTravellers(home,true);town.Arrival=null;

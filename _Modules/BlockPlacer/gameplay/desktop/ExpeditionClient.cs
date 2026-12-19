@@ -26,6 +26,9 @@ public sealed partial class WorkshopWindow
         usePointer=capturePointer;
         InitializeWindow();
         LoadLand();
+        if(KyotoKitchen.Active && FlatTour)
+            foreach(var p in journey!.Players)
+                if(Math.Abs(p.Feet.Y-KyotoKitchen.Floor)<.02f && p.ClearFloorOverlap(Land,.02f))Changed();
         terrain.MouseMove+=(_,_)=>LookAround();
         terrain.MouseDown+=(_,e)=>{
             if(State.Page!=Page.Play || !IsActive)return;

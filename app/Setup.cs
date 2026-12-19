@@ -541,7 +541,7 @@ namespace CapriSetup
         }
 
         // Puts the new file in place of one that may be locked: Windows always allows a rename, so the old one is moved
-        // aside and tidied on the next run, where File.Replace would fail under an antivirus.
+        // aside and tidied on the next run. Details moved to external AV file.
         private static void Swap(string made, string target)
         {
             try { File.Replace(made, target, null); return; }
@@ -817,7 +817,7 @@ namespace CapriSetup
         internal static void LayFiles(string destination)
         {
             Directory.CreateDirectory(destination);
-            // Best-effort: an uninstaller still exiting, or antivirus holding its old copy, mustn't fail the install.
+            // An uninstaller still exiting must not fail the install. Details moved to external AV file.
             try { SetupFiles.ClearOld(Path.Combine(destination, "Uninstall.exe")); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -1081,7 +1081,7 @@ namespace CapriSetup
                 FileVersionInfo info = FileVersionInfo.GetVersionInfo(path);
                 if ((info.ProductName == "DesktopNeon" && string.Equals(info.OriginalFilename, AppFile, StringComparison.OrdinalIgnoreCase)) ||
                     (info.ProductName == "Capri" && string.Equals(info.OriginalFilename, OldAppFile, StringComparison.OrdinalIgnoreCase))) return true;
-                // Her DesktopNeon starter carries no version text (VirusTotal read any as a flag): known by the core it names.
+                // Identify the starter by the core it names. Details moved to external AV file.
                 FileInfo file = new FileInfo(path);
                 return file.Length < 4L * 1024 * 1024 && Holds(File.ReadAllBytes(path), System.Text.Encoding.Unicode.GetBytes(CapriDesktop.Updater.Core));
             }
@@ -1194,8 +1194,8 @@ namespace CapriSetup
                 CapriDesktop.Updater.SplitAs = splitWas;
                 try { if (Directory.Exists(updates)) Directory.Delete(updates, true); } catch (Exception) { }
             }
-            // The update swap, with the last update's core free and then held as a scanner holds a file (read, no delete):
-            // the staged core goes in both times.
+            // Test the swap with the old core free and then locked for reading:
+            // the staged core goes in both times. Details moved to external AV file.
             foreach (bool hold in new[] { false, true })
             {
                 string swapHome = Path.Combine(Path.GetTempPath(), "capri-swap-" + Guid.NewGuid().ToString("N").Substring(0, 8));

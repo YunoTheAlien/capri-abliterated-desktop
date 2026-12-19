@@ -31,6 +31,7 @@ namespace CapriDesktop
         {
             get
             {
+                if (Level==3 && X(S.Player)>60) return Y(S.Player)<29 ? "Mulberry Green" : "Mulberry Orchard";
                 if (Level!=3 || Y(S.Player)<31) return Areas[Level];
                 int tile=FishingDock<0 ? S.Player : Docks[FishingDock];
                 return ForestNames[Forest(X(tile),Y(tile))];
@@ -42,6 +43,7 @@ namespace CapriDesktop
         // Point from the bank towards the channel, using the deck centre.
         internal static int CastDirection(int dock)
         {
+            if (dock==Jetty) return -1;
             return X(dock)+1 < RiverX(Y(dock)+1) ? 1 : -1;
         }
         internal static readonly string[][] FishNames={new[] {"Copper trout","Silver dace"},new[] {"Moon carp"}};
@@ -51,7 +53,44 @@ namespace CapriDesktop
                 if ((uint)(y-Y(Docks[i]))<2 && (uint)(x-X(Docks[i]))<2) return i;
             return -1;
         }
-        internal int FishingDock { get { return Level==3 ? Dock(X(S.Player),Y(S.Player)) : -1; } }
+        // Only town piers cut openings in river collision.
+        internal const int Harbour=17, Jetty=171615, Trail=170215;
+        private static readonly string[] SeaFish={"Lantern bream","Blue mackerel"};
+        internal static bool CoastGround(int p)
+        {
+            int x=X(p),y=Y(p);
+            if (x==15 || x==16) return y>=1 && y<=17;
+            return y==5 ? x>=5 && x<=26 : y>=6 && y<=9 && x>=2 && x<=29;
+        }
+        internal bool Crossing
+        {
+            get
+            {
+                if (CastTicks!=0) return false;
+                if (Level==3) return S.Facing==2 && (S.Player==Docks[1]+100 || S.Player==Docks[1]+101);
+                return Level==Harbour && ((S.Facing==0 && Y(S.Player)<=2) || Boarding);
+            }
+        }
+        internal bool Boarding
+        {
+            get { return Level==Harbour && X(S.Player)==16 && Y(S.Player)>=12 && Y(S.Player)<=15 && S.Facing==1; }
+        }
+        private void CrossBay()
+        {
+            bool outbound=Level==3;
+            Visit(outbound ? Trail+X(S.Player)-X(Docks[1]) : Docks[1]+X(S.Player)-X(Trail));
+            S.Facing=outbound ? 2 : 0;
+        }
+        internal int FishingDock
+        {
+            get
+            {
+                if (Crossing) return -1;
+                if (Level==Harbour) return Y(S.Player)>=16 ? 2 : -1;
+                return Level==3 ? Dock(X(S.Player),Y(S.Player)) : -1;
+            }
+        }
+        internal int FishingSpot { get { return Level==Harbour ? Jetty : Docks[FishingDock]; } }
         internal int CastTicks, Bite;
         internal bool Hooked { get { return CastTicks>0 && CastTicks>=Bite; } }
         internal string RodHint { get { return CastTicks==0 ? "F   Cast" : Hooked ? "F   Reel!" : "Watch the float"; } }
@@ -62,7 +101,7 @@ namespace CapriDesktop
             if (i<0) return;
             if (CastTicks==0)
             {
-                S.Facing=CastDirection(Docks[i])>0 ? 1 : 3;
+                S.Facing=CastDirection(FishingSpot)>0 ? 1 : 3;
                 Dirty=true;
                 CastTicks=1;
                 Bite=random.Next(38,85);
@@ -73,17 +112,27 @@ namespace CapriDesktop
                 S.Meals++;
                 S.Coins+=3;
                 Dirty=true;
-                string[] catchPool=FishNames[i];
+                string[] catchPool=i==2 ? SeaFish : FishNames[i];
                 string catchName=catchPool[random.Next(catchPool.Length)];
-                Message=catchName+"    +1 meal    +3 coins";
+                bool share=FishingPartner(1);
+                if (share) Life.FarmStock[1]++;
+                Message=catchName+"    +1 meal    +3 coins"+(share ? "    +1 for the inn" : "");
             }
             else Message="Too early";
             CastTicks=0;
         }
 
+        private bool FishingPartner(int choice)
+        {
+            int i=Life.MeetWho;
+            if (FishingDock!=0 || !BookedNow(i) || OutingFor(i)!=8) return false;
+            var n=Speaker(i);
+            return n.OutingDay==Life.Day && n.Outing==8 && n.OutingReply==choice;
+        }
+
         internal bool FishingStep()
         {
-            if (CastTicks==0 || ++CastTicks<Bite+38) return false;
+            if (CastTicks==0 || ++CastTicks<Bite+(RiverRod ? 58 : 38)+(FishingPartner(0) ? 18 : 0)) return false;
             CastTicks=0;
             Message="It got away";
             return true;
@@ -116,6 +165,11 @@ namespace CapriDesktop
 
         private void Landmark(int at, string kind)
         {
+            if (kind=="guidepost" && X(at)>60)
+            {
+                Message="Mulberry Green    Town hall and joinery east    Orchard south";
+                return;
+            }
             if (kind == "mill")
             {
                 if (Count(S.Crop) == 0) { Message = "Choose a crop in your bag to trade for seeds"; return; }

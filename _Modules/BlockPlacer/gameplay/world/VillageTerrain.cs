@@ -17,6 +17,7 @@ public sealed partial class Valley
     // soil can be cut. Never mine a vein, cut a tree or overwrite an edit.
     string? SurveyGround(Cell at,Parcel parcel,ExplorerState[] players,List<SiteCut> grade,bool autonomous){
         var plan=parcel.Plan;
+        bool quarry=parcel.Design is VillagePlan.Quarry or VillagePlan.District+8;
         if(!Inside(at) || !Inside(at+new Cell(plan.Radius,plan.Height,0)) ||
            !Inside(at+new Cell(-plan.Radius,-2,-plan.Depth)))return "Outside the valley";
         if(parcel.Contents.Any(b=>!Fits(plan,b.Offset) || b.Offset==VillagePlan.Store && b.Kind!=Chest))
@@ -27,7 +28,7 @@ public sealed partial class Valley
             var baseCell=foot+new Cell(0,-1,0);
             var ground=Block(baseCell);
             if(!Base(ground)){
-                if(plan.Tunnel.Contains(Relative(baseCell,at)) || parcel.Design==VillagePlan.Quarry)return "Choose a level entrance";
+                if(plan.Tunnel.Contains(Relative(baseCell,at)) || quarry)return "Choose a level entrance";
                 if(ground!=Air && !Brush(ground) || !Base(Block(baseCell+new Cell(0,-1,0))) ||
                    Touched(baseCell) || InBelt(baseCell) || OnTrack(baseCell) ||
                    Animals.Occupied(baseCell) || players.Any(p=>p.Touches(baseCell)))return "Find shallower, dry ground";
@@ -39,7 +40,7 @@ public sealed partial class Valley
                 if(players.Any(p=>p.Touches(cell)) || Animals.Occupied(cell))return "Someone is on the site";
                 var kind=Block(cell);
                 if(kind==Air)continue;
-                if(parcel.Design==VillagePlan.Quarry && !Brush(kind))return "Choose a level entrance";
+                if(quarry && !Brush(kind))return "Choose a level entrance";
                 if(cell==at+VillagePlan.Mail || Touched(cell) || !(y<=1 && SoilCut(kind) || y<=2 && Brush(kind)))
                     return "Clear the mailbox, trees and placed blocks";
                 grade.Add(new(Relative(cell,at),kind,Air));

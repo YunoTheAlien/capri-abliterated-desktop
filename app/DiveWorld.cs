@@ -13,9 +13,13 @@ namespace CapriDesktop
     {
         [DataMember] public int Version = 9;
         [DataMember] public int Relic;
+        // DataContract skips field initializers when loading older saves.
+        [DataMember] public int Forged=3;
         [DataMember] public Dictionary<int, DiveTray[]> Trays = new Dictionary<int, DiveTray[]>();
         [DataMember] public bool TownWoods, WideStreets, SquareFitted, SpacedLanterns, DeepWoods;
         [DataMember] public bool ForestLandmarks;
+        [DataMember(EmitDefaultValue=false)] public bool EastGreen;
+        [DataMember(EmitDefaultValue=false)] public bool OrchardFitted;
         [DataMember] public bool GardenLighting;
         [DataMember] public int[] Lots=(int[])DiveWorld.Sites.Clone();
         [DataMember] public List<int> Cleared=new List<int>();
@@ -60,7 +64,7 @@ namespace CapriDesktop
         internal static int Z(int p) { return p / 10000; }
         internal static int Distance(int a, int b) { return Z(a) == Z(b) ? Math.Abs(X(a) - X(b)) + Math.Abs(Y(a) - Y(b)) : 999; }
         internal static readonly int[] Steps = { -100, 1, 100, -1 };
-        internal static readonly string[] Areas = { "Neoni House", "Basement", "Upper room", "Lantern Lane", "1   Glowpool", "2   Lost railway", "3   Crystal heart", "Market", "Tea house", "Repair shop", "Garden cottage", "Clinic", "Cottage I", "Cottage II", "Cottage III", "Cottage IV", "Mill cottage" };
+        internal static readonly string[] Areas = { "Neoni House", "Basement", "Upper room", "Lantern Lane", "1   Glowpool", "2   Lost railway", "3   Crystal heart", "Market", "Tea house", "Repair shop", "Garden cottage", "Clinic", "Cottage I", "Cottage II", "Cottage III", "Cottage IV", "Mill cottage", "Tidebell Beach", "Town hall", "Joinery", "Orchard kitchen" };
         internal static readonly string[] Faces = { "north", "east", "south", "west" };
         internal static readonly string[] Looks = { "Wolf courier", "Cat barista", "Dragonkin mechanic" };
         // Slot three is still valid in older saves. Keep its nine choices
@@ -124,8 +128,8 @@ namespace CapriDesktop
         internal int Revision, ResourceRevision, HerFacing = 2, Job = -1, Shop = -1, Swing, Hurt, Damage, Walk, HerWalk;
         internal int Previous, PreviousHer;
         internal double StepLeft;
-        internal const int StepDuration = 126;
-        internal const int SwimDuration = 174;
+        internal const int StepDuration = 205;
+        internal const int SwimDuration = 255;
         internal int StepSpan = StepDuration;
         internal bool Dirty;
         internal string Message = "";
@@ -267,8 +271,11 @@ namespace CapriDesktop
                 Start();
                 ForestEdges();
             }
+            bool legacyGear=S.Forged==0;
+            S.Forged=(S.Forged&28)|3;
             foreach (var piece in S.Pieces)
-                if (piece.Value=="empty-cache") UnlockRelic(Z(piece.Key));
+                if (piece.Value=="empty-cache") LearnPattern(Z(piece.Key));
+            if (legacyGear) { S.Forged|=patterns; Dirty=true; }
             if (!HasRelic(S.Relic)) S.Relic=0;
             // Older maps stored two people as blocking furniture. The courier
             // could also have moved during street widening.
@@ -321,6 +328,9 @@ namespace CapriDesktop
                 S.InteriorRevision=5;
                 Dirty=true;
             }
+            if (Life.FarmStock==null || Life.FarmStock.Length!=3) Life.FarmStock=new[]{4,2,3};
+            if (!S.EastGreen) ExtendGreen();
+            if (!S.OrchardFitted) FitOrchard();
             ReadVisitors();
         }
 
@@ -508,7 +518,8 @@ namespace CapriDesktop
         internal static Rectangle Bounds(int level)
         {
             if (level <= 2) return new Rectangle(1, 1, 39, 29);
-            if (level == 3) return new Rectangle(1, 1, 60, 56);
+            if (level == 3) return new Rectangle(1, 1, 84, 56);
+            if (level == Harbour) return new Rectangle(1,1,30,20);
             if (level <= 6) return new Rectangle(7, 6, 27, 19);
             return new Rectangle(16, 11, 9, 8);
         }
@@ -567,6 +578,7 @@ namespace CapriDesktop
             S.Turns.Remove(at);
             S.Due.Remove(at);
             S.Plantings.Remove(at);
+            if (Life.MarketBeds!=null) Life.MarketBeds.Remove(at);
             S.SeasonalBeds.Remove(at);
             S.Watered.Remove(at);
             if (Resource(kind)) ResourceRevision++; else Revision++;
@@ -576,6 +588,7 @@ namespace CapriDesktop
         internal string Kind(int p) { int at = At(p); return at == 0 ? "" : S.Pieces[at]; }
         internal bool Free(int p)
         {
+            if (Z(p)==Harbour) return CoastGround(p);
             string kind = Kind(p);
             return Inside(p) && (Z(p) != 3 || !Water(X(p),Y(p))) && Walkable(p) && (kind == "" || kind==FarmGate || kind == "open-oak-door" || kind.StartsWith("spent-"));
         }
@@ -583,7 +596,22 @@ namespace CapriDesktop
         // Swimmers can enter built water. Placement, arrivals and getting out
         // of bed still require dry ground. The town river keeps its bridges.
         internal bool InWater(int p) { return Basin(Kind(p)); }
-        internal bool Traversable(int p) { return Free(p) || InWater(p) || CropTile(Kind(p)); }
+        // Keep the saved 2 x 2 reservation so a new piece cannot seal the
+        // approach to both arms. Feet may pass through the empty quadrant.
+        internal bool CornerApproach(int p)
+        {
+            int at=At(p);
+            if (at==0) return false;
+            string kind=S.Pieces[at];
+            if (kind!="neoni-corner-counter" && kind!="neoni-corner-sofa") return false;
+            int turn=Turn(at);
+            return p==at+(turn<2 ? 100 : 0)+(turn==0 || turn==3 ? 1 : 0);
+        }
+
+        internal bool Traversable(int p)
+        {
+            return Free(p) || InWater(p) || CropTile(Kind(p)) || (CornerApproach(p) && Walkable(p));
+        }
 
         private void Room(int z, int left, int top, int right, int bottom)
         {
@@ -679,7 +707,7 @@ namespace CapriDesktop
         }
 
         // All street doors face south. Wide sprites span several solid
-        // squares, but only the middle of the front opens into the room.
+        // squares. Accept the centre and its immediate neighbours along the front.
         internal bool Doorway(int at)
         {
             int destination;
@@ -695,9 +723,26 @@ namespace CapriDesktop
             {
                 Size size=Foot(Kind(at));
                 int front=Landing(at,size);
-                if (S.Player!=front && (size.Width%2!=0 || S.Player!=front-1)) return false;
+                if (Math.Abs(S.Player-front)>1) return false;
             }
             return true;
+        }
+
+        // The visible doorstep is wider than the portal tile. A side approach
+        // needs a clear route via the real landing, never through a wall.
+        internal int ApproachDoor(int face)
+        {
+            int ahead=S.Player+Steps[face], at=At(ahead);
+            if (at!=0 || (face&1)!=0 || !Passage(S.Player,ahead)) return at;
+            if (face!=(Level==3 ? 0 : 2)) return 0;
+            for (int dx=-1;dx<=1;dx+=2)
+            {
+                int side=S.Player+dx, door=At(ahead+dx);
+                if (!Doorway(door) || !Free(side) || !Passage(S.Player,side) || !Passage(side,ahead+dx)) continue;
+                if (Level==3 && side!=Landing(door,Foot(Kind(door)))) continue;
+                return door;
+            }
+            return 0;
         }
 
         internal bool Move(int face)
@@ -709,11 +754,12 @@ namespace CapriDesktop
             if (!canMove && CastTicks>0) return false;
             if (S.Facing != face) Dirty = true;
             S.Facing = face;
-            if (!canMove)
+            if (Level==Harbour && Crossing) { CrossBay(); return true; }
+            int portal=ApproachDoor(face);
+            if (!canMove || (portal!=0 && portal!=At(to) && !S.Monsters.ContainsKey(to)))
             {
-                int at=At(to);
-                if (!AtDoorway(at,face)) return false;
-                Visit(S.Travel[at]);
+                if (!AtDoorway(portal,face)) return false;
+                Visit(S.Travel[portal]);
                 S.Facing=face;
                 return true;
             }
@@ -744,6 +790,7 @@ namespace CapriDesktop
         {
             Seated=0;
             Hops.Clear();
+            DrillTicks=HerStrike=0;
             if (Z(to) != Level && Z(to) >= 4 && Z(to) <= 6) SetSlimesBack(to);
             CastTicks=0;
             S.Player = to;
@@ -767,14 +814,17 @@ namespace CapriDesktop
 
         internal int Nearby()
         {
+            if (Crossing) return S.Player;
             if (Seated!=0) return At(Seated);
             if (CropTile(Kind(S.Player))) return S.Player;
             int ahead = S.Player + Steps[S.Facing];
             if (SpeakerAt(ahead)>=0 && Passage(S.Player,ahead)) return ahead;
             if (Usable(ahead)) return At(ahead);
+            int portal=ApproachDoor(S.Facing);
+            if (Doorway(portal) && AtDoorway(portal,S.Facing)) return portal;
             foreach (int step in Steps)
                 if (Usable(S.Player + step)) return At(S.Player + step);
-            if (Level==3 || GuestIndex>=0)
+            if (Level==3 || GuestIndex>=0 || (Life.BreakAt!=0 && Z(Life.BreakAt)==Level))
                 foreach (int step in Steps)
                     if (SpeakerAt(S.Player+step)>=0 && Passage(S.Player,S.Player+step)) return S.Player+step;
             return 0;
@@ -789,7 +839,7 @@ namespace CapriDesktop
         {
             if (!Passage(S.Player,p)) return false;
             string kind = Kind(p);
-            return Seat(kind) || S.Travel.ContainsKey(At(p)) || kind == TownBoard || IsCounter(At(p)) || IsBed(kind) || Station(kind) >= 0 || Storage(kind) || Light(kind) ||
+            return IsTap(At(p)) || Seat(kind) || S.Travel.ContainsKey(At(p)) || kind == TownBoard || IsCounter(At(p)) || IsBed(kind) || Station(kind) >= 0 || Storage(kind) || Light(kind) ||
                 kind == "mill" || kind == "well" || kind == "cart" || kind == "arbour" || kind == "guidepost" ||
                 kind == "supplies" || kind=="shrub" || Tree(kind) || kind == "stone" || kind == "ore" || kind == "site" || kind == "keeper" ||
                 kind == "neoni-starter-refrigerator" || kind.StartsWith("neoni-grow-bed-");
@@ -797,8 +847,10 @@ namespace CapriDesktop
 
         internal string Hint(int p)
         {
+            if (Crossing && p==S.Player) return Level==3 ? "Visit Tidebell Beach" : "Return to Lantern Lane";
             int visitor=SpeakerAt(p);
-            if (visitor>=0) return NamesInTown[visitor]+"   ·   "+ResidentStatus(visitor);
+            if (visitor>=0) return NamesInTown[visitor]+"   ·   "+Jobs[visitor];
+            if (IsTap(p)) return TapHint;
             string kind = Kind(p);
             if (FarmPickup(kind) && ProduceReady>0) return "Collect farm goods ("+ProduceReady+")";
             if (Seat(kind)) return Seated==0 ? "Sit down" : "Stand up";
@@ -842,10 +894,12 @@ namespace CapriDesktop
 
         internal void Use(int p)
         {
+            if (Crossing && p==S.Player) { CrossBay(); return; }
             if (p == 0 || !Adjacent(p)) return;
             string kind = Kind(p);
             int station = Station(kind);
             Message = Hint(p);
+            if (IsTap(p)) { Message=ServeBrew(); return; }
             if (Seat(kind)) { Sit(p); return; }
             if (!Tree(kind) && Array.IndexOf(Landmarks,kind) >= 0) { Landmark(p,kind); return; }
             if (kind=="shrub")
@@ -898,6 +952,7 @@ namespace CapriDesktop
             {
                 if (S.Seeds < 1) { Message = "Buy seeds at the market"; return; }
                 S.Seeds--;
+                if (Life.MarketBeds!=null) Life.MarketBeds.Remove(p);
                 S.Pieces[p] = "neoni-grow-bed-seedlings";
                 S.Plantings[p] = S.Crop;
                 if (SeasonalPlanting(p)) S.SeasonalBeds.Add(p);
@@ -916,6 +971,7 @@ namespace CapriDesktop
                 if (S.SeasonalBeds.Remove(p)) yieldCount++;
                 Add(picked, yieldCount); S.Seeds += 2;
                 S.Plantings.Remove(p);
+                if (Life.MarketBeds!=null) Life.MarketBeds.Remove(p);
                 S.Pieces[p] = "neoni-grow-bed-empty";
                 Message = "Harvested    +" + yieldCount + " " + Food[picked] + "    +2 seeds";
             }
@@ -925,6 +981,8 @@ namespace CapriDesktop
 
         internal bool Adjacent(int at)
         {
+            if (Crossing && at==S.Player) return true;
+            if (Doorway(at) && ApproachDoor(S.Facing)==at && AtDoorway(at,S.Facing)) return true;
             int speaker=SpeakerAt(at);
             if (speaker>=0)
             {
@@ -958,7 +1016,8 @@ namespace CapriDesktop
         internal bool Reserved(int p)
         {
             return p == S.Player || p == S.Her || S.Travel.ContainsValue(p) || p == S.Wake ||
-                AnimalAt(p)!=null || (HerMotion>0 && p==PreviousHer) || (p!=0 && Guest.Outside==p);
+                AnimalAt(p)!=null || (HerMotion>0 && p==PreviousHer) || (p!=0 && Guest.Outside==p) ||
+                (Z(p)!=3 && TableVisitor(p)>=0);
         }
 
         internal void Build(int p, string kind, int turns = 0)
@@ -1066,44 +1125,111 @@ namespace CapriDesktop
         }
 
         internal static readonly string[] Relics={"Tide blade","Lotus wand","Phoenix blade","Jade wand"};
-        private int relicMask=3;
+        private int patterns;
         internal readonly List<int> SpellPath=new List<int>();
+        private int strikeFace;
         internal int SpellFacing
         {
             get
             {
-                int last=SpellPath.Count-1;
-                return Swing>0 && Wand && last>0 ? Array.IndexOf(Steps,SpellPath[last-1]-SpellPath[last]) : S.Facing;
+                return Swing>0 ? strikeFace : S.Facing;
             }
         }
-        internal bool HasRelic(int index) { return index>=0 && index<4 && (relicMask&(1<<index))!=0; }
+        internal bool HasRelic(int index) { return index>=0 && index<4 && (S.Forged&(1<<index))!=0; }
         internal bool Wand { get { return (S.Relic&1)!=0; } }
-        private void UnlockRelic(int floor)
+        private void LearnPattern(int floor)
         {
-            if (floor==5 || floor==6) relicMask|=1<<(floor-3);
+            if (floor==5 || floor==6) patterns|=1<<(floor-3);
+        }
+
+        internal bool RiverRod { get { return (S.Forged&16)!=0; } }
+        // Transient display choice. A held prop never creates an item,
+        // commits a delivery or changes which action F will take.
+        private int carry=-1;
+        private static readonly string[] CarryNames={"Empty hands","Weapon","Axe","Pickaxe","Fishing rod","Plate","Parcel"};
+        internal int Carried
+        {
+            get
+            {
+                switch(carry)
+                {
+                    case 0: return -1;
+                    case 1: return S.Relic;
+                    case 2: return 4;
+                    case 3: return 5;
+                    case 4: return 7;
+                    case 5: return S.Meals>0 ? 10 : -1;
+                    case 6:
+                        foreach (var person in S.Town) if (person.Accepted) return 9;
+                        return Held("chest")>0 ? 9 : -1;
+                    default: return Cave ? S.Relic : FishingDock>=0 ? 7 : -1;
+                }
+            }
+        }
+
+        internal void ChangeCarry()
+        {
+            if (carry<0) carry=Cave ? 1 : FishingDock>=0 ? 4 : 0;
+            do { carry=(carry+1)%CarryNames.Length; } while (carry>0 && Carried<0);
+            Message=carry==1 ? Relics[S.Relic] : CarryNames[carry];
+        }
+        private int NextForge
+        {
+            get
+            {
+                if ((patterns&4)!=0 && !HasRelic(2)) return 2;
+                if ((patterns&8)!=0 && !HasRelic(3)) return 3;
+                return RiverRod ? 0 : 4;
+            }
+        }
+        private static readonly string[] ForgeParts={"","","iron_ingot","gear","planks"};
+        internal string SmithOffer
+        {
+            get
+            {
+                int n=NextForge;
+                if (n==0) return HasRelic(2) && HasRelic(3) ? "All three commissions complete" : "Bring Lee a pattern from a mine chest";
+                return "7   "+(n==4 ? "River rod" : Relics[n])+"   ·   "+(n==3 ? 1 : 2)+" "+NameOf(ForgeParts[n]);
+            }
+        }
+        internal void Commission()
+        {
+            if (!AtShop(2)) return;
+            int n=NextForge;
+            if (n==0) { Message=SmithOffer; return; }
+            string part=ForgeParts[n];
+            int cost=n==3 ? 1 : 2;
+            if (Held(part)<cost) { Message="Bring "+cost+" "+NameOf(part)+" to the smithy"; return; }
+            Give(part,-cost);
+            S.Forged|=1<<n;
+            Message=n==4 ? "River rod fitted   ·   More time to reel" : "Lee forged the "+Relics[n];
         }
 
         internal void Equip(int index)
         {
             if (index<0 || index>=Relics.Length) return;
             if (Swing>0) { Message="Finish casting first"; return; }
-            if (!HasRelic(index)) { Message="Find the chest in "+Areas[index+3]; return; }
+            if (!HasRelic(index)) { Message=(patterns&(1<<index))==0 ? "Find the chest in "+Areas[index+3] : "Take the pattern to Lee's smithy"; return; }
             S.Relic=index;
+            carry=1;
             Dirty=true;
-            Message=Relics[index]+(Wand ? "    •    Seeks one cave creature" : "    •    Sweeps nearby cave creatures");
+            Message=Relics[index]+(Wand ? "    •    Seeks one creature ahead" : "    •    Sweeps the tiles ahead");
         }
+
+        internal int SwingSpan { get { return Wand ? 16 : 12; } }
 
         internal void Strike()
         {
             if (!Cave || Swing>0) return;
-            Swing=Wand ? 11 : 6;
+            strikeFace=S.Facing;
+            Swing=SwingSpan;
             int damage=S.Relic>=2 ? 2 : 1;
             SpellPath.Clear();
-            Dictionary<int,int> reach=CaveDistances(Wand ? 6 : 2);
+            Dictionary<int,int> reach=CaveDistances(Wand ? 6 : 2,S.Player,strikeFace);
             if (!Wand)
             {
                 foreach (int at in new List<int>(S.Monsters.Keys))
-                    if (reach.ContainsKey(at)) HitSlime(at,damage);
+                    if (at!=S.Player && reach.ContainsKey(at)) HitSlime(at,damage);
                 return;
             }
             // Follow the shortest walkable path, including bends around rock.
@@ -1111,7 +1237,7 @@ namespace CapriDesktop
             foreach (int at in S.Monsters.Keys)
             {
                 int d;
-                if (reach.TryGetValue(at,out d) && d<best) { target=at; best=d; }
+                if (reach.TryGetValue(at,out d) && d>0 && d<best) { target=at; best=d; }
             }
             if (target==0) return;
             int p=target;
@@ -1128,9 +1254,6 @@ namespace CapriDesktop
                     break;
                 }
             }
-            // Face the first bend of the actual spell path, even when the
-            // nearest enemy is around a corner.
-            S.Facing=SpellFacing;
             HitSlime(target,damage);
         }
 
@@ -1152,7 +1275,7 @@ namespace CapriDesktop
         {
             internal int Target, Windup, Age, Rebound, Rest;
             internal bool Attack, Left, Alert;
-            internal const int Flight=8;
+            internal const int Flight=11;
 
             // The same endpoint joins the outward arc to a blocked landing.
             internal float Travel(float fraction)
@@ -1191,7 +1314,9 @@ namespace CapriDesktop
                 if (next!=0 && !LeavesExit(at,p)) continue;
                 if (next!=0 && (p==S.Player || p==S.Her)) continue;
                 int dx=X(p)-X(at),dy=Y(p)-Y(at);
-                if (dx!=0 && dy!=0 && (!Free(at+dx) || !Free(at+dy*100))) continue;
+                // Pursuit covers one square. Only a warned strike can reach
+                // diagonally, and never across a blocked corner.
+                if (dx!=0 && dy!=0 && (next!=0 || !Free(at+dx) || !Free(at+dy*100))) continue;
                 bool claimed=false;
                 foreach (Hop active in Hops.Values)
                     if (active.Target==p) { claimed=true; break; }
@@ -1248,7 +1373,7 @@ namespace CapriDesktop
                     bool attack=path[p]==0;
                     bool left=X(p)==X(at) ? hop!=null && hop.Left : X(p)<X(at);
                     Hops[at]=new Hop {Target=p,Attack=attack,Left=left,Alert=hop==null,
-                        Windup=attack ? (Level==6 ? 21 : 15) : (Level==5 ? 3 : 6)};
+                        Windup=attack ? (Level==6 ? 38 : 32) : (Level==5 ? 10 : 13)};
                     continue;
                 }
                 if (hop.Target==0)
@@ -1289,7 +1414,7 @@ namespace CapriDesktop
                     landing=to;
                     Dirty=true;
                 }
-                int rest=hop.Attack ? 16 : Level==6 ? 9 : 4;
+                int rest=hop.Attack ? 24 : Level==6 ? 15 : 11;
                 Hops[landing]=new Hop {Age=-rest,Rest=rest,Left=hop.Left,Rebound=landing==at ? to : 0};
             }
         }

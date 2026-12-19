@@ -156,9 +156,9 @@ namespace CapriDesktop
         {
             // Weather changes affect the whole town. Decode only people in view.
             if (!g.IsVisible(x-height,y-height,2*height,height)) return;
-            int lookStyle=WalkStyle();
-            if (lookStyle!=2 && !World.MarketOpen && !World.Fireworks && World.AtMeeting(i))
-                lookStyle=World.Meeting==1 ? 1 : 3;
+            var person=World.Speaker(i);
+            int lookStyle=person.DressDay==World.Life.Day ? person.Dress : World.Cave ? 2 : -1;
+            if (lookStyle<0 || lookStyle>3) lookStyle=3;
             if (DrawMotion(g,i,lookStyle,facing,phase,x,y,height)) return;
             // A standing turnaround cannot substitute for a seated pose.
             if (phase==3)
@@ -226,6 +226,8 @@ namespace CapriDesktop
         // ChatScene caches it with the portrait until an answer or resize.
         internal void OutingPicture(Graphics g,int activity)
         {
+            if (activity==8) { RelicIcon(g,7,new Rectangle(938,85,124,124)); return; }
+            if (activity==9) { CarryPart(g,10,new Point(1000,180),178,2,0); return; }
             Bitmap sheet=Picture(activity<4 ? "gatherings" : "outings");
             if (sheet==null) return;
             g.InterpolationMode=InterpolationMode.HighQualityBicubic;
@@ -250,19 +252,15 @@ namespace CapriDesktop
             }
         }
 
-        internal Bitmap ChatPortrait(int i,out int panel,int outing=-1)
+        internal Bitmap ChatPortrait(int i,out int panel,int outing=-1,int dress=-2)
         {
             panel=-1;
             string pose=DailyPose(i);
-            int special=World.Cave ? 2 : World.Fireworks ? 0 : World.SummerFestival ? 1 : -1;
-            bool stall=i<World.S.Town.Length && World.AtStall(i);
+            if (dress== -2) dress=World.Cave ? 2 : World.Fireworks ? 0 : World.SummerFestival ? 1 :
+                i<World.S.Town.Length && World.AtStall(i) ? 4 : -1;
+            int special=dress==4 ? -1 : dress;
+            bool stall=dress==4;
             bool answered=outing<0 ? World.Chatted(i) : World.Speaker(i).OutingDay==World.Life.Day;
-            if (outing>=0)
-            {
-                // Use the approved matching outfit and reaction pair for this activity.
-                special=outing<3 && WalkStyle()==2 ? 2 : outing==4 ? 0 : outing==3 ? (World.SummerFestival ? 1 : 0) :
-                    outing==7 ? 2 : outing==1 ? 1 : 3;
-            }
             if (special<0 && !stall && pose=="off") special=3;
             if (special>=0)
             {
@@ -337,12 +335,18 @@ namespace CapriDesktop
             int y=(DiveWorld.Y(guest.Outside)+1)*cell+offset.Y;
             Oval(g,Color.FromArgb(100,Neon.Ground),x-cell/3,y-cell/6,cell*2/3,cell/5);
             CastShadow(g,x,y,cell,false,null,World.GuestIndex);
+            if (World.DrillTicks>0 && World.GuestIndex==World.DrillActor)
+            {
+                Attack(g,PartySheets.Length+World.GuestIndex,x,y,cell,World.DrillFace,World.DrillWeapon,
+                    1-(World.DrillTicks-World.LifeFraction)/24f,guest.Outside+DiveWorld.Steps[World.DrillFace]);
+                return;
+            }
             DrawPerson(g,World.GuestIndex,IdleDirection(guest,World.GuestIndex),
                 StepPose(guest),x,y,cell*3/2);
         }
 
         // Residents are moving actors. Walking out does not invalidate any terrain.
-        private void DrawResidents(Graphics g,int cell)
+        private void DrawResidents(Graphics g,int cell,int tick)
         {
             // Include the previous step, bench offset, tail and long shadows at the edge.
             RectangleF view=g.VisibleClipBounds;
@@ -350,12 +354,12 @@ namespace CapriDesktop
             for (int i=0;i<DiveWorld.NamesInTown.Length;i++)
             {
                 bool shop=i<World.S.Town.Length;
-                if (shop ? !World.Open(i) : floor!=3) continue;
+                if (shop ? !World.Open(i) : floor!=3 && floor!=DiveWorld.Harbour) continue;
                 var n=World.Speaker(i);
                 if (shop && floor==7+i)
                 {
                     int desk=19*cell+cell/2,baseY=14*cell;
-                    if (n.Outside==0) Resident(g,i,desk,baseY,cell*5/4);
+                    if (n.Outside==0 && !World.MeetingReserved(i)) Resident(g,i,desk,baseY,cell*5/4);
                     else
                     {
                         Oval(g,Color.FromArgb(90,Neon.Ground),desk-cell/3,baseY-cell/8,cell*2/3,cell/8);
@@ -363,7 +367,7 @@ namespace CapriDesktop
                     }
                     continue;
                 }
-                if (floor!=3 || n.Outside==0 ||
+                if ((floor!=3 && floor!=DiveWorld.Harbour) || DiveWorld.Z(n.Outside)!=floor ||
                     !view.Contains(DiveWorld.X(n.Outside)*cell,DiveWorld.Y(n.Outside)*cell) ||
                     !World.Free(n.Outside)) continue;
                 if (DrawOnBench(g,i,n,cell)) continue;
@@ -371,10 +375,33 @@ namespace CapriDesktop
                 Point offset=ResidentShift(n,cell);
                 x+=offset.X;
                 y+=offset.Y;
+                int face=IdleDirection(n,i);
+                int prop=World.OnFishingBreak(i) || World.BookedNow(i) && World.Life.MeetKind==1 ? 7 :
+                    n.Shift==1 ? (i==1 ? 8 : i==2 ? 5 : 9) :
+                    n.Shift==0 && n.ErrandDay==World.Life.Day ? 9 : World.WorkItem(i);
+                int dock=prop==7 ? DiveWorld.Dock(DiveWorld.X(n.Outside),DiveWorld.Y(n.Outside)) : -1;
+                bool casting=dock>=0 && n.Motion==0 && (!World.OnFishingBreak(i) || World.Life.Clock%750<DiveWorld.EndBreak);
+                bool sea=floor==DiveWorld.Harbour && prop==7 && n.Motion==0 && n.Outside==DiveWorld.Jetty-300;
+                casting|=sea;
+                int dir=sea ? -1 : casting ? DiveWorld.CastDirection(DiveWorld.Docks[dock]) : 0;
+                // Stagger the two anglers so the far float never crosses the near rod.
+                int stagger=casting && dock==1 ? dir*cell*(DiveWorld.Y(n.Outside)==DiveWorld.Y(DiveWorld.Docks[1]) ? 1 : -2)/5 : 0;
+                x+=stagger;
                 int phase=StepPose(n);
                 Oval(g,Color.FromArgb(100,Neon.Ground),x-cell/3,y-cell/6,cell*2/3,cell/5);
                 CastShadow(g,x,y,cell,false,null,i);
-                DrawPerson(g,i,IdleDirection(n,i),phase,x,y,cell*3/2);
+                if (casting)
+                {
+                    face=dir>0 ? 1 : 3;
+                    Carry(g,PartySheets.Length+i,x,y,cell,face,0,Hold.Both);
+                    Point hand=CarryGrip(x,y,cell,face,0,Hold.Both);
+                    int bob=tick+13*i;
+                    int fx=(DiveWorld.X(sea ? DiveWorld.Jetty : DiveWorld.Docks[dock])+1)*cell+dir*cell*2+stagger;
+                    int fy=y-cell/4+(int)(Math.Sin(bob*.15)*cell/24);
+                    CastLine(g,cell,bob,hand.X,hand.Y,dir,dir*54,fx,fy,y-cell,false);
+                }
+                else if (prop>=0) Carry(g,PartySheets.Length+i,x,y,cell,face,phase,prop==5 ? Hold.Single : Hold.Both,prop);
+                else DrawPerson(g,i,face,phase,x,y,cell*3/2);
             }
         }
     }
@@ -385,6 +412,7 @@ namespace CapriDesktop
         {
             private bool journal;
             private int talking=-1, outing=-1;
+            private int chatDress=-1, social;
             private void RefreshConversation()
             {
                 if (chatBackdrop!=null) { chatBackdrop.Dispose(); chatBackdrop=null; }
@@ -403,11 +431,35 @@ namespace CapriDesktop
                 ClearWalk();
                 ClearChat();
                 talking=i;
+                var person=world.Speaker(i);
+                if (person.DressDay!=world.Life.Day)
+                    world.DressAtHome(i,world.Cave ? 2 : i<s.Town.Length && world.AtStall(i) ? 4 : -1);
+                chatDress=person.Dress;
                 messageUntil=0;
             }
 
             private void ChatKey(Keys key)
             {
+                if (key==Keys.Y && outing<0) { social=social==0 ? 1 : 0; return; }
+                if (social>0 && key!=Keys.G)
+                {
+                    int number=key>=Keys.NumPad1 && key<=Keys.NumPad4 ? key-Keys.NumPad1 : key-Keys.D1;
+                    if (social==1 && number==0 && world.Appointment!="") social=4;
+                    else SocialAction(number);
+                    return;
+                }
+                if (outing<0 && (key==Keys.D3 || key==Keys.D4 || key==Keys.NumPad3 || key==Keys.NumPad4) &&
+                    world.Practice(talking,key==Keys.D4 || key==Keys.NumPad4))
+                {
+                    Cancel();
+                    return;
+                }
+                if (key==Keys.G && outing<0 && world.GivePresent(talking))
+                {
+                    RefreshConversation();
+                    SaveTown();
+                    return;
+                }
                 int option=key==Keys.D1 || key==Keys.NumPad1 ? 0 : key==Keys.D2 || key==Keys.NumPad2 ? 1 : -1;
                 if (outing<0 && world.Chatted(talking) && option==0)
                 {
@@ -428,6 +480,102 @@ namespace CapriDesktop
             }
 
             private Bitmap chatBackdrop;
+            private static readonly Rectangle MoreButton=new Rectangle(694,35,227,42);
+            private static readonly Rectangle[] Choices={
+                new Rectangle(667,257,244,55),new Rectangle(508,338,248,55),
+                new Rectangle(821,338,248,55),new Rectangle(667,420,244,55)
+            };
+            private string workReply;
+            private void SocialAction(int slot)
+            {
+                if (slot<0 || slot>=Choices.Length) return;
+                if (social==1)
+                {
+                    if (slot==0) { social=2; return; }
+                    if (slot==1) { ChatKey(Keys.G); social=0; return; }
+                    if (slot==2 && world.PracticeFacing(talking)>=0) { social=3; return; }
+                    if (slot==2) { workReply=world.AskToday(talking); social=5; return; }
+                    social=0;
+                }
+                else if (social==2)
+                {
+                    if (slot==3) { social=1; return; }
+                    if (world.Invite(talking,slot)) SaveTown();
+                    social=world.Appointment=="" ? 1 : 4;
+                }
+                else if (social==3)
+                {
+                    if (slot==0 || slot==1) { social=0; ChatKey(slot==0 ? Keys.D3 : Keys.D4); }
+                    else social=1;
+                }
+                else if (social==5)
+                {
+                    if (slot==3) social=1;
+                    else if (slot==1) social=world.Appointment=="" ? 2 : 4;
+                    else if (slot==2)
+                    {
+                        social=0;
+                        if (AvailableOuting()>=0) ChatKey(Keys.D1);
+                    }
+                    else if (slot==0 && world.WorkOffer(talking)!="")
+                    {
+                        workReply=world.AcceptWork(talking);
+                        SaveTown();
+                    }
+                }
+                else if (social==4)
+                {
+                    if (slot==1 && world.Life.MeetDay>world.Life.Day)
+                    {
+                        world.Life.MeetDay=0;
+                        world.Dirty=true;
+                        SaveTown();
+                    }
+                    social=0;
+                }
+            }
+
+            private void SocialMenu(Graphics g,Color accent,int hit)
+            {
+                string title=world.Appointment;
+                string[] labels;
+                if (social==1)
+                {
+                    string gift=world.Present(talking);
+                    title="Choose an action with "+DiveWorld.NamesInTown[talking];
+                    labels=new[]{world.Appointment=="" ? "Make plans" : "View plans",
+                        world.Speaker(talking).GiftDay==world.Life.Day ? "Gift given" : gift=="" ? "No favourite in bag" : "Give "+DiveWorld.NameOf(gift),
+                        world.PracticeFacing(talking)>=0 ? "Practice" : "Ask about today","Back"};
+                }
+                else if (social==2)
+                {
+                    title="Tomorrow   ·   15:00–18:00";
+                    labels=new[]{"Tea at home","North fishing pier","Glowpool mine","Another time"};
+                }
+                else if (social==3)
+                {
+                    title="Ask for a demonstration";
+                    labels=new[]{"Sword","Magic","","Back"};
+                }
+                else if (social==5)
+                {
+                    title=workReply;
+                    int activity=AvailableOuting();
+                    labels=new[]{world.WorkOffer(talking),world.Appointment=="" ? "Make plans" : "View plans",
+                        activity>=0 ? DiveWorld.Activities[activity] : "Keep talking","Back"};
+                }
+                else labels=new[]{"Keep plans",world.Life.MeetDay>world.Life.Day ? "Cancel plans" : "","","Back"};
+                for(int k=0;k<4;k++)
+                {
+                    if (labels[k]=="") continue;
+                    var r=Choices[k];
+                    ChatButton(g,r,accent,hit==k+4);
+                    ChatText(g,(k+1)+"    "+labels[k],Neon.White,18,r,true,true);
+                }
+                Heart(g,775,354,4,accent);
+                ChatText(g,title,accent,19,new Rectangle(510,490,558,60),true,true);
+                ChatText(g,"Y    Return to conversation",Neon.Faint,16,new Rectangle(510,559,558,40),false,true);
+            }
             private static readonly Rectangle ChatBack=new Rectangle(941,35,127,42);
             private static readonly Rectangle[] ChatRows={new Rectangle(510,390,558,66),new Rectangle(510,470,558,66)};
             private static float ChatScale(int w,int h) { return Math.Min(w/1120f,h/660f); }
@@ -436,6 +584,7 @@ namespace CapriDesktop
             {
                 if (talking>=0) session.ReleaseCard(talking);
                 talking=outing=-1;
+                social=0;
                 if (chatBackdrop!=null) { chatBackdrop.Dispose(); chatBackdrop=null; }
             }
 
@@ -444,6 +593,12 @@ namespace CapriDesktop
                 float scale=ChatScale(Body.Width,Body.Height);
                 var p=new Point((int)(560+(cursor.X-Body.Width/2f)/scale),(int)(330+(cursor.Y-Body.Height/2f)/scale));
                 if (ChatBack.Contains(p)) return 2;
+                if (outing<0 && MoreButton.Contains(p)) return 3;
+                if (social>0)
+                {
+                    for(int k=0;k<Choices.Length;k++) if (Choices[k].Contains(p)) return 4+k;
+                    return -1;
+                }
                 for (int row=0;row<2;row++)
                     if (ChatRows[row].Contains(p)) return row;
                 return -1;
@@ -452,6 +607,8 @@ namespace CapriDesktop
             private void ChatClick(Point cursor)
             {
                 int hit=ChatHit(cursor);
+                if (hit==3) { ChatKey(Keys.Y); return; }
+                if (hit>=4) { ChatKey((Keys)((int)Keys.D1+hit-4)); return; }
                 bool done=outing<0 ? world.Chatted(talking) : world.Speaker(talking).OutingDay==world.Life.Day;
                 if (hit==2 || (hit==1 && done)) Cancel();
                 else if (hit>=0) ChatKey(hit==0 ? Keys.D1 : Keys.D2);
@@ -525,7 +682,7 @@ namespace CapriDesktop
                 }
                 int panel;
                 if (outing>=0) session.OutingPicture(g,outing);
-                Bitmap portrait=session.ChatPortrait(talking,out panel,outing);
+                Bitmap portrait=session.ChatPortrait(talking,out panel,outing,chatDress);
                 if (portrait==null) session.Resident(g,talking,240,565,385);
                 else
                 {
@@ -583,14 +740,21 @@ namespace CapriDesktop
                 int offer=outing<0 ? AvailableOuting() : -1;
                 ChatButton(g,ChatBack,accent,hit==2);
                 ChatText(g,"Esc   Back",Neon.White,17,ChatBack,true,true);
-                ChatText(g,(outing<0 ? world.ResidentStatus(i) : DiveWorld.Activities[outing]).ToUpperInvariant(),accent,17,new Rectangle(510,64,420,32),true);
+                if (outing<0)
+                {
+                    ChatButton(g,MoreButton,accent,hit==3);
+                    ChatText(g,social==0 ? "Y   More choices" : "Y   Conversation",Neon.White,17,MoreButton,true,true);
+                }
+                ChatText(g,(outing<0 ? DiveWorld.Jobs[i] : DiveWorld.Activities[outing]).ToUpperInvariant(),accent,16,new Rectangle(510,78,420,26),true);
                 ChatText(g,DiveWorld.NamesInTown[i],Neon.White,58,new Rectangle(504,91,548,80),true);
                 for (int index=0;index<5;index++)
                     Heart(g,515+29*index,183,3,index<n.Hearts ? Neon.Rose : Neon.Rule);
                 ChatText(g,n.Hearts==5 ? "Close friend" : n.Hearts>=3 ? "Friend" : "Neighbour",
                     Neon.White,17,new Rectangle(665,174,365,32));
                 DiveSession.Box(g,Color.FromArgb(94,accent),510,223,558,1);
-                ChatText(g,answered ? "You  /  "+chat.Answers[reply] : outing<0 ? world.Greeting(i) : "Just us for a minute?",
+                if (social>0) { SocialMenu(g,accent,hit); g.Restore(state); return; }
+                ChatText(g,answered ? "You  /  "+chat.Answers[reply] : outing<0 ? world.Greeting(i) :
+                    world.SharingTable(i) ? "There's room for one more." : "Just us for a minute?",
                     Neon.White,22,new Rectangle(508,236,564,62));
                 ChatText(g,answered ? chat.Reactions[reply] : chat.Question,
                     Neon.White,24,new Rectangle(508,295,564,86),true);
@@ -602,7 +766,8 @@ namespace CapriDesktop
                         if (offer>=0)
                         {
                             ChatButton(g,r,accent,hit==row);
-                            ChatText(g,"1    Invite "+DiveWorld.NamesInTown[i]+"    /    "+DiveWorld.Activities[offer],
+                            ChatText(g,world.SharingTable(i) ? "1    "+DiveWorld.Activities[offer] :
+                                "1    Invite "+DiveWorld.NamesInTown[i]+"    /    "+DiveWorld.Activities[offer],
                                 Neon.White,19,r,true,true);
                         }
                         else ChatText(g,outing>=0 ? "Shared memory    /    "+DiveWorld.Activities[outing] :
@@ -617,8 +782,13 @@ namespace CapriDesktop
                     ChatText(g,answered ? "Back" : chat.Answers[row],Neon.White,21,
                         new Rectangle(r.X+label+14,r.Y,r.Width-label-26,r.Height));
                 }
+                string hint=world.StoryHint(i), present=world.Present(i);
+                if (world.PracticeFacing(i)>=0) hint="Ask for a demonstration    3   Sword    4   Magic";
+                string gift=n.GiftDay==world.Life.Day ? "Thank you for the gift!" :
+                    present!="" ? "G   Give one "+DiveWorld.NameOf(present) : "";
                 ChatText(g,outing>=0 ? (answered ? "Your first outing together adds a heart, up to five." :
                     "Choose together. Your regular chat and its reply stay separate.") :
+                    hint!="" || gift!="" ? hint+(hint!="" && gift!="" ? "\n" : "")+gift :
                     n.Memories!=0 && n.Outing>=0 && n.Outing<DiveWorld.Activities.Length ?
                     "Last time    /    "+DiveWorld.Outings[n.Outing].Answers[n.OutingReply==1 ? 1 : 0]+"\nM   Find today's gathering on the map." :
                     i>=s.Town.Length ? (n.Hearts==5 ? "Close friends on Lantern Lane." : "Chat on different days to earn hearts.")+
@@ -656,7 +826,8 @@ namespace CapriDesktop
                 else
                 {
                     if (key == Keys.I) { OpenBasket(); return; }
-                    if (key == Keys.D6) world.CollectParcel(world.Shop);
+                    if (world.Shop==2 && (key==Keys.D7 || key==Keys.NumPad7)) world.Commission();
+                    else if (key == Keys.D6) world.CollectParcel(world.Shop);
                     else if (key == Keys.D5 || key == Keys.Enter || key == Keys.F) world.TakeRequest(world.Shop);
                     else if (key == Keys.D2) world.Trade(true);
                     else if (key == Keys.D1 || key == Keys.D3 || key == Keys.D4)
@@ -679,6 +850,7 @@ namespace CapriDesktop
                     else if (x>=186) TownKey(Keys.T);
                 }
                 else if (!journal && x >= -67 && y >= 100 && y < 136) TownKey(Keys.D6);
+                else if (!journal && world.Shop==2 && x>=-80 && y>=137 && y<171) TownKey(Keys.D7);
                 else if (!journal && x < -84 && y >= -111 && y < 149)
                 {
                     Keys[] rows = { Keys.D1, Keys.D3, Keys.D4, Keys.D2, Keys.I };
@@ -712,6 +884,8 @@ namespace CapriDesktop
                         DiveOffer offer = DiveWorld.Stockrooms[i][row];
                         top = (row == 0 ? 1 : row+2) + "    " + offer.Label;
                         bottom = offer.Price + " coins";
+                        int supply=DiveWorld.FarmLine(i,row);
+                        if (supply>=0) bottom+="   ·   "+world.Life.FarmStock[supply]+" in stock";
                         if (row == 2) bottom += "   •   " + (person.Done-person.Specials) + " in stock";
                     }
                     else
@@ -735,7 +909,7 @@ namespace CapriDesktop
                 }
                 session.Resident(g,i,-31,-36,80);
                 TextAt(g,DiveWorld.NamesInTown[i],Neon.White,12,-109,96,36,21,false);
-                if (world.Open(i)) TextAt(g,world.ResidentStatus(i),Neon.Cyan,110,-109,184,36,15,false);
+                if (world.Open(i)) TextAt(g,DiveWorld.Jobs[i],Neon.Cyan,110,-109,184,36,15,false);
                 TextAt(g,(journal ? "Shop   " : "")+world.ShopBearing(i),Neon.SheetDim,12,-73,288,30,14,false);
                 string line, need, reward, action;
                 if (world.Open(i))
@@ -783,8 +957,8 @@ namespace CapriDesktop
                     TextAt(g,supply,person.ParcelReady ? Neon.White : Neon.SheetDim,-24,100,319,36,15);
                 }
                 string help = journal ? "↑ ↓   Select a place" : "Complete a request to stock a special";
-                if (journal && world.Open(i)) help="↑ ↓   Select    ·    "+world.ResidentHours(i);
                 if (!journal && person.Outside!=0) help="Counter open for orders and deliveries";
+                if (!journal && i==2) help=world.SmithOffer;
                 TextAt(g,tick < messageUntil ? world.Message : help,Neon.Amber,-80,137,388,34,14);
             }
         }

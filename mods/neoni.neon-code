@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: neoni
 // name: Neoni (beta)
-// version: 2.113.0
+// version: 2.113.1
 // author: Yuno
 // description: Her pet game grown into her home: Tamagotchi as it is, and Neoni, her house, where she orders her groceries online, keeps a fridge, cooks, keeps hens and her books, and saves her own pocket money for things she wants.
 // permissions: pet, mood, personality, brain, system, models, lines
@@ -4794,7 +4794,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         if (times < 3) { capri.Store.Set(key, mark + times); return; }
         capri.Store.Remove(key);
         Project again = ReadProject(one.File);
-        if (again == null || area >= again.Areas.Count || step >= again.Areas[area].Steps.Count) return;
+        if (!SameLeaf(one, again, area, step)) return;
         SplitStep(again, area, step, delegate(bool split)
         {
             capri.Log("Neoni: she couldn't get a step of " + again.Title + " right in three tries, " + (split ? "so she split it into smaller ones." : "and will try it again."));
@@ -4837,13 +4837,30 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         });
     }
 
+    // A delayed reply belongs only to the current unwritten leaf and its original handoff.
+    private static bool SameLeaf(Project original, Project saved, int area, int step)
+    {
+        int a, s;
+        if (saved == null || saved.State != original.State || saved.Title != original.Title || saved.Kind != original.Kind ||
+            !StepNow(saved, out a, out s) || a != area || s != step) return false;
+        PlanStep before = original.Areas[area].Steps[step], current = saved.Areas[a].Steps[s];
+        return current.Depth == before.Depth && current.Move == before.Move && current.Place == before.Place &&
+            current.Text == before.Text && StepContext(original, area, step) == StepContext(saved, a, s);
+    }
+
+    private static bool CanSplit(Area area, int step, int count)
+    {
+        return count >= 2 && count <= 3 && area.Steps.Count + count <= MostAreaSteps &&
+            area.Steps[step].Depth < MostStepDepth && !area.Steps[step].Done && Leaf(area, step);
+    }
+
     // A step that came back thin, split: two or three smaller steps under it, each with its place, written one at a time.
     // False when it couldn't be split (too deep already, or no brain), so the passage is kept as it is.
     private void SplitStep(Project one, int area, int step, Action<bool> then)
     {
         PlanStep at = one.Areas[area].Steps[step];
-        if (at.Depth >= MostStepDepth || one.Areas[area].Steps.Count >= MostAreaSteps) { then(false); return; }
-        string file = one.File, text = at.Text;
+        if (!CanSplit(one.Areas[area], step, 2)) { then(false); return; }
+        string file = one.File;
         string system = "You plan a piece of writing in small steps. Break the step given into two or three smaller steps that together do what it does, in order, "
             + "keeping its place unless it is a move. Reply with two or three lines, each STEP: (where it takes place) what happens, and nothing else. Keep it suitable for all ages.";
         asking = true;
@@ -4852,8 +4869,9 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
             asking = false;
             List<PlanStep> smaller = ParseSteps(reply);
             Project again = ReadProject(file);
-            if (smaller.Count < 2 || again == null || area >= again.Areas.Count || step >= again.Areas[area].Steps.Count || again.Areas[area].Steps[step].Text != text) { then(false); return; }
-            if (smaller.Count > 3) smaller.RemoveRange(3, smaller.Count - 3);
+            if (!SameLeaf(one, again, area, step)) return;
+            // Never trim the destination off a move just to fit the remaining budget.
+            if (!CanSplit(again.Areas[area], step, smaller.Count)) { then(false); return; }
             // A step at one place splits into steps there; a move splits into steps where it leaves from and the move itself
             // last.
             string place = PlaceOf(again, area, step), from = PlaceBefore(again, area, step);
@@ -6983,7 +7001,6 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
             + Craft(script) + Lessons("books");
         string question = "The plan's parts: " + string.Join(" / ", now.Parts.ToArray()) + ". " + StepContext(now, area, step) + " Now write the passage for this step."
             + (last.Length > 0 ? " It follows on from: " + last : "") + TaskRecall("book: " + now.Title);
-        string file = now.File, text = now.Areas[area].Steps[step].Text;
         asking = true;
         AskFreely(system, question, delegate(string reply)
         {
@@ -6997,17 +7014,19 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
             if (fresh.Length == 0 || fresh != kept && (script || Thin(fresh, 200)))
             { SetAside(now, area, step, "it repeated an earlier sentence"); return; }
             kept = fresh;
-            Action<string> keep = delegate(string passage) { Keep(file, area, step, text, passage); };
+            Action<string> keep = delegate(string passage) { Keep(now, area, step, passage); };
             if (!Thin(kept, 200)) { StepChecked(now, area, step, kept, keep); return; }
             SplitStep(now, area, step, delegate(bool split) { if (!split) StepChecked(now, area, step, kept, keep); });
         });
     }
 
     // A step's passage kept, the step marked written; its part done, it is read against its heading.
-    private void Keep(string file, int area, int step, string text, string kept)
+    private void Keep(Project original, int area, int step, string kept)
     {
+        string file = original.File;
         Project again = ReadProject(file);
-        if (again == null || !Stepped(again) || area >= again.Areas.Count || step >= again.Areas[area].Steps.Count || again.Areas[area].Steps[step].Text != text) return;
+        if (!SameLeaf(original, again, area, step)) return;
+        string text = again.Areas[area].Steps[step].Text;
         again.Areas[area].Steps[step].Done = true;
         again.Written.Add(kept);
         again.WrittenIn.Add(area);

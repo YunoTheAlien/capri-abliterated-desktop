@@ -55,7 +55,7 @@ namespace CapriDesktop
             return mask;
         }
         internal int Seated;
-        internal bool CanBuild { get { return Level<=2 || Level>=7; } }
+        internal bool CanBuild { get { return Level<=2 || (Level>=7 && Level!=Harbour); } }
 
         internal static bool Perimeter(int tile)
         {
@@ -176,6 +176,25 @@ namespace CapriDesktop
             return 0;
         }
 
+        // A perpendicular return occupies the square directly in front of
+        // the end seat. Both runs still need a reachable inside approach.
+        private bool BenchReturn(int p,int q,int face,string kind,int at,int turn,
+            string next,int other,int facing,int moving,HashSet<int> tiles,HashSet<int> edges,HashSet<int> reached)
+        {
+            if (at==other || ((turn^facing)&1)==0 || kind!=next ||
+                (kind!="neoni-public-bench" && kind!="neoni-cafe-booth" && kind!="neoni-three-seat-sofa" &&
+                 kind!="neoni-straight-counter" && kind!="neoni-cafe-service-counter" &&
+                 kind!="neoni-clinic-reception" && kind!="neoni-craft-workbench" && kind!="work-table")) return false;
+            int across=Steps[FrontFace(next,facing,other,q)],down=Steps[face];
+            Size run=Foot(kind,turn),branch=Foot(next,facing);
+            int length=Math.Max(run.Width,run.Height),depth=Math.Max(branch.Width,branch.Height);
+            if (length<2 || depth<2 || p!=at+Math.Max(0,-across)*(length-1) ||
+                q!=other+Math.Max(0,-down)*(depth-1)) return false;
+            int inside=q+across;
+            return OpenSide(q,inside,moving,tiles,edges) && OpenSide(p+across,inside,moving,tiles,edges) &&
+                (reached==null || reached.Contains(inside));
+        }
+
         // One bit per blocked seat or work position. Comparing each one
         // separately lets old saves repair one obstruction at a time.
         private int BlockedFronts(int at,string kind,int turn,int moving,HashSet<int> tiles,string adding,
@@ -203,6 +222,8 @@ namespace CapriDesktop
                             (WritingSurface(next) && FrontFace(next,facing,other,q)==(face+2)%4);
                     else if (WritingSurface(kind))
                         clear=Chair(next) && FrontFace(next,facing,other,q)==(face+2)%4;
+                    if (!clear && edge==p && !S.Edges.ContainsKey(Edge(p,q)))
+                        clear=BenchReturn(p,q,face,kind,at,turn,next,other,facing,moving,tiles,edges,reached);
                 }
                 if (!clear) blocked|=bit;
                 bit<<=1;

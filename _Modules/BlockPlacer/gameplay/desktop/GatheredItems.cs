@@ -58,7 +58,8 @@ sealed partial class LandView
                 break;
             default:Provision(b,item);break;
         }
-        return gathered[item]=b.Build().Terrain;
+        var layers=b.Build();
+        return gathered[item]=item==Tile.StarShard?layers.Clear:layers.Terrain;
     }
     internal static Viewport3D GatheredIcon(Tile item,int size){
         var mesh=GatheredModel(item);

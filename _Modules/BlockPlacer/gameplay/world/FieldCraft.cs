@@ -21,7 +21,7 @@ public sealed partial class ExplorerState
         [Pick]=HandTool(Spot,350,FlintPickHead),
         [Hatchet]=HandTool(Spot,350,FlintAxeHead,IronAxeHead,SteelAxeHead,RunedAxeHead),
         [Clippers]=new(Spot,1,1100,new(2,Flint),new(1,Bark,Fibre,Litter),new(2,Stick)),
-        [Planks]=new(Spot,2,700,new Ingredient(1,Log,Birch,Starwood)),
+        [Planks]=new(Spot,2,700,new Ingredient(1,Forest.Logs)),
         [Stick]=new(Spot,4,480,new Ingredient(1,Planks)),
         [CustomBlock]=new(Table,1,650,new Ingredient(1,Planks)),
         [Table]=new(Spot,1,1400,new(4,Planks),new(4,Stick)),
@@ -46,6 +46,7 @@ public sealed partial class ExplorerState
         [CopperIngot]=new(Forge,1,1800,new(1,RawCopper,CopperGrit),new(1,CoalPiece)),
         [GoldIngot]=new(Forge,1,2000,new(1,RawGold,GoldGrit),new(1,CoalPiece)),
         [IronPick]=HandTool(Forge,800,IronPickHead,CopperPickHead,SteelPickHead,RunedPickHead),
+        [Shovel]=HandTool(Table,800,IronShovelHead,CopperShovelHead,SteelShovelHead,RunedShovelHead),
         [SoulCrystal]=new(Spot,1,950,new(2,Flint),new(1,Clay),new(1,Berries)),
         [BlueCrystal]=new(Table,1,1400,new(1,SoulCrystal),new(2,Flint),new(1,Flower)),
         [RadiantCrystal]=new(Forge,1,2200,new(1,BlueCrystal),new(1,Gem),new(1,GoldIngot)),
@@ -183,7 +184,8 @@ public sealed partial class ExplorerState
             Put(to,item,n,moved);
         }
         public bool Ready(Tile item)=>Recipes.TryGetValue(item,out var r) && Capacity(item,r)>0;
-        internal void Pay(Formula recipe,int count,Tile output=Air,Tile[][]? order=null){
+        // Preview the first unit of this batch, not the oldest tool in the bag.
+        internal ToolStats? Pay(Formula recipe,int count,Tile output=Air,Tile[][]? order=null){
             var rows=FittedPart.Track(output)?new List<PartRun>[recipe.Parts.Length]:null;
             for(int i=0;i<recipe.Parts.Length;i++){
                 var part=recipe.Parts[i];
@@ -198,18 +200,27 @@ public sealed partial class ExplorerState
                     }
                 }
             }
-            if(rows!=null)FittedStock.Append(owner.Bag,output,FittedStock.Assemble(output,recipe,count,rows));
+            if(rows==null)return null;
+            var made=FittedStock.Assemble(output,recipe,count,rows);
+            FittedStock.Append(owner.Bag,output,made);
+            return made[0].Part.Tool;
         }
     }
     public bool Make(Valley land,Tile item,int count=1,bool chestsFirst=false,IReadOnlyDictionary<int,Tile>? selected=null){
         if(Creative || count<=0 || Resolve(item,selected) is not { } recipe)return false;
-        if(!Supports(Trace(land)?.Kind??Air,recipe.Station,item))return false;
-        return Produce(land,item,count,chestsFirst,recipe);
+        var hit=Trace(land);
+        if(!Supports(hit?.Kind??Air,recipe.Station,item) ||
+           !Produce(land,item,count,chestsFirst,recipe,out var tool))return false;
+        if(recipe.Station!=Air && hit is {} station)land.FinishedTool(station.Target,item,tool);
+        return true;
     }
-    internal bool Produce(Valley land,Tile item,int count,bool chestsFirst,Formula recipe){
+    internal bool Produce(Valley land,Tile item,int count,bool chestsFirst,Formula recipe,out ToolStats? tool){
+        tool=null;
         var sources=Supplies(land,true,chestsFirst);
         if(count>sources.Capacity(item,recipe))return false;
         int output=checked((int)sources.OutputFor(recipe,count));
-        sources.Pay(recipe,count,item);Give(item,output);return true;
+        tool=sources.Pay(recipe,count,item);
+        Give(item,output);
+        return true;
     }
 }

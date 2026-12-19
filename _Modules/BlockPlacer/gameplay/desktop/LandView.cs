@@ -14,7 +14,7 @@ sealed partial class LandView
     readonly PerspectiveCamera camera=new(){FieldOfView=83,NearPlaneDistance=.03,FarPlaneDistance=75};
     readonly Valley land;
     readonly ModelVisual3D terrainPass=new(),canopyPass=new(),clearPass=new();
-    sealed record Layers(Model3DGroup Terrain,Model3DGroup Canopy,Model3DGroup Clear,Glow[]? Sources=null);
+    sealed record Layers(Model3DGroup Terrain,Model3DGroup Canopy,Model3DGroup Clear,Glow[]? Sources=null,IReadOnlySet<Cell>? Overhang=null,bool Plots=false);
     sealed class Visible(Layers data)
     {
         // A layer with no models gets no visual, so an empty layer costs nothing in its pass.
@@ -62,23 +62,28 @@ sealed partial class LandView
         }
         return image;
     }
-    // Keep confirmed native tiles separate from LandTiles sheets, which span a region.
-    static string? Reviewed(string name)=>name switch{
-        "leaves"=>"spring-myrtle","turf"=>"grass-block-top","loam"=>"dry-loam",
-        "sand"=>"shell-sand","gravel_stone"=>"creek-gravel","snow"=>"wind-snow",
-        "bark"=>"ironbark","clay"=>"clay","grove-leaf"=>"lantern-crown",
-        "grove-floor"=>"grotto-floor","grove-stone"=>"grotto-wall","grove-cap"=>"orchid-cap",
-        "grove-moss"=>"glow-moss","grove-wood"=>"bloom-bark",_=>null
-    };
     static bool TerrainSheet(string name)=>name is "turf" or "loam" or "turf-edge" or "sand" or "limestone"
         or "cobbles" or "brick" or "flagstone" or "gravel_stone" or "clay" or "snow" or "snow-bank" or "ice"
         or "bark" or "trunk_white_side" or "planks" or "stone_coal" or "stone_copper" or "stone_iron" or "stone_gold" or "stone_diamond";
+    static int[] Pixels(BitmapSource source){
+        var pixels=new int[256];
+        new FormatConvertedBitmap(source,PixelFormats.Bgra32,null,0).CopyPixels(pixels,64,0);
+        return pixels;
+    }
+    static BitmapSource PixelTile(int[] pixels){
+        const int scale=8,side=16*scale;
+        var enlarged=new int[side*side];
+        for(int i=0;i<enlarged.Length;i++)enlarged[i]=pixels[i/(side*scale)*16+i%side/scale];
+        var image=BitmapSource.Create(side,side,96,96,PixelFormats.Bgra32,null,enlarged,side*4);
+        image.Freeze();return image;
+    }
     static ImageBrush TerrainBrush(string name){
-        var brush=new ImageBrush(Art(name)){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,1,1)};
+        var image=Reviewed(name)==null?Art(name):PixelTile(Pixels(Art(name)));
+        var brush=new ImageBrush(image){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,1,1)};
         RenderOptions.SetBitmapScalingMode(brush,BitmapScalingMode.NearestNeighbor);
         return brush;
     }
-    static bool Foliage(Tile tile)=>tile is Leaves or Aspen or StarLeaves;
+    static bool Foliage(Tile tile)=>Forest.Crown(tile) || tile is Leaves or Aspen or StarLeaves;
     internal static bool Exposed(Tile tile,Tile next){
         if(tile==next || Foliage(tile) && Foliage(next))return false;
         // Leaves stop movement but must not remove the bark or ground behind them.
@@ -100,24 +105,57 @@ sealed partial class LandView
     }
     static Material Paint(string name){
         if(!materials.TryGetValue(name,out var paint)){
-            if(name is "amber" or "turquoise" or "purple" or "deep-water"){
-                paint=new EmissiveMaterial(WaterBrush(false,name switch{
-                    "amber"=>PoolColour.Amber,"purple"=>PoolColour.Purple,"turquoise"=>PoolColour.Turquoise,_=>PoolColour.Natural}));
-                paint.Freeze();return materials[name]=paint;
+            if(name.StartsWith("yard/",StringComparison.Ordinal)){
+                var key=name.Split('/');
+                var png=BoundaryParts.Materials[key[1]].Skins[key[2]];
+                using var bytes=new System.IO.MemoryStream(Convert.FromBase64String(png));
+                var image=BitmapFrame.Create(bytes,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
+                // WPF filters 3D samplers even on a nearest-neighbour brush.
+                // Replicate each texel before upload to retain the small grain.
+                var tile=PixelTile(Pixels(image));
+                var tileBrush=new ImageBrush(tile){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,1,1)};
+                RenderOptions.SetBitmapScalingMode(tileBrush,BitmapScalingMode.NearestNeighbor);
+                paint=new DiffuseMaterial(tileBrush);paint.Freeze();
+                return materials[name]=paint;
+            }
+            if(name==QuartzFaces)return materials[name]=QuartzMaterial();
+            if(name==CrystalFoot)return materials[name]=CrystalFootMaterial();
+            if(name=="sky-still"){
+                var water=new DiffuseMaterial(new ImageBrush(PixelTile(Pixels(new CroppedBitmap(Art("water"),new(0,0,16,16))))));
+                water.Freeze();return materials[name]=water;
+            }
+            if(name is "water" or "subsurface" or "amber" or "turquoise" or "purple" or "deep-water" or "grove-lava"){
+                var brush=LiquidBrush(name);
+                return materials[name]=name switch{
+                    "water" or "subsurface"=>new DiffuseMaterial(brush),
+                    "grove-lava"=>new MaterialGroup{Children={new DiffuseMaterial(Brushes.Black),new EmissiveMaterial(brush)}},
+                    _=>new EmissiveMaterial(brush)
+                };
             }
             if(name is "grove-fall" or "grove-surf")return materials[name]=Spray(name=="grove-surf");
             if(name.StartsWith("grove-") || name=="spray-leaf")return materials[name]=GrovePaint(name);
+            if(name.StartsWith("opaque!",StringComparison.Ordinal)){
+                // Emissive alone adds colour but has no coverage against a bright sky.
+                var glow=new SolidColorBrush((Color)ColorConverter.ConvertFromString("#"+name[7..]));
+                paint=new MaterialGroup{Children={new DiffuseMaterial(Brushes.Black),new EmissiveMaterial(glow)}};
+                paint.Freeze();return materials[name]=paint;
+            }
             if(name.StartsWith('!')){
                 paint=new EmissiveMaterial(new SolidColorBrush((Color)ColorConverter.ConvertFromString("#"+name[1..])));
                 paint.Freeze();return materials[name]=paint;
             }
-            Brush brush=name is "water" or "subsurface"?WaterBrush(name=="subsurface"):name=="shrub"?Shrub():TerrainBrush(name);
-            paint=new DiffuseMaterial(brush);
+            paint=new DiffuseMaterial(name=="shrub"?Shrub():TerrainBrush(name));
             paint.Freeze();materials[name]=paint;
         }
         return paint;
     }
     static string Face(Tile t,int side)=>t switch{
+        DirtPath=>side==0?"dirt-path-top":"packed-mud",
+        Farmland=>side==0?"farmland":"loam",
+        UnderworldFarmland=>side switch{0=>"underworld-farmland-top",1=>"underworld-farmland-soil",_=>"underworld-farmland-side"},
+        >=Terracotta and <=PinkTerracotta=>Pottery(t),
+        _ when Forest.Trunk(t)=>"yard/"+Forest.Material(t)+(side<2?"/rings":"/bark"),
+        _ when Forest.Crown(t)=>"yard/"+Forest.Material(t)+"/leaves",
         PrismBase=>"grove-prism",GrottoStone=>"grove-stone",GlowSoil=>side==0?"grove-moss":"grove-bank",
         Starwood=>"grove-wood",StarLeaves=>"grove-leaf",
         GlowCap=>"grove-cap",GlowGills=>"grove-gill",GlowRim=>"grove-rim",GlowStem=>"grove-stem",
@@ -182,16 +220,12 @@ sealed partial class LandView
                 // either side of every region, including negative positions.
                 int span=name switch{
                     "grove-fall" or "grove-surf"=>GroveSpan,
-                    "grove-lava"=>128,"grove-ember"=>64,_=>8
+                    _=>8
                 };
                 int u=(int)Math.Floor(face switch{2=>-z-1,3=>z,5=>-x-1,_=>x});
                 int v=(int)Math.Floor(face switch{0=>z,1=>-z-1,_=>-y-1});
                 u0=(u&(span-1))/(double)span;u1=u0+1d/span;
                 v0=(v&(span-1))/(double)span;v1=v0+1d/span;
-            }
-            if(name is "water" or "amber" or "turquoise" or "purple" or "deep-water"){
-                u0=((int)x&3)*.25;u1=u0+.25;
-                v0=((int)(face<2?z:y)&3)*.25;v1=v0+.25;
             }
             if(name.StartsWith('#')){
                 if(!colours.TryGetValue(name,out int swatch)){
@@ -215,6 +249,12 @@ sealed partial class LandView
             if(repeat){u1=n.X==0?w:d;v1=n.Y==0?h:d;}
             if(drift!=0){
                 u0=(drift&3)*.25;v0=(drift>>2)*.25;u1=u0+.25;v1=v0+.25;
+            }else if(name.StartsWith("yard/",StringComparison.Ordinal)){
+                // Continue one texel grid through the clipped pieces of a pier.
+                static double Fraction(double value)=>value-Math.Floor(value);
+                u0=Fraction(face switch{2=>-z-d,3=>z,5=>-x-w,_=>x});
+                v0=Fraction(face switch{0=>z,1=>-z-d,_=>-y-h});
+                u1=u0+(n.X==0?w:d);v1=v0+(n.Y==0?h:d);
             }else if(TerrainSheet(name) && Reviewed(name)==null){
                 int col=(int)Math.Floor(face switch{2=>-z-d,3=>z,5=>-x-w,_=>x});
                 int row=(int)Math.Floor(face switch{0=>z,1=>-z-d,_=>-y-h});
@@ -234,6 +274,7 @@ sealed partial class LandView
             a.Add(i);a.Add(i+1);a.Add(i+2);a.Add(i);a.Add(i+2);a.Add(i+3);
         }
         public void Prop(Tile t,int x,int y,int z){
+            if(Valley.RainCapacity(t)>0){Vessel(t,x,y,z,0);return;}
             if(Valley.Detail(t)){VillageArt(t,x,y,z);return;}
             if(Valley.Device(t)){DeviceArt(t,x,y,z,t==Hopper?4:0);return;}
             void Box(string name,double a,double b,double c,double w,double h,double d){
@@ -252,6 +293,7 @@ sealed partial class LandView
                 case HandStone:Grinder(x,y,z,false);break;
                 case GlowReed:case Bellcap:case StarQuartz:
                     Grove(t,x,y,z);break;
+                case GlowingSeaCucumber:SeaCucumbers(x,y,z);break;
                 case Pedestal:
                     Box("#22202B",.04,0,.04,.92,.13,.92);
                     Box("#927350",.08,.12,.08,.84,.07,.84);
@@ -277,18 +319,19 @@ sealed partial class LandView
                     Masonry(t,x,y,z);break;
                 case CarrotTop:case PotatoEye:case RipeCarrots:case RipePotatoes:
                 case RipeBush:case BerryBush:case Sprout:case GreenWheat:case RipeWheat:case Cactus:
-                case Mushrooms:case Sapling:case BirchSapling:case Apple:
+                case Mushrooms:case Sapling:case BirchSapling:case >=CedarSapling and <=StarSapling:case Apple:
                     Orchard(t,x,y,z);break;
                 case Flower:
-                    Box("#42713C",.455,0,.47,.076,.52,.068);
-                    Box("#739E39",.315,.14,.45,.15,.1,.10);
-                    Box("#89B83A",.22,.21,.42,.13,.09,.13);
-                    Box("#558539",.53,.24,.44,.12,.09,.12);
-                    Box("#95C64A",.64,.31,.42,.11,.08,.14);
-                    Box("#FA8E29",.36,.435,.36,.28,.095,.28);
-                    Box("#FFD65B",.275,.49,.425,.45,.11,.15);
-                    Box("#FFB332",.425,.49,.275,.15,.11,.45);
-                    Box("#FFF09D",.418,.56,.418,.164,.09,.164);
+                    var flower=PlantRamp("plant-wildflower");
+                    Box(flower[0],.455,0,.47,.076,.52,.068);
+                    Box(flower[1],.315,.14,.45,.15,.1,.10);
+                    Box(flower[4],.22,.21,.42,.13,.09,.13);
+                    Box(flower[1],.53,.24,.44,.12,.09,.12);
+                    Box(flower[4],.64,.31,.42,.11,.08,.14);
+                    Box(flower[3],.36,.435,.36,.28,.095,.28);
+                    Box(flower[5],.275,.49,.425,.45,.11,.15);
+                    Box(flower[5],.425,.49,.275,.15,.11,.45);
+                    Box(flower[6],.418,.56,.418,.164,.09,.164);
                     break;
                 case Flint:
                     Nodule(x*32d+16,32d*y,z*32d+16,9,7,6,x%17+z%23);break;
@@ -298,9 +341,10 @@ sealed partial class LandView
                 case Branch:
                     Box("bark",.1,0,.42,.81,.1,.11);Box("bark",.35,0,.25,.1,.09,.2);break;
                 default:
-                    Box("#619638",.39,0,.51,.09,.44,.11);
-                    Box("#84AF32",.26,0,.4,.11,.26,.09);
-                    Box("#57872D",.56,0,.28,.07,.33,.07);
+                    var grass=PlantRamp("plant-meadow-grass");
+                    Box(grass[1],.39,0,.51,.09,.44,.11);
+                    Box(grass[3],.26,0,.4,.11,.26,.09);
+                    Box(grass[2],.56,0,.28,.07,.33,.07);
                     break;
             }
         }
@@ -310,25 +354,28 @@ sealed partial class LandView
             foreach(var (name,mesh) in meshes)full.Add((name,mesh));
             foreach(var (name,mesh) in full){
                 var group=name switch{
+                    _ when name.EndsWith("/leaves",StringComparison.Ordinal)=>layers.Canopy,
+                    QuartzFaces or CrystalFoot=>layers.Clear,
                     "glass" or "water" or "amber" or "turquoise" or "purple" or "deep-water" or "grove-fall" or "grove-surf"=>layers.Clear,
-                    "leaves" or "leaves_aspen" or "shade-leaves" or "shade-aspen" or "shade-leaf" or "grove-leaf"
+                    "quiet-leaf" or "grove-vine" or "leaves" or "leaves_aspen" or "shade-leaves" or "shade-aspen" or "shade-leaf" or "grove-leaf"
                         or "spray-leaves" or "spray-aspen" or "spray-leaf"=>layers.Canopy,
                     _=>layers.Terrain
                 };
                 var material=name=="palette"?(solid??=patches.Count>0?Coat():Palette()):Paint(name);
                 var model=new GeometryModel3D(mesh.Finish(),material);
-                if(name.StartsWith("spray-",StringComparison.Ordinal))model.BackMaterial=material;
+                if(name is "grove-vine" or "quiet-leaf" || name.StartsWith("spray-",StringComparison.Ordinal) || name.EndsWith("/leaves",StringComparison.Ordinal))model.BackMaterial=material;
                 if(name is "water" or "grove-fall" or "grove-surf")model.BackMaterial=Paint("subsurface");
                 if(name is "grove-lava" or "amber" or "turquoise" or "purple" or "deep-water")model.BackMaterial=model.Material;
-                if(name=="grove-fall")model.Geometry.Freeze();
-                else if(group==layers.Clear)model.Freeze();
+                if(model.CanFreeze)model.Freeze();
+                else model.Geometry.Freeze();
                 // Draw the inset leaves first, then the open outer crown.
-                if(name.StartsWith("shade-",StringComparison.Ordinal))group.Children.Insert(0,model);
+                if(name==CrystalFoot || name.StartsWith("shade-",StringComparison.Ordinal))group.Children.Insert(0,model);
                 else group.Children.Add(model);
             }
             if(produce!=null)foreach(var fruit in produce)layers.Terrain.Children.Add(fruit);
-            layers.Terrain.Freeze();layers.Canopy.Freeze();
-            if(!meshes.ContainsKey("grove-fall"))layers.Clear.Freeze();
+            if(layers.Terrain.CanFreeze)layers.Terrain.Freeze();
+            layers.Canopy.Freeze();
+            if(layers.Clear.CanFreeze)layers.Clear.Freeze();
             return layers;
         }
     }
@@ -346,15 +393,25 @@ sealed partial class LandView
         else for(int i=0;i<6;i++)batch.Quad(Face(t,i),i,0,0,0);
         return icons[t]=batch.Build();
     }
+    public static Viewport3D PartPreview(Tile item,BoundaryChoice choice,int size){
+        var batch=new Batch();
+        foreach(var (at,boxes) in BoundaryParts.Preview(item,choice))
+        foreach(var box in boxes){
+            var m=box.Min;var s=box.Size;
+            for(int f=0;f<6;f++)batch.Quad(f<2?box.Top:box.Skin,f,at.X+(double)m.X,at.Y+(double)m.Y,at.Z+(double)m.Z,s.X,s.Y,s.Z);
+        }
+        return Framed(batch.Build().Terrain,size,item==Gate?new(1,1,5):new(2,2,4));
+    }
     public static Viewport3D Cube(Tile t,int size){
         var model=Icon(t);
         var v=new Viewport3D{Width=size,Height=size,IsHitTestVisible=false};
-        var dir=new Vector3D(-2.6,-2,-3.6);
+        // Show more rings on regional trunks to distinguish legacy log icons.
+        var dir=Forest.Trunk(t)?new Vector3D(-2.2,-3.6,-3.4):new Vector3D(-2.6,-2,-3.6);
         double span=t switch{
             _ when Valley.CosmicStarter(t)=>.93,
             _ when Valley.CosmicPlant(t)=>1.26,
             Flower or Branch or Rock or Sprout or CarrotTop or PotatoEye=>1,Tuft=>.75,
-            Apple or Sapling or BirchSapling or Mushrooms or BerryBush or RipeBush or GreenWheat or
+            Apple or Sapling or BirchSapling or >=CedarSapling and <=StarSapling or Mushrooms or BerryBush or RipeBush or GreenWheat or
                 RipeWheat or RipeCarrots or RipePotatoes or Cactus or Bellcap or StarQuartz or GlowReed=>1.24,
             _=>1.82
         };
@@ -370,15 +427,32 @@ sealed partial class LandView
         View.Children.Add(new ModelVisual3D{Content=skyLight});View.Children.Add(new ModelVisual3D{Content=sunLight});
         View.Children.Add(localLight);
         // Finish opaque faces in every chunk before any cutout writes depth.
-        View.Children.Add(terrainPass);View.Children.Add(fauna);View.Children.Add(actor);View.Children.Add(canopyPass);View.Children.Add(clearPass);
+        View.Children.Add(terrainPass);View.Children.Add(fauna);View.Children.Add(actor);
+        View.Children.Add(drops);View.Children.Add(canopyPass);View.Children.Add(clearPass);
         if(land.CrystalZone)View.Children.Add(wellShade);
         View.Children.Add(mist);
+        View.Children.Add(weather);
         land.PartChanged+=ShowRestingPart;
+        land.Collected+=(at,item)=>ShowCollection(at,item,null);
+        land.ToolAssembled+=ShowFinishedTool;
         foreach(var work in land.RestingParts)ShowRestingPart(work.Station!.Value);
         RenderOptions.SetEdgeMode(View,EdgeMode.Aliased);
         land.Changed+=p=>{
+            weatherFrame=-1;
+            if(land.Storm)foreach(var (k,region) in cache)
+                if(region.Plots && k.X==p.Region.X && k.Z==p.Region.Z && k.Y<=p.Region.Y)invalid.Add(k);
             invalid.Add(p.Region);
             foreach(var d in sides)invalid.Add((p+d).Region);
+            // A borrowed cell or any face touching it may live in a different mesh.
+            if(p.Y is >=0 and <=48 && land.VariedForest){
+                for(int x=(p.X-3)>>4;x<=(p.X+3)>>4;x++)
+                for(int z=(p.Z-3)>>4;z<=(p.Z+3)>>4;z++)
+                for(int y=(p.Y-11)>>4;y<=(p.Y+1)>>4;y++){
+                    var key=(x,y,z);
+                    if(invalid.Contains(key) || !cache.TryGetValue(key,out var layer) || layer.Overhang is not {} cells)continue;
+                    if(cells.Contains(p) || sides.Any(d=>cells.Contains(p+d)))invalid.Add(key);
+                }
+            }
             // A snow lip can also change the top just below a region corner.
             if((p.Y&15)==0)foreach(var d in sides)
                 if(d.Y==0)invalid.Add((p+d+sides[1]).Region);
@@ -398,15 +472,50 @@ sealed partial class LandView
         static bool Ground(Tile t)=>t is Grass or Dirt or Stone or Cobble or Gravel or Brick or Flagstone or Sand;
         var b=new Batch();
         // Faces and vertical neighbours share the column's climate.
+        void TreeBlock(Tile t,int x,int y,int z){
+            for(int i=0;i<6;i++){
+                var d=sides[i];var n=new Cell(x+d.X,y+d.Y,z+d.Z);
+                var next=At(n.X,n.Y,n.Z);
+                if(!Exposed(t,next) || ColonyBlocks.Shaped(next) && land.DesignAt(n)!.FillsCell)continue;
+                string texture=Face(t,i);
+                if(Forest.Crown(t))b.Quad(texture,i,x-.28*d.X,y-.28*d.Y,z-.28*d.Z);
+                b.Quad(texture,i,x,y,z);
+            }
+        }
+        // Draw the complete generated silhouette with the trunk base. The world
+        // still owns each voxel in its physical region for picking and collision.
+        if(data.Overhang is {} cells)foreach(var c in cells){
+            var region=c.Region;
+            var neighbour=land.Get(region.X,region.Y,region.Z);
+            if(neighbour.TreeOwner(c)==(cx,cy,cz))TreeBlock(land.Block(c),c.X,c.Y,c.Z);
+        }
         int rockX=0,rockZ=0;
         (bool Hot,TerrainKind Kind)? rock=null;
+        bool quiet=false,plots=false;
+        Site? ground=null;
         Glow[]? sources=null;
         for(int z=cz*16;z<cz*16+16;z++)for(int x=cx*16;x<cx*16+16;x++)
         for(int y=data.Top;y>=cy*16;y--){
             var t=data[Valley.ChunkData.Index(x,y,z)];
             if(t==Air)continue;
+            if(Forest.Crown(t) || Forest.Trunk(t)){
+                if(data.TreeOwner(new(x,y,z))==null)TreeBlock(t,x,y,z);
+                continue;
+            }
+            if(t==Water && At(x,y-1,z)!=Water && land.BedPlant(new(x,y,z)) is not Air and var plant){
+                if(plant==GlowReed)b.Grove(plant,x,y,z,submerged:true);
+                else b.SeaCucumbers(x,y,z);
+                if(y<=Valley.GroveRoof)Gather(ref sources,plant,x,y,z);
+            }
             if(y<=Valley.GroveRoof && t is PrismCluster or PrismTip or Lightvine or Starcap or GlowGills)
                 Gather(ref sources,t,x,y,z);
+            if(BoundaryParts.Supports(t)){
+                foreach(var box in land.BoundaryBoxes(new(x,y,z))){
+                    var m=box.Min;var s=box.Size;
+                    for(int f=0;f<6;f++)b.Quad(f<2?box.Top:box.Skin,f,x+(double)m.X,y+(double)m.Y,z+(double)m.Z,s.X,s.Y,s.Z);
+                }
+                continue;
+            }
             if(ColonyBlocks.Shaped(t)){
                 // A shared snapshot can be skipped in its entirety only when
                 // every neighbour closes its side. Leave gaps in frames open.
@@ -426,18 +535,31 @@ sealed partial class LandView
                 b.DesertCactus(x,y,z,land.Block(x,y-1,z)==Cactus,land.Block(x,y+1,z)==Cactus);
                 continue;
             }
+            if(t is StarQuartz or PrismCluster or PrismBase or PrismTip){
+                var support=At(x,y-1,z);
+                if(Valley.Solid(support) && !Valley.Model(support) && support is not (PrismBase or Glass) && !Foliage(support))
+                    b.CrystalBed(t,x,y,z);
+            }
             if(t is PrismBase or PrismTip){
                 var above=At(x,y+1,z);
                 bool open=above==Air;
                 b.Column(x,y,z,t==PrismTip || open,At(x,y-1,z)!=PrismBase,above is not (PrismBase or PrismTip));
                 continue;
             }
+            var cell=new Cell(x,y,z);
+            if(Valley.RainCapacity(t)>0){b.Vessel(t,x,y,z,land.RainWater(cell));continue;}
+            bool surface=!land.Flat && y is >=0 and <48 && t is Tuft or Grass or Dirt or Snow or Sand or Stone;
+            if(t==Tuft && surface && GroundFace(cell,0)=="fern"){b.Fern(x,y,z);continue;}
             if(Valley.Model(t) || t==CopperRoof){b.Prop(t,x,y,z);continue;}
+            bool plot=t is Farmland or UnderworldFarmland || t is Grass or Dirt or GlowSoil && land.Cultivated(cell,t,At(x,y+1,z));
+            plots|=plot;
             for(int i=0;i<6;i++){
                 var a=sides[i];
                 int nx=x+a.X,ny=y+a.Y,nz=z+a.Z;
                 var next=At(nx,ny,nz);
                 if(!Exposed(t,next) || ColonyBlocks.Shaped(next) && land.DesignAt(new(nx,ny,nz))!.FillsCell)continue;
+                if(plot){b.Quad(PlotFace(cell,t,i),i,x,y,z);continue;}
+                if(digging is {} dig && dig.At==cell){b.Quad(dig.Name,i,x,y,z);continue;}
                 if(i==0 && (next==Air || Valley.Loose(next)) && Ground(t) &&
                     (data.MayHaveSnow || (y&15)==15 || (x&15) is 0 or 15 || (z&15) is 0 or 15)){
                     int mask=(BesideSnow(x-1,y,z)?1:0)|(BesideSnow(x+1,y,z)?2:0)
@@ -452,6 +574,23 @@ sealed partial class LandView
                     continue;
                 }
                 bool cave=y<=Valley.GroveRoof+1 && y>=Valley.GroveLake-10;
+                if(surface){
+                    if(ground==null || ground.Value.X!=x || ground.Value.Z!=z)ground=Sample(x,z);
+                    if(SurfaceFace(ground.Value,cell,t,At(x,y+1,z),i) is {} soil){b.Quad(soil,i,x,y,z);continue;}
+                }
+                if(cave && t is Stone or Coal or Copper or Iron or Gold or Diamond or GrottoStone or StarLeaves or Starwood or GlowCap or GlowRim or ClayBank){
+                    if(rock==null || rockX!=x || rockZ!=z){
+                        rock=land.CaveRock(x,z);rockX=x;rockZ=z;
+                        quiet=!rock.Value.Hot && land.CaveLight(x,z)==CaveHabitat.Dark;
+                    }
+                    if(t is GrottoStone or ClayBank or Coal && UnderFace(cell,t,i,rock.Value.Hot,rock.Value.Kind,At(x,y+1,z)) is {} lower){
+                        b.Quad(lower,i,x,y,z);continue;
+                    }
+                    if(!rock.Value.Hot && t is Stone or Coal or Copper or Iron or Gold or Diamond){
+                        b.Quad(t==Stone?"muted-rock":Face(t,i)+"_cool",i,x,y,z);
+                        continue;
+                    }
+                }
                 // Only opaque cubes with repeating textures can share a rectangle.
                 if(t is Grass or Dirt or Sand or Stone or Cobble or Planks or Log or Birch or Brick or
                     Shingle or Gravel or Snow or Coal or Copper or Iron or Gold or Diamond or Flagstone || t==ClayBank && !cave){
@@ -459,7 +598,11 @@ sealed partial class LandView
                     continue;
                 }
                 string texture=Face(t,i);
-                if(Foliage(t)){
+                if(cave && quiet)texture=t switch{
+                    Starwood=>"quiet-wood",StarLeaves=>"quiet-leaf",GlowCap=>"quiet-cap",GlowRim=>"quiet-rim",_=>texture
+                };
+                if(texture=="quiet-leaf")b.Quad(texture,i,x-.24*a.X,y-.24*a.Y,z-.24*a.Z);
+                else if(Foliage(t)){
                     // Offset along the inward normal, retaining the same shared
                     // edges across the plane. No extra faces inside solid crowns.
                     string inner=t switch{StarLeaves=>"shade-leaf",Aspen=>"shade-aspen",_=>"shade-leaves"};
@@ -475,16 +618,13 @@ sealed partial class LandView
                     if(i==0 && upper)Gather(ref sources,t,x,y,z,land.WaterColour(x,z));
                     if(t is GlowSoil or ClayBank && land.WaterColour(x,z)==PoolColour.Amber)texture="grove-violet";
                     if(t==GrottoStone){
-                        if(rock==null || rockX!=x || rockZ!=z){
-                            rock=land.CaveRock(x,z);rockX=x;rockZ=z;
-                        }
-                        if(rock.Value.Hot)texture=y<=Valley.GroveLake+1?"grove-ember":"grove-basalt";
+                        if(rock!.Value.Hot)texture=y<=Valley.GroveLake+1?"grove-ember":"grove-basalt";
                         else if(y<Valley.GroveLake+16)texture=rock.Value.Kind switch{
                             TerrainKind.Desert=>"grove-shale",TerrainKind.Snow=>"grove-frost",_=>texture
                         };
                     }
                 }
-                if(i==0 && texture=="grove-stone")texture="grove-floor";
+                if(i==0 && texture=="grove-stone")texture=quiet?"quiet-floor":"grove-floor";
                 if(t==Water && land.CrystalZone && y>=Valley.LandingPool && Math.Abs(x)<24 && Math.Abs(z-Valley.WellZ)<24){
                     if(i>=2 && y>Valley.LandingPool && y<=RiverProfile.Sea)texture="grove-fall";
                     else if(i==0 && upper && land.ByFalls(x,z))texture="grove-surf";
@@ -495,7 +635,7 @@ sealed partial class LandView
             }
         }
         blockFaces.Draw(b,cx*16,cy*16,cz*16);
-        return b.Build() with {Sources=sources};
+        return b.Build() with {Sources=sources,Overhang=data.Overhang,Plots=plots};
     }
     void Attach((int X,int Y,int Z) key){
         if(!cache.TryGetValue(key,out var model)){

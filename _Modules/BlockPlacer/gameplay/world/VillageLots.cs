@@ -43,7 +43,7 @@ public sealed partial class Valley
         if(plan.Styled && !parcel.Furnished){
             var extra=plan.Furniture.Where(f=>!parcel.Contents.Any(b=>b.Offset==f.Key)).ToArray();
             if(extra.Length+parcel.Contents.Count>512)return "Reduce furniture before moving";
-            foreach(var (p,t) in extra)parcel.Contents.Add(new(p,t,t==Chest?[]:null));
+            foreach(var (p,t) in extra)parcel.Contents.Add(new(p,t,t==Chest?[]:null,Pose:plan.FurniturePose.GetValueOrDefault(p)));
             parcel.Furnished=true;
         }
         if(free){parcel.PaidWood=plan.Timber;parcel.PaidStone=lot.StoneNeeded;}
@@ -81,6 +81,8 @@ public sealed partial class Valley
             if(bundle.Design==VillagePlan.Mine && foot.Z<lot.Front.Z-6)continue;
             var at=foot+new Cell(0,y,0);var offset=Relative(at,lot.Front);
             if(InBelt(at) || OnTrack(at) || TransportBusy(at))return "Disconnect transport first";
+            if(plan.Blocks.GetValueOrDefault(offset)==TripHammer && OrderAt(at)!=null)
+                return "Collect or cancel the hammer order first";
             if(plan.Blocks.ContainsKey(offset) || plan.Sweep.Contains(offset) || at==lot.Sign || at==lot.Mail)continue;
             var kind=Block(at);
             if(kind==Air)continue;
@@ -95,9 +97,11 @@ public sealed partial class Valley
         // Detach every chest before teardown. Its contents have exactly one owner
         // during the transition, even if saved between two construction ticks.
         bundle.Contents=contents;
+        var village=VillageOf(lot);
+        if(village.Visit is {} v && (Lot(v.Table)==lot || lot.Staff.Any(t=>v.Includes(t.Identity))))village.Visit=null;
         foreach(var resident in lot.Staff)resident.Call=null;
         if(lot.Staff.Count!=0)bundle.Previous=lot.Staff.Concat(bundle.Previous).DistinctBy(t=>t.Identity).Take(2).ToArray();
-        lot.Staff.Clear();lot.Grow=false;lot.Progress=0;
+        lot.Staff.Clear();lot.Grow=false;lot.Progress=0;lot.FlourMisses=0;
         ShowMail(lot,true);Set(lot.Sign,Air);
         foreach(var b in contents)Contents(lot.Front+b.Offset)?.Clear();
         lot.Installed=contents.Count;
@@ -221,7 +225,7 @@ public sealed partial class Valley
                     var plan=lot.Parcel.Plan;
                     if(plan.Shapes.TryGetValue(step.Key,out var shape))SetDesign(cell,shape);
                     else{
-                        if(Wheel(step.Value) && !WheelSpaceFree(cell,step.Value,true,players))break;
+                        if(Wheel(step.Value) && !WheelSpaceFree(cell,step.Value,plan.Across.Contains(step.Key),players))break;
                         Set(cell,step.Value,shaftX:plan.Across.Contains(step.Key));
                         if(Wheel(step.Value))ColonyLayout.FitWheel(DriveAt(cell)!);
                     }
@@ -248,7 +252,8 @@ public sealed partial class Valley
         foreach(var lot in saved??[]){
             if(lot?.Parcel==null || !lot.Parcel.Valid() || !Inside(lot.Front) || !Enum.IsDefined(lot.Phase) ||
                !ValidGrade(lot) || lot.RaidClock is <0 or >=300000 || lot.Recovery is <0 or >30000 ||
-               lot.WorkTime is <0 or >=6000 || lot.NextStop<0 || lot.Progress is <0 or >=60000 ||
+               lot.WorkTime is <0 or >=6000 || lot.FlourMisses is <0 or >VillageLot.FlourThreshold ||
+               lot.NextStop<0 || lot.Progress is <0 or >=60000 ||
                lot.Epoch<0 || lot.Owed is <0 or >maxCatch || lot.Installed<0 || lot.Installed>lot.Parcel.Contents.Count ||
                lot.From is Cell a && !InRange(lot.Front,a,40) || lot.To is Cell bEnd && !InRange(lot.Front,bEnd,40) ||
                lot.Staff==null || lot.Staff.Count>2 || lot.Staff.Any(t=>!VillagePlan.ValidTenant(t)) ||

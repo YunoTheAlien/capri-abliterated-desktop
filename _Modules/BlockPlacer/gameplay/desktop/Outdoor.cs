@@ -78,14 +78,15 @@ public sealed partial class WorkshopWindow
     Contact? mining;
     int worked;
     long? entered;
-    bool FieldActive=>State.Page==Page.Play && State.Focused && (CraftRunning || throwing!=null || toolHand.Active || (TerrainView.External && observer?.Moving==true) || mining!=null || down.Count!=0 || mousePending || Walker.MovingVertically() || TerrainView.Streaming);
+    bool FieldActive=>State.Page==Page.Play && State.Focused && (CraftRunning || throwing!=null || toolHand.Active || (TerrainView.External && observer?.Moving==true) || mining!=null || down.Count!=0 || mousePending || Walker.MovingVertically() || TerrainView.Streaming || TerrainView.ShowingDrops);
     void LoadLand(){
         if(journey!=null)return;
         journey=reviewYard || practice?new Expedition(48213):Expedition.Load(saveDirectory);
         if(journey.Recovered)Notice("Recovered Riverside from backup");
         if(FlatTour && !Land.Edits.Any()){
             journey=new Expedition(48213,flat:true);
-            ColonyYard.Seed(journey);
+            if(KyotoKitchen.Active)KyotoKitchen.Seed(journey);
+            else ColonyYard.Seed(journey);
             Changed();
         }else if(stationTest && !Land.Edits.Any())PrepareStations();
         field=new(Land);
@@ -250,7 +251,10 @@ public sealed partial class WorkshopWindow
     void OutdoorSlot(int slot){
         EndMining();Walker.Selected=slot;DrawBelt();OutdoorAim();Changed();
     }
-    internal void EndMining(){ReleaseTool();mining=null;worked=0;if(!CraftRunning)strike.Width=0;heldArt.RenderTransform=Transform.Identity;}
+    internal void EndMining(){
+        if(field?.DigFace(default,Tile.Air,0)==true)field.Look(Walker);
+        ReleaseTool();mining=null;worked=0;if(!CraftRunning)strike.Width=0;heldArt.RenderTransform=Transform.Identity;
+    }
     internal void OutdoorPress(MouseButton button)=>OutdoorPress(button,false);
     void OutdoorPress(MouseButton button,bool collect){
         if(reviewYard)return;
@@ -279,7 +283,7 @@ public sealed partial class WorkshopWindow
             else Navigate(ActionId.Storage);
             return;
         }
-        if(!collect && button==MouseButton.Left && LandView.IsTool(Walker.Held())){
+        if(!collect && button==MouseButton.Left && Walker.Held()!=Tile.MatterSpewer && LandView.IsTool(Walker.Held())){
             toolHand.Start();Animate();
         }
         if(!collect && button==MouseButton.Right && Walker.Held()==Tile.BuilderHammer && Walker.Trace(Land)?.Kind!=Tile.BuildSite && down.Contains(keys["run"])){
@@ -330,6 +334,7 @@ public sealed partial class WorkshopWindow
             }
             worked=(int)Math.Round(Walker.Progress(Land,h)*Walker.Milliseconds(source));
             mining=h;toolHand.Start(Walker.Milliseconds(source));Animate();
+            if(!Walker.Creative && TerrainView.DigFace(h.Target,source,0))TerrainView.Look(Walker);
         }
     }
     void OutdoorStep(int ms,double budget){
@@ -338,6 +343,7 @@ public sealed partial class WorkshopWindow
         field!.StreamNext(budget);
         Probe.End("stream one region",probe);
         if(throwing!=null)AdvanceThrow(ms);
+        field.AdvanceDrops(ms);
         int KeyDown(string id)=>down.Contains(keys[id])?1:0;
         var vector=new Vector2(KeyDown("right")-KeyDown("left"),KeyDown("forward")-KeyDown("back"));
         var pos=Walker.Feet;
@@ -355,6 +361,7 @@ public sealed partial class WorkshopWindow
             heldArt.RenderTransform=new TranslateTransform(-75*swing,-48*swing);
         }
         if(fraction<1){
+            if(!Walker.Creative && TerrainView.DigFace(h.Target,Land.Original(h.Target),fraction))TerrainView.Look(Walker);
             var worn=Walker.Wear(Land,h,fraction);
             if(worn!=h){mining=worn;mapKey=null;Changed();OutdoorAim();}
             return;
@@ -382,6 +389,17 @@ public sealed partial class WorkshopWindow
         FollowMap();
     }
     internal static string Label(Tile t)=>t switch{
+        Tile.DirtPath=>"Dirt path",
+        Tile.Farmland=>"Farmland",Tile.UnderworldFarmland=>"Underworld farmland",
+        Tile.RainBarrel=>"Rain barrel",Tile.Cauldron=>"Cauldron",Tile.StandingBucket=>"Standing bucket",
+        >=Tile.Terracotta and <=Tile.PinkTerracotta=>LandView.TerracottaName(t),
+        Tile.OakTrunk=>"Oak trunk",Tile.BirchTrunk=>"Birch trunk",
+        >=Tile.CedarSapling and <=Tile.StarSapling=>BoundaryParts.Materials[Forest.Material(t)].Name+" sapling",
+        _ when Forest.Trunk(t)=>BoundaryParts.Materials[Forest.Material(t)].Name+" log",
+        _ when Forest.Crown(t)=>BoundaryParts.Materials[Forest.Material(t)].Name+" leaves",
+        Tile.Fence=>"Fence",Tile.Gate=>"Swing gate",
+        Tile.TimberBoards=>"Timber planks",Tile.TimberLog=>"Timber log",Tile.LargeBricks=>"Large bricks",
+        Tile.BuildingStairs=>"Material stairs",Tile.StoneWall=>"Stone wall",
         Tile.JoinerBench=>"Joiner's bench",Tile.Stonecutter=>"Stonecutter",
         _ when ColonyBlocks.Decor(t)=>ColonyBlocks.Label(t),
         Tile.Letterbox=>"Building letterbox",Tile.VillageSign=>"Building sign",Tile.Ward=>"Village ward",
@@ -401,7 +419,7 @@ public sealed partial class WorkshopWindow
         Tile.Oven=>"Stone oven",Tile.BerryTart=>"Berry tart",Tile.ApplePie=>"Apple pie",Tile.MushroomPie=>"Mushroom pie",
         Tile.IronPick=>"Iron pick",Tile.IronIngot=>"Iron ingot",Tile.CopperIngot=>"Copper ingot",
         Tile.GoldIngot=>"Gold ingot",Tile.CopperRoof=>"Copper roof",Tile.ClayBank=>"Clay bank",
-        Tile.GlowReed=>"Glow reed",Tile.StarQuartz=>"Star quartz",Tile.Bellcap=>"Bellcap",
+        Tile.GlowingSeaCucumber=>"Glowing sea cucumber",Tile.GlowReed=>"Glow reed",Tile.StarQuartz=>"Star quartz",Tile.Bellcap=>"Bellcap",
         Tile.CompySkull=>"Compy skull",
         Tile.RaptorSkull=>"Feathered raptor skull",
         Tile.ThreeHornSkull=>"Triceratops skull",
@@ -446,11 +464,17 @@ public sealed partial class WorkshopWindow
         Tile.Diamond=>"Diamond ore",_=>AnimalFood.Label(t)
     };
     internal static FrameworkElement ItemArt(Tile t,int size){
+        if(InventoryPixels.Items.Contains(t))return InventoryPixels.Icon(t,size);
+        if(BoundaryParts.Supports(t))return BlockArt(BoundaryParts.Icon(t),size);
         if(ColonyBlocks.Decor(t))return BlockArt(ColonyBlocks.Shape(t),size);
         if(t is Tile.JoinerBench or Tile.Stonecutter)return LandView.Cube(t,size);
         if(t is >=Tile.CopperPickHead and <=Tile.RunedAxeHead)
             return LandView.Framed(LandView.MetalEdge(t),size,new(2,2,5));
-        if(ItemPictures.TryGetValue(t,out var art))return Sprite(art.Sheet,art.Index,size,art.Columns);
+        if(ItemPictures.TryGetValue(t,out var art)){
+            var icon=Sprite(art.Sheet,art.Index,size,art.Columns);
+            if(t is Tile.Shard or Tile.IceShard)icon.OpacityMask=LandView.ShardVeil(t==Tile.IceShard);
+            return icon;
+        }
         if(t is Tile.MillFront or Tile.MillCasting or Tile.Wheel3 or Tile.Wheel5 or Tile.Wheel7 or Tile.CastGear)
             return LandView.InventoryModel(t,size);
         if(Valley.Detail(t))return LandView.Cube(t,size);
@@ -466,7 +490,7 @@ public sealed partial class WorkshopWindow
         if(AnimalFood.Feeds.TryGetValue(t,out var feed))return FeedIcon(t,feed.Diet,size);
         if(AnimalFood.Infuse.ContainsKey(t) || AnimalFood.Grind.ContainsKey(t) ||
             t is Tile.StarShard or Tile.Carrot or Tile.Potato or >=Tile.Perch and <=Tile.PrimeMeat or >=Tile.WildTreat and <=Tile.CrystalTreat ||
-            t is Tile.Snowball or Tile.Seeds or Tile.Litter or Tile.Berries)return LandView.GatheredIcon(t,size);
+            t is Tile.GlowingSeaCucumber or Tile.Snowball or Tile.Seeds or Tile.Litter or Tile.Berries)return LandView.GatheredIcon(t,size);
         if(t==Tile.Apple || Valley.CanPlace(t) || t is not (Tile.Air or Tile.Flint) && Valley.WorldTile(t))return LandView.Cube(t,size);
         if(t==Tile.Air)return Text("–",18,muted);
         if(LandView.IsTool(t))return LandView.ToolIcon(t,size);
@@ -549,8 +573,13 @@ public sealed partial class WorkshopWindow
             }else belt.Children.Add(slot);
         }
         if(CraftRunning && ActiveWork is {RequiredTool:Tile.Air} w)toolHand.Borrow(w.StationTool);
-        else toolHand.Equip(Walker.Held(),FirstTool(Walker.Held())?.Head??Tile.Air);
+        else{
+            var held=Walker.Held();
+            var stats=FirstTool(held);
+            toolHand.Equip(held,stats?.Head??Tile.Air,stats?.Hilt??default);
+        }
         heldArt.Child=HeldPet is {} pet?BuildArt(pet.Soul,151):Walker.Held()==Tile.Air || toolHand.Kind!=Tile.Air?null:
-            AnimalFood.Infuse.ContainsKey(Walker.Held())?LandView.Cube(Walker.Held(),151):BuildArt(Walker.Held(),151);
+            AnimalFood.Infuse.ContainsKey(Walker.Held())?LandView.Cube(Walker.Held(),151):
+            BoundaryParts.Supports(Walker.Held())?CarriedArt(Walker.Held(),151):BuildArt(Walker.Held(),151);
     }
 }

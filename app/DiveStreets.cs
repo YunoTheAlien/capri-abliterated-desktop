@@ -197,6 +197,7 @@ namespace CapriDesktop
                     // Bitmap dimensions call into GDI+. Read them once,
                     // outside the full-resolution road raster.
                     int stride=mask.Width;
+                    int[] grainMap=KyotoSamples(paved ? 2 : 1);
                     TerrainRows(layer,(y,row)=>
                     {
                         int v=y+b.Top*Unit;
@@ -245,6 +246,13 @@ namespace CapriDesktop
                                 r=151+shade;
                                 gc=107+shade+shoulder/9;
                                 blue=60+shade+mud/8+(gravel>0 ? 12 : 0);
+                            }
+                            if (a>0 && grainMap!=null)
+                            {
+                                int tone=grainMap[(v&255)*256+(u&255)];
+                                r=(r+2*((tone>>16)&255))/3;
+                                gc=(gc+2*((tone>>8)&255))/3;
+                                blue=(blue+2*(tone&255))/3;
                             }
                             if (a>0) row[x]=(Math.Min(255,a)<<24)|(Math.Max(0,Math.Min(255,r))<<16)|
                                 (Math.Max(0,Math.Min(255,gc))<<8)|Math.Max(0,Math.Min(255,blue));

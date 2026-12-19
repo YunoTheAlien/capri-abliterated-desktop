@@ -10,6 +10,11 @@ public sealed class Settlement
     public List<Tenant> Available {get;init;}=[];
     public Tenant? Arrival {get;set;}
     public bool ReceivedVisitor {get;set;}
+    [JsonInclude] public TableVisit? Visit {get;internal set;}
+    [JsonInclude] public int TableClock {get;internal set;}
+    [JsonInclude] public Guid LastWest {get;internal set;}
+    [JsonInclude] public Guid LastEast {get;internal set;}
+    [JsonInclude] public long SharedTables {get;internal set;}
     [JsonInclude] public Cell Centre {get;internal set;}
     [JsonInclude] public int? Manager {get;internal set;}
     public bool ManagedBy(int seat)=>seat is 0 or 1 && Manager==seat;
@@ -85,6 +90,7 @@ public sealed partial class Valley
         var known=lots.SelectMany(l=>l.Staff).Select(t=>t.Identity).ToHashSet();
         foreach(var village in saved){
             if(village==null || village.Id==Guid.Empty || village.Manager is <0 or >1 ||
+               village.TableClock is <0 or >=60000 || village.SharedTables<0 ||
                string.IsNullOrWhiteSpace(village.Name) || !ValidLabel(village.Name) ||
                village.Arrival is {} guest && (!VillagePlan.ValidTenant(guest) || !guest.Named || !known.Add(guest.Identity)) ||
                village.Available==null || village.Available.Any(t=>!VillagePlan.ValidTenant(t) || t.Call!=null || !known.Add(t.Identity)) ||
@@ -100,6 +106,8 @@ public sealed partial class Valley
                 !c.ToPlayer && !InRange(village.Centre,c.To,4) || !InRange(c.From,c.To,240)))
                 throw new InvalidDataException("Invalid village call");
         }
+        foreach(var town in Villages)
+            if(town.Visit is {} visit && (town.TableClock>=1000 || !Ready(town,visit,out _)))town.Visit=null;
     }
     public bool Claim(Settlement village,int seat){
         if(!Known(village) || seat is not (0 or 1) || village.Manager!=null)return false;
@@ -150,6 +158,7 @@ public sealed partial class Valley
     bool StartCall(VillageLot lot,Tenant person,Cell target,bool toPlayer){
         var from=WorkerAt(lot,person);
         if(!Inside(target) || !InRange(from,target,240) || !SafeTrip(from,target,person.Look+1))return false;
+        if(Visiting(lot,person)!=null)VillageOf(lot).Visit=null;
         person.Call=new(from,target,Math.Max(1000,(int)Math.Ceiling(500*Vector3.Distance(from.Centre,target.Centre)))){ToPlayer=toPlayer};
         return true;
     }

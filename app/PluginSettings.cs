@@ -409,7 +409,7 @@ namespace CapriDesktop
             }
         }
 
-        // A file another program holds a moment (an antivirus reading what was just written): tried again a few times.
+        // Retry while another program holds the file. Details moved to external AV file.
         private static void InUse(Action work)
         {
             for (int tries = 1; ; tries++)

@@ -200,9 +200,444 @@ namespace CapriDesktop
             }
         }
 
-        internal void CheckLeaps(string output)
+        internal void CheckOfficeSeats(string output)
         {
             World.Life.Follow=false;
+            World.Visit(181719);
+            if (World.CanFit(181319,DiveWorld.OfficeChair,1,181319))
+                throw new Exception("Turned chair blocks the desk");
+            int chair=181521;
+            if (!World.Relocate(181319,chair,DiveWorld.OfficeChair,0))
+                throw new Exception("Move chair into open floor "+World.Message);
+            using(var result=new Bitmap(4*256,2*288))
+            using(var g=Graphics.FromImage(result))
+            {
+                for(int face=0;face<4;face++)
+                {
+                    if (face!=0 && !World.Relocate(chair,chair,DiveWorld.OfficeChair,face))
+                        throw new Exception("Chair turn "+face+" "+World.Message);
+                    World.Visit(chair+100);
+                    using (var sprite=new Bitmap(64,64))
+                    using (var expected=new Bitmap(64,64))
+                    using (var actual=Graphics.FromImage(sprite))
+                    using (var upright=Graphics.FromImage(expected))
+                    {
+                        var tile=new Rectangle(0,0,64,64);
+                        RoomPiece(actual,chair,DiveWorld.OfficeChair,tile,face);
+                        OfficeSeat(upright,tile,face);
+                        if (sprite.GetPixel(32,26).A<128) throw new Exception("Missing office seat");
+                        for (int y=0;y<64;y++)
+                            for (int x=0;x<64;x++)
+                                if (sprite.GetPixel(x,y)!=expected.GetPixel(x,y)) throw new Exception("Rotated office sprite "+face);
+                    }
+                    for(int row=0;row<2;row++)
+                    {
+                        if (row==1)
+                        {
+                            World.Use(chair);
+                            if (World.Seated!=chair || World.S.Facing!=face) throw new Exception("Office seat direction");
+                        }
+                        var state=g.Save();
+                        g.SetClip(new Rectangle(face*256,row*288,256,288));
+                        Scene(g,new Point(face*256+128-21*104-52,row*288+120-15*104),104,120,false);
+                        g.Restore(state);
+                    }
+                    World.Use(chair);
+                }
+                result.Save(Path.Combine(output,"dive-office-turns.png"));
+            }
+        }
+
+        internal void CheckHarbour(string output)
+        {
+            var s=World.S;
+            var life=World.Life;
+            if (DiveWorld.Jobs.Length!=DiveWorld.NamesInTown.Length) throw new Exception("Missing profession");
+            life.Follow=true;
+            life.Clock=209;
+            life.MeetDay=0;
+            life.BreakAt=0;
+            life.DateSlot=1; life.Host=1; life.Invitee=2;
+            life.HarvestDay=life.Day;
+            life.FarmStock[1]=2;
+            World.Speaker(5).CatchDay=0;
+            World.Visit(DiveWorld.Docks[1]+100);
+            if (!World.Crossing || World.FishingDock>=0) throw new Exception("South pier travel");
+            World.Use(World.Nearby());
+            if (!World.Together || World.Level!=DiveWorld.Harbour || World.CanBuild ||
+                World.Free(DiveWorld.Jetty+2) || !World.Free(DiveWorld.Jetty)) throw new Exception("Beach arrival");
+            World.Visit(DiveWorld.Jetty+1);
+            World.Fish();
+            if (World.CastTicks==0 || s.Facing!=3) throw new Exception("Sea rod");
+            World.CastTicks=World.Bite;
+            int meals=s.Meals;
+            World.Fish();
+            if (s.Meals!=meals+1) throw new Exception("Sea catch");
+            for (int j=0;j<190;j++)
+            {
+                for (int frame=0;frame<DiveWorld.DayTick;frame++) World.AnimateLife();
+                World.TownStep();
+            }
+            if (Picture("coast")==null || Picture("ferry")==null) throw new Exception("Missing coast art");
+            using(var frame=new Bitmap(1440,960))
+            using(var g=Graphics.FromImage(frame))
+            {
+                Scene(g,new Point(-48,-48),48,120,false);
+                frame.Save(Path.Combine(output,"dive-tidebell.png"));
+            }
+            if (World.SpeakerAt(DiveWorld.Jetty-300)!=5 || World.SpeakerAt(DiveWorld.Jetty-199)!=8 ||
+                life.FarmStock[1]!=3) throw new Exception("Harbour shifts "+World.Speaker(5).Outside+" "+World.Speaker(8).Outside+" "+life.FarmStock[1]);
+            World.Visit(DiveWorld.Jetty-200);
+            if (!World.CanChat(5)) throw new Exception("Chat at work");
+            if (World.AskToday(5)=="" || World.AskToday(11)!="" || World.WorkOffer(12)!="")
+                throw new Exception("Ask only the nearby speaker");
+            World.Visit(DiveWorld.Jetty-99);
+            s.Facing=1;
+            if (!World.Boarding) throw new Exception("Ferry board");
+            World.Use(World.Nearby());
+            if (s.Player!=DiveWorld.Docks[1]+1) throw new Exception("Ferry landing");
+            World.Visit(DiveWorld.Docks[1]+101);
+            World.Use(World.Nearby());
+            if (s.Player!=DiveWorld.Trail+1) throw new Exception("Second lane");
+            World.Visit(DiveWorld.Trail);
+            if (!World.Move(0) || World.Level!=3 || !World.Together || World.FishingDock!=1)
+                throw new Exception("Return trail");
+            foreach (int p in World.Occupied.Keys)
+                if (DiveWorld.Z(p)==3 && DiveWorld.X(p)>60 && DiveWorld.OnStreet(p))
+                    throw new Exception("Obstructed east road "+World.Kind(p)+" "+p);
+            foreach (int z in new[]{DiveWorld.TownHall,DiveWorld.Joinery,DiveWorld.OrchardKitchen})
+            {
+                int step=s.Travel[DiveWorld.Cell(z,20,18)];
+                World.Visit(step);
+                if (!World.Free(step) || !World.Move(0) || World.Level!=z || !World.CanBuild)
+                    throw new Exception("East entry "+z);
+                using(var frame=new Bitmap(648,576))
+                using(var g=Graphics.FromImage(frame))
+                {
+                    Scene(g,new Point(-16*72,-11*72),72,120,false);
+                    frame.Save(Path.Combine(output,"dive-east-"+z+".png"));
+                }
+                if (!World.Move(2) || s.Player!=step) throw new Exception("East threshold "+z);
+            }
+            World.Visit(31969);
+            using(var frame=new Bitmap(1200,2688))
+            using(var g=Graphics.FromImage(frame))
+            {
+                Scene(g,new Point(-60*48,-48),48,120,false);
+                frame.Save(Path.Combine(output,"dive-green.png"));
+            }
+            foreach (int p in new[]{31165,30975,32877,171415})
+            {
+                World.Visit(p);
+                if (World.Level==DiveWorld.Harbour) s.Facing=1;
+                using(var frame=new Bitmap(1040,672))
+                using(var g=Graphics.FromImage(frame))
+                {
+                    int x=DiveWorld.X(p),y=DiveWorld.Y(p);
+                    Scene(g,new Point(480-80*x,416-80*y),80,160,false);
+                    frame.Save(Path.Combine(output,"dive-post-"+p+".png"));
+                }
+            }
+            const int tap=DiveWorld.BrewStand;
+            life.BrewCups=0;
+            World.Give("fresh herbs",1);
+            int herbs=World.Held("fresh herbs");
+            World.Use(tap);
+            if (life.BrewCups!=0) throw new Exception("Remote brewing");
+            World.Visit(tap+100);
+            s.Facing=0;
+            if (World.Nearby()!=tap || World.TapAction!="Brew") throw new Exception("Kitchen tap access");
+            World.Use(tap);
+            World.Use(tap);
+            if (life.BrewCups!=3 || World.Held("fresh herbs")!=herbs-1 || World.TapAction!="Check")
+                throw new Exception("Herb batch started twice");
+            life.Clock+=50;
+            s.Health=10;
+            World.Use(tap);
+            if (life.BrewCups!=3 || World.TapAction!="Drink") throw new Exception("Wasted full health drink");
+            s.Health=1;
+            for(int i=0;i<3;i++) World.Use(tap);
+            if (s.Health!=10 || life.BrewCups!=0 || World.TapAction!="Brew") throw new Exception("Finite drinks");
+        }
+
+        internal void CheckBreak(string output)
+        {
+            var s=World.S;
+            var life=World.Life;
+            if (!World.Open(1)) throw new Exception("Test needs a furnished tea house");
+            life.Follow=false;
+            life.FarmStock[1]=4;
+            life.MeetWho=5;
+            life.MeetDay=life.Day+1;
+            life.Clock=life.Day*750+99;
+            life.HarvestDay=life.Day;
+            World.Visit(81520);
+            foreach(var v in s.Visitors) { v.Stress=4; v.LastMeet=life.Clock/250; }
+            Action step=delegate {
+                for (int frame=0;frame<DiveWorld.DayTick;frame++) World.AnimateLife();
+                World.TownStep();
+            };
+            step();
+            int host=life.BreakHost,friend=life.BreakFriend,table=life.BreakAt;
+            if (host==friend || host==0 || friend==0 || DiveWorld.Z(table)!=8 ||
+                World.Kind(table)!=DiveWorld.TeaTable || World.OnBreak(World.GuestIndex))
+                throw new Exception("Free pair and table "+table+" "+host+" "+friend);
+            var a=s.Visitors[host];
+            var b=s.Visitors[friend];
+            int before=0;
+            if (a.Friends!=null) a.Friends.TryGetValue(friend,out before);
+            for (int t=0;t<230 && life.SharedDay!=life.Day;t++) step();
+            if (life.SharedDay!=life.Day || !life.Lunch || life.FarmStock[1]!=3 ||
+                a.Outside!=table || b.Outside!=table+1 || a.Stress!=2 || b.Stress!=2 ||
+                a.Friends[friend]!=Math.Min(10,before+1) || World.SpeakerAt(table)!=s.Town.Length+host)
+                throw new Exception("Lunch at "+table+" from "+a.Outside+" and "+b.Outside+" time "+life.Clock%750);
+            using(var frame=new Bitmap(864,624))
+            using(var g=Graphics.FromImage(frame))
+            {
+                Scene(g,new Point(432-20*82,312-15*82),82,120,false);
+                frame.Save(Path.Combine(output,"dive-lunch.png"));
+            }
+            World.Visit(table-100);
+            int i=host+s.Town.Length,meals=s.Meals;
+            if (!World.CanChat(i) || !World.Answer(i,0) || !World.JoinOuting(i,9,0) ||
+                World.JoinOuting(i,9,0) || s.Meals!=meals+1 || life.FarmStock[1]!=2)
+                throw new Exception("Seat conversation and shared lunch");
+            World.Visit(table-99);
+            i=friend+s.Town.Length;
+            if (!World.Answer(i,0) || !World.JoinOuting(i,9,1) || s.Meals!=meals+1 || life.FarmStock[1]!=2)
+                throw new Exception("Decline lunch");
+            World.Visit(81520);
+            while(life.Clock%750<440) step();
+            if (life.BreakAt!=0 || DiveWorld.Z(a.Outside)!=3 || DiveWorld.Z(b.Outside)!=3 || life.FarmStock[1]!=2)
+                throw new Exception("Return from lunch");
+            life.Clock=life.Day*750+175;
+            life.BreakDay=life.Day;
+            life.HarvestDay=life.Day;
+            life.BreakAt=DiveWorld.Docks[1];
+            life.TogetherSince=0;
+            life.Lunch=false;
+            World.Visit(35032);
+            while (life.Clock%750<330) step();
+            if (life.SharedDay!=life.Day || life.FarmStock[1]!=3 ||
+                DiveWorld.Dock(DiveWorld.X(a.Outside),DiveWorld.Y(a.Outside))!=1 ||
+                DiveWorld.Dock(DiveWorld.X(b.Outside),DiveWorld.Y(b.Outside))!=1 || a.Outside==b.Outside)
+                throw new Exception("Pier trip and delivery "+a.Outside+" "+b.Outside);
+            using(var frame=new Bitmap(896,576))
+            using(var g=Graphics.FromImage(frame))
+            {
+                Scene(g,new Point(-1792,-3008),64,120,false);
+                frame.Save(Path.Combine(output,"dive-south-pier.png"));
+            }
+        }
+
+        internal void CheckLantern(string output)
+        {
+            var s=World.S;
+            World.Life.Follow=false;
+            Action<int> find=delegate(int i) {
+                int p=World.Speaker(i).Outside;
+                foreach(int d in DiveWorld.Steps)
+                    if (World.Free(p+d) && World.Passage(p,p+d))
+                    {
+                        World.Visit(p+d);
+                        if (World.CanChat(i)) return;
+                    }
+                throw new Exception("Could not meet "+i);
+            };
+            World.Life.Clock=3*750;
+            World.Life.FarmStock[0]=0;
+            s.Coins=8;
+            World.Visit(71419);
+            World.Use(71319);
+            int cash=s.Coins;
+            if (cash<2 || World.Shop!=0) throw new Exception("Grocer counter");
+            World.Trade(false);
+            if (s.Coins!=cash) throw new Exception("Charged for empty shelf");
+            World.Grow(DiveWorld.Now+180);
+            World.CollectFarmDelivery();
+            World.CollectFarmDelivery();
+            if (World.Life.FarmStock[0]!=1) throw new Exception("Garden delivery");
+            World.Trade(false);
+            if (World.Life.FarmStock[0]!=0 || s.Coins!=cash-2) throw new Exception("Garden stock");
+            World.Shop=-1;
+            World.VisitLane(true);
+            find(5);
+            var cherry=World.Speaker(5);
+            cherry.Chats=2; cherry.ChatDay=2;
+            World.Give("lamp",1);
+            int lamps=World.Held("lamp");
+            if (!World.GivePresent(5) || World.GivePresent(5) || World.Held("lamp")!=lamps-1)
+                throw new Exception("Gift inventory");
+            if (!World.Answer(5,1) || cherry.Project!=0 || World.Answer(5,0))
+                throw new Exception("Declined invitation");
+            World.Life.Clock+=750;
+            find(5);
+            if (!World.Answer(5,0) || cherry.Project!=1) throw new Exception("Lantern request");
+            string request=World.Conversation(5).Question;
+            find(13);
+            if (!World.Answer(13,0) || cherry.Project!=2 || World.Conversation(5).Question!=request)
+                throw new Exception("Luna's willow frame");
+            World.Life.Clock+=750;
+            find(5);
+            if (!World.Answer(5,1) || cherry.Project!=3 || cherry.Pattern!=1)
+                throw new Exception("Lantern pattern");
+            World.Visit(32925);
+            if (World.ReleaseLanterns()!=0) throw new Exception("Early lantern release");
+            World.Life.Clock=6*750+DiveWorld.MarketStart;
+            World.LifeStep();
+            if (cherry.Project!=4 || World.ReleaseLanterns()!=0) throw new Exception("Lantern release");
+            using (var frame=new Bitmap(960,544))
+            using (Graphics g=Graphics.FromImage(frame))
+            {
+                Scene(g,new Point(480-25*52,416-29*52),52,120,false);
+                frame.Save(Path.Combine(output,"dive-lantern-release.png"));
+            }
+            World.Life.Clock+=750;
+            find(5);
+            int meals=s.Meals;
+            if (!World.Greeting(5).Contains("curling wave") || !World.Answer(5,0) ||
+                World.Answer(5,0) || s.Meals!=meals+1) throw new Exception("Lantern callback");
+            if (!World.Open(2))
+            {
+                World.Visit(World.ShopStep(2));
+                World.Give("rocks",3); World.Give("planks",4); World.Give("iron_ingot",1);
+                for(int step=0;step<4 && !World.Open(2);step++) World.BuildSite(2);
+            }
+            World.Visit(91419);
+            World.Give("planks",2); World.Give("iron_ingot",2); World.Give("gear",1);
+            for(int step=0;step<3 && !World.RiverRod;step++) World.Commission();
+            if (!World.RiverRod || World.Kind(91517)!=DiveWorld.Desk || World.Kind(91518)!=DiveWorld.OfficeChair)
+                throw new Exception("Smithy fitting and rod");
+            World.Save();
+            find(5);
+            if (!World.Invite(5,0) || World.Invite(5,1)) throw new Exception("Double booking");
+            World.Life.Clock=(World.Life.MeetDay-1)*750+314;
+            World.Visit(2120);
+            World.Speaker(5).Outside=0;
+            for(int n=0;n<70;n++) World.TownStep();
+            if (!World.BookedNow(5) || World.GuestIndex!=5) throw new Exception("Tea appointment");
+            World.Life.Clock+=750;
+            World.Life.MeetDay=World.Life.Day;
+            World.Life.MeetKind=1;
+            World.Visit(DiveWorld.Docks[0]+1);
+            for (int step=0;step<90;step++)
+            {
+                foreach (var walker in s.Visitors) walker.Motion=0;
+                World.TownStep();
+                if (World.OutingFor(5)==8) break;
+            }
+            if (World.OutingFor(5)!=8) throw new Exception("Fishing appointment at "+World.Speaker(5).Outside);
+            find(5);
+            if (!World.Answer(5,0) || !World.JoinOuting(5,8,1)) throw new Exception("Fishing choice");
+            World.Visit(DiveWorld.Docks[0]+1);
+            int stock=World.Life.FarmStock[1];
+            World.Fish();
+            World.CastTicks=World.Bite;
+            World.Fish();
+            if (World.Life.FarmStock[1]!=stock+1) throw new Exception("Shared catch");
+            int time=World.Life.Clock;
+            World.HouseholdStep();
+            if (time!=World.Life.Clock || DiveWorld.TownTime(375)!="15:00" || DiveWorld.TownTime(750)!="06:00")
+                throw new Exception("Independent town time");
+        }
+
+        internal void CheckAttackFrames(string output)
+        {
+            World.Visit(42121);
+            // Keep the pose proofs independent of their prop layer. All
+            // carried items in the viewer use the same two blank holds.
+            for(int face=0;face<4;face++)
+            {
+                const int tile=168,cell=48;
+                int[] props={0,1,4,5,7,8,9,10};
+                using(var sheet=new Bitmap(tile*4,tile*props.Length))
+                using(var g=Graphics.FromImage(sheet))
+                {
+                    for(int row=0;row<props.Length;row++)
+                        for(int f=0;f<4;f++)
+                        {
+                            int phase=f==3 ? 2 : f%2;
+                            var grip=CarryGrip(f*tile+84,row*tile+120,cell,face,phase,props[row]<8 ? Hold.Single : Hold.Both);
+                            CarryPart(g,props[row],grip,cell,face,phase);
+                        }
+                    sheet.Save(Path.Combine(output,"dive-props-"+face+".png"));
+                }
+                for(int hands=1;hands<=2;hands++)
+                    using(var sheet=new Bitmap(tile*4,tile*(PartySheets.Length+DiveWorld.NamesInTown.Length)))
+                    using(var g=Graphics.FromImage(sheet))
+                    {
+                        for(int actor=0;actor<PartySheets.Length+DiveWorld.NamesInTown.Length;actor++)
+                            for(int f=0;f<4;f++)
+                                Carry(g,actor,f*tile+84,actor*tile+120,cell,face,f==3 ? 2 : f%2,(Hold)hands);
+                        sheet.Save(Path.Combine(output,"dive-hold-"+hands+"-"+face+".png"));
+                    }
+            }
+            for(int weapon=0;weapon<2;weapon++)
+                for(int face=0;face<4;face++)
+                {
+                    const int w=168,h=168,cell=48,frames=12;
+                    using (var sheet=new Bitmap(w*frames,h*(PartySheets.Length+DiveWorld.NamesInTown.Length)))
+                    using (var g=Graphics.FromImage(sheet))
+                    {
+                        g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                        for(int actor=0;actor<PartySheets.Length+DiveWorld.NamesInTown.Length;actor++)
+                        {
+                            int y=h*actor+h/2+cell*3/4;
+                            for(int f=0;f<frames;f++)
+                            {
+                                int x=w*f+w/2;
+                                g.SetClip(new Rectangle(w*f,h*actor,w,h));
+                                Attack(g,actor,x,y,cell,face,weapon,(float)f/frames,0);
+                                bool drawn=false;
+                                for(int dx=-cell/4;dx<=cell/4;dx+=3)
+                                    if (sheet.GetPixel(x+dx,y-cell).A>0) { drawn=true; break; }
+                                if (!drawn) throw new Exception("Attack body missing "+actor+"/"+face+"/"+f);
+                            }
+                        }
+                        sheet.Save(Path.Combine(output,"dive-attack-"+weapon+"-"+face+".png"));
+                    }
+                }
+        }
+
+        internal void CheckLeaps(string output)
+        {
+            CheckAttackFrames(output);
+            World.Life.Follow=false;
+            World.Visit(42121);
+            var save=World.S;
+            save.Monsters.Clear();
+            int origin=0;
+            for(int p=41010;p<42435 && origin==0;p++)
+            {
+                if (!World.Free(p)) continue;
+                bool clear=true;
+                foreach (int d in DiveWorld.Steps) if (!World.Free(p+d)) clear=false;
+                if (clear) origin=p;
+            }
+            if (origin==0) throw new Exception("No clear square for strike test");
+            World.Visit(origin);
+            for(int weapon=0;weapon<2;weapon++)
+                for(int face=0;face<4;face++)
+                {
+                    save.Relic=weapon;
+                    save.Facing=face;
+                    foreach (int d in DiveWorld.Steps) save.Monsters[origin+d]=3;
+                    World.Swing=0;
+                    World.Strike();
+                    for(int side=0;side<4;side++)
+                        if (save.Monsters[origin+DiveWorld.Steps[side]]!=(face==side ? 2 : 3))
+                            throw new Exception("Forward strike "+weapon+" facing "+face);
+                }
+            World.Swing=0;
+            save.Relic=0;
+            save.Monsters.Clear();
+            save.Monsters[origin+1]=3;
+            World.Chase();
+            if (World.Hops[origin+1].Windup<32) throw new Exception("Short warning");
+            save.Player=origin-1;
+            save.Health=10;
+            for(int frame=0;frame<44;frame++) World.Chase();
+            if (save.Health!=10) throw new Exception("Hit after sidestep");
             foreach (int start in new[]{42121,51519,61327})
             {
                 World.Visit(start);
@@ -734,6 +1169,17 @@ namespace CapriDesktop
                 panel.CheckHouseWalk();
             using (var cave=new DiveSession(new DiveWorld(data),delegate { return null; }))
                 cave.CheckLeaps(output);
+            using (var lane=new DiveSession(new DiveWorld(data),delegate { return null; }))
+                lane.CheckLantern(output);
+            var after=new DiveWorld(data);
+            if (after.Speaker(5).Project!=5 || after.Speaker(5).Pattern!=1 || after.Speaker(13).Helping!=6 || !after.RiverRod)
+                throw new Exception("Lantern story after reload");
+            checks.Add("PASS Forward strikes, dodge, gifts, decline, helper, lantern release, next-day return and reload");
+            using (var visits=new DiveSession(after,delegate { return null; })) visits.CheckBreak(output);
+            using (var beach=new DiveSession(new DiveWorld(data),delegate { return null; })) beach.CheckHarbour(output);
+            using (var office=new DiveSession(new DiveWorld(data),delegate { return null; })) office.CheckOfficeSeats(output);
+            checks.Add("PASS Town jobs, harbour commute, fishing, stock, conversation and return trail");
+            checks.Add("PASS Neighbours share lunch, remember the visit, fish and supply the tea house");
             checks.Add("PASS Slime, bat and crystal crab warnings, impact timing and recovery");
             checks.Add("PASS House follows between squares at two zooms and keeps one household decision per second");
             checks.Add("PASS Neoni Dive fishing and saved meal, launch from Fun, one independent window, house and camera, crops, three workshops, building, shop, stair travel, cave and bed return, save reload");
@@ -935,14 +1381,23 @@ namespace CapriDesktop
                 check(world.Life.Follow && world.Move(0) && DiveWorld.Distance(s.Player, s.Her) == 1, "walking by request");
                 session.CheckDoorTrips(output);
                 world.Visit(31620);
+                foreach (var key in new[]{Keys.W,Keys.D,Keys.S,Keys.A,Keys.Up,Keys.Right,Keys.Down,Keys.Left})
+                {
+                    OnKeyDown(new KeyEventArgs(key));
+                    WalkFrame(TurnDelay-1);
+                    OnKeyUp(new KeyEventArgs(key));
+                    WalkFrame(300);
+                    check(s.Facing==Face(key) && s.Player==31620 && world.StepLeft==0,"tap turns without a step "+key);
+                }
                 OnKeyDown(new KeyEventArgs(Keys.W));
+                WalkFrame(TurnDelay);
                 WalkFrame(46);
                 check(world.StepLeft > 0 && world.StepLeft < DiveWorld.StepDuration, "smooth step");
                 OnKeyDown(new KeyEventArgs(Keys.A));
-                WalkFrame(80);
+                WalkFrame(DiveWorld.StepDuration-46);
                 check(s.Player == 31519, "newest held key wins");
                 OnKeyUp(new KeyEventArgs(Keys.A));
-                WalkFrame(126);
+                WalkFrame(DiveWorld.StepDuration);
                 check(s.Player == 31519 && s.Facing == 0 && world.StepLeft == 0, "back to held key at blocked tile");
                 OnKeyDown(new KeyEventArgs(Keys.S));
                 check(s.Player == 31619, "no delay after blocked move");
@@ -950,6 +1405,7 @@ namespace CapriDesktop
                 check(directions.Count == 0 && world.StepLeft == 0, "release movement");
                 world.Visit(31620);
                 OnKeyDown(new KeyEventArgs(Keys.D));
+                WalkFrame(TurnDelay);
                 WalkFrame(40);
                 OnKeyDown(new KeyEventArgs(Keys.A));
                 check(s.Player == 31620 && world.StepLeft == 40 && s.Facing == 3, "reverse a partial step");
@@ -959,6 +1415,7 @@ namespace CapriDesktop
                 Release();
                 world.Visit(31620);
                 OnKeyDown(new KeyEventArgs(Keys.D));
+                WalkFrame(TurnDelay);
                 WalkFrame(32);
                 OnKeyDown(new KeyEventArgs(Keys.W));
                 OnKeyUp(new KeyEventArgs(Keys.W));
@@ -1122,11 +1579,12 @@ namespace CapriDesktop
                 Release();
                 world.Visit(tree+100); s.Facing=0;
                 shot("chop-hint");
-                Interact(tree); GatherFrame(425); shot("chopping");
+                Interact(tree); GatherFrame(50); shot("chop-lift"); GatherFrame(156); shot("chop-contact");
+                GatherFrame(219); shot("chopping");
                 Interact(tree); GatherFrame(430);
                 check(world.At(tree)==0, "Tree still occupies tile");
                 check(s.Timber == 9 && world.Free(tree) && world.Move(0), "wood and free path");
-                WalkFrame(126); shot("cleared");
+                WalkFrame(DiveWorld.StepDuration); shot("cleared");
                 check(s.Cleared.Contains(tree), "Keep the trail clear");
                 world.Visit(1527);
                 world.Use(DiveWorld.Downstairs);
@@ -1157,14 +1615,6 @@ namespace CapriDesktop
                 check(world.Kind(11515)=="neoni-armchair" && world.Turn(11515)==2 &&
                     world.Kind(11322)=="neoni-armchair" && world.Free(11415) && world.Free(11422),
                     "basement seats face tables across clear floor");
-                foreach (int loungeAisle in new[]{21616,101622,161522})
-                    check(world.Free(loungeAisle) && world.Free(loungeAisle+1) && world.Kind(loungeAisle+100)=="neoni-coffee-table",
-                        "walkable lounge aisle "+loungeAisle);
-                check(world.Turn(101422)==1 && world.Free(101521) && world.Free(101519) &&
-                    world.Free(101318) && world.Free(101617) && world.Kind(101717)=="neoni-low-bookshelf",
-                    "garden lounge opens onto rug with one bookcase");
-                check(world.Turn(111717)==2 && world.Turn(111722)==2 && world.Free(111617) &&
-                    world.Free(111618) && world.Free(111622) && world.Free(111623),"clinic seats face clear floor");
                 check(world.Free(11219) && world.Free(11220) && world.Kind(11115)=="fueled-smithy","basement work aisle");
                 mapShot("market");
                 ToggleBuild();
@@ -1189,7 +1639,8 @@ namespace CapriDesktop
                 mapShot("glowpool");
                 world.Visit(41211); Interact(41111); GatherFrame(495); shot("mining"); GatherFrame(500);
                 shot("cave");
-                world.Strike();
+                check(ActionWord(ActionTarget())=="Swing","forward action after ore");
+                OnKeyDown(new KeyEventArgs(Keys.F)); OnKeyUp(new KeyEventArgs(Keys.F));
                 check(s.Ore == 2 && world.Swing > 0, "ore and pulse");
                 world.Visit(40929); world.Use(40829);
                 check(world.Level == 5, "cave stair");
@@ -1197,6 +1648,7 @@ namespace CapriDesktop
                 world.Visit(51519); messageUntil=0; shot("railway-wall");
                 world.Visit(51512); messageUntil=0; shot("bat");
                 OnKeyDown(new KeyEventArgs(Keys.D2)); OnKeyUp(new KeyEventArgs(Keys.D2));
+                s.Facing=2;
                 world.Strike();
                 check(world.Wand && world.SpellPath.Count>1,"Lotus wand");
                 check(world.SpellPath[world.SpellPath.Count-2]==s.Player+DiveWorld.Steps[s.Facing],"wand points along cast");
@@ -1300,8 +1752,11 @@ namespace CapriDesktop
                 Cancel();
                 shot("repair-bearing");
                 TownKey(Keys.Up);
+                check(world.At(81319)==0 && world.At(81617)==0,"unfurnished tea house");
                 TownKey(Keys.Enter);
+                check(world.At(81319)!=0 && world.At(81617)==0,"tea house foundation");
                 TownClick(40,91);
+                check(world.Kind(81617)==DiveWorld.TeaTable,"tea room furnished from boards");
                 TownKey(Keys.F);
                 mapShot("tea-room");
                 check(world.Level == 8 && s.Boards == 2, "construction");
@@ -1324,9 +1779,9 @@ namespace CapriDesktop
                 check(s.Health==2 && world.Hops.Count>0,"slime alert before damage");
                 for(int i=0;i<9;i++) world.Chase();
                 messageUntil=0; shot("slime-alert");
-                for(int i=0;i<10;i++) world.Chase();
+                for(int i=0;i<28;i++) world.Chase();
                 shot("slime-hop");
-                for(int i=0;i<4;i++) world.Chase();
+                for(int i=0;i<6;i++) world.Chase();
                 check(world.Level == 0 && world.Adjacent(s.Bed) && s.Health == 10, "respawn");
                 ToggleBuild();
                 shot("build");
@@ -1422,6 +1877,14 @@ namespace CapriDesktop
                     check(world.Level == i+7 && !journal, "resident moved in");
                     mapShot("inside-" + i);
                 }
+                foreach (int loungeAisle in new[]{21616,101622,161522})
+                    check(world.Free(loungeAisle) && world.Free(loungeAisle+1) && world.Kind(loungeAisle+100)=="neoni-coffee-table",
+                        "walkable lounge aisle "+loungeAisle);
+                check(world.Turn(101422)==1 && world.Free(101521) && world.Free(101519) &&
+                    world.Free(101318) && world.Free(101617) && world.Kind(101717)=="neoni-low-bookshelf",
+                    "garden lounge opens onto rug with one bookcase");
+                check(world.Turn(111717)==2 && world.Turn(111722)==2 && world.Free(111617) &&
+                    world.Free(111618) && world.Free(111622) && world.Free(111623),"clinic seats face clear floor");
                 world.Visit(31620);
                 mapShot("lane-full");
                 CheckStreetScale(output);
@@ -1913,6 +2376,7 @@ namespace CapriDesktop
                 ToggleBuild();
                 world.Visit(21207);
                 OnKeyDown(new KeyEventArgs(Keys.A));
+                WalkFrame(TurnDelay);
                 WalkFrame(52);
                 float entry=session.Immersion(s.Player,world.Previous);
                 OnKeyDown(new KeyEventArgs(Keys.D));
@@ -1921,6 +2385,7 @@ namespace CapriDesktop
                 Release();
                 world.Visit(21207);
                 OnKeyDown(new KeyEventArgs(Keys.A));
+                WalkFrame(TurnDelay);
                 WalkFrame(DiveWorld.SwimDuration);
                 WalkFrame(DiveWorld.SwimDuration);
                 OnKeyUp(new KeyEventArgs(Keys.A));
@@ -2094,14 +2559,25 @@ namespace CapriDesktop
                     world.Visit(world.MeetingPoint(0)+1);
                     messageUntil=0;
                     shot("river-gathering");
+                    calendar=true; shot("calendar");
+                    roster=true; shot("jobs"); roster=calendar=false;
                     OpenMap(); shot("gathering-map"); Cancel();
                     StartChat(host);
                     check(talking==host,"gathering conversation");
+                    int dress=chatDress;
+                    ChatKey(Keys.Y); shot("social");
+                    ChatKey(Keys.D3);
+                    check(social==5 && workReply!="" && dress==chatDress,"ask today's plans");
+                    ChatKey(Keys.D4);
+                    ChatKey(Keys.D1); shot("plans");
+                    ChatKey(Keys.D4); ChatKey(Keys.Y);
+                    check(social==0,"return from plans");
                     if (!world.Chatted(host)) ChatKey(Keys.D1);
                     int reply=hostData.Reply;
                     shot("invite");
-                    ChatKey(Keys.D1);
-                    check(outing==4,"invite to fireworks");
+                    ChatKey(Keys.Y); ChatKey(Keys.D3); shot("ask-today");
+                    ChatKey(Keys.D3);
+                    check(outing==4 && dress==chatDress && hostData.Dress==dress,"invite to fireworks in same outfit");
                     var fireworksChat=DiveWorld.Outings[outing];
                     check(fireworksChat.Answers[0]=="Watch the sky with me." &&
                         fireworksChat.Reactions[0].StartsWith("I lost count") &&
@@ -2203,10 +2679,17 @@ namespace CapriDesktop
                             ChatKey(Keys.D1);
                             check(world.Chatted(id) && session.ChatPortrait(id,out frame)!=null && frame==2,"reply in cave");
                             shot("visit-reply-"+world.Level);
+                            ChatKey(Keys.D3);
+                            check(talking<0 && world.DrillTicks>0 && world.DrillWeapon==0,"sword demonstration");
+                            for(int beat=0;beat<24;beat++) world.AnimateLife();
+                            StartChat(id);
+                            ChatKey(Keys.D4);
+                            check(talking<0 && world.DrillTicks>0 && world.DrillWeapon==1,"magic demonstration");
+                            for(int beat=0;beat<24;beat++) world.AnimateLife();
                             guest.Chats=oldCount;
                             guest.Reply=oldChoice;
                         }
-                        Cancel();
+                        if (talking>=0) Cancel();
                         guest.ChatDay=previousDay;
                     }
                 }

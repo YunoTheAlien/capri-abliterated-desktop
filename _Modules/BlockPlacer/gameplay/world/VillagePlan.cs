@@ -90,6 +90,7 @@ public sealed class VillageLot
     public bool Grow {get;set;}
     public bool Pickup {get;set;}
     public bool Receive {get;set;}=true;
+    public bool ShareBread {get;set;}
     public bool DoorsOpen {get;set;}
     public bool Raids {get;set;}
     public int RaidClock {get;set;}
@@ -98,6 +99,8 @@ public sealed class VillageLot
     public string LastRaid {get;set;}="";
     public bool Admits(VisitorKind kind)=>Phase==BuildPhase.Open && (DoorsOpen || kind!=VisitorKind.Enemy);
     public int WorkTime {get;set;}
+    public const int FlourThreshold=3;
+    public int FlourMisses {get;set;}
     public long Epoch {get;set;}
     public int Owed {get;set;}
     [System.Text.Json.Serialization.JsonIgnore] internal bool Awake {get;set;}
@@ -118,7 +121,8 @@ public sealed partial class VillagePlan
     public const int Quarry=7,Mine=8;
     // Parcel IDs are saved in worlds and letterboxes. Append new entries.
     public const int PorchHouse=9,LoftHouse=10,WoodLodge=11,WayStation=12,Warehouse=13,PostOffice=14,BuilderYard=15,Watchtower=16;
-    public const int Colony=17;
+    public const int Colony=17,Windmill=25;
+    public const int District=45;
     static readonly (string Name,int Job)[] catalogue=[
         ("Gable cottage",0),("Orchard barn",1),("Crossroads inn",2),("Hearth smithy",3),("River mill",4),
         ("Market hall",5),("Quarry lodge",6),("Quarry entrance",6),("Mineshaft",6),
@@ -130,7 +134,16 @@ public sealed partial class VillagePlan
         ("Grain barn",1),("Stone lodge",6),("Works yard",11),("Relay station",8),
         ("Water mill",4),("Orchard farm",1),("Town hall",11),("Bakery",1),
         ("Infirmary",0),("Stables",0),("Barracks",12),("Sawmill",7),
-        ("Glassworks",3),("Apiary",1),("Library",0),("Alchemist",0)
+        ("Glassworks",3),("Apiary",1),("Library",0),("Alchemist",0),
+        // District plans keep their own IDs. Never reinterpret an existing
+        // parcel, including the construction cursor in a partially built lot.
+        ("Courtyard home",0),("Mail court",10),("Studio home",0),("Freight hall",9),("Garden home",0),
+        ("Joinery",7),("Power forge",3),("Watch post",12),("Stone yard",6),("Fish wharf",1),
+        ("Wind gristmill",4),("Lantern market",5),("Tea inn",2),("Drift mine",6),
+        ("Threshing barn",1),("Mason home",6),("Works depot",11),("Coach yard",8),
+        ("Flour mill",4),("Fruit farm",1),("Council hall",11),("Bread shop",2),("Clinic",0),
+        ("Livery",0),("Guard house",12),("Timber mill",7),("Glass shop",3),("Honey farm",1),
+        ("Reading hall",0),("Apothecary",0)
     ];
     public static readonly string[] Names=catalogue.Select(item=>item.Name).ToArray();
     public static int Suggested(int design)=>catalogue[design].Job;
@@ -160,9 +173,10 @@ public sealed partial class VillagePlan
     public readonly bool Styled,RestoreGround;
     public readonly Dictionary<Cell,BlockDesign> Shapes=[];
     public readonly List<KeyValuePair<Cell,Tile>> Furniture=[];
+    public readonly Dictionary<Cell,int> FurniturePose=[];
     public readonly HashSet<Cell> Across=[];
     public readonly HashSet<Cell> Sweep=[];
-    public static int Plot(int id)=>(id-Colony) switch{0=>0,1=>1,2=>3,var i=>i+2};
+    public static int Plot(int id)=>id>=District?id-District:(id-Colony) switch{0=>0,1=>1,2=>3,var i=>i+2};
     public readonly KeyValuePair<Cell,Tile>[] Steps;
     public readonly IReadOnlyDictionary<Cell,Tile> Blocks;
     public bool Contains(Cell p)=>p.Y<0?Tunnel.Contains(p):p.X>=-Radius && p.X<=Radius &&
@@ -184,13 +198,18 @@ public sealed partial class VillagePlan
         }
         if(design>=Colony){
             Styled=true;RestoreGround=Plot(design)!=13;
-            var drawing=new ColonyLayout(Plot(design),style);
+            var drawing=new ColonyLayout(Plot(design),style,design>=District);
             // Leave room for the sign, letterbox and shared storage in front of the porch.
             foreach(var (where,piece) in drawing.Cells){
                 var p=where+new Cell(0,0,-3);
                 if(p.Y<0)Tunnel.Add(p);
                 if(piece.Tile==Air)continue;
-                if(piece.Tile==Chest || Valley.Station(piece.Tile)){
+                if(ColonyBlocks.Decor(piece.Tile)){
+                    Furniture.Add(new(p,piece.Tile));
+                    FurniturePose[p]=ColonyBlocks.Pose(piece.Tile,piece.Shape!);
+                    continue;
+                }
+                if(piece.Tile==Chest || piece.Tile!=TripHammer && Valley.Station(piece.Tile)){
                     var fixture=(Plot(design),piece.Tile) switch{
                         (5 or 16 or 25,Table)=>JoinerBench,
                         (8 or 15,Table)=>Stonecutter,
@@ -201,7 +220,7 @@ public sealed partial class VillagePlan
                 blocks[p]=piece.Tile;
                 if(piece.Shape is {} shape)Shapes[p]=shape;
                 if(piece.Side)Across.Add(p);
-                if(Valley.Wheel(piece.Tile))Sweep.UnionWith(Valley.Sweep(p,piece.Tile,true));
+                if(Valley.Wheel(piece.Tile))Sweep.UnionWith(Valley.Sweep(p,piece.Tile,piece.Side));
             }
             // Larger sites get paired entrance posts, then lamps and a pair of projecting brackets.
             foreach(int x in new[]{-4,4}){

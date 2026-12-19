@@ -470,11 +470,12 @@ internal sealed partial class ColonyYard
 
 public sealed partial class WorkshopWindow
 {
-    static readonly bool FlatTour=Environment.GetCommandLineArgs().Contains("--colony-flat") ||
+    static readonly bool FlatTour=KyotoKitchen.Active || Environment.GetCommandLineArgs().Contains("--colony-flat") ||
         Environment.GetCommandLineArgs().Contains("--colony-styles");
     bool flatFlight;
     string lastTourLabel="";
     void FlatCaption(Contact? h){
+        if(KyotoKitchen.Active)return;
         int index=ColonyYard.Nearest(Walker.Feet);
         string label=index<0?"Block samples":ColonyYard.Names[index];
         if(h is {} hit){
@@ -485,7 +486,21 @@ public sealed partial class WorkshopWindow
         }
         if(lastTourLabel!=label){Title=label+" · "+WindowTitle;lastTourLabel=label;}
     }
+    int kitchenView;
     void TourKey(Key key){
+        if(KyotoKitchen.Active){
+            int n=KyotoKitchen.Views.Length;
+            if(key==Key.F7){
+                if(!Walker.Creative)return;
+                flatFlight=!flatFlight;
+                Notice(flatFlight?"Flight · jump to rise · sneak to descend":"Walking");
+            }else{
+                kitchenView=key==Key.F6?0:(kitchenView+n+(key==Key.PageUp?-1:1))%n;
+                KyotoKitchen.Look(Walker,kitchenView);
+                Notice(KyotoKitchen.Views[kitchenView].Label);
+            }
+            EndMining();OutdoorAim();Changed();Animate();return;
+        }
         var count=ColonyYard.Names.Length;
         int previous=ColonyYard.Nearest(Walker.Feet);
         if(key==Key.F7){

@@ -211,21 +211,21 @@ namespace CapriDesktop
         private void Supplies(int p)
         {
             S.Pieces[p] = "empty-cache";
-            UnlockRelic(Level);
+            LearnPattern(Level);
             int floor = Level - 4;
             string item = new[] { "planks", "iron_ingot", "gear" }[floor];
             int count = 3 - floor;
             Give(item,count);
             S.Coins += 5;
             Message = "Found " + count + " " + NameOf(item) + "   •   +5 coins";
-            if (floor>0) Message+="    •    "+Relics[Level-3];
+            if (floor>0) Message+="    •    "+Relics[Level-3]+" pattern for Lee";
             Revision++;
             Dirty = true;
         }
 
         // Use the same walkable cells as the player. A narrow corner can lead away from the
         // player for a step, and a solid wall breaks the pulse and the slimes' detection range.
-        private Dictionary<int,int> CaveDistances(int limit,int start=0)
+        private Dictionary<int,int> CaveDistances(int limit,int start=0,int facing=-1)
         {
             Dictionary<int,int> distance = new Dictionary<int,int>();
             Queue<int> queue = new Queue<int>();
@@ -239,6 +239,14 @@ namespace CapriDesktop
                 foreach (int step in Steps)
                 {
                     int next = p + step;
+                    // Only player weapons use a forward cone. Keep chase and
+                    // companion searches unrestricted. A wall blocks the cast.
+                    if (facing>=0)
+                    {
+                        int dx=X(next)-X(start), dy=Y(next)-Y(start);
+                        int ahead=facing==0 ? -dy : facing==1 ? dx : facing==2 ? dy : -dx;
+                        if (ahead<=0 || ahead<Math.Abs((facing&1)==0 ? dx : dy)) continue;
+                    }
                     if (distance.ContainsKey(next) || !Free(next)) continue;
                     distance[next] = d;
                     queue.Enqueue(next);
