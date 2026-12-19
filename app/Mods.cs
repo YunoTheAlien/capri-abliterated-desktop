@@ -647,7 +647,9 @@ namespace CapriDesktop
             try
             {
                 if (File.Exists(zip) && string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase)) { CheckWeb(zip); page = true; }
-                if (File.Exists(art)) { CheckWeb(art); pictures = true; }
+                if (File.Exists(art)) { CheckArt(art); pictures = true; }
+                if (Path.GetFileName(file).Equals("block-placer.neon-code", StringComparison.OrdinalIgnoreCase))
+                    InstallBlockPlacer(fixedUp.File, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), GameZip));
                 Mod made = Importing(fixedUp.File, ask, keepOff);
                 if (made != null) LastMark = fixedUp.Mark;
                 if (made != null && page && made.Code && made.File.Permissions != null && Array.IndexOf(made.File.Permissions, "web") >= 0)
@@ -675,6 +677,69 @@ namespace CapriDesktop
         }
 
         internal const string WebZip = "web.zip", ArtZip = "art.zip";
+        internal const string GameZip = "game.zip";
+
+        // The signed launcher pins the exact native archive. A tree hash alone cannot authorize code.
+        private void InstallBlockPlacer(string launcher, string archive)
+        {
+            byte[] code = File.ReadAllBytes(launcher);
+            Match pin = Regex.Match(Words(code), @"(?m)^// game: ([a-f0-9]{64})\r?$");
+            if (!pin.Success && !File.Exists(archive)) return; // Local legacy page.
+            if (!pin.Success || !OnTrustedList("block-placer", code))
+                throw new ModException("Refresh the official Mods directory to verify BlockPlacer.");
+            if (!File.Exists(archive) || new FileInfo(archive).Length > ModDirectory.LargestWeb)
+                throw new ModException("The BlockPlacer game archive is missing or too large.");
+            string home = Path.Combine(PlaceFor("block-placer", launcher, Words(code)), "block-placer-data");
+            using (FileStream stream = File.OpenRead(archive))
+                LayBlockPlacer(stream, home, pin.Groups[1].Value);
+        }
+
+        internal static void LayBlockPlacer(Stream stream, string home, string digest)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                if (BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant() != digest)
+                    throw new ModException("BlockPlacer does not match the signed launcher.");
+            stream.Position = 0;
+            string target = Path.Combine(home, "game-" + digest.Substring(0, 20));
+            string stage = Path.Combine(home, "install-" + Guid.NewGuid().ToString("N"));
+            var remaining = new HashSet<string>(StringComparer.Ordinal) {
+                "BlockPlacer.exe", "BlockPlacer.dll", "BlockPlacer.Gameplay.dll", "BlockPlacer.View.dll",
+                "BlockPlacer.runtimeconfig.json", "BlockPlacer.deps.json",
+                "Credits/Baunilha-License.txt", "Credits/CREDITS.txt", "Credits/License.txt",
+                "samples/Dragon sweep.bpclip", "samples/Fox lookout.bpclip" };
+            Directory.CreateDirectory(stage);
+            try
+            {
+                long total = 0;
+                using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read, true))
+                    foreach (var entry in zip.Entries)
+                    {
+                        if (!remaining.Remove(entry.FullName) || entry.Length > ModDirectory.LargestWeb - total)
+                            throw new ModException("Unexpected file in the BlockPlacer game.");
+                        total += entry.Length;
+                        string path = Path.Combine(stage, entry.FullName);
+                        Directory.CreateDirectory(Path.GetDirectoryName(path));
+                        System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, path);
+                    }
+                if (remaining.Count != 0) throw new ModException("Incomplete BlockPlacer game.");
+                // Reinstall can repair a damaged copy. Keep the previous game intact on failure.
+                string previous = stage + "-previous";
+                if (Directory.Exists(target)) Directory.Move(target, previous);
+                try { Directory.Move(stage, target); }
+                catch
+                {
+                    if (Directory.Exists(previous)) Directory.Move(previous, target);
+                    throw;
+                }
+                if (Directory.Exists(previous))
+                {
+                    try { Directory.Delete(previous, true); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+            }
+            finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
+        }
 
         // Neoni can read the archive directly. Older mods still expect loose pictures.
         private static void LayArt(string zip, string to, string id)
@@ -723,12 +788,18 @@ namespace CapriDesktop
 
         private const int MostWebFiles = 5000;
         private const long MostWebUnpacked = 200L * 1024 * 1024;
+        // A mod's own pictures: as large as the directory takes in parts, and a picture zip barely shrinks them.
+        private const long MostArtUnpacked = ModDirectory.LargestArt + ModDirectory.LargestArt / 4;
 
         // A page's zip read through before it is kept: no entry may climb out of it, start at a drive or a root, or name a
         // stream; the zip and what it would unpack to are capped. Nothing is written.
-        internal static void CheckWeb(string zip)
+        internal static void CheckWeb(string zip) { CheckZip(zip, ModDirectory.LargestWeb, MostWebUnpacked); }
+
+        internal static void CheckArt(string zip) { CheckZip(zip, ModDirectory.LargestArt, MostArtUnpacked); }
+
+        private static void CheckZip(string zip, long most, long mostUnpacked)
         {
-            if (new FileInfo(zip).Length > ModDirectory.LargestWeb) throw new ModException("That mod's page is too big.");
+            if (new FileInfo(zip).Length > most) throw new ModException("That mod's page is too big.");
             try
             {
                 long total = 0;
@@ -742,7 +813,7 @@ namespace CapriDesktop
                         bool climbs = name.StartsWith("/", StringComparison.Ordinal) || name.IndexOf(':') >= 0 || Array.Exists(name.Split('/'), part => part == ".." || part == "." || part.Length == 0);
                         if (climbs) throw new ModException("That mod's page has a file reaching outside its folder: " + name);
                         total += entry.Length;
-                        if (total > MostWebUnpacked) throw new ModException("That mod's page unpacks too big.");
+                        if (total > mostUnpacked) throw new ModException("That mod's page unpacks too big.");
                     }
                 }
             }

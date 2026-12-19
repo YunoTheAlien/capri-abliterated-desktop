@@ -640,8 +640,13 @@ namespace CapriDesktop
                     else if (kind == 'f')
                     {
                         Handle = new Rectangle(0, y + Offset, Wrap, tall);
-                        Fold(graphics, new Rectangle(0, y, Indent, Font.Height), Open);
-                        TextRenderer.DrawText(graphics, line.Text, Font, new Rectangle(Indent, y, Wrap - Indent, tall), Neon.Cyan, Flow);
+                        Rectangle room = new Rectangle(0, y, Math.Max(1, Wrap - Indent), tall);
+                        TextRenderer.DrawText(graphics, line.Text, Font, room, Neon.Cyan, Flow);
+                        int width = TextRenderer.MeasureText(graphics, line.Text, Font, room.Size, Flow).Width;
+                        var was = graphics.SmoothingMode;
+                        graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                        Mainframe.FoldMark(graphics, Math.Min(width, room.Width) + 4 * s, y + Font.Height / 2f, s, Neon.Cyan, Open);
+                        graphics.SmoothingMode = was;
                     }
                     else if (kind == 'c')
                     {
@@ -678,18 +683,6 @@ namespace CapriDesktop
                     else if (group == 'M') graphics.FillPolygon(paint, new[] { new Point(left + dot / 2, top - 1), new Point(left + dot + 1, top + dot / 2), new Point(left + dot / 2, top + dot + 1), new Point(left - 1, top + dot / 2) });
                     else graphics.FillEllipse(paint, left, top, dot, dot);
                 }
-                graphics.SmoothingMode = was;
-            }
-
-            // The handle's mark: a triangle pointing right while shut, down while open, in cyan.
-            private void Fold(Graphics graphics, Rectangle room, bool open)
-            {
-                float x = room.Left + 3 * s, y = room.Top + room.Height / 2f, half = 4 * s;
-                PointF[] mark = open ? new[] { new PointF(x, y - half / 2), new PointF(x + 2 * half, y - half / 2), new PointF(x + half, y + half) }
-                    : new[] { new PointF(x + half / 2, y - half), new PointF(x + half / 2, y + half), new PointF(x + 2 * half, y) };
-                System.Drawing.Drawing2D.SmoothingMode was = graphics.SmoothingMode;
-                graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                using (SolidBrush paint = new SolidBrush(Neon.Cyan)) graphics.FillPolygon(paint, mark);
                 graphics.SmoothingMode = was;
             }
 

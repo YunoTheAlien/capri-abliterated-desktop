@@ -746,11 +746,23 @@ namespace CapriDesktop
                     bool stillCapri = false, wornIt = false, backToHer = false;
                     try
                     {
-                        FirstModelListings = delegate { return new List<ModListing> { standIn }; };
+                        FirstModelListings = delegate
+                        {
+                            List<ModListing> list = new List<ModListing>();
+                            for (int i = 1; i <= 21; i++) list.Add(new ModListing { FileName = "test-" + i + Mods.SkinExtension, Name = "Model " + i });
+                            list.Add(standIn);
+                            list.Add(standIn);
+                            list.Add(new ModListing { FileName = "colour" + Mods.SkinExtension, Colours = true });
+                            return list;
+                        };
                         ModDirectory.GetTold = delegate(string url, long most, Action<long> got) { got(packBytes.Length / 2); let.WaitOne(10000); got(packBytes.Length); return packBytes; };
                         FirstRunModelsForget();
-                        for (int i = 0; i < 100 && card.ModelsShown.IndexOf("First model", StringComparison.Ordinal) < 0; i++) pump();
+                        wait(delegate { return card.ModelsShown.Contains("Model 1"); }, "No directory models on MAKE ME YOURS");
+                        card.CheckModelPages();
                         listed = card.ModelsShown;
+                        if (card.Named != "Sam" || card.VibeShown != 0 || ModelWorn != Mods.OwnModel)
+                            throw new Exception("Paging changed the name, vibe or worn model");
+                        picture(card, "2-me-last-page");
                         card.PickHerModel("first-model");
                         for (int i = 0; i < 100 && card.ModelsShown.IndexOf("| FIRST MODEL", StringComparison.Ordinal) < 0; i++) pump();
                         coming = card.ModelsShown;
@@ -759,6 +771,7 @@ namespace CapriDesktop
                         let.Set();
                         for (int i = 0; i < 200 && FirstModelComing != null; i++) pump();
                         wornIt = ModelWorn == "first-model" && ModList.Offered.Exists(mod => mod.File.Id == "first-model") && FirstModelProblem == null;
+                        card.FirstModelPage();
                         card.PickHerModel(Mods.OwnModel);
                         pump();
                         backToHer = ModelWorn == Mods.OwnModel && card.ModelsShown.StartsWith("Capri*", StringComparison.Ordinal);
@@ -773,7 +786,7 @@ namespace CapriDesktop
                         FirstRunModelsForget();
                         pump();
                     }
-                    if (listed != "Capri*, First model" || coming != "Capri, First model* | FIRST MODEL" || !stillCapri || !wornIt || !backToHer)
+                    if (listed != "Model 20, Model 21, First model" || coming != "Model 20, Model 21, First model* | FIRST MODEL" || !stillCapri || !wornIt || !backToHer)
                         throw new Exception("MODEL on the card: listed " + listed + ", coming " + coming + ", Capri while it came " + stillCapri + ", worn once in " + wornIt + " (" + FirstModelProblem + "), Capri again " + backToHer);
                     card.Next();
                     pump();

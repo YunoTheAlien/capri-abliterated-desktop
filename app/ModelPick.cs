@@ -143,11 +143,47 @@ namespace CapriDesktop
                 // Closed without Done: nothing changes, and it asks again.
                 card = OpenModelPick();
                 pump();
-                if (card.Count != "" || !string.Equals(card.Chosen, ModelWorn, StringComparison.OrdinalIgnoreCase) || card.BackupShown == null || !Same(Path.GetDirectoryName(card.BackupShown), Path.GetDirectoryName(path)))
+                if (card.Count != "" || !string.Equals(card.Chosen, ModelWorn, StringComparison.OrdinalIgnoreCase) || card.BackupShown != ModelPickBackup || card.BackupShown == null || !Same(Path.GetDirectoryName(card.BackupShown), Path.GetDirectoryName(path)))
                     wrong.Add("the card: count '" + card.Count + "', picked " + card.Chosen + " for " + ModelWorn + ", backup beside the worn file " + (card.BackupShown != null && Same(Path.GetDirectoryName(card.BackupShown), Path.GetDirectoryName(path))));
                 string crowded = card.Crowded();
                 if (crowded != null) wrong.Add("the card is crowded: " + crowded);
                 WindowPicture.Save(card, Path.Combine(output, "update-model-pick.png"));
+                string originalBackup = ModelPickBackup;
+                ModelPickBackup = Path.Combine(Path.GetDirectoryName(path), new string('a', 200), Path.GetFileName(originalBackup));
+                card.Redraw();
+                pump();
+                WindowPicture.Save(card, Path.Combine(output, "update-model-pick-long.png"));
+                TextBox backup = null;
+                SlimBar backupBar = null;
+                foreach (Control control in card.Controls)
+                {
+                    if (control.AccessibleName == "Personality backup path") backup = control as TextBox;
+                    if (control is SlimBar) backupBar = (SlimBar)control;
+                }
+                // Its own bar beside it, not Windows', pages it to the end.
+                bool paged = backupBar != null && !backupBar.AtEnd;
+                for (int i = 0; paged && i < 20 && !backupBar.AtEnd; i++) backupBar.Page(true);
+                if (backup == null || !backup.ReadOnly || backup.ScrollBars != ScrollBars.None || !paged || !backupBar.AtEnd || backupBar.Left < backup.Right || card.BackupShown != ModelPickBackup)
+                    wrong.Add("the long backup path cannot be scrolled on her own bar or copied in full");
+                ModelPickBackup = originalBackup;
+                card.Redraw();
+                pump();
+                List<FirstModel> choices = FirstRunModels();
+                int original = choices.Count;
+                try
+                {
+                    for (int i = original; i < 23; i++) choices.Add(new FirstModel { Id = "test-" + i, Name = "Model " + i, PictureRequested = true });
+                    FirstModelsVersion++;
+                    pump();
+                    card.KeepOwn = true;
+                    card.CheckModelPages();
+                    card.PickHerModel("test-22");
+                    WindowPicture.Save(card, Path.Combine(output, "update-model-last-page.png"));
+                    card.FirstModelPage();
+                    if (card.Chosen != "test-22" || !card.KeepOwn || ModelWorn == "test-22" || File.ReadAllText(path) != custom)
+                        wrong.Add("browsing did not keep the pending choice and checkbox separate from the worn model");
+                }
+                finally { choices.RemoveRange(original, choices.Count - original); FirstModelsVersion++; }
                 card.Close();
                 pump();
                 if (preferences.ModelPickDone || File.ReadAllText(path) != custom || SpareFiles.Of(path).Count != sparesWere.Count || !WantsModelPick()) wrong.Add("closing the card changed something, or it won't ask again");

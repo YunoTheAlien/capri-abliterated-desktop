@@ -1,0 +1,211 @@
+using static BlockPlacer.Gameplay.Tile;
+namespace BlockPlacer.Gameplay;
+
+public sealed partial class ExplorerState
+{
+    public bool FeedGrinder(Valley land,Cell at){
+        var item=Held();
+        if(Creative || Bag.GetValueOrDefault(item)<1 || Trace(land)?.Target!=at || !land.FeedGrinder(at,item))return false;
+        Spend(item);return true;
+    }
+    public void PayRoute(Tile kit,int count){
+        if(kit is not (FreightRail or CoveredRun) || count<1 || Bag.GetValueOrDefault(kit)<count)
+            throw new InvalidOperationException("Missing route kits");
+        Spend(kit,count);
+    }
+}
+
+public sealed partial class Valley
+{
+    // A transfer is a single operation. Only consume the source after the
+    // receiving slot accepts the exact fitted item. World updates are serial.
+    public sealed record TransferStep(Cell From,Cell To,Tile Match=Air);
+    public sealed class DeviceState
+    {
+        public int Facing {get;set;}
+        public bool Alternate {get;set;}
+        public Tile Filter {get;set;}
+        public List<TransferStep> Steps {get;set;}=[];
+        public int Next {get;set;}
+        public Tile Output {get;set;}
+        public int Left {get;set;}
+        public int Work {get;set;}
+        public bool Paused {get;set;}
+    }
+    readonly Dictionary<Cell,DeviceState> devices=[];
+    public DeviceState? DeviceAt(Cell at)=>devices.GetValueOrDefault(at);
+    public static readonly Cell[] FlowDirections=[new(-1,0,0),new(0,0,-1),new(1,0,0),new(0,0,1),new(0,-1,0),new(0,1,0)];
+    public static Cell Behind(Cell p,Cell d)=>new(p.X-d.X,p.Y-d.Y,p.Z-d.Z);
+    void IndexDevice(Cell at,Tile kind){
+        if(!Device(kind) && kind!=TripHammer){devices.Remove(at);return;}
+        if(!devices.ContainsKey(at) || Block(at)!=kind)devices[at]=new(){Facing=kind==Hopper?4:0};
+    }
+    public bool TransportBusy(Cell p)=>DeviceAt(p)?.Left>0 || stops.ContainsKey(p) || destinations.ContainsKey(p) ||
+        bearing.ContainsKey(p) || signalPorts.ContainsKey(p);
+    public bool TransferPort(Cell p)=>Contents(p)!=null || Pulley(p)!=null || Block(p) is PoweredGrinder or TripHammer;
+    static bool InRange(Cell p,Cell q,int range){
+        double x=p.X-(double)q.X,y=p.Y-(double)q.Y,z=p.Z-(double)q.Z;
+        return x*x+y*y+z*z<=range*range;
+    }
+    static bool StepFits(Cell at,Tile kind,TransferStep step){
+        int reach=kind==MechanicalArm?3:6;
+        return step!=null && Inside(step.From) && Inside(step.To) && step.From!=step.To &&
+            InRange(at,step.From,reach) && InRange(at,step.To,reach) &&
+            Enum.IsDefined(step.Match) && step.Match!=Floor;
+    }
+    public bool Program(Cell at,TransferStep step){
+        var kind=Block(at);
+        if(kind is not (MechanicalArm or ProgramBlock) || !StepFits(at,kind,step) ||
+            !TransferPort(step.From) || !TransferPort(step.To))return false;
+        var state=devices[at];
+        if(kind==MechanicalArm)state.Steps.Clear();
+        if(state.Steps.Count>=8)return false;
+        state.Steps.Add(step);
+        return true;
+    }
+    static (Tile Item,int Count) GrindResult(Tile t)=>t switch{
+        Stone or Cobble=>(LooseGravel,2),Gravel or LooseGravel=>(Sand,1),Pebble=>(Sand,1),
+        RawIron=>(IronGrit,2),RawGold=>(GoldGrit,2),RawCopper=>(CopperGrit,2),Wheat=>(Flour,1),_=>(Air,0)
+    };
+    void Grind(DeviceState node,int ms){
+        if(node.Work==0 || ms<=0)return;
+        node.Work=Math.Max(0,node.Work-ms);CargoRevision++;
+    }
+    public bool FeedGrinder(Cell at,Tile item){
+        if(Block(at)!=PoweredGrinder || devices[at].Left!=0 || !Powered(at,4))return false;
+        var result=GrindResult(item);
+        if(result.Count==0)return false;
+        var node=devices[at];
+        node.Output=result.Item;node.Left=result.Count;node.Work=CycleMs;
+        CargoRevision++;return true;
+    }
+    public bool CollectOutput(Cell at,ExplorerState p){
+        if(p.Creative || DeviceAt(at) is not {Left:>0,Work:0} node ||
+            p.Bag.GetValueOrDefault(node.Output)>100000000-node.Left)return false;
+        p.Give(node.Output,node.Left);node.Left=0;node.Output=Air;CargoRevision++;return true;
+    }
+    bool PutPort(Cell target,FittedPart item){
+        Tile t=item.Item;
+        if(Contents(target) is {} chest){
+            if(chest.Count>=ChestSlots && !chest.ContainsKey(t) || chest.GetValueOrDefault(t)>=100000000)return false;
+            FittedStock.Append(chest,t,[new(item,1)]);chest[t]=chest.GetValueOrDefault(t)+1;
+            return true;
+        }
+        if(Pulley(target) is {} belt){
+            var line=Line(belt);
+            return line.Intake==target && Powered(target) && BeltClear(belt) && line.Add(item,line.Input);
+        }
+        if(Block(target)==PoweredGrinder)return FeedGrinder(target,t);
+        if(Block(target)!=TripHammer || OrderAt(target)!=null || RestingPart(target)!=null || devices[target].Left!=0)
+            return false;
+        var product=WorkshopRecipes.Press(t);
+        if(product==Air || !Powered(target,HammerLoad))return false;
+        SetOrder(target,new(){Product=product,Count=1,Stock={[t]=1}});
+        return true;
+    }
+    bool Transfer(Cell from,Cell to,Tile match){
+        if(from==to)return false;
+        bool Send(FittedPart part)=> (match==Air || part.Item==match) && PutPort(to,part);
+        if(Contents(from) is {} chest){
+            foreach(var kind in chest.Keys){
+                if(!Send(FittedStock.First(chest,kind)??new(kind)))continue;
+                FittedStock.Remove(chest,kind,1);
+                if(--chest[kind]==0)chest.Remove(kind);
+                return true;
+            }
+            return false;
+        }
+        if(Pulley(from) is {} belt){
+            var line=Line(belt);
+            if(from!=line.Export || !line.Ready || !Powered(from) || !BeltClear(belt) ||
+                line.At(line.Output) is not {} part || !Send(part))return false;
+            line.Remove(line.Output);return true;
+        }
+        if(DeviceAt(from) is not {Work:0} source)return false;
+        if(source.Left==0){
+            if(Block(from)!=TripHammer || OrderAt(from) is not {} job || job.Hits<job.Strikes() ||
+                WorkshopRecipes.PressYield(job.Product)==0 || job.Recipe().Parts.Any(part=>job.Missing(part)!=0) ||
+                !Send(new(job.Product)))return false;
+            source.Output=job.Product;source.Left=job.Count*job.Recipe().Output;
+            SetOrder(from,null);
+        }else if(!Send(new(source.Output)))return false;
+        if(--source.Left==0)source.Output=Air;
+        return true;
+    }
+    bool Execute(Cell pos,DeviceState state){
+        if(state.Paused)return false;
+        var kind=Block(pos);
+        if(kind is MechanicalArm or ProgramBlock){
+            if(state.Steps.Count==0 || !Powered(pos))return false;
+            var step=state.Steps[state.Next];
+            if(!Transfer(step.From,step.To,step.Match))return false;
+            state.Next=(state.Next+1)%state.Steps.Count;return true;
+        }
+        if(kind is not (Funnel or Hopper or ItemFilter or Splitter))return false;
+        if(kind==ItemFilter && state.Filter==Air)return false;
+        var d=FlowDirections[state.Facing];
+        var from=Behind(pos,d);
+        if(kind!=Splitter)return Transfer(from,pos+d,state.Filter);
+        var side=FlowDirections[(state.Facing+1)%4];
+        bool alternate=state.Alternate;
+        if(!Transfer(from,pos+(alternate?side:d),state.Filter)){
+            alternate=!alternate;
+            if(!Transfer(from,pos+(alternate?side:d),state.Filter))return false;
+        }
+        state.Alternate=!alternate;return true;
+    }
+    const int PulseMs=500;
+    int pulse;
+    public float PulseFraction=>pulse/(float)PulseMs;
+    void AdvanceFactory(int ms){
+        while(ms>0){
+            int dt=Math.Min(ms,PulseMs-pulse);
+            playTime+=dt;ms-=dt;pulse+=dt;
+            if(mills.Count!=0)RunMachines(dt);
+            if(pulse!=PulseMs)continue;
+            pulse=0;
+            foreach(var (pos,state) in devices)
+                if(Execute(pos,state))CargoRevision++;
+            foreach(var line in controlled)ReadSignal(line);
+            foreach(var lines in stops.Values){
+                var route=Dispatch(lines);
+                if(route==null){
+                    routes[lines[0].From].Mark();
+                    continue;
+                }
+                route.Mark();
+                if(AdvanceRoute(route))CargoRevision++;
+            }
+        }
+    }
+
+    public sealed record SavedDevice(Cell At,DeviceState State);
+    public sealed record FactorySave(int Pulse,SavedDevice[] Devices,RouteSave[] Routes);
+    internal FactorySave? SaveFactory(){
+        if(devices.Count==0 && routes.Count==0)return null;
+        var lines=Routes.ToArray();
+        var ids=lines.Select((line,index)=>(line,index)).ToDictionary(p=>p.line,p=>p.index);
+        return new(pulse,devices.Select(p=>new SavedDevice(p.Key,p.Value)).ToArray(),lines.Select(r=>r.Save(ids)).ToArray());
+    }
+    internal void RestoreFactory(FactorySave? save){
+        if(save==null)return;
+        if(save.Pulse is <0 or >=PulseMs || save.Devices==null || save.Routes==null)throw new InvalidDataException("Invalid factory");
+        pulse=save.Pulse;
+        var seen=new HashSet<Cell>();
+        foreach(var entry in save.Devices){
+            if(entry==null || entry.State is not {} s || !devices.ContainsKey(entry.At) || !seen.Add(entry.At))
+                throw new InvalidDataException("Missing device");
+            Tile kind=Block(entry.At);
+            if(s.Facing is <0 or >5 || kind==Hopper && s.Facing!=4 || !Enum.IsDefined(s.Filter) || s.Filter==Floor ||
+               s.Steps==null || s.Steps.Count>(kind==ProgramBlock?8:kind==MechanicalArm?1:0) ||
+               s.Steps.Any(step=>!StepFits(entry.At,kind,step)) || s.Next<0 || s.Next>=Math.Max(1,s.Steps.Count) ||
+               s.Work is <0 or >CycleMs || s.Work>0 && (kind!=PoweredGrinder || s.Left==0) ||
+               s.Left<0 || s.Left==0 && s.Output!=Air || s.Left>0 && !(kind==TripHammer && OrderAt(entry.At)==null &&
+                 s.Left<=CraftWork.ManualLimit*WorkshopRecipes.PressYield(s.Output) ||
+                 kind==PoweredGrinder && s.Left<=2 && s.Output is IronGrit or CopperGrit or GoldGrit or Sand or LooseGravel or Flour))
+                throw new InvalidDataException("Invalid device");
+            devices[entry.At]=s;
+        }
+        RestoreTraffic(save.Routes);
+    }
+}

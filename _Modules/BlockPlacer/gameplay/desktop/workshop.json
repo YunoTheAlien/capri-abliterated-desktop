@@ -1,0 +1,124 @@
+{
+  "format": 1,
+  "id": "neon.workshop.1",
+  "detail": 32,
+  "rules": {
+    "reach": 5,
+    "pickReach": 1.5,
+    "body": 12,
+    "pack": 18,
+    "limits": {
+      "wood_chest": 64,
+      "computer_case": 64,
+      "anvil": 64,
+      "cross_peen_hammer": 64,
+      "iron_ingot": 64,
+      "steel_ingot": 64,
+      "copper_ingot": 64,
+      "gear": 64,
+      "metal_wire": 64,
+      "circuit_board": 64,
+      "magi_chip": 64,
+      "cpu_card": 64,
+      "ram_card": 64,
+      "gpu_card": 64,
+      "storage_drive": 64
+    }
+  },
+  "work": {
+    "wood_chest": {
+      "seconds": 1.25,
+      "tools": {
+        "cross_peen_hammer": 1250
+      }
+    },
+    "anvil": {
+      "seconds": 1.5,
+      "tools": {
+        "cross_peen_hammer": 1500
+      }
+    },
+    "computer_case": {
+      "seconds": 1.5,
+      "tools": {
+        "cross_peen_hammer": 1500
+      }
+    }
+  },
+  "feet": {
+    "x": 0.5,
+    "y": 0,
+    "z": 4.05
+  },
+  "stations": [
+    {
+      "id": 1,
+      "item": "wood_chest",
+      "x": -2,
+      "z": 0
+    },
+    {
+      "id": 2,
+      "item": "anvil",
+      "x": 0,
+      "z": 0
+    },
+    {
+      "id": 3,
+      "item": "computer_case",
+      "x": 2,
+      "z": 0
+    }
+  ],
+  "hotbar": [
+    "cross_peen_hammer",
+    "iron_ingot",
+    "copper_ingot",
+    "steel_ingot",
+    "magi_chip",
+    "gear",
+    "metal_wire",
+    "circuit_board",
+    null
+  ],
+  "carried": {
+    "cross_peen_hammer": 1,
+    "iron_ingot": 3,
+    "copper_ingot": 2,
+    "steel_ingot": 2,
+    "magi_chip": 2
+  },
+  "chest": {
+    "size": 16,
+    "items": {
+      "iron_ingot": 6,
+      "copper_ingot": 4,
+      "steel_ingot": 4,
+      "magi_chip": 4,
+      "gpu_card": 1
+    }
+  },
+  "computer": [
+    "cpu_card",
+    "ram_card",
+    "storage_drive",
+    "circuit_board"
+  ],
+  "names": {
+    "cross_peen_hammer": "Smithing hammer",
+    "computer_case": "Desktop computer",
+    "wood_chest": "Wooden chest",
+    "anvil": "Anvil",
+    "iron_ingot": "Iron ingot",
+    "steel_ingot": "Steel ingot",
+    "copper_ingot": "Copper ingot",
+    "gear": "Iron gear",
+    "metal_wire": "Copper wire",
+    "circuit_board": "Blank board",
+    "magi_chip": "Magi-chip",
+    "cpu_card": "CPU card",
+    "ram_card": "Memory card",
+    "gpu_card": "Graphics card",
+    "storage_drive": "Storage drive"
+  }
+}

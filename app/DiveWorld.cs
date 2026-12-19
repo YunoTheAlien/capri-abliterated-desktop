@@ -15,6 +15,8 @@ namespace CapriDesktop
         [DataMember] public int Relic;
         [DataMember] public Dictionary<int, DiveTray[]> Trays = new Dictionary<int, DiveTray[]>();
         [DataMember] public bool TownWoods, WideStreets, SquareFitted, SpacedLanterns, DeepWoods;
+        [DataMember] public bool ForestLandmarks;
+        [DataMember] public bool GardenLighting;
         [DataMember] public int[] Lots=(int[])DiveWorld.Sites.Clone();
         [DataMember] public List<int> Cleared=new List<int>();
         [DataMember] public List<DiveGrowth> Regrowth=new List<DiveGrowth>();
@@ -22,9 +24,11 @@ namespace CapriDesktop
         [DataMember] public int InteriorRevision;
         [DataMember] public DiveLife Life=new DiveLife();
         [DataMember] public Dictionary<int,DiveTop> Tops=new Dictionary<int,DiveTop>();
+        [DataMember] public Dictionary<int,string> Hangings = new Dictionary<int,string>();
         [DataMember] public Dictionary<int,string> Edges = new Dictionary<int,string>();
         [DataMember] public Dictionary<int,int> Turns = new Dictionary<int,int>();
         [DataMember] public DiveNeighbour[] Town = DiveWorld.NewTown();
+        [DataMember(EmitDefaultValue=false)] public DiveNeighbour[] Visitors;
         [DataMember] public int Player = 1419, Her = 1418, Facing = 2, Bed = DiveWorld.HomeBed, Look = -1;
         [DataMember] public int Health = 10, Coins = 8, Timber = 6, Stone = 4, Ore, Boards = 2, Bars, Meals = 1, Seeds = 4, Roots;
         [DataMember] public int Zoom = 56, Wake = 1423;
@@ -32,6 +36,7 @@ namespace CapriDesktop
         [DataMember] public int Crop;
         [DataMember] public int[] Produce = new int[8];
         [DataMember] public Dictionary<int, int> Plantings = new Dictionary<int, int>();
+        [DataMember] public HashSet<int> SeasonalBeds = new HashSet<int>();
         [DataMember] public Dictionary<int, long> Watered = new Dictionary<int, long>();
         [DataMember] public int[] Outfit = new int[9];
         [DataMember] public Dictionary<string, int> Supplies = new Dictionary<string, int>();
@@ -57,18 +62,42 @@ namespace CapriDesktop
         internal static readonly int[] Steps = { -100, 1, 100, -1 };
         internal static readonly string[] Areas = { "Neoni House", "Basement", "Upper room", "Lantern Lane", "1   Glowpool", "2   Lost railway", "3   Crystal heart", "Market", "Tea house", "Repair shop", "Garden cottage", "Clinic", "Cottage I", "Cottage II", "Cottage III", "Cottage IV", "Mill cottage" };
         internal static readonly string[] Faces = { "north", "east", "south", "west" };
-        internal static readonly string[] Looks = { "wolf-courier", "cat-barista", "dragonkin-mechanic", "custom" };
+        internal static readonly string[] Looks = { "Wolf courier", "Cat barista", "Dragonkin mechanic" };
+        // Slot three is still valid in older saves. Keep its nine choices
+        // untouched and show the courier until the player chooses a preset.
+        internal const int LegacyLook = 3;
+        internal static int Preset(int look) { return look==LegacyLook ? 0 : look; }
+        private static readonly int[] OutfitLimits = { 2,4,4,6,4,4,4,3,4 };
         internal static readonly string[] Food = { "carrot", "lettuce", "fresh herbs", "garlic", "zucchini", "tomato", "potato", "capsicum", "chilli", "meal" };
         internal static readonly string[] Dishes = { "Carrot soup", "Lettuce cups", "Herb broth", "Roast garlic", "Zucchini ribbons", "Tomato soup", "Baked potato", "Roast capsicum", "Chilli relish" };
         private static readonly int[] GrowSeconds = { 32, 22, 25, 66, 30, 40, 46, 43, 48 };
+        private static readonly int[] BestSeason = { 0, 1, 0, 3, 1, 2, 3, 2, 1 };
+        internal bool InSeason(int crop) { return crop>=0 && crop<Meal && BestSeason[crop]==GrowingSeason; }
+        internal bool SeasonalPlanting(int at) { return InSeason(S.Crop) && !Covered(at); }
+        internal int GrowthTime(int at)
+        {
+            int seconds=GrowSeconds[Plant(at)];
+            return S.SeasonalBeds.Contains(at) ? (seconds*3+2)/4 : seconds;
+        }
         internal const int Meal = 9;
         internal static string PlantArt(int item) { return "neoni-crop-" + Food[item].Replace(' ', '-'); }
         internal static readonly string[] Buildings = { "market-stall", "inn", "forge", "cottage", "stone-house" };
         internal static readonly int[] Sites = { 31109, 30613, 30624, 31612, 31226 };
+        // Row order in dive-wall-decor.png. Keep these next to the original Hang tools.
+        internal static readonly string[] WallDecor = {
+            "wall-clock", "spice-shelf", "herb-rail", "copper-cookware", "river-picture", "key-rack"
+        };
+        internal static readonly string[] TableDecor = {
+            "neoni-bread-basket", "neoni-fruit-bowl", "neoni-sewing-box", "neoni-brush-pot",
+            "neoni-teapot", "neoni-milk-jug", "neoni-honey-jar", "neoni-cake-stand", "neoni-mortar", "neoni-chopping-board"
+        };
         internal static readonly string[] Kit = {
             "move", "apartment", "open-sliding-doorway", "long-window", "apartment-outer",
             "wood-planks", PoolTile, PondTile, CounterTile,
-            Monitor, Biscuits, Sink, DeskPlant, Espresso, Reading, Desk, OfficeChair, "wall", "open-oak-door", "neoni-single-bed", "neoni-grow-bed-empty", "neoni-craft-workbench",
+            Monitor, Biscuits, Sink, DeskPlant, Espresso, Reading, Desk, OfficeChair,
+            TableDecor[0], TableDecor[1], TableDecor[2], TableDecor[3],
+            TableDecor[4], TableDecor[5], TableDecor[6], TableDecor[7], TableDecor[8], TableDecor[9],
+            "wall", "open-oak-door", "neoni-single-bed", "neoni-grow-bed-empty", "neoni-craft-workbench",
             "neoni-starter-stove", "fueled-smithy", "neoni-three-seat-sofa", "neoni-coffee-table", "neoni-armchair", "neoni-porch-planter",
             "neoni-starter-refrigerator", "neoni-low-bookshelf", "neoni-queen-bed", "neoni-bedside-table", "neoni-dining-set",
             "neoni-trailing-houseplant", "neoni-television-south", "neoni-bathtub",
@@ -82,7 +111,8 @@ namespace CapriDesktop
             "neoni-grocery-pantry-shelf", "neoni-grocery-produce-display", "neoni-cafe-booth", "neoni-cafe-table-for-two",
             "neoni-parts-shelf", "neoni-medical-cabinet", "neoni-clinic-examination-bed", "neoni-waiting-room-chairs", "neoni-parcel",
             "floor-slate-tile", "floor-steel-tile", "floor-sterile-tile", "floor-wood-floor",
-            "flagstone", "cobblestone", "grass", "stairs up", "stairs down", "remove", Greenhouse, Coop, Byre, Hay, WaterTub, "picket", FarmGate
+            "flagstone", "cobblestone", "grass", "stairs up", "stairs down", "remove", Greenhouse, Coop, Byre, Hay, WaterTub, "picket", FarmGate, TreeWall, "lantern", WallShelf, WallPlant, WallCabinet,
+            WallDecor[0], WallDecor[1], WallDecor[2], WallDecor[3], WallDecor[4], WallDecor[5], DeckRail
         };
         internal static readonly string[] Stations = { "neoni-starter-stove", "fueled-smithy", "neoni-craft-workbench" };
         internal readonly Dictionary<string, int[]> Layout = new Dictionary<string, int[]>();
@@ -112,6 +142,29 @@ namespace CapriDesktop
             return File.Exists(path + ".new") ? path + ".new" : null;
         }
 
+        // A renderer never enumerates the live save from a worker. Reuse the
+        // save format in memory, with independent indices and no save path.
+        internal DiveWorld RenderCopy()
+        {
+            return new DiveWorld(this);
+        }
+
+        private DiveWorld(DiveWorld source)
+        {
+            Art=source.Art;
+            foreach (var item in source.Layout) Layout.Add(item.Key,item.Value);
+            foreach (var item in source.Occupied) Occupied.Add(item.Key,item.Value);
+            Revision=source.Revision;
+            ResourceRevision=source.ResourceRevision;
+            using (var data=new MemoryStream(81920))
+            {
+                var codec=new DataContractJsonSerializer(typeof(DiveSave));
+                codec.WriteObject(data,source.S);
+                data.Position=0;
+                S=(DiveSave)codec.ReadObject(data);
+            }
+        }
+
         internal DiveWorld(string root)
         {
             file = Path.Combine(root, "dive-v1.json");
@@ -132,7 +185,7 @@ namespace CapriDesktop
             {
                 Dirty = saved != file;
                 using (Stream input = File.OpenRead(saved)) S = (DiveSave)new DataContractJsonSerializer(typeof(DiveSave)).ReadObject(input);
-                if (S.Version < 1 || S.Version > 9 || S.Look < 0 || S.Look >= Looks.Length || !ValidPosition(S.Player) || !ValidPosition(S.Her) ||
+                if (S.Version < 1 || S.Version > 9 || S.Look < 0 || S.Look > LegacyLook || !ValidPosition(S.Player) || !ValidPosition(S.Her) ||
                     S.Zoom < 32 || S.Zoom > 96 || S.Facing < 0 || S.Facing > 3 || S.Health < 1 || S.Health > 10 ||
                     !S.Pieces.ContainsKey(S.Bed) || !IsBed(S.Pieces[S.Bed])) throw new InvalidDataException("Unknown town save");
                 if (S.TownZoom<32 || S.TownZoom>96) S.TownZoom=Math.Max(80,S.Zoom);
@@ -142,12 +195,16 @@ namespace CapriDesktop
                     if (animal==null || animal.Type<0 || animal.Type>=Breeds.Length || !Inside(animal.At) || Z(animal.At)!=0 ||
                         !Inside(animal.Home) || Z(animal.Home)!=0) throw new InvalidDataException("Invalid animal");
                 // Earlier towns have carrots only. Their crop times and stock stay in place.
+                if (S.Hangings == null) S.Hangings = new Dictionary<int,string>();
                 if (S.Edges == null) S.Edges = new Dictionary<int,string>();
                 if (S.Turns == null) S.Turns = new Dictionary<int,int>();
                 if (S.Produce == null) S.Produce = new int[8];
                 if (S.Plantings == null) S.Plantings = new Dictionary<int, int>();
+                if (S.SeasonalBeds==null) S.SeasonalBeds=new HashSet<int>();
                 if (S.Watered == null) S.Watered = new Dictionary<int, long>();
                 if (S.Outfit == null) S.Outfit = new int[9];
+                for (int i=0;i<Math.Min(OutfitLimits.Length,S.Outfit.Length);i++)
+                    if (S.Outfit[i]<0 || S.Outfit[i]>=OutfitLimits[i]) throw new InvalidDataException("Unknown traveller appearance");
                 if (S.Supplies == null) S.Supplies = new Dictionary<string, int>();
                 if (S.Boxes == null) S.Boxes = new Dictionary<int, Dictionary<string, int>>();
                 if (S.Lights == null) S.Lights = new Dictionary<int, bool>();
@@ -171,6 +228,7 @@ namespace CapriDesktop
                 if (S.Version < 3) RedrawLegacyLane();
                 else foreach (var piece in S.Pieces) Index(piece.Key, piece.Value);
                 if (S.Version < 4) ShapeCaves(true);
+                else if (S.InteriorRevision<2) UpgradeGlowExit();
                 ReadTown();
                 if ((S.Version == 3 || S.Version == 4) && Kind(30538) != "mill") Riverside();
                 if (S.Version < 6) { UpgradeHome(); Dirty = true; }
@@ -212,11 +270,21 @@ namespace CapriDesktop
             foreach (var piece in S.Pieces)
                 if (piece.Value=="empty-cache") UnlockRelic(Z(piece.Key));
             if (!HasRelic(S.Relic)) S.Relic=0;
+            // Older maps stored two people as blocking furniture. The courier
+            // could also have moved during street widening.
+            foreach (int p in new List<int>(S.Pieces.Keys))
+                if (S.Pieces[p]=="courier" || S.Pieces[p]=="barista")
+                {
+                    Remove(p);
+                    Dirty=true;
+                }
             if (!S.TownWoods) PlantWoods();
             if (!S.WideStreets) ClearStreets();
             if (!S.SquareFitted) DressSquare();
             if (!S.SpacedLanterns) SpaceLanterns();
+            if (!S.GardenLighting) FitGardenLight();
             if (!S.DeepWoods) ExtendWoods();
+            if (!S.ForestLandmarks) ForestLandmarks();
             SeparateFurniture(saved!=null && S.Tops==null);
             StarterPens();
             if (S.InteriorRevision<1)
@@ -225,6 +293,35 @@ namespace CapriDesktop
                 S.InteriorRevision=1;
                 Dirty=true;
             }
+            if (S.InteriorRevision<2)
+            {
+                SeatingAisles();
+                S.Player=DryApproach(S.Player,S.Her);
+                S.Her=DryApproach(S.Her,S.Player);
+                S.InteriorRevision=2;
+                Dirty=true;
+            }
+            if (S.InteriorRevision<3)
+            {
+                ClearRoomFronts();
+                S.InteriorRevision=3;
+                Dirty=true;
+            }
+            if (S.InteriorRevision<4)
+            {
+                OpenStarterPorch();
+                S.InteriorRevision=4;
+                Dirty=true;
+            }
+            if (S.InteriorRevision<5)
+            {
+                FitPorchRailing();
+                SideGarden();
+                BasementBorder();
+                S.InteriorRevision=5;
+                Dirty=true;
+            }
+            ReadVisitors();
         }
 
         // Only the game thread reads the town. The writer owns a complete
@@ -239,6 +336,9 @@ namespace CapriDesktop
             catch { Dirty=true; throw; }
             finally { writer=null; }
         }
+
+        // Save files written since start, for the frame counters.
+        internal static int Writes;
 
         internal void QueueSave()
         {
@@ -296,6 +396,7 @@ namespace CapriDesktop
                 File.Replace(temp, file, null);
             }
             else File.Move(temp, file);
+            System.Threading.Interlocked.Increment(ref Writes);
         }
 
         internal int Plant(int at)
@@ -376,6 +477,7 @@ namespace CapriDesktop
                     if (d==0) continue;
                     S.Pieces.Add(at+d,piece.Value);
                     if (S.Plantings.ContainsKey(at)) S.Plantings.Add(at+d,S.Plantings[at]);
+                    if (S.SeasonalBeds.Contains(at)) S.SeasonalBeds.Add(at+d);
                     if (S.Due.ContainsKey(at)) S.Due.Add(at+d,S.Due[at]);
                     if (S.Watered.ContainsKey(at)) S.Watered.Add(at+d,S.Watered[at]);
                 }
@@ -432,6 +534,7 @@ namespace CapriDesktop
 
         private void Index(int at, string kind)
         {
+            if (kind=="arbour" && Z(at)==3) Pavilion=at;
             foreach (int p in Cells(at, kind))
             {
                 if (!Inside(p)) throw new InvalidDataException("Outside map");
@@ -457,12 +560,14 @@ namespace CapriDesktop
         private void Remove(int at)
         {
             string kind=S.Pieces[at];
+            if (at==Pavilion) Pavilion=0;
             FixtureChanged(at,kind,false);
             foreach (int p in Cells(at, S.Pieces[at])) Occupied.Remove(p);
             S.Pieces.Remove(at);
             S.Turns.Remove(at);
             S.Due.Remove(at);
             S.Plantings.Remove(at);
+            S.SeasonalBeds.Remove(at);
             S.Watered.Remove(at);
             if (Resource(kind)) ResourceRevision++; else Revision++;
         }
@@ -512,7 +617,10 @@ namespace CapriDesktop
             OriginalHome();
             TileHome();
             Put(1921, "neoni-porch-planter");
-            Put(2118, "lantern"); Put(2122, "lantern");
+            Put(2118, "lantern");
+            S.Turns[2118]=2;
+            S.Lights[2118]=true;
+            S.GardenLighting=true;
             foreach (int d in BedOffsets)
             {
                 Put(1916+d,"neoni-grow-bed-mature");
@@ -521,7 +629,7 @@ namespace CapriDesktop
             }
             Put(1925, "neoni-henhouse-closed");
             Portal(2220, "lane", HomeStep);
-            Portal(42320, "up", 30620);
+            Portal(GlowExit, "up", 30620);
             Link(40829, 52110);
             Link(50829, 62110);
             ShapeCaves(false);
@@ -535,7 +643,7 @@ namespace CapriDesktop
         {
             if (Kind(at) == "neoni-grow-bed-mature") return 3;
             long left = (S.Due[at] - now) * (S.Watered.ContainsKey(at) ? 2 : 1);
-            int span = GrowSeconds[Plant(at)];
+            int span = GrowthTime(at);
             return left * 3 > span * 2 ? 0 : left * 3 > span ? 1 : 2;
         }
 
@@ -570,13 +678,45 @@ namespace CapriDesktop
             Dirty = true;
         }
 
+        // All street doors face south. Wide sprites span several solid
+        // squares, but only the middle of the front opens into the room.
+        internal bool Doorway(int at)
+        {
+            int destination;
+            if (at==0 || !S.Travel.TryGetValue(at,out destination)) return false;
+            if (Z(at)==3) return true;
+            return Z(destination)==3;
+        }
+
+        internal bool AtDoorway(int at,int face)
+        {
+            if (face!=(Level==3 ? 0 : 2) || !Doorway(at) || !Passage(S.Player,S.Player+Steps[face])) return false;
+            if (Level==3)
+            {
+                Size size=Foot(Kind(at));
+                int front=Landing(at,size);
+                if (S.Player!=front && (size.Width%2!=0 || S.Player!=front-1)) return false;
+            }
+            return true;
+        }
+
         internal bool Move(int face)
         {
             Seated=0;
+            int to = S.Player + Steps[face];
+            bool canMove=Traversable(to) && Passage(S.Player,to) && !S.Monsters.ContainsKey(to);
+            // Keep looking down the rod when the water blocks a step.
+            if (!canMove && CastTicks>0) return false;
             if (S.Facing != face) Dirty = true;
             S.Facing = face;
-            int to = S.Player + Steps[face];
-            if (!Traversable(to) || !Passage(S.Player,to) || S.Monsters.ContainsKey(to)) return false;
+            if (!canMove)
+            {
+                int at=At(to);
+                if (!AtDoorway(at,face)) return false;
+                Visit(S.Travel[at]);
+                S.Facing=face;
+                return true;
+            }
             Dirty = true;
             int old = S.Player;
             Previous = old;
@@ -585,9 +725,10 @@ namespace CapriDesktop
             StepLeft = StepSpan;
             CastTicks=0;
             S.Player = to;
-            Walk = Walk % 3 + 1;
+            Walk = Walk % 2 + 1;
             if (Together && (Distance(S.Her,to)!=1 || !Passage(S.Her,to))) MoveHer(old);
             else if (!Together && S.Her==to) { PreviousHer=to; MoveHer(old); HerMotion=HerSpan=4; }
+            if (Guest.Outside==to || Guest.Outside==S.Her) RoomVisit();
             return true;
         }
 
@@ -595,7 +736,7 @@ namespace CapriDesktop
         {
             int direction = Array.IndexOf(Steps, p - S.Her);
             HerFacing = direction < 0 ? 2 : direction;
-            HerWalk = HerWalk % 3 + 1;
+            HerWalk = HerWalk % 2 + 1;
             S.Her = p;
         }
 
@@ -609,9 +750,10 @@ namespace CapriDesktop
             if (Life.Follow)
             {
                 MoveHer(to);
-                if (Level >= 7 && Free(to + 1) && Passage(to,to+1)) MoveHer(to + 1);
+                if (Level >= 7 && Free(to + 1) && Passage(to,to+1) && SpeakerAt(to+1)<0) MoveHer(to + 1);
                 else foreach (int step in Steps)
-                    if (Free(to + step) && Passage(to,to+step) && !S.Monsters.ContainsKey(to + step)) { MoveHer(to + step); break; }
+                    if (Free(to + step) && Passage(to,to+step) && SpeakerAt(to+step)<0 &&
+                        !S.Monsters.ContainsKey(to + step)) { MoveHer(to + step); break; }
                 HerMotion=0;
             }
             Swing = Damage = Walk = HerWalk = 0;
@@ -619,6 +761,7 @@ namespace CapriDesktop
             S.Facing = 2;
             Hurt = 14;
             Dirty = true;
+            if (S.Visitors!=null) RoomVisit();
             Message = Areas[Level];
         }
 
@@ -627,9 +770,13 @@ namespace CapriDesktop
             if (Seated!=0) return At(Seated);
             if (CropTile(Kind(S.Player))) return S.Player;
             int ahead = S.Player + Steps[S.Facing];
+            if (SpeakerAt(ahead)>=0 && Passage(S.Player,ahead)) return ahead;
             if (Usable(ahead)) return At(ahead);
             foreach (int step in Steps)
                 if (Usable(S.Player + step)) return At(S.Player + step);
+            if (Level==3 || GuestIndex>=0)
+                foreach (int step in Steps)
+                    if (SpeakerAt(S.Player+step)>=0 && Passage(S.Player,S.Player+step)) return S.Player+step;
             return 0;
         }
 
@@ -642,14 +789,16 @@ namespace CapriDesktop
         {
             if (!Passage(S.Player,p)) return false;
             string kind = Kind(p);
-            return Seat(kind) || S.Travel.ContainsKey(At(p)) || kind == TownBoard || IsCounter(At(p)) || IsBed(kind) || Station(kind) >= 0 || Storage(kind) || (Light(kind) && (kind!="lantern" || Z(p)==3)) ||
+            return Seat(kind) || S.Travel.ContainsKey(At(p)) || kind == TownBoard || IsCounter(At(p)) || IsBed(kind) || Station(kind) >= 0 || Storage(kind) || Light(kind) ||
                 kind == "mill" || kind == "well" || kind == "cart" || kind == "arbour" || kind == "guidepost" ||
                 kind == "supplies" || kind=="shrub" || Tree(kind) || kind == "stone" || kind == "ore" || kind == "site" || kind == "keeper" ||
-                kind == "courier" || kind == "barista" || kind == "neoni-starter-refrigerator" || kind.StartsWith("neoni-grow-bed-");
+                kind == "neoni-starter-refrigerator" || kind.StartsWith("neoni-grow-bed-");
         }
 
         internal string Hint(int p)
         {
+            int visitor=SpeakerAt(p);
+            if (visitor>=0) return NamesInTown[visitor]+"   ·   "+ResidentStatus(visitor);
             string kind = Kind(p);
             if (FarmPickup(kind) && ProduceReady>0) return "Collect farm goods ("+ProduceReady+")";
             if (Seat(kind)) return Seated==0 ? "Sit down" : "Stand up";
@@ -658,29 +807,29 @@ namespace CapriDesktop
             if (kind == "well" && !S.Due.ContainsKey(p)) return S.Health < 10 ? "Drink spring water" : "Spring well   •   Full health";
             if (kind == "cart") return "Read the market note";
             if (kind == "guidepost") return "Read directions";
-            if (kind == "arbour") return "Visit the pavilion";
+            if (kind == "arbour") return MarketOpen ? "Night market" : "Festival calendar";
             if (kind == "supplies") return "Open the miners’ chest";
+            if (RockEdge(p)) return "Rock ledge";
             if (kind == "canopy") return "Woodland edge   •   Gather from the trees in the clearing";
             if (kind=="shrub") return "Cut";
             if (Tree(kind)) return "Chop";
             if (kind == "pond") return "Lily pond";
             if (kind == "site") return Areas[7 + site] + "   /   " + StageName(site);
             if (kind == TownBoard) return "Read the town board";
-            if (IsCounter(p)) return "Trade with " + NamesInTown[Level - 7];
+            if (IsCounter(p)) return S.Town[Level-7].Outside==0 ? "Trade with " + NamesInTown[Level - 7] : "Use the shop counter";
             if (S.Travel.ContainsKey(p)) return "Go to " + Areas[Z(S.Travel[p])];
             if (kind == "stone" || kind == "ore") return "Mine";
             if (kind == "neoni-starter-refrigerator") return "Share food with the household";
             if (kind == "neoni-grow-bed-seedlings") return (S.Watered.ContainsKey(p) ? "Watered " : "Water ") + Food[Plant(p)] + "   •   " + Math.Max(0, S.Due[p] - Now) + "s";
             if (S.Due.ContainsKey(p)) return "Ready in " + Math.Max(0, S.Due[p] - Now) + "s";
-            if (kind == "neoni-grow-bed-empty") return "Plant " + Food[S.Crop] + "    I   Choose seeds";
-            if (kind == "neoni-grow-bed-mature") return "Harvest " + Food[Plant(p)];
+            if (kind == "neoni-grow-bed-empty") return "Plant " + Food[S.Crop] + (SeasonalPlanting(p) ? "   +1 yield" : "") + "    I   Choose seeds";
+            if (kind == "neoni-grow-bed-mature") return "Harvest " + Food[Plant(p)] + (S.SeasonalBeds.Contains(p) ? "   +1 yield" : "");
             if (IsBed(kind)) return Level <= 2 ? "Rest and set home bed" : "Clover’s bed";
             if (kind==Greenhouse) return "Greenhouse    "+Used(p)+"/"+TrayCount;
             if (Storage(kind)) return StorageName(kind) + "    " + Used(p) + "/" + Capacity;
             if (Light(kind)) return S.Lights.ContainsKey(p) ? "Switch off" : "Switch on";
             int station = Station(kind);
             if (station >= 0) return station == 0 ? "Cook a meal" : station == 1 ? "Open smithy" : "Open workbench";
-            if (kind == "courier" || kind == "barista") return "Talk to " + kind;
             return kind.Replace("neoni-", "").Replace('-', ' ');
         }
 
@@ -709,7 +858,7 @@ namespace CapriDesktop
             if (FarmPickup(kind) && ProduceReady>0) { CollectFarm(); return; }
             if (kind == "supplies") { Supplies(p); return; }
             if (kind == "empty-cache" || kind.StartsWith("spent-")) return;
-            if (kind == "canopy" || kind == "pond") return;
+            if (kind == "canopy" || kind == "pond" || kind==Ridge) return;
             if (S.Travel.ContainsKey(p)) { Visit(S.Travel[p]); return; }
             if (IsCounter(p)) { Shop = Level - 7; return; }
             if (station >= 0)
@@ -724,9 +873,6 @@ namespace CapriDesktop
                 Message = on ? "Light on" : "Light off";
             }
             else if (kind == "site") { BuildSite(Array.IndexOf(S.Lots, p)); return; }
-            else if (kind == "courier") Message = "Courier    •    The cave is north. Iron ore glints among the rocks.";
-            else if (kind == "barista") Message = Open(1) ? "Barista    •    Mallow is taking orders in the tea house." :
-                "Barista    •    Open J to see what the tea house still needs.";
             else if (Tree(kind) || kind == "stone" || kind == "ore")
             {
                 bool tree = Tree(kind);
@@ -754,8 +900,9 @@ namespace CapriDesktop
                 S.Seeds--;
                 S.Pieces[p] = "neoni-grow-bed-seedlings";
                 S.Plantings[p] = S.Crop;
-                S.Due[p] = Now + GrowSeconds[S.Crop] + random.Next(0, 10);
-                Message = "Planted " + Food[S.Crop] + "    •    F to water";
+                if (SeasonalPlanting(p)) S.SeasonalBeds.Add(p);
+                S.Due[p] = Now + GrowthTime(p) + random.Next(0, 10);
+                Message = "Planted " + Food[S.Crop] + (S.SeasonalBeds.Contains(p) ? "   •   "+SeasonName+" bonus" : "") + "    •    F to water";
             }
             else if (kind == "neoni-grow-bed-seedlings" && !S.Watered.ContainsKey(p))
             {
@@ -766,6 +913,7 @@ namespace CapriDesktop
             {
                 int picked = Plant(p);
                 int yieldCount = S.Watered.Remove(p) ? 4 : 3;
+                if (S.SeasonalBeds.Remove(p)) yieldCount++;
                 Add(picked, yieldCount); S.Seeds += 2;
                 S.Plantings.Remove(p);
                 S.Pieces[p] = "neoni-grow-bed-empty";
@@ -777,6 +925,13 @@ namespace CapriDesktop
 
         internal bool Adjacent(int at)
         {
+            int speaker=SpeakerAt(at);
+            if (speaker>=0)
+            {
+                if (Distance(at,S.Player)==1 && Passage(S.Player,at)) return true;
+                var person=Level!=3 && speaker==GuestIndex ? Guest : Speaker(speaker);
+                return BenchSeat(person)==at && Distance(person.Outside,S.Player)==1 && Passage(S.Player,person.Outside);
+            }
             if (at==S.Player && CropTile(Kind(at))) return true;
             foreach (int step in Steps) if (At(S.Player + step) == at && Passage(S.Player,S.Player+step)) return true;
             return false;
@@ -793,9 +948,9 @@ namespace CapriDesktop
             if (kind==Cottage) return 8;
             if (kind==Byre) return 8;
             if (kind==Greenhouse || kind==Coop) return 6;
-            if (kind=="picket" || kind==Soil) return 1;
+            if (kind=="picket" || kind==Soil || kind==TreeWall) return 1;
             if (kind == "remove" || kind == "grass") return 0;
-            if (kind==Desk || kind==OfficeChair || TopItem(kind)) return 1;
+            if (kind==Desk || kind==OfficeChair || TopItem(kind) || Hanging(kind)) return 1;
             if (kind == "wall" || FloorTile(kind) || EdgeTool(kind) || Basin(kind) || kind==CounterTile) return 1;
             return 2;
         }
@@ -803,11 +958,12 @@ namespace CapriDesktop
         internal bool Reserved(int p)
         {
             return p == S.Player || p == S.Her || S.Travel.ContainsValue(p) || p == S.Wake ||
-                AnimalAt(p)!=null || (HerMotion>0 && p==PreviousHer);
+                AnimalAt(p)!=null || (HerMotion>0 && p==PreviousHer) || (p!=0 && Guest.Outside==p);
         }
 
         internal void Build(int p, string kind, int turns = 0)
         {
+            if (Hanging(kind)) { Hang(p,kind); return; }
             if (Level==3 && !TownBuild(p,kind,turns)) return;
             if (Level!=3 && (!CanBuild || Z(p)!=Level || !Inside(p))) { Message="Build at home or in town"; return; }
             if (Level>=7 && (Perimeter(p) || kind=="stairs up" || kind=="stairs down"))
@@ -828,6 +984,7 @@ namespace CapriDesktop
                     Dirty=true;
                     return;
                 }
+                if (S.Hangings.ContainsKey(p)) { Message="Lift the wall fitting first"; return; }
                 if (at!=0 && HasTop(at)) { Message="Lift the items on top first"; return; }
                 if (InWater(p) && SwimmerAt(p)) { Message="Wait for both swimmers to clear this square"; return; }
                 if ((Kind(p) == "up" || Kind(p) == "down") && at != 11615 && at != 21625 &&
@@ -872,7 +1029,7 @@ namespace CapriDesktop
                 }
                 else
                 {
-                    if (!CanFit(p,kind,turns,0)) { Message = "Keep doorways, occupied tiles and wall edges clear"; return; }
+                    if (!FootprintFits(p,kind,turns,0)) { Message = "Keep doorways, occupied tiles and wall edges clear"; return; }
                     if (!AccessAfter(p,kind,turns,0,null)) return;
                     if (kind == "stairs up" || kind == "stairs down")
                     {
@@ -881,6 +1038,8 @@ namespace CapriDesktop
                         int target = Cell(Level == 0 ? (up ? 2 : 1) : 0, X(p), Y(p));
                         if (!Inside(p + 100) || At(p + 100) != 0 || Reserved(target) || At(target) != 0 || At(target + 100) != 0)
                         { Message = "Clear both floors and the steps below"; return; }
+                        if (!ClearApproaches(target,kind,0,0,new HashSet<int>{target},null))
+                        { Message="Keep the other floor's furniture clear"; return; }
                         Link(p, target);
                     }
                     else
@@ -909,6 +1068,14 @@ namespace CapriDesktop
         internal static readonly string[] Relics={"Tide blade","Lotus wand","Phoenix blade","Jade wand"};
         private int relicMask=3;
         internal readonly List<int> SpellPath=new List<int>();
+        internal int SpellFacing
+        {
+            get
+            {
+                int last=SpellPath.Count-1;
+                return Swing>0 && Wand && last>0 ? Array.IndexOf(Steps,SpellPath[last-1]-SpellPath[last]) : S.Facing;
+            }
+        }
         internal bool HasRelic(int index) { return index>=0 && index<4 && (relicMask&(1<<index))!=0; }
         internal bool Wand { get { return (S.Relic&1)!=0; } }
         private void UnlockRelic(int floor)
@@ -961,6 +1128,9 @@ namespace CapriDesktop
                     break;
                 }
             }
+            // Face the first bend of the actual spell path, even when the
+            // nearest enemy is around a corner.
+            S.Facing=SpellFacing;
             HitSlime(target,damage);
         }
 

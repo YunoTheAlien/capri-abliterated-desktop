@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace CapriDesktop
@@ -11,11 +12,12 @@ namespace CapriDesktop
     {
         internal readonly DiveWorld World;
         private readonly Func<Bitmap> walking;
+        internal Func<bool> StockCompanion;
+        private static readonly string[] PartySheets={"walk-player-wolf","walk-player-cat","walk-player-dragon","walk-capri"};
         private readonly Dictionary<string, Bitmap> pictures = new Dictionary<string, Bitmap>();
         private readonly HashSet<string> missing = new HashSet<string>();
         internal Companion.DiveWindow Window;
         internal Func<string, Bitmap> FoodPicture;
-        private readonly DiveTraveller traveller = new DiveTraveller();
         private Bitmap ground;
         private int drawn = -1, floor = -1;
         private readonly System.Diagnostics.Stopwatch houseClock=System.Diagnostics.Stopwatch.StartNew();
@@ -29,7 +31,6 @@ namespace CapriDesktop
 
         internal DiveSession(DiveWorld world, Func<Bitmap> sheet)
         {
-            if (!DiveTraveller.Valid(world.S.Outfit)) throw new InvalidDataException("Unknown traveller appearance");
             World = world;
             walking = sheet;
         }
@@ -39,7 +40,13 @@ namespace CapriDesktop
             if (!Opened)
             {
                 Window = new Companion.DiveWindow(owner, this);
-                Window.FormClosed += delegate { World.Shop = World.Job = -1; World.Active = null; Window = null; idleAt=-1; };
+                Window.FormClosed += delegate {
+                    World.Shop = World.Job = -1;
+                    World.Active = null;
+                    Window = null;
+                    idleAt=-1;
+                    ReleasePlayMaps();
+                };
                 Window.Show();
             }
             else if (Window.WindowState == FormWindowState.Minimized) Window.WindowState = FormWindowState.Normal;
@@ -55,7 +62,9 @@ namespace CapriDesktop
                 catch (Exception error) { Brain.Log("Neoni House",-1,error.ToString()); }
             }
             ClearScale(null);
-            if (townTerrain!=null && townTerrain!=terrain) townTerrain.Dispose();
+            foreach (var saved in parked.Values) saved.Dispose();
+            parked.Clear();
+            StopPreparingMap();
             if (terrain!=null) terrain.Dispose();
             if (ground != null) ground.Dispose();
             if (lampGlow!=null) lampGlow.Dispose();
@@ -65,13 +74,236 @@ namespace CapriDesktop
             if (homeView!=null) homeView.Dispose();
             foreach (Bitmap pet in pets) if (pet!=null) pet.Dispose();
             ClearHerd();
-            traveller.Dispose();
-            foreach (DiveTraveller person in neighbours) person.Dispose();
+            ClearCrowns();
             foreach (Bitmap part in floorParts.Values) part.Dispose();
             floorParts.Clear();
             ClearPonds();
             foreach (Bitmap picture in pictures.Values) picture.Dispose();
+            foreach (var patch in cliffSnow) patch.Value.Dispose();
+            foreach (Bitmap icon in workshopPictures) if (icon!=null) icon.Dispose();
             pictures.Clear();
+        }
+
+        // The border repeats these sheets hundreds of times. Prepare their
+        // alpha once, after the same PNG conversion as the other artwork.
+        // Keep straight colour channels for snow masks and tinted sprites.
+        private static readonly HashSet<string> borderSheets=new HashSet<string> {
+            "grass","scree","crowns","boughs","groves","verge","woodland","wilds","crag"
+        };
+
+        private static Bitmap ReadSheet(string art,string key)
+        {
+            using (var data=new MemoryStream(ModWeb.Read(art,"dive-"+key+".png")))
+            using (Image loaded=Image.FromStream(data))
+            {
+                Bitmap source=new Bitmap(loaded);
+                if (key.StartsWith("walk-",StringComparison.Ordinal) && source.Height>source.Width)
+                {
+                    // Suppress faint background haze between poses when sampling the
+                    // transparent sheet. Keep soft contours and the full source on disk.
+                    using (source)
+                    using (var ink=new System.Drawing.Imaging.ImageAttributes())
+                    {
+                        var alpha=new System.Drawing.Imaging.ColorMatrix();
+                        alpha.Matrix33=1.25f;
+                        alpha.Matrix43=-.25f;
+                        ink.SetColorMatrix(alpha);
+                        var cache=new Bitmap(512,512*source.Height/source.Width);
+                        try
+                        {
+                            using (var g=Graphics.FromImage(cache))
+                            {
+                                g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                                g.DrawImage(source,new Rectangle(0,0,cache.Width,cache.Height),0,0,source.Width,source.Height,GraphicsUnit.Pixel,ink);
+                            }
+                            return cache;
+                        }
+                        catch { cache.Dispose(); throw; }
+                    }
+                }
+                if (key.StartsWith("walk-",StringComparison.Ordinal) && source.Width>512)
+                {
+                    // Cache one compact atlas per person. Keep the high-resolution source on disk.
+                    using (source) return new Bitmap(source,512,512);
+                }
+                // Filter the fine paper and fabric patterns once. Sampling the
+                // full atlas at walking scale makes the moving patterns shimmer.
+                if (key=="gatherings" || key=="wall-decor" || key=="tabletop" || key=="kitchen-tops")
+                {
+                    using (source)
+                    {
+                        int divisor=key=="kitchen-tops" ? 2 : key=="tabletop" ? 3 : 4;
+                        Size expected=key=="kitchen-tops" ? new Size(1024,1536) :
+                            key=="tabletop" ? new Size(1254,1254) : new Size(1536,1024);
+                        if (source.Size!=expected)
+                            throw new InvalidOperationException("Unexpected sheet size for "+key);
+                        var cache=new Bitmap(source.Width/divisor,source.Height/divisor,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                        try
+                        {
+                            using (var g=Graphics.FromImage(cache))
+                            {
+                                g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+                                g.DrawImage(source,0,0,cache.Width,cache.Height);
+                            }
+                            return cache;
+                        }
+                        catch { cache.Dispose(); throw; }
+                    }
+                }
+                if (!borderSheets.Contains(key)) return source;
+                using (source)
+                {
+                    var sheet=new Bitmap(source.Width,source.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                    try
+                    {
+                        using (var brush=Graphics.FromImage(sheet)) brush.DrawImageUnscaled(source,0,0);
+                        return sheet;
+                    }
+                    catch { sheet.Dispose(); throw; }
+                }
+            }
+        }
+
+        // Prepare only the common town sheets on first entry. Each decoder
+        // owns its image until the join. The game thread owns the cache.
+        private void PrepareTownArt()
+        {
+            long lap=Mark();
+            var keys=new List<string>(borderSheets);
+            keys.AddRange(new[] { "banks","crossings","valley","rooftops","orchard","trades","waterworks" });
+            keys.RemoveAll(key=>pictures.ContainsKey(key) || missing.Contains(key));
+            var sheets=new Bitmap[keys.Count];
+            var errors=new Exception[keys.Count];
+            string art=World.Art;
+            var options=new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism=4 };
+            System.Threading.Tasks.Parallel.For(0,keys.Count,options,i=>
+            {
+                try { sheets[i]=ReadSheet(art,keys[i]); }
+                catch (Exception error) { errors[i]=error; }
+            });
+            for (int i=0;i<keys.Count;i++)
+                if (errors[i]==null) pictures.Add(keys[i],sheets[i]);
+                else MissingSheet(keys[i],errors[i]);
+            Took(StageSheets,lap);
+        }
+
+        private Task<DiveSession> preparing;
+        private int preparingLevel;
+
+        // The worker owns all decoded sheets and drawing surfaces until the
+        // game thread takes them. Never give it a Form, a live bitmap or a save path.
+        internal void PrepareDestination()
+        {
+            int level=World.Level==3 ? 0 : 3;
+            if (preparing!=null || floor==level || parked.ContainsKey(level)) return;
+            try
+            {
+                DiveWorld copy=World.RenderCopy();
+                preparingLevel=level;
+                preparing=Task.Run(delegate {
+                    var renderer=new DiveSession(copy,delegate { return null; });
+                    try
+                    {
+                        Rectangle bounds=DiveWorld.Bounds(level);
+                        renderer.Cache(level,bounds,bounds);
+                        return renderer;
+                    }
+                    catch { renderer.Dispose(); throw; }
+                });
+            }
+            catch (Exception error) { Brain.Log("Neoni Dive",-1,error.Message); }
+        }
+
+        internal bool LoadingDoor(int at)
+        {
+            int destination;
+            return preparing!=null && !preparing.IsCompleted && World.S.Travel.TryGetValue(at,out destination) &&
+                DiveWorld.Z(destination)==preparingLevel;
+        }
+
+        internal void FinishPreparation()
+        {
+            if (preparing!=null && preparing.IsCompleted) TakePreparedMap(preparingLevel);
+        }
+
+        // Keep only the companion's current view when the game window closes.
+        // The compact panel can still use the shared texture catalogue.
+        private void ReleasePicture(string key)
+        {
+            Bitmap picture;
+            if (pictures.TryGetValue(key,out picture)) { pictures.Remove(key); picture.Dispose(); }
+        }
+
+        internal void ReleasePlayMaps()
+        {
+            StopPreparingMap();
+            foreach (string key in PartySheets) ReleasePicture(key);
+            for (int i=0;i<DiveWorld.NamesInTown.Length;i++)
+            {
+                ReleaseCard(i);
+                ReleasePicture(WalkKey(i));
+                ReleasePicture(WalkKey(i)+"-first");
+                if (worn[i]!=null) { ReleasePicture(worn[i]); worn[i]=null; }
+            }
+            if (homeView!=null) { homeView.Dispose(); homeView=null; }
+            int keep=DiveWorld.Z(World.S.Her);
+            if (floor!=keep) SwitchMap(keep);
+            foreach (var map in parked.Values) map.Dispose();
+            parked.Clear();
+            recentRoom=-1;
+            ClearBlocks(playScale.Blocks,null);
+            if (keep!=0) homeTrees.Clear();
+            if (keep!=3)
+            {
+                townTrees.Clear();
+                foreach (var patch in cliffSnow) patch.Value.Dispose();
+                cliffSnow.Clear();
+            }
+        }
+
+        private void StopPreparingMap()
+        {
+            if (preparing==null) return;
+            preparing.ContinueWith(task=>{
+                if (task.IsFaulted) Brain.Log("Neoni Dive",-1,task.Exception.GetBaseException().Message);
+                else if (!task.IsCanceled) task.Result.Dispose();
+            },TaskScheduler.Default);
+            preparing=null;
+        }
+
+        private void TakePreparedMap(int level)
+        {
+            if (preparing==null || preparingLevel!=level) return;
+            var job=preparing;
+            preparing=null;
+            if (job.IsFaulted)
+            {
+                Brain.Log("Neoni Dive",-1,job.Exception.GetBaseException().Message);
+                return;
+            }
+            using (var prepared=job.GetAwaiter().GetResult())
+            {
+                foreach (var pair in prepared.pictures)
+                {
+                    if (pictures.ContainsKey(pair.Key)) pair.Value.Dispose();
+                    else pictures.Add(pair.Key,pair.Value);
+                }
+                prepared.pictures.Clear();
+                if (level==3)
+                {
+                    townTrees.AddRange(prepared.townTrees);
+                    cliffSnow.AddRange(prepared.cliffSnow);
+                    prepared.cliffSnow.Clear();
+                }
+                else homeTrees.AddRange(prepared.homeTrees);
+                parked.Add(level,prepared.DetachMap());
+            }
+        }
+
+        private void MissingSheet(string key,Exception error)
+        {
+            missing.Add(key);
+            Brain.Log("Neoni Dive", -1, key + "   " + error.Message);
         }
 
         private Bitmap Picture(string key)
@@ -81,15 +313,14 @@ namespace CapriDesktop
             if (missing.Contains(key)) return null;
             try
             {
-                using (MemoryStream data = new MemoryStream(ModWeb.Read(World.Art, "dive-" + key + ".png")))
-                using (Image loaded = Image.FromStream(data))
-                    pictures.Add(key, found = new Bitmap(loaded));
+                long lap=Mark();
+                pictures.Add(key, found=ReadSheet(World.Art,key));
+                Took(StageSheets,lap);
                 return found;
             }
             catch (Exception error)
             {
-                missing.Add(key);
-                Brain.Log("Neoni Dive", -1, key + "   " + error.Message);
+                MissingSheet(key,error);
                 return null;
             }
         }
@@ -138,6 +369,29 @@ namespace CapriDesktop
             g.DrawImage(image, new Rectangle(x, y, Unit, Unit), new Rectangle(col % span * size, row % span * size, size, size), GraphicsUnit.Pixel);
         }
 
+        // The grass atlas repeats on its world grid. Scale one period with
+        // the original per-tile sampling, then copy it at native resolution.
+        private void GrassBase(Graphics g,Rectangle bounds)
+        {
+            if (Picture("grass")==null) return;
+            int span=World.Layout["grass"][2];
+            int w=Math.Min(span,bounds.Width),h=Math.Min(span,bounds.Height);
+            using (var patch=new Bitmap(w*Unit,h*Unit,System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+            {
+                using (var brush=Graphics.FromImage(patch))
+                {
+                    brush.PixelOffsetMode=g.PixelOffsetMode;
+                    brush.InterpolationMode=g.InterpolationMode;
+                    for (int y=0;y<h;y++)
+                        for (int x=0;x<w;x++)
+                            Ground(brush,DiveWorld.Cell(floor,bounds.X+x,bounds.Y+y),x*Unit,y*Unit,true);
+                }
+                for (int y=0;y<bounds.Height;y+=h)
+                    for (int x=0;x<bounds.Width;x+=w)
+                        g.DrawImageUnscaled(patch,x*Unit,y*Unit);
+            }
+        }
+
         private string Wall(int at)
         {
             string mask = "";
@@ -155,7 +409,7 @@ namespace CapriDesktop
 
         internal void Sprite(Graphics g, int index, Rectangle box)
         {
-            Bitmap sheet = Picture("field");
+            Bitmap sheet = index==1 ? SnowSheet("field") : Picture("field");
             if (sheet == null) return;
             int x = index % 4, y = index / 4;
             g.DrawImage(sheet, box, Rectangle.FromLTRB(SheetX[x], SheetY[y], SheetX[x + 1], SheetY[y + 1]), GraphicsUnit.Pixel);
@@ -163,6 +417,8 @@ namespace CapriDesktop
 
         internal void DrawPiece(Graphics g, string kind, Rectangle box)
         {
+            if (DiveWorld.Hanging(kind)) { DrawHanging(g,kind,box); return; }
+            if (CafeFitting(g,kind,box,0,0,0)) return;
             if (kind==DiveWorld.Greenhouse) { GlassHouse(g,box); return; }
             if (DiveWorld.FloorTile(kind) && FloorSurface(g,kind,0,0,box)) return;
             if (FurnishingPart(g,kind,box)) return;
@@ -211,12 +467,18 @@ namespace CapriDesktop
                 if (sheet!=null) g.DrawImage(sheet,box,Fronts[house],GraphicsUnit.Pixel);
                 return;
             }
-            if (kind=="picket")
+            if (kind=="picket" || kind==DiveWorld.DeckRail)
             {
                 GraphicsState save=g.Save();
                 g.TranslateTransform(box.X,box.Y);
                 g.ScaleTransform(box.Width/64f,box.Height/64f);
-                Picket(g,0,0,false);
+                if (kind==DiveWorld.DeckRail)
+                {
+                    RailSpan(g,4,50,false);
+                    RailPost(g,4,50);
+                    RailPost(g,60,50);
+                }
+                else Picket(g,0,0,false);
                 g.Restore(save);
                 return;
             }
@@ -230,7 +492,6 @@ namespace CapriDesktop
             if (kind=="apartment" || kind=="apartment-outer") kind+="-EW";
             if (kind == "work-table") kind = "neoni-repair-workbench";
             if (kind == DiveWorld.Chest) { DrawChest(g, box); return; }
-            if (kind == "exit") kind = "lane";
             int index = Array.IndexOf(FieldNames, kind);
             if (index >= 0)
             {
@@ -244,8 +505,6 @@ namespace CapriDesktop
             else g.DrawImage(image,box);
         }
 
-        private static readonly int[] HarvestTrees = { 0, 2, 7, 4, 5, 6 };
-
         private int Depth(KeyValuePair<int,string> piece)
         {
             string kind = piece.Value;
@@ -256,20 +515,20 @@ namespace CapriDesktop
         // The terrain is immutable while the view stays on this floor. Track
         // each editable layer independently so moving a piece repaints both
         // footprints, including connected neighbours and projecting artwork.
-        private Bitmap terrain, townTerrain;
+        private Bitmap terrain;
         private struct Stamp
         {
             internal string State;
             internal Rectangle Area;
         }
         private Dictionary<int,Stamp> stamps=new Dictionary<int,Stamp>();
-        private int resourcesDrawn=-1;
+        private int resourcesDrawn=-1, seasonDrawn=-1;
 
         private Rectangle ArtBounds(int at,string kind,Rectangle b)
         {
             int x=(DiveWorld.X(at)-b.X)*Unit, y=(DiveWorld.Y(at)-b.Y)*Unit;
             if (kind=="cherry") return new Rectangle(x-2*Unit,y-3*Unit,6*Unit,6*Unit);
-            if (DiveWorld.Tree(kind)) return new Rectangle(x-Unit,y-3*Unit,3*Unit,5*Unit);
+            if (DiveWorld.Tree(kind) || kind==DiveWorld.TreeWall) return new Rectangle(x-Unit-20,y-3*Unit,3*Unit+40,5*Unit);
             if (DiveWorld.CropTile(kind)) return new Rectangle(x-Unit,y-Unit,3*Unit,3*Unit);
             if (DiveWorld.Resource(kind)) return new Rectangle(x-Unit,y-Unit,3*Unit,3*Unit);
             Size size=World.Foot(kind=="site" ? World.TownShape(kind,at) : kind,World.Turn(at));
@@ -288,7 +547,7 @@ namespace CapriDesktop
             next.Add(key,new Stamp {State=state,Area=area});
         }
 
-        private void ChangedTiles(Rectangle bounds,Region dirty)
+        private void ChangedTiles(Rectangle bounds,Region dirty,int season)
         {
             var next=new Dictionary<int,Stamp>();
             gardenWater.Clear();
@@ -296,9 +555,16 @@ namespace CapriDesktop
             {
                 int at=piece.Key;
                 string kind=piece.Value;
-                if (DiveWorld.Z(at)!=floor || kind=="canopy" || kind=="pond") continue;
+                if (DiveWorld.Z(at)!=floor || kind=="canopy" || kind=="pond" || kind==DiveWorld.Ridge) continue;
                 if (kind==DiveWorld.PondTile && World.WaterMask(at,kind)!=0) gardenWater.Add(at);
                 string state=kind;
+                if (season==3 && (kind=="mouth" || kind=="stone" || kind=="home" || kind==DiveWorld.Cottage || kind==DiveWorld.TeaTable ||
+                    kind==DiveWorld.Coop || kind==DiveWorld.Byre || kind=="neoni-henhouse-closed" ||
+                    kind=="mill" || kind=="well" || kind=="arbour" || kind=="cart" ||
+                    kind==DiveWorld.Greenhouse || kind==DiveWorld.TownBoard || Array.IndexOf(World.S.Lots,at)>=0))
+                    state+="/snow";
+                if (season>=0 && (kind=="cherry" || kind=="apple" || kind=="roses"))
+                    state+="/"+season;
                 if (kind=="neoni-grow-bed-seedlings" || kind=="neoni-grow-bed-mature")
                     state+=World.Plant(at)+"/"+World.CropStage(at,DiveWorld.Now)+"/"+World.S.Watered.ContainsKey(at);
                 if (kind=="site") state+=World.Stage(Array.IndexOf(World.S.Lots,at));
@@ -311,9 +577,16 @@ namespace CapriDesktop
             foreach (var edge in World.S.Edges)
                 if (DiveWorld.Z(edge.Key/2)==floor)
                     Track(next,dirty,400000+edge.Key,edge.Value,CellArea(edge.Key/2,bounds));
+            foreach (var item in World.S.Hangings)
+                if (DiveWorld.Z(item.Key)==floor)
+                    Track(next,dirty,1000000+item.Key,item.Value,CellArea(item.Key,bounds));
             foreach (var top in World.S.Tops)
                 if (DiveWorld.Z(top.Key)==floor)
                     Track(next,dirty,800000+top.Key,top.Value.Kind+top.Value.Turn,CellArea(top.Key,bounds));
+            if (floor==0)
+                foreach (int at in FlowerSpots)
+                    if (FlowerSpot(at,season))
+                        Track(next,dirty,-10000-at,"flower/"+season,CellArea(at,bounds));
             foreach (var old in stamps)
                 if (!next.ContainsKey(old.Key)) dirty.Union(old.Value.Area);
             stamps=next;
@@ -329,19 +602,9 @@ namespace CapriDesktop
             string kind=World.Kind(at);
             if (kind.StartsWith("spent-")) return;
             int x=(DiveWorld.X(at)-bounds.X)*Unit,y=(DiveWorld.Y(at)-bounds.Y)*Unit;
-            if ((floor==0 || floor==3) && StreetProp(g,at,kind,new Rectangle(x,y,Unit,Unit),0)) return;
-            if (kind=="tree")
-            {
-                int hash=DiveWorld.Scatter(DiveWorld.X(at),DiveWorld.Y(at),74);
-                bool forest=floor==3 && DiveWorld.Y(at)>=31;
-                float scale=forest ? 2.42f+(hash/17)%54/100f : 2.10f+(hash/17)%27/100f;
-                int tree=forest && (hash/311)%4==0 ? (DiveWorld.X(at)<36 ? 1 : 7) : HarvestTrees[hash%HarvestTrees.Length];
-                Oval(g,Color.FromArgb(95,36,43,16),x+4,y+42,56,19);
-                Grove(g,tree,x/(float)Unit+.5f,y/(float)Unit+1.02f,scale);
-                return;
-            }
+            int span=kind=="cherry" ? Unit*2 : Unit;
+            if ((floor==0 || floor==3 || kind=="tree") && StreetProp(g,at,kind,new Rectangle(x,y,span,span),0)) return;
             if (kind=="apple") { RiversidePiece(g,Array.IndexOf(DiveWorld.Landmarks,kind),x,y); return; }
-            if (kind=="cherry") { Blossom(g,new Rectangle(x,y,128,128)); return; }
             if (!kind.StartsWith("neoni-grow-bed-")) { DrawPiece(g,kind,new Rectangle(x,y,Unit,Unit)); return; }
             Bitmap bed=Picture(DiveWorld.Soil);
             Rectangle square=new Rectangle(x,y,Unit,Unit);
@@ -365,51 +628,175 @@ namespace CapriDesktop
             PlantSprite(g,World.Plant(at),stage,x+32,y+59,56,DiveWorld.Scatter(DiveWorld.X(at),DiveWorld.Y(at),83));
         }
 
-        private void Cache(int level)
+        // Schedule seasonal crowns by the same blocks as DrawLayer. Normal
+        // movement, light changes and harvesting never queue a forest redraw.
+        private HashSet<int> seasonalBlocks=new HashSet<int>();
+
+        private void QueueTrees(Rectangle box)
         {
-            bool entering=ground==null || floor!=level || drawn<0;
-            if (!entering && drawn==World.Revision && resourcesDrawn==World.ResourceRevision) return;
-            Rectangle bounds=DiveWorld.Bounds(level);
+            const int span=Unit*BlockSide;
+            for (int j=Math.Max(0,box.Top)/span;j*span<Math.Min(ground.Height,box.Bottom);j++)
+                for (int i=Math.Max(0,box.Left)/span;i*span<Math.Min(ground.Width,box.Right);i++)
+                    seasonalBlocks.Add(j*100+i);
+        }
+
+        // Keep the two sides of the main route and one recent interior.
+        // Large zoom blocks belong to the active view only. A parked floor
+        // remembers its own revisions, pending season work and water glints.
+        private sealed class MapLayers : IDisposable
+        {
+            internal Bitmap Terrain, Ground, Walls;
+            internal int Revision, Resources, Season;
+            internal Dictionary<int,Stamp> Tiles;
+            internal HashSet<int> Pending, Water;
+            public void Dispose()
+            {
+                Terrain.Dispose();
+                Ground.Dispose();
+                if (Walls!=null) Walls.Dispose();
+            }
+        }
+
+        private readonly Dictionary<int,MapLayers> parked=new Dictionary<int,MapLayers>();
+        private int recentRoom=-1;
+
+        private MapLayers DetachMap()
+        {
+            var map=new MapLayers {
+                Terrain=terrain, Ground=ground, Walls=wallFaces, Tiles=stamps,
+                Revision=drawn, Resources=resourcesDrawn, Season=seasonDrawn,
+                Pending=seasonalBlocks, Water=new HashSet<int>(gardenWater)
+            };
+            terrain=ground=wallFaces=null;
+            return map;
+        }
+
+        private void SwitchMap(int level)
+        {
+            ClearScale(null);
+            if (ground!=null && drawn>=0)
+            {
+                if (floor!=0 && floor!=3)
+                {
+                    MapLayers previous;
+                    if (recentRoom!=level && parked.TryGetValue(recentRoom,out previous))
+                    {
+                        parked.Remove(recentRoom);
+                        previous.Dispose();
+                    }
+                    recentRoom=floor;
+                }
+                parked.Add(floor,DetachMap());
+            }
+            ClearPonds();
+            floor=level;
+            MapLayers saved;
+            if (parked.TryGetValue(level,out saved))
+            {
+                parked.Remove(level);
+                terrain=saved.Terrain; ground=saved.Ground; wallFaces=saved.Walls;
+                stamps=saved.Tiles; seasonalBlocks=saved.Pending;
+                gardenWater.UnionWith(saved.Water);
+                drawn=saved.Revision; resourcesDrawn=saved.Resources; seasonDrawn=saved.Season;
+            }
+            else
+            {
+                drawn=resourcesDrawn=seasonDrawn=-1;
+                stamps=new Dictionary<int,Stamp>();
+                seasonalBlocks=new HashSet<int>();
+            }
+        }
+
+        // Clock ticks each stage of this session's last cold map build took, written
+        // by the thread building it. A stage inside another is taken out of the outer.
+        internal const int StageSheets=0,StageBase=1,StageCave=2,StageRoom=3,StageMeadow=4,StageScatter=5,
+            StageStreets=6,StageRiver=7,StagePiers=8,StagePool=9,StageWoods=10,StageCliffs=11,StagePaths=12,
+            StageCopy=13,StageList=14,StageTiles=15,StageWalls=16,StageCount=17;
+        internal readonly long[] BuildTicks=new long[StageCount];
+        private bool timing;
+        private long counted;
+
+        private long Mark()
+        {
+            return timing ? System.Diagnostics.Stopwatch.GetTimestamp()-counted : 0;
+        }
+
+        // Add the time since a mark to its stage. Return the mark for the next one.
+        private long Took(int stage,long from)
+        {
+            if (!timing) return 0;
+            long now=System.Diagnostics.Stopwatch.GetTimestamp(),ticks=now-counted-from;
+            BuildTicks[stage]+=ticks;
+            counted+=ticks;
+            return now-counted;
+        }
+
+        private void Cache(int level,Rectangle bounds,Rectangle visible)
+        {
+            if (level!=floor)
+            {
+                TakePreparedMap(level);
+                SwitchMap(level);
+            }
+            bool entering=ground==null || drawn<0;
+            int season=level==0 || level==3 ? World.GrowingSeason : -1;
+            bool edit=entering || drawn!=World.Revision || resourcesDrawn!=World.ResourceRevision || seasonDrawn!=season;
+            Rectangle pending=Rectangle.Empty;
+            if (entering) seasonalBlocks.Clear();
+            else if (season>=0 && seasonDrawn!=season) RefreshWoods(bounds);
+            if (seasonalBlocks.Count!=0 && !visible.IsEmpty)
+            {
+                visible.Offset(-bounds.X,-bounds.Y);
+                const int span=Unit*BlockSide;
+                for (int j=visible.Top/BlockSide;j*BlockSide<visible.Bottom;j++)
+                    for (int i=visible.Left/BlockSide;i*BlockSide<visible.Right;i++)
+                        if (seasonalBlocks.Remove(j*100+i))
+                        {
+                            var block=new Rectangle(i*span,j*span,span,span);
+                            pending=pending.IsEmpty ? block : Rectangle.Union(pending,block);
+                        }
+            }
+            if (!edit && pending.IsEmpty) return;
             if (entering)
             {
-                ClearScale(null);
-                floor=level;
-                drawn=-1;
-                stamps.Clear();
-                ClearPonds();
-                if (wallFaces!=null) { wallFaces.Dispose(); wallFaces=null; }
-                if (terrain!=null && terrain!=townTerrain) terrain.Dispose();
-                if (ground!=null) ground.Dispose();
-                // Hold one immutable town backdrop across trips underground.
-                // The mutable layer and tile stamps are rebuilt from the save.
-                terrain=level==3 ? townTerrain : null;
+                Array.Clear(BuildTicks,0,StageCount);
+                counted=0;
+                timing=true;
+                long lap=Mark();
                 if (terrain==null)
                 {
+                    if (level==3) PrepareTownArt();
                     terrain=new Bitmap(bounds.Width*Unit,bounds.Height*Unit,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
                     using (Graphics g=Graphics.FromImage(terrain))
                     {
                         g.Clear(Neon.Ground);
                         g.PixelOffsetMode=PixelOffsetMode.Half;
                         g.InterpolationMode=InterpolationMode.Bilinear;
-                        if (!CaveView)
+                        if (level==0 || level==3) GrassBase(g,bounds);
+                        else if (!CaveView)
                         {
                             for (int y=bounds.Top;y<bounds.Bottom;y++)
                                 for (int x=bounds.Left;x<bounds.Right;x++)
                                     Ground(g,DiveWorld.Cell(floor,x,y),(x-bounds.Left)*Unit,(y-bounds.Top)*Unit,true);
                         }
+                        Took(StageBase,lap);
                         g.SmoothingMode=SmoothingMode.AntiAlias;
                         if (CaveView) Cavern(g,bounds);
                         else Landscape(g,bounds);
                     }
-                    if (level==3) townTerrain=terrain;
                 }
+                lap=Mark();
                 ground=(Bitmap)terrain.Clone();
+                Took(StageCopy,lap);
             }
             using (var dirty=new Region())
             {
                 dirty.MakeEmpty();
-                ChangedTiles(bounds,dirty);
+                long lap=Mark();
+                if (edit) ChangedTiles(bounds,dirty,season);
+                Took(StageList,lap);
                 if (entering) dirty.Union(new Rectangle(Point.Empty,ground.Size));
+                else if (!pending.IsEmpty) dirty.Union(pending);
                 using (Graphics g=Graphics.FromImage(ground))
                 {
                     if (!dirty.IsEmpty(g))
@@ -430,17 +817,25 @@ namespace CapriDesktop
                         g.PixelOffsetMode=PixelOffsetMode.Half;
                         g.InterpolationMode=CaveView ? InterpolationMode.HighQualityBicubic : InterpolationMode.Bilinear;
                         g.SmoothingMode=SmoothingMode.AntiAlias;
-                        DrawTiles(g,bounds,dirty);
                         if (BuildFloor) RaiseWalls(bounds,dirty);
+                        lap=Mark();
+                        DrawTiles(g,bounds,dirty);
+                        Took(StageTiles,lap);
                     }
                 }
             }
             resourcesDrawn=World.ResourceRevision;
+            seasonDrawn=season;
             drawn=World.Revision;
+            timing=false;
         }
 
         private void DrawTiles(Graphics g,Rectangle bounds,Region dirty)
         {
+            if (floor==3 && World.GrowingSeason==3)
+                foreach (var patch in cliffSnow)
+                    if (dirty.IsVisible(patch.Key)) g.DrawImageUnscaled(patch.Value,patch.Key.Location);
+            if (floor==0 || floor==3) DrawWoods(g,bounds,dirty);
             foreach (var tile in World.S.Floors)
             {
                 if (DiveWorld.Z(tile.Key)!=floor) continue;
@@ -448,6 +843,9 @@ namespace CapriDesktop
                 if (g.IsVisible(x,y,Unit,Unit)) Ground(g,tile.Key,x,y);
             }
             if (BuildFloor) ApartmentFloor(g,bounds);
+            if (floor>=7) RoomShell(g,bounds);
+            if (floor==0) GardenWalls(g,bounds);
+            if (floor==0) GardenFlowers(g,bounds,dirty);
             List<KeyValuePair<int,string>> pieces = new List<KeyValuePair<int,string>>();
             foreach (var piece in World.S.Pieces)
             {
@@ -460,6 +858,7 @@ namespace CapriDesktop
                     continue;
                 }
                 if (floor==3) Frontage(g,piece.Key,piece.Value,bounds);
+                if (piece.Value==DiveWorld.TreeWall) RootStrip(g,piece.Key,bounds);
                 pieces.Add(piece);
             }
             // Lay thresholds over all doorstep paving, regardless of the order in the save.
@@ -467,7 +866,8 @@ namespace CapriDesktop
                 foreach (var piece in pieces)
                     if (piece.Value=="picket" || piece.Value=="lantern")
                         GateSills(g,piece.Key,(DiveWorld.X(piece.Key)-bounds.X)*Unit,(DiveWorld.Y(piece.Key)-bounds.Y)*Unit);
-            if (floor == 0 || floor == 3) pieces.Sort((a,b) => Depth(a).CompareTo(Depth(b)));
+            // The café service sits in front of the hutch, regardless of save order.
+            if (BuildFloor || floor==3) pieces.Sort((a,b) => Depth(a).CompareTo(Depth(b)));
             foreach (var piece in pieces)
             {
                 string kind = piece.Value;
@@ -476,6 +876,19 @@ namespace CapriDesktop
                 if (DiveWorld.Resource(kind)) { DrawResource(g,piece.Key,bounds); continue; }
                 int turn=World.Turn(piece.Key);
                 Size size = World.Foot(kind,turn);
+                if (kind=="exit" || kind=="lane")
+                {
+                    // The shop wall already has jambs. In the garden frame
+                    // the path with timber uprights and leave its centre open.
+                    if (!Flagstones(g,x,y-3,Unit,42))
+                        for (int i=0;i<3;i++) Stone(g,x+1,y+i*12,Unit-2,11,145-i*7);
+                    if (kind=="lane")
+                    {
+                        Bitmap posts=Picture("crossings");
+                        if (posts!=null) { Post(g,posts,x-3,y-15); Post(g,posts,x+Unit+3,y-15); }
+                    }
+                    continue;
+                }
                 if (StreetArt(floor,kind) && StreetProp(g,piece.Key,kind,new Rectangle(x,y,size.Width*Unit,size.Height*Unit),turn)) continue;
                 int landmark = Array.IndexOf(DiveWorld.Landmarks,kind);
                 if (landmark >= 0) { RiversidePiece(g,landmark,x,y); continue; }
@@ -485,19 +898,32 @@ namespace CapriDesktop
                     continue;
                 }
                 if (floor>=7 && kind=="wall" && DiveWorld.Perimeter(piece.Key)) continue;
+                if ((floor==1 || floor==2) && kind=="open-oak-door" && !World.S.Floors.ContainsKey(piece.Key+100))
+                {
+                    var threshold=g.Save();
+                    g.SetClip(new Rectangle(x,y,Unit,Unit),CombineMode.Intersect);
+                    DrawPiece(g,kind,new Rectangle(x,y-Unit/2+8,Unit,Unit));
+                    g.Restore(threshold);
+                    continue;
+                }
+                if (BuildFloor && kind=="wall")
+                {
+                    SolidWall(g,piece.Key,x,y);
+                    continue;
+                }
                 if (DiveWorld.Basin(kind))
                 {
                     WaterTile(g,kind,piece.Key,new Rectangle(x,y,Unit,Unit),0);
                     continue;
                 }
-                if ((BuildFloor || (floor==3 && Array.IndexOf(DiveWorld.TownKit,kind)>=0)) && (kind=="work-table" || kind.StartsWith("neoni-")) && !kind.StartsWith("neoni-grow-bed-"))
+                if ((BuildFloor || (floor==3 && Array.IndexOf(DiveWorld.TownKit,kind)>=0)) && RoomFitting(kind))
                 {
                     RoomPiece(g,piece.Key,kind,new Rectangle(x,y,size.Width*Unit,size.Height*Unit),turn);
                     continue;
                 }
                 if (kind == DiveWorld.Cottage)
                 {
-                    Shopfront(g,6,new Rectangle(x,y,size.Width*Unit,size.Height*Unit));
+                    Shopfront(g,6,new Rectangle(x,y,size.Width*Unit,size.Height*Unit),piece.Key);
                     continue;
                 }
                 if (floor==3 && kind=="lantern")
@@ -515,16 +941,7 @@ namespace CapriDesktop
                     continue;
                 }
                 if (kind == "counter" || kind == "hutch") { Cabinet(g,x,y,kind == "counter"); continue; }
-                if (kind == "keeper")
-                {
-                    Resident(g, floor - 7, x + 32, y + 63, 80);
-                    continue;
-                }
-                if (kind == "courier" || kind == "barista")
-                {
-                    Actor(g, kind == "courier" ? 0 : 1, 2, 0, x + 32, y + 61, 64);
-                    continue;
-                }
+                if (kind == "keeper") continue; // Live shopkeeper or order sign in DrawResidents.
                 if (kind == "wall" || kind == "cavern") kind = Wall(piece.Key);
                 int site = Array.IndexOf(World.S.Lots, piece.Key);
                 if (site >= 0 || kind == "home")
@@ -532,16 +949,38 @@ namespace CapriDesktop
                     if (site >= 0) size = World.Foot(DiveWorld.Buildings[site]);
                     Shopfront(g, site < 0 ? 5 : site, new Rectangle(x, y, size.Width * Unit, size.Height * Unit));
                 }
-                else if (floor == 1 && kind == "fueled-smithy")
+                else if (kind == "mouth")
                 {
-                    Bitmap art = Picture("interiors");
-                    if (art != null) g.DrawImage(art, new Rectangle(x-3,y-13,198,79),new Rectangle(0,505,619,245),GraphicsUnit.Pixel);
+                    // Centre the opening on the travel square, behind the lamp and clear of the path.
+                    int mid=x+Unit/2, sill=y+Unit;
+                    const int width=DoorHeight*5/2;
+                    // Keep the recess with the movable doorway. The town's
+                    // cached rock face must survive moving it elsewhere.
+                    if (World.RockEdge(piece.Key-100))
+                    {
+                        // Bed the posts in the cliff toe. The landing still
+                        // spans the travel square, including after a move.
+                        sill-=Unit*3/4;
+                        Shine(g,mid,sill-Unit/2,Color.FromArgb(245,18,14,11),Unit*3/2);
+                        EdgePatch(g,2,mid-Unit,sill+2,112);
+                        EdgePatch(g,0,mid+Unit-4,sill+8,92);
+                        if (!Flagstones(g,mid-36,sill-4,72,53))
+                            for (int step=0;step<3;step++) Stone(g,mid-29,sill+step*15,58,13,116+step*5);
+                    }
+                    Shine(g,mid,sill-14,Color.FromArgb(155,26,19,12),width/2);
+                    Bitmap gate=SnowSheet("adit");
+                    if (gate==null) Formation(g,14,mid,sill,91,89);
+                    else
+                    {
+                        // Match the houses from the underside of the beam to the last sleeper.
+                        // The stone cap and the feet of the posts sit outside that measurement.
+                        var face=new Rectangle(mid-width/2,sill-2*DoorHeight,width,2*DoorHeight+6);
+                        DoorScale(g,gate,new Rectangle(0,0,gate.Width,gate.Height),
+                            gate.Height*400/1024,gate.Height*958/1024,6,face);
+                    }
                 }
-                else if (kind == "mouth") Sprite(g,6,new Rectangle(x-44,y-55,152,124));
                 else OrientedPiece(g,kind,new Rectangle(x,y,size.Width*Unit,size.Height*Unit),turn);
             }
-            if (floor >= 7)
-                foreach (int col in new[] { 1, 7 }) Sprite(g,15,new Rectangle(col*Unit-6,3,76,76));
             if ((floor == 0 && !World.S.Modular) || floor == 2) Windows(g,bounds);
             foreach (var top in World.S.Tops)
             {
@@ -549,7 +988,14 @@ namespace CapriDesktop
                 int x=(DiveWorld.X(top.Key)-bounds.Left)*Unit,y=(DiveWorld.Y(top.Key)-bounds.Top)*Unit;
                 DrawTop(g,top.Value.Kind,new Rectangle(x,y,Unit,Unit),top.Value.Turn,top.Key);
             }
-            if (BuildFloor) ApartmentWalls(g,bounds);
+            if (BuildFloor) Railings(g,bounds);
+            if (BuildFloor && floor!=0)
+            {
+                GraphicsState rails=g.Save();
+                if (floor>=7) g.ExcludeClip(new Rectangle(0,0,ground.Width,Unit+10));
+                ApartmentWalls(g,bounds);
+                g.Restore(rails);
+            }
         }
 
         internal void Harvest(Graphics g, int id, int cx, int bottom, int size)
@@ -570,19 +1016,26 @@ namespace CapriDesktop
             else DrawPiece(g, item == DiveWorld.Meal ? "neoni-starter-stove" : DiveWorld.PlantArt(item), box);
         }
 
-        internal void Actor(Graphics g, int look, int face, int phase, int x, int y, int height, int[] choices = null)
+        // Pass through the relaxed pose as the feet meet between strides.
+        private int WalkPose(bool companion)
+        {
+            double left=World.StepLeft, span=World.StepSpan;
+            if (companion)
+            {
+                if (World.Together && World.PreviousHer==World.S.Her) return 0;
+                if (!World.Together) { left=World.HerMotion; span=World.HerSpan; }
+            }
+            if (left<=span*.15 || left>span*.85) return 0;
+            return companion ? World.HerWalk : World.Walk;
+        }
+
+        internal void Actor(Graphics g, int look, int face, int phase, int x, int y, int height, bool seated=false)
         {
             if (look < 0) return;
-            if (look == 3)
-            {
-                traveller.Draw(g, choices ?? World.S.Outfit, face, phase, x, y, height);
-                return;
-            }
-            string id = DiveWorld.Looks[look];
-            Bitmap frame = Picture(id + "-" + DiveWorld.Faces[face] + "-" + phase);
-            if (frame == null) return;
-            int[] anchor = World.Layout[id];
-            g.DrawImage(frame, x - anchor[0] * height / frame.Height, y - anchor[1] * height / frame.Height, frame.Width * height / frame.Height, height);
+            int pose=seated ? 3 : phase==3 ? 0 : phase;
+            int preset=DiveWorld.Preset(look);
+            if (!DrawFrame(g,PartySheets[preset],face,pose,x,y,height) && preset!=0)
+                DrawFrame(g,PartySheets[0],face,pose,x,y,height);
         }
 
         internal Point Shift(int current, int previous, int cell)
@@ -593,20 +1046,34 @@ namespace CapriDesktop
                 (DiveWorld.Y(previous) - DiveWorld.Y(current)) * pixels);
         }
 
+        // Offset from the centre of a standing traveller's tile. In profile
+        // the near hand hangs at the belt, not at the leading edge of the face.
+        internal static Point GripOffset(int facing,int cell)
+        {
+            int side=facing>=2 ? -1 : 1;
+            return new Point(side*cell*((facing&1)==0 ? 11 : 2)/64,cell*10/64);
+        }
+
         private void FishingLine(Graphics g,int cell,int tick)
         {
             int p=World.S.Player, x=DiveWorld.X(p)*cell+cell/2, y=DiveWorld.Y(p)*cell;
+            int dock=DiveWorld.Docks[World.FishingDock], dir=DiveWorld.CastDirection(dock);
             if (World.CastTicks>0)
             {
-                int dock=DiveWorld.Docks[World.FishingDock], dir=DiveWorld.X(dock)==36 ? -1 : 1;
+                Point step=Shift(p,World.Previous,cell);
+                x+=step.X;
                 int fx=(DiveWorld.X(dock)+1)*cell+dir*cell*8/5;
                 int fy=y+cell*2/3+(int)(Math.Sin(tick*.24)*3);
-                int grip=x+dir*cell/4,tip=x+dir*cell, top=y-cell/5;
-                using (var pole=new Pen(Color.SaddleBrown,4))
-                using (var line=new Pen(Color.FromArgb(202,Color.Ivory),1.5f))
+                y+=step.Y;
+                Point offset=GripOffset(World.S.Facing,cell);
+                int grip=x+offset.X,hand=y+cell/2+offset.Y;
+                int tip=grip+dir*cell*(World.Hooked ? 8 : 10)/10,top=hand-cell*(World.Hooked ? 9 : 7)/10;
+                using (var pole=new Pen(Color.SaddleBrown,cell/16f))
+                using (var line=new Pen(Color.FromArgb(202,Color.Ivory),Math.Max(1,cell/44f)))
                 {
-                    g.DrawLine(pole,grip,y+cell*3/5,tip,top);
-                    g.DrawLine(line,grip,y+cell*3/5-2,tip,top-2);
+                    g.DrawLine(pole,grip,hand,tip,top);
+                    g.DrawLine(line,grip,hand-2,tip,top-2);
+                    Oval(g,Color.FromArgb(255,188,136,75),grip-cell/18,hand-cell/18,cell/9,cell/9);
                     g.DrawBezier(line,tip,top,fx,top,fx,y,fx,fy);
                     int r=World.Hooked ? 12+tick%14 : 9+tick%6;
                     g.DrawEllipse(line,fx-r,fy-r/2,2*r,r);
@@ -616,7 +1083,7 @@ namespace CapriDesktop
                 if (World.Hooked) Label(g,"!",Color.Gold,fx-16,fy-55,32,40,30);
             }
             if (World.StepLeft>0 || (World.CastTicks>0 && !World.Hooked)) return;
-            x+=DiveWorld.X(DiveWorld.Docks[World.FishingDock])==36 ? -15 : 15;
+            x+=dir*15;
             Box(g,Color.FromArgb(208,24,28,24),x-47,y-42,94,26);
             Label(g,World.RodHint,World.Hooked ? Color.Gold : Color.White,x-47,y-42,94,26,17);
         }
@@ -633,15 +1100,29 @@ namespace CapriDesktop
             if (sheet!=null) g.DrawImage(sheet,box,RelicArt[index],GraphicsUnit.Pixel);
         }
 
-        private void DrawRelic(Graphics g,int x,int y,int cell,int tick)
+        private void DrawRelic(Graphics g,int x,int y,int cell,int facing)
         {
-            int index=World.S.Relic,side=World.S.Facing==3 ? -1 : 1;
+            int index=World.S.Relic,side=facing>=2 ? -1 : 1;
             Color colour=Magic[index];
             float t=1-Math.Max(0,World.Swing-World.LifeFraction)/(World.Wand ? 11f : 6f);
+            // The sprite points up. Rotate around its handle and mirror the
+            // curved edge in the left hand. North draws behind the traveller.
+            Point offset=GripOffset(facing,cell);
+            float gripX=x+offset.X,gripY=y-cell/2+offset.Y;
+            float angle=facing*90;
+            if (World.Swing==0) angle+=facing==0 ? 20 : facing==2 ? 28 : -side*38;
+            else if (!World.Wand) angle+=side*(t-.5f)*124;
+            else if (facing==0) angle=12;
+            float length=cell*(World.Wand ? .64f : .74f);
+            double radians=angle*Math.PI/180;
+            Point tip=new Point((int)Math.Round(gripX+Math.Sin(radians)*length),
+                (int)Math.Round(gripY-Math.Cos(radians)*length));
             var state=g.Save();
-            g.TranslateTransform(x+side*cell*.23f,y-cell*.38f);
-            g.RotateTransform(side*(World.Swing==0 ? 24 : World.Wand ? 50 : -28+158*t));
-            RelicIcon(g,index,new Rectangle(-cell/4,-cell*7/10,cell/2,cell*9/10));
+            g.TranslateTransform(gripX,gripY);
+            g.RotateTransform(angle);
+            g.ScaleTransform(side,1);
+            int width=cell/2;
+            RelicIcon(g,index,new Rectangle(-width/2,-(int)length,width,cell*9/10));
             g.Restore(state);
             if (World.Swing==0) return;
             if (World.Wand && World.SpellPath.Count>0)
@@ -649,7 +1130,7 @@ namespace CapriDesktop
                 using (var glow=new Pen(Color.FromArgb((int)(130*(1-t)),colour),8))
                 using (var core=new Pen(Color.FromArgb((int)(245*(1-t)),Color.White),2))
                 {
-                    Point from=new Point(x+side*cell*2/3,y-cell*3/4);
+                    Point from=tip;
                     for (int i=World.SpellPath.Count-2;i>=0;i--)
                     {
                         int p=World.SpellPath[i];
@@ -666,7 +1147,7 @@ namespace CapriDesktop
             {
                 int radius=(int)(cell*(.32f+t*(World.Wand ? .46f : 1.94f)));
                 using (var ring=new Pen(Color.FromArgb((int)(218*(1-t)),colour),4))
-                    g.DrawArc(ring,x-radius,y-cell/2-radius*2/3,radius*2,radius*4/3,tick*17,312);
+                    g.DrawArc(ring,x-radius,y-cell/2-radius*2/3,radius*2,radius*4/3,facing*90-246,312);
             }
         }
 
@@ -676,13 +1157,24 @@ namespace CapriDesktop
             int x = DiveWorld.X(s.Player) * cell + cell / 2, y = (DiveWorld.Y(s.Player) + 1) * cell;
             Point step = Shift(s.Player, World.Previous, cell);
             x += step.X; y += step.Y;
+            bool chairBack=false;
             if (World.Seated!=0)
             {
                 x=DiveWorld.X(World.Seated)*cell+cell/2;
                 y=DiveWorld.Y(World.Seated)*cell+cell*4/5;
+                if (World.Kind(World.Seated)=="neoni-public-bench")
+                {
+                    x+=BenchOffset(s.Facing,cell);
+                    y=(DiveWorld.Y(World.Seated)+1)*cell;
+                }
+                chairBack=TeaSeat(cell,ref x,ref y);
             }
             if (floor==0) Farm(g,cell,tick,compact);
+            if (floor==3 || (floor>=7 && floor<12)) DrawResidents(g,cell);
             if (CaveView) CaveCreatures(g,cell,tick,true);
+            bool companionHere=DiveWorld.Z(s.Her)==floor;
+            bool behind=companionHere && (DiveWorld.Y(s.Her)+1)*cell+HerShift(cell).Y<y;
+            if (behind) DrawCompanion(g,s,cell,tick,compact);
             if ((!compact || Opened) && World.Level==floor)
             {
                 float depth=World.Seated==0 ? Immersion(s.Player,World.Previous) : 0;
@@ -691,32 +1183,37 @@ namespace CapriDesktop
                 if (depth<1) Oval(g,Color.FromArgb((int)(110*(1-depth)),Neon.Ground),x-cell/3,y-cell/6,cell*2/3,cell/5);
                 if (depth==0) CastShadow(g,x,y,cell,false,null);
                 GraphicsState swimmer=Waterline(g,x,y,cell,depth,tick,moving,out line,out bob);
-                if (World.Damage % 4 < 3) Actor(g,s.Look,s.Facing,World.Walk,x,y+bob,World.Seated!=0 ? cell : cell*5/4);
+                bool armed=CaveView && (!Opened || !Window.Gathering);
+                int facing=armed ? World.SpellFacing : s.Facing;
+                if (armed && facing==0) DrawRelic(g,x,y,cell,facing);
+                if (World.Damage % 4 < 3) Actor(g,s.Look,facing,WalkPose(false),x,y+bob,cell*3/2,World.Seated!=0);
                 Wake(g,swimmer,x,line,cell,depth,tick,s.Facing,moving);
+                if (chairBack) TeaChairBack(g,cell);
                 if (World.Damage > 0)
                 {
                     int hit = y - cell*3/2 - (20-World.Damage)*cell/28;
                     Box(g,Neon.Ground,x-32,hit-9,64,20);
                     Label(g,"-2 HP",Neon.Rose,x-32,hit-9,64,20,15);
                 }
-                if (CaveView) DrawRelic(g,x,y,cell,tick);
+                if (armed && facing!=0) DrawRelic(g,x,y,cell,facing);
             }
-            if (DiveWorld.Z(s.Her)==floor) DrawCompanion(g,s,cell,tick,compact);
+            if (companionHere && !behind) DrawCompanion(g,s,cell,tick,compact);
             if (CaveView) CaveCreatures(g,cell,tick,false);
         }
 
         private void CompanionPose(Graphics g,Bitmap sheet,int hx,int hy,int cell)
         {
-            if (sheet != null)
+            if (sheet == null)
             {
-                int across = sheet.Height >= sheet.Width * 2 ? 1 : 4;
-                int unit = sheet.Width / across;
-                int row = new[] { 1, 3, 0, 2 }[World.HerFacing];
-                int h = cell * 3 / 2;
-                g.DrawImage(sheet, new Rectangle(hx + (cell - h) / 2, hy + cell - h * 88 / 100, h, h),
-                    new Rectangle(World.HerWalk % across * unit, row * unit, unit, unit), GraphicsUnit.Pixel);
+                DrawFrame(g,PartySheets[3],World.HerFacing,WalkPose(true),hx+cell/2,hy+cell,cell*3/2);
+                return;
             }
-            else Actor(g, 1, World.HerFacing, World.HerWalk, hx + cell / 2, hy + cell, cell);
+            int across = sheet.Height >= sheet.Width * 2 ? 1 : 4;
+            int unit = sheet.Width / across;
+            int row = new[] { 1, 3, 0, 2 }[World.HerFacing];
+            int h = cell * 3 / 2;
+            g.DrawImage(sheet, new Rectangle(hx + (cell - h) / 2, hy + cell - h * 88 / 100, h, h),
+                new Rectangle(World.HerWalk % across * unit, row * unit, unit, unit), GraphicsUnit.Pixel);
         }
 
         private void DrawCompanion(Graphics g,DiveSave s,int cell,int tick,bool compact)
@@ -727,14 +1224,14 @@ namespace CapriDesktop
             float herDepth=Immersion(s.Her,World.PreviousHer);
             int herLine,herBob;
             bool paddling=World.Together && World.StepLeft>0 && s.Her!=World.PreviousHer;
-            Bitmap sheet=walking();
+            Bitmap sheet=StockCompanion!=null && !StockCompanion() ? walking() : null;
             if (herDepth==0) CastShadow(g,hx+cell/2,hy+cell,cell,true,sheet);
             GraphicsState companion=Waterline(g,hx+cell/2,hy+cell,cell,herDepth,tick+9,paddling,out herLine,out herBob);
             CompanionPose(g,sheet,hx,hy+herBob,cell);
             Wake(g,companion,hx+cell/2,herLine,cell,herDepth,tick+9,World.HerFacing,paddling);
             if (!compact)
             {
-                int badge = hy - cell / 3 - 21;
+                int badge = hy - cell / 2 - 21;
                 if (floor==World.Level)
                 {
                     Point step=Shift(s.Player,World.Previous,cell);
@@ -744,6 +1241,15 @@ namespace CapriDesktop
                     if (Math.Abs(dx)<cell/3+42 && dy>cell/3 && dy<cell*4/3+21)
                         badge=hy+cell+2;
                 }
+                if (floor==3)
+                    for (int person=0;person<DiveWorld.NamesInTown.Length;person++)
+                    {
+                        var resident=World.Speaker(person);
+                        if (resident.Outside==0) continue;
+                        int gap=hy-DiveWorld.Y(resident.Outside)*cell;
+                        if (Math.Abs(hx-DiveWorld.X(resident.Outside)*cell)<cell/3+42 && gap>cell/3 && gap<cell*4/3+21)
+                            badge=hy+cell+2;
+                    }
                 Box(g, Neon.Deep, hx + cell / 2 - 42, badge, 84, 19);
                 Label(g, Brain.HerName, World.HerHurt>0 ? Neon.Rose : Neon.Cyan, hx + cell / 2 - 42, badge, 84, 19, 13);
             }
@@ -770,6 +1276,7 @@ namespace CapriDesktop
         private sealed class TileScale
         {
             internal int Cell;
+            internal int Season=-1;
             internal readonly Dictionary<int,Bitmap> Blocks=new Dictionary<int,Bitmap>();
         }
         private readonly TileScale playScale=new TileScale(), houseScale=new TileScale();
@@ -795,7 +1302,8 @@ namespace CapriDesktop
 
         private void DrawLayer(Graphics g,Bitmap layer,Rectangle bounds,Rectangle visible,int cell,bool compact)
         {
-            if (cell==Unit || cell>128)
+            int season=floor==0 || floor==3 ? World.GrowingSeason : -1;
+            if (season<0 && (cell==Unit || cell>128))
             {
                 g.DrawImage(layer,new Rectangle(visible.X*cell,visible.Y*cell,visible.Width*cell,visible.Height*cell),
                     new Rectangle((visible.X-bounds.X)*Unit,(visible.Y-bounds.Y)*Unit,visible.Width*Unit,visible.Height*Unit),GraphicsUnit.Pixel);
@@ -804,7 +1312,13 @@ namespace CapriDesktop
             // The panel and the game can show the same floor at different zooms.
             TileScale scale=compact ? houseScale : playScale;
             var scaledBlocks=scale.Blocks;
-            if (cell!=scale.Cell) { ClearBlocks(scaledBlocks,null); scale.Cell=cell; }
+            int size=Math.Min(cell,128);
+            if (size!=scale.Cell || season!=scale.Season)
+            {
+                ClearBlocks(scaledBlocks,null);
+                scale.Cell=size;
+                scale.Season=season;
+            }
             visible.Offset(-bounds.X,-bounds.Y);
             if (layer==ground)
             {
@@ -827,25 +1341,32 @@ namespace CapriDesktop
                     if (!scaledBlocks.TryGetValue(key,out block))
                     {
                         int w=Math.Min(bounds.Width-i,BlockSide),h=Math.Min(bounds.Height-j,BlockSide);
-                        block=new Bitmap(w*cell,h*cell,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                        block=new Bitmap(w*size,h*size,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
                         using (Graphics paint=Graphics.FromImage(block))
                         {
                             paint.CompositingMode=CompositingMode.SourceCopy;
                             paint.PixelOffsetMode=PixelOffsetMode.Half;
-                            paint.InterpolationMode=cell>Unit ? InterpolationMode.NearestNeighbor :
+                            paint.InterpolationMode=size>=Unit ? InterpolationMode.NearestNeighbor :
                                 cell<40 ? InterpolationMode.HighQualityBilinear : InterpolationMode.Bilinear;
                             paint.DrawImage(layer,new Rectangle(Point.Empty,block.Size),new Rectangle(i*Unit,j*Unit,w*Unit,h*Unit),GraphicsUnit.Pixel);
                         }
+                        if (season>=0 && layer==ground) SeasonGround(block,bounds.X+i,bounds.Y+j,size,season);
                         scaledBlocks.Add(key,block);
                     }
-                    g.DrawImageUnscaled(block,(bounds.X+i)*cell,(bounds.Y+j)*cell);
+                    if (cell==size) g.DrawImageUnscaled(block,(bounds.X+i)*cell,(bounds.Y+j)*cell);
+                    else g.DrawImage(block,(bounds.X+i)*cell,(bounds.Y+j)*cell,block.Width/size*cell,block.Height/size*cell);
                 }
         }
 
         internal void Scene(Graphics g, Point origin, int cell, int tick, bool compact, bool building=false)
         {
-            Cache(compact ? DiveWorld.Z(World.S.Her) : World.Level);
-            Rectangle bounds = DiveWorld.Bounds(floor);
+            DrawScene(g,origin,cell,tick,compact,building,false);
+        }
+
+        internal void DrawScene(Graphics g,Point origin,int cell,int tick,bool compact,bool building,bool hanging)
+        {
+            int level=compact ? DiveWorld.Z(World.S.Her) : World.Level;
+            Rectangle bounds = DiveWorld.Bounds(level);
             GraphicsState state = g.Save();
             g.TranslateTransform(origin.X, origin.Y);
             g.InterpolationMode = InterpolationMode.Bilinear;
@@ -854,23 +1375,43 @@ namespace CapriDesktop
             Rectangle visible = Rectangle.Intersect(bounds,Rectangle.FromLTRB(
                 (int)Math.Floor(clip.Left/cell)-1,(int)Math.Floor(clip.Top/cell)-1,
                 (int)Math.Ceiling(clip.Right/cell)+1,(int)Math.Ceiling(clip.Bottom/cell)+1));
+            Cache(level,bounds,visible);
             if (!visible.IsEmpty)
                 DrawLayer(g,ground,bounds,visible,cell,compact);
-            if (!building && wallFaces!=null && !visible.IsEmpty) ShowWalls(g,bounds,visible,cell,compact);
+            if ((!building || hanging) && wallFaces!=null && !visible.IsEmpty) ShowWalls(g,bounds,visible,cell,compact);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (floor==3) Reflections(g,visible,cell,tick);
             else PondGlints(g,visible,cell,tick);
             if (floor==3 && (building || cell<64)) TownSigns(g,visible,cell);
+            if (floor==3 && !building) FestivalDusk(g,visible,cell);
             DrawLights(g,visible,cell);
             if (floor==0) PastureGates(g,visible,cell,compact);
             if (!building) Weather(g,visible,cell,tick);
+            if (floor==3 && !building && World.MarketOpen) FestivalLights(g,visible,cell,tick);
+            if (floor==3 && !building && World.Fireworks) FireworkDisplay(g,visible,cell,tick);
+            if (floor==3 && !building) MeetingProps(g,visible,cell,tick);
             Actors(g, cell, tick, compact);
+            if (!building && floor!=3) DrawGuest(g,cell);
             if (floor==3 && !compact && !building && World.FishingDock>=0) FishingLine(g,cell,tick);
             if (floor==3) BridgeFront(g,bounds,cell);
             if (floor == 3 || floor == 0)
             {
-                if ((!compact || Opened) && floor==World.Level) Foreground(g,bounds,World.S.Player,cell);
-                if (floor==DiveWorld.Z(World.S.Her)) Foreground(g,bounds,World.S.Her,cell);
+                if ((!compact || Opened) && floor==World.Level)
+                    Foreground(g,bounds,World.S.Player,cell,Shift(World.S.Player,World.Previous,cell));
+                if (floor==DiveWorld.Z(World.S.Her)) Foreground(g,bounds,World.S.Her,cell,HerShift(cell));
+                if (floor==0 && World.Level==0 && World.GuestIndex>=0 && !building)
+                    Foreground(g,bounds,World.Guest.Outside,cell,ResidentShift(World.Guest,cell));
+                if (floor==3)
+                {
+                    var nearby=Rectangle.Inflate(visible,1,1);
+                    for (int person=0;person<DiveWorld.NamesInTown.Length;person++)
+                    {
+                        var n=World.Speaker(person);
+                        if (n.Outside!=0 && n.Outside!=World.S.Player && n.Outside!=World.S.Her &&
+                            nearby.Contains(DiveWorld.X(n.Outside),DiveWorld.Y(n.Outside)))
+                            Foreground(g,bounds,n.Outside,cell,ResidentShift(n,cell));
+                    }
+                }
             }
             g.Restore(state);
         }
@@ -885,7 +1426,7 @@ namespace CapriDesktop
             {
                 if (DiveWorld.Z(piece.Key) != z) continue;
                 string kind = piece.Value;
-                if (kind == "canopy" || kind == "tree" || kind == "stone" || kind.StartsWith("spent-")) continue;
+                if (kind == "canopy" || kind==DiveWorld.Ridge || kind == "tree" || kind == "stone" || kind.StartsWith("spent-")) continue;
                 view = Rectangle.Union(view, new Rectangle(new Point(DiveWorld.X(piece.Key), DiveWorld.Y(piece.Key)), World.Foot(kind,World.Turn(piece.Key))));
             }
             foreach (int edge in World.S.Edges.Keys)
@@ -907,7 +1448,7 @@ namespace CapriDesktop
             if (Opened && World.Level!=z)
             {
                 // Keep a separate terrain cache when both windows show different maps.
-                if (homeView==null) homeView=new DiveSession(World,walking);
+                if (homeView==null) homeView=new DiveSession(World,walking) { StockCompanion=StockCompanion };
                 homeView.PaintCompact(g,size,zoom,ref offset,follow,z);
                 return;
             }
@@ -982,20 +1523,31 @@ namespace CapriDesktop
                 int w = Body.Width, h = Body.Height;
                 if (atlas!=null) { PaintMap(g,w,h); return; }
                 int cell = ViewZoom;
-                origin = new Point((w - cell) / 2 - DiveWorld.X(s.Player) * cell, (h + TopBar - BottomBar - cell) / 2 - DiveWorld.Y(s.Player) * cell);
+                int mapTop=building && SurfaceBar ? ToolBottom : TopBar;
+                origin = new Point((w - cell) / 2 - DiveWorld.X(s.Player) * cell, (h + mapTop - BottomBar - cell) / 2 - DiveWorld.Y(s.Player) * cell);
                 Point shift = session.Shift(s.Player, world.Previous, cell);
                 origin.Offset(-shift.X, -shift.Y);
                 Rectangle room = !building && (world.Level == 1 || world.Level == 2) ?
                     session.RoomView() : DiveWorld.Bounds(world.Level);
-                int inner = h - TopBar - BottomBar;
+                int inner = h - mapTop - BottomBar;
                 // Include more of the tall north-side frontage above the
                 // traveller. Hit testing and build previews use this same origin.
                 if (world.Level==3) origin.Y+=Math.Min(inner/12,cell*2/3);
                 origin.X = room.Width * cell < w ? (w - room.Width * cell) / 2 - room.Left * cell :
                     Math.Max(w - room.Right * cell, Math.Min(-room.Left * cell, origin.X));
-                origin.Y = room.Height * cell < inner ? TopBar + (inner - room.Height * cell) / 2 - room.Top * cell :
-                    Math.Max(h - BottomBar - room.Bottom * cell, Math.Min(TopBar - room.Top * cell, origin.Y));
-                session.Scene(g, origin, cell, tick, false, building);
+                origin.Y = room.Height * cell < inner ? mapTop + (inner - room.Height * cell) / 2 - room.Top * cell :
+                    Math.Max(h - BottomBar - room.Bottom * cell, Math.Min(mapTop - room.Top * cell, origin.Y));
+                if (talking>=0)
+                {
+                    ChatPanel(g,w,h,cell);
+                    if (saveFailed) SaveWarning(g,w,h-42);
+                    return;
+                }
+                // Both opaque bars replace the entire strip. Cull the world beneath them.
+                var mapClip=g.Save();
+                g.SetClip(new Rectangle(0,TopBar,w,h-TopBar-BottomBar),CombineMode.Intersect);
+                session.DrawScene(g,origin,cell,tick,false,building,building && DiveWorld.Hanging(BuildKind));
+                g.Restore(mapClip);
                 HarvestHint(g,cell);
                 DrawGather(g,cell);
                 if (building)
@@ -1054,7 +1606,11 @@ namespace CapriDesktop
                         "      Iron  " + s.Bars + "      Seeds  " + s.Seeds + "      " + DiveWorld.Food[s.Crop] + "  " + world.Count(s.Crop), Neon.White, 210, y0 + 4, w - 220, 32, w<900 ? 14 : 16);
                     int near = world.Nearby();
                     string hint = near == 0 ? (world.Cave ? "Space   "+DiveWorld.Relics[s.Relic] : "WASD   Walk      Wheel   Zoom      Z   Close / wide") : "F   " + world.Hint(near);
+                    if (near==0 && world.Level==3 && !Busy && world.MeetingOpen)
+                        hint="M   "+DiveWorld.OutingNames[world.Meeting]+"    ·    "+DiveWorld.Activities[world.Meeting]+"    ·    Chat, then invite";
+                    if (world.Doorway(near)) hint="Walk through   "+DiveWorld.Areas[DiveWorld.Z(s.Travel[near])];
                     if (world.FishingDock>=0) hint=world.RodHint;
+                    if (!Busy && near!=0 && world.ChatTarget(near)>=0) hint+="      T   Chat";
                     if (world.InWater(s.Player) && world.Seated==0) hint=near==0 ? "Swimming    WASD to swim or climb out" : "Swimming    "+hint;
                     string regrowth = RegrowthHint();
                     if (gathering != 0) hint = "Working    •    Move or Esc to cancel";
@@ -1074,21 +1630,38 @@ namespace CapriDesktop
                     }
                 }
                 if (Busy) Overlay(g, w, h);
-                string note = saveFailed ? "Save failed   /   Keep this window open and check disk access" : owner.diveMic == this ? "Listening    •    Release E to send" :
+                if (saveFailed) { SaveWarning(g,w,y0-48); return; }
+                string note = owner.diveMic == this ? "Listening    •    Release E to send" :
                     tick < messageUntil && world.Job < 0 && counter == 0 && !Busy ? world.Message : "";
                 if (!string.IsNullOrEmpty(note))
                 {
                     PanelAt(g, Neon.Ground, w / 2 - 290, y0 - 48, 580, 36);
-                    TextAt(g, note, saveFailed ? Neon.Rose : Neon.Amber, w / 2 - 284, y0 - 48, 568, 36, 16);
+                    TextAt(g, note, Neon.Amber, w / 2 - 284, y0 - 48, 568, 36, 16);
                 }
             }
 
-            private static readonly string[] TownTools = {"Move","Cottage","Fence","Craft","Smithy","Produce","Café","Bench","Lamp","Remove"};
+            private static void SaveWarning(Graphics g,int w,int y)
+            {
+                PanelAt(g,Neon.Ground,w/2-290,y,580,36);
+                TextAt(g,"Save failed   /   Keep this window open and check disk access",Neon.Rose,w/2-284,y,568,36,16);
+            }
+
+            private static readonly string[] TownTools = {"Move","Cottage","Fence","Craft","Smithy","Produce","Café","Bench","Lamp","Remove","Trees"};
+            private int ToolSlot(int i) { return i==11 ? Array.IndexOf(ActiveKit,DiveWorld.WallShelf) :
+                i==10 ? Array.IndexOf(ActiveKit,DiveWorld.TreeWall) : i; }
             private string[] BuildTools { get { return world.Level==3 ? TownTools : HomeTools; } }
-            private static readonly string[] HomeTools = {"Move","Wall","Door","Window","Exterior","Floor","Pool","Pond","Counter","Tops"};
-            private static readonly string[] SurfaceTools={"Monitor","Biscuits","Sink","Plant","Coffee","Books","Desk","Chair"};
+            private static readonly string[] HomeTools = {"Move","Wall","Door","Window","Exterior","Floor","Pool","Pond","Counter","Tops","Trees","Hang"};
+            private static readonly string[] SurfaceTools={"Monitor","Biscuits","Sink","Plant","Coffee","Books","Desk","Chair",
+                "Bread","Fruit","Sewing","Brushes",
+                "Teapot","Jug","Honey","Cake","Mortar","Board"};
             private bool SurfaceBar { get { return world.Level!=3 && selection>=9 && selection<9+SurfaceTools.Length; } }
-            private int ToolBottom { get { return TopBar+(SurfaceBar ? 64 : 32); } }
+            private int SurfaceColumns { get { return Body.Width-24>=62*SurfaceTools.Length ? SurfaceTools.Length : HomeTools.Length; } }
+            private int ToolBottom { get { return SurfaceBar ? SurfaceButton(SurfaceTools.Length-1).Bottom : TopBar+32; } }
+            private Rectangle SurfaceButton(int i)
+            {
+                int columns=SurfaceColumns, width=Math.Min(100,(Body.Width-24)/columns);
+                return new Rectangle(12+i%columns*width,TopBar+32*(1+i/columns),width,32);
+            }
             private int ToolWidth { get { return Math.Min(100,(Body.Width-24)/BuildTools.Length); } }
 
             private void BuildPreview(Graphics g,int cell)
@@ -1104,6 +1677,14 @@ namespace CapriDesktop
                         using (Pen line=new Pen(world.Pasture(MovingAnimal.Type,hovered) ? Neon.Cyan : Neon.Rose,3))
                             g.DrawRectangle(line,x,y,cell,cell);
                     }
+                    else if (DiveWorld.Hanging(kind))
+                    {
+                        var face=new Rectangle(origin.X+DiveWorld.X(hovered)*cell,origin.Y+DiveWorld.Y(hovered)*cell,cell,cell);
+                        bool fits=world.CanHang(hovered);
+                        if (fits) session.DrawHanging(g,kind,face);
+                        using (var pen=new Pen(fits ? Neon.Cyan : s.Hangings.ContainsKey(hovered) ? Neon.White : Neon.Rose,2))
+                            g.DrawRectangle(pen,face);
+                    }
                     else if (DiveWorld.EdgeTool(kind))
                     {
                         if (wallStart==0)
@@ -1113,7 +1694,8 @@ namespace CapriDesktop
                         }
                         bool lift=wallStart!=0 && erasing;
                         int units=world.WallCost(wallEdges,lift);
-                        using (Pen line=new Pen(lift ? Neon.Amber : units>s.Boards ? Neon.Rose : Neon.Cyan,6))
+                        bool blocked=!lift && kind!=DiveWorld.Door && !world.ClearApproaches(0,"",0,0,null,wallEdges);
+                        using (Pen line=new Pen(lift ? Neon.Amber : blocked || units>s.Boards ? Neon.Rose : Neon.Cyan,6))
                         {
                             line.StartCap=line.EndCap=LineCap.Round;
                             foreach (int edge in wallEdges)
@@ -1127,7 +1709,7 @@ namespace CapriDesktop
                         {
                             PanelAt(g,Neon.Deep,12,TopBar+35,250,29);
                             string cost=lift ? "+"+(-units)+" boards" : units+" / "+s.Boards+" boards";
-                            TextAt(g,wallEdges.Count+" edges    "+cost,units>s.Boards ? Neon.Rose : Neon.White,12,TopBar+35,250,29,14);
+                            TextAt(g,blocked ? "Keep furniture access clear" : wallEdges.Count+" edges    "+cost,blocked || units>s.Boards ? Neon.Rose : Neon.White,12,TopBar+35,250,29,14);
                         }
                     }
                     else if (DiveWorld.TopItem(kind) || moving==0 && kind=="move" && s.Tops.ContainsKey(hovered) && !ModifierKeys.HasFlag(Keys.Shift))
@@ -1140,9 +1722,18 @@ namespace CapriDesktop
                     else if (moving==0 && DiveWorld.AreaTool(kind))
                     {
                         bool lift=areaStart!=0 && erasing;
-                        var plan=world.PlanArea(areaStart==0 ? hovered : areaStart,hovered,kind,turns,lift);
+                        bool trees=kind==DiveWorld.TreeWall;
+                        var plan=world.PlanArea(areaStart==0 ? hovered : areaStart,hovered,kind,turns,lift,areaStart==0 ? null : wallPath);
                         Rectangle b=plan.Bounds;
                         Color ink=plan.Error!=null ? Neon.Rose : lift ? Neon.Amber : Neon.Cyan;
+                        if (trees && !lift && plan.Error==null)
+                        {
+                            var crowns=new List<int>(plan.Tiles);
+                            crowns.Sort();
+                            foreach (int p in crowns)
+                                session.StreetProp(g,p,kind,new Rectangle(origin.X+DiveWorld.X(p)*cell,
+                                    origin.Y+DiveWorld.Y(p)*cell,cell,cell),0);
+                        }
                         foreach (int p in plan.Tiles)
                         {
                             Rectangle box=new Rectangle(origin.X+DiveWorld.X(p)*cell,origin.Y+DiveWorld.Y(p)*cell,cell,cell);
@@ -1154,13 +1745,15 @@ namespace CapriDesktop
                                 session.RoomPiece(g,p,kind,box,plan.Turn);
                             PanelAt(g,Color.FromArgb(64,ink),box.X,box.Y,cell,cell);
                         }
-                        using (Pen line=new Pen(ink,3))
-                            g.DrawRectangle(line,origin.X+b.X*cell,origin.Y+b.Y*cell,b.Width*cell,b.Height*cell);
+                        if (!trees)
+                            using (Pen line=new Pen(ink,3))
+                                g.DrawRectangle(line,origin.X+b.X*cell,origin.Y+b.Y*cell,b.Width*cell,b.Height*cell);
                         if (areaStart!=0)
                         {
                             string cost=plan.Cost<0 ? "+"+(-plan.Cost) : plan.Cost+" / "+s.Boards;
                             PanelAt(g,Neon.Deep,12,TopBar+35,396,30);
-                            TextAt(g,b.Width+" × "+b.Height+"      "+(plan.Error ?? cost+" boards"),ink,12,TopBar+35,396,30,15);
+                            string extent=trees ? plan.Tiles.Count+" trees" : b.Width+" × "+b.Height;
+                            TextAt(g,extent+"      "+(plan.Error ?? cost+" boards"),ink,12,TopBar+35,396,30,15);
                         }
                     }
                     else
@@ -1178,14 +1771,14 @@ namespace CapriDesktop
                         else if (world.Level==3 && show && !(kind.StartsWith("neoni-") || kind=="fueled-smithy"))
                         {
                             int facade=shape==DiveWorld.Cottage ? 6 : shape=="home" ? 5 : Array.IndexOf(DiveWorld.Buildings,shape);
-                            if (fits && facade>=0) session.PreviewFront(g,facade,box,cell);
+                            if (fits && facade>=0) session.PreviewFront(g,facade,box,cell,moving);
                             else if (fits) session.OrientedPiece(g,shape,box,turns);
                             PanelAt(g,Color.FromArgb(65,fits ? Neon.Cyan : Neon.Rose),box.X,box.Y,box.Width,box.Height);
                             if (facade>=0)
                                 PanelAt(g,fits ? Neon.Cyan : Neon.Rose,box.X+size.Width/2*cell,box.Bottom,cell,5);
                         }
                         else if (show && fits && DiveWorld.Basin(kind)) session.WaterTile(g,kind,at,box,moving);
-                        else if (show && fits && (kind=="work-table" || kind.StartsWith("neoni-")) && !kind.StartsWith("neoni-grow-bed-"))
+                        else if (show && fits && DiveSession.RoomFitting(kind))
                             session.RoomPiece(g,at,kind,box,turns,moving);
                         else if (show && fits) session.OrientedPiece(g,kind,box,turns);
                         using (Pen outline=new Pen(fits ? Neon.Cyan : Neon.Rose,3)) g.DrawRectangle(outline,box);
@@ -1194,16 +1787,16 @@ namespace CapriDesktop
                 for (int i=0;i<BuildTools.Length;i++)
                 {
                     int x=12+i*ToolWidth;
-                    bool active=selection==i || i==9 && SurfaceBar;
+                    bool active=selection==ToolSlot(i) || i==9 && SurfaceBar || i==11 && DiveWorld.Hanging(kind);
                     PanelAt(g,active ? Neon.Hover : Neon.Deep,x,TopBar,ToolWidth-1,31);
-                    TextAt(g,((i+1)%10)+"  "+BuildTools[i],active ? Neon.Cyan : Neon.White,x,TopBar,ToolWidth-1,31,14);
+                    TextAt(g,(i>=10 ? "" : ((i+1)%10)+"  ")+BuildTools[i],active ? Neon.Cyan : Neon.White,x,TopBar,ToolWidth-1,31,14);
                 }
                 if (!SurfaceBar) return;
                 for (int i=0;i<SurfaceTools.Length;i++)
                 {
-                    int x=12+i*ToolWidth;
-                    PanelAt(g,selection==i+9 ? Neon.Hover : Neon.Deep,x,TopBar+32,ToolWidth-1,31);
-                    TextAt(g,SurfaceTools[i],selection==i+9 ? Neon.Cyan : Neon.White,x,TopBar+32,ToolWidth-1,31,14);
+                    Rectangle b=SurfaceButton(i);
+                    PanelAt(g,selection==i+9 ? Neon.Hover : Neon.Deep,b.X,b.Y,b.Width-1,b.Height-1);
+                    TextAt(g,SurfaceTools[i],selection==i+9 ? Neon.Cyan : Neon.White,b.X,b.Y,b.Width-1,b.Height-1,14);
                 }
             }
 
@@ -1228,8 +1821,9 @@ namespace CapriDesktop
                     selected=="move" ? "Move    •    Shift-click to carry items too" : world.BuildLabel(selected);
                 TextAt(g,title,Neon.Cyan,506,y+8,width-516,28,15,false);
                 string help=MovingAnimal!=null ? "Click grass to place    Esc cancel" : moving!=0 ? "Click to place    R rotate    Esc cancel" :
+                    DiveWorld.Hanging(selected) ? "Wheel pick    Click wall    Right lift" :
                     DiveWorld.TopItem(selected) ? "Click a surface    R rotate    Right lift" :
-                    DiveWorld.EdgeTool(selected) ? "Drag around corners    Right drag to lift" :
+                    DiveWorld.EdgeTool(selected) || selected==DiveWorld.TreeWall ? "Drag around corners    Right drag to lift" :
                     DiveWorld.AreaTool(selected) ? "Drag to build    Right drag to lift" : "Wheel pick    R rotate    Right lift";
                 TextAt(g,help,Neon.White,506,y+35,width-516,26,14,false);
             }
@@ -1241,7 +1835,8 @@ namespace CapriDesktop
                 g.TranslateTransform(w / 2, h / 2);
                 PanelAt(g, Neon.Rule, -322, -182, 644, 364);
                 PanelAt(g, Neon.Band, -320, -180, 640, 360);
-                if (household) Household(g);
+                if (festival) FestivalPanel(g);
+                else if (household) Household(g);
                 else if (choosing) Wardrobe(g);
                 else if (counter != 0) Counter(g);
                 else if (basket) Basket(g);
@@ -1257,7 +1852,7 @@ namespace CapriDesktop
                         "M opens the map. K shows materials. Z switches between close and wide.",
                         "B builds. 1 moves. R rotates. In town, 2 builds a cottage and 3 a fence.",
                         "Use the down stairs for the smithy and the up stairs for the upper room.",
-                        "J shows town projects and requests. F at a plot builds or invites a resident.",
+                        "J shows requests. F builds or invites at a plot. T chats with a resident.",
                         "1–4 gear. Space fights in caves. Press F to cast and reel at a dock.",
                         "Q eats a meal. Rest at any house bed to set your return point. R goes home.",
                         "G stores and T takes. Shift moves a stack. Esc leaves. Click to return."
@@ -1279,6 +1874,7 @@ namespace CapriDesktop
                     int x = -290 + i % 5 * 116, y = -111 + i / 5 * 88;
                     PanelAt(g, i == food ? Neon.Rule : Neon.Field, x, y, 110, 82);
                     session.Ingredient(g, i, new Rectangle(x + 35, y + 1, 40, 40));
+                    if (!home && world.InSeason(i)) TextAt(g,"+1",Neon.Amber,x+77,y+5,30,20,15);
                     TextAt(g, DiveWorld.Food[i], Neon.White, x, y + 39, 110, 20);
                     TextAt(g, world.Count(i) + (home ? "   /   " + stock[i] : ""), Neon.Amber, x, y + 58, 110, 20);
                 }
@@ -1292,18 +1888,15 @@ namespace CapriDesktop
                     PanelAt(g, Neon.Deep, -89, 111, 193, 43);
                     TextAt(g, "T   Take one", Neon.Cyan, -89, 111, 193, 43);
                 }
-                else TextAt(g, "Stand by the kitchen fridge to share food.", Neon.SheetDim, -290, 111, 384, 43, 15, false);
+                else TextAt(g, world.SeasonName+"   •   +1 crops grow faster outdoors", Neon.Amber, -290, 111, 384, 43, 15, false);
                 PanelAt(g, Neon.Deep, 112, 111, 172, 43);
                 TextAt(g, "Enter   Done", Neon.Cyan, 112, 111, 172, 43);
             }
 
-            private void ChangeFeature(int row, int by)
+            private void ChangePreset(int by)
             {
-                feature = row;
-                if (row == 0) { look = (look + 4 + by) % 4; return; }
-                look = 3;
-                int n = DiveTraveller.Options[row - 1].Length;
-                outfit[row - 1] = (outfit[row - 1] + n + by) % n;
+                int count=DiveWorld.Looks.Length;
+                look=(look+count+by)%count;
             }
 
             private void Wardrobe(Graphics g)
@@ -1311,20 +1904,16 @@ namespace CapriDesktop
                 TextAt(g, "Your traveller", Neon.White, -293, -160, 238, 36, 25);
                 PanelAt(g, Neon.Field, -286, -112, 224, 174);
                 int face = new[] { 2, 1, 0, 3 }[tick / 55 % 4];
-                session.Actor(g, look, face, tick / 5 % 4, -174, 53, 158, outfit);
-                TextAt(g, "Arrows to change   •   V to revisit", Neon.Cyan, -301, 66, 254, 31, 14);
+                session.Actor(g,look,face,tick/5%4,-174,53,158);
+                TextAt(g, "Arrows to change   \u00b7   V to revisit", Neon.Cyan, -301, 66, 254, 31, 14);
                 PanelAt(g, Neon.Deep, -286, 106, 224, 47);
-                TextAt(g, "Enter    •    Join her", Neon.Cyan, -286, 106, 224, 47, 18);
-                for (int row = 0; row < 10; row++)
+                TextAt(g, "Enter    \u00b7    Join her", Neon.Cyan, -286, 106, 224, 47, 18);
+                for (int row=0;row<DiveWorld.Looks.Length;row++)
                 {
-                    int y = -150 + row * 30;
-                    string value = row == 0 ? DiveWorld.Looks[look].Replace('-', ' ') :
-                        look == 3 ? DiveTraveller.Options[row - 1][outfit[row - 1]] : "customise";
-                    PanelAt(g, feature == row ? Neon.Rule : Neon.Field, -32, y, 328, 28);
-                    TextAt(g, DiveTraveller.Labels[row], Neon.White, -22, y, 98, 28, 15, false);
-                    TextAt(g, "‹", Neon.Cyan, 84, y, 26, 26, 21);
-                    TextAt(g, value, feature == row ? Neon.White : Neon.Cyan, 110, y, 151, 28);
-                    TextAt(g, "›", Neon.Cyan, 262, y, 26, 26, 21);
+                    int y=-112+row*60;
+                    PanelAt(g,look==row ? Neon.Rule : Neon.Field,-32,y,328,54);
+                    session.Actor(g,row,2,0,4,y+50,46);
+                    TextAt(g,DiveWorld.Looks[row],look==row ? Neon.White : Neon.Cyan,36,y,250,54,18,false);
                 }
             }
 

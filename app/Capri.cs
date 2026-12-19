@@ -4953,7 +4953,12 @@ namespace CapriDesktop
             Brain.Keeping = preferences.Remembers;
             ownNotes = Brain.MemoryPath;
             string chosen = NotesIn(preferences.Vault);
-            if (chosen != null && Directory.Exists(Path.GetDirectoryName(chosen))) { Brain.MemoryPath = chosen; Brain.VaultFolder = Path.GetDirectoryName(chosen); }
+            if (chosen != null && Directory.Exists(Path.GetDirectoryName(chosen)))
+            {
+                Brain.MemoryPath = chosen;
+                Them.Watch(chosen);
+                Brain.VaultFolder = Path.GetDirectoryName(chosen);
+            }
             Brain.Digging = !smoke;
             if (!smoke) Brain.Keeper = brain;
             if (!smoke) brain.Load(Path.Combine(data, "chat.json"));
@@ -8574,8 +8579,15 @@ namespace CapriDesktop
             heard = "startup";
             box.Prompt = "> sys: ";
             if (holiday != null) holidaySaid = now.Date;
+            Answer(++asking, Greeted(line), TalkState.Talking);
+        }
+
+        // Her hello filled once, before her chat keeps it, so the pet name kept is the one shown and said.
+        private string Greeted(string line)
+        {
+            line = Them.Fill(line);
             brain.Own(line);
-            Answer(++asking, line, TalkState.Talking);
+            return line;
         }
 
         // The day she last wished them a happy holiday, and whether her startup hello has had its turn.
@@ -13658,6 +13670,7 @@ namespace CapriDesktop
             preferences.Vault = own ? null : notes;
             SavePreferences();
             Brain.MemoryPath = notes;
+            Them.Watch(notes);
             Brain.VaultFolder = own ? null : Path.GetDirectoryName(notes);
             return own ? "Her notes are back in her own folder, and your vault keeps its copy." : "Connected. She saves her memories to " + Path.GetFileName(notes) + " in " + Path.GetDirectoryName(notes) + ".";
         }
@@ -13673,8 +13686,18 @@ namespace CapriDesktop
             if (!File.Exists(to)) { File.Copy(from, to); return; }
             string current = File.ReadAllText(to);
             System.Text.StringBuilder missing = new System.Text.StringBuilder();
+            bool havePronouns = Brain.PronounsIn(current).Length > 0;
             foreach (string line in File.ReadAllLines(from))
-                if (line.StartsWith("- ", StringComparison.Ordinal) && current.IndexOf(line.Trim(), StringComparison.OrdinalIgnoreCase) < 0) missing.Append(line.Trim()).Append('\n');
+            {
+                var entry = Brain.PronounEntry.Match(line);
+                if (entry.Success)
+                {
+                    if (havePronouns || string.IsNullOrWhiteSpace(entry.Groups[1].Value)) continue;
+                    havePronouns = true;
+                }
+                else if (!line.StartsWith("- ", StringComparison.Ordinal) || current.IndexOf(line.Trim(), StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                missing.Append(line.Trim()).Append('\n');
+            }
             if (missing.Length > 0) File.WriteAllText(to, current + (current.Length == 0 || current.EndsWith("\n", StringComparison.Ordinal) ? "" : "\n") + missing);
         }
 
@@ -28442,10 +28465,7 @@ namespace CapriDesktop
             Feel(cued ? null : Voice.FeelingOf(memeCued ?? said) ?? (fondCue == null ? null : "a bit " + fondCue));
             // A cue voice is told her mood when the line carries no feeling of its own, so a mischievous hour sounds
             // it. Her own cue always wins: it is about the line, the mood about the hour.
-            string toSay = cued ? memeCued ?? Brain.Cued(said ?? "") : said ?? "";
-            if (cued) toSay = Moodly(toSay);
-            // In front of the fond part rather than the line, for the one kind of voice that can act on it.
-            if (cued && fondCue != null) toSay = Them.Shaded(toSay, fondCue);
+            string toSay = cued ? CuedSay(ticket, said, memeCued, meme, fondCue) : said ?? "";
             string words = Voice.Spoken(toSay.Replace(Computer.Dots, "the password"), cued);
             if (speak != null && state != TalkState.Dormant) words = ModsSpeaking(words);
             if (speak == null || words.Length == 0 || state == TalkState.Dormant)
@@ -28523,6 +28543,15 @@ namespace CapriDesktop
             if (seconds > 0 && (letters < 40 || letters / seconds <= 18)) return;
             Brain.Log("voice delivery", ms, "answer=" + turn + " audio=" + audio + " current_answer=" + answerTurn + " current_audio=" + audioTurn + " text_current=" + current + " audio_current=" + audible
                 + " seconds=" + (wav == null ? "none" : seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)) + " letters=" + letters + piece);
+        }
+
+        // Her line as a cue voice gets it: her brain's cues, else her mood's, and the fond part's shade in front of it. A short
+        // line keeps one tone, so the shade only follows a warm cue; a book read aloud or a running scene keeps every cue.
+        private string CuedSay(int ticket, string said, string memeCued, bool meme, string fondCue)
+        {
+            string toSay = Moodly(memeCued ?? Brain.Cued(said ?? ""));
+            if (meme) return fondCue == null ? toSay : Them.Shaded(toSay, fondCue);
+            return Voice.Toned(toSay, fondCue, LongSpeech(ticket));
         }
 
         // Whether the voice about to speak takes her cues: one test decides both writing and speaking them.
@@ -52470,6 +52499,46 @@ namespace CapriDesktop
                     bool unrecalled = recalled.Contains("zebra stripes game") && !recalled.Contains("striped clues");
                     if (!marked || !unqueued || !unrecalled) throw new Exception("A reply that was never said stayed a memory: marked " + marked + ", out of the fold queue " + unqueued + ", left out of recall " + unrecalled);
                     checks.Add("PASS a reply cancelled before it was said is marked (not said) in the transcript, leaves the lines waiting for memories.md, and recall never offers it, even when asked");
+                    // A grown line keeps her name as a token until said: the transcript has it as she said it, theirs untouched.
+                    Brain.Transcribe("Capri", "%herName% kept the lamp lit for you.");
+                    Brain.Transcribe("You", "Is %herName% a word?");
+                    string[] namedRows = File.ReadAllLines(Path.Combine(Brain.TranscriptPath, SimTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".md"));
+                    string herRow = namedRows[namedRows.Length - 2], theirRow = namedRows[namedRows.Length - 1];
+                    if (herRow.Contains("%herName%") || !herRow.Contains(" kept the lamp lit for you.") || !theirRow.EndsWith("Is %herName% a word?", StringComparison.Ordinal))
+                        throw new Exception("A token in her line reached the transcript, or theirs was changed: " + herRow + " / " + theirRow);
+                    checks.Add("PASS a name token in a line of hers is filled in her transcript as she said it; their own words are kept as typed");
+                    // The pet name her bubble picked is the one her transcript keeps, line after line.
+                    List<string> petRows = new List<string>();
+                    for (int i = 0; i < 6; i++)
+                    {
+                        string petLine = "Come here, %petname%, lamp " + i + " is lit.";
+                        string bubble = Them.Fill(petLine);
+                        Brain.Transcribe("Capri", petLine);
+                        string[] petTranscript = File.ReadAllLines(Path.Combine(Brain.TranscriptPath, SimTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".md"));
+                        if (!petTranscript[petTranscript.Length - 1].EndsWith(" " + bubble, StringComparison.Ordinal)) petRows.Add(bubble + " / " + petTranscript[petTranscript.Length - 1]);
+                    }
+                    // Another worn model's line loses Capri's slang before it is filled; the transcript finds the same line.
+                    bool wornWas = Brain.CapriWorn;
+                    try
+                    {
+                        Brain.CapriWorn = false;
+                        string slangLine = "Come here, %petname%, choom, lamp s is lit.", slangBubble = Them.Fill(slangLine);
+                        Brain.Transcribe("Capri", slangLine);
+                        string[] slangRows = File.ReadAllLines(Path.Combine(Brain.TranscriptPath, SimTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".md"));
+                        if (slangBubble.Contains("choom")) petRows.Add("slang kept, so this can't tell: " + slangBubble);
+                        else if (!slangRows[slangRows.Length - 1].EndsWith(" " + slangBubble, StringComparison.Ordinal)) petRows.Add(slangBubble + " / " + slangRows[slangRows.Length - 1]);
+                    }
+                    finally { Brain.CapriWorn = wornWas; }
+                    // Her hello is filled before her chat keeps it: one pet name in her bubble, her chat and her transcript.
+                    for (int i = 0; i < 6; i++)
+                    {
+                        string greetedLine = Greeted("Hello, %petname%. Lamp " + i + " says hello.");
+                        string keptHello = brain.History.Count > 0 ? brain.History[brain.History.Count - 1].Content : "";
+                        string[] helloRows = File.ReadAllLines(Path.Combine(Brain.TranscriptPath, SimTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".md"));
+                        if (keptHello != greetedLine || !helloRows[helloRows.Length - 1].EndsWith(" " + greetedLine, StringComparison.Ordinal)) petRows.Add(greetedLine + " / " + keptHello + " / " + helloRows[helloRows.Length - 1]);
+                    }
+                    if (petRows.Count > 0) throw new Exception("Her transcript named them differently from her bubble: " + string.Join(" | ", petRows.ToArray()));
+                    checks.Add("PASS the pet name her bubble picked is the one in her transcript, a line without Capri's slang and her hello included");
 
                     // Recall unasked (C3): a line has to be about what they just said, two of its words or the one word of a
                     // one-word line, alone without the other half of its exchange; for one or two words in English, a match only on
@@ -52786,12 +52855,13 @@ namespace CapriDesktop
         {
             string folder = Path.Combine(Path.GetTempPath(), "capri-vault-" + Guid.NewGuid().ToString("N"));
             string oldPath = Brain.MemoryPath, oldOwn = ownNotes, oldFolder = Brain.VaultFolder, oldVault = preferences.Vault;
+            string oldWatch = Them.Watched;
             try
             {
                 string me = Path.Combine(folder, "own", "me.md"), inVault = Path.Combine(folder, "vault"), note = Path.Combine(inVault, VaultNote);
                 Directory.CreateDirectory(Path.GetDirectoryName(me));
                 Directory.CreateDirectory(inVault);
-                File.WriteAllText(me, Brain.NotesHead + "- They like cats\n");
+                File.WriteAllText(me, Brain.NotesHead + "- They like cats\n- Pronouns: he/him\n");
                 ownNotes = Brain.MemoryPath = me;
                 Brain.VaultFolder = null;
                 SetVault(note);
@@ -52799,17 +52869,23 @@ namespace CapriDesktop
                 File.AppendAllText(note, "- They play chess\n");
                 SetVault("");
                 if (Brain.MemoryPath != me || VaultHere || preferences.Vault != null || !File.ReadAllText(me).Contains("- They play chess")) throw new Exception("What she learned in the vault didn't come back with her.");
-                File.WriteAllText(note, "# Theirs\n- They like cats\n");
+                File.WriteAllText(note, "# Theirs\n- They like cats\n- Pronouns: she/her\n");
                 SetVault(note);
                 string merged = File.ReadAllText(note);
                 if (!merged.StartsWith("# Theirs", StringComparison.Ordinal) || merged.IndexOf("- They like cats", StringComparison.Ordinal) != merged.LastIndexOf("- They like cats", StringComparison.Ordinal) || !merged.Contains("- They play chess")) throw new Exception("A note already in the vault lost its lines or got doubled ones.");
                 System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, string>> vaults = VaultsIn("{\"vaults\":{\"a1\":{\"path\":" + Voice.Quote(inVault) + ",\"ts\":1},\"b2\":{\"path\":" + Voice.Quote(Path.Combine(folder, "gone")) + ",\"ts\":2}}}");
                 if (vaults.Count != 1 || vaults[0].Key != "vault" || vaults[0].Value != inVault || VaultsIn("not json").Count != 0 || NotesIn("") != null || NotesIn(note) != note || NotesIn(inVault) != Path.Combine(inVault, "me.md")) throw new Exception("Her Obsidian vault list read wrong.");
-                checks.Add("PASS Memory vault: her notes move into a vault and come back with what she learned there, a note already in it keeps its lines, and only real vaults are listed");
+                if (Them.Watched != note || Them.Fill("%he% %is%") != "She is" || Brain.PronounEntry.Matches(merged).Count != 1)
+                    throw new Exception("The vault's own pronouns were lost or duplicated.");
+                SetVault("");
+                if (Them.Watched != me || Them.Fill("%he% %is%") != "He is" || Brain.PronounEntry.Matches(File.ReadAllText(me)).Count != 1)
+                    throw new Exception("Local pronouns were lost or duplicated on return.");
+                checks.Add("PASS Memory vault: notes and spoken pronouns follow the selected file in both directions, a note already in the vault keeps its lines, and only real vaults are listed");
             }
             finally
             {
                 Brain.MemoryPath = oldPath;
+                Them.Watch(oldWatch);
                 ownNotes = oldOwn;
                 Brain.VaultFolder = oldFolder;
                 preferences.Vault = oldVault;
@@ -57367,6 +57443,7 @@ namespace CapriDesktop
             Section(checks, "SmokeMainframeSlide", delegate { mainframe.CheckPageSlide(checks); });
             Section(checks, "SmokeMainframeMove", delegate { mainframe.ShowSettings(true); string wrong = mainframe.MoveCheck() ?? mainframe.PaceCheck(); mainframe.ShowSettings(false); if (wrong != null) throw new Exception("A drag of the Mainframe: " + wrong); checks.Add("PASS a drag of the Mainframe leaves it plain and its page picture unbuilt under the mouse, composited again once let go, paced by DWM while it is on time then the refresh clock without blocking (" + mainframe.MoveTiming() + ")"); });
             Section(checks, "SmokeMainframeKeyboard", delegate { mainframe.CheckKeyboard(checks); });
+            Section(checks, "SmokePronouns", delegate { mainframe.CheckPronouns(checks, Path.Combine(output, "pronouns")); });
             Section(checks, "SmokeKeptWindows", delegate
             {
                 // Her own Workspace, made here when nothing had made it: put away after, so its approval pipe is not
@@ -57422,7 +57499,7 @@ namespace CapriDesktop
             Section(checks, "SmokeMoodKeeps", delegate { Dynamics.Keeps(checks); });
             Section(checks, "SmokeMoodRolls", delegate { Dynamics.Rolls(checks); });
             Section(checks, "SmokeFreshDefaults", delegate { SmokeFreshDefaults(checks); });
-            Section(checks, "SmokeLineRewords", delegate { Sayings.RewordCheck(checks); });
+            Section(checks, "SmokeLineRewords", delegate { Sayings.RewordCheck(checks); LocalRewords(checks); });
             Section(checks, "SmokeLineJoins", delegate { Sayings.Joins(checks); });
             Section(checks, "SmokeInsulted", delegate { Sayings.InsultCheck(checks); });
             Section(checks, "SmokeSaidPrints", delegate { Sayings.PrintCheck(checks); });
@@ -57496,6 +57573,7 @@ namespace CapriDesktop
             Section(checks, "SmokeFreeSee", delegate { Keyless.SeeCheck(checks); });
             Section(checks, "ProbeSpacingSurvey", delegate { SmokeSpacingSurvey(checks, output); });
             Section(checks, "SmokeReplyHoles", delegate { Brain.HoleCheck(checks); });
+            Section(checks, "SmokeOneTone", delegate { SmokeOneTone(checks); });
             Section(checks, "SmokeModReaches", delegate { Mods.ReachCheck(checks); });
             Section(checks, "SmokeChatTrust", delegate { Chatters.TrustCheck(checks); });
             Section(checks, "SmokeNotesKeys", delegate { string keysOut = Path.Combine(output, "notes-keys"); Directory.CreateDirectory(keysOut); SmokeNotesKeys(checks, keysOut); });
@@ -57776,6 +57854,7 @@ namespace CapriDesktop
             Section(checks, "SmokeNeoniHelpers", delegate { SmokeNeoniHelpers(checks, output); });
             Section(checks, "SmokeDayWithYou", delegate { SmokeDayWithYou(checks, output); });
             Section(checks, "SmokeHeartMark", delegate { SmokeHeartMark(checks, output); });
+            if (SmokeRun.Named("SmokeNegativeHeart")) Section(checks, "SmokeNegativeHeart", delegate { SmokeNegativeHeart(checks, output); });
             Section(checks, "SmokeTermsKept", delegate { SmokeTermsKept(checks); });
             if (SmokeRun.Named("ReportModsHere")) Section(checks, "ReportModsHere", delegate { ReportModsHere(checks, output); });
             Section(checks, "SmokeConflictsWindow", delegate { string conflictsOut = Path.Combine(output, "conflicts"); Directory.CreateDirectory(conflictsOut); SmokeConflictsWindow(checks, conflictsOut); });
@@ -57987,16 +58066,7 @@ namespace CapriDesktop
             Section(checks, "SmokePlannerWindow", delegate { SmokePlannerWindow(checks, output); });
             Section(checks, "SmokeModWeb", delegate { SmokeModWeb(checks, output); });
             Section(checks, "SmokeMapMaker", delegate { SmokeMapMaker(checks, output); });
-            Section(checks, "SmokeBlockPlacer", delegate { SmokeBlockPlacer(checks, output); });
-            Section(checks, "SmokeBlockPlacerPlay", delegate { SmokeBlockPlacer(checks, output, false, false, "Play"); });
-            Section(checks, "SmokeBlockPlacerScenes", delegate { SmokeBlockPlacer(checks, output, false, false, "Scenes"); });
-            Section(checks, "SmokeBlockPlacerFile", delegate { SmokeBlockPlacerFile(checks, output); });
-            // Both need a scratch folder; without one they skip before the page starts.
-            Section(checks, "SmokePlacerEyes", delegate { if (ScratchNamed("CAPRI_EYES_SCRATCH")) SmokeBlockPlacer(checks, output, true); else checks.Add("SKIP placer eyes: CAPRI_EYES_SCRATCH names no scratch detector folder"); });
-            // Her eyes on the card: the scratch folder only for the released file's boxes to compare with.
-            Section(checks, "SmokePlacerEyesCard", delegate { eyesOnCard = true; try { SmokeBlockPlacer(checks, output, true); } finally { eyesOnCard = false; } });
             Section(checks, "SmokeEyesCard", delegate { SmokeEyesCard(checks, output); });
-            Section(checks, "ProbePlacerLabels", delegate { if (ScratchNamed("CAPRI_LABELS_OUT", true)) SmokeBlockPlacer(checks, output, false, true); else checks.Add("SKIP placer labels: CAPRI_LABELS_OUT names no scratch folder"); });
             Section(checks, "SmokePlannerSplit", delegate { SmokePlannerSplit(checks, output); });
             Section(checks, "SmokeAnimationEditor", delegate { SmokeAnimationEditor(checks, output); });
             Section(checks, "SmokeAnimTabs", delegate { SmokeAnimTabs(checks, output); });
@@ -58219,11 +58289,13 @@ namespace CapriDesktop
             Section(checks, "SmokeScrollGlide", delegate { ScrollPanel.CheckGlide(checks); });
             Section(checks, "SmokeModPet", delegate { SmokeModPet(checks, Path.Combine(output, "mod-pet")); });
             Section(checks, "SmokeTamagotchiMod", delegate { SmokeTamagotchiMod(checks, output); });
+            Section(checks, "SmokeNeoniSettings", delegate { SmokeNeoniMod(checks, output, true); });
             Section(checks, "SmokeNeoniMod", delegate { SmokeNeoniMod(checks, output); });
             Section(checks, "SmokeNeoniHouse", delegate { SmokeNeoniHouse(checks, output); });
             Section(checks, "SmokeModPageGrip", delegate { SmokeModPageGrip(checks, output); });
-            Section(checks, "SmokeBlockTile", delegate { SmokeBlockTile(checks, output); });
-            Section(checks, "SmokeNeoniPractice", delegate { SmokeNeoniPractice(checks, output); });
+            Section(checks, "SmokeCraftCorner", delegate { SmokeCraftCorner(checks, output); });
+            Section(checks, "SmokeTownCost", delegate { SmokeTownCost(checks, output); });
+            Section(checks, "SmokeGameTiles", delegate { SmokeGameTiles(checks, output); });
             Section(checks, "SmokeDragonStory", delegate { SmokeDragonStory(checks, output); });
             Section(checks, "SmokeAniCraftGeom", delegate { SmokeAniCraftGeom(checks); });
             Section(checks, "SmokeModScale", delegate { string wrong = Mainframe.ModScaleCheck(); if (wrong != null) throw new Exception("A mod page didn't grow with the Mainframe: " + wrong); checks.Add("PASS a mod page at 150% grows its controls' places, sizes and own fonts; a font taken from its parent follows it"); });

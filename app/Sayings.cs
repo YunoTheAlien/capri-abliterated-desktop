@@ -1289,6 +1289,41 @@ namespace CapriDesktop
                 throw new Exception("A line took a part it doesn't fit, or a reply lost its parts: " + string.Join(" | ", wrong.ToArray()) + "; a reply's tail " + replyTailed + ", a reply's reacting opener " + replyReacted);
             checks.Add("PASS an ask (\"Can I have some nuggies\") and a missed-you line (\"Was it that long?\") take no tail, no mood end and only an opener that gets their attention, " + opened + " opened in 2000; a reply still takes a tail (" + replyTailed + ") and a reacting opener (" + replyReacted + ") in 500");
         }
+
+        // One tone through a short line: a cued opener and tail round a cued core leave only the first part's cue.
+        internal static void OneToneCheck(List<string> checks)
+        {
+            List<string> wrong = new List<string>();
+            string[,] cases =
+            {
+                { "[warmly] Oh, [smug] heh, okay then. [sighing] Fine.", "[warmly] Oh, heh, okay then. Fine." },
+                { "Heh, [warmly] okay then.", "[warmly] Heh, okay then." },
+                { "[happy] Hi there.", "[happy] Hi there." },
+                { "Plain line.", "Plain line." },
+            };
+            for (int at = 0; at < cases.GetLength(0); at++)
+                if (Voice.OneTone(cases[at, 0]) != cases[at, 1]) wrong.Add("\"" + cases[at, 0] + "\" gave \"" + Voice.OneTone(cases[at, 0]) + "\"");
+            Func<string, string> endWas = MoodEnd;
+            int opened = 0, tailed = 0;
+            try
+            {
+                MoodEnd = delegate(string kind) { return kind == Personalities.OpenersHeading ? "[cheerful] Moodopen." : "[sighing] moodtail."; };
+                for (int i = 0; i < 500 && wrong.Count < 5; i++)
+                {
+                    string made = Dressed("[smug] nice catch", true, false, false, Kind.Reply) ?? "";
+                    pickedFrom = null;
+                    bool open = made.IndexOf("Moodopen", StringComparison.Ordinal) >= 0, tail = made.IndexOf("moodtail", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (open) opened++;
+                    if (tail) tailed++;
+                    string lead = Voice.FeelingOf(made);
+                    if (Voice.Cue.Matches(made).Count != 1 || lead != (open ? "cheerful" : "smug")) wrong.Add(made);
+                }
+            }
+            finally { MoodEnd = endWas; }
+            if (wrong.Count > 0 || opened == 0 || tailed == 0)
+                throw new Exception("A short joined line kept more than one tone: " + string.Join(" | ", wrong.ToArray()) + "; opened " + opened + ", tailed " + tailed);
+            checks.Add("PASS one tone through a short joined line: an opener, a core and a tail each cued leave one cue, the first part's (" + opened + " opened, " + tailed + " tailed in 500)");
+        }
 #endif
 
         private static readonly Regex Greeting = new Regex(@"\b(hello|hi|hiya|hey|heya|welcome|there you are)\b", RegexOptions.IgnoreCase);
@@ -1483,6 +1518,8 @@ namespace CapriDesktop
                     With(Brain.SenpaiLive ? Interests.TailFrom ?? "interests" : "lines.md: " + (liked ? "flirting warm" : "flirting cross"));
                 }
             }
+            // Each part brings its own cue; joined, the first part's stands for the whole line, so it holds one tone.
+            if (dressedWith != null) said = Voice.OneTone(said);
             // Two or more parts joined: its smoothed line when one is kept, tokens still tokens, so nothing of theirs is sent.
             string joined = null;
             if (dressedWith != null)
@@ -1799,6 +1836,9 @@ namespace CapriDesktop
             { "how she brings it up, pleased", "I have been thinking about %it% all day.", "I keep thinking about %it%." },
         };
 
+        // More of the same, added where their lines are kept: heading, the line as shipped, its new words.
+        internal static readonly List<string[]> MoreReworded = new List<string[]>();
+
         internal static void Reword(string path)
         {
             try
@@ -1819,6 +1859,13 @@ namespace CapriDesktop
                         rows[at] = rows[at].Substring(0, rows[at].Length - rows[at].TrimStart().Length) + Reworded[each, 2];
                         changed = true;
                     }
+                    lock (MoreReworded)
+                        foreach (string[] more in MoreReworded)
+                        {
+                            if (!string.Equals(under, more[0], StringComparison.OrdinalIgnoreCase) || one != more[1]) continue;
+                            rows[at] = rows[at].Substring(0, rows[at].Length - rows[at].TrimStart().Length) + more[2];
+                            changed = true;
+                        }
                 }
                 if (changed) CapriDesktop.Notes.Put(path, string.Join(newline, rows));
             }
@@ -1832,11 +1879,14 @@ namespace CapriDesktop
             string path = Path.Combine(Path.GetTempPath(), "capri-reword-" + Guid.NewGuid().ToString("N") + ".md");
             try
             {
-                File.WriteAllText(path, "## pet rock dislikes it\r\n\r\na rock. you gave me a rock.\r\nwow. a rock. thanks!\r\nvery funny. hilarious. a rock.\r\n\r\n## something else\r\n\r\nwow. a rock. thanks.\r\n");
-                Reword(path);
+                File.WriteAllText(path, "## pet rock dislikes it\r\n\r\na rock. you gave me a rock.\r\nwow. a rock. thanks!\r\nvery funny. hilarious. a rock.\r\n\r\n## something else\r\n\r\nwow. a rock. thanks.\r\n+ An old line.\r\n");
+                string[] added = { "something else", "+ An old line.", "+ Its new words." };
+                lock (MoreReworded) MoreReworded.Add(added);
+                try { Reword(path); }
+                finally { lock (MoreReworded) MoreReworded.Remove(added); }
                 string made = File.ReadAllText(path);
                 Reword(path);
-                bool again = File.ReadAllText(path) == made;
+                bool again = File.ReadAllText(path) == made && made.Contains("+ Its new words.\r\n") && !made.Contains("+ An old line.");
                 if (!made.Contains("a rock. you gave me a rock\r\n") || made.Contains("you gave me a rock.") || !made.Contains("very funny. hilarious. a rock\r\n")
                     || !made.Contains("wow. a rock. thanks!") || !made.Contains("## something else\r\n\r\nwow. a rock. thanks.") || !again)
                     throw new Exception("A reworded stock line didn't reach lines.md as it should: " + made);

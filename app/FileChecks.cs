@@ -733,7 +733,19 @@ namespace CapriDesktop
                     foreach (string never in new[] { "Quillon", "Vale", "quilly", "kwillon", "standin", "alpha", "Testmaker", "Someone Else" })
                         if (!sentWithout(words, never)) wrong.Add("the ask holds \"" + never + "\"");
                     if (!words.Contains("[happy for %herName%] %herName% likes that.")) wrong.Add("a line naming it, in its cue too, wasn't shown with %herName%: " + words);
+                    if (!words.Contains("as their way of talking above does") || words.Contains("keep every line in first person")) wrong.Add("a model's own way of talking didn't decide how its lines speak of it");
                 }
+                string plainAsk = Keyless.Words("Sassy", "Playful", 3, "petted", new[] { "[calm] There you are." });
+                if (!plainAsk.Contains("keep every line in first person") || plainAsk.Contains("as their way of talking above does")) wrong.Add("an ask with no way of talking given didn't keep to first person");
+                // Her name for herself stays; "she" for herself goes, grown or read.
+                string[] grownSelf = { "[deadpan] Boss needs %herName%. She craves.", "[smug] %herName% is always near, boss.", "[hopeful] %herName% did good?" };
+                int keptSelf = Expansion.AddNamed("zz she grown", "petted", grownSelf);
+                string selfRead = Path.Combine(Expansion.Folder(), "zz she read.txt");
+                File.WriteAllText(selfRead, "# zz she read\n\n## petted\n\n" + string.Join("\n", grownSelf) + "\n");
+                string[] readSelf = Expansion.LinesNamed("zz she read", "petted");
+                foreach (string made in new[] { "zz she grown", "zz she read" }) Expansion.SetAsideNamed(made);
+                if (File.Exists(selfRead)) File.Delete(selfRead);
+                if (keptSelf != 2 || readSelf.Length != 2 || Array.IndexOf(readSelf, "[hopeful] %herName% did good?") < 0) wrong.Add("a line calling her she kept, or one using her name lost: grown " + keptSelf + ", read " + string.Join(" / ", readSelf));
                 foreach (string cue in Keyless.CueList.Split(','))
                 {
                     System.Text.RegularExpressions.Match known = Voice.Cue.Match(cue.Trim());
@@ -890,7 +902,7 @@ namespace CapriDesktop
                 }
             }
             if (wrong.Count > 0) throw new Exception("The grow ask under another model went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS grow asks under another model: " + asks + " asks; background and talk style sent, none of a two-word name, its parts, id, author or heard as, nested names guarding nothing, a named line shown as %herName% with its cue; cued replies kept; an ask queued before a model swap dropped; a possessive, a source, a two-letter name and a gated word each leave their section out; an old kept copy given the sections once, whole and in its line endings, their edit counted, one taken out left out of file and ask; broken replies keep no broken line, a quoted line kept whole; a two-letter stop-word name and a loose skin.json's root fields still guarded, nested ones not, a bad escape read as written; a credit phrase guarded whole; a cue-word name leaving its cue; an ask dropped on its own thread not counted; no sections, no background lines; " + piles + " piles, each model's its own and hers her old one; %herName% said as the worn name");
+            checks.Add("PASS grow asks under another model: " + asks + " asks; background and talk style sent, none of a two-word name, its parts, id, author or heard as, nested names guarding nothing, a named line shown as %herName% with its cue; cued replies kept; an ask queued before a model swap dropped; a possessive, a source, a two-letter name and a gated word each leave their section out; an old kept copy given the sections once, whole and in its line endings, their edit counted, one taken out left out of file and ask; broken replies keep no broken line, a quoted line kept whole; a two-letter stop-word name and a loose skin.json's root fields still guarded, nested ones not, a bad escape read as written; a credit phrase guarded whole; a cue-word name leaving its cue; an ask dropped on its own thread not counted; no sections, no background lines; " + piles + " piles, each model's its own and hers her old one; %herName% said as the worn name; a model's own way of talking decides whether its lines say I or its name, first person without one, and a grown line calling her she is kept out, grown or read");
         }
 
         // Every check-in path under another model: none of her lines, memes or slang, the pack's own when it has them,

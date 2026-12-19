@@ -50,8 +50,8 @@ input:focus { border-color: var(--gold); }
 #new-move-row input { width: 100%; }
 .list { flex: 1; overflow-y: auto; border-top: 1px solid var(--rule); padding: 6px 0 12px; min-height: 0; }
 .fold { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; color: var(--ink-2); padding: 8px 14px 4px; font: 12px var(--head); letter-spacing: 0.12em; text-align: left; }
-.fold .arrow { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 6px solid var(--ink-3); }
-.fold[aria-expanded="false"] .arrow { transform: rotate(-90deg); }
+.fold .arrow { width: 10px; height: 7px; flex: none; background: var(--ink-3); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.fold[aria-expanded="false"] .arrow { transform: rotate(90deg); }
 .count { background: var(--panel-3); color: var(--ink-3); border-radius: 3px; padding: 0 6px; font-size: 11px; letter-spacing: 0; }
 .row-item { display: flex; align-items: baseline; width: calc(100% - 12px); margin: 0 6px; background: none; border: 0; text-align: left; padding: 6px 12px 6px 18px; font-size: 14px; color: var(--ink); }
 .row-item:hover { background: var(--panel-2); }

@@ -17,13 +17,13 @@ namespace CapriDesktop
         internal const string Cottage="garden-house", TownBoard="neoni-community-notice-board";
         internal static readonly string[] TownKit={"move",Cottage,"picket","neoni-craft-workbench","fueled-smithy",
             "neoni-grocery-produce-display","neoni-cafe-table-for-two","neoni-public-bench","neoni-streetlight","remove",
-            "neoni-grow-bed-empty","neoni-porch-planter",Chest,"roses","apple","cherry","crates","neoni-parts-shelf","neoni-coop-fence-straight",Greenhouse,"lantern"};
+            "neoni-grow-bed-empty","neoni-porch-planter",Chest,"roses","apple","cherry","crates","neoni-parts-shelf","neoni-coop-fence-straight",Greenhouse,"lantern",TreeWall};
 
         internal bool TownMovable(int at)
         {
             if (Z(at)!=3 || At(at)!=at) return false;
             string kind=Kind(at);
-            return kind!="canopy" && kind!="pond" && !kind.StartsWith("spent-");
+            return kind!="canopy" && kind!=Ridge && kind!="pond" && !kind.StartsWith("spent-");
         }
 
         internal string TownShape(string kind,int from)
@@ -31,11 +31,22 @@ namespace CapriDesktop
             return kind=="site" ? Buildings[Array.IndexOf(S.Lots,from)] : kind;
         }
 
+        // Each cottage keeps its room when it moves. The placement ghost
+        // uses the same first vacant room as construction.
+        internal int CottageRoom(int at)
+        {
+            int to;
+            if (at!=0 && S.Travel.TryGetValue(at,out to)) return Z(to);
+            int z=12;
+            while (z<16 && S.Travel.ContainsKey(Cell(z,20,18))) z++;
+            return z;
+        }
+
         // Return travel belongs to the interior even for an unopened shop.
         private int ExitFor(int from,string kind)
         {
             if (kind=="home") return 2220;
-            if (kind=="mouth") return 42320;
+            if (kind=="mouth") return GlowExit;
             if (kind==Cottage) return from==0 ? 0 : Cell(Z(S.Travel[from]),20,18);
             int i=Array.IndexOf(S.Lots,from);
             return i<0 ? 0 : Cell(7+i,20,18);
@@ -54,6 +65,7 @@ namespace CapriDesktop
 
         private bool TownFits(int at,string kind,int turns,int from)
         {
+            if (kind==TreeWall && (OnStreet(at) || S.Floors.ContainsKey(at))) return false;
             if (kind=="move" || kind=="remove") return false;
             if (from==0 && Array.IndexOf(TownKit,kind)<0) return false;
             string shape=TownShape(kind,from);
@@ -70,11 +82,12 @@ namespace CapriDesktop
 
         // An existing inaccessible corner of a legacy map is harmless. Never
         // disconnect a previously reachable street, doorstep or interaction.
-        private bool TownAccess(HashSet<int> after,HashSet<int> footprint,int at,int moving)
+        private bool TownAccess(HashSet<int> after,HashSet<int> footprint,int at,int moving,bool planting)
         {
             if (!after.Contains(-at)) { Message="Leave room to approach"; return false; }
             foreach (int p in Accessible(null,0,0,null))
-                if (p!= -moving && !after.Contains(p) && !footprint.Contains(p))
+                if (p!= -moving && !after.Contains(p) && !footprint.Contains(p) &&
+                    !(planting && p<0 && (Kind(-p)=="canopy" || Kind(-p)==TreeWall || Kind(-p)==Ridge)))
                 { Message="Keep a walking route open"; return false; }
             return true;
         }
@@ -104,6 +117,7 @@ namespace CapriDesktop
             int crop;
             long watered;
             bool planted=S.Plantings.TryGetValue(from,out crop);
+            bool seasonal=S.SeasonalBeds.Contains(from);
             bool wet=S.Watered.TryGetValue(from,out watered);
             bool timed=S.Due.TryGetValue(from,out due);
             int lot=Array.IndexOf(S.Lots,from);
@@ -113,6 +127,7 @@ namespace CapriDesktop
             Put(at,kind);
             if (timed) S.Due[at]=due;
             if (planted) S.Plantings[at]=crop;
+            if (seasonal) S.SeasonalBeds.Add(at);
             if (wet) S.Watered[at]=watered;
             MoveStorage(from,at);
             if (S.Lights.Remove(from)) S.Lights[at]=true;
@@ -138,8 +153,7 @@ namespace CapriDesktop
                 return false;
             }
             if (kind!=Cottage) return true;
-            int z=12;
-            while (z<16 && S.Travel.ContainsKey(Cell(z,20,18))) z++;
+            int z=CottageRoom(0);
             if (z==16) { Message="Four cottages built. Use Move to relocate one"; return false; }
             if (S.Boards<Cost(kind)) { Message="Need eight boards"; return false; }
             if (!TownFits(p,kind,0,0)) { Message="Leave the front step clear"; return false; }
@@ -172,9 +186,15 @@ namespace CapriDesktop
             30610,31704,32504,33113,33127,32457,31257,30529,33219,30515,33147
         };
 
+        // Spare sites at the sides of the woods take displaced resources.
+        // They don't clear border trees or add extra plants on first load.
+        private static readonly List<int> GrowthGlades=new List<int>(Glades) {
+            34607,35019,34430,33255,34356,35141
+        };
+
         internal static bool InGlade(int p)
         {
-            foreach (int c in Glades)
+            foreach (int c in GrowthGlades)
             {
                 int dx=X(p)-X(c),dy=Y(p)-Y(c);
                 if (Z(p)==Z(c) && dx*dx+dy*dy<=6) return true;
@@ -279,6 +299,22 @@ namespace CapriDesktop
                 Put(spare,"picket");
         }
 
+        private void FitGardenLight()
+        {
+            // The old garden posts were fixed decorations outside the house
+            // kit. Only upgrade the original pair beside the starter beds.
+            S.GardenLighting=true;
+            Dirty=true;
+            if (Kind(2220)!="lane" || Kind(1921)!="neoni-porch-planter" ||
+                !CropTile(Kind(2018)) || !CropTile(Kind(2022))) return;
+            foreach (int p in new[]{2118,2122})
+                if (At(p)!=p || Kind(p)!="lantern" || Turn(p)!=0 || S.Lights.ContainsKey(p) ||
+                    S.Floors.ContainsKey(p) || Covered(p)) return;
+            Remove(2122);
+            S.Turns[2118]=2;
+            S.Lights[2118]=true;
+        }
+
         private void SpaceLanterns()
         {
             SinglePost(30619,30622); // cave
@@ -303,7 +339,6 @@ namespace CapriDesktop
             SetBack(31117,"neoni-streetlight",31316,31215,31321);
             SetBack(31339,"guidepost",31342,31442);
             SetBack(31214,"roses",31217,30907);
-            SetBack(31216,"courier",31215,31218);
             SetBack(31013,"lantern",30811,30810);
             SetBack(30621,"lantern",30622,30623);
             SetBack(31417,"neoni-public-bench",31317,31217);
@@ -345,7 +380,7 @@ namespace CapriDesktop
                 Put(161217,"neoni-single-bed");
                 Put(161218,"neoni-bedside-table");
                 Put(161222,"neoni-low-bookshelf");
-                Put(161522,"neoni-coffee-table");
+                Put(161622,"neoni-coffee-table");
                 Put(161422,"neoni-armchair");
                 Put(161517,CounterTile);
                 Put(161518,CounterTile);
@@ -536,6 +571,129 @@ namespace CapriDesktop
             Dirty=true;
         }
 
+        internal const string Ridge="woodland-ridge";
+
+        // The permanent north boundary and the ledges behind the mine form
+        // one mountain. Project only existing solid terrain, leaving the door,
+        // either shoulder of the path and any player edits in their own layer.
+        internal static bool MineBank(int p)
+        {
+            return p>=30115 && p<=30525 && Math.Abs(X(p)-20)<=(Y(p)==1 ? 4 : 5);
+        }
+
+        internal bool RockEdge(int p)
+        {
+            string kind=Kind(p);
+            return kind==Ridge || (kind=="canopy" && MineBank(p));
+        }
+
+        // Plan in small groups. A custom plot can interrupt a bluff without
+        // rerolling any other part of the player's town. Each row is read
+        // west to east. Rock, treeline, bench (two cells) and lantern.
+        private void ForestLandmarks()
+        {
+            // The mine is set into a cut between the two northern shops.
+            Outcrop(30214,"..TTTTTTTTT","..##########",".###########","...#....##");
+            // Maple gate and the overlook on the inside of the bend.
+            Outcrop(33402,"TT.","TTT...","TTT###","TT.###","TT..##");
+            Outcrop(33313,"...####..","..#######","..##..","","","....B..L");
+            // Two staggered toes give the bamboo trail a southern recess.
+            Outcrop(34903,".###",".T####","....##","","T....TTTT","TTTTTTTTT","......T");
+            Outcrop(35214,".##....","####.##",".######TT",".TTTTTTTT");
+            // A stone shelf above the trout pier faces its approach.
+            Outcrop(33227,"..##",".####..","..##.L");
+            // Cedar pass. Leave a north-south cut at x52.
+            Outcrop(33238,".###","#####","##.");
+            Outcrop(33547,"..###...##TTTT","..###..##TTTTT",".###....##TTTT","..##...####TTT",".........#TTTT");
+            Outcrop(33839,"..##",".B..L");
+            // The wisteria bank shelters a pocket just off the bridge and
+            // another at the end of the eastern path.
+            Outcrop(34248,"##...##",".#####","..B..L");
+            Outcrop(34854,"..TTTTT",".###TTT",".##.TTT","..#.TTT","....TTT");
+            Outcrop(35244,".###...##","####..###","TTT###TTTTTT","TTTTTTTTTTTT");
+            Outcrop(34943,"..##",".#");
+            Outcrop(34927,"..##",".###.L");
+            S.ForestLandmarks=true;
+            Dirty=true;
+        }
+
+        private bool LandscapeSpace(int p)
+        {
+            if (!TownGround(p) || OnStreet(p) || TreeSite(p) || At(p)!=0 || Reserved(p) ||
+                S.Floors.ContainsKey(p) || S.Cleared.Contains(p) || Dock(X(p),Y(p))>=0) return false;
+            foreach (int d in Steps)
+                if (S.Edges.ContainsKey(Edge(p,p+d))) return false;
+            return true;
+        }
+
+        // Flood from the public crossing, independent of which floor was saved.
+        // Retain approaches to objects as well as every open square outside
+        // the candidate. River water cannot serve as an alternate route.
+        private HashSet<int> TrailAccess(HashSet<int> plan,int start)
+        {
+            var seen=new HashSet<int> {start};
+            var open=new Queue<int>();
+            open.Enqueue(start);
+            while (open.Count>0)
+            {
+                int p=open.Dequeue();
+                foreach (int d in Steps)
+                {
+                    int q=p+d;
+                    if (seen.Contains(q) || !Inside(q) || !Passage(p,q) || plan.Contains(q)) continue;
+                    if (Traversable(q)) { seen.Add(q); open.Enqueue(q); }
+                    else if (At(q)!=0 && Kind(q)!="canopy" && Kind(q)!=Ridge && Kind(q)!="pond")
+                        seen.Add(-At(q));
+                }
+            }
+            return seen;
+        }
+
+        private void Outcrop(int origin,params string[] rows)
+        {
+            var additions=new Dictionary<int,string>();
+            var plan=new HashSet<int>();
+            for (int row=0;row<rows.Length;row++)
+                for (int col=0;col<rows[row].Length;col++)
+                {
+                    char c=rows[row][col];
+                    int p=origin+row*100+col;
+                    if (c=='.' || !LandscapeSpace(p)) continue;
+                    if (c=='B')
+                    {
+                        if (!LandscapeSpace(p+1)) continue;
+                        plan.Add(p+1);
+                    }
+                    additions.Add(p,c=='#' ? Ridge : c=='T' ? "canopy" : c=='B' ? "neoni-public-bench" : "lantern");
+                    plan.Add(p);
+                }
+            // A permanent tree must be part of the border, never an isolated
+            // unharvestable trunk left behind by an edited plot.
+            var fringe=new HashSet<int>();
+            var pending=new Queue<int>();
+            foreach (var pair in additions)
+                if (pair.Value=="canopy")
+                {
+                    fringe.Add(pair.Key);
+                    foreach (int d in Steps) if (Kind(pair.Key+d)=="canopy") pending.Enqueue(pair.Key);
+                }
+            while (pending.Count>0)
+            {
+                int p=pending.Dequeue();
+                if (fringe.Remove(p)) foreach (int d in Steps) pending.Enqueue(p+d);
+            }
+            foreach (int p in fringe) { plan.Remove(p); additions.Remove(p); }
+            const int start=34635;
+            if (plan.Count==0 || !Free(start)) return;
+            var after=TrailAccess(plan,start);
+            foreach (int p in TrailAccess(new HashSet<int>(),start))
+                if (!plan.Contains(p) && !after.Contains(p)) return;
+            foreach (var pair in additions)
+                if (pair.Value=="neoni-public-bench" && !after.Contains(pair.Key+100) ||
+                    pair.Value=="lantern" && !after.Contains(pair.Key+100) && !after.Contains(pair.Key+1) && !after.Contains(pair.Key-1)) return;
+            foreach (var pair in additions) Put(pair.Key,pair.Value);
+        }
+
         private bool Reforest(int origin)
         {
             int first=random.Next(WoodSites.Length);
@@ -629,11 +787,11 @@ namespace CapriDesktop
             {
                 DiveGrowth entry=S.Regrowth[i];
                 if (entry.Due>now) continue;
-                int first=random.Next(Glades.Length);
+                int first=random.Next(GrowthGlades.Count);
                 bool grew=Z(entry.Origin)==3 && entry.Kind=="tree" && Reforest(entry.Origin);
-                for (int j=0;j<Glades.Length && !grew;j++)
+                for (int j=0;j<GrowthGlades.Count && !grew;j++)
                 {
-                    int center=Glades[(first+j)%Glades.Length];
+                    int center=GrowthGlades[(first+j)%GrowthGlades.Count];
                     if (Z(center)==Z(entry.Origin)) grew=PlantWild(center,entry.Kind,entry.Origin);
                 }
                 if (grew) S.Regrowth.RemoveAt(i);

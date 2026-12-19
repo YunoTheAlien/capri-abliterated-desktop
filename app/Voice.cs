@@ -380,6 +380,32 @@ namespace CapriDesktop
             return cued.Append(plain, at, plain.Length - at).Append(last).ToString();
         }
 
+        // One tone through a short line: its first cue goes in front and stands for all of it, the rest come out. A pitch
+        // jumping high to low within a few words was jarring; a book reading or a long scene keeps every change.
+        internal static string OneTone(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text ?? "";
+            MatchCollection cues = Cue.Matches(text);
+            if (cues.Count < 2 && (cues.Count == 0 || text.Substring(0, cues[0].Index).Trim().Length == 0)) return text;
+            string rest = Uncued(text);
+            return rest.Length == 0 ? cues[0].Value : cues[0].Value + " " + rest;
+        }
+
+        // A warm cue, after which a fond name's softer shade is the same tone carried on rather than a new one.
+        private static readonly Regex Warm = new Regex(@"^(?:(?:very|slightly|really|so|quite|a bit|a little|extremely|super|kind of|kinda)\s+)?(?:tender|warm|soft|sweet|affection|lov|happ|proud|cheer|gentl)", RegexOptions.IgnoreCase);
+
+        internal static bool WarmCue(string cue) { return !string.IsNullOrEmpty(cue) && Warm.IsMatch(cue.Trim()); }
+
+        // Her reply as a cue voice says it: a short one keeps one tone, its fond name shaded only after a warm cue (or none);
+        // a long one (a book read aloud, a running scene) keeps every cue it has.
+        internal static string Toned(string toSay, string fondCue, bool longText)
+        {
+            if (longText) return fondCue == null ? toSay : Them.Shaded(toSay, fondCue);
+            string said = OneTone(toSay ?? "");
+            string lead = FeelingOf(said);
+            return fondCue != null && (lead == null || WarmCue(lead)) ? Them.Shaded(said, fondCue) : said;
+        }
+
         private static readonly string[,] Respelled = { { "chooms", "chewms" }, { "choom", "chewm" }, { "preem", "preme" }, { "yezzirrr", "yessirrr" } };
 
         internal static string Sayable(string text) { return Swap(Plain(text), 0, 1); }

@@ -67,7 +67,7 @@ namespace CapriDesktop
             {
                 try
                 {
-                    ModFile read = ReadHeader(Words(File.ReadAllBytes(file)));
+                    ModFile read = ReadHeader(Words(ReadCodeImport(file)));
                     bool off = Array.IndexOf(StarterPackOff, read.Id) >= 0;
                     if (off)
                     {
@@ -134,6 +134,9 @@ namespace CapriDesktop
                     if (bytes == null) { checks.Add("LIMIT The starter pack: this build doesn't carry " + one.Key + " to serve, so it wasn't checked"); return; }
                     served[one.Key] = bytes;
                 }
+                // Exercise a signed update larger than the normal cap and different from the bundled copy.
+                served["neoni"] = System.Text.Encoding.UTF8.GetBytes(Words(served["neoni"]) + "\n// Starter check\n"
+                    + new string(' ', Math.Max(1, LargestCode - served["neoni"].Length)));
                 // Neoni's pictures zipped as the directory serves them.
                 List<string> pictureNames = new List<string>();
                 byte[] art;
@@ -153,7 +156,14 @@ namespace CapriDesktop
                 string entries = "";
                 foreach (KeyValuePair<string, byte[]> one in served)
                     entries += (entries.Length > 0 ? "," : "") + "{\"path\":\"mods/" + one.Key + "/" + fileOf[one.Key] + "\",\"type\":\"blob\",\"size\":" + one.Value.Length + ",\"sha\":\"" + ModDirectory.BlobSha(one.Value) + "\"}";
-                entries += ",{\"path\":\"mods/neoni/art.zip\",\"type\":\"blob\",\"size\":" + art.Length + ",\"sha\":\"" + ModDirectory.BlobSha(art) + "\"}";
+                Func<byte[], string> digest = delegate(byte[] data)
+                {
+                    using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+                        return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+                };
+                List<byte[]> parts = null;
+                byte[] manifest = null;
+                string tree = null;
                 using (System.Security.Cryptography.RSACryptoServiceProvider key = new System.Security.Cryptography.RSACryptoServiceProvider(2048))
                 {
                     key.PersistKeyInCsp = false;
@@ -168,46 +178,76 @@ namespace CapriDesktop
                     {
                         if (!online) throw new System.Net.WebException("offline");
                         asked++;
-                        if (url.EndsWith("/mods-tree.json", StringComparison.Ordinal)) return System.Text.Encoding.UTF8.GetBytes("{\"tag\":\"v1.1\",\"tree\":[" + entries + "]}");
+                        if (url.EndsWith("/mods-tree.json", StringComparison.Ordinal)) return System.Text.Encoding.UTF8.GetBytes("{\"tag\":\"v1.1\",\"tree\":[" + tree + "]}");
                         if (url.EndsWith("/mods-index.json", StringComparison.Ordinal)) return System.Text.Encoding.UTF8.GetBytes("{\"format\":1,\"mods\":[]}");
                         if (url.EndsWith("/" + TrustedFile, StringComparison.Ordinal)) return signed;
                         if (url.EndsWith("/neoni-art.zip", StringComparison.Ordinal)) return art;
+                        if (url.EndsWith("/neoni-art.zip.manifest.json", StringComparison.Ordinal)) return manifest;
+                        for (int n = 0; n < parts.Count; n++) if (url.EndsWith("/neoni-art.zip.part" + (n + 1).ToString("D3"), StringComparison.Ordinal)) return parts[n];
                         foreach (KeyValuePair<string, string> one in fileOf) if (url.EndsWith("/" + one.Value, StringComparison.Ordinal)) return served[one.Key];
                         throw new System.Net.WebException("not in the stand-in: " + url);
                     };
                     IgnoreCarried = true;
                     UntestedForChecks = false;
-                    ModDirectory.KeptFolder = Path.Combine(root, "kept");
-                    string data = Path.Combine(root, "data"), under = Path.Combine(root, "downloads");
-                    Directory.CreateDirectory(Path.Combine(data, "mods"));
-                    Mods list = new Mods(data);
                     List<string> wrong = new List<string>();
-                    // A picture of Neoni's already there (theirs, or kept from before) stays as it is.
-                    string pictures = Path.Combine(list.HomeOf("neoni"), "neoni-data", "art"), kept = Path.Combine(pictures, pictureNames[0]);
-                    Directory.CreateDirectory(pictures);
-                    File.WriteAllText(kept, "theirs");
-                    // Offline: nothing laid, all four still wanted.
-                    try { FetchStarters(StartersNeeded(data), under); wrong.Add("an offline directory didn't throw"); }
-                    catch (Exception) { }
-                    if (StartersNeeded(data).Count != 4) wrong.Add("offline, " + StartersNeeded(data).Count + " starters still wanted, not 4");
-                    // Online: laid in without asking, the pet game left out as it isn't signed.
-                    online = true;
-                    List<string> laid = list.LayStarters(FetchStarters(StartersNeeded(data), under), false);
-                    string laidSaid = string.Join(", ", laid.ToArray());
-                    if (laidSaid != "screensaver, neoni, startup-intros") wrong.Add("laid " + laidSaid + ", not screensaver, neoni and startup-intros");
-                    HashSet<string> off = list.Off();
-                    if (!off.Contains("neoni") || off.Contains("screensaver") || off.Contains("startup-intros")) wrong.Add("off after laying: " + string.Join(", ", new List<string>(off).ToArray()));
-                    foreach (string id in new[] { "screensaver", "neoni", "startup-intros" })
-                        if (!list.All.Exists(mod => mod.File.Id == id)) wrong.Add(id + " isn't in the list");
-                    Dictionary<string, string> stocked = Pairs(Path.Combine(data, "mods", StockedFile));
-                    if (!stocked.ContainsKey("neoni") || stocked.ContainsKey("tamagotchi")) wrong.Add("stocked.txt: " + string.Join(", ", new List<string>(stocked.Keys).ToArray()));
-                    if (File.ReadAllText(kept) != "theirs") wrong.Add("a picture already there was laid over");
-                    foreach (string name in pictureNames) if (!ModWeb.Has(pictures, name)) wrong.Add("Neoni's " + name + " wasn't laid");
-                    if (Directory.Exists(under) && Directory.GetFiles(under, "*", SearchOption.AllDirectories).Length > 0) wrong.Add("downloads were left behind");
-                    // The next start: only the pet game wanted; one taken out stays out.
-                    File.Delete(list.All.Find(mod => mod.File.Id == "screensaver").Path);
-                    List<string> next = StartersNeeded(data);
-                    if (next.Count != 1 || next[0] != "tamagotchi") wrong.Add("the next start wants " + string.Join(", ", next.ToArray()) + ", not the pet game alone");
+                    // The store's parts are 45 MB; a 25 MB manifest made before that is still read, checked once more on its own.
+                    foreach (int partSize in new[] { 45000000, 25000000 })
+                    {
+                        bool legacy = partSize != 45000000;
+                        parts = new List<byte[]>();
+                        for (int at = 0; art.Length > partSize && at < art.Length; at += partSize)
+                        {
+                            byte[] part = new byte[Math.Min(partSize, art.Length - at)];
+                            Buffer.BlockCopy(art, at, part, 0, part.Length);
+                            parts.Add(part);
+                        }
+                        manifest = System.Text.Encoding.UTF8.GetBytes("{\"format\":1,\"file\":\"neoni-art.zip\",\"size\":" + art.Length + ",\"partSize\":" + partSize
+                            + ",\"parts\":[" + string.Join(",", parts.ConvertAll(part => "\"" + digest(part) + "\"").ToArray()) + "]}");
+                        tree = entries + ",{\"path\":\"mods/neoni/art.zip\",\"type\":\"" + (parts.Count > 0 ? "multipart" : "blob") + "\",\"size\":" + art.Length + ",\"sha\":\"" + ModDirectory.BlobSha(art) + "\""
+                            + (parts.Count > 0 ? ",\"manifest\":\"" + digest(manifest) + "\"" : "") + "}";
+                        string run = Path.Combine(root, partSize.ToString());
+                        ModDirectory.KeptFolder = Path.Combine(run, "kept");
+                        string data = Path.Combine(run, "data"), under = Path.Combine(run, "downloads");
+                        Directory.CreateDirectory(Path.Combine(data, "mods"));
+                        Mods list = new Mods(data);
+                        online = false;
+                        if (legacy)
+                        {
+                            online = true;
+                            list.LayStarters(FetchStarters(StartersNeeded(data), under), false);
+                            string pictured = Path.Combine(list.HomeOf("neoni"), "neoni-data", "art");
+                            if (!list.All.Exists(mod => mod.File.Id == "neoni")) wrong.Add("from 25 MB parts, neoni isn't in the list");
+                            else if (!pictureNames.TrueForAll(name => ModWeb.Has(pictured, name))) wrong.Add("from 25 MB parts, Neoni's pictures weren't all laid");
+                            if (Directory.Exists(under) && Directory.GetFiles(under, "*", SearchOption.AllDirectories).Length > 0) wrong.Add("from 25 MB parts, downloads were left behind");
+                            continue;
+                        }
+                        // A picture of Neoni's already there (theirs, or kept from before) stays as it is.
+                        string pictures = Path.Combine(list.HomeOf("neoni"), "neoni-data", "art"), kept = Path.Combine(pictures, pictureNames[0]);
+                        Directory.CreateDirectory(pictures);
+                        File.WriteAllText(kept, "theirs");
+                        // Offline: nothing laid, all four still wanted.
+                        try { FetchStarters(StartersNeeded(data), under); wrong.Add("an offline directory didn't throw"); }
+                        catch (Exception) { }
+                        if (StartersNeeded(data).Count != 4) wrong.Add("offline, " + StartersNeeded(data).Count + " starters still wanted, not 4");
+                        // Online: laid in without asking, the pet game left out as it isn't signed.
+                        online = true;
+                        List<string> laid = list.LayStarters(FetchStarters(StartersNeeded(data), under), false);
+                        string laidSaid = string.Join(", ", laid.ToArray());
+                        if (laidSaid != "screensaver, neoni, startup-intros") wrong.Add("laid " + laidSaid + ", not screensaver, neoni and startup-intros");
+                        HashSet<string> off = list.Off();
+                        if (!off.Contains("neoni") || off.Contains("screensaver") || off.Contains("startup-intros")) wrong.Add("off after laying: " + string.Join(", ", new List<string>(off).ToArray()));
+                        foreach (string id in new[] { "screensaver", "neoni", "startup-intros" })
+                            if (!list.All.Exists(mod => mod.File.Id == id)) wrong.Add(id + " isn't in the list");
+                        Dictionary<string, string> stocked = Pairs(Path.Combine(data, "mods", StockedFile));
+                        if (!stocked.ContainsKey("neoni") || stocked.ContainsKey("tamagotchi")) wrong.Add("stocked.txt: " + string.Join(", ", new List<string>(stocked.Keys).ToArray()));
+                        if (File.ReadAllText(kept) != "theirs") wrong.Add("a picture already there was laid over");
+                        foreach (string name in pictureNames) if (!ModWeb.Has(pictures, name)) wrong.Add("Neoni's " + name + " wasn't laid");
+                        if (Directory.Exists(under) && Directory.GetFiles(under, "*", SearchOption.AllDirectories).Length > 0) wrong.Add("downloads were left behind");
+                        // The next start: only the pet game wanted; one taken out stays out.
+                        File.Delete(list.All.Find(mod => mod.File.Id == "screensaver").Path);
+                        List<string> next = StartersNeeded(data);
+                        if (next.Count != 1 || next[0] != "tamagotchi") wrong.Add("the next start wants " + string.Join(", ", next.ToArray()) + ", not the pet game alone");
+                    }
                     if (wrong.Count > 0) throw new Exception("The starter pack: " + string.Join("; ", wrong.ToArray()));
                 }
             }
@@ -223,7 +263,7 @@ namespace CapriDesktop
                 lock (trustedGate) trustedRead = null;
                 try { Directory.Delete(root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
-            checks.Add("PASS the starter pack from our mods directory, as a build carrying none: nothing laid offline; then the screensaver, Neoni and Startup Intros laid in without asking (Neoni off, its pictures beside it, one already there kept), one off our signed list left out; the next start wants only that one, and one taken out stays out");
+            checks.Add("PASS the starter pack from our mods directory, as a build carrying none: nothing laid offline; then the screensaver, Neoni and Startup Intros laid in without asking (Neoni off, its pictures beside it, one already there kept), one off our signed list left out; the next start wants only that one, and one taken out stays out; Neoni's pictures come in 45 MB parts, and from 25 MB parts too");
         }
 #endif
     }

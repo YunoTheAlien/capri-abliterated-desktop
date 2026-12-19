@@ -136,6 +136,10 @@ namespace CapriDesktop
         internal bool NoAiRowShown = true;
         private int tier;
         private readonly Entry nickname;
+        private readonly Key pronouns;
+        private readonly ContextMenuStrip pronounMenu;
+        private static readonly string[] PronounNames = { "He/him", "She/her", "They/them", "Any" };
+        private static readonly string[] PronounValues = { "he/him", "she/her", "they/them", "any" };
         private readonly Key showHide;
         private readonly Key perch;
         private readonly Slider sizeSlider;
@@ -795,8 +799,8 @@ namespace CapriDesktop
             personalityKey.AccessibleName = "Her personality: edit personality.md, or put her default back";
             // Her own font fits all three on this row. Windows' fallback font is wider, so there they end in dots rather than spill.
             personalityKey.Ellipsis = notesKey.Ellipsis = filesKey.Ellipsis = true;
-            // YOU's rows and VOICE down to Hearing were built a row lower; they move up once Hearing is built, now that the
-            // language row is VOICE's I speak.
+            // YOU's rows were built a row lower. They move up once Hearing is built; VOICE keeps its established place now
+            // that YOU has a Pronouns row of its own.
             int youFrom = Controls.Count;
             // A label of its own, so the question still shows once a name is saved in the box.
             Dictionary<string, Control> youRows = HerPanel(YouRowsTree, 0, 58, small, false);
@@ -805,7 +809,18 @@ namespace CapriDesktop
             nickname.Box.AccessibleName = "What should she call you?";
             nickname.Box.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; UseNickname(); } };
             Explain(youRows["Save"], "What should she call you?");
+            pronounMenu = Dropdown();
+            pronounMenu.AccessibleName = "Pronouns choices";
+            pronouns = (Key)youRows["Pronouns"];
+            pronouns.AccessibleName = "Your pronouns, kept in me.md";
+            pronouns.Ellipsis = true;
+            for (int i = 0; i < PronounNames.Length; i++)
+            {
+                int choice = i;
+                pronounMenu.Items.Add(Choice(PronounNames[i], false, delegate { SetPronouns(choice); }));
+            }
             // VOICE, from its trees (VoiceTree, VoiceTalkTree), her Hearing row and hidden voice sliders between the two parts.
+            int voiceFrom = Controls.Count;
             Dictionary<string, Control> voiceRows = HerPanel(VoiceTree, 0, 180, small);
             // Her voice window opens from VOICE's band. It holds the layers and a voice per personality and mood,
             // so it is named for what it opens rather than for one of the things inside it.
@@ -1002,6 +1017,8 @@ namespace CapriDesktop
             keysNote.AutoEllipsis = true;
             keysNote.Size = new Size(328, 20);
             ((Note)keysNote).Hovers = true;
+            // Reserve the new row before saving positions for voice changes and scaling.
+            for (int i = voiceFrom; i < Controls.Count; i++) Controls[i].Top += Row;
             for (int i = afterVoice; i < Controls.Count; i++)
             {
                 Controls[i].Top += Row * 2 + 22 + MixRows - Row * 4 + AnswerRow;
@@ -1675,9 +1692,127 @@ namespace CapriDesktop
             nickname.Box.Text = capri.Nickname;
         }
 
+        // A missing line stays missing: They/them is the neutral display and prompt fallback, not a choice made for them.
+        private string PronounName()
+        {
+            string kept = Brain.PronounsIn(Brain.Notes());
+            if (string.Equals(kept, "any pronouns", StringComparison.OrdinalIgnoreCase)) kept = "any";
+            for (int i = 0; i < PronounValues.Length; i++)
+                if (string.Equals(kept, PronounValues[i], StringComparison.OrdinalIgnoreCase)) return PronounNames[i];
+            return kept.Length == 0 ? PronounNames[2] : kept;
+        }
+
+        private long pronounStamp = -1;
+        private string pronounPath;
+
+        private void SyncPronouns(bool force = true)
+        {
+            string path = Brain.MemoryPath;
+            long stamp = Stamps.Of(path);
+            if (!force && stamp == pronounStamp && path == pronounPath) return;
+            pronounPath = path;
+            pronounStamp = stamp;
+            string shown = PronounName();
+            pronouns.Text = shown;
+            for (int i = 0; i < pronounMenu.Items.Count; i++)
+            {
+                ToolStripMenuItem item = pronounMenu.Items[i] as ToolStripMenuItem;
+                if (item != null) item.Checked = string.Equals(shown, PronounNames[i], StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        private void ShowPronouns()
+        {
+            SyncPronouns();
+            pronounMenu.Show(pronouns, new Point(0, pronouns.Height));
+        }
+
+        private void SetPronouns(int choice)
+        {
+            if (choice < 0 || choice >= PronounValues.Length) return;
+            string problem = Brain.Jot("Pronouns", PronounValues[choice]);
+            if (problem != null) { capri.Say(problem); return; }
+            SyncPronouns();
+        }
+
         internal string NicknameShown { get { return nickname.Box.Text; } }
 
         internal void TypeNickname(string typed) { nickname.Box.Text = typed; UseNickname(); }
+
+#if CHECKS
+        private string PronounsShown { get { return pronouns.Text; } }
+        internal void CheckPronouns(List<string> checks, string output)
+        {
+            System.IO.Directory.CreateDirectory(output);
+            string path = System.IO.Path.Combine(output, "me.md");
+            string memoryWas = Brain.MemoryPath, watchedWas = Them.Watched;
+            List<string> wrong = new List<string>();
+            try
+            {
+                Brain.MemoryPath = path;
+                Them.Watch(path);
+                System.IO.File.WriteAllText(path, "# What Neon remembers about you\r\n\r\n- Into: games\r\n");
+                SyncPronouns();
+                if (PronounsShown != "They/them" || Brain.PronounsUnsaid() != Brain.TheyThem || System.IO.File.ReadAllText(path).IndexOf("Pronouns:", StringComparison.OrdinalIgnoreCase) >= 0)
+                    wrong.Add("no line showed " + PronounsShown + " or changed the neutral fallback");
+
+                string[] genders = { "boy", "girl", null, null };
+                for (int i = 0; i < PronounValues.Length; i++)
+                {
+                    pronounMenu.Items[i].PerformClick();
+                    for (int j = 0; j < PronounValues.Length; j++)
+                        if (((ToolStripMenuItem)pronounMenu.Items[j]).Checked != (i == j)) wrong.Add("wrong check mark after " + PronounNames[i]);
+                    string notes = System.IO.File.ReadAllText(path), gender = Them.Fill("Good %gender%.");
+                    if (PronounsShown != PronounNames[i] || notes.IndexOf("- Pronouns: " + PronounValues[i], StringComparison.OrdinalIgnoreCase) < 0)
+                        wrong.Add(PronounNames[i] + " did not save and read back");
+                    if (genders[i] != null && gender != "Good " + genders[i] + ".") wrong.Add(PronounNames[i] + " made %gender% " + gender);
+                }
+
+                System.IO.File.WriteAllText(path, "# What Neon remembers about you\r\n\r\n- Pronouns: xe/xem\r\n- Into: games\r\n");
+                Them.Watch(path);
+                SyncPronouns();
+                if (PronounsShown != "xe/xem") wrong.Add("custom pronouns read back as " + PronounsShown);
+                string tail = "";
+                for (int i = 0; i < 45; i++) tail += "\r\n- Into: games";
+                System.IO.File.WriteAllText(path, "* Pronoun = xe/xem" + tail);
+                SyncPronouns();
+                if (PronounsShown != "xe/xem" || Brain.Notes().Split('\n').Length != 41)
+                    wrong.Add("older pronouns must remain available alongside all forty recent notes");
+                SetPronouns(1);
+                if (System.IO.File.ReadAllText(path) != "- Pronouns: she/her" + tail || Them.Fill("Good %gender%.") != "Good girl.")
+                    wrong.Add("editing the older key duplicated it or changed another note");
+
+                string fresh = System.IO.Path.Combine(output, "new-profile.md");
+                Brain.MemoryPath = fresh;
+                Them.Watch(fresh);
+                SyncPronouns(false);
+                if (PronounsShown != "They/them" || Them.Fill("%he% %is%") != "They are" || System.IO.File.Exists(fresh))
+                    wrong.Add("a new profile carried over the previous pronouns or wrote an unasked note");
+                pronounMenu.Items[0].PerformClick();
+                if (PronounsShown != "He/him" || Them.Fill("%he% %is%") != "He is")
+                    wrong.Add("the first save did not update spoken pronouns immediately");
+                if (Brain.Jot("Pronouns", Meeting.Pronouns("any")) != null) wrong.Add("could not save the meeting answer");
+                SyncPronouns();
+                if (PronounsShown != "Any" || !((ToolStripMenuItem)pronounMenu.Items[3]).Checked || Them.Fill("%he% %is%") != "They are")
+                    wrong.Add("Get to know me and YOU disagree on Any");
+                string merged = "- Pronouns:\r\n* Pronoun = xe/xem" + tail + "\r\n- Pronouns: she/her\r\n";
+                System.IO.File.WriteAllText(fresh, merged);
+                Them.Watch(fresh);
+                SyncPronouns();
+                if (PronounsShown != "xe/xem" || Them.Fill("%he% %is%") != "They are" || Brain.Notes().Contains("she/her") ||
+                    System.IO.File.ReadAllText(fresh) != merged)
+                    wrong.Add("older merged pronouns disagreed or changed on disk");
+                if (wrong.Count > 0) throw new Exception(string.Join("; ", wrong.ToArray()));
+                checks.Add("PASS Mainframe > YOU pronouns: no line displays They/them without writing one and tells her never to guess; He/him, She/her, They/them and Any each save one me.md line and read back; %gender% is boy or girl only for those choices; custom pronouns remain visible");
+            }
+            finally
+            {
+                Brain.MemoryPath = memoryWas;
+                Them.Watch(watchedWas);
+                SyncPronouns();
+            }
+        }
+#endif
 
         private void UseCustom()
         {
@@ -2375,6 +2510,7 @@ namespace CapriDesktop
             if (on) setuped = false;
             ScrollPage(0);
             paged = on;
+            if (on) SyncModOptions();
             Retitle();
             Place();
             ReachMain();
@@ -2814,7 +2950,8 @@ namespace CapriDesktop
             private Point last;
             private bool began, compositor, used;
             private Func<long> ticks = System.Diagnostics.Stopwatch.GetTimestamp;
-            private Func<int> flush = Flush;
+            private Func<int> flush;
+            private static readonly FrameWait desktop = new FrameWait(Flush);
             private Action<long> doze;
             private Func<Point, long> periodAt = PeriodAt;
             private Func<long> composed = Composed;
@@ -2824,7 +2961,32 @@ namespace CapriDesktop
             private bool handedBack, timerFailed;
             private IntPtr timer;
 
-            internal FramePace() { doze = Doze; }
+            // A stalled DwmFlush cannot be cancelled. Let one worker finish it while every window uses clock pacing.
+            private sealed class FrameWait
+            {
+                private readonly Func<int> flushFrame;
+                private readonly object gate = new object();
+                private System.Threading.Tasks.Task<int> pending;
+
+                internal FrameWait(Func<int> flushFrame) { this.flushFrame = flushFrame; }
+
+                internal int TryFrame(int budgetMs)
+                {
+                    System.Threading.Tasks.Task<int> request;
+                    lock (gate)
+                    {
+                        if (pending != null && !pending.IsCompleted) return -1;
+                        pending = request = System.Threading.Tasks.Task.Run(flushFrame);
+                    }
+                    return request.Wait(budgetMs) ? request.Result : -1;
+                }
+            }
+
+            internal FramePace()
+            {
+                doze = Doze;
+                flush = delegate { return desktop.TryFrame((int)Math.Ceiling(Milliseconds * 1.5)); };
+            }
 
             internal double Milliseconds { get { return period * 1000.0 / System.Diagnostics.Stopwatch.Frequency; } }
 
@@ -2845,12 +3007,10 @@ namespace CapriDesktop
             }
 
             // The newest mouse place when a beat is due; extra moves inside a clock beat keep the last box.
-            internal Point Move(Point at, Point grabbedAt, out long waited, out DragPacing pacing)
+            internal Point Move(Func<Point> mouse, Point grabbedAt, out long waited, out DragPacing pacing)
             {
-                if (!began) Begin(at);
-                RefreshPeriod(at);
+                if (!began) Begin(mouse());
                 used = true;
-                Point wanted = new Point(at.X - grabbedAt.X, at.Y - grabbedAt.Y);
                 waited = 0;
                 if (compositor)
                 {
@@ -2858,20 +3018,26 @@ namespace CapriDesktop
                     int answer = flush();
                     long now = ticks();
                     waited = Math.Max(0, now - from);
-                    last = wanted;
                     if (Slow(answer, waited)) ToClock(now);
                     pacing = DragPacing.Compositor;
-                    return last;
                 }
-                long clock = ticks();
-                if (clock >= next)
+                else
                 {
-                    last = wanted;
+                    long clock = ticks();
+                    if (clock < next)
+                    {
+                        pacing = DragPacing.Held;
+                        return last;
+                    }
                     Advance(clock);
                     pacing = DragPacing.Clock;
                     Retry(clock);
                 }
-                else pacing = DragPacing.Held;
+
+                // A frame wait can span several mouse reports. Read the pointer when the window can actually move.
+                Point at = mouse();
+                RefreshPeriod(at);
+                last = new Point(at.X - grabbedAt.X, at.Y - grabbedAt.Y);
                 return last;
             }
 
@@ -3067,23 +3233,29 @@ namespace CapriDesktop
                 {
                     ticks = delegate { return now; };
                     periodAt = delegate { return testPeriod; };
-                    flush = delegate { flushed++; now += testPeriod * 2; return 0; };
+                    Point pointer = new Point(110, 110);
+                    Func<Point> mouse = delegate { return pointer; };
+                    flush = delegate { flushed++; now += testPeriod * 2; pointer = new Point(130, 120); return 0; };
                     doze = delegate(long left) { slept++; now += Math.Max(1, left); };
                     Point grip = new Point(10, 10), firstAt = new Point(110, 110), secondAt = new Point(150, 130), thirdAt = new Point(180, 150), lastAt = new Point(210, 170);
                     Begin(firstAt);
                     long waited;
                     DragPacing firstWay, heldWay, clockWay;
-                    Point first = Move(firstAt, grip, out waited, out firstWay);
+                    Point first = Move(mouse, grip, out waited, out firstWay);
+                    if (first != new Point(120, 110)) return "the drag used a stale pointer after waiting two frames: " + first;
                     now += testPeriod / 2;
-                    Point held = Move(secondAt, grip, out waited, out heldWay);
+                    pointer = secondAt;
+                    Point held = Move(mouse, grip, out waited, out heldWay);
                     now += testPeriod / 2;
-                    Point clocked = Move(thirdAt, grip, out waited, out clockWay);
+                    pointer = thirdAt;
+                    Point clocked = Move(mouse, grip, out waited, out clockWay);
                     if (flushed != 1 || firstWay != DragPacing.Compositor || heldWay != DragPacing.Held || clockWay != DragPacing.Clock)
                         return "the slow compositor used " + flushed + " waits and paced " + firstWay + ", " + heldWay + ", " + clockWay;
-                    if (first != new Point(100, 100) || held != first || clocked != new Point(170, 140))
+                    if (held != first || clocked != new Point(170, 140))
                         return "the clock fallback put its moves at " + first + ", " + held + ", " + clocked;
                     now += testPeriod / 2;
-                    Move(lastAt, grip, out waited, out heldWay);
+                    pointer = lastAt;
+                    Move(mouse, grip, out waited, out heldWay);
                     Point finished = Point.Empty;
                     if (heldWay != DragPacing.Held || !Finish(lastAt, grip, out finished) || finished != new Point(200, 160) || slept != 0)
                         return "the clock fallback finished at " + finished + " after " + heldWay + " with " + slept + " sleeps";
@@ -3121,14 +3293,15 @@ namespace CapriDesktop
                     doze = delegate(long left) { slept++; now += left; };
                     flush = delegate { flushed++; now += testPeriod * 4; return 0; };
                     Point grip = new Point(10, 10), at = new Point(100, 100);
+                    Func<Point> mouse = delegate { return at; };
                     long waited;
                     DragPacing way;
                     Begin(at);
-                    Move(at, grip, out waited, out way);
+                    Move(mouse, grip, out waited, out way);
                     Func<int, int> beats = delegate(int count)
                     {
                         int clocked = 0;
-                        for (int i = 0; i < count; i++) { now += testPeriod; frames += perBeat; Move(at, grip, out waited, out way); if (way == DragPacing.Clock) clocked++; }
+                        for (int i = 0; i < count; i++) { now += testPeriod; frames += perBeat; Move(mouse, grip, out waited, out way); if (way == DragPacing.Clock) clocked++; }
                         return clocked;
                     };
                     perBeat = 0;
@@ -3137,9 +3310,9 @@ namespace CapriDesktop
                     beats(30);
                     flush = delegate { flushed++; now += testPeriod / 2; return 0; };
                     now += testPeriod;
-                    Move(at, grip, out waited, out way);
+                    Move(mouse, grip, out waited, out way);
                     if (way != DragPacing.Compositor || flushed != 2) return "a compositor keeping up again didn't get the pace back after 30 clock steps (" + way + ", " + flushed + " waits)";
-                    for (int i = 0; i < 10; i++) { now += testPeriod; Move(at, grip, out waited, out way); if (way != DragPacing.Compositor) return "a compositor keeping to its refresh lost the pace at step " + i; }
+                    for (int i = 0; i < 10; i++) { now += testPeriod; Move(mouse, grip, out waited, out way); if (way != DragPacing.Compositor) return "a compositor keeping to its refresh lost the pace at step " + i; }
                     Func<int> slow = delegate { flushed++; now += testPeriod * 4; return 0; };
                     Func<int, string> handback = delegate(int gap)
                     {
@@ -3148,12 +3321,12 @@ namespace CapriDesktop
                         if (flushed != before) return "the compositor was tried again before " + gap + " clock steps";
                         beats(1);
                         now += testPeriod;
-                        Move(at, grip, out waited, out way);
+                        Move(mouse, grip, out waited, out way);
                         return flushed == before + 1 ? null : "the compositor wasn't tried again after " + gap + " clock steps";
                     };
                     flush = slow;
                     now += testPeriod;
-                    Move(at, grip, out waited, out way);
+                    Move(mouse, grip, out waited, out way);
                     foreach (int gap in new int[] { 30, 60, 120, 240, 240 })
                     {
                         string fault = handback(gap);
@@ -3163,7 +3336,7 @@ namespace CapriDesktop
                     Finish(at, grip, out put);
                     Begin(at);
                     if (retryGap != 30) return "a new movement kept a retry gap of " + retryGap + " clock steps";
-                    Move(at, grip, out waited, out way);
+                    Move(mouse, grip, out waited, out way);
                     string again = handback(30);
                     if (again != null) return "after a new movement " + again;
                     if (slept != 0) return "a window's drag slept " + slept + " times";
@@ -3178,6 +3351,34 @@ namespace CapriDesktop
                     composed = composedWas;
                     began = used = handedBack = false;
                     retryGap = 30;
+                }
+            }
+
+            // One compositor call stays blocked past its deadline. The next drag must not queue another behind it.
+            internal static string FrameWaitCheck()
+            {
+                int calls = 0;
+                using (var release = new System.Threading.ManualResetEventSlim(false))
+                {
+                    FrameWait standIn = new FrameWait(delegate
+                    {
+                        System.Threading.Interlocked.Increment(ref calls);
+                        return release.Wait(2000) ? 0 : -1;
+                    });
+                    try
+                    {
+                        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                        if (standIn.TryFrame(20) != -1 || standIn.TryFrame(20) != -1 || elapsed.ElapsedMilliseconds >= 500)
+                            return "a blocked frame held the drag for " + elapsed.ElapsedMilliseconds + " ms";
+                    }
+                    finally { release.Set(); }
+                    var recovery = System.Diagnostics.Stopwatch.StartNew();
+                    while (standIn.TryFrame(100) != 0)
+                    {
+                        if (recovery.ElapsedMilliseconds > 2000) return "the compositor stayed unavailable after release";
+                        System.Threading.Thread.Sleep(1);
+                    }
+                    return calls == 2 ? null : "a stalled compositor queued extra waits: " + calls;
                 }
             }
 
@@ -3217,10 +3418,9 @@ namespace CapriDesktop
         internal static void Paced(ref Message message, Func<Point> mouse, Point grabbed, FramePace frames)
         {
             MoveBox asked = (MoveBox)System.Runtime.InteropServices.Marshal.PtrToStructure(message.LParam, typeof(MoveBox));
-            Point at = mouse();
             long waited;
             DragPacing pacing;
-            Point put = frames.Move(at, grabbed, out waited, out pacing);
+            Point put = frames.Move(mouse, grabbed, out waited, out pacing);
             int left = put.X, top = put.Y;
             DragSteps.Step(waited, put, pacing);
             System.Runtime.InteropServices.Marshal.StructureToPtr(new MoveBox { Left = left, Top = top, Right = left + asked.Right - asked.Left, Bottom = top + asked.Bottom - asked.Top }, message.LParam, false);
@@ -4337,7 +4537,7 @@ namespace CapriDesktop
             if (disposing) { glide.Stop(); glide.Dispose(); pulse.Stop(); pulse.Dispose(); if (languageFont != null) languageFont.Dispose(); if (answerFont != null) answerFont.Dispose(); }
             if (disposing) DisposeHints();
             if (disposing) { speakerMenu.Dispose(); screenMenu.Dispose(); if (miniMenu != null) miniMenu.Dispose(); }
-            if (disposing) { Application.RemoveMessageFilter(this); modelMenu.Dispose(); freeKeyMenu.Dispose(); planMenu.Dispose(); voiceMenu.Dispose(); speechModelMenu.Dispose(); micMenu.Dispose(); languageMenu.Dispose(); freeMenu.Dispose(); careMenu.Dispose(); hearingMenu.Dispose(); mixInputMenu.Dispose(); mixOutputMenu.Dispose(); }
+            if (disposing) { Application.RemoveMessageFilter(this); modelMenu.Dispose(); freeKeyMenu.Dispose(); planMenu.Dispose(); voiceMenu.Dispose(); speechModelMenu.Dispose(); micMenu.Dispose(); languageMenu.Dispose(); freeMenu.Dispose(); careMenu.Dispose(); hearingMenu.Dispose(); pronounMenu.Dispose(); mixInputMenu.Dispose(); mixOutputMenu.Dispose(); }
             if (disposing && languageFont != null) languageFont.Dispose();
             base.Dispose(disposing);
             if (disposing) foreach (LayoutItem item in layout) item.Dispose();
@@ -4536,6 +4736,7 @@ namespace CapriDesktop
             gap.Value = chosen < 0 ? 5 : chosen;
             gapName.Text = GapNames[gap.Value];
             if (!nickname.Box.Focused) nickname.Box.Text = capri.Nickname;
+            SyncPronouns(false);
             SyncLanguages();
             SyncAnswers();
             int loud = 0;
@@ -7061,6 +7262,7 @@ namespace CapriDesktop
         protected override void OnActivated(EventArgs e)
         {
             base.OnActivated(e);
+            if (paged) SyncModOptions();
             ShowPersonality();
             if (loaded) capri.LookHearingDevices();
         }

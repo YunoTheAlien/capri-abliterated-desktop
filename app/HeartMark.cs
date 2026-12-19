@@ -15,6 +15,9 @@ namespace CapriDesktop
         private readonly Clock.Frames ticks = new Clock.Frames("Heart mark");
         private readonly System.Diagnostics.Stopwatch watch = new System.Diagnostics.Stopwatch();
         private bool liked;
+#if CHECKS
+        internal bool Liked { get { return liked; } }
+#endif
         private float scale = 1;
         private Point at;
 
@@ -134,6 +137,32 @@ namespace CapriDesktop
         }
 
 #if CHECKS
+        // Run separately on fresh test data. Scoring an act changes her mood and repeat timers.
+        private void SmokeNegativeHeart(List<string> checks, string output)
+        {
+            string act = null;
+            int least = 0;
+            foreach (Acts.Act one in Acts.Stock)
+            {
+                int weight = Worth(one.Name);
+                if (weight < least) { least = weight; act = one.Name; }
+            }
+            if (act == null) throw new Exception("No disliked stock act for " + Personalities.Chosen);
+            bool prior = heartInTest;
+            try
+            {
+                heartInTest = true;
+                heartMark.Hide();
+                Did(act);
+                if (!heartMark.Visible || heartMark.Liked)
+                    throw new Exception("Expected a minus heart for " + act + " (" + least + "), last act " + Acts.Last);
+                using (Bitmap frame = HeartMark.Frame(0.4, heartMark.Liked, 1))
+                    frame.Save(Path.Combine(output, "heart-negative.png"), ImageFormat.Png);
+                checks.Add("PASS " + act + " (" + least + " for " + Personalities.Chosen + ") shows a draining minus heart");
+            }
+            finally { heartInTest = prior; heartMark.Hide(); }
+        }
+
         // Her heart's frames: liked fills from near empty to full and rises, disliked drains and sinks, both fade at the end;
         // it makes no sound.
         private void SmokeHeartMark(List<string> checks, string output)

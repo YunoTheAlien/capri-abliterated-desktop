@@ -119,7 +119,11 @@ namespace CapriDesktop
             private Toggle[] extras;
             private Entry nameBox, jobBox;
             private Key[] vibes;
-            private readonly List<Control> modelParts = new List<Control>();
+            private ModelPick[] modelTiles;
+            private Key earlierModels, laterModels;
+            private Note modelCount;
+            private Link modelLink;
+            private int modelPage;
             private int shownModels = -1;
             private Gauge modelGauge;
             private Pickable[] jobs;
@@ -249,7 +253,7 @@ namespace CapriDesktop
                 Action drop = delegate { foreach (Control control in old) control.Dispose(); foreach (Font font in gone) font.Dispose(); };
                 if (IsHandleCreated) BeginInvoke(drop); else drop();
                 picks = null; voiceFree = voiceText = null; keyBox = null; status = heard = null; gauge = null; faster = null; bars = null; languagePick = micPick = micTest = null; extras = null; tabs = null; primary = null;
-                nameBox = jobBox = null; vibes = null; modelParts.Clear(); modelGauge = null; shownModels = -1; jobs = null; offered = null;
+                nameBox = jobBox = null; vibes = null; modelTiles = null; modelGauge = null; shownModels = -1; jobs = null; offered = null;
                 string[] titles = { "", "WAKE ME UP >", "FREE KEY >", "BRAIN ONLINE >", "HOW I SOUND >", "EXTRAS >", "MY PLAN OR KEY >", "ALMOST THERE >", "JUST ME >", "WHICH BRAIN >", "MAKE ME YOURS >", "FIRST JOB >" };
                 Heading(this, titles[screen], new Point(Z(28), Z(18)), Title(30), Rose, 0);
                 Note count = Caption(Count, Wide - 28 - 120, 28, 120, 20, Mono(16), Faint);
@@ -791,9 +795,7 @@ namespace CapriDesktop
                 }
                 status = Caption(Onboarding.VibeNotes[vibe], 28, 266, Wide - 56, 24, Body(17), Faint);
                 Caption("MODEL", 28, 306, 200, 20, Mono(15), Faint);
-                modelParts.Clear();
-                modelTop = 330;
-                Models();
+                BuildModelTiles(330);
                 return 452;
             }
 
@@ -805,63 +807,139 @@ namespace CapriDesktop
             private Boxed keepOwn;
 
             internal bool KeepOwn { get { return keepOwn != null && keepOwn.Checked; } set { if (keepOwn != null) keepOwn.Checked = value; } }
-            internal string BackupShown { get { return backupShown == null ? null : backupShown.Text.Replace(Environment.NewLine, ""); } }
-            private Note backupShown;
+            internal string BackupShown { get { return backupShown == null ? null : backupShown.Text; } }
+            private TextBox backupShown;
 
             private int BuildModelOnly()
             {
                 Caption("MODEL", 28, 84, 200, 20, Mono(15), Faint);
-                modelParts.Clear();
-                modelTop = 108;
-                Models();
+                BuildModelTiles(108);
                 keepOwn = new Boxed { Text = "Keep my own personality file", Font = Body(18, true), AccessibleName = "Keep my own personality file" };
                 keepOwn.Bounds = Box(28, 330, Wide - 56, 30);
                 Controls.Add(keepOwn);
                 Caption("BACKED UP", 28, 380, 200, 20, Mono(15), Faint);
-                backupShown = Caption(TwoLines(capri.ModelPickBackup ?? ""), 28, 404, Wide - 56, 44, Mono(14), White);
-                return 450;
-            }
-
-            // A long path broken after the folder nearest its middle, so it shows whole on two lines.
-            private static string TwoLines(string path)
-            {
-                if (path.Length <= 56) return path;
-                int cut = path.LastIndexOf(Path.DirectorySeparatorChar, path.Length / 2 + 10);
-                return cut <= 0 ? path : path.Substring(0, cut + 1) + Environment.NewLine + path.Substring(cut + 1);
-            }
-
-            // MODEL: hers and each model pack on offer or in the Mods directory, a tile each; the one coming down has its bar
-            // in the link's place, and she stays as she is until it's in. Made again when the list or a download moves on.
-            private void Models()
-            {
-                foreach (Control old in modelParts) { Controls.Remove(old); old.Dispose(); }
-                modelParts.Clear();
-                modelGauge = null;
-                List<Companion.FirstModel> all = capri.FirstRunModels();
-                shownModels = capri.FirstModelsVersion;
-                string worn = capri.ModelWorn, coming = capri.FirstModelComing;
-                int count = Math.Min(ModelOnly ? 10 : 5, all.Count), wide = (Wide - 56 - 8 * 4) / 5, rows = ModelOnly ? 2 : 1;
-                for (int i = 0; i < count; i++)
+                // Wrap to the actual font and leave the full path intact for copying.
+                backupShown = new TextBox
                 {
-                    Companion.FirstModel model = all[i];
-                    string id = model.Id;
-                    ModelPick tile = new ModelPick { Text = model.Name, Picture = model.Picture, Picked = coming != null ? id == coming : string.Equals(id, ModelOnly ? Chosen : worn, StringComparison.OrdinalIgnoreCase), Font = Body(16, true) };
-                    tile.AccessibleName = "Her model: " + model.Name;
-                    tile.Bounds = Box(28 + (wide + 8) * (i % 5), modelTop + 92 * (i / 5), wide, 84);
-                    tile.Click += Live(delegate { if (ModelOnly) { Chosen = id; Models(); } else capri.FirstRunModel(id); });
-                    Controls.Add(tile);
-                    modelParts.Add(tile);
+                    AccessibleName = "Personality backup path", ReadOnly = true, Multiline = true, WordWrap = true,
+                    BorderStyle = BorderStyle.None, BackColor = Ground, ForeColor = White, Font = Mono(14),
+                    Bounds = Box(28, 404, Wide - 56, 56), Text = capri.ModelPickBackup ?? ""
+                };
+                Controls.Add(backupShown);
+                int lines = backupShown.GetLineFromCharIndex(backupShown.TextLength) + 1;
+                // A path too long for its box scrolls on her own bar at the box's right, never on Windows' own.
+                if (lines * backupShown.Font.Height > backupShown.ClientSize.Height)
+                {
+                    backupShown.Bounds = Box(28, 404, Wide - 56 - SlimBar.Thin - 4, 56);
+                    SlimBar backupBar = new SlimBar { Bounds = Box(Wide - 28 - SlimBar.Thin, 404, SlimBar.Thin, 56), BackColor = Ground };
+                    Controls.Add(backupBar);
+                    backupBar.Watch(backupShown);
                 }
-                if (coming != null)
+                return 462;
+            }
+
+            // Keep the controls and keyboard focus while pictures arrive or a download advances.
+            private void BuildModelTiles(int top)
+            {
+                modelTop = top;
+                int rows = ModelOnly ? 2 : 1, wide = (Wide - 56 - 8 * 4) / 5;
+                earlierModels = MakeKey("<", 396, top - 32, 42, 26, Body(17, true), Cyan, delegate { TurnModels(-1); });
+                earlierModels.AccessibleName = "Previous models";
+                modelCount = Caption("", 440, top - 32, 88, 26, Mono(15), Faint);
+                modelCount.TextAlign = ContentAlignment.MiddleCenter;
+                laterModels = MakeKey(">", 530, top - 32, 42, 26, Body(17, true), Cyan, delegate { TurnModels(1); });
+                laterModels.AccessibleName = "Next models";
+                modelTiles = new ModelPick[5 * rows];
+                Font tileFont = Body(16, true);
+                for (int i = 0; i < modelTiles.Length; i++)
                 {
-                    modelGauge = new Gauge { Font = Mono(15), Label = (capri.FirstModelName ?? "").ToUpperInvariant(), Amount = capri.FirstModelAmount ?? "", Share = capri.FirstModelShare };
-                    modelGauge.Bounds = Box(28, modelTop + 92 * rows - 6, Wide - 56, 40);
-                    Controls.Add(modelGauge);
-                    modelParts.Add(modelGauge);
+                    ModelPick tile = modelTiles[i] = new ModelPick { Font = tileFont };
+                    tile.Bounds = Box(28 + (wide + 8) * (i % 5), top + 92 * (i / 5), wide, 84);
+                    tile.Click += Live(delegate
+                    {
+                        if (tile.Tag == null || capri.FirstModelComing != null) return;
+                        if (ModelOnly) Chosen = (string)tile.Tag;
+                        else capri.FirstRunModel((string)tile.Tag);
+                        Models();
+                    });
+                    Controls.Add(tile);
+                }
+                modelGauge = new Gauge { Font = Mono(15), Bounds = Box(28, top + 92 * rows - 6, Wide - 56, 40) };
+                Controls.Add(modelGauge);
+                modelLink = Linked("More models in Mods", 28, top + 92 * rows + 2, Body(18, true), Rose, delegate { capri.FirstRunMods(); });
+                string current = capri.FirstModelComing ?? (ModelOnly ? Chosen : capri.ModelWorn);
+                int index = capri.FirstRunModels().FindIndex(one => string.Equals(one.Id, current, StringComparison.OrdinalIgnoreCase));
+                modelPage = Math.Max(0, index) / modelTiles.Length;
+                Models();
+            }
+
+            private void TurnModels(int change)
+            {
+                modelPage += change;
+                Models();
+            }
+
+            protected override void OnMouseWheel(MouseEventArgs e)
+            {
+                if (modelTiles != null && modelCount.Visible && e.Y >= Z(modelTop - 32) && e.Y < Z(modelTop + (ModelOnly ? 184 : 92)))
+                {
+                    TurnModels(-Math.Sign(e.Delta));
                     return;
                 }
-                modelParts.Add(Linked("More models in Mods", 28, modelTop + 92 * rows + 2, Body(18, true), Rose, delegate { capri.FirstRunMods(); }));
-                if (capri.FirstModelProblem != null && status != null) { status.ForeColor = Hot; status.Text = capri.FirstModelProblem; }
+                base.OnMouseWheel(e);
+            }
+
+            protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+            {
+                if (modelTiles != null && modelCount.Visible && (keyData == Keys.PageUp || keyData == Keys.PageDown))
+                {
+                    TurnModels(keyData == Keys.PageUp ? -1 : 1);
+                    return true;
+                }
+                return base.ProcessCmdKey(ref msg, keyData);
+            }
+
+            private void Models()
+            {
+                List<Companion.FirstModel> all = capri.FirstRunModels();
+                shownModels = capri.FirstModelsVersion;
+                string coming = capri.FirstModelComing, chosen = coming ?? (ModelOnly ? Chosen : capri.ModelWorn);
+                int pages = (all.Count + modelTiles.Length - 1) / modelTiles.Length;
+                modelPage = Math.Max(0, Math.Min(modelPage, pages - 1));
+                earlierModels.Visible = laterModels.Visible = modelCount.Visible = pages > 1;
+                earlierModels.Enabled = modelPage > 0;
+                laterModels.Enabled = modelPage + 1 < pages;
+                modelCount.Text = (modelPage + 1) + " / " + pages;
+                for (int i = 0; i < modelTiles.Length; i++)
+                {
+                    ModelPick tile = modelTiles[i];
+                    int index = modelPage * modelTiles.Length + i;
+                    if (index >= all.Count) { tile.Visible = false; tile.Tag = null; tile.Picture = null; continue; }
+                    Companion.FirstModel model = all[index];
+                    capri.LoadModelPicture(model);
+                    tile.Tag = model.Id;
+                    tile.Text = model.Name;
+                    tile.Picture = model.Picture;
+                    tile.Picked = string.Equals(model.Id, chosen, StringComparison.OrdinalIgnoreCase);
+                    tile.AccessibleName = "Her model: " + model.Name;
+                    tile.Enabled = coming == null;
+                    tile.Visible = true;
+                    tile.Invalidate();
+                }
+                modelLink.Visible = coming == null;
+                modelGauge.Visible = coming != null;
+                if (coming != null)
+                {
+                    modelGauge.Label = (capri.FirstModelName ?? "").ToUpperInvariant();
+                    modelGauge.Amount = capri.FirstModelAmount ?? "";
+                    modelGauge.Share = capri.FirstModelShare;
+                    modelGauge.Invalidate();
+                }
+                if (status != null)
+                {
+                    status.ForeColor = capri.FirstModelProblem == null ? Faint : Hot;
+                    status.Text = capri.FirstModelProblem ?? Onboarding.VibeNotes[VibeShown];
+                }
             }
 
             internal string ModelsShown
@@ -869,12 +947,52 @@ namespace CapriDesktop
                 get
                 {
                     List<string> said = new List<string>();
-                    foreach (Control one in modelParts) { ModelPick tile = one as ModelPick; if (tile != null) said.Add(tile.Text + (tile.Picked ? "*" : "")); }
-                    return string.Join(", ", said.ToArray()) + (modelGauge != null ? " | " + modelGauge.Label : "");
+                    if (modelTiles != null) foreach (ModelPick tile in modelTiles) if (tile.Tag != null) said.Add(tile.Text + (tile.Picked ? "*" : ""));
+                    return string.Join(", ", said.ToArray()) + (modelGauge != null && modelGauge.Visible ? " | " + modelGauge.Label : "");
                 }
             }
 
-            internal void PickHerModel(string id) { capri.FirstRunModel(id); Models(); }
+#if CHECKS
+            internal void PickHerModel(string id)
+            {
+                foreach (ModelPick tile in modelTiles)
+                    if ((string)tile.Tag == id && tile.Visible && tile.Enabled) { InvokeOnClick(tile, EventArgs.Empty); return; }
+                throw new Exception("No visible model button for " + id + " on " + ModelsShown);
+            }
+
+            internal void CheckModelPages()
+            {
+                List<Companion.FirstModel> all = capri.FirstRunModels();
+                List<string> seen = new List<string>();
+                int pages = ModelOnly ? 3 : 5;
+                for (int page = 0; page < pages; page++)
+                {
+                    if (page == 1) OnMouseWheel(new MouseEventArgs(MouseButtons.None, 0, Z(30), Z(modelTop + 8), -120));
+                    else if (page > 1) laterModels.PerformClick();
+                    if (modelCount.Text != (page + 1) + " / " + pages || earlierModels.Enabled != (page > 0) ||
+                        laterModels.Enabled != (page + 1 < pages) || Crowded() != null)
+                        throw new Exception("Model navigation on " + modelCount.Text + ": " + Crowded());
+                    foreach (ModelPick tile in modelTiles) if (tile.Visible) seen.Add((string)tile.Tag);
+                }
+                if (seen.Count != 23 || seen.Count != all.Count) throw new Exception("Model count " + seen.Count + " of " + all.Count);
+                for (int i = 0; i < all.Count; i++) if (all[i].Id != seen[i]) throw new Exception("Wrong model at " + i);
+                Message key = new Message();
+                ProcessCmdKey(ref key, Keys.PageUp);
+                if (modelPage != pages - 2) throw new Exception("Page Up missed the previous models");
+                ProcessCmdKey(ref key, Keys.PageDown);
+                if (modelPage != pages - 1) throw new Exception("Page Down missed the last models");
+            }
+
+            internal void FirstModelPage()
+            {
+                while (modelPage > 0)
+                {
+                    int before = modelPage;
+                    earlierModels.PerformClick();
+                    if (modelPage != before - 1) throw new Exception("Previous models did not move back");
+                }
+            }
+#endif
 
             internal void Vibe(int which)
             {
@@ -1184,8 +1302,14 @@ namespace CapriDesktop
                 if (Screen == FirstRun.Pick && Brain == FirstRun.NoBrain && capri.BrainModel != null && !capri.SettingUp) { Brain = FirstRun.Coming; capri.FirstRunGreet(); }
                 if (waitingOllama && capri.BrainModel != null) { waitingOllama = false; capri.FirstRunGreet(); }
                 Gauged();
-                // MODEL's row again when the list came in or a pack's download moved on.
+                // Progress alone only changes the bar.
                 if (Screen == FirstRun.Me && shownModels >= 0 && shownModels != capri.FirstModelsVersion) Models();
+                else if (modelGauge != null && modelGauge.Visible && modelGauge.Amount != capri.FirstModelAmount)
+                {
+                    modelGauge.Amount = capri.FirstModelAmount;
+                    modelGauge.Share = capri.FirstModelShare;
+                    modelGauge.Invalidate();
+                }
                 if (voiceFree != null && voiceFree.Aside != capri.FreeVoiceAside) { voiceFree.Aside = capri.FreeVoiceAside; voiceFree.Invalidate(); }
                 if (micPick != null)
                 {
@@ -1859,12 +1983,14 @@ namespace CapriDesktop
         // background; with no internet, hers and her own.
         internal sealed class FirstModel
         {
-            internal string Id, Name;
+            internal string Id, Name, Folder;
+            internal bool PictureRequested;
             internal ModListing Listing;
             internal Image Picture;
         }
 
         private List<FirstModel> firstModels;
+        private int loadingPictures;
         internal int FirstModelsVersion;
         internal string FirstModelComing, FirstModelName, FirstModelAmount, FirstModelProblem;
         internal float FirstModelShare = -1;
@@ -1877,12 +2003,13 @@ namespace CapriDesktop
         internal List<FirstModel> FirstRunModels()
         {
             if (firstModels != null) return firstModels;
-            firstModels = new List<FirstModel> { new FirstModel { Id = Mods.OwnModel, Name = "Capri", Picture = ModelPicture(null) } };
+            firstModels = new List<FirstModel> { new FirstModel { Id = Mods.OwnModel, Name = "Capri" } };
             if (ModList != null)
                 foreach (Mod offered in ModList.Offered)
-                    firstModels.Add(new FirstModel { Id = offered.File.Id, Name = string.IsNullOrEmpty(offered.File.Name) ? offered.File.Id : offered.File.Name, Picture = ModelPicture(ModList.SkinHome(offered.File.Id)) });
+                    firstModels.Add(new FirstModel { Id = offered.File.Id, Name = string.IsNullOrEmpty(offered.File.Name) ? offered.File.Id : offered.File.Name, Folder = ModList.SkinHome(offered.File.Id) });
             if (testing && FirstModelListings == DirectoryModels) return firstModels;
             Func<List<ModListing>> listings = FirstModelListings;
+            List<FirstModel> target = firstModels;
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
                 List<FirstModel> found = new List<FirstModel>();
@@ -1892,22 +2019,52 @@ namespace CapriDesktop
                     {
                         // A model pack of the new kind; the old .capri-skin looks over her art aren't models of their own.
                         if (listing.Colours || !listing.FileName.EndsWith(Mods.SkinExtension, StringComparison.OrdinalIgnoreCase)) continue;
-                        Image picture = null;
-                        try { byte[] bytes = ModDirectory.Preview(listing, ModDirectory.PreviewFolder); if (bytes != null) picture = ModDirectory.Picture(bytes); }
-                        catch (ModException) { }
-                        catch (System.Net.WebException) { }
-                        catch (IOException) { }
-                        found.Add(new FirstModel { Id = listing.Id, Name = listing.Title, Listing = listing, Picture = picture });
+                        found.Add(new FirstModel { Id = listing.Id, Name = listing.Title, Listing = listing });
                     }
                 }
                 catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
                 Post(delegate
                 {
-                    foreach (FirstModel one in found) if (!firstModels.Exists(had => string.Equals(had.Id, one.Id, StringComparison.OrdinalIgnoreCase))) firstModels.Add(one);
+                    if (firstModels != target) return;
+                    HashSet<string> ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (FirstModel one in target) ids.Add(one.Id);
+                    foreach (FirstModel one in found) if (ids.Add(one.Id)) target.Add(one);
                     FirstModelsVersion++;
                 });
             });
             return firstModels;
+        }
+
+        // Only the visible page asks for pictures. Completing one frees a slot for the current page.
+        internal void LoadModelPicture(FirstModel model)
+        {
+            if (model.PictureRequested || loadingPictures >= 2) return;
+            model.PictureRequested = true;
+            ModListing listing = model.Listing;
+            if (listing != null && listing.PreviewSha == null) return;
+            string folder = model.Folder;
+            loadingPictures++;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Image picture = null;
+                try
+                {
+                    if (listing == null) picture = ModelPicture(folder);
+                    else
+                    {
+                        byte[] bytes = ModDirectory.Preview(listing, ModDirectory.PreviewFolder);
+                        if (bytes != null) picture = ModDirectory.Picture(bytes);
+                    }
+                }
+                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                Post(delegate
+                {
+                    loadingPictures--;
+                    if (firstModels != null && firstModels.Contains(model)) model.Picture = picture;
+                    else if (picture != null) picture.Dispose();
+                    FirstModelsVersion++;
+                });
+            });
         }
 
         // A model's first idle frame, cut to what's drawn: hers, or a pack's from its folder.
@@ -1943,18 +2100,17 @@ namespace CapriDesktop
         internal void FirstRunModel(string id)
         {
             FirstModel model = (firstModels ?? new List<FirstModel>()).Find(one => string.Equals(one.Id, id, StringComparison.OrdinalIgnoreCase));
-            if (model == null || ModList == null) return;
+            if (model == null || ModList == null || FirstModelComing != null) return;
             FirstModelPicked();
             FirstModelProblem = null;
             if (model.Listing == null)
             {
-                try { ModList.Wear(model.Id == Mods.OwnModel ? null : model.Id); }
+                try { if (!ModList.Wear(model.Id == Mods.OwnModel ? null : model.Id)) FirstModelProblem = model.Name + " couldn't be put on."; }
                 catch (ModException error) { FirstModelProblem = error.Message; }
                 FirstModelsVersion++;
                 mainframe.Sync();
                 return;
             }
-            if (FirstModelComing != null) return;
             ModListing listing = model.Listing;
             FirstModelComing = model.Id;
             FirstModelName = model.Name;
@@ -1973,7 +2129,6 @@ namespace CapriDesktop
                             if (FirstModelComing != model.Id) return;
                             FirstModelShare = listing.Size <= 0 ? 0 : (float)Math.Min(1, got / (double)listing.Size);
                             FirstModelAmount = Engine.Amount(got) + " of " + Engine.Amount(listing.Size);
-                            FirstModelsVersion++;
                         });
                     });
                 }
@@ -1987,8 +2142,14 @@ namespace CapriDesktop
                         if (problem == null)
                         {
                             Mod taken = ModList.Import(file, null);
-                            if (taken != null && !ModList.Wear(taken.File.Id)) problem = taken.File.Name + " came in but couldn't be put on.";
-                            else if (taken != null && refreshAfterWear) { refreshAfterWear = false; StockWornPersonality(null); }
+                            if (taken == null || !ModList.Wear(taken.File.Id)) problem = model.Name + " came in but couldn't be put on.";
+                            else
+                            {
+                                model.Listing = null;
+                                model.Folder = ModList.SkinHome(taken.File.Id);
+                                if (model.Picture == null) model.PictureRequested = false;
+                                if (refreshAfterWear) { refreshAfterWear = false; StockWornPersonality(null); }
+                            }
                         }
                     }
                     catch (ModException error) { problem = error.Message; }

@@ -690,9 +690,12 @@ namespace CapriDesktop
             words.Append("How much they want the player's attention: ").Append(band * 2).Append(" out of 10.\n\n");
             words.Append("For the situation below, write ").Append(many).Append(" new short lines this character would say, in their own voice coloured by this mood. ");
             words.Append("Keep any word in percent signs, like %petname%, exactly as it is, and use only the ones shown. One or two sentences each, no quotes, no emoji, no stage directions").Append(Brain.SenpaiLive ? ".\n" : ", all of it wholesome.\n");
-            words.Append("%herName% is the character's own name: use it rarely, only where they would name themselves, and keep every line in first person.\n");
+            // A talk style of their own decides how they speak of themselves; without one, first person.
+            words.Append(who != null && who.Talk != null
+                ? "%herName% is the character's own name: speak of themselves as their way of talking above does, in first person unless it has them call themselves by name, and never as she or he.\n"
+                : "%herName% is the character's own name: use it rarely, only where they would name themselves, and keep every line in first person.\n");
             words.Append("Start every line with one tone cue in square brackets, chosen from: ").Append(CueList).Append(".\n");
-            words.Append("\nSituation: ").Append(set).Append('\n');
+            words.Append("\nSituation: ").Append(Expansion.Unmodded(set)).Append('\n');
             // What the moment is, said from her side, so a bare name isn't guessed the wrong way round.
             string meaning = Meaning(set);
             if (meaning != null) words.Append("What it means: ").Append(meaning).Append('\n');
@@ -880,7 +883,9 @@ namespace CapriDesktop
             string reply = Ask(words, out who);
             if (reply == null) return 0;
             string[] lines;
-            if (!Blends.Kept(reply, new List<string> { set }).TryGetValue(set, out lines) || lines.Length == 0)
+            // A mod's set is asked by its situation alone; the mod's mark stays in the key it is kept under.
+            string named = Expansion.Unmodded(set);
+            if (!Blends.Kept(reply, new List<string> { named }).TryGetValue(named, out lines) || lines.Length == 0)
             {
                 Brain.Log("PROBLEM", -1, "Cognition engine: " + who + " sent no lines that could be kept for " + set + ".");
                 return 0;
@@ -997,6 +1002,9 @@ namespace CapriDesktop
                 string meant = Words("Sassy", "Calm", 2, "dodging", new[] { "Not now." });
                 if (meant.IndexOf("she is the one dodging", StringComparison.Ordinal) < 0 || Words("Sassy", "Calm", 2, "petted", new[] { "Hi." }).IndexOf("What it means: When the player pet her.", StringComparison.Ordinal) < 0)
                     throw new Exception("The grow ask didn't say what its moment means: " + meant);
+                string modAsk = Words("Sassy", "Calm", 2, Expansion.ModSet("When she offers to help", "neoni"), new[] { "I can help." });
+                if (modAsk.IndexOf("Situation: When she offers to help\n", StringComparison.Ordinal) < 0 || modAsk.IndexOf("(mod ", StringComparison.Ordinal) >= 0)
+                    throw new Exception("A mod's grow ask showed its mark: " + modAsk);
 
                 // Hers first; with the switch off nothing joins.
                 On = delegate { return false; };
@@ -1419,7 +1427,7 @@ namespace CapriDesktop
             {
                 string row = raw.Trim();
                 if (row.StartsWith("## ", StringComparison.Ordinal)) { under = string.Equals(row.Substring(3).Trim(), section, StringComparison.OrdinalIgnoreCase); continue; }
-                if (under && row.Length > 0 && !row.StartsWith(">", StringComparison.Ordinal) && !row.StartsWith("#", StringComparison.Ordinal)) lines.Add(Cased(row));
+                if (under && row.Length > 0 && !row.StartsWith(">", StringComparison.Ordinal) && !row.StartsWith("#", StringComparison.Ordinal) && !SheOfHerself(row)) lines.Add(Cased(row));
             }
             return lines.ToArray();
         }
@@ -1445,6 +1453,18 @@ namespace CapriDesktop
             }
             return cased.ToString();
         }
+
+        // A mod's set: its situation marked with the mod's id, so no mod's set is one of hers or another mod's.
+        internal static string ModSet(string situation, string mod) { return situation.Trim() + " (mod " + (mod ?? "").Trim() + ")"; }
+
+        // A set's situation without a mod's mark, as a grow ask shows it.
+        internal static string Unmodded(string set) { return Regex.Replace(set ?? "", @"\s*\(mod [^)]*\)$", ""); }
+
+        // A line that names her and then calls her "she": her name is hers to use for herself, "she" never is. Kept out when
+        // grown and when read.
+        internal static bool SheOfHerself(string line) { return line.IndexOf("%herName%", StringComparison.Ordinal) >= 0 && SheOpens.IsMatch(line); }
+
+        private static readonly Regex SheOpens = new Regex(@"(^|[.!?…]\s+|\]\s*)(She|Her)\b");
 
         // A file of its own in the folder, by name: memes.txt and its overflow.
         private static string Named(string name)
@@ -1620,7 +1640,7 @@ namespace CapriDesktop
                 foreach (string file in files)
                     foreach (string row in File.ReadAllText(file, Encoding.UTF8).Replace("\r\n", "\n").Split('\n')) if (row.Trim().Length > 0) had.Add(row.Trim());
                 List<string> fresh = new List<string>();
-                foreach (string line in lines) { string one = Cased((line ?? "").Trim()); if (one.Length > 0 && !one.StartsWith("#", StringComparison.Ordinal) && had.Add(one)) fresh.Add(one); }
+                foreach (string line in lines) { string one = Cased((line ?? "").Trim()); if (one.Length > 0 && !one.StartsWith("#", StringComparison.Ordinal) && !SheOfHerself(one) && had.Add(one)) fresh.Add(one); }
                 if (fresh.Count == 0) return 0;
                 string path = files.Count == 0 ? stem + ".txt" : files[files.Count - 1];
                 if (File.Exists(path) && new FileInfo(path).Length >= Roll) path = stem + "_" + files.Count + ".txt";

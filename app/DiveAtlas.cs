@@ -127,7 +127,20 @@ namespace CapriDesktop
                     string kind=pair.Value;
                     Point c=MapPoint(p);
                     int hash=DiveWorld.Scatter(p,21,44);
-                    if (kind=="canopy" || DiveWorld.Tree(kind))
+                    if (World.RockEdge(p))
+                    {
+                        int x=c.X-MapX/2,y=c.Y+MapY/2;
+                        Box(g,Color.FromArgb(45,Ink),x,y-MapY,MapX,MapY);
+                        if (!World.RockEdge(p+100))
+                        {
+                            g.DrawLine(ink,x,y,x+MapX,y);
+                            for (int j=2;j<MapX;j+=6)
+                                g.DrawLine(faded,x+j,y,x+j+4,y-6-(hash>>j)%6);
+                        }
+                        if (!World.RockEdge(p-1)) g.DrawLine(faded,x,y-MapY,x,y);
+                        if (!World.RockEdge(p+1)) g.DrawLine(faded,x+MapX,y-MapY,x+MapX,y);
+                    }
+                    else if (kind=="canopy" || DiveWorld.Tree(kind))
                     {
                         if (kind=="canopy" && hash%3!=0) continue;
                         int count=kind=="canopy" ? 1 : DiveWorld.Y(p)<31 ? 1 : 3;
@@ -206,7 +219,7 @@ namespace CapriDesktop
                     g.DrawRectangle(ink,x,y,80,29);
                     for(int i=0;i<10;i++) g.DrawLine(faded,x+i*8,y,x+i*8+1,y+29);
                 }
-                int[] centres={33617,34818,33552,34948};
+                int[] centres={34117,34818,33352,34848};
                 using(var font=new Font("Georgia",21,FontStyle.Italic|FontStyle.Bold,GraphicsUnit.Pixel))
                 using(var brush=new SolidBrush(Ink))
                 using(var format=new StringFormat {Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center})
@@ -216,6 +229,19 @@ namespace CapriDesktop
                         Oval(g,Color.FromArgb(218,222,186,129),c.X-111,c.Y-20,222,40);
                         g.DrawString(DiveWorld.ForestNames[i],font,brush,c,format);
                     }
+                foreach (var pair in World.S.Pieces)
+                {
+                    int p=pair.Key;
+                    if (DiveWorld.Z(p)!=3 || DiveWorld.Y(p)<31 || pair.Value!="neoni-public-bench") continue;
+                    Point c=MapPoint(p);
+                    Size size=World.Foot(pair.Value,World.Turn(p));
+                    int x=c.X+(size.Width-1)*MapX/2,y=c.Y+(size.Height-1)*MapY/2;
+                    Box(g,Color.BurlyWood,x-14,y-7,28,10);
+                    g.DrawRectangle(ink,x-14,y-7,28,10);
+                    g.DrawLine(faded,x-14,y-2,x+14,y-2);
+                    for (int j=-10;j<=10;j+=20) g.DrawLine(ink,x+j,y+3,x+j,y+9);
+                    places.Add(new MapPlace {At=p,Name="Trail bench",Icon=new Rectangle(x-18,y-13,36,26)});
+                }
                 for (int i=0;i<DiveWorld.Docks.Length;i++)
                 {
                     int p=DiveWorld.Docks[i];
@@ -223,8 +249,11 @@ namespace CapriDesktop
                     Rectangle box=new Rectangle(c.X-11,c.Y-12,42,40);
                     Box(g,Color.BurlyWood,box.X,box.Y+6,42,28);
                     g.DrawRectangle(ink,box.X,box.Y+6,42,28);
-                    for (int j=1;j<5;j++) g.DrawLine(faded,box.X,box.Y+6+j*6,box.Right,box.Y+6+j*6);
-                    places.Add(new MapPlace {At=p,Name="Fishing  ·  "+DiveWorld.FishNames[i],Icon=box});
+                    for (int j=1;j<7;j++) g.DrawLine(faded,box.X+j*6,box.Y+6,box.X+j*6,box.Y+34);
+                    int tip=DiveWorld.CastDirection(p)>0 ? box.Right : box.X;
+                    g.FillEllipse(ink.Brush,tip-3,box.Y+3,6,6);
+                    g.FillEllipse(ink.Brush,tip-3,box.Y+31,6,6);
+                    places.Add(new MapPlace {At=p,Name="Fishing  ·  "+String.Join(" / ",DiveWorld.FishNames[i]),Icon=box});
                 }
                 g.DrawRectangle(ink,7,7,map.Width-15,map.Height-15);
                 g.DrawRectangle(faded,11,11,map.Width-23,map.Height-23);
@@ -319,6 +348,54 @@ namespace CapriDesktop
                 mapRect=new Rectangle((w-width)/2,(h-height)/2,width,height);
                 PanelAt(g,Color.FromArgb(179,135,75),mapRect.Left-3,mapRect.Top-3,width+6,height+6);
                 g.DrawImage(atlas,mapRect);
+                int selected=journal ? lot : world.Shop;
+                if (selected<0 && world.Pavilion!=0)
+                {
+                    MapMarker(g,world.Pavilion,Color.Gold,0);
+                    TextAt(g,world.FestivalName+"   ·   "+world.MarketTime,Neon.Amber,w/2-204,6,408,38,17);
+                }
+                if (selected>=0)
+                {
+                    var shop=places.Find(place=>place.At==s.Lots[selected]);
+                    if (shop!=null)
+                    {
+                        Point corner=Project(shop.Icon.Location);
+                        Point end=Project(new Point(shop.Icon.Right,shop.Icon.Bottom));
+                        var outline=new Rectangle(corner.X-3,corner.Y-3,end.X-corner.X+6,end.Y-corner.Y+6);
+                        using (var edge=new Pen(Neon.Ground,5))
+                        using (var highlight=new Pen(Color.Gold,2))
+                        {
+                            g.DrawRectangle(edge,outline);
+                            g.DrawRectangle(highlight,outline);
+                        }
+                        int step=world.ShopStep(selected);
+                        Point door=Project(DiveSession.MapPoint(step));
+                        if (s.Player==step || s.Her==step) door.Y+=10;
+                        TextAt(g,shop.Name,Neon.Amber,w/2-160,6,320,38,19);
+                        Point[] arrow={new Point(door.X,door.Y),new Point(door.X-8,door.Y+12),new Point(door.X+8,door.Y+12)};
+                        g.FillPolygon(Brushes.Gold,arrow);
+                        g.DrawPolygon(Pens.Black,arrow);
+                        int resident=s.Town[selected].Outside;
+                        if (resident!=0)
+                        {
+                            Point pos=Project(DiveSession.MapPoint(resident));
+                            MapMarker(g,resident,Color.Gold,0);
+                            int leftName=Math.Max(4,Math.Min(w-104,pos.X-50));
+                            PanelAt(g,Neon.Deep,leftName,pos.Y-34,100,23);
+                            TextAt(g,DiveWorld.NamesInTown[selected],Neon.Amber,leftName,pos.Y-34,100,23,15);
+                        }
+                    }
+                }
+                bool meeting=selected<0 && world.MeetingOpen;
+                if (meeting)
+                {
+                    int spot=world.MeetingPoint(0)+1;
+                    Point pin=Project(DiveSession.MapPoint(spot));
+                    MapMarker(g,spot,Neon.Lit,0);
+                    int pinLeft=Math.Max(4,Math.Min(w-184,pin.X-90)), topY=pin.Y<95 ? pin.Y+12 : pin.Y-44;
+                    PanelAt(g,Neon.Deep,pinLeft,topY,180,30);
+                    TextAt(g,DiveWorld.OutingNames[world.Meeting],Neon.Lit,pinLeft,topY,180,30,16);
+                }
                 int player=session.OnMap(s.Player),her=session.OnMap(s.Her);
                 MapMarker(g,player,Color.DeepSkyBlue,player==her ? -7 : 0);
                 MapMarker(g,her,Color.HotPink,player==her ? 7 : 0);
@@ -328,7 +405,7 @@ namespace CapriDesktop
                 var hover=MapHover();
                 if (hover==null)
                 {
-                    TextAt(g,"Hover over a building or dock",Neon.SheetDim,w/2-119,h-44,238,36,16);
+                    TextAt(g,meeting ? DiveWorld.Activities[world.Meeting] : selected<0 && world.Pavilion!=0 ? "Gold   ·   Pavilion night market" : "Hover over a building or dock",Neon.SheetDim,w/2-119,h-44,238,36,16);
                     return;
                 }
                 Point a=Project(hover.Icon.Location),b=Project(new Point(hover.Icon.Right,hover.Icon.Bottom));

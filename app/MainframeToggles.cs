@@ -224,7 +224,7 @@ namespace CapriDesktop
             // without showing it.
             private static readonly MethodInfo Opening = typeof(ToolStripDropDownItem).GetMethod("OnDropDownShow", BindingFlags.Instance | BindingFlags.NonPublic);
 
-            private static void Tick(ToolStripMenuItem item)
+            internal static void Tick(ToolStripMenuItem item)
             {
                 try { if (Opening != null) Opening.Invoke(item, new object[] { EventArgs.Empty }); }
                 catch (TargetInvocationException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
@@ -532,7 +532,7 @@ namespace CapriDesktop
             // A mod's slider rows: its name, its slider and the items behind each step.
             private readonly List<KeyValuePair<string, KeyValuePair<Slider, List<ToolStripMenuItem>>>> steppers = new List<KeyValuePair<string, KeyValuePair<Slider, List<ToolStripMenuItem>>>>();
 
-            private static string SliderOf(ToolStripMenuItem item)
+            internal static string SliderOf(ToolStripMenuItem item)
             {
                 string tag = item.Tag as string;
                 if (tag == null || !tag.StartsWith(StepTag, StringComparison.Ordinal)) return null;

@@ -57,7 +57,10 @@ namespace CapriDesktop
                     int hash=DiveWorld.Scatter(i%(PavingSize/w),j%(PavingSize/h),54);
                     sites[j,i]=new Point((i-1)*w+2+hash%(w-3),(j-1)*h+1+(hash/17)%(h-2));
                 }
-            for(int y=0;y<PavingSize;y++)
+            // Sites are fixed before the independent rows of the sample.
+            var options=new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism=4 };
+            System.Threading.Tasks.Parallel.For(0,PavingSize,options,y=>
+            {
                 for(int x=0;x<PavingSize;x++)
                 {
                     int first=9999,second=9999,dx=0,dy=0;
@@ -80,6 +83,7 @@ namespace CapriDesktop
                     else if (first>w*h*.7) tone-=10;
                     stones[y*PavingSize+x]=(tone<<16)|((hash/41)%64<<8)|((hash/19)%13);
                 }
+            });
             return stones;
         }
 
@@ -190,61 +194,62 @@ namespace CapriDesktop
                         }
                     }
                     int[] coverage=Verge(mask,paved ? 3 : 4);
-                    int[] row=new int[layer.Width];
-                    var data=layer.LockBits(new Rectangle(Point.Empty,layer.Size),ImageLockMode.WriteOnly,PixelFormat.Format32bppArgb);
-                    try
+                    // Bitmap dimensions call into GDI+. Read them once,
+                    // outside the full-resolution road raster.
+                    int stride=mask.Width;
+                    TerrainRows(layer,(y,row)=>
                     {
-                        for(int y=0;y<layer.Height;y++)
+                        int v=y+b.Top*Unit;
+                        int course=(v%PavingSize)*PavingSize;
+                        int start=(y/4+16)*stride+16;
+                        Array.Clear(row,0,row.Length);
+                        for(int x=0;x<row.Length;x++)
                         {
-                            int v=y+b.Top*Unit;
-                            int course=(v%PavingSize)*PavingSize;
-                            for(int x=0;x<row.Length;x++)
+                            int k=start+x/4;
+                            // Four consecutive pixels interpolate the same
+                            // four samples. An empty quad has no edge.
+                            if ((x&3)==0 && (coverage[k]|coverage[k+1]|coverage[k+stride]|coverage[k+stride+1])==0)
+                            { x+=3; continue; }
+                            int u=x+b.Left*Unit;
+                            int edge=RoadCoverage(coverage,k,stride,x,y);
+                            if (edge<6) continue;
+                            int fleck=(DiveWorld.Scatter(u,v,7)&31)-15;
+                            int patch=Noise(u,v,5)-128, grit=Noise(u,v,2)-128;
+                            // Independent world-space scales avoid mirrored joins
+                            // and keep the dirt under a repaired tile identical.
+                            int grain=(Noise(u+37,v+59,3)-128)/2;
+                            int a,r,gc,blue;
+                            if (paved)
                             {
-                                int u=x+b.Left*Unit, k=(y/4+16)*mask.Width+x/4+16;
-                                row[x]=0;
-                                if (coverage[k]==0 && coverage[k+1]==0 && coverage[k+mask.Width]==0 && coverage[k+mask.Width+1]==0) continue;
-                                int edge=RoadCoverage(coverage,k,mask.Width,x,y);
-                                if (edge<6) continue;
-                                int fleck=(DiveWorld.Scatter(u,v,7)&31)-15;
-                                int patch=Noise(u,v,5)-128, grit=Noise(u,v,2)-128;
-                                // Independent world-space scales avoid mirrored joins
-                                // and keep the dirt under a repaired tile identical.
-                                int grain=(Noise(u+37,v+59,3)-128)/2;
-                                int a,r,gc,blue;
-                                if (paved)
-                                {
-                                    int rock=stone[course+u%PavingSize];
-                                    int wear=(rock>>8)&63;
-                                    int moss=Math.Max(0,grit/4+patch/4+(207-edge)/6);
-                                    a=(edge-104-wear+grain/5+fleck+patch/4)*4;
-                                    if (wear>=57) a=a*2/3;
-                                    if (wear<=8 && edge>57) a=Math.Max(a,edge*2-48);
-                                    int face=(rock>>16)+grain/10+fleck/2+grit/11+patch/12;
-                                    r=face+7-moss/2;
-                                    gc=face-3;
-                                    blue=face-16-(rock&15)-moss/2;
-                                }
-                                else
-                                {
-                                    int wet=Noise(u+700,v,6)-128;
-                                    int shoulder=Math.Max(0,182-edge);
-                                    int rut=garden ? 0 : Math.Max(0,edge-199);
-                                    int gravel=Gravel(u,v,edge<178 ? 79 : edge<207 ? 38 : 13);
-                                    int scuff=grit/7+fleck*2/3+grain/6+patch/7;
-                                    int mud=Math.Max(0,wet+patch/2-18);
-                                    a=edge>178 ? 255 : (edge-74+grit/3+patch/4+fleck)*3;
-                                    int shade=scuff+gravel-mud/4-rut*2/3-shoulder/4;
-                                    r=151+shade;
-                                    gc=107+shade+shoulder/9;
-                                    blue=60+shade+mud/8+(gravel>0 ? 12 : 0);
-                                }
-                                if (a>0) row[x]=(Math.Min(255,a)<<24)|(Math.Max(0,Math.Min(255,r))<<16)|
-                                    (Math.Max(0,Math.Min(255,gc))<<8)|Math.Max(0,Math.Min(255,blue));
+                                int rock=stone[course+u%PavingSize];
+                                int wear=(rock>>8)&63;
+                                int moss=Math.Max(0,grit/4+patch/4+(207-edge)/6);
+                                a=(edge-104-wear+grain/5+fleck+patch/4)*4;
+                                if (wear>=57) a=a*2/3;
+                                if (wear<=8 && edge>57) a=Math.Max(a,edge*2-48);
+                                int face=(rock>>16)+grain/10+fleck/2+grit/11+patch/12;
+                                r=face+7-moss/2;
+                                gc=face-3;
+                                blue=face-16-(rock&15)-moss/2;
                             }
-                            Marshal.Copy(row,0,IntPtr.Add(data.Scan0,y*data.Stride),row.Length);
+                            else
+                            {
+                                int wet=Noise(u+700,v,6)-128;
+                                int shoulder=Math.Max(0,182-edge);
+                                int rut=garden ? 0 : Math.Max(0,edge-199);
+                                int gravel=Gravel(u,v,edge<178 ? 79 : edge<207 ? 38 : 13);
+                                int scuff=grit/7+fleck*2/3+grain/6+patch/7;
+                                int mud=Math.Max(0,wet+patch/2-18);
+                                a=edge>178 ? 255 : (edge-74+grit/3+patch/4+fleck)*3;
+                                int shade=scuff+gravel-mud/4-rut*2/3-shoulder/4;
+                                r=151+shade;
+                                gc=107+shade+shoulder/9;
+                                blue=60+shade+mud/8+(gravel>0 ? 12 : 0);
+                            }
+                            if (a>0) row[x]=(Math.Min(255,a)<<24)|(Math.Max(0,Math.Min(255,r))<<16)|
+                                (Math.Max(0,Math.Min(255,gc))<<8)|Math.Max(0,Math.Min(255,blue));
                         }
-                    }
-                    finally { layer.UnlockBits(data); }
+                    });
                     g.DrawImageUnscaled(layer,b.Left*Unit,b.Top*Unit);
                 }
             }
@@ -362,22 +367,56 @@ namespace CapriDesktop
             Label(g,title,closed ? Neon.Amber : Color.Wheat,x-w/2,y,w,26,16);
         }
 
-        private void Blossom(Graphics g,Rectangle box)
+        private void CherryTree(Graphics g,int at,Rectangle box,bool icon)
         {
-            int x=box.X+Unit, y=box.Y+Unit;
-            Oval(g, Color.FromArgb(97,53,37,27),x-86,y-37,176,104);
-            Oval(g, Color.FromArgb(82,96,39),x-68,y-40,136,80);
-            for(int i=0;i<20;i++)
+            int season=World.GrowingSeason;
+            int seed=DiveWorld.Scatter(DiveWorld.X(at),DiveWorld.Y(at),173);
+            var saved=g.Save();
+            float scale=box.Width/(float)(icon ? 4*Unit : 2*Unit);
+            g.TranslateTransform(box.X+box.Width/2f,icon ? box.Bottom-56*scale : box.Y+box.Height/2f);
+            g.ScaleTransform(scale,scale);
+            // Let the actual grass, earth or snow show through the roots.
+            var shade=g.Save();
+            g.ScaleTransform(1,.54f);
+            Shine(g,5,25,Color.FromArgb(140,30,22,16),82);
+            Shine(g,-27,40,Color.FromArgb(81,35,27,18),41);
+            g.Restore(shade);
+            int side=(seed&1)==0 ? -1 : 1;
+            int width=34+(seed>>4)%12;
+            int stoneX=side*(62-width/2), stoneY=13+(seed>>9)%15;
+            // A single outcrop to one side, then scattered chips at its foot.
+            // Its position stays fixed through winter and changes with the site.
+            if ((seed&2)==0) Waterside(g,0,stoneX,stoneY,width,side<0);
+            else
             {
-                double a=i*Math.PI/10;
-                Stone(g,x+(int)(Math.Cos(a)*69)-11,y+(int)(Math.Sin(a)*41)-6,21,14,127+i%4*7);
+                Oval(g,Color.FromArgb(83,30,24,18),stoneX-width/2,stoneY-7,width,9);
+                VergeSprite(g,8,new Rectangle(stoneX-width/2,stoneY-width*2/3,width,width*2/3));
             }
-            Grove(g,3,x/(float)Unit,(y+36)/(float)Unit,3.74f);
-            Grove(g,13,(x-39)/(float)Unit,(y+46)/(float)Unit,.88f);
-            Grove(g,10,(x+44)/(float)Unit,(y+47)/(float)Unit,.86f);
-            Random rng=new Random(81);
-            for (int i=0;i<86;i++)
-                Oval(g, Color.FromArgb(176,255,179,192), x+rng.Next(-135,142), y+rng.Next(-25,103), 6, 3);
+            int height=DoorHeight*4;
+            Bitmap art=Picture("woodland");
+            if (season==3 && Picture("valley")!=null)
+                WinterTree(g,Picture("valley"),new Rectangle(-100,32-height,200,height));
+            else if (art!=null)
+            {
+                int id=season==0 ? 3 : season==2 ? 4 : 0;
+                int crown=height*15/16;
+                int col=id%4,row=id/4;
+                Rectangle src=Rectangle.FromLTRB(GroveX[row][col],GroveY[row],GroveX[row][col+1],GroveY[row+1]);
+                GroundTree(g,art,src,new Rectangle(-crown/2,32-height,crown,height),seed,6);
+            }
+            int foot=31+(seed>>14)%12;
+            Waterside(g,2,side*(28+(seed>>6)%14),foot,15+(seed>>11)%12,side>0);
+            if ((seed&4)!=0) Waterside(g,2,-side*49,19+(seed>>8)%14,14,side<0);
+            if (season!=3)
+                Grove(g,season==2 ? 14 : (seed&8)==0 ? 13 : 10,-side*.68f,foot/(float)Unit,.47f+(seed>>12)%15/100f);
+            if (!icon && (season==0 || season==2))
+            {
+                var rng=new Random(seed);
+                for (int i=0;i<24;i++)
+                    Oval(g,season==0 ? Color.FromArgb(176,255,179,192) : Color.FromArgb(182,188,88,28),
+                        rng.Next(-111,111),rng.Next(-22,84),season==0 ? 5 : 7,3);
+            }
+            g.Restore(saved);
         }
 
         // The path shows through the crowns where two trunks leave a narrow gap.
@@ -392,6 +431,7 @@ namespace CapriDesktop
                     double a=edge.NextDouble()*Math.PI*2,r=edge.NextDouble();
                     int px=(int)((DiveWorld.X(center)+.5+Math.Cos(a)*r*3.4)*Unit);
                     int py=(int)((DiveWorld.Y(center)+.5+Math.Sin(a)*r*2.5)*Unit);
+                    if (floor==3 && DiveWorld.MineBank(DiveWorld.Cell(3,px/Unit,py/Unit))) continue;
                     if (World.S.Floors.ContainsKey(DiveWorld.Cell(floor,px/Unit,py/Unit))) continue;
                     Oval(g,Color.FromArgb(38,182,134,57),px-16,py-8,32,16);
                     if (i%4==0) Oval(g,Color.FromArgb(103,237,206,124),px,py,6,3);
@@ -403,8 +443,25 @@ namespace CapriDesktop
                     int p=DiveWorld.Cell(floor,x,y);
                     if (!World.Free(p) || World.S.Floors.ContainsKey(p)) continue;
                     bool vertical=!World.Free(p-1) && !World.Free(p+1);
-                    if (!vertical && (World.Free(p-100) || World.Free(p+100))) continue;
+                    // Short worn approaches from the main walks into the two
+                    // recessed rest stops. Keep cleared and edited plots intact.
+                    bool approach=floor==3 && (y==39 && x>=12 && x<=24 || y==45 && x>=48 && x<=53);
+                    if (!approach && !vertical && (World.Free(p-100) || World.Free(p+100))) continue;
                     Random rng=new Random(p);
+                    if (floor==3 && (y>=31 || (y<=6 && x>=15 && x<=26)))
+                    {
+                        if (DiveWorld.OnStreet(p) || World.S.Cleared.Contains(p)) continue;
+                        for (int i=0;i<(approach ? 88 : 28);i++)
+                        {
+                            int u=rng.Next(-13,14)+rng.Next(-11,12),v=rng.Next(-32,32);
+                            int px=x*Unit+32+(vertical && !approach ? u : v);
+                            int py=y*Unit+32+(vertical && !approach ? v : u);
+                            int r=rng.Next(3,13);
+                            Oval(g,Color.FromArgb(20,164,112,57),px-r,py-r/2,2*r,r);
+                            if (i%7==0) Oval(g,Color.FromArgb(85,189,150,97),px,py,r/2,2);
+                        }
+                        continue;
+                    }
                     for(int i=0;i<5;i++)
                     {
                         int u=rng.Next(-16,17), v=i*12-24;

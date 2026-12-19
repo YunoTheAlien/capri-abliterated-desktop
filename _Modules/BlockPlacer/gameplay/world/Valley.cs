@@ -1,0 +1,382 @@
+using System.Numerics;
+using static BlockPlacer.Gameplay.Tile;
+
+namespace BlockPlacer.Gameplay;
+
+public enum Tile:ushort {
+    Air,Grass,Dirt,Sand,Stone,Cobble,Planks,Log,Birch,Leaves,Aspen,Brick,Shingle,Glass,Gravel,
+    Snow,Ice,Coal,Copper,Iron,Gold,Diamond,Spot,Water,Rock,Branch,Tuft,Flower,Floor,
+    Pebble,Stick,Bark,Litter,Flint,Hatchet,Pick,Clippers,
+    // Append new ids only. Existing v1 packs and edits store the numeric values.
+    Table,Flagstone,LooseGravel,CoalPiece,RawIron,RawGold,RawCopper,Gem,Shard,IceShard,
+    LooseBrick,Snowball,Clay,Fibre,Bone,Shell,Apple,Seeds,Chest,
+    Sprout,GreenWheat,RipeWheat,Wheat,BerryBush,RipeBush,Berries,Mushrooms,Mushroom,
+    Sapling,BirchSapling,Cactus,Oven,Forge,Flour,Bread,BerryTart,ApplePie,
+    IronIngot,CopperIngot,GoldIngot,IronPick,CopperRoof,MushroomPie,ClayBank,
+    SoulCrystal,BlueCrystal,RadiantCrystal,Pedestal,RawMeat,Roast,Fur,Feather,
+    FoxSkull,RabbitSkull,FerretSkull,SquirrelSkull,ChickenSkull,DuckSkull,Carapace,AnimalBone,RunnerSkull,Bellcap,GlowReed,StarQuartz,
+    CompySkull,RaptorSkull,ThreeHornSkull,ClubTailSkull,PlateBackSkull,CrestGrazerSkull,SailBackSkull,SkyBeakSkull,LongNeckSkull,MothMouseSkull,ProwlerSkull,DrakeSkull,GiantClaw,CerbearHorn,GolemCore,HarpyPlume,SirenFin,TyrantSkull,
+    LamiaScale,CentaurBraid,SilkSpool,WolfTuft,
+    StarShard,CarrotTop,PotatoEye,RipeCarrots,RipePotatoes,Carrot,Potato,
+    FishingRod,Perch,Trout,SilverEel,PrimeMeat,
+    CrystalApple,CrystalBerries,CrystalPotato,CrystalCarrot,
+    SoulSpice,BrightSpice,RadiantSpice,WildTreat,DinoTreat,RiverTreat,CrystalTreat,
+    SmallVeg,MediumVeg,LargeVeg,SmallMeat,MediumMeat,LargeMeat,SmallFish,MediumFish,LargeFish,
+    CrystalSmallVeg,CrystalMediumVeg,CrystalLargeVeg,CrystalSmallMeat,CrystalMediumMeat,CrystalLargeMeat,
+    CrystalSmallFish,CrystalMediumFish,CrystalLargeFish,
+    GrottoStone,GlowSoil,Starwood,StarLeaves,GlowStem,GlowGills,GlowCap,GlowRim,
+    CosmicMushroom,Starcap,StarPip,StarCutting,StarEye,StarTop,StarSpores,
+    StarAppleBush,StarBerryBush,StarPotatoes,StarCarrots,StarCluster,Lightvine,GlowFern,PrismCluster,PrismBase,PrismTip,BuilderHammer,
+    SmithHammer,HandStone,Crucible,WoodGear,IronChisel,IronGear,CastGear,Axle,DriveBelt,Clutch,
+    Steel,MetalPlate,CopperWire,Rivets,SolderIron,MagiChip,BlankBoard,Motherboard,GraphicsCard,ComputerCase,
+    StoneChisel,Anvil,
+    AnimalFat,AnimalTooth,AnimalClaw,
+    IronBlade,SwordGuard,SwordGrip,Pommel,IronSword,
+    SolderBench,ChiselBlank,GearCasting,ChipCore,CustomBlock,
+    StagSkull,GoatSkull,PandaSkull,LynxSkull,OtterSkull,BellSkull,KiteSkull,
+    IronPickHead,FlintAxeHead,FlintPickHead,
+    WoodWheel,SandMould,GearMould,BuildSite,Tongs,CrucibleTongs,PouringTongs,HotCrucible,PouredGear,EtchingTank,Etchant,EtchedBoard,Watermill,DoubleBellows,MillCasting,TripHammer,Wheel3,Wheel5,Wheel7,
+    RaccoonSkull,SkunkSkull,BadgerSkull,BeaverSkull,MooseSkull,ZebraSkull,ElephantSkull,
+    ToucanSkull,OwlSkull,PuffinSkull,BlueJaySkull,FlamingoSkull,AlligatorSkull,MonitorSkull,
+    Funnel,Hopper,PoweredGrinder,ItemFilter,Splitter,MechanicalArm,ProgramBlock,CoveredRun,FreightRail,CopperGrit,IronGrit,GoldGrit,
+    Letterbox,VillageSign,ShopWindow,MarketShade,MillFront,TimberFrame,Ward,
+    BoarSkull,WolfSkull,LeopardSkull,GrizzlySkull,BisonSkull,MammothSkull,PachySkull,
+    Lava,
+    CopperPickHead,SteelPickHead,RunedPickHead,IronAxeHead,SteelAxeHead,RunedAxeHead,MatterForge,
+    JoinerBench,Stonecutter,
+    // Permanent item IDs. New finishes are appended after this set.
+    DecorOakFrame,DecorBirchFrame,DecorStarFrame,DecorOakBoards,
+    DecorBirchBoards,DecorStarBoards,DecorOakEndGrain,DecorBirchEndGrain,
+    DecorStarEndGrain,DecorOakFloor,DecorBirchFloor,DecorStarFloor,
+    DecorOakInfill,DecorBirchInfill,DecorStarInfill,DecorOakPlaster,
+    DecorBirchPlaster,DecorStarPlaster,DecorOakLeftBrace,DecorBirchLeftBrace,
+    DecorStarLeftBrace,DecorOakRightBrace,DecorBirchRightBrace,DecorStarRightBrace,
+    DecorOakStairs,DecorBirchStairs,DecorStarStairs,DecorOakSlab,
+    DecorBirchSlab,DecorStarSlab,DecorOakPost,DecorBirchPost,
+    DecorStarPost,DecorOakBeam,DecorBirchBeam,DecorStarBeam,
+    DecorOakBeamEnd,DecorBirchBeamEnd,DecorStarBeamEnd,DecorOakTrim,
+    DecorBirchTrim,DecorStarTrim,DecorOakRail,DecorBirchRail,
+    DecorStarRail,DecorOakShutter,DecorBirchShutter,DecorStarShutter,
+    DecorOakPlanter,DecorBirchPlanter,DecorStarPlanter,DecorOakWindow,
+    DecorBirchWindow,DecorStarWindow,DecorOakCasement,DecorBirchCasement,
+    DecorStarCasement,DecorOakLeftSlate,DecorBirchLeftSlate,DecorStarLeftSlate,
+    DecorOakRightSlate,DecorBirchRightSlate,DecorStarRightSlate,DecorOakRoofStair,
+    DecorBirchRoofStair,DecorStarRoofStair,DecorOakRoofCorner,DecorBirchRoofCorner,
+    DecorStarRoofCorner,DecorOakRidge,DecorBirchRidge,DecorStarRidge,
+    DecorOakRoofSlab,DecorBirchRoofSlab,DecorStarRoofSlab,DecorOakVerge,
+    DecorBirchVerge,DecorStarVerge,DecorOakCorbel,DecorBirchCorbel,
+    DecorStarCorbel,DecorMasonry,DecorStone,DecorFieldstone,
+    DecorFooting,DecorStoneSlab,DecorOakBracket,DecorBirchBracket,
+    DecorStarBracket,DecorOakHook,DecorBirchHook,DecorStarHook,
+    DecorLantern,DecorFirelight,DecorIronTrim,DecorRope,
+    DecorOakSailcloth,DecorBirchSailcloth,DecorStarSailcloth,DecorOakPennant,
+    DecorBirchPennant,DecorStarPennant,DecorOakBanner,DecorBirchBanner,
+    DecorStarBanner,DecorOakCrate,DecorBirchCrate,DecorStarCrate,
+    DecorOakBookcase,DecorBirchBookcase,DecorStarBookcase,DecorOakBottles,
+    DecorBirchBottles,DecorStarBottles,DecorOakTarget,DecorBirchTarget,
+    DecorStarTarget,DecorOakHive,DecorBirchHive,DecorStarHive,
+    DecorFoliage,DecorOakFlowers,DecorBirchFlowers,DecorStarFlowers,
+    DecorGrain,DecorStraw,DecorStoneStairs,
+}
+public readonly record struct Cell(int X,int Y,int Z){
+    public static Cell At(Vector3 p)=>new((int)MathF.Floor(p.X),(int)MathF.Floor(p.Y),(int)MathF.Floor(p.Z));
+    public static Cell operator +(Cell a,Cell b)=>new(a.X+b.X,a.Y+b.Y,a.Z+b.Z);
+    public (int X,int Y,int Z) Region=>(X>>4,Y>>4,Z>>4);
+    public (int X,int Z) Chunk=>(X>>4,Z>>4);
+    public Vector3 Centre=>new(X+.5f,Y+.5f,Z+.5f);
+}
+public sealed partial class Valley(int seed,bool crystal=false)
+{
+    // Reserve arithmetic headroom for neighbour reads. No gameplay floor or sky cap.
+    public const int Limit=int.MaxValue-512,Bottom=-Limit,Ceiling=Limit;
+    public readonly RiverProfile Profile=new(seed);
+    public int Seed=>seed;
+    public bool Flat {get;init;}
+    public const int FlatGround=15;
+    public static bool Inside(Cell p)=>p.X is >=-Limit and <Limit && p.Z is >=-Limit and <Limit && p.Y is >Bottom and <Ceiling;
+    public static bool CastingProp(Tile b)=>b is SandMould or GearMould or PouredGear or MillCasting or Crucible or HotCrucible;
+    public static bool Pool(Tile b)=>b is Water or Lava;
+    public static bool Solid(Tile b)=>!CastingProp(b) && b is not (Air or Spot) && !Pool(b) && !Loose(b);
+    public static bool Loose(Tile b)=>CosmicPlant(b) || b is CarrotTop or PotatoEye or RipeCarrots or RipePotatoes or Flint or Rock or Branch or Tuft or Flower or Sprout or GreenWheat or RipeWheat
+        or BerryBush or RipeBush or Mushrooms or Sapling or BirchSapling or Cactus or Bellcap or GlowReed or StarQuartz;
+    public static bool Station(Tile b)=>b is JoinerBench or Stonecutter or Spot or Table or Oven or Forge or MatterForge or Anvil or SolderBench or HandStone or EtchingTank or TripHammer;
+    public static bool Device(Tile b)=>b is >=Funnel and <=ProgramBlock;
+    public static bool Detail(Tile b)=>b is >=Letterbox and <=Ward;
+    public static bool Model(Tile b)=>ColonyBlocks.Decor(b) || Detail(b) || Device(b) || CastingProp(b) || b==PrismTip || Loose(b) || Station(b) || IsShaft(b) || Wheel(b) || b is Chest or Pedestal or CustomBlock or BuildSite or DoubleBellows;
+    public static bool CanPlace(Tile b)=>ColonyBlocks.Decor(b) || b is JoinerBench or Stonecutter or Ward || Device(b) || Wheel(b) || b is TripHammer or Axle or SandMould or Crucible or DoubleBellows || b is >=GrottoStone and <=GlowRim or GlowFern or PrismCluster or PrismBase or PrismTip || CosmicStarter(b) || CosmicFood(b) || b>Air && b<Water || b is CustomBlock or Table or Chest or Flagstone or Tuft or Flower
+        or CarrotTop or PotatoEye or BerryBush or Seeds or Sapling or BirchSapling or Cactus or Oven or Forge or MatterForge or Anvil or SolderBench or EtchingTank or HandStone or CopperRoof or Pedestal or Bellcap or GlowReed or StarQuartz;
+    public static bool CreativeItem(Tile t)=>CanPlace(t) || t is BuilderHammer or Pick or Hatchet or IronPick or Clippers or DriveBelt or CoveredRun or FreightRail || Wildlife.Crystals.ContainsKey(t);
+    public bool CrystalZone {get;}=crystal;
+    public Wildlife Animals {get;}=new(crystal);
+    public static bool WorldTile(Tile b)=>b==Lava || Detail(b) || IsShaft(b) || CastingProp(b) || b==BuildSite || b<Floor || b==ClayBank || b!=Seeds && (CanPlace(b) || Loose(b));
+    public static float PropHeight(Tile b)=>b switch{
+        StarPip or StarCutting or StarEye or StarTop or StarSpores=>.32f,
+        StarAppleBush or StarBerryBush or StarCluster=>1f,StarPotatoes or StarCarrots or Starcap=>.84f,
+        CrystalApple or CrystalBerries or CrystalCarrot or CosmicMushroom=>.86f,CrystalPotato=>.5f,
+        Crucible or HotCrucible=>.52f,SandMould or GearMould or PouredGear or MillCasting=>.21f,
+        Lightvine or PrismCluster or PrismTip=>1f,GlowFern=>.63f,CarrotTop or PotatoEye or Sprout=>.3f,RipeCarrots or RipePotatoes=>.7f,Tuft or Flower or Mushrooms or Sapling or BirchSapling=>.65f,
+        GreenWheat or BerryBush or RipeBush=>.8f,RipeWheat or Cactus or GlowReed or Bellcap or StarQuartz=>1f,_=>.31f
+    };
+    public sealed class ChunkData(int y0)
+    {
+        // Most new IDs are inventory items. Keep generated terrain byte-sized
+        // until the first actual high-ID block is put in this region.
+        readonly byte[] low=new byte[16*16*16];
+        byte[]? high;
+        public Tile this[int i]=>high==null?(Tile)low[i]:(Tile)(low[i]|high[i]<<8);
+        public Tile[] Snapshot(){
+            var cells=new Tile[low.Length];
+            for(int i=0;i<cells.Length;i++)cells[i]=this[i];
+            return cells;
+        }
+        public int Top=y0-1;
+        // A conservative hint for the renderer. Removing the last snow block
+        // can leave this true until eviction, but can never hide a new drift.
+        public bool MayHaveSnow{get;private set;}
+        public static int Index(int x,int y,int z)=>((y&15)<<8)|((z&15)<<4)|(x&15);
+        public void Put(int x,int y,int z,Tile t){
+            if(y<y0 || y>=y0+16)return;
+            if(t==Snow)MayHaveSnow=true;
+            int i=Index(x,y,z);
+            low[i]=(byte)((int)t&255);
+            if(high!=null || (int)t>255)(high??=new byte[low.Length])[i]=(byte)((int)t>>8);
+            if(y>Top && t!=Air)Top=y;
+        }
+    }
+    readonly Dictionary<(int X,int Y,int Z),ChunkData> terrain=[];
+    readonly Dictionary<(int X,int Y,int Z),Dictionary<Cell,Tile>> changes=[];
+    // Sparse lids allow the surface map and plant lighting to skip empty sky,
+    // even when a player builds thousands of blocks above a field.
+    readonly Dictionary<(int X,int Z),SortedSet<int>> raised=[];
+    public IEnumerable<KeyValuePair<Cell,Tile>> Edits=>changes.Values.SelectMany(d=>d);
+    public event Action<Cell>? Changed;
+    public bool EmptySky(int x,int y,int z)=>y>=3 && !changes.ContainsKey((x,y,z));
+    public void Trim(int cx,int cz,int keep,int cy=0,int? vertical=null){
+        foreach(var k in terrain.Keys)
+            if(Math.Abs(k.X-cx)>keep || Math.Abs(k.Z-cz)>keep || Math.Abs(k.Y-cy)>(vertical??keep) && (k.Y is <0 or >2))
+                terrain.Remove(k);
+    }
+    public ChunkData Get(int cx,int cy,int cz){
+        var key=(cx,cy,cz);
+        if(terrain.TryGetValue(key,out var data))return data;
+        data=Generate(cx*16,cy*16,cz*16);
+        if(changes.TryGetValue(key,out var edits))
+            foreach(var (p,value) in edits)data.Put(p.X,p.Y,p.Z,value);
+        terrain.Add(key,data);
+        return data;
+    }
+    public Tile Block(int x,int y,int z){
+        if(wheelCells.Count!=0 && wheelCells.TryGetValue(new(x,y,z),out var hub))return RawBlock(hub.X,hub.Y,hub.Z);
+        return RawBlock(x,y,z);
+    }
+    Tile RawBlock(int x,int y,int z){
+        if(!Inside(new(x,y,z)))return Floor;
+        if(y>=48 && !changes.ContainsKey((x>>4,y>>4,z>>4)))return Air;
+        return Get(x>>4,y>>4,z>>4)[ChunkData.Index(x,y,z)];
+    }
+    public Tile Block(Cell p)=>Block(p.X,p.Y,p.Z);
+    public const float WaterSurface=.92f;
+    // Bound reads in a player-built shaft. The HUD reports 32+ for deeper water.
+    public float Submersion(Vector3 eye){
+        var c=Cell.At(eye);
+        if(Block(c)!=Water)return 0;
+        int top=c.Y;
+        while(top-c.Y<=32 && Block(c.X,top+1,c.Z)==Water)top++;
+        return Math.Clamp((top-c.Y)+WaterSurface-(eye.Y-c.Y),0,32);
+    }
+    public const int ChestSlots=12,ChestRange=8;
+    readonly Dictionary<Cell,Dictionary<Tile,int>> chests=[];
+    readonly Dictionary<Cell,string> labels=[];
+    public string? ChestName(Cell at)=>labels.GetValueOrDefault(at);
+    public static bool ValidLabel(string? name)=>name==null || name.Length is >0 and <=24 &&
+        name.Trim()==name && !name.Any(char.IsControl);
+    public bool NameChest(Cell at,string? name){
+        if(!chests.ContainsKey(at) || !ValidLabel(name))return false;
+        if(name==null)labels.Remove(at);else labels[at]=name;
+        return true;
+    }
+    public Dictionary<Tile,int>? Contents(Cell at)=>chests.TryGetValue(at,out var bin) && !ConstructionAt(at)?bin:null;
+    public IEnumerable<Cell> Nearby(Vector3 eye)=>chests.Keys
+        .Where(c=>Vector3.DistanceSquared(c.Centre,eye)<=ChestRange*ChestRange && !ConstructionAt(c))
+        .OrderBy(c=>Vector3.DistanceSquared(c.Centre,eye)).ThenBy(c=>c.X).ThenBy(c=>c.Y).ThenBy(c=>c.Z);
+    readonly Dictionary<Cell,Tile> worn=[];
+    public Tile Original(Cell p)=>worn.TryGetValue(p,out var original)?original:RawBlock(p.X,p.Y,p.Z);
+    public void Set(Cell p,Tile value,Tile original=Air,bool shaftX=false){
+        if(shaftX && value!=Axle && WheelRadius(value==BuildSite?SiteAt(p)?.Plan??Air:value)==0)
+            throw new ArgumentException("Only a sized wheel or axle can run east-west");
+        if(!Inside(p) || !WorldTile(value) || (original!=Air &&
+            !(original==Stone && value is Cobble or Gravel) && !(original==Grass && value==Dirt)))
+            throw new ArgumentOutOfRangeException(nameof(p));
+        if(wheelCells.ContainsKey(p))throw new InvalidDataException("Waterwheel occupies this cell");
+        if(value==BuildSite && !sites.ContainsKey(p))throw new ArgumentException("Missing building plan");
+        if(value==CustomBlock && !designs.ContainsKey(p))throw new ArgumentException("Missing block design");
+        if(value!=Pedestal && Animals.Displayed(p)!=null)throw new InvalidOperationException("Take the crystal first");
+        if(TransportBusy(p) && Block(p)!=value)throw new InvalidOperationException("Empty or disconnect transport first");
+        if(value==Chest)chests.TryAdd(p,[]);
+        else{
+            if(chests.GetValueOrDefault(p)?.Count>0)throw new InvalidOperationException("Empty the chest first");
+            chests.Remove(p);labels.Remove(p);
+        }
+        if(shaftX && InBelt(p))throw new InvalidOperationException("Remove the belt before turning the axle");
+        ReserveWheel(p,value==BuildSite?sites[p].Plan:value,shaftX);
+        if(shaftX?eastWestShafts.Add(p):eastWestShafts.Remove(p))links.Clear();
+        if(ColonyBlocks.Decor(value))designs[p]=ColonyBlocks.Shape(value);
+        else if(value!=CustomBlock)designs.Remove(p);
+        if(value!=BuildSite)sites.Remove(p);
+        if(value!=Forge)fire.Remove(p);
+        IndexDrive(p,value);
+        IndexDevice(p,value);
+        if(value==Ward)wards.TryAdd(p,new(p));else wards.Remove(p);
+        if(Wheel(value))mills.TryAdd(p,new());
+        else mills.Remove(p);
+        if(value==DoubleBellows)blowers.Add(p);
+        else blowers.Remove(p);
+        if(orders.ContainsKey(p) && Block(p)!=value)orders.Remove(p);
+        CancelGrowth(p);
+        if(value!=Anvil)RemoveWork(p);
+        if(original==Air)worn.Remove(p);
+        else worn[p]=original;
+        if(!changes.TryGetValue(p.Region,out var overrides))changes[p.Region]=overrides=[];
+        overrides[p]=value;
+        if(p.Y>=48){
+            var column=(p.X,p.Z);
+            if(Solid(value) || Pool(value)){
+                if(!raised.TryGetValue(column,out var heights))raised[column]=heights=[];
+                heights.Add(p.Y);
+            }else if(raised.TryGetValue(column,out var heights)){
+                heights.Remove(p.Y);if(heights.Count==0)raised.Remove(column);
+            }
+        }
+        if(terrain.TryGetValue(p.Region,out var data))data.Put(p.X,p.Y,p.Z,value);
+        Changed?.Invoke(p);
+    }
+    public int Top(int x,int z){
+        if(raised.TryGetValue((x,z),out var heights))return heights.Max;
+        for(int cy=2;cy>=Bottom>>4;cy--){
+            // Skip the open throat above the first landing, but
+            // never skip a bridge or platform placed in the well.
+            if(CrystalZone && cy<0 && cy>(LandingPool>>4) && WellDistance(x,z)<8 &&
+                !changes.ContainsKey((x>>4,cy,z>>4)))continue;
+            var data=Get(x>>4,cy,z>>4);
+            for(int y=data.Top;y>=cy*16;y--){
+                var b=data[ChunkData.Index(x,y,z)];
+                if(Solid(b) || Pool(b))return y;
+            }
+        }
+        return Bottom;
+    }
+    public Vector3 Start(){
+        if(Flat)return new(.5f,FlatGround+1,.5f);
+        // Look east over the floodplain. Leave clearance for arms and the camera.
+        for(int z=0;z<120;z++){
+            var r=Profile.Section(z);
+            int x=(int)(r.Centre-r.Width)-9,y=Profile.Surface(x,z);
+            if(y<=RiverProfile.Sea || Block(x,y,z)!=Grass)continue;
+            bool open=true;
+            for(int i=-1;i<6;i++)for(int j=-1;j<=1;j++)
+                if(Solid(Block(x+i,y+1,z+j)) || Solid(Block(x+i,y+2,z+j)))open=false;
+            if(open)return new(x+.5f,y+1,z+.5f);
+        }
+        return new(.5f,Top(0,0)+1,.5f);
+    }
+    Tile Deep(int x,int y,int z,int depth){
+        if(depth>4 && Profile.Cave(x,y,z))return Air;
+        double ore=Profile.Hash(x,y,z,11)/Math.Min(1,depth/40d+.4);
+        if(ore<.02)return Coal;
+        if(ore<.032)return Iron;
+        if(ore<.043 && depth>=6)return Copper;
+        if(ore<.070 && ore>=.066 && depth>=14)return Gold;
+        if(ore<.0725 && ore>=.070 && depth>=20)return Diamond;
+        return Profile.Hash(x,y,z,17)<.01?Gravel:Stone;
+    }
+
+    ChunkData Generate(int x0,int y0,int z0){
+        var data=new ChunkData(y0);
+        if(Flat){
+            for(int y=y0;y<=FlatGround && y<y0+16;y++)
+                for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++)
+                    data.Put(x,y,z,y==FlatGround?Grass:y>FlatGround-4?Dirt:Stone);
+            return data;
+        }
+        if(y0>=48)return data;
+        if(y0<0){
+            for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++){
+                int surface=Profile.Surface(x,z);
+                for(int y=y0;y<y0+16;y++){
+                    var t=Deep(x,y,z,surface-y);
+                    if(t==Air && CrystalZone && Profile.Hash(x,y,z,5173)<.18 &&
+                        !Profile.Cave(x,y-1,z) && Profile.Cave(x,y+1,z))t=StarQuartz;
+                    if(t!=Air)data.Put(x,y,z,t);
+                }
+            }
+            if(y0+15>=BottomOfGrove-1 && y0<=GroveRoof+1)CarveGroves(data,x0,y0,z0);
+            if(CrystalZone){
+                OceanWell(data,x0,y0,z0);
+                CarveDescent(data,x0,y0,z0);
+            }
+            return data;
+        }
+        bool Own(int x,int z)=>x>=x0 && x<x0+16 && z>=z0 && z<z0+16;
+        // Include trees rooted on the neighbouring edges. Recreating one
+        // column never grows back blocks that were removed on the other side.
+        var trees=new List<(int X,int Z,int Top,int Height,bool Birch)>();
+        for(int z=z0-2;z<z0+18;z++)
+        for(int x=x0-2;x<x0+18;x++){
+            int top=Profile.Surface(x,z);
+            if(CrystalZone)top=OceanBed(x,z,top);
+            double hot=Profile.Heat(x,z),r=Profile.Hash(x,0,z,23);
+            var biome=Profile.SurfaceBiome(x,z,top,hot);
+            bool dry=biome.Kind==TerrainKind.Desert;
+            Tile skin=top<=RiverProfile.Sea || dry?Sand:biome.Kind==TerrainKind.Snow?Snow:Grass;
+            bool tree=skin==Grass && r<(top>=RiverProfile.Snow-8?.03:.012);
+            if(tree)trees.Add((x,z,top,4+(int)(Profile.Hash(x,0,z,31)*2),hot<-.1));
+            if(!Own(x,z))continue;
+            for(int y=y0;y<top && y<y0+16;y++)
+                data.Put(x,y,z,top-y<=3?(dry?Sand:Dirt):Deep(x,y,z,top-y));
+            bool bank=!dry && skin==Sand && top==RiverProfile.Sea;
+            if(bank && Profile.Hash(x,top,z,3434)<.28)skin=ClayBank;
+            data.Put(x,top,z,tree?Dirt:skin);
+            for(int y=top+1;y<=RiverProfile.Sea;y++)data.Put(x,y,z,Water);
+            if(tree || top<RiverProfile.Sea)continue;
+            var loose=Profile.Hash(x,0,z,117);
+            var prop=loose<.048?Rock:loose>.957?Branch:skin==Grass && r<.115?(r<.033?Flower:Tuft):Air;
+            // Keep all existing trees, rocks and branches on the same seed.
+            if(prop==Air && top>RiverProfile.Sea && top+1<Ceiling){
+                double wild=Profile.Hash(x,top,z,7817);
+                if(skin==Grass){
+                    if(wild<.032 && top<=RiverProfile.Sea+3)prop=RipeWheat;
+                    else if(wild is >=.032 and <.045)prop=RipeBush;
+                    else if(wild is >=.045 and <.054)prop=Mushrooms;
+                }else if(dry && wild<.027)prop=Cactus;
+                if(CrystalZone && prop==Air){
+                    double field=Profile.Glow(x,z);
+                    if(field>-.12 && wild<.33 && top<=RiverProfile.Sea+2)prop=GlowReed;
+                    else if(field>.1 && wild<.28)prop=Bellcap;
+                    else if(field<-.2 && wild<.19)prop=StarQuartz;
+                }
+                if(prop==Air && loose<.072)prop=Flint;
+                if(prop!=Air && changes.TryGetValue((x>>4,top>>4,z>>4),out var prior) && prior.TryGetValue(new(x,top,z),out var baseTile) && !Soil(baseTile))
+                    prop=Air;
+            }
+            if(prop!=Air)data.Put(x,top+1,z,prop);
+            if(prop==Cactus){
+                int height=1+(int)(Profile.Hash(x,top,z,9683)*3);
+                // Check the whole column even when its tip is in another chunk.
+                for(int dy=2;dy<=height && top+dy<Ceiling;dy++){
+                    if(Touched(new(x,top+dy-1,z)) || Touched(new(x,top+dy,z)))break;
+                    data.Put(x,top+dy,z,Cactus);
+                }
+            }
+        }
+        foreach(var (x,z,top,h,birch) in trees){
+            if(Own(x,z))for(int y=1;y<=h;y++)data.Put(x,top+y,z,birch?Birch:Log);
+            for(int y=-2;y<=1;y++)for(int dz=-2;dz<=2;dz++)for(int dx=-2;dx<=2;dx++){
+                int a=x+dx,b=z+dz,t=top+h+y;
+                if(t<y0 || t>=y0+16 || !Own(a,b) || dx*dx+dz*dz>(y>=0?2:6))continue;
+                if(data[ChunkData.Index(a,t,b)]==Air)data.Put(a,t,b,birch?Aspen:Leaves);
+            }
+        }
+        if(CrystalZone)OceanWell(data,x0,y0,z0);
+        return data;
+    }
+}

@@ -215,7 +215,7 @@ namespace CapriDesktop
                 columns[column].Clear();
                 foreach (string id in wanted[column])
                 {
-                    Panel panel = all.Find(one => one.Id == id);
+                    Panel panel = all.Find(one => one.Mod == null && one.Id == id);
                     if (panel == null) continue;
                     if (panel.Column != column)
                     {
@@ -228,6 +228,8 @@ namespace CapriDesktop
             foreach (Panel gone in all)
             {
                 if (columns[gone.Column].Contains(gone)) continue;
+                // Built-in layouts name only stock panels. Preserve live mod panels during a reorder.
+                if (gone.Mod != null) { InsertModPanel(gone); continue; }
                 // A category of theirs the order doesn't name yet goes at the foot of its column.
                 if (gone.Id.StartsWith(Companion.OwnPrefix, StringComparison.Ordinal)) { columns[gone.Column].Add(gone); continue; }
                 // Off the page altogether: nothing places, measures or Tabs to it again.
@@ -287,9 +289,11 @@ namespace CapriDesktop
 
         // Her panels in the order saved in her settings (settings.json carries it), mods' panels left for when they come.
         // A panel of hers the saved order doesn't name keeps its stock place, so one a new version adds still shows.
+        private string orderBeforeMods;
         private void SavedOrder()
         {
             string saved = capri.PanelsSaved;
+            orderBeforeMods = saved;
             if (string.IsNullOrEmpty(saved)) return;
             string[] halves = saved.Split('|');
             if (halves.Length != 2) return;
@@ -336,8 +340,13 @@ namespace CapriDesktop
             panel.Offsets[head] = 0;
             panel.Offsets[made] = 26;
             panel.Span = 26 + made.Height + panelGap;
-            WireDrag(head);
-            foreach (Control control in new Control[] { head, made })
+            InstallModPanel(panel, laid);
+        }
+
+        private void InstallModPanel(Panel panel, int laid, string priorOrder = null)
+        {
+            WireDrag(panel.Head);
+            foreach (Control control in panel.Offsets.Keys)
             {
                 built[control] = 0;
                 pageLeft.Add(new KeyValuePair<Control, int>(control, control.Left));
@@ -348,13 +357,30 @@ namespace CapriDesktop
                 RememberLayout(control);
             }
             for (int i = laid; i < layout.Count; i++) layout[i].Apply(unit, layoutFallback);
+            InsertModPanel(panel, priorOrder);
+            Restack();
+        }
+
+        private void InsertModPanel(Panel panel, string priorOrder = null)
+        {
+            int column = panel.Column;
             List<Panel> list = columns[column];
             int at = -1;
-            string saved = capri.PanelsSaved;
+            string saved = priorOrder ?? capri.PanelsSaved;
+            // The first mod to load saves its own layout before the others have registered.
+            if (!string.IsNullOrEmpty(orderBeforeMods) &&
+                Array.IndexOf((saved ?? "").Split(';', '|'), panel.Key) < 0) saved = orderBeforeMods;
             if (!string.IsNullOrEmpty(saved))
             {
                 // After the panel the saved order has before it in this column, when that one is here.
                 string[] halves = saved.Split('|');
+                if (halves.Length == 2 && Array.IndexOf(halves[1 - column].Split(';'), panel.Key) >= 0)
+                {
+                    column = 1 - column;
+                    foreach (Control row in panel.Offsets.Keys) ShiftColumn(row, column - panel.Column);
+                    panel.Column = column;
+                    list = columns[column];
+                }
                 List<string> keys = halves.Length == 2 ? new List<string>(halves[column].Split(';')) : new List<string>();
                 int mine = keys.IndexOf(panel.Key);
                 for (int before = mine - 1; mine >= 0 && before >= -1 && at < 0; before--)
@@ -370,7 +396,6 @@ namespace CapriDesktop
                 while (at < list.Count && list[at].Mod != null && list[at].Slot == panel.Slot) at++;
             }
             list.Insert(at, panel);
-            Restack();
         }
 
         // A mod's panels go when it stops or is taken out, and the slots they held go back to the panels under them. Its
@@ -384,6 +409,7 @@ namespace CapriDesktop
                 foreach (GroupPart part in gone) { group.Value.Remove(part); part.Made.Dispose(); }
                 BuildGroup(group.Key);
             }
+            RemoveModPanel("options/" + mod, null);
             RemoveModPanel(mod, null);
         }
 
@@ -431,6 +457,7 @@ namespace CapriDesktop
                         tops.Remove(control);
                         layout.RemoveAll(item => item.Control == control || control.Contains(item.Control));
                         Controls.Remove(control);
+                        ForgetFoldRow(control);
                         if (parts == null || !parts.Exists(part => part.Made == control)) control.Dispose();
                     }
                 }
@@ -439,7 +466,6 @@ namespace CapriDesktop
             Head head = Section(id + " >", x, 0);
             Panel panel = new Panel { Id = id, Head = head, Built = column, Column = column, Mod = GroupMod, Slot = slot };
             panel.Offsets[head] = 0;
-            List<Control> placed = new List<Control> { head };
             int y = 26;
             foreach (GroupPart part in parts)
             {
@@ -449,44 +475,10 @@ namespace CapriDesktop
                 part.Made.Bounds = new System.Drawing.Rectangle(28 + x, y + 28, 328, Math.Max(22, part.Made.Height));
                 Controls.Add(part.Made);
                 panel.Offsets[part.Made] = y + 28;
-                placed.Add(sub);
-                placed.Add(part.Made);
                 y += 28 + part.Made.Height + 12;
             }
             panel.Span = y - 12 + panelGap;
-            WireDrag(head);
-            foreach (Control control in placed)
-            {
-                built[control] = 0;
-                pageLeft.Add(new KeyValuePair<Control, int>(control, control.Left));
-                panelOf[control] = panel;
-                Scrolls(control);
-                tops[control] = control.Top;
-                RememberLayout(control);
-            }
-            for (int i = laid; i < layout.Count; i++) layout[i].Apply(unit, layoutFallback);
-            List<Panel> list2 = columns[column];
-            int at = -1;
-            string saved = capri.PanelsSaved;
-            if (!string.IsNullOrEmpty(saved))
-            {
-                string[] halves = saved.Split('|');
-                List<string> keys = halves.Length == 2 ? new List<string>(halves[column].Split(';')) : new List<string>();
-                int mine = keys.IndexOf(panel.Key);
-                for (int before = mine - 1; mine >= 0 && before >= -1 && at < 0; before--)
-                {
-                    if (before < 0) { at = 0; break; }
-                    int found = list2.FindIndex(one => one.Key == keys[before]);
-                    if (found >= 0) at = found + 1;
-                }
-            }
-            if (at < 0)
-            {
-                at = Math.Min(panel.Slot - 1, list2.Count);
-                while (at < list2.Count && list2[at].Mod != null && list2[at].Slot == panel.Slot) at++;
-            }
-            list2.Insert(at, panel);
-            Restack();
+            InstallModPanel(panel, laid);
         }
 
         private void RemoveModPanel(string mod, string id)
@@ -498,6 +490,7 @@ namespace CapriDesktop
                     list.Remove(panel);
                     foreach (Control control in new List<Control>(panel.Offsets.Keys))
                     {
+                        inlineOptions.Remove(control);
                         panelOf.Remove(control);
                         built.Remove(control);
                         pageLeft.RemoveAll(entry => entry.Key == control);
@@ -505,6 +498,7 @@ namespace CapriDesktop
                         tops.Remove(control);
                         layout.RemoveAll(item => item.Control == control || control.Contains(item.Control));
                         Controls.Remove(control);
+                        ForgetFoldRow(control);
                         control.Dispose();
                     }
                     gone = true;
@@ -664,7 +658,7 @@ namespace CapriDesktop
                 bool marked = dropMark != null && dropMark.Visible && dropMark.Left < Scaled(Column);
                 DropPanel();
                 string after = PanelOrder, saved = capri.PanelsSaved ?? "";
-                if (!marked || after != "YOU VOICE SOUNDS CLIPS MOVES KEYS GAMES WEATHER | GENERAL SETTINGS CAPRI DOOMSCROLL WATCH CALENDAR BRAIN DANGER ZONE" || !saved.Contains("MOVES;KEYS;GAMES"))
+                if (!marked || after != before.Replace(" KEYS ", " ").Replace(" GAMES ", " KEYS GAMES ") || !saved.Contains("MOVES;KEYS;GAMES"))
                     throw new Exception("Dragging KEYS onto GAMES didn't put it there and save it: marked " + marked + ", " + after + ", saved " + saved);
                 string sound = PanelsSound();
                 if (sound != null) throw new Exception("After the drag: " + sound);
@@ -675,9 +669,9 @@ namespace CapriDesktop
             finally
             {
                 if (panelsUnlocked) TogglePanelLock();
+                capri.SavePanels(savedWas);
                 SetPanels(StockLeft, StockRight);
                 Neighbours();
-                capri.SavePanels(savedWas);
                 Restack();
                 capri.SavePanels(savedWas);
                 ShowSettings(pagedWas);
@@ -718,6 +712,8 @@ namespace CapriDesktop
         internal void CheckModPanels(List<string> checks)
         {
             string savedWas = capri.PanelsSaved;
+            string startingOrder = PanelOrder;
+            string beforeWas = orderBeforeMods;
             int capriAt = PanelTop(FindPanel("CAPRI"));
             try
             {
@@ -726,26 +722,33 @@ namespace CapriDesktop
                 AddModPanel("check-b", "Beta", 1, 2, new Label { Text = "Beta's row", Height = 40 });
                 string order = PanelOrder;
                 Panel alpha = FindPanel("ALPHA"), beta = FindPanel("BETA"), capriPanel = FindPanel("CAPRI");
-                if (!order.EndsWith("| GENERAL SETTINGS ALPHA BETA CAPRI DOOMSCROLL WATCH CALENDAR BRAIN KEYS DANGER ZONE", StringComparison.Ordinal))
+                if (order != startingOrder.Replace("| GENERAL SETTINGS ", "| GENERAL SETTINGS ALPHA BETA "))
                     throw new Exception("Two mods asking for slot 2 didn't take it in load order, pushing CAPRI down: " + order);
                 if (PanelTop(capriPanel) != capriAt + alpha.Span + beta.Span)
                     throw new Exception("CAPRI didn't move down by the mods' panels: " + PanelTop(capriPanel) + " for " + capriAt + " + " + alpha.Span + " + " + beta.Span);
                 string saved = capri.PanelsSaved ?? "";
-                if (!saved.Contains("GENERAL SETTINGS;mod:check-a:ALPHA;mod:check-b:BETA;CAPRI")) throw new Exception("The panel order wasn't saved with the mods' panels in it: " + saved);
+                if (!saved.Contains("GENERAL SETTINGS;mod:check-a:ALPHA;mod:check-b:BETA;")) throw new Exception("The panel order wasn't saved with the mods' panels in it: " + saved);
                 RemoveModPanels("check-a");
-                if (!PanelOrder.EndsWith("| GENERAL SETTINGS BETA CAPRI DOOMSCROLL WATCH CALENDAR BRAIN KEYS DANGER ZONE", StringComparison.Ordinal) || (capri.PanelsSaved ?? "").Contains("check-a"))
+                if (PanelOrder != startingOrder.Replace("| GENERAL SETTINGS ", "| GENERAL SETTINGS BETA ") || (capri.PanelsSaved ?? "").Contains("check-a"))
                     throw new Exception("A mod taken out didn't give its slot back: " + PanelOrder + ", saved " + capri.PanelsSaved);
                 // A saved place beats the slot asked for: Beta saved under WATCH comes back there.
                 RemoveModPanels("check-b");
                 capri.SavePanels("YOU;VOICE;SOUNDS;CLIPS;MOVES;GAMES;WEATHER|GENERAL SETTINGS;CAPRI;DOOMSCROLL;WATCH;mod:check-b:BETA;CALENDAR;BRAIN;KEYS");
                 AddModPanel("check-b", "Beta", 1, 2, new Label { Text = "Beta's row", Height = 40 });
-                if (!PanelOrder.EndsWith("| GENERAL SETTINGS CAPRI DOOMSCROLL WATCH BETA CALENDAR BRAIN KEYS DANGER ZONE", StringComparison.Ordinal))
+                if (PanelOrder != startingOrder.Replace(" WATCH CALENDAR ", " WATCH BETA CALENDAR "))
                     throw new Exception("A mod's panel didn't come back to its saved place: " + PanelOrder);
                 RemoveModPanels("check-b");
-                if (PanelOrder != PanelsShipped || PanelTop(FindPanel("CAPRI")) != capriAt) throw new Exception("The page didn't go back once the mods' panels went: " + PanelOrder);
+                orderBeforeMods = "YOU;mod:check-b:BETA;VOICE|GENERAL SETTINGS;CAPRI";
+                SaveOrder();
+                AddModPanel("check-b", "Beta", 1, 2, new Label { Text = "Beta's row", Height = 40 });
+                if (PanelOrder != startingOrder.Replace("YOU VOICE ", "YOU BETA VOICE ") || FindPanel("BETA").Column != 0)
+                    throw new Exception("The saved panel moved back to the wrong column: " + PanelOrder);
+                RemoveModPanels("check-b");
+                if (PanelOrder != startingOrder || PanelTop(FindPanel("CAPRI")) != capriAt) throw new Exception("The page didn't go back once the mods' panels went: " + PanelOrder);
             }
             finally
             {
+                orderBeforeMods = beforeWas;
                 RemoveModPanels("check-a");
                 RemoveModPanels("check-b");
                 capri.SavePanels(savedWas);
@@ -764,6 +767,7 @@ namespace CapriDesktop
             try
             {
                 capri.SavePanels(null);
+                string startingOrder = PanelOrder;
                 AddGroupPart("check-a", "Yuno Mods", "Door 1 settings", 1, 2, new Label { Text = "Door's row", Height = 40 });
                 AddGroupPart("check-b", "Yuno Mods", "Screensavers", 1, 2, new Label { Text = "Saver's row", Height = 30 });
                 Panel group = FindPanel("YUNO MODS");
@@ -777,7 +781,7 @@ namespace CapriDesktop
                         if (one.Text == "Saver's row") saver = one;
                     }
                 string order = PanelOrder;
-                bool one2 = group != null && order.IndexOf("YUNO MODS", StringComparison.Ordinal) == order.LastIndexOf("YUNO MODS", StringComparison.Ordinal) && order.EndsWith("| GENERAL SETTINGS YUNO MODS CAPRI DOOMSCROLL WATCH CALENDAR BRAIN KEYS DANGER ZONE", StringComparison.Ordinal);
+                bool one2 = group != null && order.IndexOf("YUNO MODS", StringComparison.Ordinal) == order.LastIndexOf("YUNO MODS", StringComparison.Ordinal) && order == startingOrder.Replace("| GENERAL SETTINGS ", "| GENERAL SETTINGS YUNO MODS ");
                 bool both = subs.Count == 2 && door != null && saver != null && saver.Top > door.Bottom;
                 RemoveModPanels("check-a");
                 Panel left = FindPanel("YUNO MODS");
@@ -785,7 +789,7 @@ namespace CapriDesktop
                 if (left != null) foreach (Control one in left.Offsets.Keys) texts.Add(one.Text);
                 bool closed = left != null && !texts.Contains("Door's row") && !texts.Contains("Door 1 settings") && texts.Contains("Screensavers");
                 RemoveModPanels("check-b");
-                bool gone = FindPanel("YUNO MODS") == null && PanelOrder == PanelsShipped;
+                bool gone = FindPanel("YUNO MODS") == null && PanelOrder == startingOrder;
                 if (!one2 || !both || !closed || !gone)
                     throw new Exception("A shared panel went wrong: one panel in slot 2 " + one2 + " (" + order + "), both parts under sub-headings " + both + ", a mod's part goes with it " + closed + ", the panel goes with the last part " + gone);
             }
@@ -860,7 +864,9 @@ namespace CapriDesktop
 #if CHECKS
         internal void CheckPanels(List<string> checks)
         {
-            if (PanelOrder != PanelsShipped) throw new Exception("Settings' panels aren't in the order it ships: " + PanelOrder);
+            string stockOrder = string.Join(" ", columns[0].FindAll(p => p.Mod == null).ConvertAll(p => p.Id).ToArray())
+                + " | " + string.Join(" ", columns[1].FindAll(p => p.Mod == null).ConvertAll(p => p.Id).ToArray());
+            if (stockOrder != PanelsShipped) throw new Exception("Settings' panels aren't in the order it ships: " + PanelOrder);
             string sound = PanelsSound();
             if (sound != null) throw new Exception(sound);
             if (panelOf[playerFullScreen] != panelOf[quietSwitch] || StackTop(playerFullScreen) != StackTop(focusKey) + Row
@@ -933,9 +939,9 @@ namespace CapriDesktop
             }
             finally
             {
+                capri.SavePanels(savedWas);
                 SetPanels(StockLeft, StockRight);
                 Neighbours();
-                capri.SavePanels(savedWas);
                 Restack();
                 capri.SavePanels(savedWas);
                 ShowSettings(pagedWas);
@@ -1049,9 +1055,9 @@ namespace CapriDesktop
             {
                 RemoveModPanels("sweep-check");
                 if (panelsUnlocked) TogglePanelLock();
+                capri.SavePanels(savedWas);
                 SetPanels(StockLeft, StockRight);
                 Neighbours();
-                capri.SavePanels(savedWas);
                 Restack();
                 capri.SavePanels(savedWas);
                 LayoutScale(0, 0);

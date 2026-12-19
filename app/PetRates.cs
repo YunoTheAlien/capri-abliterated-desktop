@@ -92,7 +92,7 @@ namespace CapriDesktop
         }
 #endif
 
-        private void SetPetRate(int need, int rate)
+        internal void SetPetRate(int need, int rate)
         {
             int[] rates = new int[PetRates.Needs.Length];
             for (int i = 0; i < rates.Length; i++) rates[i] = PetRate(i);

@@ -359,6 +359,7 @@ namespace CapriDesktop
                 if (saver == null) checks.Add("LIMIT the screensaver mod isn't running here, so its sliders in Toggles weren't checked");
                 else
                 {
+                    mainframe.CheckInlineOptions(SaverModId, output);
                     // The group's own settings first (After, See through), then the looks, each with its own behind its ">".
                     mainframe.OpenToggles();
                     mainframe.UnfoldToggles("Screensaver");

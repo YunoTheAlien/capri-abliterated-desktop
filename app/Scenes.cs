@@ -99,6 +99,15 @@ namespace CapriDesktop
 
         internal static bool Busy { get { lock (gate) return stage != Stage.None; } }
 
+        // A scene being told, where her tone may change as it goes. Paused (asking to carry on, or if they're sure) her
+        // replies are short ones again, however long the pause.
+        internal static bool Telling { get { lock (gate) return stage == Stage.Running; } }
+
+#if CHECKS
+        // For a check: the scene's stage by name (None, Asked, Running, Resume, Sure); the one it had comes back.
+        internal static string StageForCheck(string to) { lock (gate) { string was = stage.ToString(); stage = (Stage)Enum.Parse(typeof(Stage), to); return was; } }
+#endif
+
         // Left quiet, once every few minutes: a roll of how often, and on a hit the line she asks with; null otherwise.
         internal static string Starter(string personality)
         {

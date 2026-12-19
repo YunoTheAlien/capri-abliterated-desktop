@@ -8,7 +8,7 @@ namespace CapriDesktop
     internal sealed class DiveAnimal
     {
         [DataMember] internal int Type, Home, At, Cared, Ready, Loved, Coat;
-        internal int From, Motion;
+        internal int From, Motion, Attention;
         internal bool Left;
     }
 
@@ -17,6 +17,7 @@ namespace CapriDesktop
     {
         [DataMember] internal bool Follow, Branches, Pens;
         [DataMember] internal int Health=10, Clock, Worked, Milk, Wool, Eggs;
+        [DataMember(EmitDefaultValue=false)] internal int MarketDay, MarketTrades;
         [DataMember] internal List<DiveAnimal> Animals=new List<DiveAnimal>();
         internal int Day { get { return Clock/750+1; } }
     }
@@ -109,8 +110,14 @@ namespace CapriDesktop
                 return day%4==0 ? 0 : day%4==2 ? cover/2 : cover;
             }
         }
-        internal bool Raining { get { return Cloud>=80; } }
-        internal string Sky { get { return Raining ? "Rain" : Cloud>=25 ? "Cloudy" : "Clear"; } }
+        // The festival calendar looks ahead at closing time. Fields keep the
+        // current season until the end of its second full day.
+        internal int GrowingSeason { get { return (Life.Day-1)/2%4; } }
+        internal static readonly string[] Seasons={"Spring","Summer","Autumn","Winter"};
+        internal string SeasonName { get { return Seasons[GrowingSeason]; } }
+        internal bool Raining { get { return GrowingSeason!=3 && Cloud>=80; } }
+        internal bool Snowing { get { return GrowingSeason==3 && Cloud>=80; } }
+        internal string Sky { get { return Snowing ? "Snow" : Raining ? "Rain" : Cloud>=25 ? "Cloudy" : "Clear"; } }
 
         private int roofRevision=-1;
         private readonly HashSet<int> outside=new HashSet<int>();
@@ -136,7 +143,9 @@ namespace CapriDesktop
                     foreach (int step in Steps)
                     {
                         int b=a+step;
-                        if (!Inside(b) || outside.Contains(b) || S.Edges.ContainsKey(Edge(a,b))) continue;
+                        string boundary;
+                        if (!Inside(b) || outside.Contains(b) ||
+                            (S.Edges.TryGetValue(Edge(a,b),out boundary) && boundary!=DeckRail)) continue;
                         if (Kind(b)=="wall" || Kind(b)=="open-oak-door") continue;
                         outside.Add(b);
                         queue.Enqueue(b);
@@ -147,9 +156,9 @@ namespace CapriDesktop
             return !outside.Contains(p);
         }
 
-        private void RainOnFields()
+        private void WaterOpenFields()
         {
-            if (!Raining || Life.Clock%4!=0) return;
+            if (Life.Clock%4!=0 || Cloud<80) return;
             foreach (var plant in S.Plantings)
             {
                 int at=plant.Key;
@@ -190,6 +199,7 @@ namespace CapriDesktop
             if (a==null || Level!=0 || !Pasture(a.Type,to))
             { Message="Choose a clear patch of grass"; return false; }
             a.At=a.From=a.Home=to;
+            a.Attention=0;
             a.Motion=0;
             Dirty=true;
             Message=Breeds[a.Type]+" moved";
@@ -223,9 +233,10 @@ namespace CapriDesktop
             Message="Farm goods sold    +"+value+" coins";
         }
 
-        private void Care(DiveAnimal a)
+        private void Care(DiveAnimal a,int visitor)
         {
             a.Loved=Life.Clock+14;
+            if (a.Type<3) a.Attention=visitor;
             if (a.Type>=3 && a.Cared!=Life.Day && a.Ready==0)
             {
                 a.Cared=Life.Day;
@@ -270,7 +281,7 @@ namespace CapriDesktop
         internal void Tend(DiveAnimal a)
         {
             if (a.At!=S.Player && (Distance(a.At,S.Player)>1 || !Passage(a.At,S.Player))) { Message="Step closer to the "+Breeds[a.Type].ToLowerInvariant(); return; }
-            Care(a);
+            Care(a,S.Player);
             Message=a.Type<3 ? "Playing with the "+Breeds[a.Type].ToLowerInvariant() :
                 a.Type==Rooster ? "Rooster fed" : a.Ready>0 && a.Ready<=Life.Clock ? "Farm goods ready    •    P to collect" : a.Ready>0 ? "Fed    •    Ready in "+((a.Ready-Life.Clock)*32+99)/100+"s" : "Feed again tomorrow";
         }
@@ -301,6 +312,9 @@ namespace CapriDesktop
 
         internal void AnimateLife()
         {
+            foreach (var resident in S.Town) if (resident.Motion>0) resident.Motion--;
+            foreach (var visitor in S.Visitors) if (visitor.Motion>0) visitor.Motion--;
+            if (Guest.Motion>0) Guest.Motion--;
             if (HerMotion>0 && --HerMotion==0) HerWalk=0;
             if (HerStrike>0) HerStrike--;
             if (HerHurt>0) HerHurt--;
@@ -414,7 +428,7 @@ namespace CapriDesktop
                 if (a.Type>=3 && a.Cared!=Life.Day && a.Ready==0) herd.Add(a.At);
             if (Approach(herd,"Feeding the herd",out at))
             {
-                if (at!=0) { Care(AnimalAt(at)); pause=4; }
+                if (at!=0) { Care(AnimalAt(at),S.Her); pause=4; }
                 return;
             }
             if (Life.Worked!=Life.Day && Approach(Targets(Life.Branches ? "craft room" : "tree",true),
@@ -433,7 +447,7 @@ namespace CapriDesktop
                 var a=Life.Animals[breakIndex];
                 if (Approach(new HashSet<int>{a.At},"Playing with "+Breeds[a.Type].ToLowerInvariant(),out at))
                 {
-                    if (at!=0) { Care(a); pause=48; breakIndex++; }
+                    if (at!=0) { Care(a,S.Her); pause=48; breakIndex++; }
                     return;
                 }
                 breakIndex++;
@@ -451,8 +465,11 @@ namespace CapriDesktop
         {
             ScanHouse(Now);
             Life.Clock++;
+            ResidentStep();
+            VisitLane(false);
+            RoomVisit();
             if (Life.Clock%10==0) Dirty=true;
-            RainOnFields();
+            WaterOpenFields();
             Graze();
             if (Life.Follow)
             {

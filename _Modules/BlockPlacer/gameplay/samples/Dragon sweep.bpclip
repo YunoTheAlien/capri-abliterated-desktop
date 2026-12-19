@@ -1,0 +1,76 @@
+{
+  "Format": "BlockPlacer.Animation",
+  "Version": 1,
+  "Rig": "Explorer",
+  "Clip": {
+    "Name": "Dragon sweep", "Frames": 84, "Fps": 24, "Loop": true,
+    "Tracks": {
+      "dragon1": [
+        {"Frame":1,"Pitch":0.65,"Ease":1},
+        {"Frame":22,"Yaw":2.5,"Ease":1},
+        {"Frame":43,"Pitch":-0.65,"Ease":1},
+        {"Frame":64,"Yaw":-2.5,"Ease":1}
+      ],
+      "dragon2": [
+        {"Frame":3,"Pitch":0.71,"Ease":1},
+        {"Frame":24,"Yaw":2.84,"Ease":1},
+        {"Frame":45,"Pitch":-0.71,"Ease":1},
+        {"Frame":66,"Yaw":-2.84,"Ease":1}
+      ],
+      "dragon3": [
+        {"Frame":5,"Pitch":0.77,"Ease":1},
+        {"Frame":26,"Yaw":3.18,"Ease":1},
+        {"Frame":47,"Pitch":-0.77,"Ease":1},
+        {"Frame":68,"Yaw":-3.18,"Ease":1}
+      ],
+      "dragon4": [
+        {"Frame":7,"Pitch":0.83,"Ease":1},
+        {"Frame":28,"Yaw":3.52,"Ease":1},
+        {"Frame":49,"Pitch":-0.83,"Ease":1},
+        {"Frame":70,"Yaw":-3.52,"Ease":1}
+      ],
+      "dragon5": [
+        {"Frame":9,"Pitch":0.89,"Ease":1},
+        {"Frame":30,"Yaw":3.86,"Ease":1},
+        {"Frame":51,"Pitch":-0.89,"Ease":1},
+        {"Frame":72,"Yaw":-3.86,"Ease":1}
+      ],
+      "dragon6": [
+        {"Frame":11,"Pitch":0.95,"Ease":1},
+        {"Frame":32,"Yaw":4.2,"Ease":1},
+        {"Frame":53,"Pitch":-0.95,"Ease":1},
+        {"Frame":74,"Yaw":-4.2,"Ease":1}
+      ],
+      "dragon7": [
+        {"Frame":13,"Pitch":1.01,"Ease":1},
+        {"Frame":34,"Yaw":4.54,"Ease":1},
+        {"Frame":55,"Pitch":-1.01,"Ease":1},
+        {"Frame":76,"Yaw":-4.54,"Ease":1}
+      ],
+      "dragon8": [
+        {"Frame":15,"Pitch":1.07,"Ease":1},
+        {"Frame":36,"Yaw":4.88,"Ease":1},
+        {"Frame":57,"Pitch":-1.07,"Ease":1},
+        {"Frame":78,"Yaw":-4.88,"Ease":1}
+      ],
+      "dragon9": [
+        {"Frame":17,"Pitch":1.13,"Ease":1},
+        {"Frame":38,"Yaw":5.22,"Ease":1},
+        {"Frame":59,"Pitch":-1.13,"Ease":1},
+        {"Frame":80,"Yaw":-5.22,"Ease":1}
+      ],
+      "dragon10": [
+        {"Frame":19,"Pitch":1.19,"Ease":1},
+        {"Frame":40,"Yaw":5.56,"Ease":1},
+        {"Frame":61,"Pitch":-1.19,"Ease":1},
+        {"Frame":82,"Yaw":-5.56,"Ease":1}
+      ],
+      "dragon11": [
+        {"Frame":21,"Pitch":1.25,"Ease":1},
+        {"Frame":42,"Yaw":5.9,"Ease":1},
+        {"Frame":63,"Pitch":-1.25,"Ease":1},
+        {"Frame":84,"Yaw":-5.9,"Ease":1}
+      ]
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "Format": "BlockPlacer.Animation",
+  "Version": 1,
+  "Rig": "Explorer",
+  "Clip": {
+    "Name": "Fox lookout", "Frames": 72, "Fps": 24, "Loop": true,
+    "Tracks": {
+      "neck": [
+        {"Frame":1,"Ease":1},
+        {"Frame":10,"Roll":-1,"Ease":1},
+        {"Frame":21,"Pitch":-5,"Yaw":24,"Roll":3,"Ease":1},
+        {"Frame":38,"Pitch":-5,"Yaw":24,"Roll":3,"Ease":1},
+        {"Frame":54,"Pitch":-2,"Yaw":-9,"Roll":-2,"Ease":1},
+        {"Frame":68,"Ease":1}
+      ],
+      "spine": [
+        {"Frame":1,"Ease":1},
+        {"Frame":23,"Yaw":5,"Ease":1},
+        {"Frame":37,"Yaw":5,"Ease":1},
+        {"Frame":60,"Ease":1}
+      ],
+      "ear_left": [
+        {"Frame":1,"Ease":1},
+        {"Frame":7,"Pitch":-2,"Roll":-4,"Ease":1},
+        {"Frame":13,"Pitch":2,"Roll":3,"Ease":1},
+        {"Frame":18,"Roll":-3,"Ease":1},
+        {"Frame":39,"Roll":-3,"Ease":1},
+        {"Frame":46,"Pitch":3,"Roll":3,"Ease":1},
+        {"Frame":52,"Ease":1}
+      ],
+      "ear_right": [
+        {"Frame":1,"Ease":1},
+        {"Frame":10,"Ease":1},
+        {"Frame":14,"Pitch":-2,"Roll":4,"Ease":1},
+        {"Frame":23,"Roll":3,"Ease":1},
+        {"Frame":37,"Roll":3,"Ease":1},
+        {"Frame":42,"Pitch":2,"Roll":-4,"Ease":1},
+        {"Frame":50,"Ease":1}
+      ],
+      "tail1": [
+        {"Frame":1,"Yaw":-6,"Ease":1},
+        {"Frame":17,"Pitch":4,"Yaw":12,"Ease":1},
+        {"Frame":34,"Yaw":-9,"Ease":1},
+        {"Frame":49,"Pitch":3,"Yaw":8,"Ease":1},
+        {"Frame":67,"Yaw":-6,"Ease":1}
+      ],
+      "tail2": [
+        {"Frame":3,"Yaw":-8,"Ease":1},
+        {"Frame":20,"Pitch":5,"Yaw":15,"Ease":1},
+        {"Frame":37,"Pitch":-2,"Yaw":-13,"Ease":1},
+        {"Frame":52,"Pitch":4,"Yaw":12,"Ease":1},
+        {"Frame":70,"Yaw":-8,"Ease":1}
+      ],
+      "tail3": [
+        {"Frame":6,"Yaw":-11,"Ease":1},
+        {"Frame":24,"Pitch":6,"Yaw":16,"Ease":1},
+        {"Frame":41,"Pitch":-3,"Yaw":-16,"Ease":1},
+        {"Frame":56,"Pitch":3,"Yaw":13,"Ease":1},
+        {"Frame":72,"Yaw":-10,"Ease":1}
+      ]
+    }
+  }
+}

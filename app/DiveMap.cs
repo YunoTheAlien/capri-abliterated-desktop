@@ -42,6 +42,45 @@ namespace CapriDesktop
                 }
         }
 
+        internal const int WestPlot=1910;
+
+        // The three starter beds each have four independent growth records.
+        // Move only a complete group and never pave over a custom garden.
+        private void SideGarden()
+        {
+            int[] old={1916,1918,1922};
+            for (int i=0;i<old.Length;i++)
+                foreach (int d in BedOffsets)
+                {
+                    int from=old[i]+d,to=WestPlot+2*i+d;
+                    if (At(from)!=from || !CropTile(Kind(from)) || Turn(from)!=0 ||
+                        !Free(to) || Reserved(to) || S.Floors.ContainsKey(to) || S.Hangings.ContainsKey(to)) return;
+                    foreach (int step in Steps)
+                        if (S.Edges.ContainsKey(Edge(to,to+step)) || S.Edges.ContainsKey(Edge(from,from+step))) return;
+                }
+            for (int i=0;i<old.Length;i++)
+                foreach (int d in BedOffsets)
+                    ShiftPiece(old[i]+d,WestPlot+2*i+d,Kind(old[i]+d),0);
+        }
+
+        private void BasementBorder()
+        {
+            const string pot="neoni-porch-planter", plant="neoni-trailing-houseplant", chair="neoni-armchair";
+            // Keep the seat opposite the table, with a walkable approach.
+            // These starter pieces each occupy one square and hold no items.
+            if (OriginalPiece(11515,plant) && Kind(11516)==chair && Turn(11516)==2 &&
+                OriginalPiece(11315,"neoni-coffee-table") && Free(11415) && Free(11416) &&
+                Passage(11515,11415) && Passage(11415,11416) && Passage(11415,11315) &&
+                !Reserved(11515) && !Reserved(11516) && !HasTop(11516) && Used(11515)==0 && Used(11516)==0)
+            {
+                Remove(11515);
+                ShiftPiece(11516,11515,chair,2);
+                Put(11516,plant);
+            }
+            if (OriginalPiece(11619,pot) && VacantForMove(11717,pot) && Free(11716) && Free(11617))
+                ShiftPiece(11619,11717,pot,0);
+        }
+
         private void GardenEdges()
         {
             Borders(0);
@@ -51,7 +90,7 @@ namespace CapriDesktop
         {
             S.Travel[2220] = HomeStep;
             Portal(HomeLot, "home", 2120);
-            Portal(30520, "mouth", 42220);
+            Portal(30520, "mouth", GlowExit+100);
             for (int i = 0; i < Sites.Length; i++)
             {
                 int at = Sites[i], z = i + 7;
@@ -63,8 +102,6 @@ namespace CapriDesktop
                 Furnish(z);
             }
             Put(Board, "neoni-community-notice-board");
-            Put(31216, "courier");
-            Put(31522, "barista");
             Put(30910, "neoni-grocery-produce-display");
             Put(31012, "neoni-parcel");
             Put(31711, "neoni-porch-planter");
@@ -105,7 +142,7 @@ namespace CapriDesktop
             place(17,13,"porch-planter");
             place(22,12,z == 9 ? "3d-printer" : z == 11 ? "medical-cabinet" : "pantry-cabinet");
             place(23,13,z == 9 ? "soldering-station" : "porch-planter");
-            place(18,13,z == 7 ? "parcel" : "bedside-table");
+            if (z!=10) place(18,13,z == 7 ? "parcel" : "bedside-table");
             place(19,17,"porch-planter");
             if (z == 7) place(17,15,"trailing-houseplant");
             if (z == 7)
@@ -128,16 +165,107 @@ namespace CapriDesktop
             }
             if (z == 10)
             {
+                S.Turns[101422]=1;
                 place(17,14,"queen-bed"); place(22,14,"corner-sofa");
-                place(22,16,"coffee-table"); place(17,16,"bedside-table");
-                place(17,17,"low-bookshelf"); place(22,17,"low-bookshelf");
+                place(17,17,"low-bookshelf"); place(22,17,"coffee-table");
             }
             if (z == 11)
             {
                 place(17,14,"clinic-examination-bed"); place(18,14,"medical-cabinet");
                 place(22,14,"clinic-examination-bed"); place(23,14,"medical-cabinet");
+                S.Turns[111717]=S.Turns[111722]=2;
                 place(17,17,"waiting-room-chairs"); place(22,17,"waiting-room-chairs");
-                place(23,16,"trailing-houseplant");
+                place(23,15,"trailing-houseplant");
+            }
+        }
+
+        // Only adjust the original groups. Leave custom rotations, occupied
+        // destinations, storage contents and objects on the tabletop alone.
+        private bool OriginalPiece(int at,string kind)
+        {
+            return At(at)==at && Kind(at)==kind && Turn(at)==0 && !HasTop(at);
+        }
+
+        private bool VacantForMove(int at,string kind)
+        {
+            foreach (int p in Cells(at,kind,0))
+                if (At(p)!=0 || !Free(p) || Reserved(p) ||
+                    (p!=at && !Passage(p-1,p))) return false;
+            return true;
+        }
+
+        // Revision 2 left a spare reading lamp on the rug and a double
+        // bookcase at the foot of the bed. Never discard contents or edits.
+        private void RemoveStarterExtra(int at,string kind)
+        {
+            if (!OriginalPiece(at,kind) || Used(at)!=0 || S.Lights.ContainsKey(at)) return;
+            S.Boxes.Remove(at);
+            S.Trays.Remove(at);
+            Remove(at);
+        }
+
+        private void ClearRoomFronts()
+        {
+            const string corner="neoni-corner-sofa", chairs="neoni-waiting-room-chairs";
+            const string plant="neoni-trailing-houseplant", lamp="neoni-bedside-table", shelf="neoni-low-bookshelf";
+            // Keep the forge and sink along the rear wall with one shared
+            // aisle. Do not disturb the counter or any detachable sink.
+            if (OriginalPiece(11219,Stations[1]) && Kind(11119)=="neoni-straight-counter" &&
+                OriginalPiece(11115,shelf) && OriginalPiece(11117,lamp) && OriginalPiece(11122,plant) &&
+                VacantForMove(11515,plant) && VacantForMove(11118,lamp) && VacantForMove(11121,plant) &&
+                Passage(11121,11122) && Passage(11116,11117) && Free(11215) && Free(11216) && Free(11217) &&
+                Passage(11115,11215) && Passage(11116,11216) && Passage(11117,11217))
+            {
+                ShiftPiece(11122,11515,plant,0);
+                ShiftPiece(11115,11121,shelf,0);
+                ShiftPiece(11117,11118,lamp,0);
+                ShiftPiece(11219,11115,Stations[1],0);
+            }
+            if (OriginalPiece(101417,"neoni-queen-bed") && OriginalPiece(101722,"neoni-coffee-table"))
+            {
+                if (OriginalPiece(101717,shelf)) RemoveStarterExtra(101617,shelf);
+                RemoveStarterExtra(101519,lamp);
+                RemoveStarterExtra(101318,lamp);
+            }
+            if (OriginalPiece(101422,corner) && Free(101622) && Free(101623) && Free(101521))
+                S.Turns[101422]=1;
+            if (OriginalPiece(111722,chairs) && OriginalPiece(111623,plant) && VacantForMove(111523,plant))
+                ShiftPiece(111623,111523,plant,0);
+            foreach (int at in new[]{111717,111722})
+                if (OriginalPiece(at,chairs) && Free(at-100) && Free(at-99) &&
+                    Passage(at,at-100) && Passage(at+1,at-99)) S.Turns[at]=2;
+            Revision++;
+        }
+
+        private void SeatingAisles()
+        {
+            const string chair="neoni-armchair",table="neoni-coffee-table",shelf="neoni-low-bookshelf";
+            if (OriginalPiece(11315,table) && OriginalPiece(11415,chair) && VacantForMove(11516,chair))
+                ShiftPiece(11415,11516,chair,2);
+            if (OriginalPiece(11521,table) && OriginalPiece(11422,chair) && VacantForMove(11322,chair))
+                ShiftPiece(11422,11322,chair,0);
+            const string plant="neoni-porch-planter",lamp="neoni-bedside-table";
+            if (OriginalPiece(11521,table) && OriginalPiece(11621,shelf) && OriginalPiece(11722,plant) &&
+                VacantForMove(11619,plant) && VacantForMove(11721,plant) && Passage(11721,11722))
+            {
+                ShiftPiece(11722,11619,plant,0);
+                ShiftPiece(11621,11721,shelf,0);
+            }
+            if (OriginalPiece(21516,"neoni-three-seat-sofa") && OriginalPiece(21616,table) && VacantForMove(21716,table))
+            {
+                ShiftPiece(21616,21716,table,0);
+                if (OriginalPiece(21622,chair) && VacantForMove(21719,chair) && Free(21718))
+                    ShiftPiece(21622,21719,chair,1);
+            }
+            if (OriginalPiece(161422,chair) && OriginalPiece(161522,table) && VacantForMove(161622,table))
+                ShiftPiece(161522,161622,table,0);
+            if (OriginalPiece(101422,"neoni-corner-sofa") && OriginalPiece(101622,table) &&
+                OriginalPiece(101722,shelf) && OriginalPiece(101617,lamp) &&
+                VacantForMove(101519,lamp) && VacantForMove(101618,lamp) && Passage(101617,101618))
+            {
+                ShiftPiece(101617,101519,lamp,0);
+                ShiftPiece(101722,101617,shelf,0);
+                ShiftPiece(101622,101722,table,0);
             }
         }
 
@@ -146,9 +274,9 @@ namespace CapriDesktop
             if (z == 1)
             {
                 Room(1, 14, 10, 23, 18);
-                Put(11219, Stations[1]);
-                Put(11115, "neoni-low-bookshelf"); Put(11117, "neoni-bedside-table");
-                Put(11119, "neoni-sink-counter"); Put(11122, "neoni-trailing-houseplant");
+                Put(11115, Stations[1]);
+                Put(11121, "neoni-low-bookshelf"); Put(11118, "neoni-bedside-table");
+                Put(11119, "neoni-sink-counter"); Put(11515, "neoni-trailing-houseplant");
                 Put(11315, "neoni-coffee-table"); Put(11415, "neoni-armchair");
                 Put(11621, "neoni-low-bookshelf"); Put(11722, "neoni-porch-planter");
                 Put(11521, "neoni-coffee-table"); Put(11422, "neoni-armchair");

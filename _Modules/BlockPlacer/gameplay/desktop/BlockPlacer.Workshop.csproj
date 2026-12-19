@@ -1,0 +1,78 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Product>BlockPlacer</Product>
+    <AssemblyName>BlockPlacer</AssemblyName>
+    <TownArt>../../../../mods/neoni-art</TownArt>
+    <TownArt Condition="Exists('../../../../CapriSourceFiles/mods/neoni-art')">../../../../CapriSourceFiles/mods/neoni-art</TownArt>
+    <Version>0.10.039</Version>
+  </PropertyGroup>
+  <Target Name="CheckTownArt" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(TownArt)/dive-walk-kira.png') or !Exists('$(TownArt)/dive-walk-cherry.png')" Text="BlockPlacer needs the Neoni Town character sheets." />
+  </Target>
+  <ItemGroup>
+    <!-- TownPicture takes four views per neighbour. Outfit strips use a different frame grid. -->
+    <Resource Include="$(TownArt)/dive-walk-*.png"
+              Exclude="$(TownArt)/dive-walk-*-*.png;$(TownArt)/dive-walk-capri.png"
+              Link="Town/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="StationStock.gz" LogicalName="StationStock.gz" />
+    <EmbeddedResource Include="Alderford.blocks" LogicalName="Alderford.blocks" />
+    <EmbeddedResource Condition="'$(ModelYard)' == 'true'" Include="../../../../appBuildOutput/CraftStock.bin" LogicalName="CraftStock.bin" />
+    <EmbeddedResource Include="Models/*.json" LogicalName="%(Filename).json" />
+    <Resource Include="Terrain/*.png" />
+    <Resource Include="Terrain/Reviewed/*.png" />
+    <Resource Include="../../src/block-placer-web/textures/riverside/*.png;
+                       ../../src/block-placer-web/textures/kenney/clay.png;
+                       ../../src/block-placer-web/textures/leaves.png;
+                       ../../src/block-placer-web/textures/brick.png;
+                       ../../src/block-placer-web/textures/glass.png;
+                       ../../src/block-placer-web/textures/snow.png;
+                       ../../src/block-placer-web/textures/flagstone.png;
+                       ../../src/block-placer-web/textures/kenney/trunk_white_side.png;
+                       ../../src/block-placer-web/textures/kenney/trunk_white_top.png;
+                       ../../src/block-placer-web/textures/kenney/leaves_aspen.png;
+                       ../../src/block-placer-web/textures/kenney/ice.png;
+                       ../../src/block-placer-web/textures/kenney/gravel_stone.png;
+                       ../../src/block-placer-web/textures/kenney/stone_coal.png;
+                       ../../src/block-placer-web/textures/kenney/stone_iron.png;
+                       ../../src/block-placer-web/textures/kenney/stone_copper.png;
+                       ../../src/block-placer-web/textures/kenney/stone_gold.png;
+                       ../../src/block-placer-web/textures/kenney/stone_diamond.png;
+                       ../../src/block-placer-web/textures/items/resources/metal-ingots.png;
+                       ../../src/block-placer-web/textures/items/food/grains-legumes.png;
+                       ../../src/block-placer-web/textures/items/food/cosmic-produce.png;
+                       ../../src/block-placer-web/textures/items/food/herbs-fungi.png;
+                       ../../src/block-placer-web/textures/items/food/pantry.png;
+                       ../../src/block-placer-web/textures/items/food/savoury.png;
+                       ../../src/block-placer-web/textures/items/food/baking-desserts.png;
+                       ../../src/block-placer-web/textures/items/resources/wood-stone-basics.png;
+                       ../../src/block-placer-web/textures/items/resources/hardware-mechanical.png;
+                       ../../src/block-placer-web/textures/items/resources/metal-scraps-stock.png;
+                       ../../src/block-placer-web/textures/items/resources/machine-motion.png;
+                       ../../src/block-placer-web/textures/items/resources/raw-ore-gems.png;
+                       ../../src/block-placer-web/textures/items/resources/common-drops.png;
+                       ../../src/block-placer-web/textures/items/resources/mineral-construction.png;
+                       ../../src/block-placer-web/textures/items/food/protein-dairy.png;
+                       ../../src/block-placer-web/textures/items/resources/creature-drops.png;
+                       ../../src/block-placer-web/textures/items/resources/animal-materials.png;
+                       ../../src/block-placer-web/textures/items/gui/build-directory.png;
+                       ../../src/block-placer-web/textures/items/gui/hotbar-hud.png;
+                       ../../src/block-placer-web/textures/items/gui/stats-condition.png;
+                       ../../src/block-placer-web/textures/items/gui/stats-secondary.png;
+                       ../../src/block-placer-web/textures/items/gui/common-actions.png;
+                       ../../src/block-placer-web/textures/items/gui/navigation.png;
+                       ../../src/block-placer-web/textures/items/gui/tame-actions.png;
+                       ../../src/block-placer-web/textures/home/directory-icons.png" Link="Land/%(Filename)%(Extension)" />
+    <Content Include="../../src/block-placer-web/textures/kenney/*.txt" Link="Credits/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../native/MasterFrame.cs" Link="MasterFrame.cs" />
+    <Content Include="../samples/*.bpclip" Link="samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Resource Include="../../src/block-placer-web/textures/home/panel.png;../../src/block-placer-web/textures/home/row.png;../../src/block-placer-web/textures/home/selected.png;../../src/block-placer-web/textures/home/panel-rim.png;../../src/block-placer-web/textures/home/slot-rim.png" Link="Art/%(Filename)%(Extension)" />
+    <ProjectReference Include="../BlockPlacer.Gameplay.csproj" />
+    <ProjectReference Include="../view/BlockPlacer.View.csproj" />
+  </ItemGroup>
+</Project>

@@ -60,6 +60,7 @@ namespace CapriDesktop
                     + "try { h.Mood.Add(\"Too much\", \"petted\", 5); } catch (ArgumentOutOfRangeException) { Mark(\"limit\", \"x\"); }\n"
                     + "h.Slots.Override(\"lines.md > openers warm\", \"Mod opener.\");\n"
                     + "h.Toggles.Add(\"Owl switch\", true, on => Mark(\"toggle\", on.ToString()));\n"
+                    + "h.Toggles.AddSlider(\"Owl size\", new string[] { \"Small\", \"Large\" }, 0, i => Mark(\"size\", i.ToString()));\n"
                     + "h.Acts.Happened += (a, w) => { if (a == \"coffee\") Mark(\"acted\", a + \" \" + w); };\n"
                     + "Mark(\"mood\", h.Mood.Willing + \"|\" + h.Mood.Today); }\n"
                     + "public bool Heard(string w) { return false; } public void Stop() { } }";
@@ -80,6 +81,10 @@ namespace CapriDesktop
                 mainframe.PressToggle("Owl switch");
                 switched = switched && until(() => mark("toggle") == "False");
                 mainframe.CloseToggles();
+                mainframe.CheckInlineOptions("act-hooks", output);
+                if (!until(() => mark("toggle") == "True" && mark("size") == "1"))
+                    throw new Exception("The inline settings did not reach the mod");
+                checks.Add("PASS Settings finds the mod switch and slider and sends both changes to the mod");
                 Did("coffee");
                 bool heard = until(() => mark("acted") == "coffee " + Worth("coffee"));
                 if (!added || !slot || !switched || !heard)
@@ -90,6 +95,7 @@ namespace CapriDesktop
                 until(() => Sayings.Pool("openers warm") != null && openersWas != null && Sayings.Pool("openers warm").Length == openersWas.Length);
                 bool gone = Acts.Find("coffee") == null && Personalities.Likes("petted") == pettedWas && Personalities.Likes("thrown") == thrownWas
                     && Sayings.Pool("openers warm").Length == openersWas.Length && togglesMenu.DropDownItems.Count == togglesWas;
+                if (!until(() => !mainframe.HasInlineOptions("act-hooks"))) throw new Exception("Settings kept the stopped mod");
                 if (!gone) throw new Exception("Removing an API 6 mod left its act, terms, slot or switch behind.");
                 if (mainframe.ImportMod(write("act-nope", null, "public class M : ICapriMod { public void Start(ICapriHost h) { h.Mood.Add(\"x\", \"petted\", 1); } public bool Heard(string w) { return false; } public void Stop() { } }"))
                     && mainframe.ModStatusText.IndexOf("mood permission", StringComparison.Ordinal) < 0)
@@ -226,10 +232,21 @@ namespace CapriDesktop
         {
             internal Action<string, int> acted;
             private readonly List<ToolStripItem> toggles = new List<ToolStripItem>();
-#if CHECKS
-            // Its Toggles rows, for a try run to show and work each one.
             internal ToolStripItem[] ToggleRows { get { return toggles.ToArray(); } }
-#endif
+
+            // Batch all the settings registered during one start into one layout pass.
+            private bool optionsPending;
+            private void OptionsChanged()
+            {
+                if (optionsPending || capri.mainframe == null || capri.mainframe.IsDisposed) return;
+                optionsPending = true;
+                capri.Post(delegate
+                {
+                    optionsPending = false;
+                    if (over || capri.mainframe == null || capri.mainframe.IsDisposed) return;
+                    capri.mainframe.SetModOptions(id, name, ToggleRows, Draws ? capri.saverMenu : null);
+                });
+            }
             private readonly List<string> slotsHeld = new List<string>();
 
             ICapriActs ICapriHost.Acts { get { return this; } }
@@ -348,6 +365,7 @@ namespace CapriDesktop
                     };
                     into.Add(row);
                     toggles.Add(row);
+                    OptionsChanged();
                     if (now != on) try { changed(now); } catch (Exception error) { Failed(error); }
                 });
             }
@@ -384,6 +402,7 @@ namespace CapriDesktop
                         into.Insert(place + i, one);
                         toggles.Add(one);
                     }
+                    OptionsChanged();
                     if (now != start) try { changed(now); } catch (Exception error) { Failed(error); }
                 });
             }

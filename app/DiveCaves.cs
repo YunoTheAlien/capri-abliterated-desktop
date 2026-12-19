@@ -12,8 +12,8 @@ namespace CapriDesktop
         private static readonly string[][] Caverns = {
             new[] {
                 "###########################",
-                "###m...s.#######..s.##..###",
-                "##.b.s....m####..o...lD..##",
+                "###m...s.#######..s.#######",
+                "##.b.s....m####..o..l#D#.##",
                 "#..s...@...###....p......##",
                 "#.....##...........##...m##",
                 "##..o.##..s...@..#####...##",
@@ -25,29 +25,29 @@ namespace CapriDesktop
                 "##..o.....mwwwwww......s.##",
                 "#.....m......wwm...##....##",
                 "#..s..###.......s..###..###",
-                "##...####m..s.....m########",
-                "#########.......lo..#######",
+                "##...######.s.....m########",
+                "##########U#....lo..#######",
                 "##########.........########",
-                "###########.lU..###########",
+                "###########.....###########",
                 "###########################"
             },
             new[] {
                 "###########################",
                 "######...s.###...o...######",
-                "###.s...o...#...s....lD..##",
+                "###.s...o...#...s...l#D####",
                 "##......................###",
-                "##..t..##...@..###.t....###",
+                "##==t==##...@..###=t====###",
                 "###...###.....####...s.####",
                 "##...s####...######...#####",
                 "##...####....#.bv##.....###",
-                "###..t...l..##...s#..o..###",
-                "##.====================..##",
-                "##...@...##...........t.###",
+                "###......l..##...s#..o..###",
+                "##.===t=============t==..##",
+                "##...@...##.............###",
                 "###.....####..##..s...#####",
                 "####..o..##...##...@..#####",
                 "##....s.....s..#v......####",
-                "##.l.....@....##...o..#####",
-                "##.U..#####..####....######",
+                "#####..l.@....##...o..#####",
+                "###U#.#####..####....######",
                 "##....######....s...#######",
                 "###.s.#######......########",
                 "###########################"
@@ -67,13 +67,50 @@ namespace CapriDesktop
                 "##....##..s.....v####...###",
                 "#..s......##...###.....####",
                 "##...v..####...##....######",
-                "##....###.o..s..#..s.######",
-                "##.U..l........@....#######",
+                "#####.###.o..s..#..s.######",
+                "###U#.l........@....#######",
                 "##......s..........########",
                 "####..#####...#############",
                 "###########################"
             }
         };
+
+        internal const int GlowExit=42117;
+
+        // Preserve the return address even if the player moved the street entrance.
+        private void UpgradeGlowExit()
+        {
+            int landing;
+            if (S.Travel.TryGetValue(42320,out landing))
+            {
+                S.Travel.Remove(42320);
+                Remove(42320);
+                Portal(GlowExit,"up",landing);
+                foreach (int p in new List<int>(S.Travel.Keys))
+                    if (Kind(p)=="mouth") S.Travel[p]=GlowExit+100;
+            }
+        }
+
+        // Relocate only travellers standing on the retired deck or newly solid rock.
+        private int DryApproach(int p,int other)
+        {
+            int z=Z(p);
+            if (z==3)
+            {
+                if ((X(p)!=36 && X(p)!=37) || (Y(p)!=40 && Y(p)!=41) || !Water(X(p),Y(p))) return p;
+            }
+            else if (z<4 || z>6 || Walkable(p)) return p;
+            int best=0;
+            Rectangle b=Bounds(z);
+            for (int y=b.Top;y<b.Bottom;y++)
+                for (int x=b.Left;x<b.Right;x++)
+                {
+                    int q=Cell(z,x,y);
+                    if (q!=other && Free(q) && !S.Monsters.ContainsKey(q) &&
+                        (best==0 || Distance(p,q)<Distance(p,best))) best=q;
+                }
+            return best==0 ? p : best;
+        }
 
         internal static char Terrain(int p)
         {
@@ -109,6 +146,7 @@ namespace CapriDesktop
                             if (S.Due.ContainsKey(p)) (kind == "spent-ore" ? ore : stone).Enqueue(S.Due[p]);
                             Remove(p);
                         }
+                    if (z==4) UpgradeGlowExit();
                 }
                 Rectangle b = Bounds(z);
                 for (int y = b.Top; y < b.Bottom; y++)
@@ -133,7 +171,7 @@ namespace CapriDesktop
             if (upgrade && Cave)
             {
                 int at = S.Player;
-                if (!Free(at) || S.Monsters.ContainsKey(at)) at = Level == 4 ? 42220 : Cell(Level,10,22);
+                if (!Free(at) || S.Monsters.ContainsKey(at)) at = Level == 4 ? GlowExit+100 : Cell(Level,10,22);
                 Visit(at);
             }
             Dirty = true;
@@ -142,7 +180,7 @@ namespace CapriDesktop
         private bool StairApproach(int p)
         {
             int z = Z(p);
-            return Distance(p,z == 4 ? 42220 : Cell(z,10,22)) <= 2 ||
+            return Distance(p,z == 4 ? GlowExit+100 : Cell(z,10,22)) <= 2 ||
                 (z < 6 && Distance(p,Cell(z,29,9)) <= 2);
         }
 

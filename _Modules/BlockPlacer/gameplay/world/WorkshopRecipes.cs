@@ -1,0 +1,103 @@
+using static BlockPlacer.Gameplay.Tile;
+using static BlockPlacer.Gameplay.ExplorerState;
+
+namespace BlockPlacer.Gameplay;
+
+// Carried tooling is checked for each batch. Only the listed stock is spent.
+// A wooden pattern survives casting. A hand stone needs no geared power.
+public static class WorkshopRecipes
+{
+    // Unattended pressing has one unambiguous default per feedstock.
+    // Other shapes still need an explicit order at the bench.
+    static readonly Tile[] Pressed=[CopperWire,Rivets,MetalPlate];
+    public static Tile Press(Tile stock){
+        foreach(var product in Pressed)
+            if(Parts[product].Parts is [{Count:1} part] && part.Choices.Contains(stock))return product;
+        return Air;
+    }
+    public static int PressYield(Tile product)=>Pressed.Contains(product)?Parts[product].Output:0;
+
+    public static readonly IReadOnlyDictionary<Tile,Formula> Parts=new Dictionary<Tile,Formula>{
+        [IronPickHead]=new(Forge,1,2000,new Ingredient(2,IronIngot)),
+        [CopperPickHead]=new(Forge,1,1500,new Ingredient(2,CopperIngot)),
+        [IronAxeHead]=new(Forge,1,1800,new Ingredient(2,IronIngot)){Tools=[SmithHammer]},
+        [SteelPickHead]=new(Anvil,1,2100,new Ingredient(2,Steel)){Tools=[SmithHammer]},
+        [SteelAxeHead]=new(Anvil,1,2100,new Ingredient(2,Steel)){Tools=[SmithHammer]},
+        [MatterForge]=new(Table,1,2600,new(2,Brick),new(2,MetalPlate),new(1,EtchedBoard),new(2,MagiChip)),
+        [RunedPickHead]=new(MatterForge,1,2200,new(1,SteelPickHead),new(1,StarShard),new(1,CopperWire)),
+        [RunedAxeHead]=new(MatterForge,1,2200,new(1,SteelAxeHead),new(1,StarShard),new(1,CopperWire)),
+        [IronBlade]=new(Anvil,1,1400,new Ingredient(2,IronIngot)){Tools=[SmithHammer]},
+        [SwordGuard]=new(Anvil,1,800,new Ingredient(1,IronIngot)){Tools=[SmithHammer]},
+        [Pommel]=new(Anvil,1,650,new Ingredient(1,IronIngot)){Tools=[SmithHammer]},
+        [SwordGrip]=new(Table,1,650,new(1,Stick),new(1,Bark,Fibre,Litter)),
+        [IronSword]=new(Anvil,1,1200,new(1,IronBlade),new(1,SwordGuard),new(1,SwordGrip),new(1,Pommel)){Tools=[SmithHammer]},
+        [SmithHammer]=new(Spot,1,850,new(1,Flint),new(1,Stick),new(1,Fibre,Bark,Litter)),
+        [Anvil]=new(Forge,1,1900,new(3,IronIngot),new(1,Log,Birch,Starwood)){Tools=[SmithHammer]},
+        [StoneChisel]=new(Spot,1,650,new(1,Flint),new(1,Stick),new(1,Bark,Fibre,Litter)),
+        [HandStone]=new(Table,1,1100,new(1,Cobble),new(1,Stick),new(1,Planks)){Tools=[Flint]},
+        [Crucible]=new(Oven,1,1600,new(2,Clay),new(1,Planks,CoalPiece)),
+        [HotCrucible]=new(Forge,1,1000,new(1,Crucible,CrucibleTongs),new(1,IronIngot)),
+        [WoodWheel]=new(Table,1,600,new(1,Planks),new(1,Stick)){Tools=[StoneChisel]},
+        [WoodGear]=new(Table,1,500,new Ingredient(1,WoodWheel)){Tools=[StoneChisel]},
+        [SandMould]=new(Table,1,450,new(1,Planks),new(1,Sand)),
+        [Tongs]=new(Anvil,1,700,new Ingredient(1,IronIngot)){Tools=[SmithHammer]},
+        [ChiselBlank]=new(Forge,1,1100,new(1,SandMould),new(1,IronIngot)){Tools=[Flint,SmithHammer,Crucible]},
+        [IronChisel]=new(HandStone,1,500,new(1,ChiselBlank),new(1,Stick)),
+        [IronGear]=new(Forge,1,1600,new Ingredient(1,IronIngot)){Tools=[SmithHammer,IronChisel]},
+        [CastGear]=new(HandStone,1,500,new Ingredient(1,GearCasting)),
+        [Axle]=new(Table,1,900,new(1,Planks),new(1,Stick)){Tools=[Hatchet]},
+        [DriveBelt]=new(Table,1,750,new(2,Stick),new(2,Fibre,Bark,Litter)),
+        [Funnel]=new(Table,1,700,new(2,Planks),new(1,CopperIngot)),
+        [Ward]=new(Table,1,900,new(6,Pebble),new(1,Log,Birch,Starwood),new(1,StarShard)),
+        [Hopper]=new(Table,1,900,new(1,Funnel),new(1,IronIngot)),
+        [PoweredGrinder]=new(Table,1,1400,new(1,HandStone),new(1,Axle),new(1,IronGear,CastGear)),
+        [ItemFilter]=new(Table,1,800,new(1,Funnel),new(1,Glass),new(1,CopperWire)),
+        [Splitter]=new(Table,1,850,new(2,Funnel),new(1,WoodGear)),
+        [MechanicalArm]=new(Table,1,1600,new(1,Tongs),new(1,Axle),new(1,IronGear,CastGear),new(2,CopperWire)),
+        [ProgramBlock]=new(Table,1,1800,new(1,Motherboard),new(1,MechanicalArm),new(1,ComputerCase)),
+        [CoveredRun]=new(Table,1,1200,new(2,DriveBelt),new(4,Planks),new(2,Axle)),
+        [FreightRail]=new(Table,1,1600,new(4,IronIngot),new(4,Planks),new(2,Axle),new(1,Chest)),
+        [Clutch]=new(Table,1,1050,new(1,IronGear,CastGear),new(1,Axle),new(1,IronIngot)){Tools=[SmithHammer]},
+        [Steel]=new(Forge,2,2100,new(2,IronIngot),new(1,Glass,Shard),new(1,Bone,Shell),new(1,CoalPiece)){Tools=[Crucible]},
+        [MetalPlate]=new(Forge,1,1250,new Ingredient(1,Steel)){Tools=[SmithHammer]},
+        [CopperWire]=new(Forge,4,1050,new Ingredient(1,CopperIngot)){Tools=[SmithHammer]},
+        [Rivets]=new(Forge,6,900,new Ingredient(1,IronIngot)){Tools=[SmithHammer]},
+        [SolderIron]=new(Table,1,1000,new(1,CopperIngot),new(1,Stick)),
+        [SolderBench]=new(Table,1,1250,new(2,IronIngot),new(1,Flagstone),new(1,CopperWire)){Tools=[SmithHammer]},
+        [ChipCore]=new(Forge,2,700,new(1,Gem),new(1,Glass),new(1,CoalPiece)){Tools=[Crucible]},
+        [MagiChip]=new(SolderBench,2,650,new(2,ChipCore),new(1,CopperWire)){Tools=[SolderIron]},
+        [Wheel3]=new(Table,1,1800,new(12,Planks),new(1,Axle),new(1,Clutch)),
+        [Wheel5]=new(Table,1,2400,new(24,Planks),new(2,Axle),new(1,Clutch),new(4,Rivets)),
+        [Wheel7]=new(Table,1,3000,new(36,Planks),new(3,Axle),new(1,Clutch),new(8,Rivets)),
+        [Watermill]=new(Table,1,1800,new(6,Planks),new(1,Axle),new(1,Clutch)),
+        [DoubleBellows]=new(Table,1,1200,new(3,Planks),new(1,DriveBelt),new(1,CopperIngot),new(1,Axle)),
+        [TripHammer]=new(Table,1,1800,new(1,Anvil),new(1,SmithHammer),new(1,Axle),new(1,IronGear,CastGear)),
+        [EtchingTank]=new(Table,1,900,new(2,Glass),new(2,Clay),new(1,CopperWire)),
+        [Etchant]=new(Table,2,450,new(1,Berries),new(1,StarShard)),
+        [BlankBoard]=new(Table,1,650,new(1,Glass),new(2,CopperWire)),
+        [EtchedBoard]=new(EtchingTank,1,900,new(1,BlankBoard),new(1,Etchant)),
+        [Motherboard]=new(SolderBench,1,1400,new(1,EtchedBoard),new(2,MagiChip),new(2,CopperWire)){Tools=[SolderIron]},
+        [GraphicsCard]=new(SolderBench,1,1300,new(1,EtchedBoard),new(1,MagiChip),new(1,IronGear,CastGear)){Tools=[SolderIron]},
+        [ComputerCase]=new(Table,1,1400,new(2,MetalPlate),new(4,CopperWire),new(3,Rivets)){Tools=[SmithHammer]}
+    };
+
+    public static bool Tool(Tile item)=>item is Tongs or CrucibleTongs or PouringTongs or SmithHammer or Crucible or IronChisel or StoneChisel or SolderIron or IronSword;
+    public static string Name(Tile item)=>item switch{
+        Ward=>"Ward",
+        Funnel=>"Funnel",Hopper=>"Hopper",PoweredGrinder=>"Powered grinder",ItemFilter=>"Item filter",
+        Splitter=>"Splitter",MechanicalArm=>"Mechanical arm",ProgramBlock=>"Assembly controller",
+        CoveredRun=>"Covered conveyor",FreightRail=>"Freight rail",CopperGrit=>"Copper grit",IronGrit=>"Iron grit",GoldGrit=>"Gold grit",
+        TripHammer=>"Trip hammer",Wheel3=>"Wheel 3×3",Wheel5=>"Wheel 5×5",Wheel7=>"Wheel 7×7",Watermill=>"Waterwheel",DoubleBellows=>"Double bellows",EtchingTank=>"Etching tank",Etchant=>"Etching acid",EtchedBoard=>"Etched PCB",IronPickHead=>"Iron pick head",Anvil=>"Anvil",ChipCore=>"Chip core",
+        IronBlade=>"Iron blade",SwordGuard=>"Crossguard",SwordGrip=>"Wrapped grip",Pommel=>"Pommel",IronSword=>"Iron sword",
+        CopperPickHead=>"Copper pick head",SteelPickHead=>"Steel pick head",RunedPickHead=>"Runed pick head",
+        IronAxeHead=>"Iron axe head",SteelAxeHead=>"Steel axe head",RunedAxeHead=>"Runed axe head",MatterForge=>"Matter forge",
+        SmithHammer=>"Smithing hammer",HandStone=>"Grindstone",
+        SolderBench=>"Soldering bench",ChiselBlank=>"Chisel blank",GearCasting=>"Gear casting",Crucible=>"Clay crucible",StoneChisel=>"Stone chisel",
+        HotCrucible=>"Molten iron",WoodWheel=>"Wooden wheel",SandMould=>"Sand mould",Tongs=>"Tongs",
+        WoodGear=>"Wooden gear",IronChisel=>"Iron chisel",IronGear=>"Forged gear",CastGear=>"Cast gear",
+        Axle=>"Wooden axle",DriveBelt=>"Drive belt",Clutch=>"Dog clutch",Steel=>"Steel ingot",
+        MetalPlate=>"Steel plate",CopperWire=>"Copper wire",Rivets=>"Iron rivets",SolderIron=>"Soldering iron",
+        MagiChip=>"Magi-chip",BlankBoard=>"Blank board",Motherboard=>"Motherboard",GraphicsCard=>"Graphics card",
+        ComputerCase=>"Computer case",_=>throw new ArgumentOutOfRangeException(nameof(item))
+    };
+}

@@ -1866,13 +1866,13 @@ namespace CapriDesktop
 
         // With no pronouns in me.md, they/them for the user, never a guess from a name or a voice.
         internal const string TheyThem = "\nThey haven't said their pronouns: use they/them for them, and never guess from their name, voice or anything else.";
-        internal static string PronounsUnsaid() { string notes = Notes(); return notes.Length > 0 && Them.Keyed(notes, @"pronouns?").Length > 0 ? "" : TheyThem; }
+        internal static string PronounsUnsaid() { string notes = Notes(); return notes.Length > 0 && PronounsIn(notes).Length > 0 ? "" : TheyThem; }
 
         // What she's written down. It only changes when she writes something, so a chat's cached prompt runs up to here.
         private static string WrittenDown()
         {
             string notes = Notes();
-            string pronouns = notes.Length > 0 && Them.Keyed(notes, @"pronouns?").Length > 0 ? "\nGo by the pronouns in your notes, and match words like " + (Slangy ? "girl, boy or choom" : "girl or boy") + " to them." : "";
+            string pronouns = notes.Length > 0 && PronounsIn(notes).Length > 0 ? "\nGo by the pronouns in your notes, and match words like " + (Slangy ? "girl, boy or choom" : "girl or boy") + " to them." : "";
             string vault = VaultFolder;
             string where = vault == null ? "" : "\nYour notes are the note " + Voice.Quote(Path.GetFileNameWithoutExtension(MemoryPath ?? "me.md")) + " in their Obsidian vault " + Voice.Quote(Path.GetFileName(vault.TrimEnd('\\', '/'))) + ", so whatever you remember goes there and they can read it in Obsidian. Where your instructions say me.md, they mean that note.";
             return where + (notes.Length == 0 ? "" : "\nYour notes about them, from me.md (they can read and edit it). Use them when they fit, and don't recite them:\n" + DataBlock("memory_data", "me.md", "user-editable", notes)) + pronouns + FondNames() + Memories();
@@ -1898,10 +1898,30 @@ namespace CapriDesktop
         // Her prompt holds her newest notes; older ones turn up when a chat is about them.
         private const int NotesShown = 40;
 
+        internal static readonly Regex PronounEntry = new Regex(@"^[ \t]*(?:[-*\u2022][ \t]*)?pronouns?[ \t]*[=:]([^\r\n]*)",
+            RegexOptions.Multiline | RegexOptions.IgnoreCase);
+
+        // An older merge may have left several answers. The first filled entry wins without rewriting the file.
+        internal static string PronounsIn(string notes)
+        {
+            for (Match entry = PronounEntry.Match(notes); entry.Success; entry = entry.NextMatch())
+            {
+                string value = entry.Groups[1].Value.Trim();
+                if (value.Length > 0) return value;
+            }
+            return "";
+        }
+
         internal static string Notes()
         {
             List<string> kept = NoteLines();
             int from = Math.Max(0, kept.Count - NotesShown);
+            // Keep the first pronoun entry in view even when newer notes fill the prompt.
+            if (from > 0)
+            {
+                int first = kept.FindIndex(0, from, line => PronounEntry.IsMatch(line));
+                if (first >= 0) kept.Insert(from, kept[first]);
+            }
             return string.Join("\n", kept.GetRange(from, kept.Count - from).ToArray());
         }
 
@@ -1914,10 +1934,17 @@ namespace CapriDesktop
             try { if (!File.Exists(path)) return kept; lines = File.ReadAllLines(path); }
             catch (IOException) { return kept; }
             catch (UnauthorizedAccessException) { return kept; }
+            bool havePronouns = false;
             foreach (string line in lines)
             {
                 string text = line.Trim();
                 if (text.Length == 0 || text.StartsWith("#", StringComparison.Ordinal) || text.StartsWith(">", StringComparison.Ordinal)) continue;
+                Match entry = PronounEntry.Match(text);
+                if (entry.Success)
+                {
+                    if (havePronouns || string.IsNullOrWhiteSpace(entry.Groups[1].Value)) continue;
+                    havePronouns = true;
+                }
                 // An empty template key is not something she remembers about them. They were going into her
                 // prompt as "- petNames=" and the like, which is noise at best and a prompt to invent at worst.
                 if (Regex.IsMatch(text, @"^-?\s*[A-Za-z][A-Za-z ]{0,30}=\s*$")) continue;
@@ -2071,7 +2098,9 @@ namespace CapriDesktop
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(path));
                     string current = File.Exists(path) ? File.ReadAllText(path) : NotesHead;
-                    Regex old = new Regex(@"^[ \t]*- " + Regex.Escape(label) + @":[^\r\n]*", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+                    Regex old = string.Equals(label, "Pronouns", StringComparison.OrdinalIgnoreCase)
+                        ? PronounEntry
+                        : new Regex(@"^[ \t]*- " + Regex.Escape(label) + @":[^\r\n]*", RegexOptions.Multiline | RegexOptions.IgnoreCase);
                     if (old.IsMatch(current)) current = old.Replace(current, line.Replace("$", "$$"), 1);
                     else
                     {
@@ -2080,6 +2109,7 @@ namespace CapriDesktop
                         current += line + "\n";
                     }
                     WriteLines(path, current);
+                    Them.Saved(path);
                 }
                 catch (IOException) { return "Couldn't save that to my notes."; }
                 catch (UnauthorizedAccessException) { return "Couldn't save that to my notes."; }
@@ -2319,6 +2349,8 @@ namespace CapriDesktop
             string folder = TranscriptPath;
             // A bookmark of theirs she showed in her bubble stays out of her transcripts, which her brain reads back.
             text = Regex.Replace(Security.Unshared(text) ?? "", @"\s+", " ").Trim();
+            // Her line as she said it: a name or pet name still a %token% is filled, as it was in her bubble and her voice.
+            if (who != null && !who.StartsWith("You", StringComparison.Ordinal) && Regex.IsMatch(text, @"%\w+%")) text = Them.AsSaid(text);
             if (folder == null || !Keeping || text.Length == 0) return;
             DateTime now = SimTime.Now;
             string clock = now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
@@ -4885,6 +4917,7 @@ namespace CapriDesktop
         {
             // A meme line's mark is for picking how it is said; her chat and her brain get the words alone.
             said = Voice.Uncued(Voice.Unsilenced(Sayings.Unmeme(said ?? ""))).Trim();
+            if (Regex.IsMatch(said, @"%\w+%")) said = Them.AsSaid(said);
             if (said.Length == 0) return;
             lock (gate)
             {
@@ -6596,7 +6629,11 @@ namespace CapriDesktop
             if (!Echoes("hey, just got in", "hey, just got in") || !Echoes("Work was brutal today.", "work was brutal today") || Echoes("Brutal? Tell me about it.", "work was brutal today")
                 || Echoes("hey", "hey") || Echoes("I know, right? Same here, it was a long one.", "it was a long one"))
                 throw new Exception("Their own line said back wasn't told from a real reply.");
-            checks.Add("PASS a toothpick brain (LIQ) is held harder off repeats than a MIQ one, E4B gently over 256 tokens, sent as repeat_penalty and repeat_last_n; their own line said back counts as a repeat, a real reply that shares a few of their words doesn't");
+            string opened = "Oh, Master... You want more of me? Every single inch? You truly have no concept of what you're asking for, do you?";
+            if (!Repeats("Oh, Master... You want more of me? Every single inch? Then come claim it tonight, slowly, while the whole city sleeps outside our window.", new[] { opened })
+                || Repeats("I was just sitting here, waiting for you to tell me exactly what you want to do with me.", new[] { opened }))
+                throw new Exception("A reply opening as one of her last did wasn't counted as a repeat, or a fresh one was.");
+            checks.Add("PASS a toothpick brain (LIQ) is held harder off repeats than a MIQ one, E4B gently over 256 tokens, sent as repeat_penalty and repeat_last_n; a reply sharing eight words in a row with one of her last counts as a repeat; their own line said back counts as a repeat, a real reply that shares a few of their words doesn't");
         }
 #endif
 
@@ -6621,13 +6658,32 @@ namespace CapriDesktop
             if (words.Count < 4) return false;
             foreach (string old in before)
             {
-                HashSet<string> had = new HashSet<string>();
-                foreach (Match one in Regex.Matches((old ?? "").ToLowerInvariant(), @"[\p{L}\p{N}']+")) had.Add(one.Value);
+                List<string> oldWords = new List<string>();
+                foreach (Match one in Regex.Matches((old ?? "").ToLowerInvariant(), @"[\p{L}\p{N}']+")) oldWords.Add(one.Value);
+                HashSet<string> had = new HashSet<string>(oldWords);
                 int shared = 0;
                 foreach (string word in words) if (had.Contains(word)) shared++;
                 if (shared * 5 >= words.Count * 4) return true;
+                // Eight words in a row from one of her last is that line again, however the rest goes on.
+                if (SharedRun(words, oldWords) >= RepeatRun) return true;
             }
             return false;
+        }
+
+        private const int RepeatRun = 8;
+
+        // The longest run of words, in order, the two share.
+        private static int SharedRun(List<string> a, List<string> b)
+        {
+            int best = 0;
+            int[] last = new int[b.Count + 1];
+            for (int i = 1; i <= a.Count; i++)
+            {
+                int[] row = new int[b.Count + 1];
+                for (int j = 1; j <= b.Count; j++) if (a[i - 1] == b[j - 1]) { row[j] = last[j - 1] + 1; if (row[j] > best) best = row[j]; }
+                last = row;
+            }
+            return best;
         }
 
         internal static string Fresh(string said, string asked, IEnumerable<string> before)
@@ -6665,6 +6721,45 @@ namespace CapriDesktop
 
         internal static string Clean(string text) { return Clean(text, true); }
 
+        // A starred word read as an action, not a stress: one of these in any form ("wink", "giggles", "blushing", "sobbed").
+        // Any other starred word is a stress and keeps its word ("*kidding*", "*it's*", "*amazing*").
+        private static readonly string[] Acts =
+        { "giggle", "laugh", "chuckle", "snicker", "blush", "wink", "sigh", "smile", "grin", "smirk", "gasp", "pout", "shrug",
+          "sob", "hug", "kiss", "nuzzle", "purr", "nod", "wave", "hum", "snort", "cuddle", "snuggle", "lick", "nibble", "cry",
+          "sniffle", "sniff", "yawn", "stretch", "groan", "pant", "whimper", "squeal", "squeak", "growl", "wiggle", "wag",
+          "beam", "glare", "frown", "scowl", "blink", "peek", "smooch", "huff", "scoff", "facepalm", "clap", "twirl",
+          "bounce", "headpat", "boop", "pat", "poke", "tackle", "stare", "grumble", "mumble", "whisper", "teehee", "hehe" };
+        // Forms that are another everyday word first ("pants" for trousers): starred, they are a stress and keep the word.
+        private static readonly string[] NotActs = { "pants" };
+        private static readonly HashSet<string> ActForms = MakeActForms(Acts);
+
+        // More actions in every form, added by the other side's own code for its own words.
+        internal static void AddActs(string[] acts) { HashSet<string> more = MakeActForms(acts); lock (ActForms) ActForms.UnionWith(more); }
+
+        // Each action's forms by the usual spelling: "es" only after s, sh, ch, x or z, "d" only after a final e, a doubled
+        // last letter only where English doubles it ("nodded"), so no other word ("nodes", "grind", "waged") is made.
+        private static HashSet<string> MakeActForms(string[] acts)
+        {
+            HashSet<string> forms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string act in acts)
+            {
+                string word = act.ToLowerInvariant(), stem = word.Substring(0, word.Length - 1), last = word.Substring(word.Length - 1);
+                bool twice = ShortCvc(word) || Array.Exists(acts, other => other.Length < word.Length && word.EndsWith(other.ToLowerInvariant(), StringComparison.Ordinal) && ShortCvc(other.ToLowerInvariant()));
+                bool y = Regex.IsMatch(word, "[^aeiou]y$"), e = word.EndsWith("e", StringComparison.Ordinal);
+                forms.Add(word);
+                forms.Add(Regex.IsMatch(word, "(s|sh|ch|x|z)$") ? word + "es" : y ? stem + "ies" : word + "s");
+                forms.Add(e ? word + "d" : y ? stem + "ied" : twice ? word + last + "ed" : word + "ed");
+                forms.Add(e && !word.EndsWith("ee", StringComparison.Ordinal) ? stem + "ing" : twice ? word + last + "ing" : word + "ing");
+            }
+            forms.ExceptWith(NotActs);
+            return forms;
+        }
+
+        // One syllable ending in a consonant, a vowel and a consonant other than w, x or y: the words that double it.
+        private static bool ShortCvc(string word) { return Regex.IsMatch(word, "(^|[^aeiou])[aeiou][^aeiouwxy]$") && Regex.Matches(word, "[aeiouy]+").Count == 1; }
+
+        private static bool ActedWord(string word) { lock (ActForms) return ActForms.Contains(word.Trim('\'', '\u2019')); }
+
         // Where an emoji or a *stage direction* came out of her reply. A clause left hanging on it ("which is just .") goes
         // with it; anywhere else only the space it leaves goes, so a reply never keeps a hole.
         private const string Hole = "\u0001";
@@ -6687,6 +6782,33 @@ namespace CapriDesktop
                 { "Good. (A slow smile spreads across my face, the edges softening like old velvet.)", "Good." },
                 { "(My voice shifts slightly, less playful.) You're being awfully honest with me.", "You're being awfully honest with me." },
                 { "I like it (a lot) to be honest.", "I like it (a lot) to be honest." },
+                { "Oh, Master... You want *more* of me? Every single inch?", "Oh, Master... You want more of me? Every single inch?" },
+                { "If you think you can just *take* it, think again.", "If you think you can just take it, think again." },
+                { "You know how much I **need** you.", "You know how much I need you." },
+                { "Hello there. *waves* Come in.", "Hello there. Come in." },
+                { "I missed you *hugs you tight* so much.", "I missed you so much." },
+                { "Oh, *giggles* you're silly.", "Oh, you're silly." },
+                { "That's so sweet *blushes*.", "That's so sweet." },
+                { "Stop *blushing* already.", "Stop already." },
+                { "I said *this* one.", "I said this one." },
+                // A stressed word ending -s, -ing or -ed keeps its word; an action in its bare form goes.
+                { "You're *kidding*.", "You're kidding." },
+                { "No, *it's* fine.", "No, it's fine." },
+                { "That's *amazing*, really.", "That's amazing, really." },
+                { "Come on, *let's* go.", "Come on, let's go." },
+                { "You look *gorgeous* tonight, *darling*.", "You look gorgeous tonight, darling." },
+                { "Sure thing *wink* see you.", "Sure thing see you." },
+                { "Fine *sigh* you win.", "Fine you win." },
+                { "Okay *shrug* whatever works.", "Okay whatever works." },
+                { "Right *nodded* let's go.", "Right let's go." },
+                // A word that only looks like an action's form is a stress and keeps its word; a real form still goes.
+                { "Those *nodes* are down again.", "Those nodes are down again." },
+                { "Their *wages* got cut, choom.", "Their wages got cut, choom." },
+                { "They *waged* war on the corpos.", "They waged war on the corpos." },
+                { "That's the daily *grind*, choom.", "That's the daily grind, choom." },
+                { "Put your *pants* on, it's cold.", "Put your pants on, it's cold." },
+                { "Okay *grinning* you win.", "Okay you win." },
+                { "Hey *headpatting* good job.", "Hey good job." },
             };
             List<string> wrong = new List<string>();
             for (int i = 0; i < cases.GetLength(0); i++)
@@ -6700,7 +6822,7 @@ namespace CapriDesktop
             string unpetted = Unpetted("Fine, darling, I can talk about anything!", true, new[] { "darling" });
             if (unpetted != "Fine, I can talk about anything!") wrong.Add("a pet name mid line -> " + unpetted);
             if (wrong.Count > 0) throw new Exception("A reply kept a hole where an emoji or a stage direction came out: " + string.Join(" | ", wrong.ToArray()));
-            checks.Add("PASS an emoji or a stage direction taken out of her reply never leaves a hole: a clause left hanging on it goes with it, the two from her run's log included; narration in round brackets goes, brackets inside a sentence stay; their own words thrown back as her opening question go; a pet name mid line goes when one was said lately");
+            checks.Add("PASS an emoji or a stage direction taken out of her reply never leaves a hole: a clause left hanging on it goes with it, the two from her run's log included; narration in round brackets goes, brackets inside a sentence stay; one starred word mid sentence keeps its word; their own words thrown back as her opening question go; a pet name mid line goes when one was said lately");
         }
 #endif
 
@@ -6757,6 +6879,9 @@ namespace CapriDesktop
             // The silent tag round a text face is kept whole through the stage-direction cut, so her voice skips the face
             // instead of saying "silent".
             text = Regex.Replace(text, @"\*\*(/?)silent\*\*", "\u0002$1silent\u0002", RegexOptions.IgnoreCase);
+            // One word starred mid sentence is the brain's stress on it, not a stage direction: the word stays, the stars go.
+            // An action word ("*giggles*", "*blushing*") is a stage direction even alone, and goes with the rest below.
+            text = Regex.Replace(text, @"(?<=[\p{L}\p{N},]\s)\*{1,2}([^*\s]{1,30})\*{1,2}(?=\s+[\p{L}\p{N}]|[,.!?…;:])", m => ActedWord(m.Groups[1].Value) ? m.Value : m.Groups[1].Value);
             text = Regex.Replace(text, @"\*[^*]{0,80}\*", Hole);
             // Narration in round brackets, as "(A slow smile spreads.)", goes too: one opening the reply, or a whole sentence
             // of its own between others; brackets inside a sentence are hers.

@@ -1805,10 +1805,14 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 using (Brush back = new SolidBrush(Ground)) graphics.FillRectangle(back, ClientRectangle);
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 DrawBand(graphics, new RectangleF(0, 0, Width, Height), s);
-                CutWords.Draw(graphics, this, Text, Font, new Rectangle((int)(14 * s), 0, Width - (int)(44 * s), Height), White, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                int right = Width;
+                foreach (KeyValuePair<Rectangle, string> label in Labels) right = Math.Min(right, label.Key.Left);
+                Rectangle title = new Rectangle((int)(14 * s), 0, Math.Max(1, right - (int)(44 * s)), Height);
+                CutWords.Draw(graphics, this, Text, Font, title, White, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+                int words = TextRenderer.MeasureText(graphics, Text, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
                 foreach (KeyValuePair<Rectangle, string> label in Labels)
                     TextRenderer.DrawText(graphics, label.Value, Font8, label.Key, Faint, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-                FoldMark(graphics, Width - 24 * s, Height / 2f, s, Cyan, Open);
+                FoldMark(graphics, title.Left + Math.Min(words, title.Width) + 6 * s, Height / 2f, s, Cyan, Open);
                 if (Focused && ShowFocusCues) FocusMark(graphics, new RectangleF(0, 0, Width, Height), s, 0, 0, 0);
             }
 

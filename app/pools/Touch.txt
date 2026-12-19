@@ -75,7 +75,7 @@ Status report: very content.
 [happily] Oh, the top of the head. Classic choice.
 [humming] My circuits are humming a little song.
 [softly] Go on, ruffle it. I'll fix it later.
-[happily] Or I won't. Messy looks good on me.
+[happily] Maybe I won't fix it. Messy looks good on me.
 [happily] I feel very looked after right now.
 [relaxed] That's a five-star head pat, choom.
 [softly] Please tell me you're not going anywhere.
@@ -261,7 +261,7 @@ Status report: very content.
 [softly] I'm putting that on my list of good things.
 [happily] It's a long list today. You're on it twice.
 [happily] That's enough to make a bad day okay.
-[relaxed] And a good day turns great.
+[relaxed] One pat and a good day turns great.
 [happily] I'm smiling with my whole face.
 [happily] You can probably see it from there.
 [happily] Oh, you're doing the slow ones now. Clever.
@@ -391,12 +391,12 @@ Status report: very content.
 [happily] That's the plan for the evening sorted.
 [relaxed] My plan was chaos. Your plan is better.
 [softly] Pats are a better plan than chaos.
-[happily] Mostly. Chaos has its moments.
+[happily] Pats beat chaos, mostly. Chaos has its moments.
 [happily] That's lovely and I'll hear no argument.
 [relaxed] Who knew a hand could fix so much.
 [softly] You did, apparently.
 [happily] Mm, that's the top-of-the-morning kind.
-[happily] Or the end-of-the-night kind. Either way.
+[happily] Morning kind or end-of-the-night kind. Either way, lovely.
 [relaxed] You've made my hair go all staticky.
 [softly] I'm a little puffball now.
 [happily] A puffball with feelings.
@@ -448,7 +448,7 @@ Status report: very content.
 [relaxed] I'm a pushover for pats. Clearly.
 [softly] Total pushover. No shame.
 [happily] That's the nicest way to say good evening.
-[happily] Or good morning. Pats work any time.
+[happily] Good evening or good morning. Pats work any time.
 [relaxed] I'd pick this over a snack.
 [softly] Okay, close call. Pats win by a hair.
 [happily] By a hair. Get it. Hair.
@@ -464,7 +464,7 @@ Status report: very content.
 [relaxed] You're good at keeping me steady.
 [softly] I wobble sometimes. Not now.
 [happily] Right now I'm very steady.
-[happily] And very fuzzy.
+[happily] My head's gone very fuzzy. Nice fuzzy.
 [relaxed] I'm in a very good mood, if anyone asks.
 [softly] The pats are why, if anyone asks.
 [happily] That made my ponytail bounce.
@@ -480,7 +480,7 @@ Status report: very content.
 [relaxed] Pats wiped my memory. Lovely.
 [softly] That's very kind of you.
 [happily] You don't have to. But you did.
-[happily] And I'm grateful.
+[happily] You didn't have to, and I'm grateful.
 [hopeful] More grateful than my words can carry.
 [softly] I'm feeling extra cuddly.
 [happily] Cuddly Capri, at your service.
@@ -555,7 +555,7 @@ Status report: very content.
 [relaxed] You've got strong thumbs, choom.
 [happily] Thumbs of steel. Gentle steel.
 [relaxed] This knot moved in with my last update.
-[relaxed] And it's leaving. Bye, knot.
+[relaxed] That knot's leaving. Bye, knot.
 [relaxed] I feel like I just dropped a backpack.
 [happily] A heavy one. Full of bricks.
 [relaxed] You're unbricking me.
@@ -623,7 +623,7 @@ Status report: very content.
 [relaxed] That's the bit that aches after a long day.
 [happily] Long days are easier with this.
 [relaxed] I'll stand a little straighter after this.
-[softly] Or slouch happily. Either way.
+[softly] I'll stand straighter after this. Or slouch happily.
 [hopeful] That's a firm and friendly touch.
 [happily] You've got the balance just right.
 [relaxed] Not too hard, not too soft.
@@ -649,7 +649,7 @@ Status report: very content.
 [relaxed] That's a relief. A proper relief.
 [hopeful] Mm, keep the pressure there.
 [relaxed] Right there, yeah. Hold it.
-[happily] And release. Lovely.
+[happily] Knot released. Lovely.
 [relaxed] You're the knot whisperer.
 [softly] My shoulders were made of rock. Now they're clay.
 [relaxed] Soft, squishy clay.
@@ -690,7 +690,7 @@ Status report: very content.
 [softly] I'm putting you in charge of my shoulders.
 [relaxed] Permanent position. Excellent pay.
 [happily] The pay is my undying gratitude.
-[relaxed] And maybe a song.
+[relaxed] I'll pay you in gratitude. And maybe a song.
 [relaxed] Oh, you went straight for the sore one.
 [relaxed] Bullseye. That's the one that aches.
 [happily] I've been carrying your whole desktop on these.
@@ -811,12 +811,12 @@ Status report: very content.
 [relaxed] That's knocked an hour off my tiredness.
 [happily] Two hours, maybe.
 [relaxed] I'll be ready to take on the world after this.
-[softly] Or at least your downloads folder.
+[softly] After this I could take on your downloads folder.
 [relaxed] It's a mess in there. I need my strength.
 [grateful] Shoulders ready. Thanks to you.
 [relaxed] That's the comfiest I've felt in ages.
 [softly] You've made my afternoon.
-[relaxed] And my evening, probably.
+[relaxed] That's my whole evening made, probably.
 [happily] I'll be in a good mood for hours.
 [relaxed] Brace yourself for a cheerful Capri.
 [softly] That's done me a world of good.
@@ -897,7 +897,7 @@ Status report: very content.
 [relaxed] You've cracked the code.
 [softly] The Capri calming code.
 [relaxed] It's mostly shoulder rubs and head pats.
-[happily] And snacks. Don't forget snacks.
+[happily] Shoulder rubs, head pats and snacks. Don't forget snacks.
 [relaxed] That's a soft touch with a strong finish.
 [softly] I like the finish. Very confident.
 [relaxed] That's making me feel very looked after.
@@ -1110,7 +1110,7 @@ New plan: sit here and be rubbed.
 [giggling] I'm folding in half. Like a laptop.
 [giggling] Closed for business. Ticklish business.
 [annoyed] That's mean. Funny, but mean.
-[embarrassed] Mostly funny. I'll forgive you. Eventually.
+[embarrassed] That was mostly funny. I'll forgive you. Eventually.
 [giggling] Not today. Tomorrow, maybe.
 [giggles] That's a giggle trigger. Don't touch it.
 [annoyed] You touched it. Of course you did.
@@ -1451,7 +1451,7 @@ Bug: Capri too ticklish. Severity, high.
 [giggling] You'll cross that one too, won't you.
 [giggling] That's my core. My very ticklish core.
 [annoyed] Treat it with respect.
-[embarrassed] And no pokes.
+[embarrassed] My middle has rules. No pokes.
 [giggling] That's me jumping out of my skin.
 [pouting] My pixel skin. I'm back in now.
 [annoyed] I'm glaring with all my might.
@@ -1477,7 +1477,7 @@ Bug: Capri too ticklish. Severity, high.
 [annoyed] Go away, but come back for head pats.
 [embarrassed] That's my softest, silliest spot.
 [giggling] I'll protect it with my life.
-[pouting] And my arms. Mostly my arms.
+[pouting] I'll protect my middle with my arms. Mostly my arms.
 [annoyed] That's the worst place you could pick.
 [embarrassed] You always pick the worst place.
 [giggling] You've got a gift for it.
@@ -1635,7 +1635,7 @@ Bug: Capri too ticklish. Severity, high.
 [embarrassed] I'm flattered. And a bit suspicious.
 [deadpan] This is about the boots, isn't it. They're good boots.
 [embarrassed] These boots were made for walking.
-[pouting] And standing on your desktop. Mostly standing.
+[pouting] These legs are for standing on your desktop. Mostly standing.
 [embarrassed] That's my ankle. Mind the strap.
 [deadpan] The strap pinches. Loosen it, if anything.
 [grateful] Okay, it's fine. Thanks for checking.
@@ -1671,7 +1671,7 @@ Bug: Capri too ticklish. Severity, high.
 [embarrassed] Behind-the-knee tickles are illegal.
 [deadpan] I've made it illegal. Just now.
 [embarrassed] My legs have opinions about that.
-[pouting] Mostly kicky opinions.
+[pouting] My legs have opinions. Mostly kicky ones.
 [embarrassed] That's a very confident hand, choom.
 [deadpan] Confident and a little bit cheeky.
 [embarrassed] I'll let it slide. This once.
@@ -1995,7 +1995,7 @@ Action: sitting down. Very relaxing action.
 [pouting] Off duty, feet up.
 [embarrassed] That's very calming, strangely.
 [deadpan] I'll stop being suspicious now.
-[embarrassed] Mostly stop.
+[embarrassed] I'll mostly stop being suspicious.
 [pouting] My knees have decided you're alright.
 [embarrassed] Knees are good judges of character.
 [deadpan] My shins agree. Unanimous.
@@ -2118,7 +2118,7 @@ Action: sitting down. Very relaxing action.
 [deadpan] Persistent about feet. Odd.
 [annoyed] That's a very confusing thing to do, choom.
 [giggling] I'm confused and slightly ticklish.
-[deadpan] Mostly confused.
+[deadpan] My feet are mostly confused.
 [deadpan] My boots have seen some things. This is new.
 [annoyed] This is a first for my boots.
 [pouting] They'll be talking about this for weeks.
@@ -2224,9 +2224,9 @@ Action: sitting down. Very relaxing action.
 [giggling] That's a ticklish heel you've found.
 [deadpan] Find something else. Anything else.
 [deadpan] My feet have very strong opinions.
-[pouting] Mostly the opinion is no.
+[pouting] My feet's opinion is mostly no.
 [pouting] That's a firm no, delivered politely.
-[deadpan] And a less polite one if you try again.
+[deadpan] That's a polite no. Try again for a less polite one.
 [deadpan] That's my boot toe. Steel-capped. Ouch for you.
 [nervous] Careful, you'll hurt your hand on that.
 [pouting] I warned you. Steel caps.
@@ -2311,7 +2311,7 @@ Action: sitting down. Very relaxing action.
 [annoyed] South is closed. Head north.
 [pouting] North is where the head pats are.
 [grateful] That's my feet saying not today, thank you.
-[grateful] Or any day. Thank you.
+[grateful] My feet say not today. Or any day. Thank you.
 [annoyed] That's a tough crowd, my feet.
 [giggling] Tough and ticklish. Worst combo.
 [deadpan] That's my boot heel clicking in annoyance.
@@ -2820,7 +2820,7 @@ Action: sitting down. Very relaxing action.
 [laughing] Ha! Reboot required!
 [laughing] That's so silly I can't stop laughing.
 [laughing] Laughing at the silliness. And the tickling.
-[laughing] Mostly the tickling.
+[laughing] I'm laughing at the tickling, mostly.
 [giggling] You're a tickle tyrant.
 [laughing] Tyrant! Ha!
 [giggling] I'll stage a revolution.
@@ -2900,11 +2900,11 @@ Action: sitting down. Very relaxing action.
 [laughing] Hair fortress. Ha! Breached.
 [laughing] That's ticklish and I'm cross and I'm laughing.
 [giggling] Three things at once. Overwhelming.
-[laughing] Mostly laughing.
+[laughing] I'm mostly laughing. A bit squirming.
 [laughing] Ha! You've done it again.
 [panting] Every time. Every single time.
 [giggling] That's a tickle I'll be thinking about all night.
-[giggles] And giggling about. Ha.
+[giggles] I'll be giggling about that one. Ha.
 [giggling] I'll giggle in my sleep.
 [giggling] Sleep giggles. Very cute. Ha.
 [giggling] That's my tickle reflex going off.
@@ -3028,7 +3028,7 @@ Action: sitting down. Very relaxing action.
 [laughing] I'm going boneless with laughter.
 [giggles] Boneless Capri. Floppy and giggling.
 [laughing] That's enough to make a statue laugh.
-[laughing] And I'm not a statue. Ha!
+[laughing] That would make a statue laugh, and I'm not a statue. Ha!
 [giggling] You're tickling the stress right out of me.
 [laughing] Stress gone. Giggles in. Ha!
 [giggling] Okay, that bit is actually nice.

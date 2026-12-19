@@ -100,7 +100,11 @@ namespace CapriDesktop
             string sectionWas = ToolSection;
             bool mainframeWas = mainframe.Visible;
             List<string> sections = new List<string>();
-            if (preferences.ToolSectionList != null) foreach (string one in preferences.ToolSectionList) { int bar = one.IndexOf('|'); if (bar > 0) sections.Add(one.Substring(0, bar)); }
+            // A fresh profile uses the stock sections without saving a custom list.
+            foreach (KeyValuePair<string, string> section in Sections) sections.Add(section.Key);
+            if (sections.Count == 0) sections.Add(Uncategorised);
+            int idleMinutes;
+            if (!int.TryParse(Environment.GetEnvironmentVariable("CAPRI_LEAK_IDLE_MINUTES"), out idleMinutes) || idleMinutes < 0) idleMinutes = 4;
             if (!mainframe.Visible) mainframe.Show();
             pump();
             LeakCensus start = TakeCensus();
@@ -133,7 +137,6 @@ namespace CapriDesktop
                 }),
                 new KeyValuePair<string, Action>("TOOLS section changed and filled", delegate
                 {
-                    if (sections.Count == 0) return;
                     ToolSection = sections[turn++ % sections.Count];
                     mainframe.FillTools();
                     pump();
@@ -161,7 +164,7 @@ namespace CapriDesktop
                 ToolSection = sectionWas;
                 mainframe.FillTools();
                 LeakCensus idleFrom = TakeCensus(), idleWas = idleFrom;
-                for (int minute = 1; minute <= 4; minute++)
+                for (int minute = 1; minute <= idleMinutes; minute++)
                 {
                     Stopwatch waited = Stopwatch.StartNew();
                     while (waited.ElapsedMilliseconds < 60000) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
@@ -169,7 +172,7 @@ namespace CapriDesktop
                     report.Add("idle minute " + minute + ": " + CensusChange(idleWas, idleNow, 1));
                     idleWas = idleNow;
                 }
-                report.Add("idle, four minutes: " + CensusChange(idleFrom, idleWas, 4) + " (each = a minute)");
+                if (idleMinutes > 0) report.Add("idle, " + idleMinutes + " minutes: " + CensusChange(idleFrom, idleWas, idleMinutes) + " (each = a minute)");
                 report.Add("End: " + CensusSaid(idleWas));
             }
             finally
@@ -181,7 +184,7 @@ namespace CapriDesktop
                 if (!mainframeWas) mainframe.Hide();
                 File.WriteAllLines(Path.Combine(output, "leak-probe.txt"), report.ToArray());
             }
-            checks.Add("PROBE leaks: each common action 60 times and four idle minutes, measured (leak-probe.txt)");
+            checks.Add("PROBE leaks: 60 repeats per action, " + sections.Count + " tool sections, " + idleMinutes + " idle minutes (leak-probe.txt)");
         }
 
         // A long run of her ordinary life, one row a minute in soak.csv: memory, managed memory (after a full collection

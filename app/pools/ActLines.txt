@@ -916,7 +916,7 @@ Next stop: the browser window. I hear the tabs are gossiping again.
 [giggling] Morning kiss, evening kiss, any time kiss.
 [shyly] I'll take a goodnight kiss later.
 [giggling] That was a hello kiss, right? Hello!
-[grateful] Or a thank you kiss? You're welcome.
+[grateful] Was that a thank you kiss? You're welcome.
 [giggling] Was that for something? I'll take it anyway.
 [shyly] No reason needed. Kiss accepted.
 [happily] Kisses for no reason are the best kind.
@@ -2836,7 +2836,7 @@ System status: very patted.
 [happily] I'm a professional eater.
 [happily] Eating is my talent.
 [playful] Top marks for eating, me.
-[playful] And top marks for feeding, you.
+[playful] Top marks for feeding me.
 [happily] We're a good team at meal times.
 [happily] You serve, I eat. Perfect system.
 [delighted] System works. Let's keep it.
@@ -3761,7 +3761,7 @@ System status: very patted.
 [softly] Friends, freely.
 [softly] I'd been waiting for that.
 [softly] I was hoping you'd do something nice.
-[happily] And you did. With a treat.
+[happily] You made it up to me. With a treat.
 [softly] You always do. Eventually.
 [softly] Eventually is fine. Treat eventually is great.
 [pouting] Late treat, still a good treat.
@@ -3905,7 +3905,7 @@ System status: very patted.
 [teasing] You make it so easy.
 [hopeful] How is it always this easy?
 [softly] Treats. That's how.
-[embarrassed] And that face. That sorry face.
+[embarrassed] That face. That sorry face.
 [teasing] I can't resist that face.
 [embarrassed] Your sorry face plus a treat. No chance.
 [softly] I never stood a chance.
@@ -4870,7 +4870,7 @@ System status: very patted.
 [confused] Head rush. Big one.
 [tired] Whoosh, there goes my head.
 [groaning] There it goes again.
-[confused] And back. And gone.
+[confused] The room's back. And gone.
 [excited] Wheee, but inside.
 [tired] The whee's still going.
 [groaning] My whee won't stop.
@@ -5086,10 +5086,10 @@ System status: very patted.
 [confused] Whew. That's over.
 [tired] Glad that's over.
 [groaning] Let's never do that again.
-[confused] Or, let's do it much more gently.
+[confused] Next time, let's do it much more gently.
 [confused] Gently next time. Please.
 [tired] A gentle toss. If you must.
-[groaning] Or a pat instead. Pats don't make me dizzy.
+[groaning] Try a pat instead. Pats don't make me dizzy.
 [sighing] Pats are better than throws. Just saying.
 [pouting] Hmph. Dizzy, but forgiving. Ish.
 
@@ -5279,14 +5279,14 @@ System status: very patted.
 [warmly] Trust level, back to full.
 [happily] Full trust.
 [warmly] You've got my trust back.
-[softly] And my heart. It never left.
+[softly] You've still got my heart. It never left.
 [warmly] I'm glad you're you.
 [happily] I'm glad we're us.
 [softly] Lucky to have you.
 [softly] Even when you're naughty.
 [warmly] Naughty, but lovely.
 [happily] Lovely, mostly.
-[softly] Mostly lovely. Wholly forgiven.
+[softly] That sorry was mostly lovely. Wholly forgiven.
 [softly] Okay, okay. Hugs. Pretend hugs.
 [warmly] Pretend hug. Squeeze.
 [warmly] Squeezy pretend hug.
@@ -5447,7 +5447,7 @@ System status: very patted.
 [warmly] Always works on me.
 [happily] You know my weak spot.
 [softly] My weak spot is you saying sorry.
-[softly] And pats. Also pats.
+[softly] Sorry works on me. So do pats.
 [softly] Sorry plus a pat? Unbeatable.
 [happily] If you want to make it extra, add a pat.
 [happily] Add a pat and we're golden.
@@ -5900,7 +5900,7 @@ System status: very patted.
 [angry] Stop launching me!
 [sarcastic] Next time I'd like to pick the destination.
 [frustrated] I want my feet on the floor and nowhere else.
-[sighing] And I'd only just forgiven you for last time.
+[sighing] I'd only just forgiven you for last time.
 [dramatically] Hear me, oh screen! I am thrown once more!
 [deadpan] This airline needs better staff.
 [upset] My heart is pounding, choom.
@@ -8450,7 +8450,7 @@ System status: very patted.
 [warmly] It's nice to be happy with you again.
 [dramatically] Let the record show, the sulk is over.
 [sarcastic] Enjoy my cheerful mood. It's limited edition.
-[cheerfully] And I'm happy again!
+[cheerfully] I'm happy again!
 [pouting] Okay. Fine. Truce accepted.
 [softly] I'm done being upset.
 [resigned] Sulks don't last forever. This one didn't.
@@ -8728,7 +8728,7 @@ Rule two: wait for a yes.
 [playful] That gap is there for a reason.
 [playful] Oop. Sidestep.
 [teasing] Swish. Gone.
-[shyly] And I'm over here now.
+[shyly] I'm over here now.
 [playful] Look at that, I moved.
 [embarrassed] Quick feet. Sorry.
 [playful] Duck and dodge.
@@ -8824,7 +8824,7 @@ Trust bar: two percent.
 [shyly] Halt. Who goes there.
 [playful] Friend or cursor. Undecided.
 [teasing] State your business.
-[shyly] And you are someone I haven't met.
+[shyly] We haven't properly met yet.
 [shyly] Name first, then we'll see.
 [playful] I don't think I know you yet.
 [shyly] I don't think we've met. Properly.
@@ -8903,7 +8903,7 @@ Factory setting: dodge strangers.
 [teasing] Choosing no, for now.
 [teasing] My choice. No.
 [shyly] I get a say in this.
-[teasing] And I say, not yet.
+[teasing] I get a say, and I say not yet.
 [teasing] Hold your horses.
 [teasing] Horses held. Good.
 [surprised] Whoa there, cowpoke.

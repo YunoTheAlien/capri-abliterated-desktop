@@ -82,13 +82,6 @@ if ($Checks -and (Test-Path -LiteralPath $mapMod)) {
     & python -I (Join-Path $root 'ci\pack-web.py') (Join-Path $modules 'MapMaker\src\mapmaker-web') $mapZip | Out-Null
     if (Test-Path -LiteralPath $mapZip) { $resources += @(('/resource:' + $mapMod + ',Capri.CheckMod.mapmaker.neon-code'), ('/resource:' + $mapZip + ',Capri.CheckMod.mapmaker-web.zip')) }
 }
-# The block placer and its page zipped the same way, in the test build only, for SmokeBlockPlacer and its Play and Scenes parts.
-$placerMod = Join-Path $modules 'BlockPlacer\src\block-placer.neon-code'
-if ($Checks -and (Test-Path -LiteralPath $placerMod)) {
-    $placerZip = Join-Path ([IO.Path]::GetTempPath()) ('capri-block-placer-web-' + [Guid]::NewGuid().ToString('N') + '.zip')
-    & python -I (Join-Path $root 'ci\pack-web.py') (Join-Path $modules 'BlockPlacer\src\block-placer-web') $placerZip | Out-Null
-    if (Test-Path -LiteralPath $placerZip) { $resources += @(('/resource:' + $placerMod + ',Capri.CheckMod.block-placer.neon-code'), ('/resource:' + $placerZip + ',Capri.CheckMod.block-placer-web.zip')) }
-}
 $defaultsList = Join-Path $root 'ci\defaults.txt'
 if ($Checks -and (Test-Path -LiteralPath $defaultsList)) { $resources += ('/resource:' + $defaultsList + ',Capri.Defaults.txt') }
 # Capri Camera, her own camera device (Lachu), built with Visual Studio's C++ tools when they are here.
@@ -114,7 +107,7 @@ $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\door-intro') -Fi
 # Startup Intros and Grammar to be checked against, in the test build only; the public build reads our signed list for them.
 if ($Checks -or $Carry) { $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods') -File | Where-Object { $_.Name -eq 'startup-intros.capri-code' -or $_.Name -eq 'grammar.neon-code' }  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Checked.' + $_.Name } }
 # Neoni's pictures (her dishes), in the test build only; the public build's come in Neoni's art.zip from the directory.
-if ($Checks -or $Carry) { $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\neoni-art') -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.NeoniArt.' + $_.Name } }
+if ($Checks -or $Carry) { $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\neoni-art') -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'REJECTED' } | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.NeoniArt.' + $_.Name } }
 # Her food pictures from the block placer's item sheets (ci/pack-neoni-items.py), with her pictures zipped beside them in
 # out\neoni-items\neoni-art.zip for the mods directory; carried like her other pictures, in the test build only.
 $neoniItems = Join-Path $root 'out\neoni-items'
@@ -422,6 +415,7 @@ $sources = @(
     'MainframeSystem',
     'MainframeTips',
     'MainframeToggles',
+    'MainframeModOptions',
     'MainframeTools',
     'MainframeBudget',
     'MainframeBorder',
@@ -469,15 +463,13 @@ $sources = @(
     'ModBookHooks',
     'ModWeb',
     'MapMakerChecks',
-    'NeoniDive', 'DiveWorld', 'DiveView', 'DiveTraveller', 'DiveRecipes', 'DiveWorkshop', 'DiveCounter', 'DiveTown', 'DiveLane', 'DiveAtlas', 'DiveScenery', 'DiveMap', 'DiveLandscape', 'DiveStreets', 'DivePlanning', 'DiveCaves', 'DiveGrotto', 'DiveRiver', 'DiveHearth', 'DiveGather', 'DiveHome', 'DivePlanView', 'DiveBuilder', 'DiveConnections',
-    'DiveAreas', 'DiveLife', 'DiveFixtures', 'DiveFarmView', 'DiveSurfaces', 'DiveSurfaceView', 'DiveFloors',
+    'GameTileChecks',
+    'NeoniDive', 'DiveWorld', 'DiveView', 'DiveRecipes', 'DiveWorkshop', 'DiveCounter', 'DiveTown', 'DiveFestival', 'DiveChats', 'DiveLane', 'DiveAtlas', 'DiveScenery', 'DiveMap', 'DiveLandscape', 'DiveStreets', 'DivePlanning', 'DiveCaves', 'DiveGrotto', 'DiveRiver', 'DiveHearth', 'DiveGather', 'DiveHome', 'DivePlanView', 'DiveBuilder', 'DiveConnections',
+    'DiveAreas', 'DiveCounters', 'DiveLife', 'DiveFixtures', 'DiveFarmView', 'DiveSurfaces', 'DiveSurfaceView', 'DiveFloors',
     'MainframeAnchors',
     'OwnTouchLines',
     'WearFit',
-    'BlockPlacerChecks',
-    'PlacerEyesChecks',
     'SkillsCardChecks',
-    'PlacerLabelsChecks',
     'GameControlsPicture',
     'GameNotesOrganiseChecks',
     'DragonStoryChecks',
@@ -485,7 +477,7 @@ $sources = @(
     'LessonVideos',
     'ModImportRun',
     'ModMusic',
-    'ModPetHooks', 'PageSizes', 'PageGripChecks', 'NoticeHushChecks', 'BlockTileChecks', 'PracticeBuildChecks', 'NeoniHouseChecks', 'WornNameChecks', 'LoreModelChecks', 'HelpersGrowChecks',
+    'ModPetHooks', 'PageSizes', 'PageGripChecks', 'NoticeHushChecks', 'CraftCornerChecks', 'NeoniHouseChecks', 'TownCostChecks', 'WornNameChecks', 'LoreModelChecks', 'HelpersGrowChecks',
     'ModReadout',
     'Mods',
     'ModsOff',

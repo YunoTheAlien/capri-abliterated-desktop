@@ -106,13 +106,15 @@ namespace CapriDesktop
 
         // When it plays (201): a move set to fill one of her states is drawn in place of her clip while that state runs. Her
         // clip goes on underneath, so everything asking what she is doing still sees her sleep, her perch and so on.
-        private string slotKey;
+        private Clip slotKey;
+        private Mods.SkinMove[] slotSource;
+        private bool slotBored, slotUsesBored;
         private Clip[] slotParts;
         private Clip slotNow, slotTalk;
         private double slotStart;
         private readonly List<Clip> slotMade = new List<Clip>();
 
-        // Her states right now, as a move's "when" names them; none while she plays anything but her own loops.
+        // Base states for this clip. A bored check-in matters only if it adds a move to the choices below.
         private List<string> StatesNow()
         {
             List<string> states = new List<string>();
@@ -125,19 +127,31 @@ namespace CapriDesktop
             if (lain) states.Add("lying down");
             if (seated) states.Add("sitting");
             if (clip == idle) states.Add("idle");
-            if (boredAsk && (clip == idle || clip == perch || clip == laydown)) states.Add("bored");
             return states;
         }
 
-        // A fresh pick each time her states change: an override always plays; a move in rotation takes its turn at random
-        // with her own clip.
-        private void PickSlot(List<string> states, double now)
+        // Keep the current loop until the clip, model or eligible moves change. This includes a roll of her own pose.
+        private void PickSlot(Mods.SkinMove[] moves, double now)
         {
             DropSlot();
+            slotSource = moves;
+            slotKey = clip;
+            slotBored = boredAsk;
+            List<string> states = StatesNow();
             if (states.Count == 0) return;
+            bool canBeBored = clip == idle || clip == perch || clip == laydown;
             List<Mods.SkinMove> always = new List<Mods.SkinMove>(), turns = new List<Mods.SkinMove>();
-            foreach (Mods.SkinMove move in Mods.MovesNow)
-                if ((!move.Seated || clip == perch) && Array.Exists(move.When, state => states.Contains(state))) (move.Rotation ? turns : always).Add(move);
+            foreach (Mods.SkinMove move in moves)
+            {
+                if (move.Seated && clip != perch) continue;
+                if (!Array.Exists(move.When, states.Contains))
+                {
+                    if (!canBeBored || Array.IndexOf(move.When, "bored") < 0) continue;
+                    slotUsesBored = true;
+                    if (!slotBored) continue;
+                }
+                (move.Rotation ? turns : always).Add(move);
+            }
             Mods.SkinMove picked = always.Count > 0 ? always[moveDice.Next(always.Count)] : null;
             if (picked == null && turns.Count > 0) { int roll = moveDice.Next(turns.Count + 1); if (roll < turns.Count) picked = turns[roll]; }
             if (picked == null) return;
@@ -163,11 +177,9 @@ namespace CapriDesktop
         private Clip SlotPart(double now, out int cell)
         {
             cell = 0;
-            // Nothing worn fills a state: her frame does no more work than before.
-            if (!Array.Exists(Mods.MovesNow, move => move.When.Length > 0)) { if (slotKey != null) DropSlot(); return null; }
-            List<string> states = StatesNow();
-            string key = string.Join("|", states.ToArray());
-            if (key != slotKey) { PickSlot(states, now); slotKey = key; }
+            Mods.SkinMove[] moves = Mods.MovesNow;
+            if (moves.Length == 0) { if (slotSource != null) DropSlot(); return null; }
+            if (slotSource != moves || slotKey != clip || (slotUsesBored && slotBored != boredAsk)) PickSlot(moves, now);
             if (slotNow == null) return null;
             // In ticks: a held frame shows for its ticks, so a pass ends at Ticks.
             int index = Math.Max(0, (int)((now - slotStart) * slotNow.Fps)), ticks = slotNow.Ticks;
@@ -193,6 +205,8 @@ namespace CapriDesktop
             slotNow = null;
             slotTalk = null;
             slotKey = null;
+            slotSource = null;
+            slotUsesBored = false;
         }
 
         // Stopped part way: its step out still plays, then idle.
@@ -317,32 +331,70 @@ namespace CapriDesktop
             };
             List<string> wrong = new List<string>();
             Mod skin = null, turns = null;
+            bool boredWas = boredAsk;
+            string speechWas = speech;
             try
             {
+                boredAsk = false;
+                speech = null;
                 Play(idle);
-                string good = pack("skin-slots", "{\"format\":1,\"id\":\"skin-slots\",\"name\":\"Slots\",\"moves\":[{\"name\":\"test_sway\",\"in\":\"test_sway_in.png\",\"loop\":true,\"when\":[\"idle\",\"bored\"],\"mode\":\"override\"},{\"name\":\"test_nap\",\"when\":[\"sleeping\"]}]}",
-                    new Dictionary<string, byte[]> { { "test_sway.png", strip(6) }, { "test_sway_in.png", strip(3) }, { "test_nap.png", strip(4) } });
+                System.Drawing.Size sheet = ArtSize("Capri.Sprite.perch.png");
+                cell = new System.Drawing.Size(sheet.Width / perch.Count, sheet.Height);
+                byte[] seated = strip(12);
+                cell = Mods.MoveCell;
+                string good = pack("skin-slots", "{\"format\":1,\"id\":\"skin-slots\",\"name\":\"Slots\",\"moves\":[{\"name\":\"test_sway\",\"in\":\"test_sway_in.png\",\"loop\":true,\"when\":[\"idle\",\"walking\"],\"mode\":\"override\"},{\"name\":\"test_nap\",\"when\":[\"sleeping\"]},"
+                    + "{\"name\":\"perch_test\",\"when\":[\"sitting\"],\"seated\":true,\"loop\":true,\"fps\":20,\"talk\":\"perch_test_talk.png\"}]}",
+                    new Dictionary<string, byte[]> { { "test_sway.png", strip(6) }, { "test_sway_in.png", strip(3) }, { "test_nap.png", strip(4) },
+                        { "perch_test.png", seated }, { "perch_test_talk.png", seated } });
                 skin = mods.ImportWorn(good);
                 RebuildMoves();
                 Mods.SkinMove sway = Array.Find(Mods.MovesNow, one => one.Name == "test_sway");
-                if (sway == null || sway.Rotation || Array.IndexOf(sway.When, "idle") < 0) wrong.Add("a move's when and mode didn't load");
+                if (sway == null || sway.Rotation || Array.IndexOf(sway.When, "idle") < 0 || Array.IndexOf(sway.When, "walking") < 0) wrong.Add("a move's when and mode didn't load");
                 double start = clock.Elapsed.TotalSeconds;
                 int at;
                 Clip drawn = SlotPart(start, out at);
                 if (drawn == null || drawn.Title != "test_sway/in" || clip != idle) wrong.Add("an override set to idle didn't step in while her clip stayed idle: " + (drawn == null ? "her own" : drawn.Title));
-                drawn = SlotPart(start + 3.0 / sway.Fps + 0.01, out at);
+                double workStart = start + 3.0 / sway.Fps + 0.01;
+                drawn = SlotPart(workStart, out at);
                 if (drawn == null || drawn.Title != "test_sway") wrong.Add("the step in didn't go on to its work: " + (drawn == null ? "her own" : drawn.Title));
-                drawn = SlotPart(start + 3.0 / sway.Fps + 20.0 / sway.Fps, out at);
+                drawn = SlotPart(workStart + 20.5 / sway.Fps, out at);
                 if (drawn == null || drawn.Title != "test_sway" || at >= 6) wrong.Add("a looping work didn't go round: " + at);
+                boredAsk = true;
+                Clip same = SlotPart(workStart + 21.5 / sway.Fps, out at);
+                if (same != drawn || at != 3) wrong.Add("a check-in changed the idle loop at frame 3, got " + at + " (same clip " + (same == drawn) + ")");
+                boredAsk = false;
                 RenderFrame();
                 if (drawnClip == null || MoveOf(drawnClip) != "test_sway" || clip != idle) wrong.Add("her frame didn't draw the move in her idle's place: " + (drawnClip == null ? "none" : drawnClip.Title));
                 if (StatesNow().Contains("sleeping")) wrong.Add("standing, she counted as sleeping");
+                // A seated loop keeps its place through a check-in, speech and the next lap.
+                clip = perch;
+                Clip seatPose = SlotPart(start, out at);
+                if (seatPose == null || seatPose.Title != "perch_test") wrong.Add("the seated override was missed");
+                boredAsk = true;
+                if (SlotPart(start + 0.26, out at) != seatPose || at != 5) wrong.Add("a seated check-in lost frame 5, got " + at);
+                boredAsk = false;
+                speech = "test";
+                Clip speaking = SlotPart(start + 0.51, out at);
+                if (speaking == null || speaking.Title != "perch_test_talk" || at != 10) wrong.Add("speech lost seated frame 10, got " + at);
+                speech = null;
+                if (SlotPart(start + 0.76, out at) != seatPose || at != 3) wrong.Add("the second lap lost seated frame 3, got " + at);
+                clip = perchDance;
+                if (SlotPart(start + 1, out at) != null) wrong.Add("a seated pose displaced music");
+                clip = perchSleep;
+                drawn = SlotPart(start + 2, out at);
+                if (drawn == null || drawn.Title != "test_nap") wrong.Add("a seated pose displaced sleep");
+                Play(idle);
                 // Taking turns: over many picks, a move in rotation and her own clip both come up.
-                string rotation = pack("skin-turns", "{\"format\":1,\"id\":\"skin-turns\",\"name\":\"Turns\",\"moves\":[{\"name\":\"test_turn\",\"when\":[\"idle\"],\"mode\":\"rotation\"}]}",
-                    new Dictionary<string, byte[]> { { "test_turn.png", strip(4) } });
+                string rotation = pack("skin-turns", "{\"format\":1,\"id\":\"skin-turns\",\"name\":\"Turns\",\"moves\":[{\"name\":\"test_turn\",\"when\":[\"idle\"],\"mode\":\"rotation\"},{\"name\":\"test_bored\",\"when\":[\"bored\"],\"loop\":true}]}",
+                    new Dictionary<string, byte[]> { { "test_turn.png", strip(4) }, { "test_bored.png", strip(5) } });
                 mods.Set(skin, false, null);
                 turns = mods.ImportWorn(rotation);
                 RebuildMoves();
+                boredAsk = true;
+                drawn = SlotPart(start, out at);
+                if (drawn == null || drawn.Title != "test_bored") wrong.Add("the special bored override was missed");
+                boredAsk = false;
+                if (SlotPart(start + 0.1, out at) == drawn) wrong.Add("the bored override remained after the check-in");
                 int moved = 0, own = 0;
                 for (int i = 0; i < 40; i++) { slotKey = null; if (SlotPart(start, out at) != null) moved++; else own++; }
                 if (moved == 0 || own == 0) wrong.Add("rotation didn't take turns with her own clip: " + moved + " moves, " + own + " hers");
@@ -357,12 +409,14 @@ namespace CapriDesktop
             finally
             {
                 try { if (skin != null) mods.Remove(skin); } catch (Exception) { }
+                boredAsk = boredWas;
+                speech = speechWas;
                 try { if (turns != null) mods.Remove(turns); } catch (Exception) { }
                 RebuildMoves();
                 Play(idle);
             }
             if (wrong.Count > 0) throw new Exception("When it plays: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS when it plays: a move set to her idle is drawn in its place while her clip stays idle, its step in first and its looping work going round; rotation takes turns with her own clip; a state she can't be in is refused; taking the skin off brings her own clip back");
+            checks.Add("PASS when it plays: a move set to her idle is drawn in its place while her clip stays idle, its step in first and its loop continuing through a check-in unless a special bored move takes over; rotation takes turns with her own clip; a state she can't be in is refused; taking the skin off brings her own clip back");
         }
 #endif
     }

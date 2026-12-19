@@ -8,6 +8,68 @@ namespace CapriDesktop
 {
     internal sealed partial class DiveSession
     {
+        private static readonly string[] WorkshopIcons = {
+            "log", "rocks", "raw_iron", "planks", "iron_ingot",
+            "bark", "stick", "flint", "charcoal", "small_gear",
+            "gear", "stone_hatchet", "stone_pick", "cross_peen_hammer", "seeds",
+            "chest", "cupboard", "lamp", "table", "fence_wood"
+        };
+
+        private readonly Bitmap[] workshopPictures=new Bitmap[WorkshopIcons.Length];
+
+        // Keep only one reduced copy per item. It shares the session picture lifetime.
+        private Bitmap WorkshopIcon(int index)
+        {
+            Bitmap icon=workshopPictures[index];
+            if (icon!=null) return icon;
+            Bitmap sheet=Picture("workshop");
+            if (sheet==null) return null;
+            int col=index%5,row=index/5;
+            Rectangle src=Rectangle.FromLTRB(col*sheet.Width/5,row*sheet.Height/4,
+                (col+1)*sheet.Width/5,(row+1)*sheet.Height/4);
+            icon=new Bitmap(72,72);
+            using (Graphics g=Graphics.FromImage(icon))
+            using (var ink=new System.Drawing.Imaging.ImageAttributes())
+            {
+                // Suppress the faint haze in the clear margins of the workshop sheet.
+                var matrix=new System.Drawing.Imaging.ColorMatrix();
+                matrix.Matrix33=1.35f;
+                matrix.Matrix43=-.35f;
+                ink.SetColorMatrix(matrix);
+                g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode=PixelOffsetMode.Half;
+                g.DrawImage(sheet,new Rectangle(0,0,72,72),src.X,src.Y,src.Width,src.Height,GraphicsUnit.Pixel,ink);
+            }
+            workshopPictures[index]=icon;
+            return icon;
+        }
+
+        internal void ItemIcon(Graphics g,string item,Rectangle box,DivePlan plan=null)
+        {
+            int index=Array.IndexOf(WorkshopIcons,item);
+            if (index>=0)
+            {
+                Bitmap icon=WorkshopIcon(index);
+                if (icon!=null) g.DrawImage(icon,box);
+                return;
+            }
+            if (item=="heal")
+            {
+                int unit=box.Width/5;
+                Box(g,Neon.Rose,box.X+unit*2,box.Y+unit,unit,unit*3);
+                Box(g,Neon.Rose,box.X+unit,box.Y+unit*2,unit*3,unit);
+                return;
+            }
+            int food=Array.IndexOf(DiveWorld.Food,item);
+            if (food<0) return;
+            if (food==DiveWorld.Meal && plan!=null && FoodPicture!=null)
+            {
+                Bitmap dish=FoodPicture("meal: "+plan.Title);
+                if (dish!=null) { g.DrawImage(dish,box); return; }
+            }
+            Ingredient(g,food,box);
+        }
+
         private void GlassHouse(Graphics g,Rectangle box)
         {
             if (VergeSprite(g,4,box)) return;
@@ -141,24 +203,28 @@ namespace CapriDesktop
                         Oval(layer,Color.LightYellow,122,124,12,8);
                     }
                 }
-                GraphicsState saved=g.Save();
-                ClipLight(g,at,cell);
                 PointF bulb=LightSource(at,cell);
-                if (floor==3 && World.Kind(at)=="lantern")
+                if (!g.IsVisible(bulb.X-2*cell,bulb.Y-2*cell,4*cell,4*cell)) continue;
+                GraphicsState saved=BuildFloor ? g.Save() : null;
+                if (saved!=null) ClipLight(g,at,cell);
+                if (World.Kind(at)=="lantern")
                 {
                     g.DrawImage(paperGlow,bulb.X-cell,bulb.Y-cell,2*cell,2*cell);
                 }
                 else g.DrawImage(lampGlow,bulb.X-2*cell,bulb.Y-2*cell,4*cell,4*cell);
-                g.Restore(saved);
+                if (saved!=null) g.Restore(saved);
             }
         }
 
         private PointF LightSource(int at,int cell)
         {
-            if (floor==3 && World.Kind(at)=="lantern")
+            if (World.Kind(at)=="lantern")
             {
-                float offset=MirrorLantern(at,World.Turn(at)) ? .875f : .125f;
-                return new PointF((DiveWorld.X(at)+offset)*cell,(DiveWorld.Y(at)-.07f)*cell);
+                Rectangle shade=PaperShade();
+                float dx=(shade.X+shade.Width/2f)/Unit;
+                float dy=(shade.Y+shade.Height/2f)/Unit;
+                if (MirrorLantern(at,World.Turn(at))) dx=-dx;
+                return new PointF((DiveWorld.X(at)+.5f+dx)*cell,(DiveWorld.Y(at)+1+dy)*cell);
             }
             bool post=floor==3 && World.Kind(at)=="neoni-streetlight";
             float x=DiveWorld.X(at)+(post ? World.Turn(at)>=2 ? .04f : .96f : .5f);
@@ -179,7 +245,8 @@ namespace CapriDesktop
                     {
                         string kind;
                         int edge=2*DiveWorld.Cell(floor,col,row)+side;
-                        if (!World.S.Edges.TryGetValue(edge,out kind) || kind==DiveWorld.Door || kind==DiveWorld.Window) continue;
+                        if (!World.S.Edges.TryGetValue(edge,out kind) || kind==DiveWorld.Door ||
+                            kind==DiveWorld.Window || kind==DiveWorld.DeckRail) continue;
                         PointF a=new PointF(col*cell,row*cell),b=new PointF(a.X+(1-side)*cell,a.Y+side*cell);
                         using (var wedge=new GraphicsPath())
                         {
@@ -192,12 +259,14 @@ namespace CapriDesktop
 
         // Project the current walking pose away from each nearby light.
         // The same small alpha buffer serves both characters and all lamps.
-        private void CastShadow(Graphics g,int x,int feet,int cell,bool companion,Bitmap sheet)
+        private void CastShadow(Graphics g,int x,int feet,int cell,bool companion,Bitmap sheet,int person=-1)
         {
             bool ready=false;
             foreach (int at in World.S.Lights.Keys)
             {
-                if (DiveWorld.Z(at)!=floor) continue;
+                // Reject distant lamps before resolving their shade, sprite and facing.
+                if (DiveWorld.Z(at)!=floor || Math.Abs(feet-(DiveWorld.Y(at)+1)*cell)>3*cell ||
+                    Math.Abs(x-DiveWorld.X(at)*cell)>4*cell) continue;
                 PointF source=LightSource(at,cell);
                 float dx=(x-source.X)/cell,dy=feet/(float)cell-DiveWorld.Y(at)-1;
                 float distance=(float)Math.Sqrt(dx*dx+dy*dy);
@@ -211,8 +280,13 @@ namespace CapriDesktop
                     using (Graphics frame=Graphics.FromImage(shadowFrame))
                     {
                         frame.Clear(Color.Transparent);
-                        if (companion) CompanionPose(frame,sheet,32,64,64);
-                        else Actor(frame,World.S.Look,World.S.Facing,World.Walk,64,128,World.Seated==0 ? 64 : 80);
+                        if (person>=0)
+                        {
+                            var actor=person==World.GuestIndex ? World.Guest : World.Speaker(person);
+                            DrawPerson(frame,person,IdleDirection(actor,person),StepPose(actor),64,128,96);
+                        }
+                        else if (companion) CompanionPose(frame,sheet,32,64,64);
+                        else Actor(frame,World.S.Look,World.S.Facing,WalkPose(false),64,128,96,World.Seated!=0);
                     }
                     ready=true;
                 }
@@ -408,7 +482,9 @@ namespace CapriDesktop
                         (bag ? "" : "  /  " + world.Stored(counter, stockItems[index]));
                     Color accent = index == row ? Neon.White : crafting ? (ready ? Neon.Cyan : Neon.SheetDim) : Neon.Amber;
                     PanelAt(g, index == row ? Neon.Rule : Neon.Field, -296, y, 290, 29);
-                    TextAt(g, name, Neon.White, -285, y, 192, 29, 15, false);
+                    DivePlan recipe=crafting ? plans[index] : null;
+                    session.ItemIcon(g,crafting ? recipe.Output : stockItems[index],new Rectangle(-292,y+1,27,27),recipe);
+                    TextAt(g, name, Neon.White, -259, y, 165, 29, 15, false);
                     TextAt(g, number, accent, -92, y, 84, 29, 15);
                 }
                 int pages = (Rows + Page - 1) / Page;
@@ -421,14 +497,16 @@ namespace CapriDesktop
                 if (crafting)
                 {
                     DivePlan plan = plans[row];
-                    TextAt(g, plan.Result, Neon.Amber, 10, -112, 293, 28, 20);
-                    TextAt(g, Purpose(plan.Output), Neon.White, 6, -83, 302, 24, 15);
+                    session.ItemIcon(g,plan.Output,new Rectangle(14,-113,56,56),plan);
+                    TextAt(g, plan.Result, Neon.Amber, 72, -112, 224, 28, 20);
+                    TextAt(g, Purpose(plan.Output), Neon.White, 72, -83, 224, 24, 15);
                     TextAt(g, "Materials              Have / need", Neon.SheetDim, 12, -50, 282, 22, 14);
                     for (int i = 0; i < plan.Inputs.Length; i++)
                     {
                         Need part = plan.Inputs[i];
                         int owned = world.Held(part.Item);
-                        TextAt(g, DiveWorld.NameOf(part.Item), Neon.White, 34, -26 + i * 26, 145, 26, 16, false);
+                        session.ItemIcon(g,part.Item,new Rectangle(20,-25+i*26,24,24));
+                        TextAt(g, DiveWorld.NameOf(part.Item), Neon.White, 48, -26 + i * 26, 131, 26, 16, false);
                         TextAt(g, owned + " / " + part.Amount, owned < part.Amount ? Neon.Rose : Neon.Cyan, 180, -26 + i * 26, 104, 26);
                     }
                     TextAt(g, plan.Station == 0 ? "Slice   •   Stir" : plan.Motion, Neon.Amber, 12, 58, 282, 33, 16);
@@ -441,7 +519,7 @@ namespace CapriDesktop
                     string item = stockItems[row];
                     TextAt(g, DiveWorld.NameOf(item), Neon.Amber, 12, -109, 288, 32, 21);
                     TextAt(g, Purpose(item), Neon.White, 6, -73, 300, 30, 15);
-                    if (!bag) session.DrawPiece(g, kind, new Rectangle(120, -37, 72, 72));
+                    session.ItemIcon(g,item,new Rectangle(120,-37,72,72));
                     TextAt(g, bag ? "Tools work while carried" : "Bag   /   Stored", Neon.Cyan, 12, 40, 288, 28, 16);
                     TextAt(g, tick < messageUntil ? world.Message : bag ? "Use a chest to store them" : kind=="mill" ? "Space   "+DiveWorld.Food[s.Crop]+" for 3 seeds" : "Shift moves a stack",
                         Neon.White, 10, 70, 292, 28, 15);

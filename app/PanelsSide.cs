@@ -341,10 +341,12 @@ namespace CapriDesktop
                     Rectangle box = one.Bounds;
                     if (one.Panel)
                     {
-                        // The Sec: folds' band, red bar and caps, with its fold mark filled while open.
                         DrawBand(g, new RectangleF(box.X, box.Y, box.Width, box.Height), zoom);
-                        TextRenderer.DrawText(g, one.Name.ToUpperInvariant(), Font, Words(one), Neon.White, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-                        Mainframe.FoldMark(g, box.Right - Z(24), box.Y + box.Height / 2f, zoom, Neon.Cyan, !closed.Contains(one.Id));
+                        string title = one.Name.ToUpperInvariant();
+                        Rectangle room = Words(one);
+                        int width = TextRenderer.MeasureText(g, title, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
+                        TextRenderer.DrawText(g, title, Font, room, Neon.White, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                        Mainframe.FoldMark(g, room.Left + Math.Min(width, room.Width) + Z(6), box.Y + box.Height / 2f, zoom, Neon.Cyan, !closed.Contains(one.Id));
                         if (one.Own)
                             using (Pen ink = new Pen(Neon.Hot, 1.5f * zoom))
                             {

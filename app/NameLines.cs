@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 namespace CapriDesktop
 {
@@ -114,6 +115,93 @@ namespace CapriDesktop
                 throw new Exception("SpeechBox.Unshown didn't take a voice cue out, or took one out of a chat line read aloud: " + cueStripped + " | " + chatKept);
             checks.Add("PASS a meme part's voice cue: \"(squeaky)\" and \"(high pitch voice)\" are cues, three semitones up with pace and loudness a little up, Fish Audio's s1 hears its nearest, \"(excited)\"; each part of a line in parts takes its own, the words stay as written, and the cue never shows or is kept; a remark (a treat's meme) splits at its pause too, and the speech box's last pass takes out any pause or silent mark left");
         }
+#endif
+
+        // One tone through a short line as her cue voice gets it; a book read aloud and a running scene keep every cue,
+        // and a fond name's shade follows only a warm cue.
+#if CHECKS
+        private void SmokeOneTone(List<string> checks)
+        {
+            Sayings.OneToneCheck(checks);
+            List<string> wrong = new List<string>();
+            const string two = "[excited] We won! [sobbing] It was close, darling.";
+            bool liveWas = aloudLive;
+            int ticketWas = aloudTicket;
+            string stageWas = Scenes.StageForCheck("None");
+            try
+            {
+                string brief = CuedSay(-7, two, null, false, "tender");
+                if (brief != "[excited] We won! It was close, darling.") wrong.Add("a short reply: " + brief);
+                aloudLive = true;
+                aloudTicket = -7;
+                string read = CuedSay(-7, two, null, false, "tender");
+                if (read != "[excited] We won! [sobbing] It was close, (tender) darling.") wrong.Add("a book read aloud: " + read);
+                aloudLive = false;
+                Scenes.StageForCheck("Running");
+                string told = CuedSay(-7, two, null, false, "tender");
+                if (told != "[excited] We won! [sobbing] It was close, (tender) darling.") wrong.Add("a scene: " + told);
+                // Paused, asking to carry on or if they're sure, her replies are short ones again.
+                foreach (string paused in new[] { "Resume", "Sure" })
+                {
+                    Scenes.StageForCheck(paused);
+                    string asked = CuedSay(-7, two, null, false, "tender");
+                    if (asked != "[excited] We won! It was close, darling.") wrong.Add("a scene paused (" + paused + "): " + asked);
+                }
+            }
+            finally { aloudLive = liveWas; aloudTicket = ticketWas; Scenes.StageForCheck(stageWas); }
+            // No line she can say opens on "Mine." as its own claim: a pool's, a carried file's, or a file of hers.
+            foreach (string opened in MineOpeners()) wrong.Add("opens on \"Mine.\": " + opened);
+            string warm = CuedSay(-7, "[warmly] Come here, darling.", null, false, "tender"), cross = CuedSay(-7, "[furious] Get off my desk, darling.", null, false, "tender");
+            if (warm != "[warmly] Come here, (tender) darling.") wrong.Add("a warm line's shade: " + warm);
+            foreach (string strong in new[] { "super happy", "kinda tender", "extremely affectionate", "kind of loving" })
+            {
+                string shaded = CuedSay(-7, "[" + strong + "] Come here, darling.", null, false, "tender");
+                if (shaded != "[" + strong + "] Come here, (tender) darling.") wrong.Add("a warm cue said strongly: " + shaded);
+            }
+            if (cross != "[furious] Get off my desk, darling.") wrong.Add("a furious line's shade: " + cross);
+            if (wrong.Count > 0) throw new Exception("Her cue voice changed tone within a short line, or a long one lost its changes: " + string.Join(" | ", wrong.ToArray()));
+            checks.Add("PASS her cue voice holds one tone through a short reply (\"[excited] We won! It was close, darling.\"), a book read aloud and a running scene keep every cue, a paused scene's replies are short ones, and a fond name is shaded after a warm cue only; no line she can say opens on \"Mine.\" (" + mineRead + " texts read)");
+        }
+
+        private int mineRead;
+
+        // Check standalone "Mine." and "Mine!" after list marks and cues. The food joke keeps its claim.
+        private const string MineKept = "[teasing] Mine. All mine. Don't even look at the nuggies.";
+
+        private List<string> MineOpeners()
+        {
+            List<string> texts = new List<string> { Sayings.Text, Interests.Text, Interests.HersText, Interests.RandomText, Moments.Text, Touch.Text, Angles.Text };
+            foreach (string resource in typeof(PoolText).Assembly.GetManifestResourceNames())
+                if (resource.StartsWith("Capri.Pool.", StringComparison.Ordinal) && resource.EndsWith(".gz", StringComparison.Ordinal))
+                    texts.Add(PoolText.Carried(resource.Substring("Capri.Pool.".Length, resource.Length - "Capri.Pool.".Length - ".gz".Length)));
+            if (Personalities.SenpaiLibrary != null) texts.AddRange(Personalities.SenpaiLibrary.Values);
+            LocalMineTexts(texts);
+            List<string> found = new List<string>();
+            Regex opens = new Regex(@"^(?:[-+*]\s*)?(?:[\[(][^\])]{1,30}[\])]\s*)?Mine[.!](?:\s|$)");
+            mineRead = 0;
+            foreach (string text in texts)
+            {
+                if (string.IsNullOrEmpty(text)) continue;
+                mineRead++;
+                foreach (string row in text.Replace("\r\n", "\n").Split('\n'))
+                    foreach (string line in row.Split('|'))
+                    {
+                        string one = line.Trim();
+                        // A keyed list ("some.key = [cue] a line | another") is read past its key.
+                        int set = one.IndexOf(" = ", StringComparison.Ordinal);
+                        if (set > 0 && set < 80 && !one.StartsWith("[", StringComparison.Ordinal)) one = one.Substring(set + 3).Trim();
+                        if (opens.IsMatch(one) && one != MineKept && found.Count < 10) found.Add(Voice.Short(one, 60));
+                    }
+            }
+            return found;
+        }
+
+        // The other side's own texts for MineOpeners, where its code holds them.
+        partial void LocalMineTexts(List<string> texts);
+
+        // The other side's own stock lines reworded since they shipped, for SmokeLineRewords: each one registered where its
+        // lines are kept.
+        partial void LocalRewords(List<string> checks);
 #endif
 
         // Her line with a tone cue on its own ticket, as a click, a poke and a high five say theirs: the cue never shows in

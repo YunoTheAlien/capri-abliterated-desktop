@@ -26,6 +26,8 @@ namespace CapriDesktop
         // Pictures of a mod's own in an art.zip beside it (Neoni's dishes): its git hash and size, or null when none is listed.
         internal string ArtSha, ArtManifest;
         internal long ArtSize;
+        internal string GameSha, GameManifest;
+        internal long GameSize;
         // The directory it came from, and the release its list named: its files come from that release only.
         internal ModSource Source;
         internal string Tag;
@@ -89,6 +91,9 @@ namespace CapriDesktop
     {
         internal static readonly string[] Kinds = { "All", "Settings", "Code", "Model packs", "Skills" };
         private const long Largest = 96L * 1024 * 1024;
+        // A mod's own pictures sent in parts may be larger: Neoni's are about 553 MB, with room to grow to twice that.
+        internal const long LargestArt = 1024L * 1024 * 1024;
+        private const int LargestPart = 45000000; // Decimal MB, shared with the store splitter.
         private const int ManifestLimit = 10000;
         private static readonly Regex PartHash = new Regex(@"\A[a-f0-9]{64}\z");
         private const long LargestList = 16L * 1024 * 1024;
@@ -104,6 +109,7 @@ namespace CapriDesktop
         private static readonly Regex PreviewFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/preview\.png$");
         private static readonly Regex WebFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/web\.zip$");
         private static readonly Regex ArtFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/art\.zip$");
+        private static readonly Regex GameFile = new Regex(@"^mods/(block-placer)/game\.zip$");
         internal const long LargestWeb = Largest;
         private static readonly Regex ReadmeFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/((?i:README\.md))$");
         // The README lines View has read this session, by folder. Reads finish on worker threads, so it's locked.
@@ -394,19 +400,24 @@ namespace CapriDesktop
             Dictionary<string, string> previews = new Dictionary<string, string>();
             Dictionary<string, string> readmes = new Dictionary<string, string>();
             Dictionary<string, TreeEntry> webs = new Dictionary<string, TreeEntry>(), arts = new Dictionary<string, TreeEntry>();
+            TreeEntry game = null;
             HashSet<string> incomplete = new HashSet<string>();
             foreach (TreeEntry entry in tree.Entries ?? new TreeEntry[0])
             {
                 if (entry == null || entry.Path == null) continue;
                 Match web = WebFile.Match(entry.Path);
                 Match match = web.Success ? web : ArtFile.Match(entry.Path);
+                bool native = !match.Success;
+                if (native) match = GameFile.Match(entry.Path);
                 if (!match.Success) continue;
                 string folder = match.Groups[1].Value;
                 Dictionary<string, TreeEntry> files = web.Success ? webs : arts;
                 bool valid = entry.Type == "multipart" ? tag != null && PartHash.IsMatch(entry.Manifest ?? "")
                     : entry.Type == "blob" && entry.Manifest == null;
-                if (!valid || entry.Size <= 0 || entry.Size > LargestWeb || !Blob.IsMatch(entry.Sha ?? "") || files.ContainsKey(folder))
+                long most = !web.Success && !native && entry.Type == "multipart" ? LargestArt : LargestWeb;
+                if (!valid || entry.Size <= 0 || entry.Size > most || !Blob.IsMatch(entry.Sha ?? "") || (native ? game != null : files.ContainsKey(folder)))
                     incomplete.Add(folder);
+                else if (native) game = entry;
                 else files[folder] = entry;
             }
             foreach (TreeEntry entry in tree.Entries ?? new TreeEntry[0])
@@ -439,7 +450,9 @@ namespace CapriDesktop
                 TreeEntry page, pictures;
                 webs.TryGetValue(match.Groups[1].Value, out page);
                 arts.TryGetValue(match.Groups[1].Value, out pictures);
+                TreeEntry payload = entry.Path == "mods/block-placer/block-placer.neon-code" ? game : null;
                 found.Add(new ModListing { Folder = match.Groups[1].Value, FileName = match.Groups[2].Value, Sha = entry.Sha, Size = entry.Size, PreviewSha = previewSha, ReadmeName = readmeName, Tag = tag,
+                    GameSha = payload == null ? null : payload.Sha, GameSize = payload == null ? 0 : payload.Size, GameManifest = payload == null ? null : payload.Manifest,
                     ManifestSha = entry.Manifest, WebSha = page == null ? null : page.Sha, WebSize = page == null ? 0 : page.Size, WebManifest = page == null ? null : page.Manifest,
                     ArtSha = pictures == null ? null : pictures.Sha, ArtSize = pictures == null ? 0 : pictures.Size, ArtManifest = pictures == null ? null : pictures.Manifest });
             }
@@ -786,7 +799,8 @@ namespace CapriDesktop
             using (SHA256 sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
         }
 
-        private static byte[] JoinParts(string url, string file, long size, string digest, Action<long> got)
+        // The manifest the directory pinned for a file sent in parts, checked against the file's name, size and the most it may be.
+        private static PackManifest ReadManifest(string url, string file, long size, string digest, long most)
         {
             byte[] raw = Get(url + ".manifest.json", ManifestLimit);
             if (raw == null || raw.Length > ManifestLimit || PartDigest(raw) != digest)
@@ -799,37 +813,76 @@ namespace CapriDesktop
             }
             catch (SerializationException) { throw new ModException("The mod manifest could not be read."); }
             if (manifest == null || manifest.Format != 1 || manifest.File != file ||
-                manifest.Size != size || size < 1 || size > Largest ||
-                manifest.PartSize <= 0 || manifest.Parts == null || manifest.Parts.Length < 2 || manifest.Parts.Length > 128 ||
+                manifest.Size != size || size < 1 || size > most ||
+                manifest.PartSize <= 0 || manifest.PartSize > LargestPart || manifest.Parts == null || manifest.Parts.Length < 2 || manifest.Parts.Length > 128 ||
                 (size - 1) / manifest.PartSize + 1 != manifest.Parts.Length)
                 throw new ModException("The mod manifest has an invalid file name, size or part count.");
             foreach (string hash in manifest.Parts)
                 if (!PartHash.IsMatch(hash ?? "")) throw new ModException("The mod manifest has an invalid part hash.");
+            return manifest;
+        }
 
+        // One part, tried three times, held to its manifest's length and hash.
+        private static byte[] GetPart(string url, string file, PackManifest manifest, int i, int length, Func<string, int, byte[]> fetch)
+        {
+            string part = url + ".part" + (i + 1).ToString("D3", CultureInfo.InvariantCulture);
+            byte[] chunk;
+            for (int attempt = 0; ; attempt++)
+            {
+                try { chunk = fetch(part, length); break; }
+                catch (WebException) { if (attempt >= 2) throw; }
+                catch (IOException) { if (attempt >= 2) throw; }
+            }
+            if (chunk == null || chunk.Length != length || PartDigest(chunk) != manifest.Parts[i])
+                throw new ModException("Part " + (i + 1) + " of " + file + " did not match the manifest.");
+            return chunk;
+        }
+
+        private static byte[] JoinParts(string url, string file, long size, string digest, Action<long> got)
+        {
+            PackManifest manifest = ReadManifest(url, file, size, digest, Largest);
             // Only the listing supplies the address. Array order determines the numeric suffix.
             byte[] joined = new byte[(int)size];
             int offset = 0;
             for (int i = 0; i < manifest.Parts.Length; i++)
             {
                 int length = Math.Min(manifest.PartSize, joined.Length - offset);
-                string part = url + ".part" + (i + 1).ToString("D3", CultureInfo.InvariantCulture);
-                byte[] chunk;
-                for (int attempt = 0; ; attempt++)
-                {
-                    try
-                    {
-                        chunk = got == null ? Get(part, length) : GetTold(part, length, delegate(long count) { got(offset + count); });
-                        break;
-                    }
-                    catch (WebException) { if (attempt >= 2) throw; }
-                    catch (IOException) { if (attempt >= 2) throw; }
-                }
-                if (chunk == null || chunk.Length != length || PartDigest(chunk) != manifest.Parts[i])
-                    throw new ModException("Part " + (i + 1) + " of " + file + " did not match the manifest.");
+                byte[] chunk = GetPart(url, file, manifest, i, length, delegate(string part, int most)
+                    { return got == null ? Get(part, most) : GetTold(part, most, delegate(long count) { got(offset + count); }); });
                 Buffer.BlockCopy(chunk, 0, joined, offset, length);
                 offset += length;
             }
             return joined;
+        }
+
+        // Parts written to the file as each arrives, never the whole in memory; the git hash is taken as they go and a file
+        // that ends up different is deleted.
+        private static void JoinPartsTo(string url, string file, long size, string digest, string sha, string into)
+        {
+            PackManifest manifest = ReadManifest(url, file, size, digest, LargestArt);
+            bool whole = false;
+            try
+            {
+                using (FileStream write = new FileStream(into, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (SHA1 blob = SHA1.Create())
+                {
+                    byte[] head = Encoding.ASCII.GetBytes("blob " + size.ToString(CultureInfo.InvariantCulture) + "\0");
+                    blob.TransformBlock(head, 0, head.Length, null, 0);
+                    long offset = 0;
+                    for (int i = 0; i < manifest.Parts.Length; i++)
+                    {
+                        int length = (int)Math.Min(manifest.PartSize, size - offset);
+                        byte[] chunk = GetPart(url, file, manifest, i, length, delegate(string part, int most) { return Get(part, most); });
+                        write.Write(chunk, 0, length);
+                        blob.TransformBlock(chunk, 0, length, null, 0);
+                        offset += length;
+                    }
+                    blob.TransformFinalBlock(new byte[0], 0, 0);
+                    whole = offset == size && BitConverter.ToString(blob.Hash).Replace("-", "").ToLowerInvariant() == sha;
+                }
+            }
+            finally { if (!whole) try { File.Delete(into); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            if (!whole) throw new ModException(file + " did not match the directory.");
         }
 
         internal static string Download(ModListing listing, string under, Action<long> got)
@@ -839,13 +892,26 @@ namespace CapriDesktop
             else bytes = got == null ? Get(FileAt(listing, listing.FileName), Largest) : GetTold(FileAt(listing, listing.FileName), Largest, got);
             if (!Matches(bytes, listing)) throw new ModException(listing.FileName + " didn't match what the directory listed, so it wasn't installed.");
             byte[] web = Extra(listing, Mods.WebZip, listing.WebSize, listing.WebSha, listing.WebManifest);
-            byte[] art = Extra(listing, Mods.ArtZip, listing.ArtSize, listing.ArtSha, listing.ArtManifest);
+            // Pictures sent in parts go straight to the file; only they may be over the usual limit.
+            bool parted = listing.ArtSha != null && listing.ArtManifest != null;
+            byte[] art = parted ? null : Extra(listing, Mods.ArtZip, listing.ArtSize, listing.ArtSha, listing.ArtManifest);
+            byte[] game = Extra(listing, Mods.GameZip, listing.GameSize, listing.GameSha, listing.GameManifest);
             string folder = Path.Combine(under, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             string file = Path.Combine(folder, Path.GetFileName(listing.FileName));
-            File.WriteAllBytes(file, bytes);
-            if (web != null) File.WriteAllBytes(Path.Combine(folder, Mods.WebZip), web);
-            if (art != null) File.WriteAllBytes(Path.Combine(folder, Mods.ArtZip), art);
+            try
+            {
+                File.WriteAllBytes(file, bytes);
+                if (web != null) File.WriteAllBytes(Path.Combine(folder, Mods.WebZip), web);
+                if (art != null) File.WriteAllBytes(Path.Combine(folder, Mods.ArtZip), art);
+                if (game != null) File.WriteAllBytes(Path.Combine(folder, Mods.GameZip), game);
+                if (parted)
+                {
+                    try { JoinPartsTo(FileAt(listing, Mods.ArtZip), listing.Folder + "-" + Mods.ArtZip, listing.ArtSize, listing.ArtManifest, listing.ArtSha, Path.Combine(folder, Mods.ArtZip)); }
+                    catch (ModException) { throw new ModException(listing.Title + " could not be installed because " + Mods.ArtZip + " did not match the directory."); }
+                }
+            }
+            catch { Clean(file); throw; }
             return file;
         }
 
@@ -853,6 +919,7 @@ namespace CapriDesktop
         {
             if (sha == null) return null;
             string url = FileAt(listing, name);
+            if (size > Largest) throw new ModException(listing.Title + " could not be installed because " + name + " is too big.");
             byte[] data = manifest == null ? Get(url, size) : JoinParts(url, listing.Folder + "-" + name, size, manifest, null);
             if (data == null || data.Length != size || BlobSha(data) != sha)
                 throw new ModException(listing.Title + " could not be installed because " + name + " did not match the directory.");
@@ -995,6 +1062,63 @@ namespace CapriDesktop
             finally { Get = before; GetTold = told; }
         }
 
+        // A mod's pictures in parts: listed past the usual limit only when parted, written to the file part by part, and
+        // refused, with nothing left behind, when a part or the whole differs or a part is too large.
+        private static void PartedArtCheck(string under, string at, List<string> checks)
+        {
+            Func<string, long, byte[]> before = Get;
+            try
+            {
+                byte[] mod = Encoding.UTF8.GetBytes("// id: pics\n"), art = { 9, 8, 7, 6, 5, 4, 3 };
+                byte[][] parts = { new byte[] { 9, 8, 7 }, new byte[] { 6, 5, 4 }, new byte[] { 3 } };
+                string body = "{\"format\":1,\"file\":\"pics-art.zip\",\"size\":7,\"partSize\":3,\"parts\":[\"" + PartDigest(parts[0]) + "\",\"" + PartDigest(parts[1]) + "\",\"" + PartDigest(parts[2]) + "\"]}";
+                byte[] manifest = Encoding.UTF8.GetBytes(body);
+                Func<string, long, string, string> tree = delegate(string kind, long size, string sha)
+                {
+                    return "{\"tag\":\"v9.9.1\",\"tree\":[{\"type\":\"blob\",\"path\":\"mods/pics/pics.neon-code\",\"size\":" + mod.Length + ",\"sha\":\"" + BlobSha(mod) + "\"},"
+                        + "{\"type\":\"" + kind + "\",\"path\":\"mods/pics/art.zip\",\"size\":" + size.ToString(CultureInfo.InvariantCulture) + ",\"sha\":\"" + sha + "\""
+                        + (kind == "multipart" ? ",\"manifest\":\"" + PartDigest(manifest) + "\"" : "") + "}]}";
+                };
+                Func<string, long, string, int> listed = delegate(string kind, long size, string sha) { return Parse(Encoding.UTF8.GetBytes(tree(kind, size, sha))).Count; };
+                if (listed("multipart", Largest + 1, BlobSha(art)) != 1 || listed("multipart", LargestArt + 1, BlobSha(art)) != 0 || listed("blob", Largest + 1, BlobSha(art)) != 0)
+                    throw new Exception("Pictures in parts weren't held to their own limit, or whole pictures were let past the usual one");
+                int fetched = 0;
+                Get = delegate(string url, long most)
+                {
+                    if (url == at + "pics.neon-code") return mod;
+                    if (url == at + "pics-art.zip.manifest.json" && most == ManifestLimit) return manifest;
+                    for (int i = 0; i < parts.Length; i++)
+                        if (url == at + "pics-art.zip.part" + (i + 1).ToString("D3", CultureInfo.InvariantCulture) && most == parts[i].Length) { fetched++; return parts[i]; }
+                    throw new Exception("Unexpected address or size " + url + " " + most);
+                };
+                ModListing item = Parse(Encoding.UTF8.GetBytes(tree("multipart", art.Length, BlobSha(art))))[0];
+                string path = Download(item, under);
+                byte[] laid = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(path), Mods.ArtZip));
+                if (fetched != 3 || BlobSha(laid) != BlobSha(art)) throw new Exception("Pictures in parts weren't joined on disk in order");
+                Clean(path);
+                int folders = Directory.GetDirectories(under).Length;
+                for (int test = 0; test < 3; test++)
+                {
+                    item = Parse(Encoding.UTF8.GetBytes(tree("multipart", art.Length, BlobSha(art))))[0];
+                    parts[1] = test == 0 ? new byte[] { 6, 5, 0 } : new byte[] { 6, 5, 4 };
+                    if (test == 1) item.ArtSha = new string('0', 40);
+                    if (test == 2)
+                    {
+                        long large = 2L * LargestPart + 2;
+                        manifest = Encoding.UTF8.GetBytes("{\"format\":1,\"file\":\"pics-art.zip\",\"size\":" + large + ",\"partSize\":" + (LargestPart + 1) + ",\"parts\":[\"" + PartDigest(parts[0]) + "\",\"" + PartDigest(parts[1]) + "\"]}");
+                        item = Parse(Encoding.UTF8.GetBytes(tree("multipart", large, BlobSha(art))))[0];
+                        fetched = 0;
+                    }
+                    try { Download(item, under); throw new Exception("Bad pictures in parts accepted " + test); }
+                    catch (ModException) { }
+                    if (test == 2 && fetched != 0) throw new Exception("A part over the part limit was fetched");
+                    if (Directory.GetDirectories(under).Length != folders) throw new Exception("A refused download left files behind " + test);
+                }
+                checks.Add("PASS a mod's pictures in parts are listed past the usual limit, joined on disk part by part and refused whole, leaving nothing, when a part, the whole or the part size is wrong");
+            }
+            finally { Get = before; }
+        }
+
         internal static void SourcesCheck(List<string> checks, string folder)
         {
             Func<string, long, byte[]> getWas = Get;
@@ -1038,6 +1162,7 @@ namespace CapriDesktop
                     if (!asked.Contains(at + "mods-index.json")) wrong.Add("the names weren't read from the list's own release");
                 string under = Path.Combine(folder, "release-downloads");
                 MultipartCheck(under, at, checks);
+                PartedArtCheck(under, at, checks);
                 if (shared != null)
                 {
                     string got = Download(shared, under);

@@ -10,6 +10,7 @@ namespace CapriDesktop
         {
             private const int Stroke = 280;
             private int gathering, workTime, strokes;
+            internal bool Gathering { get { return gathering!=0; } }
             private string resource;
 
             private void Gather(int at, string kind)
@@ -95,10 +96,14 @@ namespace CapriDesktop
                 GraphicsState state = g.Save();
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 int dx = DiveWorld.X(contact)-DiveWorld.X(s.Player), dy = DiveWorld.Y(contact)-DiveWorld.Y(s.Player);
-                g.TranslateTransform(x-dx*cell,y-dy*cell);
+                Point hand=DiveSession.GripOffset(s.Facing,cell);
+                g.TranslateTransform(x-dx*cell+hand.X,y-dy*cell+hand.Y);
                 g.ScaleTransform(cell/64f,cell/64f);
                 if (dx < 0) g.ScaleTransform(-1,1);
                 else if (dy != 0) g.RotateTransform(90*dy);
+                // A north-facing hand is below the centre of its tile.
+                // Reach the near edge of the resource in each direction.
+                g.ScaleTransform((50-dy*10)/42f,1);
                 double phase = workTime % Stroke / (double)Stroke;
                 if (workTime > Stroke || phase > .76)
                 {
@@ -106,7 +111,6 @@ namespace CapriDesktop
                     for (int i=-2; i<=2; i++)
                         DiveSession.Box(g,tree ? Color.Wheat : Neon.Cyan,53+(int)(i*t*23),-3-(int)(Math.Sin(t*Math.PI)*22)+i*i,5,3);
                 }
-                g.TranslateTransform(12,5);
                 double travel = phase < .76 ? phase/.76 : (1-phase)/.24;
                 g.RotateTransform((float)(-75 + 76*Math.Sin(travel*Math.PI/2)));
                 Tool(g,tree || resource=="shrub");

@@ -92,10 +92,13 @@ namespace CapriDesktop
         // unpacked, so an install writes one file and not hundreds (a burst of hundreds is what ransomware guards stop).
         internal static string ZipOf(string web) { return Path.GetFullPath(web).TrimEnd(Path.DirectorySeparatorChar) + ".zip"; }
 
-        // The zips read so far, by path, kept in memory with their file's time and size so a new install is read again.
-        // Read from memory, so the file itself is never held open.
-        private sealed class Packed { internal DateTime Written; internal long Size; internal Dictionary<string, System.IO.Compression.ZipArchiveEntry> Entries; }
+        // Cache entry offsets by archive path, size and timestamp. Open the archive for each
+        // requested file on demand. Large picture packs stay on disk and updates can
+        // replace them between reads.
+        private sealed class Spot { internal long Header, Stored, Length; internal bool Deflated; }
+        private sealed class Packed { internal DateTime Written; internal long Size; internal Dictionary<string, Spot> Entries; }
         private static readonly Dictionary<string, Packed> PackedPages = new Dictionary<string, Packed>(StringComparer.OrdinalIgnoreCase);
+        private const long LargestEntry = 64L * 1024 * 1024;
 
         private static Packed PackedPage(string web)
         {
@@ -106,20 +109,83 @@ namespace CapriDesktop
                 Packed kept;
                 if (!file.Exists) { PackedPages.Remove(zip); return null; }
                 if (PackedPages.TryGetValue(zip, out kept) && kept.Written == file.LastWriteTimeUtc && kept.Size == file.Length) return kept;
-                try
-                {
-                    System.IO.Compression.ZipArchive read = new System.IO.Compression.ZipArchive(new MemoryStream(File.ReadAllBytes(zip)), System.IO.Compression.ZipArchiveMode.Read);
-                    kept = new Packed { Written = file.LastWriteTimeUtc, Size = file.Length, Entries = new Dictionary<string, System.IO.Compression.ZipArchiveEntry>(StringComparer.Ordinal) };
-                    foreach (System.IO.Compression.ZipArchiveEntry entry in read.Entries)
-                    {
-                        string name = entry.FullName.Replace('\\', '/');
-                        if (!name.EndsWith("/", StringComparison.Ordinal) && PagePath(name) == name) kept.Entries[name] = entry;
-                    }
-                }
+                try { kept = new Packed { Written = file.LastWriteTimeUtc, Size = file.Length, Entries = Listed(zip) }; }
                 catch (IOException) { return null; }
                 catch (InvalidDataException) { return null; }
+                catch (UnauthorizedAccessException) { return null; }
                 PackedPages[zip] = kept;
                 return kept;
+            }
+        }
+
+        private static FileStream OpenZip(string zip) { return new FileStream(zip, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete); }
+
+        private static void Fill(Stream from, byte[] into, int count)
+        {
+            for (int got = 0, read; got < count; got += read)
+                if ((read = from.Read(into, got, count - got)) <= 0) throw new InvalidDataException("The zip ends early.");
+        }
+
+        private static int Short(byte[] b, int at) { return b[at] | b[at + 1] << 8; }
+        private static long Long(byte[] b, int at) { return (uint)(b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24); }
+
+        // The zip's own list at its end: each file's name, where its header is, and its packed and full sizes. Stored and
+        // deflated files only; a zip64 or locked one is not read.
+        private static Dictionary<string, Spot> Listed(string zip)
+        {
+            Dictionary<string, Spot> entries = new Dictionary<string, Spot>(StringComparer.Ordinal);
+            using (FileStream file = OpenZip(zip))
+            {
+                long length = file.Length;
+                int tail = (int)Math.Min(length, 22 + 65535);
+                byte[] end = new byte[tail];
+                file.Seek(length - tail, SeekOrigin.Begin);
+                Fill(file, end, tail);
+                int at = -1;
+                for (int i = tail - 22; i >= 0 && at < 0; i--)
+                    if (end[i] == 0x50 && end[i + 1] == 0x4b && end[i + 2] == 5 && end[i + 3] == 6) at = i;
+                if (at < 0) throw new InvalidDataException("The zip has no list.");
+                int count = Short(end, at + 10);
+                long size = Long(end, at + 12), start = Long(end, at + 16);
+                if (count == 0xFFFF || size >= 0xFFFFFFFFL || start >= 0xFFFFFFFFL || start + size > length || size > 64L * 1024 * 1024)
+                    throw new InvalidDataException("The zip's list can't be read.");
+                byte[] list = new byte[size];
+                file.Seek(start, SeekOrigin.Begin);
+                Fill(file, list, (int)size);
+                int p = 0;
+                for (int n = 0; n < count; n++)
+                {
+                    if (p + 46 > list.Length || Long(list, p) != 0x02014b50L) throw new InvalidDataException("The zip's list is damaged.");
+                    int flags = Short(list, p + 8), method = Short(list, p + 10), named = Short(list, p + 28);
+                    long stored = Long(list, p + 20), full = Long(list, p + 24), header = Long(list, p + 42);
+                    if (p + 46 + named > list.Length) throw new InvalidDataException("The zip's list is damaged.");
+                    string name = System.Text.Encoding.UTF8.GetString(list, p + 46, named).Replace('\\', '/');
+                    p += 46 + named + Short(list, p + 30) + Short(list, p + 32);
+                    if ((method != 0 && method != 8) || (flags & 1) != 0 || stored >= 0xFFFFFFFFL || full >= 0xFFFFFFFFL || header >= 0xFFFFFFFFL || full > LargestEntry) continue;
+                    if (!name.EndsWith("/", StringComparison.Ordinal) && PagePath(name) == name)
+                        entries[name] = new Spot { Header = header, Stored = stored, Length = full, Deflated = method == 8 };
+                }
+            }
+            return entries;
+        }
+
+        // One file out of the zip on disk, found by its header.
+        private static byte[] Unpack(string zip, Spot spot)
+        {
+            using (FileStream file = OpenZip(zip))
+            {
+                byte[] head = new byte[30];
+                file.Seek(spot.Header, SeekOrigin.Begin);
+                Fill(file, head, 30);
+                if (Long(head, 0) != 0x04034b50L) throw new InvalidDataException("A file's header in the zip is damaged.");
+                long data = spot.Header + 30 + Short(head, 26) + Short(head, 28);
+                if (data + spot.Stored > file.Length) throw new InvalidDataException("A file in the zip runs past its end.");
+                file.Seek(data, SeekOrigin.Begin);
+                byte[] body = new byte[spot.Length];
+                if (!spot.Deflated) { if (spot.Stored != spot.Length) throw new InvalidDataException("A stored file's sizes differ."); Fill(file, body, body.Length); }
+                else using (System.IO.Compression.DeflateStream inflate = new System.IO.Compression.DeflateStream(file, System.IO.Compression.CompressionMode.Decompress, true))
+                    Fill(inflate, body, body.Length);
+                return body;
             }
         }
 
@@ -161,17 +227,12 @@ namespace CapriDesktop
             string loose = Loose(web, path);
             if (loose != null) { try { return File.ReadAllBytes(loose); } catch (IOException) { return null; } }
             Packed page = PackedPage(web);
-            System.IO.Compression.ZipArchiveEntry entry;
-            if (page == null || !page.Entries.TryGetValue(path, out entry)) return null;
-            lock (PackedPages)
-            {
-                try
-                {
-                    using (Stream from = entry.Open())
-                    using (MemoryStream copy = new MemoryStream()) { from.CopyTo(copy); return copy.ToArray(); }
-                }
-                catch (InvalidDataException) { return null; }
-            }
+            Spot spot;
+            if (page == null || !page.Entries.TryGetValue(path, out spot)) return null;
+            try { return Unpack(ZipOf(web), spot); }
+            catch (IOException) { return null; }
+            catch (InvalidDataException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
         }
 
         internal static string TypeOf(string file)

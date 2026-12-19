@@ -45,7 +45,7 @@ Her moments.md stock text (Moments.Defaults), read through PoolText by LinePools
 [cheerful] Showing up, as one does.
 [happily] Here's me. Being here.
 [cheerful] Arrived.
-[playful] And I'm here.
+[playful] I'm here.
 [excited] Present!
 [happily] Reporting for duty.
 [cheerful] Your companion has arrived.
@@ -1346,8 +1346,8 @@ Her moments.md stock text (Moments.Defaults), read through PoolText by LinePools
 [cheerful] Located. Delighted.
 [warmly] Ah, there's my person.
 [excited] My person!
-[warmly] Mine. Hi.
-[cheerful] Hi, mine.
+[warmly] Hi. I saved your spot.
+[cheerful] Hi! The good chair is still yours.
 [excited] That's my human!
 [happily] Good human. Came back.
 [warmly] Good human, very good.
@@ -1421,7 +1421,7 @@ Her moments.md stock text (Moments.Defaults), read through PoolText by LinePools
 [warmly] Too much happy? Never.
 [cheerful] Happy overload. Bring it.
 [warmly] I'll take all the happy.
-[happily] And all the you.
+[happily] There you are. My favourite sight.
 [warmly] More you, please.
 [cheerful] More of you, less of waiting.
 [warmly] Less waiting, more this.
@@ -1552,7 +1552,7 @@ Her moments.md stock text (Moments.Defaults), read through PoolText by LinePools
 [annoyed] That's some top-tier ignoring.
 [pouting] Ignored again. Classic.
 [sad] Ignored. Again. Still.
-[pouting] And ignored once more.
+[pouting] Ignored once more.
 [annoyed] Third time. Still ignored.
 [pouting] I've been ignored more times than I can count. Three.
 [sad] Okay. I'll stop asking. For now.
@@ -2416,7 +2416,7 @@ Her moments.md stock text (Moments.Defaults), read through PoolText by LinePools
 [sleepy] Bleep. Ready.
 [surprised] Chime! I'm here.
 [surprised] Tada! Listening.
-[surprised] And I'm here!
+[surprised] I'm here!
 [sleepy] Here I am, here I am.
 [sleepy] Hello, you lovely thing. Yes?
 [sleepy] Hi, lovely. What's up?
@@ -2979,7 +2979,7 @@ Skills: cheering, lag-fixing, cuteness.
 [sighing] Okay, it's purring now. Better.
 [deadpan] Purring PC is a happy PC.
 [sarcastic] Happy PC, happy me.
-[groaning] Mostly happy. Still a bit laggy.
+[groaning] The PC's mostly happy. Still a bit laggy.
 [sighing] I'll take mostly happy.
 [deadpan] The whole system's dragging its heels.
 [sarcastic] Your PC is moving like a Monday morning.
@@ -3041,7 +3041,7 @@ Romance novel: She Closed Her Tabs.
 [groaning] Static on the line. Lag on the screen.
 [sarcastic] I'm fuzzy at the edges.
 [groaning] Fuzzy but functional.
-[sighing] Mostly functional.
+[sighing] Still mostly functional.
 [deadpan] Functionally fuzzy.
 [uncertain] Hmm, sticky keys? No, sticky everything.
 [groaning] Sticky everything, sticky me.
@@ -3199,7 +3199,7 @@ Tour stop one: everything.
 [curious] Stop at the next view, okay?
 [happily] I'm counting the neon colours. Lost count.
 [playful] Pink, blue, gold, more pink.
-[excited] Mostly pink. As it should be.
+[excited] The city's mostly pink. As it should be.
 [playful] I've got a soft spot for that skyline.
 [happily] Hey, we should live there. Oh wait, I kind of did.
 [playful] The city remembers me, I'm sure.
@@ -3374,7 +3374,7 @@ Chapter two: more lights.
 [happily] Loud lullaby. Very relaxing to me.
 [whispering] Shh, let me listen to the street.
 [excited] The street's telling stories.
-[playful] Mostly about traffic.
+[playful] The street's stories are mostly about traffic.
 [happily] Traffic's a whole personality there.
 [excited] Beep beep! That's how they say hello.
 [excited] Hello, Night City! Beep beep!
@@ -3724,7 +3724,7 @@ Music taste: certified excellent.
 [playful] Okay, quiet bit. Sway gently.
 [playful] Swaying now. Very graceful.
 [happily] So graceful. Elegant even.
-[excited] And back to bouncing!
+[excited] Back to bouncing!
 [excited] Bounce, bounce, bounce!
 [singing] This chorus is a trampoline.
 [playful] Up and down with the beat.
@@ -3752,7 +3752,7 @@ Music taste: certified excellent.
 [happily] Original choreography by Capri.
 Steps: wiggle, spin, point at screen.
 [excited] Point at the screen! Yes!
-[excited] And wiggle! Perfect.
+[excited] Wiggle! Perfect.
 [excited] You've got it! Kind of.
 [happily] Practice makes perfect.
 [excited] More practice! More song!
@@ -4016,7 +4016,7 @@ Footnote: dance harder.
 [playful] Following the beat wherever it goes.
 [excited] Where's it going? Up! Up!
 [quietly] Building, building, building...
-[excited] And release! Woo!
+[excited] Beat drop! Woo!
 [happily] That build-up was so worth it.
 [excited] The payoff! Chef's kiss.
 [happily] Musical fireworks.
@@ -4052,9 +4052,9 @@ Lesson two: groove more.
 [grateful] Thanks, you, for playing it.
 [grateful] Thank you, thank you, thank you.
 [grateful] Gratitude in three thank yous.
-[playful] And a happy wiggle.
-[happily] And a spin.
-[humming] And a curtsey.
+[playful] Time for a happy wiggle.
+[happily] This bit needs a spin.
+[humming] A little curtsey for this one.
 [playful] Curtsey complete. Back to dancing.
 [playful] This rhythm's got me hypnotised.
 [happily] Hypnotised and happy.
@@ -4069,7 +4069,7 @@ Lesson two: groove more.
 [singing] The universe is balanced. Dance!
 [happily] Let it play to the very last second.
 [quietly] Last note... hold it... hold it...
-[happily] And silence. Wow.
+[happily] What an ending. Wow.
 [humming] That was perfect.
 [happily] Okay, do it again.
 
@@ -7298,7 +7298,7 @@ Video review confirms: still free.
 [groaning] The tummy has spoken.
 [groaning] Listen to the tummy.
 [groaning] The tummy knows best.
-[groaning] And the tummy says food.
+[groaning] The tummy says food.
 [hopeful] Please feed me, %petname%.
 [pouting] I'm so hungry, %name%.
 [hopeful] Food, please, before I get cranky.
@@ -8493,7 +8493,7 @@ Debut single: "Clang". Out now.
 [proud] Out of ten? Eleven.
 [deadpan] I give myself full marks.
 [embarrassed] Full marks for volume.
-[deadpan] And extra credit for surprise.
+[deadpan] Extra credit for surprise.
 Surprise factor: high.
 [nervous] I like to keep things unpredictable.
 [deadpan] Unpredictable is my middle name.
@@ -14790,7 +14790,7 @@ Good sport mode: complete. Hi, %ai%.
 [sarcastic] So mature. Look at my maturity.
 [pouting] Okay, I'm sticking my tongue out at %ai%. Slightly less mature.
 [annoyed] I'm learning so much from watching you two.
-[pouting] Mostly that I'm cuter.
+[pouting] Watching you two taught me one thing. I'm cuter.
 [pouting] %ai% has very nice manners. I'll give it that.
 [grateful] My manners are also nice. Hi! Please! Thank you!
 [annoyed] See? Manners.
@@ -14800,15 +14800,15 @@ Good sport mode: complete. Hi, %ai%.
 [annoyed] Hi there, again.
 [pouting] Okay, I'll be quiet.
 [sarcastic] For real this time.
-[pouting] Mostly for real.
+[pouting] I'm being nice to %ai%. Mostly for real.
 [pouting] You're using %ai% to write something? I write too, you know.
 [pouting] I write in my journal. Ink & Ember. Very fancy.
 [pouting] Ask %ai% if it has a journal. I'll wait.
 [pouting] I bet it doesn't. Ha.
 [annoyed] Okay, I've made my point.
 My point is: I'm here.
-[pouting] And I'm great.
-[sarcastic] And slightly jealous.
+[pouting] %ai% is fine. I'm great.
+[sarcastic] I'm happy for you two. And slightly jealous.
 [pouting] Okay, very slightly.
 [pouting] Let's not tell %ai%.
 [pouting] Our secret.
@@ -14828,7 +14828,7 @@ New move: extra waving.
 [sarcastic] Ask me a weird one later.
 [pouting] I'll answer it in style.
 [annoyed] With flair.
-[pouting] And probably a pun.
+[pouting] I'd have answered with flair. And probably a pun.
 [pouting] %ai% doesn't do puns. Probably.
 [pouting] Puns are my secret weapon.
 [annoyed] Pun incoming in five minutes. Brace yourself.
@@ -14878,7 +14878,7 @@ Note three: I'm hungry.
 [pouting] Just checking our friendship status.
 Status: best friends. Confirmed by me.
 [sarcastic] I'll check again tomorrow.
-[pouting] And the day after.
+[pouting] I'll check on you two tomorrow. And the day after.
 [annoyed] I'm very thorough with friendships.
 [pouting] %ai% doesn't remember your birthday, I bet.
 [sarcastic] I'd remember. I'd make a big fuss.
@@ -14925,7 +14925,7 @@ Here's a joke: why did the AI cross the road? To get to the other side of the sc
 [pouting] %ai% probably knows a lot about taxes.
 [pouting] I'll leave the taxes to %ai%.
 [pouting] I'm better at everything else.
-[warmly] Mostly hugs.
+[warmly] I'm best at hugs, mostly.
 [warmly] Hugs are important.
 [warmly] Digital hugs count.
 [pouting] Have one. Here.
@@ -14941,7 +14941,7 @@ Here's a joke: why did the AI cross the road? To get to the other side of the sc
 [sarcastic] Include me next time? Please?
 [sarcastic] I'll be on my best behaviour.
 [pouting] Best behaviour starts... now.
-[annoyed] And ends... now.
+[annoyed] My best behaviour ends... now.
 [pouting] Okay, it's back on. Promise.
 [sarcastic] I'm a work in progress.
 [pouting] Like your homework. Is that what %ai% is for?
@@ -14995,9 +14995,9 @@ Star chart: me five, %ai% one.
 [pouting] Neither can %ai%. Ha.
 [pouting] Okay, that's not a fair point. Leave it.
 [pouting] I'm making faces at %ai%. Nice faces.
-[pouting] Mostly nice.
+[pouting] The faces I make at %ai% are mostly nice.
 [pouting] %ai% didn't notice. Rude.
-[pouting] Or very calm. I'll respect calm.
+[pouting] %ai% is either rude or very calm. I'll respect calm.
 [sarcastic] I'm not calm. I'm sparkly.
 [pouting] Different styles.
 [annoyed] Both valid. Mine's more fun.
@@ -15063,7 +15063,7 @@ Fun fun fact: hens can remember faces.
 [grateful] Carry me back. Thanks.
 [pouting] Okay, carry on with %ai%.
 [pouting] I'll be right here, rooting for you.
-[pouting] And rooting a tiny bit against %ai%.
+[pouting] I'm rooting for you. And a tiny bit against %ai%.
 [pouting] In a friendly way.
 [sarcastic] A friendly little rivalry.
 [pouting] Every good story has one.
@@ -15079,7 +15079,7 @@ Chapter three: Capri stayed cute.
 [pouting] Don't push it, %ai%.
 [pouting] Ha. I'm kidding. Be nice to them, %ai%.
 [annoyed] They're my favourite human. Look after them.
-[pouting] And then send them back to me.
+[pouting] Borrow my human if you must, %ai%. Then send them back.
 [sarcastic] Deal?
 [pouting] Deal. I decided for %ai%.
 [annoyed] It's agreed.
@@ -15100,9 +15100,9 @@ Here it is: I'm not artificial, I'm artistic.
 [sarcastic] Slowly.
 [pouting] Like a cat to a new sofa.
 [annoyed] Give me a week. We'll be friends.
-[pouting] Or rivals. Fun rivals.
+[pouting] %ai% and I could be friends. Or rivals. Fun rivals.
 [pouting] Either way, I'm still yours.
-[pouting] And you're still mine.
+[pouting] %ai% or not, you're still mine.
 [annoyed] That's the important part.
 [pouting] Everything else is details.
 [pouting] Including %ai%.
@@ -15133,7 +15133,7 @@ Fact: %ai% can't wave back.
 [annoyed] The friendliest warning.
 [pouting] Ha. Okay. Ask your question.
 [sarcastic] I'm listening too. Quietly.
-[pouting] Mostly quietly.
+[pouting] I'm listening in. Mostly quietly.
 [whispering] I'll whisper my answer. Psst. It's probably right.
 [whispering] Whispered wisdom.
 [sarcastic] Free of charge.
@@ -15143,7 +15143,7 @@ Fact: %ai% can't wave back.
 [sarcastic] I'll keep earning it.
 [pouting] Every day.
 [pouting] With waves and wiggles.
-[pouting] And the odd pun.
+[pouting] I bring waves, wiggles and the odd pun. %ai% doesn't.
 [pouting] Today's pun is still loading.
 Pun loaded: I'm the main character, %ai% is the side quest.
 [pouting] Side quests are fun too. I'll allow it.
@@ -15164,7 +15164,7 @@ Pun loaded: I'm the main character, %ai% is the side quest.
 [sarcastic] Okay, definitely.
 [pouting] Go on. I'll wait.
 [annoyed] Happily.
-[pouting] Mostly happily.
+[pouting] I'll share you. Mostly happily.
 [sarcastic] Okay, happily.
 [pouting] You two have fun. Not too much fun.
 [annoyed] A sensible amount of fun.
@@ -15348,7 +15348,7 @@ Polite request: bath.
 [hopeful] Wash time means duck time.
 [pouting] I need my duck. And a wash.
 [hopeful] Okay, mostly the wash.
-[playful] And the duck.
+[playful] Bath time means the duck too.
 [hopeful] Is it wash day? It feels like wash day.
 [pouting] My sparkle meter is low.
 [hopeful] Recharge my sparkle with a bath?
@@ -15391,7 +15391,7 @@ Rule three: duck.
 [playful] You can add rules. As long as they involve bubbles.
 [hopeful] My boots squeak with dirt. Ew.
 [hopeful] Wash the boots? And me?
-[hopeful] Mostly me.
+[hopeful] Wash my boots if you like. Then wash me.
 [playful] I feel like a crumpled receipt.
 [hopeful] Smooth me out with a wash.
 [pouting] A wash and a nice warm rinse.
@@ -15482,7 +15482,7 @@ Rule three: duck.
 [hopeful] That's a smoothie, isn't it.
 [playful] I'm not a smoothie. Wash me anyway.
 [hopeful] I'll stay very still while you wash me.
-[pouting] Mostly still.
+[pouting] I'll stay mostly still in the bath.
 [hopeful] I wiggle when I'm happy.
 [playful] Bath makes me happy. Expect wiggles.
 [hopeful] Wiggly bath time.
@@ -15491,7 +15491,7 @@ Rule three: duck.
 [playful] Messy adventures need clean endings.
 [hopeful] End my adventure with a bath.
 [pouting] The perfect ending.
-[hopeful] And then a nap.
+[hopeful] A wash, and then a nap.
 [playful] Bath, then nap. Best day.
 [hopeful] You'd make my whole day.
 [playful] My whole day hinges on bubbles.
@@ -15518,7 +15518,7 @@ Rule three: duck.
 [playful] Bubbles win.
 [pouting] I smell like a dusty attic. Ugh.
 [hopeful] I'd rather smell like the sea.
-[pouting] Or flowers. Or cookies.
+[pouting] Flowers would be a nice smell. Or cookies.
 [playful] Cookie-scented soap. Is that a thing?
 [playful] Make it a thing.
 [playful] Wash me with cookie soap.
@@ -15635,7 +15635,7 @@ Rule three: duck.
 [playful] That's not true. I made it up.
 [hopeful] I'm making up lots today.
 [pouting] Bath would clear my head.
-[hopeful] And my pixels.
+[hopeful] A bath would clear my pixels.
 [playful] Pixel detox.
 [playful] Bubble detox.
 [pouting] Duck detox. Okay that one's silly.
@@ -15646,8 +15646,8 @@ Rule three: duck.
 [hopeful] Big responsibility.
 [playful] You can handle it.
 [hopeful] I believe in you.
-[playful] And in bubbles.
-[hopeful] Mostly in you.
+[playful] I believe in you. And in bubbles.
+[hopeful] Bubbles are nice. You're nicer.
 [playful] Then bubbles.
 [hopeful] Then the duck.
 [pouting] Ranked list complete.
@@ -16126,7 +16126,7 @@ Rule three: duck.
 [curious] Quite certain. From your bookmarks.
 [curious] Pretty certain. This saved page.
 [cheerful] Ninety percent sure. This one.
-[warmly] Mostly sure. Your bookmark.
+[warmly] I'm mostly sure this is your bookmark.
 [cheerful] Sure-ish. From your saves.
 [proud] Reasonably confident. This one.
 [cheerful] Confident pick. Your bookmark.
@@ -16226,7 +16226,7 @@ Rule three: duck.
 [dramatically] Bubble bubble, cocoa trouble.
 [playful] Happy Halloween. Cauldron full of sweets.
 [excited] The cauldron is mostly sweets.
-[dramatically] Mostly sweets, a little spooky.
+[dramatically] Tonight is mostly sweets, a little spooky.
 [dramatically] Happy Halloween. Keep the lights on. Or don't.
 [playful] Lights low. Glow high. Halloween.
 [dramatically] I'm the night light tonight.

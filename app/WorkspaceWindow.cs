@@ -3884,26 +3884,19 @@ namespace CapriDesktop
                 return Color.FromArgb((int)(from.R + (to.R - from.R) * t), (int)(from.G + (to.G - from.G) * t), (int)(from.B + (to.B - from.B) * t));
             }
 
-            // The summary line: a caret, the group's picture, what it did (or what's running, shining) and any trouble in pink.
+            // Keep the fold mark beside the summary, with space for a failure badge.
             private void PaintHead(Graphics graphics, Block block)
             {
                 float s = window.zoom;
                 Rectangle head = block.Head;
                 bool open = opened.Contains(block.Item);
                 if (block == hovered && hoveredHead) WorkPaint.Plate(graphics, head, 5 * s, Neon.Hover, Color.Empty, 0);
-                float mid = head.Top + head.Height / 2f, cx = head.Left + Z(8);
-                PointF[] caret = open
-                    ? new[] { new PointF(cx, mid - 2 * s), new PointF(cx + 7 * s, mid - 2 * s), new PointF(cx + 3.5f * s, mid + 2.5f * s) }
-                    : new[] { new PointF(cx + 1.5f * s, mid - 3.5f * s), new PointF(cx + 6 * s, mid), new PointF(cx + 1.5f * s, mid + 3.5f * s) };
-                SmoothingMode was = graphics.SmoothingMode;
-                graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using (Brush fill = new SolidBrush(Neon.Faint)) graphics.FillPolygon(fill, caret);
-                graphics.SmoothingMode = was;
+                float mid = head.Top + head.Height / 2f;
                 bool running = block.Doing != null;
                 Color ink = running ? Live : block.HeadMark.Length > 0 ? Pink : Quiet(Green);
                 RectangleF icon = new RectangleF(head.Left + Z(22), mid - Z(7), Z(14), Z(14));
                 WorkPaint.ToolMark(graphics, block.HeadTool, icon, ink, s);
-                int x = head.Left + Z(44), right = head.Right - Z(8);
+                int x = head.Left + Z(44), right = head.Right - Z(block.HeadMark.Length > 0 ? 42 : 24);
                 Font font = window.small;
                 if (running)
                 {
@@ -3928,7 +3921,12 @@ namespace CapriDesktop
                     TextRenderer.DrawText(graphics, trouble, font, new Rectangle(x, head.Top, Math.Max(1, wide), head.Height), Pink, WorkPaint.Line | TextFormatFlags.EndEllipsis);
                     x += wide;
                 }
-                if (block.HeadMark.Length > 0 && x + Z(14) < right) WorkPaint.StatusMark(graphics, "failed", new PointF(x + Z(9), mid), Z(4), Pink, s);
+                int arrow = Math.Min(x, right) + Z(6);
+                SmoothingMode was = graphics.SmoothingMode;
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                Mainframe.FoldMark(graphics, arrow, mid, s, Neon.Faint, open);
+                graphics.SmoothingMode = was;
+                if (block.HeadMark.Length > 0) WorkPaint.StatusMark(graphics, "failed", new PointF(arrow + Z(19), mid), Z(4), Pink, s);
             }
 
             // Claude thinking between calls: a quiet line at the end with the same shine as a running call, so a long think

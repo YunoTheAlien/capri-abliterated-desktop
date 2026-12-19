@@ -23,7 +23,7 @@ namespace CapriDesktop
         // A quarter of a megabyte of source was about six thousand lines, which a real mod can pass. Raised
         // now that source nobody can read is said outright rather than guessed from its size: the cap was
         // doing two jobs and only one of them was its own.
-        private const int LargestCode = 1024 * 1024;
+        internal const int LargestCode = 1024 * 1024;
         private const string ApprovedFile = "approved.txt";
         private static readonly Regex HeaderLine = new Regex(@"^//\s*([a-z][a-z -]*?)\s*:\s*(.*?)\s*$");
 
@@ -164,7 +164,11 @@ namespace CapriDesktop
                         + "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }");
                 };
                 byte[] ours = code("ours-check"), theirs = code("theirs-check"), fresh = code("fresh-check");
-                string rows = "ours-check " + CheckedHash(ours) + "\nfresh-check " + CheckedHash(fresh);
+                byte[] large = Encoding.UTF8.GetBytes(Words(fresh) + "\n" + new string(' ', LargestCode) + "\r\n");
+                byte[] edges = Encoding.UTF8.GetBytes(new string('x', 65535) + "\r\n\r\r\n\r");
+                if (CheckedHash(edges) != HashOf(Encoding.UTF8.GetBytes(new string('x', 65535) + "\n\r\n\r")))
+                    throw new Exception("A line ending changed at a hash buffer boundary.");
+                string rows = "ours-check " + CheckedHash(ours) + "\nfresh-check " + CheckedHash(large);
                 using (RSACryptoServiceProvider key = new RSACryptoServiceProvider(2048), other = new RSACryptoServiceProvider(2048))
                 {
                     key.PersistKeyInCsp = false;
@@ -181,6 +185,20 @@ namespace CapriDesktop
                     ModDirectory.KeptFolder = Path.Combine(Path.Combine(root, "data"), "mod-directory");
                     Directory.CreateDirectory(ModDirectory.Ours.KeptFolder);
                     File.WriteAllBytes(TrustedPath, signed);
+                    string sample = Path.Combine(root, "large" + CodeExtension);
+                    File.WriteAllBytes(sample, large);
+                    if (ReadCodeImport(sample).Length != large.Length) throw new Exception("A signed large code mod was refused.");
+                    File.WriteAllText(sample, Words(large).Replace("\r\n", "\n"), new UTF8Encoding(false));
+                    if (ReadCodeImport(sample).Length != large.Length - 1) throw new Exception("The line ends changed a signed mod.");
+                    File.AppendAllText(sample, "x");
+                    bool tooBig = false;
+                    try { ReadCodeImport(sample); }
+                    catch (ModException) { tooBig = true; }
+                    if (!tooBig) throw new Exception("An edited copy passed the official size exception.");
+                    File.WriteAllBytes(sample, new byte[LargestCode]);
+                    if (ReadCodeImport(sample).Length != LargestCode) throw new Exception("An ordinary code mod at the limit was refused.");
+                    fresh = large;
+                    checks.Add("PASS official code above 1 MiB, LF and CRLF, changed copy refused, ordinary boundary accepted");
                     string data = Path.Combine(root, "data"), mods = Path.Combine(data, "mods");
                     Directory.CreateDirectory(mods);
                     File.WriteAllBytes(Path.Combine(mods, "ours-check" + CodeExtension), ours);
@@ -245,12 +263,7 @@ namespace CapriDesktop
         // A file's hash for the list: its bytes with each CR LF read as LF.
         internal static string CheckedHash(byte[] file)
         {
-            using (MemoryStream plain = new MemoryStream(file.Length))
-            {
-                for (int i = 0; i < file.Length; i++)
-                    if (!(file[i] == 13 && i + 1 < file.Length && file[i + 1] == 10)) plain.WriteByte(file[i]);
-                return HashOf(plain.ToArray());
-            }
+            using (MemoryStream input = new MemoryStream(file, false)) return CheckedStreamHash(input);
         }
 
         // Refused before anyone is asked: a mod off the list while untested mods are off.
@@ -1121,13 +1134,71 @@ namespace CapriDesktop
             return new Mod { File = read, Path = file, Code = true, Hash = hash, Changed = !same, On = same && !off.Contains(read.Id) };
         }
 
+        // D-014. Only a signed release or this build's own copy can exceed the normal import limit.
+        // Hash through a fixed buffer first. Keep the same file open until the verified bytes are read.
+        private static byte[] ReadCodeImport(string file)
+        {
+            using (FileStream input = File.OpenRead(file))
+            {
+                if (input.Length > LargestCode)
+                {
+                    if (input.Length > int.MaxValue) throw new ModException("That code mod is too big.");
+                    string hash = CheckedStreamHash(input);
+                    bool ours = TrustedRows(TrustedPath).ContainsValue(hash);
+                    if (!ours)
+                    {
+                        Assembly own = typeof(Mods).Assembly;
+                        foreach (string name in own.GetManifestResourceNames())
+                        {
+                            if (!name.StartsWith(CarriedPrefix, StringComparison.Ordinal)) continue;
+                            using (Stream bundled = own.GetManifestResourceStream(name))
+                                if (CheckedStreamHash(bundled) == hash) { ours = true; break; }
+                        }
+                    }
+                    if (!ours) throw new ModException("That code mod is too big.");
+                    input.Position = 0;
+                }
+                byte[] bytes = new byte[(int)input.Length];
+                for (int at = 0; at < bytes.Length;)
+                {
+                    int count = input.Read(bytes, at, bytes.Length - at);
+                    if (count == 0) throw new EndOfStreamException();
+                    at += count;
+                }
+                return bytes;
+            }
+        }
+
+        // The signed list hashes CRLF as LF, including pairs split across reads.
+        private static string CheckedStreamHash(Stream input)
+        {
+            byte[] raw = new byte[(int)Math.Min(65536, Math.Max(1, input.Length))], plain = new byte[raw.Length + 1];
+            bool cr = false;
+            using (SHA256 sha = SHA256.Create())
+            {
+                int count;
+                while ((count = input.Read(raw, 0, raw.Length)) > 0)
+                {
+                    int at = 0;
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (cr && raw[i] != 10) plain[at++] = 13;
+                        cr = raw[i] == 13;
+                        if (!cr) plain[at++] = raw[i];
+                    }
+                    sha.TransformBlock(plain, 0, at, plain, 0);
+                }
+                sha.TransformFinalBlock(new byte[] { 13 }, 0, cr ? 1 : 0);
+                return BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant();
+            }
+        }
+
         private Mod ImportCode(string file, Func<ModFile, string, bool> ask, HashSet<string> keepOff = null)
         {
             byte[] bytes;
             try
             {
-                if (new FileInfo(file).Length > LargestCode) throw new ModException("That code mod is too big.");
-                bytes = File.ReadAllBytes(file);
+                bytes = ReadCodeImport(file);
             }
             catch (IOException error) { throw new ModException("Couldn't read that file: " + error.Message); }
             catch (UnauthorizedAccessException error) { throw new ModException("Couldn't read that file: " + error.Message); }
@@ -1136,6 +1207,7 @@ namespace CapriDesktop
             CheckPlatform(text);
             bool stay = keepOff != null && keepOff.Contains(read.Id);
             read.Checked = OnCheckedList(read.Id, bytes);
+            if (bytes.Length > LargestCode && !read.Checked) throw new ModException("That code mod is too big.");
             RefuseUnchecked(read);
             // A mod on the checked list needs no question, the list being what was asked, unless it was approved here as another
             // file: then it asks, and the question says what changed.
@@ -3542,13 +3614,13 @@ namespace CapriDesktop
 
                 // Stage 1: rows grouped by how serious, counted on the question's face, behind a handle that is open when anything is High.
                 string[,] table = { { "chat", "H" }, { "transcripts", "H" }, { "screen", "H" }, { "voice", "H" }, { "tools", "H" }, { "hotkeys", "H" }, { "memory", "M" }, { "brain", "M" }, { "personality", "M" },
-                    { "settings", "M" }, { "system", "M" }, { "mood", "M" }, { "slots", "M" }, { "models", "M" }, { "books", "L" }, { "web", "M" }, { "skins", "L" }, { "music", "L" }, { "pet", "L" }, { "starts programs", "H" }, { "reads the keyboard", "H" }, { "calls Windows directly", "H" }, { "unlocks saved secrets", "H" }, { "reads plug-in sign-ins", "H" }, { Mods.ChangesSecurity, "H" },
+                    { "settings", "M" }, { "system", "M" }, { "mood", "M" }, { "slots", "M" }, { "models", "M" }, { "books", "L" }, { "web", "M" }, { "skins", "L" }, { "music", "L" }, { "pet", "L" }, { "lines", "M" }, { "starts programs", "H" }, { "reads the keyboard", "H" }, { "calls Windows directly", "H" }, { "unlocks saved secrets", "H" }, { "reads plug-in sign-ins", "H" }, { Mods.ChangesSecurity, "H" },
                     { Mods.PrivateCode, "H" }, { Mods.ChatHistory, "H" }, { Mods.NotesMemories, "H" }, { Mods.BrainDirect, "H" }, { Mods.OtherMods, "H" },
                     { Mods.FindsAddress, "H" }, { Mods.UntrustedSite, "H" }, { Mods.SendsPrivate, "H" }, { Mods.PageReaches, "H" },
                     { "calls code by its name", "M" }, { Mods.WritesFiles, "M" }, { "reaches outside her folder", "M" }, { "uses the network", "M" }, { Mods.Pieces, "M" }, { "changes what her brain is told", "L" } };
                 for (int i = 0; i < table.GetLength(0); i++)
                     if (Mods.GroupOf(table[i, 0]) != table[i, 1][0]) throw new Exception("\"" + table[i, 0] + "\" is in group " + Mods.GroupOf(table[i, 0]) + ", not " + table[i, 1]);
-                if (Mods.PermissionWords.GetLength(0) != 19) throw new Exception("A permission was added or taken away without a group in this check.");
+                if (Mods.PermissionWords.GetLength(0) != 20) throw new Exception("A permission was added or taken away without a group in this check.");
                 Func<ModFile, string> counted = delegate(ModFile mod)
                 {
                     string made = Mods.Grouped(mod);

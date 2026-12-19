@@ -104,8 +104,148 @@ namespace CapriDesktop
         {
             return kind==OfficeChair || kind=="neoni-armchair" || kind=="neoni-dining-chair" || kind=="neoni-three-seat-sofa" ||
                 kind=="neoni-corner-sofa" || kind=="neoni-cafe-booth" || kind=="neoni-waiting-room-chairs" ||
-                kind=="neoni-public-bench" || kind=="neoni-dining-set" || kind=="neoni-cafe-table-for-two" ||
+                kind=="neoni-public-bench" || kind=="neoni-dining-set" || kind==TeaTable ||
                 kind.StartsWith("neoni-workstation-");
+        }
+
+        internal const string TeaTable="neoni-cafe-table-for-two";
+
+        // The horizontal bench shows the same front edge at both turns.
+        internal static int BenchFacing(int turn)
+        {
+            return (turn & 1)==0 ? 2 : (turn+2)%4;
+        }
+
+        // A reachable back or arm does not make the front usable. These
+        // clearances are derived from the proposed layout, never saved as tiles.
+        private static bool Chair(string kind)
+        {
+            return Seat(kind) && kind!=TeaTable && kind!="neoni-dining-set" && !kind.StartsWith("neoni-workstation-");
+        }
+
+        private static bool WritingSurface(string kind)
+        {
+            return kind==Desk || kind==CounterTile || kind=="neoni-straight-counter" ||
+                kind=="neoni-corner-counter" || kind=="neoni-cafe-service-counter" || kind=="neoni-clinic-reception";
+        }
+
+        private static bool NeedsFront(string kind)
+        {
+            return Chair(kind) || WritingSurface(kind) || Station(kind)>=0 ||
+                kind=="neoni-repair-workbench" || kind=="neoni-sink-counter" || kind=="neoni-bathroom-vanity";
+        }
+
+        private static bool BedAccess(string kind)
+        {
+            return IsBed(kind) || kind=="neoni-clinic-examination-bed";
+        }
+
+        // The two arms of an L share an inside corner. The two exposed
+        // approach squares are beyond the ends, not inside the occupied box.
+        private static int FrontFace(string kind,int turn,int at,int p)
+        {
+            if (kind==OfficeChair) return turn;
+            if (kind=="neoni-public-bench") return BenchFacing(turn);
+            if (kind=="neoni-corner-sofa" || kind=="neoni-corner-counter")
+            {
+                int across=Steps[(turn+1)%4], down=Steps[(turn+2)%4];
+                int elbow=at-Math.Min(across,0)-Math.Min(down,0);
+                if (p==elbow+down) return (turn+1)%4;
+                if (p!=elbow+across) return -1;
+            }
+            return (turn+2)%4;
+        }
+
+        private bool OpenSide(int p,int q,int moving,HashSet<int> tiles,HashSet<int> edges)
+        {
+            return Inside(q) && Passage(p,q) && (edges==null || !edges.Contains(Edge(p,q))) &&
+                (tiles==null || !tiles.Contains(q)) && (Free(q) || (moving!=0 && At(q)==moving));
+        }
+
+        private int BedSide(int at,string kind,int turn,int moving,HashSet<int> tiles,HashSet<int> edges,HashSet<int> reached)
+        {
+            int side=(turn&1)==0 ? 1 : 100;
+            Size size=Foot(kind,turn);
+            foreach (int p in Cells(at,kind,turn))
+                for (int step=-side;step<=side;step+=2*side)
+                {
+                    int q=p+step;
+                    if (X(q)>=X(at) && X(q)<X(at)+size.Width && Y(q)>=Y(at) && Y(q)<Y(at)+size.Height) continue;
+                    if (OpenSide(p,q,moving,tiles,edges) && (reached==null || reached.Contains(q))) return q;
+                }
+            return 0;
+        }
+
+        // One bit per blocked seat or work position. Comparing each one
+        // separately lets old saves repair one obstruction at a time.
+        private int BlockedFronts(int at,string kind,int turn,int moving,HashSet<int> tiles,string adding,
+            int anchor,int rotation,HashSet<int> edges,HashSet<int> reached)
+        {
+            if (BedAccess(kind)) return BedSide(at,kind,turn,moving,tiles,edges,reached)==0 ? 1 : 0;
+            if (!NeedsFront(kind)) return 0;
+            int blocked=0, bit=1;
+            foreach (int p in Cells(at,kind,turn))
+            {
+                int face=FrontFace(kind,turn,at,p);
+                if (face<0) continue;
+                int edge=p;
+                if (kind=="neoni-corner-sofa" || kind=="neoni-corner-counter") edge+=Steps[face];
+                int q=edge+Steps[face];
+                bool clear=OpenSide(edge,q,moving,tiles,edges) && (reached==null || reached.Contains(q));
+                if (!clear && Inside(q) && Passage(edge,q) && (edges==null || !edges.Contains(Edge(edge,q))))
+                {
+                    bool added=tiles!=null && tiles.Contains(q);
+                    int other=added ? anchor : At(q);
+                    string next=added ? adding : other==moving ? "" : Kind(q);
+                    int facing=added ? rotation : Turn(other);
+                    if (Chair(kind))
+                        clear=next==TeaTable || next=="neoni-coffee-table" || next=="neoni-dining-set" ||
+                            (WritingSurface(next) && FrontFace(next,facing,other,q)==(face+2)%4);
+                    else if (WritingSurface(kind))
+                        clear=Chair(next) && FrontFace(next,facing,other,q)==(face+2)%4;
+                }
+                if (!clear) blocked|=bit;
+                bit<<=1;
+            }
+            return blocked;
+        }
+
+        internal bool ClearApproaches(int at,string kind,int turn,int moving,HashSet<int> tiles,HashSet<int> edges,HashSet<int> reached=null)
+        {
+            if (tiles!=null)
+            {
+                if (kind==CounterTile)
+                {
+                    foreach (int p in tiles)
+                        if (BlockedFronts(p,kind,turn,moving,tiles,kind,p,turn,edges,reached)!=0) return false;
+                }
+                else if (BlockedFronts(at,kind,turn,moving,tiles,kind,at,turn,edges,reached)!=0) return false;
+            }
+            var neighbours=new HashSet<int>();
+            if (tiles!=null)
+                foreach (int p in tiles)
+                    foreach (int step in Steps) neighbours.Add(At(p+step));
+            if (edges!=null)
+                foreach (int edge in edges)
+                {
+                    neighbours.Add(At(edge/2));
+                    neighbours.Add(At(edge/2-((edge&1)==0 ? 100 : 1)));
+                }
+            HashSet<int> previous=null;
+            if (reached!=null)
+                foreach (var piece in S.Pieces)
+                    if (Z(piece.Key)==Level && (NeedsFront(piece.Value) || BedAccess(piece.Value))) neighbours.Add(piece.Key);
+            foreach (int other in neighbours)
+            {
+                if (other==0 || other==moving) continue;
+                string existing=Kind(other);
+                int facing=Turn(other);
+                int blocked=BlockedFronts(other,existing,facing,moving,tiles,kind,at,turn,edges,reached);
+                if (blocked==0) continue;
+                if (reached!=null && previous==null) previous=Accessible(null,0,0,null);
+                if ((blocked & ~BlockedFronts(other,existing,facing,0,null,"",0,0,null,previous))!=0) return false;
+            }
+            return true;
         }
 
         private void Sit(int at)
@@ -117,9 +257,20 @@ namespace CapriDesktop
                 int p=S.Player+Steps[i];
                 if (At(p)!=at || !Passage(S.Player,p)) continue;
                 // Keep the free approach square as the saved position and stand-up spot.
+                int face=FrontFace(kind,Turn(at),at,p);
+                if (kind=="neoni-corner-sofa" && face<0)
+                {
+                    // A click through the open inside of the L sits on
+                    // the cushion directly ahead, never in the gap.
+                    if (At(p+Steps[i])!=at) continue;
+                    p+=Steps[i];
+                    face=FrontFace(kind,Turn(at),at,p);
+                    if (face<0) continue;
+                }
                 Seated=p;
-                S.Facing=kind==OfficeChair ? Turn(at) : kind.StartsWith("neoni-workstation-") ? Array.IndexOf(Faces,kind.Substring("neoni-workstation-".Length)) :
-                    kind=="neoni-dining-set" || kind=="neoni-cafe-table-for-two" ? i : (2+Turn(at))%4;
+                S.Facing=kind.StartsWith("neoni-workstation-") ? Array.IndexOf(Faces,kind.Substring("neoni-workstation-".Length)) :
+                    kind==TeaTable ? ((Turn(at)&1)==0 ? (X(p)==X(at) ? 1 : 3) : (Y(p)==Y(at) ? 2 : 0)) :
+                    kind=="neoni-dining-set" ? i : face;
                 if (S.Facing<0) S.Facing=i;
                 StepLeft=0; Walk=0;
                 Message="F or walk to stand";
@@ -154,16 +305,23 @@ namespace CapriDesktop
 
         private bool AccessAfter(int at,string kind,int turn,int moving,HashSet<int> edges,HashSet<int> footprint=null)
         {
-            if (CropTile(kind) || kind==FarmGate) return true;
             if (at!=0 && footprint==null) footprint=new HashSet<int>(Cells(at,kind,turn));
+            if (CropTile(kind) || kind==FarmGate)
+            {
+                if (ClearApproaches(at,kind,turn,moving,footprint,edges)) return true;
+                Message="Keep seating, work spaces and beds clear";
+                return false;
+            }
             bool water=Basin(kind);
             if (!HasShore(S.Player,footprint,water,moving,edges) || !HasShore(S.Her,footprint,water,moving,edges))
             { Message="Leave a way out of the water"; return false; }
             HashSet<int> after=Accessible(water ? null : footprint,moving,at,edges);
+            if (!ClearApproaches(at,kind,turn,moving,footprint,edges,after))
+            { Message="Keep seating, work spaces and beds clear"; return false; }
             if (Level>=7 && (!after.Contains(-Cell(Level,20,18)) || (Level<12 &&
                 (!after.Contains(-Cell(Level,19,13)) || !after.Contains(-Cell(Level,20,13))))))
             { Message="Leave a route to the exit and shopkeeper"; return false; }
-            if (Level==3 && !TownAccess(after,footprint,at,moving)) return false;
+            if ((Level==3 || kind==TreeWall) && !TownAccess(after,footprint,at,moving,kind==TreeWall)) return false;
             if (Seat(kind) && !after.Contains(-at)) { Message="Leave a clear way to the seat"; return false; }
             HashSet<int> before=null;
             foreach (var item in S.Pieces)
@@ -174,9 +332,83 @@ namespace CapriDesktop
             }
             return true;
         }
+        internal const string WallShelf="wall-bookshelf", WallPlant="wall-planter", WallCabinet="wall-cabinet";
+
+        internal static bool Hanging(string kind)
+        {
+            return kind==WallShelf || kind==WallPlant || kind==WallCabinet || Array.IndexOf(WallDecor,kind)>=0;
+        }
+
+        // A face occupies the screen cell immediately north of its foot.
+        // Leave the floor in front free for a counter, desk or walkway.
+        internal bool CanHang(int p)
+        {
+            if (!CanBuild || Z(p)!=Level || !Inside(p) || !Inside(p+100) || S.Hangings.ContainsKey(p)) return false;
+            string edge;
+            if (S.Edges.TryGetValue(2*(p+100),out edge))
+            {
+                if (edge!="apartment" && edge!="apartment-outer") return false;
+                if ((Kind(p)!="" && Kind(p)!="wall") || Curtain(p)) return false;
+                if (Level>=7 && Perimeter(p+100)) return false;
+            }
+            else if (!SolidFace(p) || Curtain(p)) return false;
+            return !TallFitting(Kind(p+100)) && Kind(p+100)!="wall" && Kind(p+100)!="open-oak-door";
+        }
+
+        internal bool SolidFace(int p)
+        {
+            return Kind(p)=="wall" && Kind(p+100)!="wall" && Kind(p+100)!="open-oak-door" &&
+                (S.Floors.ContainsKey(p+100) || S.Hangings.ContainsKey(p));
+        }
+
+        private int CurtainPartner(int p)
+        {
+            if (Y(p)!=10 || (Z(p)!=2 && (Z(p)!=0 || S.Modular))) return 0;
+            int x=X(p), left=Z(p)==2 ? 19 : x<20 ? 16 : 25;
+            return x==left ? p+1 : x==left+1 ? p-1 : 0;
+        }
+
+        private bool Curtain(int p)
+        {
+            int other=CurtainPartner(p);
+            return other!=0 && Kind(p)=="wall" && Kind(other)=="wall";
+        }
+
+        internal static bool TallFitting(string kind)
+        {
+            return kind==Pantry || kind=="neoni-low-bookshelf" || kind=="neoni-medical-cabinet" ||
+                kind=="neoni-grocery-pantry-shelf" || kind=="neoni-parts-shelf" ||
+                kind=="neoni-starter-refrigerator" || kind=="fueled-smithy" || kind=="hutch" ||
+                kind==TreeWall || kind==Byre || kind==Greenhouse || kind==Coop;
+        }
+
+        internal void Hang(int p,string kind)
+        {
+            if (!CanBuild || Z(p)!=Level || !Inside(p)) return;
+            if (kind=="remove")
+            {
+                string old;
+                if (!S.Hangings.TryGetValue(p,out old)) { Message="No wall fitting here"; return; }
+                S.Hangings.Remove(p);
+                S.Boards+=Cost(old);
+                Message="Wall fitting reclaimed";
+            }
+            else
+            {
+                if (!Hanging(kind) || !CanHang(p)) { Message="Choose a clear wall face"; return; }
+                if (S.Boards<Cost(kind)) { Message="Need a board"; return; }
+                S.Hangings.Add(p,kind);
+                S.Boards-=Cost(kind);
+                Message="Wall fitting placed";
+            }
+            Revision++;
+            Dirty=true;
+            HouseEdited(p);
+        }
+
         internal static bool EdgeTool(string kind)
         {
-            return kind == "apartment" || kind == "apartment-outer" || kind == Door || kind == Window;
+            return kind == "apartment" || kind == "apartment-outer" || kind == Door || kind == Window || kind==DeckRail;
         }
 
         internal static bool FloorTile(string kind)
@@ -253,6 +485,8 @@ namespace CapriDesktop
                 int p=edge/2,q=p-((edge&1)==0 ? 100 : 1);
                 if (Z(p)!=Level || !Inside(p) || !Inside(q)) { Message="Outside the map"; return; }
                 if (Level>=7 && (Perimeter(p) || Perimeter(q))) { Message="Keep the outside walls intact"; return; }
+                if ((edge&1)==0 && S.Hangings.ContainsKey(q))
+                { Message="Lift the wall fitting first"; return; }
                 if (!lift && At(p)!=0 && At(p)==At(q)) { Message="Move the furniture first"; return; }
                 first=p;
             }
@@ -267,6 +501,45 @@ namespace CapriDesktop
             Dirty=true;
             HouseEdited(first);
             Message="House updated";
+        }
+
+        internal const string DeckRail="deck-railing";
+        private static readonly int[] PorchEdges={
+            Edge(1714,1713),Edge(1720,1721),Edge(1819,1818),Edge(1820,1821),
+            Edge(1714,1814),Edge(1715,1815),Edge(1716,1816),Edge(1717,1817),Edge(1718,1818)
+        };
+
+        private bool StarterDeck()
+        {
+            if (!S.Modular) return false;
+            string kind;
+            foreach (int p in new[]{1714,1715,1716,1717,1718,1719,1720,1819,1820})
+                if (!S.Floors.TryGetValue(p,out kind) || kind!="floor-wood-floor" || S.Hangings.ContainsKey(p)) return false;
+            return S.Edges.TryGetValue(2*1719,out kind) && kind==Door;
+        }
+
+        private void OpenStarterPorch()
+        {
+            if (!StarterDeck()) return;
+            string kind;
+            foreach (int edge in PorchEdges)
+                if (!S.Edges.TryGetValue(edge,out kind) || kind!="apartment-outer") return;
+            foreach (int edge in PorchEdges) S.Edges.Remove(edge);
+            Revision++;
+        }
+
+        // Preserve the two open steps, custom boundaries and occupied edges.
+        private void FitPorchRailing()
+        {
+            if (!StarterDeck() || !Passage(1819,1919) || !Passage(1820,1920)) return;
+            foreach (int edge in PorchEdges)
+            {
+                int p=edge/2,q=p-((edge&1)==0 ? 100 : 1);
+                if (S.Edges.ContainsKey(edge) || (At(p)!=0 && Kind(p)!="neoni-porch-planter") ||
+                    (At(q)!=0 && Kind(q)!="neoni-porch-planter")) return;
+            }
+            foreach (int edge in PorchEdges) S.Edges[edge]=DeckRail;
+            Revision++;
         }
 
         private void TileHome()
@@ -363,13 +636,25 @@ namespace CapriDesktop
 
         internal bool CanFit(int at, string kind, int turns, int moving)
         {
+            return FootprintFits(at,kind,turns,moving) &&
+                ClearApproaches(at,kind,turns,moving,new HashSet<int>(Cells(at,TownShape(kind,moving),turns)),null);
+        }
+
+        private bool FootprintFits(int at,string kind,int turns,int moving)
+        {
+            if (Hanging(kind)) return false;
             if (Level!=0 && FarmPiece(kind)) return false;
             if (Level==3) return TownFits(at,kind,turns,moving);
+            if (kind==TreeWall && (Level!=0 || Covered(at) || S.Floors.ContainsKey(at) ||
+                StepLeft>0 && Previous==at)) return false;
             if (Level>=7 && (kind=="stairs up" || kind=="stairs down")) return false;
             foreach (int tile in Cells(at,kind,turns))
             {
                 if (Z(tile)!=Level || !Inside(tile) || (At(tile)!=0 && At(tile)!=moving) ||
                     Reserved(tile) && !(moving==S.Bed && tile==S.Wake && tile!=S.Player && tile!=S.Her)) return false;
+                if (kind=="wall" && S.Hangings.ContainsKey(CurtainPartner(tile))) return false;
+                if (S.Hangings.ContainsKey(tile) || S.Hangings.ContainsKey(tile-100) &&
+                    (TallFitting(kind) || kind=="wall" || kind=="open-oak-door")) return false;
                 if (X(tile)>X(at) && S.Edges.ContainsKey(Edge(tile,tile-1))) return false;
                 if (Y(tile)>Y(at) && S.Edges.ContainsKey(Edge(tile,tile-100))) return false;
             }
@@ -390,18 +675,13 @@ namespace CapriDesktop
             if (Level==3) return MoveTown(from,at,kind,turns);
             string expected = Kind(from);
             for (int i=0; i<3 && expected!=kind; i++) expected=NextFacing(expected);
-            if (expected!=kind || !CanFit(at,kind,turns,from)) { Message="Choose a clear space"; return false; }
+            if (expected!=kind || !FootprintFits(at,kind,turns,from)) { Message="Choose a clear space"; return false; }
             if (!AccessAfter(at,kind,turns,from,null)) return false;
             int wake = 0;
             if (from==S.Bed)
             {
                 HashSet<int> bed = new HashSet<int>(Cells(at,kind,turns));
-                foreach (int p in bed)
-                    foreach (int step in Steps)
-                    {
-                        int q=p+step;
-                        if (wake==0 && Inside(q) && !bed.Contains(q) && (Free(q) || At(q)==from) && Passage(p,q)) wake=q;
-                    }
+                wake=BedSide(at,kind,turns,from,bed,null,Accessible(bed,from,at,null));
                 if (wake==0) { Message="Leave room to get out of bed"; return false; }
             }
             CarryTops(from,at,turns);

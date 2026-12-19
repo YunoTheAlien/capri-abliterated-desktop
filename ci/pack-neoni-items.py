@@ -69,8 +69,6 @@ library = os.path.join(os.path.dirname(os.path.abspath(placer)), 'MapMaker', 'sr
 if os.path.isfile(os.path.join(library, 'library.json')):
     with open(os.path.join(library, 'library.json'), encoding='utf-8') as source:
         tiles = json.load(source)
-    with open(os.path.join(library, 'residents', 'residents.json'), encoding='utf-8') as source:
-        residents = json.load(source)['residents']
 
     def dive_picture(key, path):
         with open(os.path.join(library, path), 'rb') as source, open(os.path.join(made, 'dive-' + key + '.png'), 'wb') as target:
@@ -93,11 +91,7 @@ if os.path.isfile(os.path.join(library, 'library.json')):
         panels = next(w for w in tiles['walls'] if w['folder'] == 'walls/' + family)
         for mask in panels['masks']:
             dive_picture(family + '-' + mask, panels['folder'] + '/m_' + mask + '.png')
-    for resident in residents:
-        for facing, frames in resident['files'].items():
-            for phase, frame in enumerate(frames):
-                dive_picture(resident['id'] + '-' + facing + '-' + str(phase), frame)
-        layout.append('%s %d %d %d' % (resident['id'], resident['footAnchor'][0], resident['footAnchor'][1], resident['walkFps']))
+    # Neoni uses its own animated party sheets. Only map tiles come from MapMaker.
     with open(os.path.join(made, 'dive-layout.txt'), 'w', encoding='utf-8', newline='\n') as target:
         target.write('\n'.join(layout))
     with open(os.path.join(art, '../../assets/tool-icons/neoni_dive.png'), 'rb') as icon, open(os.path.join(made, 'ui-craft-dive.png'), 'wb') as copy:
@@ -108,6 +102,8 @@ files = [(n, os.path.join(art, n)) for n in os.listdir(art) if os.path.isfile(os
 files += [(n, os.path.join(made, n)) for n in os.listdir(made)]
 with zipfile.ZipFile(os.path.join(out, 'neoni-art.zip'), 'w', zipfile.ZIP_DEFLATED) as z:
     for n, path in sorted(files):
+        if 'REJECTED' in n.upper():
+            continue
         info = zipfile.ZipInfo(n, (1980, 1, 1, 0, 0, 0))
         info.compress_type = zipfile.ZIP_DEFLATED
         z.writestr(info, open(path, 'rb').read())

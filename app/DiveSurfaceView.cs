@@ -6,9 +6,44 @@ namespace CapriDesktop
 {
     internal sealed partial class DiveSession
     {
+        // Upright views in the filtered 418 x 418 sheet, ordered by clockwise
+        // turns. The bowl and sewing box use the opposite column order.
+        private static readonly Rectangle[,] TableViews={
+            {new Rectangle(9,16,95,76),new Rectangle(111,16,95,76),new Rectangle(213,12,95,76),new Rectangle(315,16,95,76)},
+            {new Rectangle(12,111,86,83),new Rectangle(320,111,86,83),new Rectangle(219,110,86,83),new Rectangle(118,111,86,83)},
+            {new Rectangle(9,209,92,86),new Rectangle(316,209,92,86),new Rectangle(214,206,92,86),new Rectangle(115,209,92,86)},
+            {new Rectangle(20,309,76,101),new Rectangle(117,309,76,101),new Rectangle(224,307,76,101),new Rectangle(323,309,76,101)}
+        };
+
+        private bool TablePicture(Graphics g,string kind,Rectangle box,int turn)
+        {
+            int row=Array.IndexOf(DiveWorld.TableDecor,kind);
+            if (row<0) return false;
+            int kitchen=row-TableViews.GetLength(0);
+            Bitmap sheet=Picture(kitchen<0 ? "tabletop" : "kitchen-tops");
+            if (sheet==null) return true;
+            Rectangle view;
+            if (kitchen<0) view=TableViews[row,turn&3];
+            else
+            {
+                // Jug and mortar run anticlockwise on the sheet. Use a fixed
+                // scale per row so the narrow profiles keep their proportions.
+                int column=(kitchen==1 || kitchen==4 ? -turn : turn)&3;
+                view=new Rectangle(column*128+1,kitchen*128+1,126,126);
+            }
+            // Set the base down inside the slab, independent of the direction
+            // of the desk. A tall brush can project above its back edge.
+            int width=(int)Math.Round(Math.Min(box.Width*.76,box.Height*.79*view.Width/view.Height));
+            int height=width*view.Height/view.Width;
+            var target=new Rectangle(box.X+(box.Width-width)/2,box.Y+box.Height*3/4-height,width,height);
+            g.DrawImage(sheet,target,view,GraphicsUnit.Pixel);
+            return true;
+        }
+
         private bool FurnishingPart(Graphics g,string kind,Rectangle box)
         {
             if (kind!=DiveWorld.OfficeChair && kind!=DiveWorld.Desk && !DiveWorld.TopItem(kind)) return false;
+            if (TablePicture(g,kind,box,0)) return true;
             GraphicsState state=g.Save();
             g.TranslateTransform(box.X,box.Y);
             g.ScaleTransform(box.Width/64f,box.Height/64f);
@@ -82,9 +117,28 @@ namespace CapriDesktop
         {
             // Offset toward the back of the supporting slab. Turning the object
             // only rotates it around the centre of that usable surface.
-            int facing=World.Turn(World.At(support));
-            int offset=box.Width*(World.Kind(support)==DiveWorld.Desk ? 8 : 10)/64;
+            int anchor=World.At(support);
+            int facing=World.Turn(anchor);
+            if (anchor!=0)
+            {
+                Size size=World.Foot(World.Kind(anchor),facing);
+                int dx=DiveWorld.X(support)-DiveWorld.X(anchor),dy=DiveWorld.Y(support)-DiveWorld.Y(anchor);
+                Rectangle slab=FittingBox(anchor,new Rectangle(box.X-dx*box.Width,box.Y-dy*box.Height,
+                    size.Width*box.Width,size.Height*box.Height),size.Width,size.Height);
+                box=new Rectangle(slab.X+dx*slab.Width/size.Width,slab.Y+dy*slab.Height/size.Height,
+                    slab.Width/size.Width,slab.Height/size.Height);
+            }
+            string host=World.Kind(support);
+            if (host==DiveWorld.CounterTile || host=="neoni-straight-counter" || host=="neoni-corner-counter")
+            {
+                // Keep the basin and small appliances on the shallower worktop.
+                int inset=box.Height/9;
+                if ((facing&1)==0) { if (facing==2) box.Y+=inset; box.Height-=inset; }
+                else { if (facing==1) box.X+=inset; box.Width-=inset; }
+            }
+            int offset=box.Width*(host==DiveWorld.Desk ? 8 : 10)/64;
             box.Offset(new[]{0,offset,0,-offset}[facing],new[]{-offset,0,offset,0}[facing]);
+            if (TablePicture(g,kind,box,turn)) return;
             GraphicsState state=g.Save();
             g.TranslateTransform(box.X+box.Width/2f,box.Y+box.Height/2f);
             g.RotateTransform(turn*90);

@@ -100,6 +100,9 @@ namespace CapriDesktop
         int Worth(string name);
         string Line(string name, bool liked);
         string Pool(string heading);
+        // A line from a set the mod names by its situation: its own lines first, grown ones joining, kept under the
+        // mod's id apart from hers; the one said longest ago picked. API 33, "lines".
+        string Grown(string situation, string[] lines);
     }
 
     // Her act maths: a term added to an act's worth (-3 to 3) or a multiplier on it (0.25 to 2), each named, gone with
@@ -838,7 +841,8 @@ namespace CapriDesktop
 
     internal sealed partial class Mods
     {
-        internal const int Api = 32;
+        // API 34 installs the signed BlockPlacer launcher and its matching game together.
+        internal const int Api = 34;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =
@@ -857,6 +861,7 @@ namespace CapriDesktop
             { "hotkeys", "add keyboard shortcuts that work in any app" },
             { "music", "see what's playing, control your music apps and their volume, and hear how loud your PC's sound is" },
             { "mood", "add acts and change how much she likes them, and read how she feels" },
+            { "lines", "have her brains grow more lines for this mod's own moments, kept apart from hers" },
             { "slots", "take over parts of her files, the same as a drop-in pack" },
             { "pet", "charge for her food, add to her Tamagotchi menu, and see when she was fed" },
             { "models", "fetch OpenSCAD (22 MB, from its own site) and make 3D models with it on this PC" },

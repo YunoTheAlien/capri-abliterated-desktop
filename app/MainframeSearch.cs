@@ -45,7 +45,7 @@ namespace CapriDesktop
         }
 
         // The settings the words find, best first: their name as she shows it or in English, then their panel, then their
-        // tip. Only switches, sliders, keys and boxes on the page, shown, and in a panel.
+        // tip. Include controls hidden by a fold, but skip disabled layout rows.
         internal List<Control> FindSettings(string words)
         {
             List<Control> found = new List<Control>();
@@ -58,7 +58,15 @@ namespace CapriDesktop
                 SettingHint hint;
                 Panel panel;
                 // Settings someone can use, not the names beside them, which carry the same help.
-                if (!Steerable(control) || !panelOf.TryGetValue(control, out panel) || !hints.TryGetValue(control, out hint) || !control.Visible || dropped.Contains(control)) continue;
+                if (!Steerable(control) || !panelOf.TryGetValue(control, out panel) || dropped.Contains(control)) continue;
+                if (!control.Visible && !(panel.Folded && foldHidden.Contains(control))) continue;
+                if (inlineOptions.ContainsKey(control))
+                {
+                    if (Has(control.AccessibleName, want)) named.Add(control);
+                    else if (Has(panel.Id, want)) paneled.Add(control);
+                    continue;
+                }
+                if (!hints.TryGetValue(control, out hint)) continue;
                 string shown = hint.Label != null ? hint.Label.Text : control.Text;
                 if (Has(shown, want) || Has(hint.Title, want)) named.Add(control);
                 else if (Has(panel.Head.Shown, want) || Has(panel.Id, want)) paneled.Add(control);
@@ -82,6 +90,7 @@ namespace CapriDesktop
             Panel panel;
             hints.TryGetValue(control, out hint);
             panelOf.TryGetValue(control, out panel);
+            if (inlineOptions.ContainsKey(control)) return control.AccessibleName + "  -  " + panel.Head.Shown;
             string name = hint != null && hint.Label != null && hint.Label.Text.Length > 0 ? hint.Label.Text : control.Text.Length > 0 ? control.Text : hint != null ? hint.Title : control.AccessibleName;
             return (name ?? "").Trim() + (panel != null ? "  -  " + panel.Head.Shown : "");
         }
@@ -145,6 +154,7 @@ namespace CapriDesktop
             if (control == null || !panelOf.ContainsKey(control)) return;
             HideSearch();
             if (!paged) ShowSettings(true);
+            if (panelOf[control].Folded) ToggleFold(panelOf[control]);
             int top = StackTop(control);
             ScrollPage(Math.Max(0, top - pageView / 3));
             if (Steerable(control)) Hold(control);

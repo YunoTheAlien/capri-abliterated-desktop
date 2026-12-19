@@ -40,7 +40,7 @@ namespace CapriDesktop
         // What a mod downloads in all: its file, its page and its pictures. KB, or MB past 1024 KB.
         internal static string SizeOf(ModListing listing)
         {
-            long all = listing.Size + listing.WebSize + listing.ArtSize;
+            long all = listing.Size + listing.WebSize + listing.ArtSize + listing.GameSize;
             return all < 1024L * 1024 ? Math.Max(1, all / 1024) + " KB" : (all / (1024.0 * 1024)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " MB";
         }
 

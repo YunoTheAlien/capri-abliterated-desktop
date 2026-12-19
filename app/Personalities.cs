@@ -735,8 +735,9 @@ namespace CapriDesktop
             }
             // On the other side, the names that go with what her set pulled in, when her role gives (the chain's step 7).
             if (Brain.SenpaiLive) { try { foreach (string one in OwnSet.Calls(Under ?? Chosen)) if (!found.Contains(one)) found.Add(one); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+            // "you" in a list is never one of them: as a name it read "Good you." (Them.IsYou); the rest of the list stays.
             for (int at = found.Count - 1; at >= 0; at--)
-                if (string.IsNullOrWhiteSpace(found[at]) || found[at].TrimStart().StartsWith(">", StringComparison.Ordinal)) found.RemoveAt(at);
+                if (string.IsNullOrWhiteSpace(found[at]) || found[at].TrimStart().StartsWith(">", StringComparison.Ordinal) || Them.IsYou(found[at])) found.RemoveAt(at);
             return found.ToArray();
         }
 

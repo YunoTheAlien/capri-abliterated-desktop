@@ -289,7 +289,7 @@ namespace CapriDesktop
                 WindowMoving(false);
                 if (keyed[0] != asked[0] || keyed[1] != asked[1]) return "a move by the keyboard was put under the mouse at " + keyed[0] + "," + keyed[1];
                 bool right = put[0] == from.X + 37 && put[1] == from.Y + 11 && put[2] - put[0] == Width && put[3] - put[1] == Height;
-                string fallback = moveFrames.FallbackCheck() ?? moveFrames.RetryCheck() ?? FramePace.DozeCheck();
+                string fallback = moveFrames.FallbackCheck() ?? moveFrames.RetryCheck() ?? FramePace.FrameWaitCheck() ?? FramePace.DozeCheck();
                 if (fallback != null) return fallback;
                 return right ? null : "a move went to " + put[0] + "," + put[1] + " (" + (put[2] - put[0]) + " x " + (put[3] - put[1]) + "), not under the mouse at " + (from.X + 37) + "," + (from.Y + 11) + " (" + Width + " x " + Height + "), after " + waited.ToString("0.0") + " ms";
             }

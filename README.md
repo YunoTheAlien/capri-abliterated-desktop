@@ -42,6 +42,8 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 
 ## What this build adds
 
+DesktopNeon 0.10.160 downloads large mod artwork in parts and checks each part before installation. Neoni reviews her writing for repeated sentences. In Neoni Dive, explore the seasonal town or use Trees in Build to paint a treeline.
+
 DesktopNeon 0.10.128 brings more seated poses and touch zones for model packs. Browse mods handles large downloads in parts and refreshes model previews. Choose Update mods for Neoni Dive and its town, MapMaker and BlockPlacer. Setup can now update an existing installation even if you renamed its folder.
 
 <p align="center"><sub>Everything in this part is in this build and not in Lachy's 0.9.7. For his own features, see <a href="https://github.com/lachydotmcg/capri-desktop">his original</a>.</sub></p>

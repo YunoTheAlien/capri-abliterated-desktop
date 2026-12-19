@@ -1,0 +1,369 @@
+using System.Numerics;
+using static BlockPlacer.Gameplay.Tile;
+
+namespace BlockPlacer.Gameplay;
+
+public readonly record struct Contact(Cell Target,Cell Before,Tile Kind);
+// Combined once when the player's equipped rig changes. No timers per item.
+public readonly record struct FlightAssist(int Climb,int Descent){
+    public FlightAssist Merge(FlightAssist other)=>new(Math.Max(Climb,other.Climb),
+        Descent==0?other.Descent:other.Descent==0?Descent:Math.Min(Descent,other.Descent));
+    public float Step(float velocity,float dt){
+        if(Climb>0)return Math.Min(Math.Clamp(Climb,1,12),velocity+18*dt);
+        return Math.Max(Descent>0?-Math.Clamp(Descent,1,12):-30,velocity-24*dt);
+    }
+}
+
+public sealed partial class ExplorerState
+{
+    public Vector3 Feet {get;set;}
+    public float Yaw {get;set;}=1.22f;
+    public float Pitch {get;set;}=-.39f;
+    public double Distance {get;set;}
+    public double Seconds {get;set;}
+    public const int Full=20;
+    public double Food {get;set;}=Full;
+    public static int Nourishment(Tile t)=>t switch{
+        CosmicMushroom=>5,Carrot or Potato=>3,CrystalCarrot or CrystalPotato=>5,CrystalApple=>6,CrystalBerries=>4,
+        Roast=>7,Apple=>4,Berries=>2,Bread=>6,MushroomPie=>8,BerryTart=>8,ApplePie=>10,_=>0
+    };
+    public bool Eat(){
+        var item=Held();
+        int amount=Nourishment(item);
+        if(Creative || amount==0 || Food>Full-1 || !Bag.ContainsKey(item))return false;
+        Food=Math.Min(Full,Food+amount);
+        Spend(item);
+        return true;
+    }
+    public bool ThirdPerson {get;set;}
+    public bool Particles {get;set;}=true;
+    public const int MaxHorizontal=6,MaxVertical=12;
+    public int HorizontalRegions {get;set;}=2;
+    public int VerticalRegions {get;set;}=2;
+    public int Gathered {get;set;}
+    public int Built {get;set;}
+    public int Selected {get;set;}
+    public bool Creative {get;set;}
+    public Dictionary<Tile,int> Bag {get;set;}=[];
+    public Vector3 Eye()=>Feet+new Vector3(0,1.58f,0);
+    public Vector3 Direction()=>new(MathF.Sin(Yaw)*MathF.Cos(Pitch),MathF.Sin(Pitch),-MathF.Cos(Yaw)*MathF.Cos(Pitch));
+    // Feet are the centre of the bottom face. Move one axis at a time
+    // so contact with a wall still lets us slide along it.
+    const float radius=.30f,height=1.78f;
+    static readonly Vector3 low=new(-radius,0,-radius),high=new(radius,height,radius);
+    float vertical;
+    public bool Falling=>vertical<0;
+    public bool MovingVertically()=>vertical!=0;
+    public bool Touches(Cell p){
+        var a=Feet+low;var b=Feet+high;
+        return a.X<p.X+1 && a.Y<p.Y+1 && a.Z<p.Z+1 && b.X>p.X && b.Y>p.Y && b.Z>p.Z;
+    }
+    static readonly Vector3 half=(high-low)*.5f,offset=(low+high)*.5f;
+    static Vector3 FromCell(Vector3 p,Cell c)=>p-new Vector3(c.X,c.Y,c.Z);
+    static bool Collides(Valley land,Vector3 pos){
+        var a=Cell.At(pos+low+new Vector3(.0001f));var b=Cell.At(pos+high-new Vector3(.0001f));
+        for(int z=a.Z;z<=b.Z;z++)for(int y=a.Y;y<=b.Y;y++)for(int x=a.X;x<=b.X;x++){
+            var t=land.Block(x,y,z);
+            if(!Valley.Solid(t))continue;
+            var cell=new Cell(x,y,z);
+            if(!ColonyBlocks.Shaped(t) || land.DesignAt(cell)!.Overlaps(FromCell(pos,cell)+offset,half-new Vector3(.0001f)))return true;
+        }
+        return false;
+    }
+    // Only sweep the cells touched by this axis move. A thin rail must stop
+    // the player even if a substep would carry them past its surface.
+    static float Travel(Valley land,Vector3 from,int axis,float delta,out bool custom){
+        Vector3 ray=default;ray[axis]=Math.Sign(delta);
+        var to=from+ray*Math.Abs(delta);
+        var a=Cell.At(Vector3.Min(from,to)+low+new Vector3(.0001f));
+        var b=Cell.At(Vector3.Max(from,to)+high-new Vector3(.0001f));
+        float distance=Math.Abs(delta);
+        custom=false;
+        for(int z=a.Z;z<=b.Z;z++)for(int y=a.Y;y<=b.Y;y++)for(int x=a.X;x<=b.X;x++){
+            var t=land.Block(x,y,z);
+            if(!Valley.Solid(t))continue;
+            var cell=new Cell(x,y,z);
+            var relative=FromCell(from,cell);
+            if(ColonyBlocks.Shaped(t)){
+                var extents=half-new Vector3(.0001f);extents[axis]=half[axis]-.00001f;
+                if(land.DesignAt(cell)!.Hit(relative+offset,extents,ray,ref distance)){
+                    // Leave clearance for float rounding when travelling along a slope.
+                    distance=Math.Max(0,distance-.00003f);custom=true;
+                }
+            }else{
+                float gap=delta>0?-relative[axis]-high[axis]:relative[axis]+low[axis]-1;
+                if(gap<distance){distance=Math.Max(0,gap);custom=false;}
+            }
+        }
+        return distance*ray[axis];
+    }
+    bool MoveAxis(Valley land,int axis,float delta,bool edge){
+        if(delta==0)return true;
+        var next=Feet;
+        float step=Travel(land,Feet,axis,delta,out bool custom);
+        bool free=step==delta;
+        next[axis]+=step;
+        if(!free && axis!=1 && vertical==0 && land.HasDesigns &&
+            (custom || OnDesign(land)) && Collides(land,Feet-Vector3.UnitY*.001f)){
+            var raised=Feet+Vector3.UnitY*Travel(land,Feet,1,.501f,out _);
+            if(Travel(land,raised,axis,delta,out _)==delta){
+                raised[axis]+=delta;
+                raised.Y+=Travel(land,raised,1,Feet.Y-raised.Y,out _);
+                if(raised.Y>Feet.Y && !Collides(land,raised)){next=raised;free=true;}
+            }
+        }
+        if(!edge || Collides(land,next-Vector3.UnitY*.05f))Feet=next;
+        return free;
+    }
+    bool OnDesign(Valley land){
+        var a=Cell.At(Feet+low-Vector3.UnitY*.001f);var b=Cell.At(Feet+high);
+        for(int x=a.X;x<=b.X;x++)for(int z=a.Z;z<=b.Z;z++)
+            if(ColonyBlocks.Shaped(land.Block(x,a.Y,z)))return true;
+        return false;
+    }
+    public void Walk(Valley land,float dt,Vector2 input,bool jump=false,bool run=false,bool sneak=false,FlightAssist held=default,FlightAssist falling=default,bool fly=false){
+        var before=Feet;
+        if(input.LengthSquared()>1)input=Vector2.Normalize(input);
+        var (sin,cos)=MathF.SinCos(Yaw);
+        var dir=new Vector2(input.X*cos+input.Y*sin,input.X*sin-input.Y*cos);
+        for(float left=Math.Clamp(dt,0,.25f);left>.000001f;left-=.01f){
+            float t=Math.Min(left,.01f);
+            if(fly && Creative && land.Flat){
+                vertical=0;
+                float travel=t*(run?16:8);
+                MoveAxis(land,0,travel*dir.X,false);
+                MoveAxis(land,2,travel*dir.Y,false);
+                MoveAxis(land,1,travel*((jump?1:0)-(sneak?1:0)),false);
+                continue;
+            }
+            bool immersed=Valley.Pool(land.Block(Cell.At(Feet+Vector3.UnitY*.45f)));
+            bool grounded=vertical<=0 && Collides(land,Feet-Vector3.UnitY*.001f);
+            if(immersed)vertical=jump?5.8f:Math.Max(-2.6f,vertical-9*t);
+            else if(grounded && !jump)vertical=0;
+            else{
+                if(grounded && jump)vertical=8.2f;
+                var assist=jump?held:default;
+                if(vertical<0)assist=assist.Merge(falling);
+                vertical=assist.Step(vertical,t);
+            }
+            var step=dir*((sneak?1.3f:run && (Creative || Food>0)?6.5f:4.3f)*(immersed?.55f:1)*t);
+            bool edge=sneak && grounded && !jump;
+            MoveAxis(land,0,step.X,edge);MoveAxis(land,2,step.Y,edge);
+            if(!MoveAxis(land,1,vertical*t,false))vertical=0;
+        }
+        double walked=new Vector2(Feet.X-before.X,Feet.Z-before.Z).Length();
+        Distance+=walked;
+        if(!Creative)Food=Math.Max(0,Food-walked*(run && !sneak?2:1)/120);
+    }
+
+    public Contact? Trace(Valley land)=>Trace(land,out _);
+    public Contact? Trace(Valley land,out float range,bool surface=false)=>Trace(land,Direction(),out range,surface);
+    internal Contact? Trace(Valley land,Vector3 dir,out float range,bool surface=false){
+        range=5.5f;
+        var o=Eye();
+        int sx=Math.Sign(dir.X),sy=Math.Sign(dir.Y),sz=Math.Sign(dir.Z);
+        static float First(float p,float v)=>v==0?float.PositiveInfinity:(MathF.Floor(p)+(v>0?1:0)-p)/v;
+        float x=First(o.X,dir.X),y=First(o.Y,dir.Y),z=First(o.Z,dir.Z);
+        var cell=Cell.At(o);
+        if(land.DesignAt(cell) is {} inside && inside.Hit(FromCell(o,cell),Vector3.Zero,dir,ref range))
+            return new(cell,cell,land.Block(cell));
+        for(float d=0;d<=5.5f;){
+            var previous=cell;
+            if(x<=y && x<=z){d=x;x+=Math.Abs(1/dir.X);cell+=new Cell(sx,0,0);}
+            else if(y<=z){d=y;y+=Math.Abs(1/dir.Y);cell+=new Cell(0,sy,0);}
+            else{d=z;z+=Math.Abs(1/dir.Z);cell+=new Cell(0,0,sz);}
+            if(d>5.5f || !Valley.Inside(cell))break;
+            var b=land.Block(cell);
+            if(b==Air || Valley.Pool(b) && !surface)continue;
+            if(ColonyBlocks.Shaped(b)){
+                float until=Math.Min(5.5f,Math.Min(x,Math.Min(y,z))+.0001f);
+                if(!land.DesignAt(cell)!.Hit(FromCell(o,cell),Vector3.Zero,dir,ref until))continue;
+                range=until;
+                return new(cell,previous,b);
+            }
+            if(Valley.Loose(b) || b==Spot || Valley.CastingProp(b)){
+                float top=cell.Y+Valley.PropHeight(b);
+                if(Math.Min(o.Y+d*dir.Y,o.Y+Math.Min(x,Math.Min(y,z))*dir.Y)>top)continue;
+            }
+            range=d;
+            return new(land.Hub(cell),previous,b);
+        }
+        return null;
+    }
+    public Contact? PlacementTarget(Valley land)=>
+        Trace(land,out _,Valley.Wheel(Held()) || Held()==BuilderHammer && Valley.Wheel(BuildChoice));
+    public string? Place(Valley land,bool spot,ExplorerState other,BlockDesign? design=null){
+        if(PlacementTarget(land) is not Contact h)return "Out of reach";
+        bool extend=ExtendShaft(land,h);
+        if(!extend && HandleSite(land,h,out var siteResult))return siteResult;
+        if(!extend && land.OrderAt(h.Target) is {} order)return WorkOrder(land,h,order);
+        if(h.Kind==RipeBush && Held()!=Clippers && !Creative){
+            land.Set(h.Target,BerryBush);land.Sow(h.Target,BerryBush);
+            Give(Berries,Random.Shared.Next(2,5));Gathered++;return null;
+        }
+        if(Valley.CosmicStarter(h.Kind) || h.Kind is CarrotTop or PotatoEye or BerryBush or Sprout or GreenWheat or Sapling or BirchSapling)return "Still growing";
+        if(Valley.Loose(h.Kind))return Harvest(land,h)?null:"Needs a tool";
+        Tile item=spot?Spot:Held()==BuilderHammer?BuildChoice:Held();
+        if(!extend && Valley.Station(h.Kind) || h.Kind==Chest)return "Open the work surface";
+        if(!spot && Held()==BuilderHammer && !Plans.Contains(item))return "Choose a blueprint";
+        if(!Valley.CanPlace(item))return "Choose a block";
+        if(ColonyBlocks.Decor(item))design=ColonyBlocks.Shape(item,((int)MathF.Round(Yaw/(MathF.PI/2))&3)+(h.Before.Y<h.Target.Y?4:0));
+        if(item==CustomBlock && design==null)return "Save a design in Block editor first";
+        int radius=Valley.WheelRadius(item);
+        bool shaftX=(radius>0 || item==Axle) && h.Before.X!=h.Target.X && h.Before.Y==h.Target.Y && h.Before.Z==h.Target.Z;
+        if(radius>0){
+            if(h.Before.Y>h.Target.Y)h=h with{Before=h.Before+new Cell(0,radius,0)};
+            else if(radius>1 && shaftX && h.Before.X<h.Target.X)h=h with{Before=h.Before+new Cell(-1,0,0)};
+            else if(radius>1 && h.Before.Z<h.Target.Z)h=h with{Before=h.Before+new Cell(0,0,-1)};
+            if(!land.WheelClear(h.Before,item,this,other,shaftX))return "Clear space for "+WorkshopRecipes.Name(item);
+        }
+        if(land.Reserved(h.Before))return "Reserved building space";
+        if(land.OnTrack(h.Before))return "Clear the transport route first";
+        if(land.InBelt(h.Before))return "Clear the drive belt first";
+        if(!Valley.Inside(h.Before) || land.Block(h.Before) is not (Air or Water or Lava))return "No room";
+        bool sow=Valley.CosmicStarter(item) || item is CarrotTop or PotatoEye or Seeds or BerryBush or Sapling or BirchSapling;
+        if((item==Pedestal || Valley.CastingProp(item) || Valley.Station(item) || Valley.Loose(item) || sow) && h.Before.Y<=h.Target.Y)return "Choose the top of a block";
+        if(sow && (!(Valley.Soil(h.Kind) || Valley.CosmicStarter(item) && h.Kind==GlowSoil) || land.Block(h.Before)!=Air))return Valley.CosmicStarter(item)?"Plant on glow soil, grass or dirt":"Plant on grass or dirt";
+        if(item==Cactus && (h.Kind!=Sand || land.Block(h.Before)!=Air))return "Plant on sand";
+        if(Valley.Solid(item) && land.Animals.Occupied(h.Before))return "Animal in the way";
+        bool Occupied(ExplorerState p)=>ColonyBlocks.Shaped(item)
+            ?design!.Overlaps(FromCell(p.Feet,h.Before)+offset,half-new Vector3(.0001f))
+            :p.Touches(h.Before);
+        if(Valley.Solid(item) && (Occupied(this) || Occupied(other)))return "Someone is in the way";
+        var drive=!Creative && Valley.Wheel(item)?Fitted(item)?.Drive:null;
+        if(!Creative){
+            if(spot){
+                if(!Supplies(land,false).Ready(Spot))return "Need 3 pebbles and 4 sticks";
+                Supplies(land,false).Pay(Recipes[Spot],1);
+            }else if(Bag.ContainsKey(item))Spend(item);
+            else if(Held()==BuilderHammer && Plans.Contains(item)){
+                land.BeginBuild(h.Before,new(item,[]),shaftX);return null;
+            }else return "Out of blocks";
+        }
+        Tile placed=item==Seeds?Sprout:item;
+        if(ColonyBlocks.Shaped(item))land.SetDesign(h.Before,design!,item);
+        else land.Set(h.Before,placed,shaftX:shaftX);
+        if(drive!=null)land.DriveAt(h.Before)!.Restore(drive);
+        if(sow)land.Sow(h.Before,placed);
+        Built++;return null;
+    }
+    static bool WoodTarget(Tile t)=>t is JoinerBench or Starwood or Log or Birch or Planks or Table or Chest or Shingle or Axle or WoodGear or IronGear or CastGear or Watermill or Wheel3 or Wheel5 or Wheel7 or DoubleBellows;
+    static bool RockTarget(Tile t)=>t is Stonecutter or PrismBase or PrismTip or GrottoStone or Stone or Cobble or Brick or Flagstone or Coal or Copper or Iron or Gold or Diamond or Oven or Forge or MatterForge or Anvil or TripHammer or HandStone or EtchingTank or SolderBench or CopperRoof or Pedestal;
+    public int Milliseconds(Tile t){
+        if(Valley.Detail(t) && t!=Ward)return 0;
+        if(t is BuildSite or HotCrucible)return 0;
+        if(Creative)return 110;
+        return t switch{
+            var plant when Valley.Loose(plant)=>150, StarLeaves or Leaves or Aspen=>Held()==Clippers?StrikeTime(Clippers):370,
+            _ when WoodTarget(t)=>Held()==Hatchet?StrikeTime(Hatchet):0,
+            _ when RockTarget(t)
+                =>Held() switch{IronPick or Pick=>StrikeTime(Held()),_=>0},
+            _=>490
+        };
+    }
+    public bool Harvest(Valley land,Contact hit){
+        if(land.Reserved(hit.Target))return false;
+        if(land.TransportBusy(hit.Target))return false;
+        if(land.Pulley(hit.Target) is {} belt && land.Line(belt).Loaded)return false;
+        if(land.OrderAt(hit.Target)!=null || land.OrderAt(hit.Target+new Cell(0,1,0))!=null || land.Block(hit.Target+new Cell(0,1,0))==HotCrucible)return false;
+        var source=land.Original(hit.Target);
+        if(land.Animals.Displayed(hit.Target)!=null || Trace(land)!=hit || Milliseconds(source)==0 || land.Contents(hit.Target)?.Count>0)return false;
+        if(!Creative && land.DriveAt(hit.Target)!=null && Bag.GetValueOrDefault(source)>=100000000)return false;
+        if(!Creative && land.Pulley(hit.Target)!=null && Bag.GetValueOrDefault(DriveBelt)>=100000000)return false;
+        if(!Creative && (WoodTarget(source) || RockTarget(source)) && !UseEdge())return false;
+        if(!Creative && land.DriveAt(hit.Target) is {} drive){
+            var assembly=new FittedPart(source){Drive=drive.Save() with {Braked=true}};
+            FittedStock.Append(Bag,source,[new(assembly,1)]);
+        }
+        if(!Creative && land.Pulley(hit.Target)!=null){
+            Give(DriveBelt);
+        }
+        Cell above=hit.Target+new Cell(0,1,0);
+        var extra=land.Block(above);
+        if(extra==Cactus){
+            int height=1;
+            while(height<3 && land.Block(above.X,above.Y+height,above.Z)==Cactus)height++;
+            for(int i=height-1;i>0;i--){land.Set(above+new Cell(0,i,0),Air);Drop(Cactus);}
+        }
+        land.Set(hit.Target,Air);
+        if(Valley.Loose(extra) || extra is Spot or MillCasting or SandMould or GearMould or PouredGear or Crucible){land.Set(above,Air);Drop(extra);}
+        Drop(source);
+        return true;
+    }
+    // Only committed stages change the world. Resume after an interrupted
+    // strike from the last threshold, keeping the original material for loot.
+    public double Progress(Valley land,Contact h)=>Creative?0:(land.Original(h.Target),h.Kind) switch{
+        (Stone,Cobble)=>.30,(Stone,Gravel)=>.60,(Grass,Dirt)=>.50,_=>0
+    };
+    public Contact Wear(Valley land,Contact h,double progress){
+        if(Creative || land.Reserved(h.Target) || land.Block(h.Target)!=h.Kind)return h;
+        var source=land.Original(h.Target);
+        if(Milliseconds(source)==0 || progress<=Progress(land,h) || Trace(land)!=h)return h;
+        var next=source switch{
+            Stone when progress>=.60=>Gravel,Stone when progress>=.30=>Cobble,
+            Grass when progress>=.50=>Dirt,_=>h.Kind
+        };
+        if(next!=h.Kind)land.Set(h.Target,next,source);
+        return h with {Kind=next};
+    }
+    void Drop(Tile kind){
+        if(Creative)return;
+        Gathered++;
+        if(Held()==Clippers && kind is BerryBush or RipeBush){Give(BerryBush);return;}
+        if(Held()==Clippers && kind is GlowSoil or StarLeaves or Bellcap or GlowReed or Leaves or Aspen or Grass or Flower or Tuft){
+            Give(kind);return;
+        }
+        foreach(var part in HarvestParts[kind])
+            if(part.Chance>=1 || Random.Shared.NextDouble()<part.Chance)
+                Give(part.Item,Random.Shared.Next(part.Min,part.Max+1));
+    }
+    public readonly record struct Part(Tile Item,int Min=1,int Max=1,double Chance=1);
+    // Native subset of harvest.js. No automatic full-cube fallback for new tiles.
+    public static readonly IReadOnlyDictionary<Tile,Part[]> HarvestParts=new Dictionary<Tile,Part[]>{
+        [Ward]=[new(Ward)],
+        [Funnel]=[new(Funnel)],[Hopper]=[new(Hopper)],[ItemFilter]=[new(ItemFilter)],[PoweredGrinder]=[new(PoweredGrinder)],
+        [Splitter]=[new(Splitter)],[MechanicalArm]=[new(MechanicalArm)],[ProgramBlock]=[new(ProgramBlock)],
+        [Axle]=[new(Axle)],[WoodGear]=[new(Axle),new(WoodGear)],[IronGear]=[new(Axle),new(IronGear)],
+        [CastGear]=[new(Axle),new(CastGear)],[TripHammer]=[new(TripHammer)],
+        [Watermill]=[new(Watermill)],[Wheel3]=[new(Wheel3)],[Wheel5]=[new(Wheel5)],[Wheel7]=[new(Wheel7)],[DoubleBellows]=[new(DoubleBellows)],[MillCasting]=[new(GearCasting),new(Crucible)],
+        [BuildSite]=[],[SandMould]=[new(SandMould)],[GearMould]=[new(SandMould)],
+        [PouredGear]=[new(GearCasting)],[Crucible]=[new(Crucible)],[HotCrucible]=[],
+        [CustomBlock]=[new(Planks)],
+        [Lightvine]=[new(Fibre),new(StarShard,1,1,.14)],[GlowFern]=[new(Fibre),new(Seeds,1,1,.2)],
+        [PrismCluster]=[new(StarShard,1,3)],[PrismBase]=[new(StarShard,2,4)],[PrismTip]=[new(StarShard,1,3)],
+        [GrottoStone]=[new(Pebble,2,4),new(StarShard,1,1,.08)],[GlowSoil]=[new(Dirt),new(StarSpores,1,1,.08)],
+        [Starwood]=[new(Starwood),new(Bark)],[StarLeaves]=[new(Litter),new(Stick),new(CrystalApple,1,1,.12)],
+        [GlowCap]=[new(CosmicMushroom)],[GlowGills]=[new(StarSpores)],[GlowRim]=[new(StarShard)],
+        [GlowStem]=[new(Fibre,1,2)],[Starcap]=[new(CosmicMushroom),new(StarSpores)],
+        [StarCluster]=[new(CosmicMushroom,2,3),new(StarSpores)],
+        [StarAppleBush]=[new(CrystalApple,2,3),new(StarPip)],[StarBerryBush]=[new(CrystalBerries,2,3),new(StarCutting)],
+        [StarPotatoes]=[new(CrystalPotato,2,3),new(StarEye)],[StarCarrots]=[new(CrystalCarrot,2,3),new(StarTop)],
+        [StarPip]=[new(StarPip)],[StarCutting]=[new(StarCutting)],[StarEye]=[new(StarEye)],[StarTop]=[new(StarTop)],[StarSpores]=[new(StarSpores)],
+        [CrystalApple]=[new(CrystalApple)],[CrystalBerries]=[new(CrystalBerries)],
+        [CrystalCarrot]=[new(CrystalCarrot)],[CrystalPotato]=[new(CrystalPotato)],[CosmicMushroom]=[new(CosmicMushroom)],
+        [Flint]=[new(Flint)], [Rock]=[new(Pebble,2,4),new(Flint,1,1,.1)], [Branch]=[new(Stick,1,2),new(Bark)],
+        [Stone]=[new(Pebble,2,4)], [Cobble]=[new(Pebble,2,4)], [Flagstone]=[new(Pebble,2,4)],
+        [Gravel]=[new(LooseGravel,2,4),new(Flint,1,1,.15),new(Bone,1,1,.12)],
+        [Grass]=[new(Dirt),new(Seeds,1,1,.25),new(Flower,1,1,.1)],
+        [Dirt]=[new(Dirt),new(Pebble,1,1,.1)], [Sand]=[new(Sand),new(Shell,1,1,.03)],
+        [CarrotTop]=[new(CarrotTop)],[PotatoEye]=[new(PotatoEye)],
+        [RipeCarrots]=[new(Carrot,2,3),new(CarrotTop)],[RipePotatoes]=[new(Potato,2,3),new(PotatoEye)],
+        [Tuft]=[new(Fibre),new(Seeds,1,1,.5),new(CarrotTop,1,1,.18),new(PotatoEye,1,1,.18)], [Flower]=[new(Flower),new(Seeds,1,1,.25)],
+        [Leaves]=[new(Stick,1,2),new(Litter,1,2),new(Apple,1,1,.03),new(Sapling,1,1,.12)],
+        [Aspen]=[new(Stick,1,2),new(Litter,1,2),new(BirchSapling,1,1,.12)],
+        [Log]=[new(Log),new(Bark,1,1,.2)], [Birch]=[new(Birch),new(Bark,1,1,.2)],
+        [Chest]=[new(Chest)], [Planks]=[new(Planks)], [Shingle]=[new(Shingle)], [Brick]=[new(LooseBrick,2,4)],
+        [Snow]=[new(Snowball,2,4)], [Ice]=[new(IceShard,1,3)], [Glass]=[new(Shard,2,4)],
+        [Iron]=[new(Pebble,1,2),new(RawIron)], [Copper]=[new(Pebble,1,2),new(RawCopper)],
+        [Gold]=[new(Pebble,1,2),new(RawGold)], [Diamond]=[new(Pebble,1,2),new(Gem)],
+        [Coal]=[new(Pebble,1,2),new(CoalPiece)],
+        [Sprout]=[new(Seeds)], [GreenWheat]=[new(Seeds)], [RipeWheat]=[new(Wheat,1,2),new(Seeds,1,3)],
+        [RipeBush]=[new(Berries,2,4),new(Stick)], [BerryBush]=[new(Stick)],
+        [Sapling]=[new(Sapling)], [BirchSapling]=[new(BirchSapling)], [Mushrooms]=[new(Mushroom,1,2)],
+        [Bellcap]=[new(Mushroom)],[GlowReed]=[new(Fibre)],[StarQuartz]=[new(Shard),new(StarShard,1,3)],
+        [Pedestal]=[new(Pedestal)], [ClayBank]=[new(Clay,2,4)], [Cactus]=[new(Cactus)], [Oven]=[new(Oven)], [Forge]=[new(Forge)], [MatterForge]=[new(MatterForge)], [CopperRoof]=[new(CopperRoof)],
+        [Spot]=[new(Pebble,3,3),new(Stick,4,4)], [Table]=[new(Planks,2,3),new(Stick,1,2)], [Anvil]=[new(Anvil)],
+        [JoinerBench]=[new(JoinerBench)],[Stonecutter]=[new(Stonecutter)],
+        [EtchingTank]=[new(EtchingTank)], [HandStone]=[new(HandStone)], [SolderBench]=[new(SolderBench)]
+    }.Concat(ColonyBlocks.Items.Keys.Select(t=>new KeyValuePair<Tile,Part[]>(t,[new(t)]))).ToDictionary();
+}

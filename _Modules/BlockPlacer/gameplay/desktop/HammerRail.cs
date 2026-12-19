@@ -1,0 +1,187 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Media3D;
+using System.Numerics;
+using BlockPlacer.Gameplay;
+
+namespace BlockPlacer.Workshop;
+
+internal enum RailPlan { Cart,Train,Pylon,Signal,Hold,Stock,Through }
+
+sealed partial class LandView
+{
+    static readonly Dictionary<RailPlan,Model3D> railPictures=[];
+    internal static Viewport3D RailPreview(RailPlan plan,int size){
+        if(!railPictures.TryGetValue(plan,out var model)){
+            var b=new Batch();
+            if(plan==RailPlan.Train)model=StandingStock(RouteVisual.Armoured,true);
+            else if(plan==RailPlan.Through)model=RailSample("track",true);
+            else{
+                if(plan==RailPlan.Cart)b.Cart();
+                else if(plan==RailPlan.Pylon)b.Trestle(new(Vector3.Zero,Vector3.UnitX),-2,true);
+                else if(plan==RailPlan.Stock)b.DeviceArt(Tile.ProgramBlock,0,0,0,0,true);
+                else{
+                    var pos=b.SignalPost(new(Vector3.Zero,-Vector3.UnitX),.8f,1.35f)*32;
+                    b.C(plan==RailPlan.Hold?"!FFC636":"!FF4625",pos.X,pos.Y-5,pos.Z,5,10,11);
+                }
+                model=b.Build().Terrain;
+            }
+            railPictures[plan]=model;
+        }
+        return Framed(model,size,plan==RailPlan.Signal?new(5,1.6,2):new(3,2,5));
+    }
+}
+
+public sealed partial class WorkshopWindow
+{
+    bool returnPost;
+    RailPlan selectedRail;
+    RailPlan? hammerRail;
+    static readonly (RailPlan Plan,string Title,string Group,string Terms)[] railDesigns=[
+        (RailPlan.Cart,"Cart rail","Tracks","minecart narrow"),
+        (RailPlan.Train,"Train rail","Tracks","heavy freight ore hauler"),
+        (RailPlan.Pylon,"Pylon","Tracks","pier support trestle"),
+        (RailPlan.Through,"Through route","Tracks","destination route junction switch service stops"),
+        (RailPlan.Signal,"Rail signal","Signals","post indicator"),
+        (RailPlan.Hold,"Manual hold","Signals","stop release"),
+        (RailPlan.Stock,"Stock signal","Signals","chest assembly controller link")
+    ];
+
+    void RailChoices(WrapPanel items,DockPanel details){
+        noticePanel.Visibility=Visibility.Collapsed;
+        items.Children.Clear();details.Children.Clear();
+        var choices=railDesigns.Where(d=>planOwner==0 && (blueprintCategory=="" || d.Group==blueprintCategory) &&
+            (d.Title+" "+d.Group+" "+d.Terms).Contains(blueprintQuery.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
+        if(choices.Length==0){
+            items.Children.Add(Text("No matching plans",14,muted));return;
+        }
+        var chosen=choices.FirstOrDefault(d=>d.Plan==selectedRail,choices[0]);
+        selectedRail=chosen.Plan;
+        foreach(var d in choices){
+            var card=new StackPanel();
+            card.Children.Add(LandView.RailPreview(d.Plan,62));
+            var text=Compact(d.Title,12,bright,true);text.TextAlignment=TextAlignment.Center;
+            text.Margin=new Thickness(0);
+            card.Children.Add(text);
+            var tile=OptionButton(card,()=>{selectedRail=d.Plan;RailChoices(items,details);},d.Plan==selectedRail);
+            tile.Width=111;tile.Height=86;tile.Padding=new Thickness(1);
+            System.Windows.Automation.AutomationProperties.SetName(tile,d.Title);
+            items.Children.Add(tile);
+        }
+        bool track=chosen.Plan is RailPlan.Cart or RailPlan.Train,heavy=chosen.Plan==RailPlan.Train;
+        string action=chosen.Plan switch{
+            RailPlan.Cart or RailPlan.Train=>"Build",RailPlan.Hold=>"Set hold",
+            RailPlan.Stock=>"Link signal",RailPlan.Through=>"Set route",_=>"Fit to rail"
+        };
+        var apply=VillageButton(action,()=>{
+            placeStructure=false;
+            Navigate(ActionId.Resume);
+            hammerRail=chosen.Plan;
+            OutdoorAim();
+        },true,ItemArt(Tile.BuilderHammer,20));
+        DockPanel.SetDock(apply,Dock.Bottom);details.Children.Add(apply);
+        var side=new StackPanel();details.Children.Add(side);
+        side.Children.Add(SectionBand("SELECTED"));
+        side.Children.Add(WithIcon(LandView.RailPreview(chosen.Plan,57),Compact(chosen.Title,15,gold,true)));
+        void Row(Tile icon,string value)=>side.Children.Add(WithIcon(ItemArt(icon,26),Compact(value,13,bright)));
+        if(track){
+            side.Children.Add(SectionBand("REQUIRED","16 blocks"));
+            Row(Tile.FreightRail,heavy?"3 rail kits":"1 rail kit");
+            Row(Tile.Chest,"Loading & delivery");
+            Row(Tile.Axle,"Powered loading end");
+            side.Children.Add(SectionBand("TRACK",heavy?"1.5 blocks":"0.75 blocks"));
+            side.Children.Add(WithIcon(LandView.RailPreview(RailPlan.Signal,27),Compact("Automatic signals",13,bright)));
+        }else if(chosen.Plan==RailPlan.Through){
+            side.Children.Add(SectionBand("STOPS"));
+            Row(Tile.Chest,"Loading chest");
+            Row(Tile.FreightRail,"Connected track");
+            Row(Tile.Chest,"Final delivery chest");
+            side.Children.Add(Text($"{RailKey("sneak")} + RMB source to clear",13,muted));
+        }else if(chosen.Plan is RailPlan.Pylon or RailPlan.Signal){
+            side.Children.Add(SectionBand("MOUNT"));
+            Row(Tile.FreightRail,"Snap to track");
+            if(chosen.Plan==RailPlan.Signal)
+                side.Children.Add(VillageButton(returnPost?"Side: return":"Side: outbound",()=>{
+                    returnPost=!returnPost;RailChoices(items,details);
+                }));
+            else Row(Tile.Stone,"Ground below");
+            side.Children.Add(Text($"{RailKey("sneak")} + RMB remove",13,muted));
+        }else if(chosen.Plan==RailPlan.Hold){
+            side.Children.Add(SectionBand("DEPARTURES"));
+            Row(Tile.FreightRail,"Hold or release");
+            side.Children.Add(Text("Select track",13,muted));
+        }else{
+            side.Children.Add(SectionBand("LINK","6 blocks"));
+            Row(Tile.ProgramBlock,"Assembly controller");
+            Row(Tile.Chest,"Watched chest");
+            Row(Tile.FreightRail,"Hold when stocked");
+        }
+    }
+
+    string RailKey(string action)=>keys[action] switch{
+        System.Windows.Input.Key.LeftCtrl=>"Ctrl",System.Windows.Input.Key.LeftShift=>"Shift",var key=>key.ToString()
+    };
+    string HammerRailHint(RailPlan plan)=>plan switch{
+        RailPlan.Cart or RailPlan.Train=>"Select loading chest",
+        RailPlan.Through=>programAt==null?"Select loading chest":"Select final delivery chest",
+        RailPlan.Pylon=>"Pylon · Select track",
+        RailPlan.Signal=>returnPost?"Return signal · Select track":"Outbound signal · Select track",
+        RailPlan.Hold=>"Hold or release · Select track",
+        _=>programAt==null?"Select controller":readAt==null?"Select chest":"Select track"
+    };
+
+    void RailPress(RailPlan plan,Contact? hit,float range,bool remove){
+        if(plan==RailPlan.Through){
+            if(hit is not {Kind:Tile.Chest} stop){Notice("Select a chest");return;}
+            if(!remove && programAt==null){
+                if(Land.Outbound(stop.Target) is not {Rail:true}){Notice("Choose a rail loading chest");return;}
+                programAt=stop.Target;
+                return;
+            }
+            var failure=Land.SetRailDestination(remove?stop.Target:programAt!.Value,remove?null:stop.Target);
+            if(failure!=null){Notice(failure);return;}
+            Notice(remove?"Local deliveries":"Through route set");
+            CancelProgramming();return;
+        }
+        if(plan is RailPlan.Cart or RailPlan.Train){
+            if(hit is not {Kind:Tile.Chest} start){Notice("Select loading chest");return;}
+            wideRail=plan==RailPlan.Train;
+            if(Land.Outbound(start.Target) is {} source && (!source.Rail || source.Heavy!=wideRail)){
+                Notice("Match the existing track");return;
+            }
+            routeStart=start.Target;kit=Tile.FreightRail;
+            TerrainView.Preview(routeStart,guides);
+            return;
+        }
+        if(plan==RailPlan.Stock){
+            if(programAt==null){
+                if(hit is {Kind:Tile.ProgramBlock} controller)programAt=controller.Target;
+                else Notice("Select controller");
+                return;
+            }
+            if(readAt==null){
+                if(hit is {Kind:Tile.Chest} chest)readAt=chest.Target;
+                else Notice("Select chest");
+                return;
+            }
+        }
+        if(Land.AimRail(Walker.Eye(),Walker.Direction(),range,true) is not {} snap){
+            Notice("Select track");return;
+        }
+        if(plan==RailPlan.Stock){
+            if(!Land.BindSignal(snap.Line,new(programAt!.Value,readAt!.Value,Tile.Air))){
+                Notice("Keep chest and track within six blocks");return;
+            }
+            Notice("Stock signal linked");CancelProgramming();return;
+        }
+        if(plan==RailPlan.Hold){
+            Land.HoldSignal(snap.Line,!snap.Line.Hold);
+            Notice(snap.Line.Hold?"Signal held":"Signal released");
+            CancelProgramming();return;
+        }
+        var kind=plan==RailPlan.Pylon?Valley.FittingKind.Pylon:
+            returnPost?Valley.FittingKind.Return:Valley.FittingKind.Signal;
+        string? issue=Land.FitRail(snap.Line,new(snap.Along,kind),remove);
+        Notice(issue??(remove?"Fitting removed":plan==RailPlan.Pylon?"Pylon added":"Signal added"));
+    }
+}

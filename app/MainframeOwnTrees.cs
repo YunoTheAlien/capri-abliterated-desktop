@@ -235,12 +235,13 @@ namespace CapriDesktop
             + "--Brains in use [lightPair] No cloud / No local\n--Local priority [buttonRow]\n---Secondary [buttonSmall] (command: cloud first)\n"
             + "---Primary [buttonSmall] (command: local first)\n";
 
-        // YOU: its keys in a row over its heading, then its rows, which are built a row lower and moved up with VOICE's once Hearing is built.
+        // YOU: its keys in a row over its heading, then its rows, which are built a row lower and moved up once Hearing is built.
         internal const string YouTree = "settings\n-YOU\n--MD editor [buttonSmall] x139 y53 w106 h22 (command: md editor)\n"
             + "--Her folder [buttonSmall] x251 y53 w105 h22 (command: her folder)\n--Her personality [buttonSmall] x28 y53 w105 h22 (command: personality menu)\n";
         internal const string YouRowsTree = "settings\n-YOU\n--What should she call you? [buttonRow] y110\n"
             + "---Get to know me [buttonSmall] x236 w120 (command: get to know)\n--Your name or a nickname [entry]\n"
-            + "--Save [buttonSmall] x280 y141 w76 h22 (command: save nickname)\n";
+            + "--Save [buttonSmall] x280 y141 w76 h22 (command: save nickname)\n"
+            + "--Pronouns [dropdown] y166 They/them (command: pronouns)\n";
 
         internal const string SoundsTree = "settings\n-SOUNDS\n--Chimes [switch] (command: chimes)\n--Sound set [sliderRow] (setting: sound set)\n"
             + "--Chime volume [sliderRow] (setting: chime volume)\n--Message sent [switch] (command: chime sent)\n--Heard you [switch] (command: chime heard)\n"
@@ -302,7 +303,7 @@ namespace CapriDesktop
                 { "confirm keys", delegate { ConfirmKeys(); } }, { "cancel keys", delegate { CancelKeys(); } }, { "push off", delegate { ClearPush(); } },
                 { "md editor", delegate { EditNotes(false); } }, { "her folder", delegate { capri.OpenHerFolder(); } },
                 { "personality menu", delegate { ShowPersonalityMenu(); } }, { "get to know", delegate { capri.GetToKnow(); } },
-                { "save nickname", delegate { UseNickname(); } }, { "weather", delegate { capri.ToggleWeather(); } }, { "remind me", delegate { capri.ToggleRemindMe(); } },
+                { "save nickname", delegate { UseNickname(); } }, { "pronouns", delegate { ShowPronouns(); } }, { "weather", delegate { capri.ToggleWeather(); } }, { "remind me", delegate { capri.ToggleRemindMe(); } },
                 { "chimes", delegate { capri.ToggleChimes(); } }, { "chime sent", delegate { capri.ToggleChime(Chime.Sent); } },
                 { "chime heard", delegate { capri.ToggleChime(Chime.Heard); } }, { "chime listening", delegate { capri.ToggleChime(Chime.Listening); } }, { "use custom", delegate { UseCustom(); } },
             };

@@ -127,7 +127,13 @@ namespace CapriDesktop
                 mainframe.PictureSettings(Path.Combine(output, "fold-voice.png"));
                 if (!mainframe.PanelFolded("VOICE") || !hidden.StartsWith("0 of", StringComparison.Ordinal) || (below != null && foldedTop >= belowTop) || preferences.PanelsFolded == null || !preferences.PanelsFolded.Contains("VOICE"))
                     wrong.Add("VOICE's heading didn't fold it: folded " + mainframe.PanelFolded("VOICE") + ", rows shown " + hidden + ", " + below + " from " + belowTop + " to " + foldedTop);
-                mainframe.ClickPanelHead("VOICE");
+                List<Control> results = mainframe.FindSettings("Typing sound");
+                if (results.Count == 0 || !mainframe.PanelFolded("VOICE")) wrong.Add("Search missed a folded row or opened it too early");
+                else
+                {
+                    mainframe.GoToSetting(results[0]);
+                    if (!results[0].Visible || mainframe.PanelFolded("VOICE")) wrong.Add("Picking a result left its section folded");
+                }
                 string back = mainframe.PanelRowsShown("VOICE");
                 if (mainframe.PanelFolded("VOICE") || back.StartsWith("0 of", StringComparison.Ordinal) || (below != null && mainframe.PanelTopOf(below) != belowTop))
                     wrong.Add("VOICE didn't open again: rows shown " + back + ", " + below + " at " + mainframe.PanelTopOf(below) + " for " + belowTop);
@@ -197,6 +203,12 @@ namespace CapriDesktop
         }
 
         private readonly HashSet<Control> foldWatched = new HashSet<Control>();
+
+        private void ForgetFoldRow(Control row)
+        {
+            if (foldWatched.Remove(row)) row.VisibleChanged -= FoldedRowShown;
+            if (foldHidden.Remove(row)) row.Visible = true;
+        }
 
         private void FoldedRowShown(object sender, EventArgs e)
         {

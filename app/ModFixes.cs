@@ -105,7 +105,13 @@ namespace CapriDesktop
         {
             Outcome outcome = new Outcome { File = file };
             byte[] bytes;
-            try { bytes = File.ReadAllBytes(file); }
+            try
+            {
+                // Large code imports must match an official file unchanged. Leave them to the streaming check.
+                if (string.Equals(Mods.Kind(file), Mods.CodeExtension, StringComparison.OrdinalIgnoreCase)
+                    && new FileInfo(file).Length > Mods.LargestCode) return outcome;
+                bytes = File.ReadAllBytes(file);
+            }
             catch (IOException) { return outcome; }
             catch (UnauthorizedAccessException) { return outcome; }
             string hash = Sha256(bytes), name = Path.GetFileName(file);

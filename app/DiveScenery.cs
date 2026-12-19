@@ -24,6 +24,37 @@ namespace CapriDesktop
         };
         private static readonly int[] Lintels={397,414,400,864,868,865};
         private static readonly int[] Sills={485,486,485,952,953,944};
+
+        // Restoration changes the finish, not the lintel, doorstep or lot.
+        // Use the same sheet behind a traveller and in the moving preview.
+        private Bitmap StreetRoof(int index)
+        {
+            if (index>=0 && index<DiveWorld.Buildings.Length && World.Open(index))
+            {
+                Bitmap shops=SnowSheet("shopfronts");
+                if (shops!=null && shops.Width==1536 && shops.Height==1024) return shops;
+            }
+            return SnowSheet("rooftops");
+        }
+
+        // Four buildable rooms, the mill keeper and a spare facade.
+        private static readonly int[] CottageEaves={334,336,319,832,827,828};
+        private static readonly int[] CottageLintels={354,354,354,857,857,857};
+        private static readonly int[] CottageSills={449,449,449,958,959,959};
+        private static Rectangle CottagePanel(int i)
+        {
+            return new Rectangle(i%3*512,i/3*512,512,512);
+        }
+
+        private bool CottageFront(Graphics g,int at,Rectangle face)
+        {
+            Bitmap sheet=SnowSheet("cottages");
+            if (sheet==null || sheet.Width!=1536 || sheet.Height!=1024) return false;
+            int i=World.CottageRoom(at)-12;
+            if (i<0 || i>4) i=5;
+            DoorScale(g,sheet,CottagePanel(i),CottageLintels[i],CottageSills[i],32,face);
+            return true;
+        }
         private static readonly Rectangle[] Waterworks={
             Rectangle.FromLTRB(611,36,1184,605), Rectangle.FromLTRB(42,639,641,1225),
             Rectangle.FromLTRB(90,88,538,603), Rectangle.FromLTRB(657,640,1200,1221)
@@ -103,7 +134,14 @@ namespace CapriDesktop
 
         private bool MirrorLantern(int at,int turn)
         {
-            return turn>=2 || World.Kind(at+1)=="picket" || World.Kind(at+2)=="picket";
+            return turn>=2 || (floor==3 && at!=0 && (World.Kind(at+1)=="picket" || World.Kind(at+2)=="picket"));
+        }
+
+        // The shade centre is measured from the centre of the post's foot.
+        // Both the cache and the real-time light use this projection.
+        private Rectangle PaperShade()
+        {
+            return floor==3 ? new Rectangle(-36,-82,24,30) : new Rectangle(-21,-45,14,16);
         }
 
         private bool VergeSprite(Graphics g,int index,Rectangle box)
@@ -122,13 +160,19 @@ namespace CapriDesktop
 
         internal static bool StreetArt(int floor,string kind)
         {
-            return floor==3 || kind==DiveWorld.Greenhouse || floor==0 && (kind=="neoni-coop-fence-straight" || kind=="picket" || kind=="neoni-henhouse-closed" || DiveWorld.FarmPiece(kind));
+            if (kind==DiveWorld.TreeWall || kind==DiveWorld.TeaTable || kind=="lantern") return true;
+            return floor==3 || kind==DiveWorld.Greenhouse || floor==0 && (kind=="neoni-coop-fence-straight" || kind=="picket" || kind=="neoni-henhouse-closed" || DiveWorld.FarmPiece(kind) || kind=="neoni-porch-planter" || kind=="neoni-streetside-planter");
         }
 
         // Icons and placement ghosts use the same projection as the walking view.
         // Rotation exchanges the greenhouse lot dimensions, keeping the glass upright.
         private bool OrchardProp(Graphics g,int at,string kind,Rectangle plot,int turn,bool icon)
         {
+            if (kind==DiveWorld.TreeWall) { TreeWall(g,at,plot,icon); return true; }
+            if (kind=="cherry") { CherryTree(g,icon ? DiveWorld.Cherry : at,plot,icon); return true; }
+            if (kind=="roses" && RoseBox(g,plot,turn,icon)) return true;
+            if (!icon && DiveWorld.Z(at)==0 && (kind=="neoni-porch-planter" || kind=="neoni-streetside-planter") && World.Covered(at))
+                return false;
             int id,w,h,offset=0;
             bool mirror=false;
             switch(kind)
@@ -146,11 +190,11 @@ namespace CapriDesktop
                     mirror=(hash&1)!=0;
                     offset=w*35/526;
                     break;
-                case "neoni-porch-planter": id=4; w=DoorHeight*3/4; h=DoorHeight*7/8; break;
-                case "neoni-streetside-planter": id=5; w=DoorHeight-4; h=DoorHeight*7/8; break;
+                case "neoni-porch-planter": id=4; w=DoorHeight*3/4; h=DoorHeight; break;
+                case "neoni-streetside-planter": id=5; w=DoorHeight; h=DoorHeight; break;
                 default: return false;
             }
-            Bitmap art=Picture("orchard");
+            Bitmap art=!icon && id<=1 ? SnowSheet("orchard") : Picture("orchard");
             if (art==null) return false;
             GraphicsState state=g.Save();
             float scale=icon ? plot.Width/(float)Math.Max(w,h) : plot.Width/(float)(World.Foot(kind,turn).Width*Unit);
@@ -158,11 +202,12 @@ namespace CapriDesktop
             g.ScaleTransform(mirror ? -scale : scale,scale);
             g.InterpolationMode=InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode=PixelOffsetMode.Half;
-            if (!icon)
+            // Trees already draw their own contact shadow at the root line.
+            if (!icon && id!=3)
             {
                 // Centre the pots on their squares so the feet clear the bank.
                 if (id==4 || id==5) g.TranslateTransform(0,-16);
-                int shade=id==3 ? Unit : w*4/5;
+                int shade=w*4/5;
                 for(int i=0;i<3;i++)
                     Oval(g,Color.FromArgb(44,37,30,16),-shade/2-i*3,-13-i*2,shade+i*6,16+i*4);
             }
@@ -181,14 +226,124 @@ namespace CapriDesktop
                     Rectangle.FromLTRB(half,face.Top,face.Right,0));
             }
             else if (id==0) DoorScale(g,art,Orchard[0],320,449,21,face);
+            else if (id==3 && World.GrowingSeason==3 && Picture("valley")!=null)
+                WinterTree(g,Picture("valley"),new Rectangle(-w/2,-h,w,h));
             else if (id==3 && !icon) GroundTree(g,art,Orchard[id],face,at,9);
             else g.DrawImage(art,face,Orchard[id],GraphicsUnit.Pixel);
             g.Restore(state);
             return true;
         }
 
+        // Raise a narrow snow lip behind each branch, preserving the trunk
+        // and the contact point used by the leafy tree in the other seasons.
+        private static void WinterTree(Graphics g,Bitmap art,Rectangle face)
+        {
+            // End the trunk above the flared roots, at the snow line.
+            Rectangle src=Rectangle.FromLTRB(401,763,795,1102);
+            face.Y-=12;
+            int radius=face.Width/5;
+            Oval(g,Color.FromArgb(90,37,43,50),-radius,face.Bottom-10,radius*2,18);
+            using (var white=new ImageAttributes())
+            {
+                var colour=new ColorMatrix();
+                colour.Matrix40=.72f;
+                colour.Matrix41=.79f;
+                colour.Matrix42=.84f;
+                white.SetColorMatrix(colour);
+                Rectangle snow=face;
+                snow.Y-=2;
+                g.DrawImage(art,snow,src.X,src.Y,src.Width,src.Height,GraphicsUnit.Pixel,white);
+            }
+            g.DrawImage(art,face,src,GraphicsUnit.Pixel);
+            for (int i=0;i<20;i++)
+            {
+                int hash=DiveWorld.Scatter(i,face.Width,577);
+                int dx=hash%(radius*2)-radius;
+                Oval(g,Color.FromArgb(108,190,202,215),dx-3,face.Bottom-(hash>>8)%4,7,4);
+            }
+        }
+
+        // The shafts turn clockwise from east. Keep the wheels below the bed
+        // and the pull handles inside the original two by two square.
+        private static readonly Rectangle[] Handcarts={
+            Rectangle.FromLTRB(58,138,611,523),Rectangle.FromLTRB(804,32,1077,615),
+            Rectangle.FromLTRB(18,766,571,1151),Rectangle.FromLTRB(804,654,1077,1223)
+        };
+
+        private bool Handcart(Graphics g,Rectangle plot,int turn)
+        {
+            Bitmap art=SnowSheet("handcart");
+            if (art==null || art.Width!=1254 || art.Height!=1254) return false;
+            bool across=(turn&1)==0;
+            int w=across ? Unit*2 : DoorHeight*10/7;
+            int h=across ? DoorHeight*7/4 : Unit*2;
+            var state=g.Save();
+            g.TranslateTransform(plot.X+plot.Width/2f,plot.Y+plot.Height/2f);
+            g.ScaleTransform(plot.Width/(2f*Unit),plot.Height/(2f*Unit));
+            g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode=PixelOffsetMode.Half;
+            int x=turn==0 ? -14 : turn==2 ? 14 : 0;
+            int y=turn==1 ? -9 : turn==3 ? 18 : 24;
+            int span=across ? 96 : 78;
+            Oval(g,Color.FromArgb(95,39,27,18),x-span/2,y-20,span,across ? 38 : 66);
+            g.DrawImage(art,new Rectangle(-w/2,-h/2,w,h),Handcarts[turn&3],GraphicsUnit.Pixel);
+            g.Restore(state);
+            return true;
+        }
+
+        // The long planter turns in the ground plane. Its top follows both
+        // cells, while the front lip and upright corner posts face the viewer.
+        private bool RoseBox(Graphics g,Rectangle plot,int turn,bool icon)
+        {
+            if (floor==3 && StreetFurniture(g,plot,turn,icon,false)) return true;
+            Bitmap timber=Picture("orchard"), flowers=Picture("verge");
+            if (timber==null || flowers==null) return false;
+            bool along=(turn&1)==0;
+            int width=along ? Unit*2 : Unit, depth=along ? Unit : Unit*2;
+            float scale=icon ? plot.Width/(2f*Unit) : plot.Width/(float)width;
+            var state=g.Save();
+            g.TranslateTransform(plot.X+(plot.Width-width*scale)/2,plot.Y+(plot.Height-depth*scale)/2);
+            g.ScaleTransform(scale,scale);
+            int rim=depth-20;
+            Box(g,Color.FromArgb(95,37,30,16),2,12,width-4,depth-10);
+            g.DrawImage(timber,new Rectangle(2,2,width-4,8),new Rectangle(1101,837,355,30),GraphicsUnit.Pixel);
+            Box(g,World.GrowingSeason==3 ? Color.FromArgb(194,209,222) : Color.FromArgb(63,45,28),6,9,width-12,rim-6);
+            if (World.GrowingSeason==3)
+            {
+                using (var fill=new LinearGradientBrush(new Rectangle(6,8,width-12,rim-8),
+                    Color.FromArgb(132,153,173),Color.FromArgb(233,240,246),90f))
+                    g.FillRectangle(fill,6,8,width-12,rim-8);
+            }
+            for (int side=0;side<2;side++)
+                g.DrawImage(timber,new Rectangle(side==0 ? 4 : width-11,1,7,depth-5),
+                    new Rectangle(side==0 ? 1126 : 1397,593,35,351),GraphicsUnit.Pixel);
+            for (int i=0;i<2;i++)
+            {
+                int x=along ? 8+56*i : 5, bottom=along ? rim+2 : rim-56*(1-i)+2;
+                if (World.GrowingSeason==3)
+                {
+                    Oval(g,Color.FromArgb(93,74,91,107),x+14,bottom-10,27,5);
+                    g.DrawImage(flowers,new Rectangle(x+5,bottom-36,44,31),VergeArt[10],GraphicsUnit.Pixel);
+                }
+                else
+                    for (int row=1;row>=0;row--)
+                        g.DrawImage(flowers,new Rectangle(x,bottom-37-row*(along ? 15 : 24),along ? 56 : 54,39),
+                            new Rectangle(1171+((i+row)%2)*168,426,168,99),GraphicsUnit.Pixel);
+            }
+            g.DrawImage(timber,new Rectangle(3,rim,width-6,17),new Rectangle(1101,835,355,108),GraphicsUnit.Pixel);
+            g.Restore(state);
+            return true;
+        }
+
         internal bool StreetIcon(Graphics g,string kind,Rectangle box,int turn)
         {
+            if (kind==DiveWorld.TeaTable) return TeaGarden(g,0,box,turn);
+            if (kind=="lantern")
+            {
+                int nLamp=box.Height*Unit/(floor==3 ? 127 : DoorHeight*5/4);
+                return StreetProp(g,0,kind,new Rectangle(box.X+(box.Width-nLamp)/2,box.Bottom-nLamp,nLamp,nLamp),turn);
+            }
+            if (floor==3 && kind=="neoni-public-bench" && StreetFurniture(g,box,turn,true,true)) return true;
             if (PasturePiece(g,kind,box,turn,true)) return true;
             if (kind=="picket" || kind=="neoni-coop-fence-straight")
             {
@@ -208,12 +363,39 @@ namespace CapriDesktop
         // upwards from the feet. The placement preview uses these same anchors.
         internal bool StreetProp(Graphics g,int at,string kind,Rectangle plot,int turn)
         {
-            if (kind=="tree" && DiveWorld.Z(at)==3 && DiveWorld.Y(at)>=31)
+            if (at!=0 && kind=="lantern" && World.Covered(at)) return false;
+            if (kind==DiveWorld.TeaTable) return TeaGarden(g,at,plot,turn);
+            if (kind=="cart" && Handcart(g,plot,turn)) return true;
+            if (kind=="neoni-public-bench" && floor==3 && (at==0 || DiveWorld.Y(at)<31) &&
+                StreetFurniture(g,plot,turn,false,true)) return true;
+            if (kind=="stone" && Picture("banks")!=null)
+            {
+                int rock=DiveWorld.Scatter(DiveWorld.X(at),DiveWorld.Y(at),192);
+                if (rock%3!=0)
+                {
+                    int width=plot.Width*(116+(rock>>4)%23)/100;
+                    int cx=plot.X+plot.Width/2;
+                    Oval(g,Color.FromArgb(92,32,25,14),cx-width/2,plot.Bottom-plot.Height/4,width,plot.Height/4);
+                    Waterside(g,rock%3==1 ? 0 : 2,cx,plot.Bottom,width,(rock&1)==0,true);
+                    return true;
+                }
+            }
+            if (kind=="tree")
             {
                 int seed=DiveWorld.Scatter(DiveWorld.X(at),DiveWorld.Y(at),74);
-                int type=DiveWorld.Forest(DiveWorld.X(at),DiveWorld.Y(at));
+                int type=LocalTree(at);
                 int height=(type==2 ? 193 : 165)+seed%29;
-                if (ForestTree(g,type,seed,plot.X+plot.Width/2,plot.Bottom,height)) return true;
+                if (plot.Width==Unit && crownSeason==World.GrowingSeason)
+                {
+                    CachedCrown(g,new Planting {X=plot.X+Unit/2,Y=plot.Bottom,Height=height,Seed=seed,Type=type,Site=at});
+                    return true;
+                }
+                var treeState=g.Save();
+                g.TranslateTransform(plot.X+plot.Width/2,plot.Bottom);
+                g.ScaleTransform(plot.Width/(float)Unit,plot.Width/(float)Unit);
+                Crown(g,seed,0,0,height,type,CrownForm(type,at));
+                g.Restore(treeState);
+                return true;
             }
             if (PasturePiece(g,kind,plot,turn,false) || OrchardProp(g,at,kind,plot,turn,false)) return true;
             if (kind=="picket" || kind=="neoni-coop-fence-straight" || kind=="crates" || kind=="neoni-parcel")
@@ -236,12 +418,18 @@ namespace CapriDesktop
             int id,w,h,shift=0;
             switch(kind)
             {
-                case "lantern": id=0; w=77; h=127; shift=-10; break;
+                case "lantern":
+                    id=0;
+                    // Low garden lanterns leave the crops behind them visible.
+                    h=floor==3 ? 127 : DoorHeight*5/4;
+                    w=h*204/335;
+                    shift=floor==3 ? -10 : -6;
+                    break;
                 case "neoni-streetlight": id=1; w=69; h=129; shift=12; break;
                 case DiveWorld.TownBoard: id=2; w=148; h=124; break;
                 case "guidepost": id=3; w=67; h=110; break;
                 case DiveWorld.Greenhouse: id=4; w=221; h=158; break;
-                case "neoni-public-bench": id=6; w=122; h=40; break;
+                case "neoni-public-bench": id=6; w=2*Unit-6; h=DoorHeight*5/7; break;
                 case "roses": id=7; w=134; h=76; break;
                 case "stone": id=8; w=92; h=66; break;
                 case "shrub": id=DiveWorld.Scatter(DiveWorld.X(at),DiveWorld.Y(at),18)%3==0 ? 10 : 9; w=89; h=73; break;
@@ -254,15 +442,9 @@ namespace CapriDesktop
                 case "cart": id=15; w=Unit*2+8; h=DoorHeight*2+18; break;
                 case "neoni-parcel": id=16; w=84; h=74; break;
                 case "crates": id=16; w=133; h=113; break;
-                case "tree":
-                    int hash=DiveWorld.Scatter(DiveWorld.X(at),DiveWorld.Y(at),74);
-                    id=hash%14==0 ? 19 : hash%2==0 ? 18 : 20;
-                    w=146+(hash/17)%34;
-                    h=w+(id==18 ? 41 : 29);
-                    break;
                 default: return false;
             }
-            Bitmap works=id>=12 && id<=15 ? Picture("waterworks") : null;
+            Bitmap works=id>=12 && id<=15 ? SnowSheet("waterworks") : null;
             Bitmap art=works ?? Picture(id==6 ? "garden" : id<12 ? "verge" : "valley");
             if (art==null) return false;
             int cell=plot.Width/World.Foot(kind,turn).Width;
@@ -274,21 +456,36 @@ namespace CapriDesktop
             if (mirror) g.ScaleTransform(-1,1);
             if (id==6)
             {
-                g.TranslateTransform(0,-plot.Height*32/cell);
-                if ((turn&1)!=0) g.RotateTransform(90*turn);
+                g.TranslateTransform(0,-plot.Height*Unit/(2f*cell));
+                if ((turn&1)!=0)
+                {
+                    // Turn the seat planks in plan. Both end blocks and feet still face the viewer.
+                    int edge=w/2,half=h/2;
+                    Oval(g,Color.FromArgb(95,37,30,16),-half-3,-edge+6,h+6,w);
+                    g.DrawImage(art,new Rectangle(-half,-edge,h,9),new Rectangle(36,214,68,125),GraphicsUnit.Pixel);
+                    g.DrawImage(art,new[]{new Point(half,-edge+8),new Point(half,edge-11),new Point(-half,-edge+8)},
+                        new Rectangle(113,125,1009,165),GraphicsUnit.Pixel);
+                    g.DrawImage(art,new Rectangle(-half+4,edge-6,h-8,8),new Rectangle(85,339,78,37),GraphicsUnit.Pixel);
+                    g.DrawImage(art,new Rectangle(-half,edge-12,h,10),new Rectangle(36,214,68,125),GraphicsUnit.Pixel);
+                    g.Restore(saved);
+                    return true;
+                }
                 g.TranslateTransform(0,h/2+5);
             }
-            int shade=lamp ? 39 : id==11 || id>=18 ? 94 : w*4/5;
+            int shade=lamp ? 39 : id==11 ? 94 : w*4/5;
             for(int i=0;i<4;i++)
                 Oval(g,Color.FromArgb(41,37,30,16),-shade/2-i*4,-14-i*2,shade+8*i,18+4*i);
             Rectangle dest=new Rectangle(-w/2+shift,-h+1,w,h);
             Rectangle src=id==6 ? new Rectangle(20,turn==2 ? 479 : 70,1210,317) :
                 id<12 ? VergeArt[id] : works!=null ? Waterworks[id-12] : ValleyArt[id-12];
-            if (id>=18) GroundTree(g,art,src,dest,at,11);
-            else g.DrawImage(art,dest,src,GraphicsUnit.Pixel);
+            g.DrawImage(art,dest,src,GraphicsUnit.Pixel);
             // Keep the unlit paper shade in the tile cache. The live light
             // pass supplies the warm centre and glow without touching terrain.
-            if (id==0) Oval(g,Color.FromArgb(157,85,66,45),-36,-82,24,30);
+            if (id==0)
+            {
+                Rectangle shadeBox=PaperShade();
+                Oval(g,Color.FromArgb(157,85,66,45),shadeBox.X,shadeBox.Y,shadeBox.Width,shadeBox.Height);
+            }
             g.Restore(saved);
             return true;
         }
@@ -305,9 +502,9 @@ namespace CapriDesktop
 
         // A trunk ends inside its shadow. Clip the dangling roots in the
         // source, then let the grass overlap the cut at the ground plane.
-        private static void GroundTree(Graphics g,Bitmap art,Rectangle src,Rectangle dest,int seed,int trim)
+        private static void GroundTree(Graphics g,Bitmap art,Rectangle src,Rectangle dest,int seed,int trim,int offset=0)
         {
-            int cx=dest.X+dest.Width/2, y=dest.Bottom-12, r=dest.Width/5;
+            int cx=dest.X+dest.Width/2+offset, y=dest.Bottom-12, r=dest.Width/5;
             int roots=src.Height*trim/100;
             src.Height-=roots;
             dest.Y-=12;
@@ -336,11 +533,118 @@ namespace CapriDesktop
             Rectangle.FromLTRB(756,503,1116,946),Rectangle.FromLTRB(1118,538,1535,925)
         };
 
-        private bool ForestTree(Graphics g,int type,int seed,int cx,int bottom,int h)
+        // Hand-fit the uneven atlas gutters. The bent wisteria has its trunk
+        // well to the right of centre, so anchor its base separately.
+        private static readonly Rectangle[] ExtraCrowns={
+            Rectangle.FromLTRB(30,0,279,294),Rectangle.FromLTRB(297,4,633,299),
+            Rectangle.FromLTRB(638,67,947,298),Rectangle.FromLTRB(947,4,1254,297),
+            Rectangle.FromLTRB(36,305,277,609),Rectangle.FromLTRB(282,360,625,596),
+            Rectangle.FromLTRB(626,311,936,598),Rectangle.FromLTRB(937,334,1254,599),
+            Rectangle.FromLTRB(0,614,286,927),Rectangle.FromLTRB(288,683,635,917),
+            Rectangle.FromLTRB(678,604,877,923),Rectangle.FromLTRB(927,628,1249,917),
+            Rectangle.FromLTRB(5,932,272,1242),Rectangle.FromLTRB(280,934,616,1244),
+            Rectangle.FromLTRB(617,931,921,1240),Rectangle.FromLTRB(922,928,1254,1242)
+        };
+
+        // Both sheets use the same species order, with different silhouettes,
+        // gutters and trunk positions. Measure from the foot of each trunk.
+        private static readonly Rectangle[] Boughs={
+            Rectangle.FromLTRB(47,0,277,308),Rectangle.FromLTRB(313,17,618,300),
+            Rectangle.FromLTRB(635,7,929,304),Rectangle.FromLTRB(945,0,1243,305),
+            Rectangle.FromLTRB(0,312,313,609),Rectangle.FromLTRB(347,315,589,613),
+            Rectangle.FromLTRB(624,313,942,609),Rectangle.FromLTRB(944,315,1254,610),
+            Rectangle.FromLTRB(0,629,308,929),Rectangle.FromLTRB(310,620,621,928),
+            Rectangle.FromLTRB(622,620,938,930),Rectangle.FromLTRB(970,621,1227,930),
+            Rectangle.FromLTRB(0,939,301,1239),Rectangle.FromLTRB(314,940,615,1241),
+            Rectangle.FromLTRB(617,938,940,1236),Rectangle.FromLTRB(941,940,1254,1234)
+        };
+
+        private bool ExtraTree(Graphics g,int type,int form,int seed,int x,int bottom,int h)
+        {
+            bool bare=Bare(type);
+            int first=bare ? 0 : type==4 ? 3 : 2;
+            if (form<first) return false;
+            int perSheet=bare || type==3 ? 4 : 2;
+            bool second=form-first>=perSheet;
+            Bitmap art=Picture(second ? "boughs" : "crowns");
+            if (second && (art==null || art.Width!=1254 || art.Height!=1254))
+            {
+                second=false;
+                art=Picture("crowns");
+            }
+            if (art==null || art.Width!=1254 || art.Height!=1254) return false;
+            int start=bare ? 0 : type==0 ? 8 : type==1 ? 12 : type==2 ? 10 : type==3 ? 4 : 14;
+            int id=start+(form-first)%perSheet;
+            Rectangle[] sheet=second ? Boughs : ExtraCrowns;
+            if (!bare && (type==0 && World.GrowingSeason!=2 || type==3 && World.GrowingSeason!=0))
+                art=LeafyGroves(art,sheet);
+            Rectangle src=sheet[id];
+            int w=Math.Min(h,h*(src.Width+src.Height)/(2*src.Height));
+            var saved=g.Save();
+            g.TranslateTransform(x,bottom);
+            if ((seed&8)!=0) g.ScaleTransform(-1,1);
+            int offset=second ? (id==6 ? -w/7 : id==13 ? -w/6 : 0)
+                : id==5 ? w*23/100 : id==2 || id==11 ? -w/8 : 0;
+            // Keep the asymmetric crown inside its redraw and cache bounds.
+            if (offset!=0) { w=w*3/4; offset=offset*3/4; }
+            var face=new Rectangle(-w/2-offset,-h,w,h);
+            if (bare)
+            {
+                face.Y-=12;
+                Oval(g,Color.FromArgb(94,37,43,50),-w/5,-21,2*w/5,17);
+                g.DrawImage(art,face,src,GraphicsUnit.Pixel);
+            }
+            else GroundTree(g,art,src,face,seed,1,offset);
+            g.Restore(saved);
+            return true;
+        }
+
+        // The grove sheet depicts autumn maples and spring wisteria. Cache a
+        // leafy version for the other seasons, preserving bark, shade and alpha.
+        private unsafe Bitmap LeafyGroves(Bitmap art,Rectangle[] sheet)
+        {
+            Bitmap leaves;
+            bool extra=sheet!=GroveTrees;
+            string key=sheet==Boughs ? "leafy-boughs" : extra ? "leafy-crowns" : "leafy-groves";
+            if (pictures.TryGetValue(key,out leaves)) return leaves;
+            leaves=new Bitmap(art);
+            var data=leaves.LockBits(new Rectangle(Point.Empty,leaves.Size),
+                ImageLockMode.ReadWrite,PixelFormat.Format32bppArgb);
+            try
+            {
+                foreach (int index in extra ? new[]{4,5,6,7,8,9} : new[]{0,4,3,7})
+                {
+                    Rectangle src=sheet[index];
+                    src.Intersect(new Rectangle(Point.Empty,leaves.Size));
+                    for (int y=src.Top;y<src.Bottom;y++)
+                    {
+                        byte* p=(byte*)data.Scan0+y*data.Stride+src.Left*4;
+                        for (int x=src.Left;x<src.Right;x++,p+=4)
+                        {
+                            if (p[3]==0) continue;
+                            int r=p[2],g=p[1],b=p[0];
+                            bool maple=extra ? index>=8 : index%4==0;
+                            if (maple ? r<g+23 || r<76 && b<g : b<g-6 || b<r-45) continue;
+                            int light=maple ? (r*2+g)/3 : (r+g+b)/3;
+                            p[2]=(byte)(light*67/100);
+                            p[1]=(byte)(light*82/100);
+                            p[0]=(byte)(light*39/100);
+                        }
+                    }
+                }
+            }
+            finally { leaves.UnlockBits(data); }
+            pictures.Add(key,leaves);
+            return leaves;
+        }
+
+        private bool ForestTree(Graphics g,int type,int form,int seed,int cx,int bottom,int h)
         {
             Bitmap art=Picture("groves");
             if (art==null) return false;
-            int index=type+((seed>>7)&4);
+            if ((type==0 && World.GrowingSeason!=2) || (type==3 && World.GrowingSeason!=0))
+                art=LeafyGroves(art,GroveTrees);
+            int index=type+(form%2)*4;
             int w=Math.Min(h*(type==1 ? 68 : type==2 ? 79 : 96)/100,188);
             var saved=g.Save();
             g.TranslateTransform(cx,bottom);
@@ -372,19 +676,73 @@ namespace CapriDesktop
             foreach (int p in DiveWorld.Docks)
             {
                 int x=DiveWorld.X(p)*Unit,y=DiveWorld.Y(p)*Unit;
-                bool east=DiveWorld.X(p)==36;
+                bool east=DiveWorld.CastDirection(p)<0;
                 int bank=east ? x+2*Unit : x;
                 int side=east ? 1 : -1;
                 Waterside(g,east ? 4 : 3,bank-side*62,y+192,74);
                 Waterside(g,4,bank-side*95,y-21,49,true);
                 WildDetail(g,east ? 2 : DiveWorld.Y(p)==35 ? 3 : 4,bank+side*32,y+195,east ? 50 : 71);
-                Waterside(g,0,bank,y-14,85);
-                Waterside(g,2,bank,y+176,64,true);
+                BankStone(g,0,bank,y-14,85,false);
+                BankStone(g,2,bank,y+176,64,true);
                 Waterside(g,5,bank+(east ? -14 : 14),y+154,53);
-                Box(g,Color.FromArgb(118,20,25,27),x-4,y+6,138,129);
-                if (art!=null) g.DrawImage(art,new Rectangle(x-9,y-17,146,158),WildArt[0],GraphicsUnit.Pixel);
-                else for (int i=0;i<8;i++) Box(g,Color.Peru,x,y+i*16,128,15);
+                Pier(g,art,bank,y,-side);
             }
+        }
+
+        // Only the deck boards turn. The pilings stay upright and the
+        // horizontal edge beams lead out from the path on either bank.
+        private static void Pier(Graphics g,Bitmap art,int bank,int y,int dir)
+        {
+            int span=2*Unit, end=bank+dir*span, x=Math.Min(bank,end);
+            Box(g,Color.FromArgb(115,12,23,28),x+dir*4,y+8,span,span+2);
+            Box(g,Color.FromArgb(54,35,22),x,y,span,span);
+            if (art==null)
+            {
+                for (int i=0;i<8;i++) Box(g,Color.Peru,x+i*span/8,y,span/8-1,span);
+                return;
+            }
+            Rectangle wood=WildArt[0];
+            var deck=new[]{new Point(bank,y),new Point(bank,y+span),new Point(end,y)};
+            g.DrawImage(art,deck,new Rectangle(wood.X+60,wood.Y+166,260,183),GraphicsUnit.Pixel);
+            for (int row=0;row<2;row++)
+            {
+                int edge=y+row*(span-9);
+                Box(g,Color.FromArgb(65,40,22),x,edge,span,12);
+                g.DrawImage(art,new Rectangle(x,edge,span,9),new Rectangle(131,270,245,35),GraphicsUnit.Pixel);
+                for (int outer=0;outer<2;outer++)
+                {
+                    int post=outer==0 ? bank+dir*5 : end-dir*4;
+                    bool left=post<x+Unit;
+                    int depth=row==0 ? 65 : outer==0 ? 93 : 135;
+                    g.DrawImage(art,new Rectangle(post-10,edge-11,20,depth/3),
+                        new Rectangle(left ? 72 : 380,337,62,depth),GraphicsUnit.Pixel);
+                }
+            }
+        }
+
+        // Only the colour maths and disjoint row copies run in parallel.
+        // Join before unlocking the bitmap or drawing anything with GDI+.
+        private static void TerrainRows(Bitmap layer,Action<int,int[]> fill)
+        {
+            int width=layer.Width,height=layer.Height;
+            int count=width*height<262144 ? 1 : Math.Min(4,Environment.ProcessorCount);
+            var data=layer.LockBits(new Rectangle(0,0,width,height),ImageLockMode.WriteOnly,PixelFormat.Format32bppArgb);
+            try
+            {
+                Action<int> band=index=>
+                {
+                    var row=new int[width];
+                    int end=height*(index+1)/count;
+                    for (int y=height*index/count;y<end;y++)
+                    {
+                        fill(y,row);
+                        Marshal.Copy(row,0,IntPtr.Add(data.Scan0,y*data.Stride),width);
+                    }
+                };
+                if (count==1) band(0);
+                else System.Threading.Tasks.Parallel.For(0,count,band);
+            }
+            finally { layer.UnlockBits(data); }
         }
 
         private void Meadow(Graphics g,Rectangle b)
@@ -392,26 +750,19 @@ namespace CapriDesktop
             int width=b.Width*Unit/3,height=b.Height*Unit/3;
             using (var turf=new Bitmap(width,height,PixelFormat.Format32bppArgb))
             {
-                var data=turf.LockBits(new Rectangle(0,0,width,height),ImageLockMode.WriteOnly,PixelFormat.Format32bppArgb);
-                var row=new int[width];
-                try
+                TerrainRows(turf,(y,row)=>
                 {
-                    for(int y=0;y<height;y++)
+                    for(int x=0;x<width;x++)
                     {
-                        for(int x=0;x<width;x++)
-                        {
-                            int detail=(DiveWorld.Scatter(x,y,174)&63)-32;
-                            int soil=(Noise(x,y,6)*3+Noise(x,y,4)*2+Noise(x,y,2))/6+detail/2;
-                            int a=Math.Min(188,48+Math.Abs(soil-113));
-                            int tone=detail+(Noise(x,y,3)-128)/5;
-                            int r=soil>153 ? 142 : soil>109 ? 108 : 54;
-                            int green=soil>153 ? 98 : soil>109 ? 104 : 73;
-                            row[x]=(a<<24)|((r+tone)<<16)|((green+tone)<<8)|(48+tone/2);
-                        }
-                        Marshal.Copy(row,0,IntPtr.Add(data.Scan0,y*data.Stride),width);
+                        int detail=(DiveWorld.Scatter(x,y,174)&63)-32;
+                        int soil=(Noise(x,y,6)*3+Noise(x,y,4)*2+Noise(x,y,2))/6+detail/2;
+                        int a=Math.Min(188,48+Math.Abs(soil-113));
+                        int tone=detail+(Noise(x,y,3)-128)/5;
+                        int r=soil>153 ? 142 : soil>109 ? 108 : 54;
+                        int green=soil>153 ? 98 : soil>109 ? 104 : 73;
+                        row[x]=(a<<24)|((r+tone)<<16)|((green+tone)<<8)|(48+tone/2);
                     }
-                }
-                finally { turf.UnlockBits(data); }
+                });
                 g.DrawImage(turf,b.X*Unit,b.Y*Unit,b.Width*Unit,b.Height*Unit);
             }
             var rng=new Random(307);
@@ -448,9 +799,9 @@ namespace CapriDesktop
 
         // Anchor the plants by their roots. The waterline, not the size of
         // the painted leaves, determines how much of the path stays clear.
-        private void Waterside(Graphics g,int index,int cx,int bottom,int width,bool mirror=false)
+        private void Waterside(Graphics g,int index,int cx,int bottom,int width,bool mirror=false,bool looseRock=false)
         {
-            Bitmap sheet=Picture("banks");
+            Bitmap sheet=looseRock ? SnowSheet("banks") : Picture("banks");
             if (sheet==null) return;
             var src=BankSprites[index];
             int height=width*src.Height/src.Width;
@@ -527,26 +878,19 @@ namespace CapriDesktop
             int[] sample=WaterGrain();
             using (var water=new Bitmap(width,height,PixelFormat.Format32bppArgb))
             {
-                var data=water.LockBits(new Rectangle(0,0,width,height),ImageLockMode.WriteOnly,PixelFormat.Format32bppArgb);
-                var row=new int[width];
-                try
+                TerrainRows(water,(j,row)=>
                 {
-                    for(int j=0;j<height;j++)
+                    int y=top+j,center=spring ? SpringX : RiverCentre(y);
+                    double v=(y-SpringY)/(double)SpringH;
+                    for(int i=0;i<width;i++)
                     {
-                        int y=top+j,center=spring ? SpringX : RiverCentre(y);
-                        double v=(y-SpringY)/(double)SpringH;
-                        for(int i=0;i<width;i++)
-                        {
-                            int x=i+left,d=Math.Abs(x-center);
-                            double u=d/(double)SpringW;
-                            int depth=spring ? (int)((1-Math.Sqrt(u*u+v*v))*SpringH) : 116-d;
-                            if (depth< -34) { row[i]=0; continue; }
-                            row[i]=WaterColour(x,y,depth,spring,sample);
-                        }
-                        Marshal.Copy(row,0,IntPtr.Add(data.Scan0,j*data.Stride),width);
+                        int x=i+left,d=Math.Abs(x-center);
+                        double u=d/(double)SpringW;
+                        int depth=spring ? (int)((1-Math.Sqrt(u*u+v*v))*SpringH) : 116-d;
+                        if (depth< -34) { row[i]=0; continue; }
+                        row[i]=WaterColour(x,y,depth,spring,sample);
                     }
-                }
-                finally { water.UnlockBits(data); }
+                });
                 g.DrawImageUnscaled(water,left,top);
             }
         }
@@ -556,6 +900,20 @@ namespace CapriDesktop
             foreach(int top in DiveWorld.Crossings)
                 if (y>=top*Unit-margin && y<=(top+DiveWorld.BridgeRows)*Unit+margin) return true;
             return false;
+        }
+
+        // Capture only the silhouette of each fixed shore rock, before
+        // planting reeds. Its cap can then thaw without repainting the river.
+        private void BankStone(Graphics g,int id,int x,int bottom,int width,bool mirror)
+        {
+            Waterside(g,id,x,bottom,width,mirror);
+            int height=width*BankSprites[id].Height/BankSprites[id].Width;
+            using (var rock=new Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            {
+                using (var brush=Graphics.FromImage(rock))
+                    Waterside(brush,id,width/2,height,width,mirror);
+                SnowLedges(rock,x-width/2,bottom-height,Math.Max(2,height/4),DiveWorld.Bounds(3));
+            }
         }
 
         private void RiverBanks(Graphics g)
@@ -568,11 +926,11 @@ namespace CapriDesktop
                     if (UnderDeck(y,52)) continue;
                     int lip=RiverCentre(y)+side*rng.Next(108,121);
                     int group=rng.Next(6);
-                    if (group!=1) Waterside(g,group==0 || group==3 ? 0 : 2,lip,y,rng.Next(24,58),side==1);
+                    if (group!=1) BankStone(g,group==0 || group==3 ? 0 : 2,lip,y,rng.Next(24,58),side==1);
                     if (group>=3 || group==1)
                         Waterside(g,group==5 ? 5 : 1,lip-side*6,y+6,rng.Next(26,52),side<0);
                     if (group==2 || group==4)
-                        Waterside(g,2,lip-side*11,y+14,rng.Next(12,24),side<0);
+                        BankStone(g,2,lip-side*11,y+14,rng.Next(12,24),side<0);
                 }
         }
 
@@ -631,28 +989,235 @@ namespace CapriDesktop
             return true;
         }
 
+        private static readonly Rectangle[] FestivalTrays={
+            Rectangle.FromLTRB(20,34,748,274),Rectangle.FromLTRB(782,33,1518,274),
+            Rectangle.FromLTRB(20,298,748,521),Rectangle.FromLTRB(781,286,1518,521)
+        };
+
+        private Bitmap Bazaar()
+        {
+            Bitmap art=Picture("bazaar");
+            return art!=null && art.Width==1536 && art.Height==1024 ? art : null;
+        }
+
+        // The top rotates in plan. The near edge and short feet always face
+        // the camera, even when the long axis runs up the street.
+        private static void EndOn(Graphics g,Bitmap art,Rectangle src,int edge,Rectangle box,int turn,int rise)
+        {
+            int y=box.Bottom-rise;
+            Point[] corners=turn==1 ?
+                new[]{new Point(box.Right,box.Top),new Point(box.Right,y),new Point(box.Left,box.Top)} :
+                new[]{new Point(box.Left,y),new Point(box.Left,box.Top),new Point(box.Right,y)};
+            g.DrawImage(art,corners,Rectangle.FromLTRB(src.X,src.Y,src.Right,edge),GraphicsUnit.Pixel);
+            if (rise!=0) NearEdge(g,art,src,edge,box,rise);
+        }
+
+        private static void NearEdge(Graphics g,Bitmap art,Rectangle src,int edge,Rectangle box,int rise)
+        {
+            int y=box.Bottom-rise;
+            int end=src.Width/4;
+            for (int half=0;half<2;half++)
+                g.DrawImage(art,new Rectangle(box.X+half*box.Width/2,y-1,box.Width/2,rise+1),
+                    new Rectangle(half==0 ? src.X : src.Right-end,edge-1,end,src.Bottom-edge+1),GraphicsUnit.Pixel);
+        }
+
+        // Stack three upright clumps along the trough. The stone sides run
+        // underneath them, with the flowering tips above the far rim.
+        private static void LongPlanter(Graphics g,Bitmap art,Rectangle src,Rectangle box,int turn)
+        {
+            int x=box.Left,y=box.Top;
+            for (int side=0;side<2;side++)
+                g.DrawImage(art,new Rectangle(x+side*50,y+9,6,99),
+                    new Rectangle(side==0 ? 804 : 1475,811,21,113),GraphicsUnit.Pixel);
+            for (int row=0;row<3;row++)
+            {
+                int clump=turn==1 ? row : 2-row;
+                g.DrawImage(art,new Rectangle(x+5,y+row*32,46,44),
+                    new Rectangle(851+clump*210,774,189,144),GraphicsUnit.Pixel);
+            }
+            NearEdge(g,art,src,925,box,15);
+        }
+
+        // Rows 1 and 2 face across the street. The lower row shows the same
+        // troughs end-on with short front boards along the bottom edge.
+        private static readonly Rectangle[] Troughs={
+            new Rectangle(22,55,599,212),new Rectangle(634,55,599,212),
+            new Rectangle(22,291,599,212),new Rectangle(634,291,599,212),
+            new Rectangle(62,549,215,630),new Rectangle(368,549,215,630),
+            new Rectangle(672,549,215,630),new Rectangle(978,549,215,630)
+        };
+
+        // The four backrests are drawn from above, never rotated onto their
+        // sides. Coordinates are relative to the original two-square plot.
+        private static readonly Rectangle[] TeaPieces={
+            Rectangle.FromLTRB(58,60,455,447),Rectangle.FromLTRB(58,569,456,961),
+            Rectangle.FromLTRB(623,69,894,427),Rectangle.FromLTRB(1154,69,1425,427),
+            Rectangle.FromLTRB(633,574,904,938),Rectangle.FromLTRB(1128,641,1403,932)
+        };
+
+        private Bitmap TeaSheet()
+        {
+            Bitmap art=Picture("teahouse");
+            return art!=null && art.Width==1536 && art.Height==1024 ? art : null;
+        }
+
+        // Town interiors have a wall face inside the edge of the lot.
+        private float TeaScale { get { return floor>=7 ? 54f/Unit : 1f; } }
+
+        private bool TeaGarden(Graphics g,int at,Rectangle plot,int turn)
+        {
+            Bitmap art=TeaSheet();
+            if (art==null) return false;
+            bool across=(turn&1)==0;
+            bool snow=World.GrowingSeason==3 && (floor==3 || (floor==0 && (at==0 || !World.Covered(at))));
+            float scale=TeaScale*Math.Min(plot.Width,plot.Height)/(2f*Unit);
+            var state=g.Save();
+            g.TranslateTransform(plot.X+plot.Width/2f,plot.Y+plot.Height/2f);
+            g.ScaleTransform(scale,scale);
+            g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+            Color shade=Color.FromArgb(85,38,26,14);
+            Oval(g,shade,-28,-12,56,45);
+            if (across)
+            {
+                Oval(g,shade,-62,-8,36,34);
+                Oval(g,shade,26,-8,36,34);
+                g.DrawImage(art,new Rectangle(-63,-26,37,49),TeaPieces[2],GraphicsUnit.Pixel);
+                g.DrawImage(art,new Rectangle(26,-26,37,49),TeaPieces[3],GraphicsUnit.Pixel);
+            }
+            else
+            {
+                Oval(g,shade,-18,-54,36,34);
+                Oval(g,shade,-18,30,36,34);
+                g.DrawImage(art,new Rectangle(-19,-69,38,51),TeaPieces[4],GraphicsUnit.Pixel);
+            }
+            var top=g.Save();
+            if (turn>=2) g.ScaleTransform(-1,1);
+            g.DrawImage(art,new Rectangle(-30,-32,60,58),TeaPieces[snow ? 1 : 0],GraphicsUnit.Pixel);
+            g.Restore(top);
+            if (!across) g.DrawImage(art,new Rectangle(-19,22,38,40),TeaPieces[5],GraphicsUnit.Pixel);
+            g.Restore(state);
+            return true;
+        }
+
+        private bool TeaSeat(int cell,ref int x,ref int y)
+        {
+            int at=World.At(World.Seated);
+            if (World.Kind(at)==Booth && CafeSheet()!=null)
+            {
+                int turn=World.Turn(at);
+                if (floor==8 && DiveWorld.Perimeter(World.Seated-1)) x+=cell*3/20;
+                if (floor==8 && DiveWorld.Perimeter(World.Seated+1)) x-=cell*3/20;
+                if (turn==1) x-=cell/12;
+                if (turn==3) x+=cell/12;
+                if (turn==2) y-=cell/4;
+                return turn==2;
+            }
+            if (World.Kind(at)!=DiveWorld.TeaTable || TeaSheet()==null) return false;
+            int face=World.S.Facing;
+            float scale=TeaScale*cell/Unit;
+            x=(DiveWorld.X(at)+1)*cell+(int)Math.Round((face==1 ? -45 : face==3 ? 45 : 0)*scale);
+            y=(DiveWorld.Y(at)+1)*cell+(int)Math.Round((face==0 ? 55 : face==2 ? -27 : 16)*scale);
+            return face==0;
+        }
+
+        private void TeaChairBack(Graphics g,int cell)
+        {
+            int at=World.At(World.Seated);
+            var state=g.Save();
+            if (World.Kind(at)==Booth)
+            {
+                int x=DiveWorld.X(at)*cell,y=DiveWorld.Y(at)*cell;
+                g.SetClip(new Rectangle(x,y+cell*31/100,2*cell,cell),CombineMode.Intersect);
+                RoomPiece(g,at,Booth,new Rectangle(x,y,2*cell,cell),2);
+                g.Restore(state);
+                return;
+            }
+            g.TranslateTransform((DiveWorld.X(at)+1)*cell,(DiveWorld.Y(at)+1)*cell);
+            float scale=TeaScale*cell/Unit;
+            g.ScaleTransform(scale,scale);
+            g.SetClip(new Rectangle(-19,34,38,28),CombineMode.Intersect);
+            g.DrawImage(TeaSheet(),new Rectangle(-19,22,38,40),TeaPieces[5],GraphicsUnit.Pixel);
+            g.Restore(state);
+        }
+
+        private bool StreetFurniture(Graphics g,Rectangle plot,int turn,bool icon,bool bench)
+        {
+            Bitmap beds=bench ? null : Picture("troughs");
+            if (beds!=null && (beds.Width!=1254 || beds.Height!=1254)) beds=null;
+            if (!bench && beds==null && World.GrowingSeason==3) return false;
+            Bitmap art=beds ?? Bazaar();
+            if (art==null) return false;
+            bool along=(turn&1)==0;
+            int w=along ? 2*Unit : Unit,h=along ? Unit : 2*Unit;
+            float scale=icon ? Math.Min(plot.Width,plot.Height)/(2f*Unit) : plot.Width/(float)w;
+            var state=g.Save();
+            g.TranslateTransform(plot.X+(plot.Width-w*scale)/2,plot.Y+(plot.Height-h*scale)/2);
+            g.ScaleTransform(scale,scale);
+            g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+            Rectangle src=bench ? Rectangle.FromLTRB(25,810,742,1002) : Rectangle.FromLTRB(800,773,1501,1002);
+            int depth=bench ? DoorHeight*5/7 : DoorHeight;
+            var box=along ? new Rectangle(3,(Unit-depth)/2+4,122,depth)
+                : new Rectangle((Unit-depth)/2,3,depth,122);
+            Oval(g,Color.FromArgb(95,37,30,16),box.X,box.Y+box.Height/3,box.Width,box.Height*2/3+2);
+            if (beds!=null)
+            {
+                if (turn>=2) { g.TranslateTransform(w,0); g.ScaleTransform(-1,1); }
+                g.DrawImage(art,box,Troughs[(along ? 0 : 4)+World.GrowingSeason],GraphicsUnit.Pixel);
+            }
+            else if (along) g.DrawImage(art,box,src,GraphicsUnit.Pixel);
+            else if (bench) EndOn(g,art,src,936,box,turn,9);
+            else LongPlanter(g,art,src,box,turn);
+            g.Restore(state);
+            return true;
+        }
+
         private bool MarketTable(Graphics g,bool tools,int width,int turn,bool left,bool right)
         {
-            Bitmap art=Picture("renovation");
+            Bitmap bench=tools ? Picture("renovation") : null;
+            Bitmap bazaar=bench==null ? Bazaar() : null;
+            Bitmap art=bench ?? bazaar ?? Picture("renovation");
             if (art==null) return false;
+            Rectangle table=bazaar!=null ?
+                (tools ? Rectangle.FromLTRB(20,546,748,764) : Rectangle.FromLTRB(786,545,1516,764)) :
+                (tools ? Rectangle.FromLTRB(780,613,1522,959) : Rectangle.FromLTRB(11,599,750,959));
             var state=g.Save();
             g.InterpolationMode=InterpolationMode.HighQualityBicubic;
             // Keep the front feet facing south. End-on views show the
             // working surface without rotating the legs onto their side.
-            bool endOn=(turn&1)!=0;
+            int rise=tools ? DoorHeight*3/10 : DoorHeight/5;
+            // Five trays on a two-cell stand need less depth than the three-cell bench.
+            int inset=bazaar!=null && !tools ? 12 : 0;
+            if ((turn&1)!=0)
+            {
+                // Unwind RoomPiece's rotation for the footings. Only the tabletop turns.
+                g.TranslateTransform(width/2,Unit/2);
+                g.RotateTransform(-90*turn);
+                g.TranslateTransform(-Unit/2,-width/2);
+                bool north=turn==1 ? left : right,south=turn==1 ? right : left;
+                int topEdge=north ? 0 : 2, bottomEdge=south ? width : width-rise;
+                int lip=south ? 0 : rise;
+                EndOn(g,art,table,bazaar!=null ? 718 : 840,
+                    Rectangle.FromLTRB(inset,topEdge,Unit-inset,bottomEdge+lip),turn,lip);
+                g.Restore(state);
+                return true;
+            }
             if (turn==2)
             {
                 g.TranslateTransform(width,Unit);
                 g.RotateTransform(180);
                 bool swap=left; left=right; right=swap;
             }
-            int a=(tools ? 780 : 11)+(left ? 55 : 0);
-            int b=(tools ? 1522 : 750)-(right ? 55 : 0);
-            int top=tools ? 613 : 599;
-            int rise=endOn ? 0 : tools ? 15 : 8;
-            var src=Rectangle.FromLTRB(a,top,b,endOn ? 858 : 959);
-            Box(g,Color.FromArgb(79,39,23,9),0,Unit-19,width,19);
-            g.DrawImage(art,new Rectangle(0,-rise,width,Unit+rise),src,GraphicsUnit.Pixel);
+            int a=table.Left+(left ? 55 : 0);
+            int b=table.Right-(right ? 55 : 0);
+            var src=Rectangle.FromLTRB(a,table.Top,b,table.Bottom);
+            Oval(g,Color.FromArgb(79,39,23,9),3,Unit-inset-16,width-6,18);
+            if (tools && bench!=null)
+            {
+                // Shorten the working plane, keep the full front rail and legs.
+                g.DrawImage(art,new Rectangle(0,-18,width,43),Rectangle.FromLTRB(a,table.Top,b,840),GraphicsUnit.Pixel);
+                g.DrawImage(art,new Rectangle(0,25,width,39),Rectangle.FromLTRB(a,840,b,table.Bottom),GraphicsUnit.Pixel);
+            }
+            else g.DrawImage(art,new Rectangle(0,inset-rise,width,Unit+rise-2*inset),src,GraphicsUnit.Pixel);
             g.Restore(state);
             return true;
         }

@@ -194,12 +194,15 @@ namespace CapriDesktop
                     throw new Exception("Asking whether her files changed went to the disk on her window's thread: " + made + " calls in 300 rounds (on her thread " + onUi + "), or read wrong: " + called + ", " + awake + ", " + bright);
 
                 // Changes are still seen: a save to me.md, a new pack, me.md gone.
-                File.WriteAllText(me, "- Name: Bea\n- awakeHours: 10-18\n", new UTF8Encoding(false));
+                File.WriteAllText(me, "- Name: Bea\n- awakeHours: 10-18\n- Pronouns: she/her\n", new UTF8Encoding(false));
                 File.WriteAllText(Path.Combine(packs, "pack2"), "# Calm\nHi.\n", new UTF8Encoding(false));
                 string seenName = Wait(delegate { return Them.Called == "Bea" && Slots.Find(packs, "Calm") != null; }) ? "" : Them.Called + " / " + Slots.Find(packs, "Calm");
                 if (seenName.Length > 0) throw new Exception("A save to me.md or a new pack wasn't seen within a few seconds: " + seenName);
+                if (Them.Fill("%he% %is%") != "She is") throw new Exception("The saved pronouns did not reach spoken lines.");
                 File.Delete(me);
                 if (!Wait(delegate { return !Exists(me); })) throw new Exception("me.md taken away was still seen as there.");
+                if (Them.Called != "" || Them.Awake != "" || Them.Fill("%he% %is%") != "They are")
+                    throw new Exception("The deleted profile still supplies a name, hours or pronouns.");
                 if (UiCalls - before != 0) throw new Exception("Seeing a change went to the disk on her window's thread: " + (UiCalls - before) + " calls.");
                 checks.Add("PASS her tick and reactions ask from memory whether me.md, her pack and its folder changed: 300 rounds made no disk call to find out on her window's thread after the first look, and a save, a new pack and a deleted file were still seen within a few seconds");
             }

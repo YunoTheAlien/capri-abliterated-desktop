@@ -149,7 +149,35 @@ namespace CapriDesktop
             {
                 Need("mood");
                 string named = Clean(heading, 60);
-                return named.Length == 0 ? "" : Sayings.From(named) ?? "";
+                return named.Length == 0 ? "" : Sentence(Sayings.From(named) ?? "");
+            }
+
+            private static readonly Random grownDice = new Random();
+
+            string ICapriActs.Grown(string situation, string[] lines)
+            {
+                Need("lines");
+                string named = Clean(situation, 80);
+                List<string> stock = new List<string>();
+                foreach (string one in lines ?? new string[0]) { string line = Clean(one, 200); if (line.Length > 0 && stock.Count < 20 && !stock.Contains(line)) stock.Add(line); }
+                if (named.Length == 0 || stock.Count == 0) return "";
+                // Under the mod's own name, so a mod's set can never be one of hers or another mod's.
+                named = Expansion.ModSet(named, id);
+                // Grown and picked on her window, as her own sets are; a name token filled as she would say it.
+                string said = capri.FromWindow(() => Sayings.Freshest(Keyless.Grown(Personalities.Under ?? Personalities.Chosen, Personalities.Attitude, named, stock.ToArray()), grownDice));
+                return Sentence(Them.Fill(said ?? "", false));
+            }
+
+            // A pool line said alone: its first letter capital and a stop at its end, as her pools keep some lowercase for
+            // joining to an opener or a tail.
+            internal static string Sentence(string line)
+            {
+                line = (line ?? "").Trim();
+                if (line.Length == 0) return line;
+                int at = line.StartsWith("[", StringComparison.Ordinal) && line.IndexOf(']') > 0 ? line.IndexOf(']') + 1 : 0;
+                while (at < line.Length && line[at] == ' ') at++;
+                if (at < line.Length && char.IsLower(line[at])) line = line.Substring(0, at) + char.ToUpperInvariant(line[at]) + line.Substring(at + 1);
+                return char.IsLetterOrDigit(line[line.Length - 1]) || line.EndsWith("%", StringComparison.Ordinal) ? line + "." : line;
             }
 
             void ICapriUi.ShowOptions()
@@ -209,9 +237,11 @@ namespace CapriDesktop
                     + "ICapriMenu inner = m.AddMenu(\"Pet gifts\"); ICapriMenuItem one = inner.Add(\"Pet flowers\", () => Mark(\"given\", \"x\")); one.Note = \"100\"; one.Colour = Color.Gold;\n"
                     + "h.Pet.Fed += f => Mark(\"fed\", f + \" \" + h.Pet.Hunger + \" \" + (h.Pet.SinceFed >= 0));\n"
                     + "h.Ui.SetOptions(\"Pet options\", () => new Panel { Size = new Size(200, 40) });\n"
-                    + "Mark(\"acts\", h.Acts.Worth(\"flowers\") + \"|\" + (h.Acts.Line(\"flowers\", true).Length > 0) + \"|\" + (h.Acts.Pool(\"gift remembered\").Length > 0)); }\n"
+                    + "Mark(\"acts\", h.Acts.Worth(\"flowers\") + \"|\" + (h.Acts.Line(\"flowers\", true).Length > 0) + \"|\" + Said(h.Acts.Pool(\"gift remembered\")) + \"|\" + Grew(h)); }\n"
+                    + "static bool Said(string line) { return line.Length > 1 && char.IsUpper(line[0]) && \".!?\".IndexOf(line[line.Length - 1]) >= 0; }\n"
+                    + "static bool Grew(ICapriHost h) { string[] set = { \"i can lend a hand\", \"%herName% can help\" }; string a = h.Acts.Grown(\"When she offers the pet a hand\", set), b = h.Acts.Grown(\"When she offers the pet a hand\", set); return a != b && Said(a) && Said(b) && (a + b).IndexOf('%') < 0; }\n"
                     + "public bool Heard(string w) { return false; } public void Stop() { } }";
-                if (!mainframe.ImportMod(write("pet-hooks", "pet, mood", body))) throw new Exception("An API 9 pet mod was refused: " + mainframe.ModStatusText);
+                if (!mainframe.ImportMod(write("pet-hooks", "pet, mood, lines", body))) throw new Exception("An API 9 pet mod was refused: " + mainframe.ModStatusText);
                 string data = System.IO.Path.Combine(mods.HomeOf("pet-hooks"), "pet-hooks-data");
                 Func<string, string> mark = delegate(string n) { string f = System.IO.Path.Combine(data, n); return System.IO.File.Exists(f) ? System.IO.File.ReadAllText(f) : null; };
                 Func<string, ToolStripMenuItem> find = delegate(string text)
@@ -230,7 +260,11 @@ namespace CapriDesktop
                     && order(window) > order(pointsRule) && order(inner) == order(window) + 1 && order(inner) < line;
                 bool dressed = innerDrop != null && innerDrop.Renderer == menu.Renderer && innerDrop.BackColor == menu.BackColor;
                 bool priced = flowers != null && flowers.ShortcutKeyDisplayString == "100" && flowers.ShowShortcutKeys && flowers.ForeColor.ToArgb() == Color.Gold.ToArgb();
-                bool acts = mark("acts") == Worth("flowers") + "|True|True";
+                bool acts = mark("acts") == Worth("flowers") + "|True|True|True";
+                // A pool line handed to a mod is said alone: a capital and a stop, its cue and ending kept.
+                string[,] sentences = { { "I gave the teddy a little dust earlier", "I gave the teddy a little dust earlier." }, { "still got that teddy you gave me", "Still got that teddy you gave me." },
+                    { "[warm] the teddy says hi!", "[warm] The teddy says hi!" }, { "Remember the teddy? I do", "Remember the teddy? I do." } };
+                for (int i = 0; i < sentences.GetLength(0); i++) if (ModHost.Sentence(sentences[i, 0]) != sentences[i, 1]) acts = false;
                 ICapriPet pet = mods.Pet;
                 bool found = pet != null && pet.Heading == "Points: 50" && pet.Cost("A snack") == 10 && pet.Pay("A snack") && pet.Heading == "Points: 40";
                 Feed("snack");
@@ -504,7 +538,7 @@ namespace CapriDesktop
 
         // Neoni, Tamagotchi grown into her home: switched on, it takes Tamagotchi's place, and lays and reads her groceries
         // and recipes.
-        private void SmokeNeoniMod(List<string> checks, string output)
+        private void SmokeNeoniMod(List<string> checks, string output, bool settingsOnly = false)
         {
             string fresh = System.IO.Path.Combine(output, "laid-town");
             if (System.IO.Directory.Exists(fresh)) System.IO.Directory.Delete(fresh, true);
@@ -550,6 +584,9 @@ namespace CapriDesktop
                 if (tamaMod == null || tamaMod.On || townMod == null || !townMod.On || mods.PetId != "neoni" || rows < 60 || books < 20 || points != "Points: 123")
                     throw new Exception("Neoni didn't take Tamagotchi's place with her groceries and recipes: Tamagotchi on " + (tamaMod != null && tamaMod.On) + ", Neoni on " + (townMod != null && townMod.On) + ", pet " + mods.PetId + ", groceries " + rows + ", recipes " + books + ", " + points);
                 checks.Add("PASS Neoni takes Tamagotchi's place as her pet game, with Tamagotchi's points carried over, and lays her groceries (" + rows + ") and recipes (" + books + ") as files of hers");
+                mainframe.CheckInlineOptions("neoni", output);
+                checks.Add("PASS Neoni's six need rates appear under its switches in Settings and changing Energy updates the pet");
+                if (settingsOnly) return;
                 // Its tile beside Tamagotchi's in TOOLS > Fun, and the window it opens, pictured as her code draws them.
                 string sectionWas = preferences.ToolSection;
                 bool shownWas = mainframe.Visible;
@@ -1359,7 +1396,7 @@ namespace CapriDesktop
                         Type petType = pet.GetType();
                         string folder = (string)petType.GetProperty("WritingFolder", every).GetValue(pet, null);
                         string stepFile = System.IO.Path.Combine(folder, "the-lantern-walk.md"), heldFile = System.IO.Path.Combine(folder, "held-check.md"), blogFile = null;
-                        int calls = 0, placeWrong = 0, splits = 0;
+                        int calls = 0, placeWrong = 0, splits = 0, storySteps = 0, blogSteps = 0;
                         string heard = "", firstAsk = null, planSystem = null, passageSystem = null;
                         ICapriHost me = (ICapriHost)townHost;
                         // She wears a model pack's personality, Cortani: every ask her writing makes names Cortani and carries
@@ -1390,12 +1427,22 @@ namespace CapriDesktop
                                             + "END: she heads for the gate\nAREA: Evening\nSTART: the river | Mina\nSTEP: (the river) Mina floats the lantern\nEND: the lantern drifts away";
                                     if (system.StartsWith("You plan a piece of writing in small steps", StringComparison.Ordinal)) { splits++; return "STEP: (the kitchen) Mina fills the can\nSTEP: (the garden) Mina waters the beans by the fence"; }
                                     if (system.StartsWith("You check a passage of a story", StringComparison.Ordinal))
+                                    {
+                                        if (words.Contains("\nStep: ") && ++storySteps == 1) return "STEP: WRONG";
                                         return words.Contains("Place: the river") && ++placeWrong <= 3 ? "FACTS: OK\nNAME: OK\nVOICE: OK\nPLACE: WRONG" : "FACTS: OK\nNAME: OK\nVOICE: OK\nPLACE: OK";
+                                    }
+                                    if (system.StartsWith("Check this passage against its step", StringComparison.Ordinal))
+                                        return ++blogSteps == 1 ? "STEP: WRONG" : "STEP: OK";
+                                    if (system.StartsWith("Read this finished piece as an editor", StringComparison.Ordinal))
+                                        return "LESSON: Link each lantern scene through a change in the light.";
                                     if (system.Contains("Read it whole")) return "WHOLE";
                                     if (system.StartsWith("You read a part of a story", StringComparison.Ordinal)) return "DONE";
                                     if (system.Contains("Plan it before it is written")) return "TITLE: Lantern Tips\nSTEP: picking a lantern\nSTEP: lighting it safely";
                                     if (system.Contains("Write only the part of it the step given covers"))
+                                    {
+                                        if (blogSteps == 0) return "Turn the telescope toward the farthest planet for a clear view.";
                                         return words.Contains("step 1 of 2") ? "Pick a lantern with a sturdy handle and a glass that sits snugly in its frame." : "Light it outdoors, keep it upright and never leave it burning alone.";
+                                    }
                                     if (!system.Contains("writing your own")) return "Okay.";
                                     if (passageSystem == null) passageSystem = system;
                                     heard += words + "\n";
@@ -1443,6 +1490,15 @@ namespace CapriDesktop
                             blogFile = blogs.Length > 0 ? blogs[0] : null;
                             string blog = blogFile != null ? System.IO.File.ReadAllText(blogFile) : "";
                             List<string> missed = new List<string>();
+                            if (storySteps < 2 || ended.Contains("Mina w1x0 ")) missed.Add("a story passage outside its step stayed");
+                            if (blogSteps != 3 || blog.Contains("telescope")) missed.Add("a post step did not get one retry");
+                            foreach (string kind in new[] { "books", "blog post" })
+                            {
+                                string path = (string)petType.GetMethod("SkillFile", every).Invoke(pet, new object[] { kind });
+                                for (int i = 0; i < 200 && !System.IO.File.Exists(path); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                                if (!System.IO.File.Exists(path) || System.IO.File.ReadAllText(path).Split(new[] { "Link each lantern scene" }, StringSplitOptions.None).Length != 2)
+                                    missed.Add("the finished " + kind + " did not teach her once");
+                            }
                             if (leftInWork.Length > 0) missed.Add("the blog post was left in her work: " + leftInWork[0]);
                             if (!heldPassed) missed.Add("the dropped piece was taken up or not put away");
                             const string cortaniWho = "Who Cortani is, in her own words: You are Cortani, a small glowing blue hologram who loves stars.";
@@ -1488,6 +1544,7 @@ namespace CapriDesktop
                         ICapriHost me = (ICapriHost)townHost;
                         string journalFile = null, kept = null, dayWas = me.Store.Get("day", "");
                         string asked = "";
+                        int journalPassage = 0;
                         try
                         {
                             foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
@@ -1497,7 +1554,15 @@ namespace CapriDesktop
                             {
                                 if (!system.Contains("journal entry")) return "Okay.";
                                 lock (this) asked += (system.Contains("Write the close") ? "CLOSE " : "PASSAGE ") + (system.Contains("that day's") ? "EARLIER " : "") + "\n";
-                                return "Here's that passage:\n---\n" + (system.Contains("Write the close") ? "I think they treat me well, and my little life feels steady and warm tonight." : "I tidied the coop and we played a game together, which felt lovely.");
+                                string line = "I think they treat me well, and my little life feels steady and warm tonight.";
+                                if (!system.Contains("Write the close"))
+                                {
+                                    journalPassage++;
+                                    line = journalPassage <= 2 ? "I tidied the coop and we played a game together, which felt lovely."
+                                        : journalPassage == 3 ? "I made soup for lunch and saved a bowl for the evening."
+                                        : "The garden soaked up every drop while I read under the apple tree.";
+                                }
+                                return "Here's that passage:\n---\n" + line;
                             };
                             journalFile = (string)pet.GetType().GetProperty("JournalFile", every).GetValue(pet, null);
                             if (System.IO.File.Exists(journalFile)) { kept = journalFile + ".kept"; System.IO.File.Copy(journalFile, kept, true); }
@@ -1534,6 +1599,8 @@ namespace CapriDesktop
                             journalSitting();
                             int afterFirst = doneOn(journalToday);
                             journalSitting();
+                            int afterRepeat = doneOn(journalToday);
+                            journalSitting();
                             int afterSecond = doneOn(journalToday);
                             double pullBeforeClose = (double)pet.GetType().GetMethod("JournalPull", every).Invoke(pet, new object[] { 3, 80 }), pullTired = (double)pet.GetType().GetMethod("JournalPull", every).Invoke(pet, new object[] { 3, 20 });
                             // Two more things lived and still up for it: before its close, the entry grows a passage.
@@ -1554,6 +1621,8 @@ namespace CapriDesktop
                             string all = string.Join(" | ", ((List<string>)projectType.GetField("Written").GetValue(done)).ToArray());
                             List<string> missed = new List<string>();
                             if (pullOpen != 3 || earlierDone != 3 || !asked.StartsWith("CLOSE EARLIER", StringComparison.Ordinal)) missed.Add("an earlier day left open wasn't closed first: pull " + pullOpen + ", done " + earlierDone + ", asked " + asked.Replace("\n", "/"));
+                            if (afterRepeat != 1 || all.Split(new[] { "I tidied the coop" }, StringSplitOptions.None).Length != 2)
+                                missed.Add("a repeated journal passage was kept");
                             if (afterFirst != 1 || afterSecond != 2) missed.Add("today's passages didn't count up: " + afterFirst + ", " + afterSecond);
                             if (pullBeforeClose != 0 || pullTired != 6) missed.Add("its close didn't wait for her to be tired or her day full: " + pullBeforeClose + ", tired " + pullTired);
                             if (pullAdding <= 0 || afterAdding != 3 || needsAdding != 4 || !addedPassage) missed.Add("the entry didn't grow a passage before its close while she was up for it: pull " + pullAdding + ", done " + afterAdding + " of " + needsAdding);
@@ -3030,7 +3099,8 @@ namespace CapriDesktop
                                 if ((bool)pet.GetType().GetMethod("OwnMemory", hidden).Invoke(pet, new object[] { task })) continue;
                                 string file = (string)pet.GetType().GetMethod("MemoryFile", hidden).Invoke(pet, new object[] { task });
                                 string kept = System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file) : "";
-                                if (kept.IndexOf("## Tries", StringComparison.Ordinal) < 0 || !System.Text.RegularExpressions.Regex.IsMatch(kept, @"\| [01]\.\d\d \| She " + System.Text.RegularExpressions.Regex.Escape(task)) || me.Store.Get("summed " + task, "") != DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture)) unkept.Add(task);
+                                string activity = (string)pet.GetType().GetMethod("HerDoing", hidden).Invoke(null, new object[] { task });
+                                if (kept.IndexOf("## Tries", StringComparison.Ordinal) < 0 || !System.Text.RegularExpressions.Regex.IsMatch(kept, @"\| [01]\.\d\d \| She " + System.Text.RegularExpressions.Regex.Escape(activity)) || me.Store.Get("summed " + task, "") != DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture)) unkept.Add(task);
                             }
                             if (todays.Length < 3 || unkept.Count > 0) throw new Exception("Neoni's tasks today weren't each kept in her memory with a score: " + todays.Length + " tasks, not kept " + string.Join(", ", unkept.ToArray()));
                             // Its score: praise lifts it over a complaint, a tidy house over a messy one, and with nothing said

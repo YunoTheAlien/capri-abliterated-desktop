@@ -19,7 +19,8 @@ namespace CapriDesktop
             Reading="neoni-tabletop-books";
         internal static bool TopItem(string kind)
         {
-            return kind==Monitor || kind==Biscuits || kind==Sink || kind==DeskPlant || kind==Espresso || kind==Reading;
+            return kind==Monitor || kind==Biscuits || kind==Sink || kind==DeskPlant || kind==Espresso || kind==Reading ||
+                Array.IndexOf(TableDecor,kind)>=0;
         }
 
         // Split each old two-by-two workstation inside its original footprint.

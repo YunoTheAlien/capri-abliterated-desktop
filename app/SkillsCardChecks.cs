@@ -7,6 +7,7 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -30,6 +31,45 @@ namespace CapriDesktop
         }
 
         public void Dispose() { IDisposable done = inner as IDisposable; if (done != null) done.Dispose(); }
+    }
+
+    // Checks only: the scratch detector (ONNX Runtime on the CPU) from the folder CAPRI_EYES_SCRATCH names, bound by
+    // reflection so her build holds none of it, behind the same ISkillsDetector her eyes use.
+    internal sealed class SkillsScratchDetector : ISkillsDetector, IDisposable
+    {
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr LoadLibraryW(string path);
+        private readonly object eyes;
+        private readonly Func<byte[], int, int, int, float[]> find;
+        private readonly string[] names;
+        internal readonly List<double> Ms = new List<double>();
+        public string Name { get; private set; }
+
+        internal SkillsScratchDetector(string bin, string model, int size, int threads)
+        {
+            // Her folder has no onnxruntime.dll, so the runtime's own load by name finds this one, loaded first by its path.
+            if (LoadLibraryW(Path.Combine(bin, "onnxruntime.dll")) == IntPtr.Zero) throw new IOException("onnxruntime.dll didn't load: " + Marshal.GetLastWin32Error());
+            Type type = Assembly.LoadFrom(Path.Combine(bin, "SkillsOnnx.dll")).GetType("A71Scratch.OnnxEyes", true);
+            eyes = Activator.CreateInstance(type, model, size, false, threads);
+            find = (Func<byte[], int, int, int, float[]>)Delegate.CreateDelegate(typeof(Func<byte[], int, int, int, float[]>), eyes, type.GetMethod("Find"));
+            names = (string[])type.GetField("Coco").GetValue(null);
+            Name = (string)type.GetProperty("Name").GetValue(eyes, null);
+        }
+
+        public List<SkillsSighting> Find(SkillsFrame frame)
+        {
+            Stopwatch took = Stopwatch.StartNew();
+            float[] flat = find(frame.Bgra, frame.Width, frame.Height, frame.Stride);
+            lock (Ms) Ms.Add(took.Elapsed.TotalMilliseconds);
+            List<SkillsSighting> found = new List<SkillsSighting>(flat.Length / 6);
+            for (int i = 0; i + 5 < flat.Length; i += 6)
+            {
+                int label = (int)flat[i];
+                found.Add(new SkillsSighting { Label = label >= 0 && label < names.Length ? names[label] : "label" + label, Score = flat[i + 1], X = flat[i + 2], Y = flat[i + 3], Width = flat[i + 4] - flat[i + 2], Height = flat[i + 5] - flat[i + 3] });
+            }
+            return found;
+        }
+
+        public void Dispose() { IDisposable done = eyes as IDisposable; if (done != null) done.Dispose(); }
     }
 
     internal sealed partial class Companion

@@ -405,6 +405,7 @@ namespace CapriDesktop
 
 #if CHECKS
         internal static int HandOverMessage { get { return LastMessage.HandOver; } }
+        internal static int KeptCallbacks { get { return LastMessage.KeptCallbacks; } }
 
         // Her window's last-message filter, as her start adds it, and what it would say after the message given.
         internal static string SaidAfter(System.Windows.Forms.Message m)
@@ -424,8 +425,20 @@ namespace CapriDesktop
             private static readonly object[] handed = new object[3];
             private static int handedCount;
 
+#if CHECKS
+            internal static int KeptCallbacks { get { return Array.FindAll(handed, entry => entry != null).Length; } }
+#endif
+
+            // Only the most recent message can explain a stall. Old entries can hold whole controls through their delegates.
+            private static void ForgetHanded()
+            {
+                Array.Clear(handed, 0, handed.Length);
+                handedCount = 0;
+            }
+
             public bool PreFilterMessage(ref System.Windows.Forms.Message m)
             {
+                if (handedCount != 0) ForgetHanded();
                 message = m.Msg;
                 window = m.HWnd;
                 if (m.Msg == HandOver) KeepHanded(m.HWnd);
@@ -441,7 +454,6 @@ namespace CapriDesktop
 
             private static void KeepHanded(IntPtr to)
             {
-                handedCount = 0;
                 try
                 {
                     System.Windows.Forms.Control on = Queued == null ? null : System.Windows.Forms.Control.FromHandle(to);
@@ -454,7 +466,7 @@ namespace CapriDesktop
                         foreach (object entry in queue) { if (i == handed.Length) break; handed[i++] = entry; }
                     }
                 }
-                catch (Exception) { handedCount = 0; }
+                catch (Exception) { ForgetHanded(); }
             }
 
             // The work last handed over, named by the methods that handed it over, three at most.
@@ -657,6 +669,7 @@ namespace CapriDesktop
         internal static double CpuNow = -1;
         private static TimeSpan cpuWas;
         private static long cpuAt, framesWas, loggedAt;
+        private static readonly long clockStarted = Stopwatch.GetTimestamp();
         private static double frameMsWas;
         internal static double FrameMsNow, WakesNow;
         // The entries that cost most over the last ten seconds, dearest first, as "name ms".
@@ -712,8 +725,11 @@ namespace CapriDesktop
         // Her memory and Windows' objects, a line every five minutes, so growth over a long session shows.
         internal static string MemorySaid()
         {
+            int scheduled;
+            lock (gate) scheduled = jobs.Count;
             return "managed " + (GC.GetTotalMemory(false) >> 20) + " MB, collections " + GC.CollectionCount(0) + "/" + GC.CollectionCount(1) + "/" + GC.CollectionCount(2)
-                + " (gen 0/1/2), " + System.Runtime.GCSettings.LatencyMode + "; " + WindowUse.Read();
+                + " (gen 0/1/2), " + System.Runtime.GCSettings.LatencyMode + "; " + WindowUse.Read()
+                + ", clock minutes " + (Now - clockStarted) / Stopwatch.Frequency / 60 + ", jobs " + scheduled;
         }
 
         // Each entry's time so far, for a stretch's own cost: what ran while the Mainframe was dragged.

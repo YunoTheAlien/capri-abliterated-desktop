@@ -78,6 +78,7 @@ namespace CapriDesktop
                 string line = LastLine;
                 return line != null && line.StartsWith(form.GetType().Name + " dragged ", StringComparison.Ordinal) && line.IndexOf(" 6 steps to 2 places, ", StringComparison.Ordinal) > 0
                     && line.IndexOf("; pace compositor ", StringComparison.Ordinal) > 0 && line.IndexOf(", clock ", StringComparison.Ordinal) > 0 && line.IndexOf(", held ", StringComparison.Ordinal) > 0
+                    && line.IndexOf(", longest wait ", StringComparison.Ordinal) > 0
                     ? null : "its drag line was " + (line ?? "not written");
             }
             finally
@@ -142,14 +143,14 @@ namespace CapriDesktop
     internal static class DragSteps
     {
         private static int steps, places, fullFrom, compositor, clock, held;
-        private static long waited;
+        private static long waited, longest;
         private static Point last;
         private static readonly System.Diagnostics.Stopwatch took = new System.Diagnostics.Stopwatch();
 
         internal static void Begin()
         {
             steps = places = compositor = clock = held = 0;
-            waited = 0;
+            waited = longest = 0;
             last = new Point(int.MinValue, int.MinValue);
             fullFrom = GC.CollectionCount(2);
             took.Restart();
@@ -159,6 +160,7 @@ namespace CapriDesktop
         {
             steps++;
             waited += waitTicks;
+            if (waitTicks > longest) longest = waitTicks;
             if (pacing == Mainframe.DragPacing.Compositor) compositor++;
             else if (pacing == Mainframe.DragPacing.Clock) clock++;
             else held++;
@@ -173,7 +175,8 @@ namespace CapriDesktop
         {
             System.Globalization.CultureInfo plain = System.Globalization.CultureInfo.InvariantCulture;
             return took.Elapsed.TotalSeconds.ToString("0.0", plain) + " s, " + steps + " steps to " + places + " places, "
-                + Math.Round(waited * 1000.0 / System.Diagnostics.Stopwatch.Frequency) + " ms waiting for frames, " + (GC.CollectionCount(2) - fullFrom) + " full collections; pace compositor " + compositor + ", clock " + clock + ", held " + held;
+                + Math.Round(waited * 1000.0 / System.Diagnostics.Stopwatch.Frequency) + " ms waiting for frames, " + (GC.CollectionCount(2) - fullFrom) + " full collections; pace compositor " + compositor + ", clock " + clock + ", held " + held
+                + ", longest wait " + (longest * 1000.0 / System.Diagnostics.Stopwatch.Frequency).ToString("0.0", plain) + " ms";
         }
     }
 
@@ -255,17 +258,31 @@ namespace CapriDesktop
             if (raced != null) throw new Exception("A plug-in removed while the list was read: " + raced);
             string named;
             using (Control target = new Control())
+            using (Control next = new Control())
             {
                 target.CreateControl();
-                System.Threading.Thread other = new System.Threading.Thread(delegate() { Clock.PostTo(target, "bog check", HandOverMark); });
+                next.CreateControl();
+                System.Threading.Thread other = new System.Threading.Thread(delegate()
+                {
+                    for (int i = 0; i < 3; i++) Clock.PostTo(target, "bog check", HandOverMark);
+                });
                 other.Start();
                 other.Join();
-                named = Clock.SaidAfter(Message.Create(target.Handle, Clock.HandOverMessage, IntPtr.Zero, IntPtr.Zero));
+                Message delivery = Message.Create(target.Handle, Clock.HandOverMessage, IntPtr.Zero, IntPtr.Zero);
+                Clock.SaidAfter(delivery);
+                if (Clock.KeptCallbacks != 3) throw new Exception("The three posted callbacks were not recorded.");
+                Clock.PostTo(next, "bog check", HandOverMark);
+                named = Clock.SaidAfter(Message.Create(next.Handle, Clock.HandOverMessage, IntPtr.Zero, IntPtr.Zero));
+                if (Clock.KeptCallbacks != 1) throw new Exception("A shorter queue retained old callbacks.");
+                Clock.SaidAfter(Message.Create(target.Handle, 0x000F, IntPtr.Zero, IntPtr.Zero));
+                if (Clock.KeptCallbacks != 0) throw new Exception("The next paint retained callbacks.");
                 Application.DoEvents();
             }
             if (named.IndexOf("work handed over (Companion.HandOverMark)", StringComparison.Ordinal) < 0) throw new Exception("Work handed to her window wasn't named by what it wraps: " + named);
             string memory = Clock.MemorySaid();
-            if (memory.IndexOf("managed ", StringComparison.Ordinal) != 0 || memory.IndexOf("GDI ", StringComparison.Ordinal) < 0 || memory.IndexOf("working set ", StringComparison.Ordinal) < 0) throw new Exception("Her memory line: " + memory);
+            if (memory.IndexOf("managed ", StringComparison.Ordinal) != 0 || memory.IndexOf("GDI ", StringComparison.Ordinal) < 0 || memory.IndexOf("working set ", StringComparison.Ordinal) < 0
+                || memory.IndexOf(", clock minutes ", StringComparison.Ordinal) < 0 || memory.IndexOf(", jobs ", StringComparison.Ordinal) < 0)
+                throw new Exception("Her memory line: " + memory);
             checks.Add("PASS what holds her window is named or moved off it: the plug-in list read on a worker for the brain hub and the starter tiles, a plug-in removed while a worker read the list stays removed, work handed over through Clock.PostTo named (" + named + "), her memory line (" + memory + "), a failed hub read switching nothing, the starter tiles " + tiles);
         }
 

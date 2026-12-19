@@ -12,6 +12,7 @@ namespace CapriDesktop
         private static readonly object gate = new object();
         private static string path;
         private static long wasStamp = -1;
+        private static long revision;
         private static string he = "they", them = "them", their = "their", boy = "", isAre = "are", bits = "lower mid b", name = "", awake = "", pets = "";
 
         // What they wrote for awakeHours in me.md, or empty. Hours prefers this over what it counted.
@@ -20,7 +21,32 @@ namespace CapriDesktop
         // What they are called, from me.md. Used to take their name back out of anything written to a file.
         internal static string Called { get { Fresh(); lock (gate) return name; } }
 
-        internal static void Watch(string mePath) { lock (gate) { path = mePath; wasStamp = -1; } }
+        private static void ClearProfile()
+        {
+            name = awake = pets = boy = "";
+            he = "they"; them = "them"; their = "their"; isAre = "are"; bits = "lower mid b";
+        }
+
+        internal static void Watch(string mePath)
+        {
+            lock (gate)
+            {
+                ClearProfile();
+                path = mePath;
+                wasStamp = -1;
+                revision++;
+            }
+        }
+
+        internal static void Saved(string where)
+        {
+            lock (gate)
+            {
+                if (where != path) return;
+                wasStamp = -1;
+                revision++;
+            }
+        }
 
         internal static string Watched { get { lock (gate) return path; } }
 
@@ -34,11 +60,36 @@ namespace CapriDesktop
             return line.IndexOf('%') < 0 ? line : Filled(line);
         }
 
+        // Her own lines as they were last filled: the pet names picked, by the line before, so her transcript and chat history
+        // read the same pet name her bubble and voice gave (AsSaid).
+        private static readonly List<string[]> picked = new List<string[]>();
+        private static string[] given;
+
+        private static string PickedKey(string line) { return Regex.Replace(Regex.Replace(line ?? "", @"^\s*\[[^\]]{1,30}\]\s*", ""), @"\s+", " ").Trim().ToLowerInvariant(); }
+
+        // A line of hers filled with the pet names it was given when she said it; one not said lately is filled afresh.
+        internal static string AsSaid(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return line;
+            // Made ready as Fill makes her own lines ready, so the key is the one Filled kept.
+            string ready = Brain.Unslanged(Brain.AsHer(line), Brain.Nickname);
+            if (ready.IndexOf('%') < 0) return ready;
+            string key = PickedKey(ready);
+            lock (gate)
+            {
+                given = null;
+                for (int i = picked.Count - 1; i >= 0; i--) if (picked[i][0] == key) { given = picked[i]; break; }
+                try { return Filled(ready); }
+                finally { given = null; }
+            }
+        }
+
         private static string Filled(string line)
         {
             Fresh();
             lock (gate)
             {
+                string key = PickedKey(line);
                 string said = line;
                 // Boy or girl only; anyone else is called one of their pet names, never "good they".
                 string gender = boy.Length > 0 ? boy : Pet;
@@ -54,9 +105,12 @@ namespace CapriDesktop
                 said = Swap(said, "%bits%", Bits);
                 said = Swap(said, "%mate%", Mate);
                 if (!CallsByName()) said = Unnamed(said);
-                said = Swap(said, "%userPetName%", PetIn(said));
-                said = Swap(said, "%petname%", PetIn(said));
+                string userPet = given != null ? given[1] : Pet;
+                said = Swap(said, "%userPetName%", userPet);
+                string pet = given != null ? given[2] : Pet;
+                said = Swap(said, "%petname%", pet);
                 said = Swap(said, "%name%", name);
+                if (given == null) { picked.Add(new[] { key, userPet, pet }); if (picked.Count > 32) picked.RemoveAt(0); }
                 return said;
             }
         }
@@ -88,7 +142,7 @@ namespace CapriDesktop
         // guessing at anyone. Nothing gendered goes in here.
         private static readonly string[] Mates =
         {
-            "choom", "mate", "you", "trouble", "pal", "chief", "boss", "gremlin", "menace",
+            "choom", "mate", "trouble", "pal", "chief", "boss", "gremlin", "menace",
             "nova", "legend", "sunshine", "nerd", "disaster", "champ", "friend", "chum", "scout",
             "choomba", "samurai", "merc", "edgerunner", "netrunner", "solo", "preem one", "wildcard",
             "hotshot", "ace", "captain", "rockstar", "troublemaker", "goblin", "creature", "comrade",
@@ -114,7 +168,7 @@ namespace CapriDesktop
             foreach (string one in said.Split(',', ';', '/'))
             {
                 string name = (one ?? "").Trim();
-                if (name.Length > 0 && name.Length < 40) found.Add(name);
+                if (name.Length > 0 && name.Length < 40 && !IsYou(name)) found.Add(name);
             }
             return found.Count == 0 ? null : found.ToArray();
         }
@@ -225,18 +279,9 @@ namespace CapriDesktop
             }
         }
 
-        // A pet name for this line: "you" from her neutral pool only where the line doesn't say you already ("Just seeing
-        // you, you, makes me so happy").
-        private static string PetIn(string line) { return PetIn(line, delegate { return Pet; }); }
-
-        internal static string PetIn(string line, Func<string> pick)
-        {
-            string pet = pick();
-            for (int tries = 0; tries < 8 && pet == "you" && YouIn.IsMatch(line); tries++) pet = pick();
-            return pet == "you" && YouIn.IsMatch(line) ? "friend" : pet;
-        }
-
-        private static readonly System.Text.RegularExpressions.Regex YouIn = new System.Text.RegularExpressions.Regex(@"\byou\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        // "you" is never a name for them, whoever's list holds it: as one it read oddly ("Please, you. Give me an order.",
+        // "Good you."). Theirs and her personality's lists leave it out where they are read.
+        internal static bool IsYou(string pet) { return string.Equals((pet ?? "").Trim(), "you", StringComparison.OrdinalIgnoreCase); }
 
         // Always a fond one: theirs from me.md, else her personality's, and only her neutral pool when neither
         // has any, because a line built around a pet name still has to say something.
@@ -393,13 +438,56 @@ namespace CapriDesktop
                 bool step3 = last == "Hi." && first == "Hi. Come here!" && built.IndexOf('%') < 0 && built.Length > "I missed my  today.".Length
                     && own.Length >= 1 && own.Length <= CapriPets.Length && string.Join("|", own) == string.Join("|", again) && Array.TrueForAll(own, n => Array.IndexOf(CapriPets, n) >= 0);
                 if (!step3) throw new Exception("Her pet names went wrong: dropped " + last + " / " + first + ", kept " + built + ", hers " + string.Join(", ", own) + " then " + string.Join(", ", again));
-                // "you" from her neutral pool never goes in a line that says you already.
-                Queue<string> picks = new Queue<string>(new[] { "you", "you", "mate" });
-                string seeing = PetIn("Just seeing you, %petname%, makes me so happy.", delegate { return picks.Count > 0 ? picks.Dequeue() : "you"; });
-                string alone = PetIn("Come here, %petname%.", delegate { return "you"; });
-                string stuck = PetIn("Hey you, %petname%.", delegate { return "you"; });
-                if (seeing != "mate" || alone != "you" || stuck != "friend") throw new Exception("Her pet name in a line that says you: " + seeing + ", " + alone + ", " + stuck);
-                checks.Add("PASS her pet names: how often she calls them one follows her wanting level, you never doubled in a line that says you, a name that only addresses them dropped cleanly (\"" + first + "\"); her own (" + string.Join(", ", own) + ") rolled once and kept");
+                // "you" is never one of their names, whoever's list holds it: theirs in me.md, or a personality's own (Sassy's
+                // is one of nine that have it). Not for %gender% with they/them, %petname%, %mate%, or what her brain is told.
+                string chosenWas = Personalities.Chosen, attitudeWas = Personalities.Attitude;
+                bool plainWas = Personalities.HeldPlain;
+                try
+                {
+                    CallsForCheck = true;
+                    Personalities.HeldPlain = false;
+                    Personalities.Chosen = "Sassy";
+                    Personalities.Attitude = "";
+                    File.WriteAllText(me, "# Me\r\n\r\n## About you\r\n\r\n- Name: Sam\r\n- Pronouns: they/them\r\n- petNames: you, You\r\n");
+                    File.SetLastWriteTimeUtc(me, DateTime.UtcNow.AddMinutes(2));
+                    Watch(me);
+                    string[] listed = Personalities.PetNames(), fond = Fond ?? new string[0];
+                    List<string> wrongs = new List<string>();
+                    if (Array.Exists(listed, IsYou) || Array.IndexOf(listed, "trouble") < 0 || Array.Exists(fond, IsYou) || Array.IndexOf(Mates, "you") >= 0)
+                        wrongs.Add("lists: Sassy's " + string.Join(", ", listed) + "; fond " + string.Join(", ", fond));
+                    for (int i = 0; i < 200 && wrongs.Count < 4; i++)
+                    {
+                        string good = Fill("Good %gender%."), come = Fill("Come here, %petname%."), mate = Fill("Hey, %mate%.");
+                        if (good == "Good you." || come == "Come here, you." || mate == "Hey, you.") wrongs.Add(good + " / " + come + " / " + mate);
+                    }
+                    Match told = Regex.Match(Brain.Character, @"They like being called ([^.]*)\.");
+                    if (!told.Success || Array.Exists(told.Groups[1].Value.Split(','), IsYou)) wrongs.Add("her brain was told: " + (told.Success ? told.Value : "no names"));
+                    if (wrongs.Count > 0) throw new Exception("They were called you: " + string.Join(" | ", wrongs.ToArray()));
+                    // Lines shaped like her logged ones that called them "you" from a token, filled again and again.
+                    string[] logged = { "%userPetName%... I've been so good today. Tell me what's next.", "Please, %petname%. Pick a game. Any game.",
+                        "Tell me what to do next, %petname%. I'm all ears.", "Every hello is a promise, %petname%, repeated.",
+                        "Let your wish be my plan, %petname%, for I am here to help.", "Did you just? Not like this... please, %petname%, take the last cookie." };
+                    int named = 0;
+                    foreach (string line in logged)
+                    {
+                        Regex token = new Regex("^" + Regex.Escape(line).Replace("%userPetName%", "(?<pet>.*?)").Replace("%petname%", "(?<pet>.*?)") + "$", RegexOptions.IgnoreCase);
+                        for (int i = 0; i < 200; i++)
+                        {
+                            string filled = Fill(line);
+                            Match got = token.Match(filled);
+                            if (got.Success && IsYou(got.Groups["pet"].Value)) throw new Exception("A logged line called them you again: " + filled);
+                            if (got.Success) named++;
+                        }
+                    }
+                    if (named < 600) throw new Exception("The logged lines were filled without a name too often to tell: " + named + " of 1200 named.");
+                    checks.Add("PASS her pet names: how often she calls them one follows her wanting level, a name that only addresses them dropped cleanly (\"" + first + "\"); her own (" + string.Join(", ", own) + ") rolled once and kept; never \"you\" as their name, from their me.md list or Sassy's (\"" + string.Join(", ", listed) + "\" read), not for %gender% with they/them, %petname% or %mate% (200 fills each, " + logged.Length + " logged lines 200 times each), nor in \"" + told.Value + "\"");
+                }
+                finally
+                {
+                    Personalities.Chosen = chosenWas;
+                    Personalities.Attitude = attitudeWas;
+                    Personalities.HeldPlain = plainWas;
+                }
             }
             finally
             {
@@ -440,16 +528,22 @@ namespace CapriDesktop
         private static void Fresh()
         {
             string where;
-            lock (gate) where = path;
+            long reading;
+            lock (gate) { where = path; reading = revision; }
             if (string.IsNullOrEmpty(where)) return;
             try
             {
                 // Asked on every tick, so whether it changed comes from memory; it is read again only when it did.
                 long stamp = Stamps.Of(where);
-                if (stamp == 0) return;
-                lock (gate) { if (stamp == wasStamp) return; }
-                string notes = File.ReadAllText(where);
-                string said = Keyed(notes, @"pronouns?").ToLowerInvariant();
+                bool first;
+                lock (gate)
+                {
+                    if (reading != revision || stamp == wasStamp) return;
+                    first = wasStamp == -1;
+                }
+                // A first save can arrive before the watcher has seen the new file.
+                string notes = stamp != 0 || (first && File.Exists(where)) ? File.ReadAllText(where) : "";
+                string said = Brain.PronounsIn(notes).ToLowerInvariant();
                 string called = Keyed(notes, @"name|call\s+(?:them|me)|they\s+go\s+by|go\s+by");
                 // Their own hours, written as awakeHours in me.md. Read here because this already watches that file
                 // and re-reads it only when it changes.
@@ -459,6 +553,10 @@ namespace CapriDesktop
 
                 lock (gate)
                 {
+                    // A read from before a profile switch or save must not replace the new values.
+                    if (reading != revision) return;
+                    revision++;
+                    ClearProfile();
                     name = called;
                     awake = up;
                     pets = fond;
@@ -467,8 +565,6 @@ namespace CapriDesktop
                         { he = "he"; them = "him"; their = "his"; boy = "boy"; isAre = "is"; bits = "lower mid a"; }
                     else if (Regex.IsMatch(said, @"\bshe\b|\bher\b|\bhers\b"))
                         { he = "she"; them = "her"; their = "her"; boy = "girl"; isAre = "is"; bits = "top mid"; }
-                    // "any pronouns", anything unreadable, and nothing at all all land here on purpose.
-                    else { he = "they"; them = "them"; their = "their"; boy = ""; isAre = "are"; bits = "lower mid b"; }
                     wasStamp = stamp;
                 }
             }

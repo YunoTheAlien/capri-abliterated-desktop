@@ -38,8 +38,13 @@ namespace CapriDesktop
         }
 
         // Northwest corners. Each landing covers two rows and two columns.
-        internal static readonly int[] Docks={33535,34036,35134};
-        internal static readonly string[] FishNames={"Copper trout","Silver dace","Moon carp"};
+        internal static readonly int[] Docks={33535,35134};
+        // Point from the bank towards the channel, using the deck centre.
+        internal static int CastDirection(int dock)
+        {
+            return X(dock)+1 < RiverX(Y(dock)+1) ? 1 : -1;
+        }
+        internal static readonly string[][] FishNames={new[] {"Copper trout","Silver dace"},new[] {"Moon carp"}};
         internal static int Dock(int x,int y)
         {
             for(int i=0;i<Docks.Length;i++)
@@ -57,6 +62,8 @@ namespace CapriDesktop
             if (i<0) return;
             if (CastTicks==0)
             {
+                S.Facing=CastDirection(Docks[i])>0 ? 1 : 3;
+                Dirty=true;
                 CastTicks=1;
                 Bite=random.Next(38,85);
                 return;
@@ -66,7 +73,9 @@ namespace CapriDesktop
                 S.Meals++;
                 S.Coins+=3;
                 Dirty=true;
-                Message=FishNames[i]+"    +1 meal    +3 coins";
+                string[] catchPool=FishNames[i];
+                string catchName=catchPool[random.Next(catchPool.Length)];
+                Message=catchName+"    +1 meal    +3 coins";
             }
             else Message="Too early";
             CastTicks=0;
@@ -122,7 +131,7 @@ namespace CapriDesktop
                 Message = "Spring water    •    " + S.Health + "/10 health";
                 Dirty = true;
             }
-            else if (kind == "cart") Message = "Pip sells seeds just south of here. Press J for today's requests.";
+            else if (kind == "cart") Message = "Lucy sells seeds just south of here. Press J for today's requests.";
             else if (kind == "arbour") Message = "Blossom pavilion    •    Hold E beside her to talk";
             else if (kind == "guidepost") Message = "Cave north   •   Market west   •   Mill east   •   Spring south";
         }

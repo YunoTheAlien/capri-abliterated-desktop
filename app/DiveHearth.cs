@@ -223,29 +223,55 @@ namespace CapriDesktop
 
         // Draw the portions of the cached scenery that are in front of the actor's feet.
         // Fade the overlap so the face and the interaction target stay readable.
-        private void Foreground(Graphics g, Rectangle bounds, int pos, int cell)
+        private void Foreground(Graphics g, Rectangle bounds, int pos, int cell,Point offset)
         {
             int cx = DiveWorld.X(pos), cy = DiveWorld.Y(pos);
-            float x = cx+.5f, feet = cy+1;
+            float x = cx+.5f+offset.X/(float)cell, feet = cy+1+offset.Y/(float)cell;
+            cx=(int)x;
+            cy=(int)Math.Round(feet)-1;
+            // Shop roofs extend into the walking row behind them. Let the ridge
+            // cover the feet while keeping the traveller's head visible.
+            if (floor==3)
+            {
+                int at=World.At(DiveWorld.Cell(3,cx,cy+1));
+                if (at!=0)
+                {
+                    string kind=World.TownShape(World.Kind(at),at);
+                    int index=kind=="home" ? 5 : kind==DiveWorld.Cottage ? 3 : Array.IndexOf(DiveWorld.Buildings,kind);
+                    if (index>=0 && Picture("rooftops")!=null)
+                    {
+                        Size size=World.Foot(kind);
+                        var plot=new Rectangle(DiveWorld.X(at)*Unit,DiveWorld.Y(at)*Unit,size.Width*Unit,size.Height*Unit);
+                        var state=g.Save();
+                        g.SetClip(new RectangleF((x-.5f)*cell,(feet-.64f)*cell,cell,.68f*cell),CombineMode.Intersect);
+                        g.ScaleTransform(cell/(float)Unit,cell/(float)Unit);
+                        Rectangle face=FrontBox(index,plot);
+                        if (kind!=DiveWorld.Cottage || !CottageFront(g,at,face))
+                            DoorScale(g,StreetRoof(kind==DiveWorld.Cottage ? 6 : index),index,face);
+                        g.Restore(state);
+                        return;
+                    }
+                }
+            }
             bool covered = false;
             for (int row = cy+1; row <= cy+3 && !covered; row++)
                 for (int col = cx-1; col <= cx+1; col++)
                 {
                     string kind = World.Kind(DiveWorld.Cell(floor,col,row));
                     if (kind == "apple" || kind == "canopy" || kind == "cherry" ||
-                        (row <= cy+2 && kind == "tree") ||
+                        (row <= cy+2 && (kind == "tree" || kind==DiveWorld.TreeWall)) ||
                         (row == cy+1 && (kind == "arbour" || kind == "mill" || kind == "well")))
                     { covered = true; break; }
                 }
             if (!covered) return;
-            int left = (int)((x-.75f)*cell), top = (int)((feet-.77f)*cell);
-            Rectangle dest = new Rectangle(left,top,cell*3/2,cell*4/5);
+            int left = (int)((x-.51f)*cell), top = (int)((feet-.77f)*cell);
+            Rectangle dest = new Rectangle(left,top,cell,cell*4/5);
             using (System.Drawing.Imaging.ImageAttributes fade = new System.Drawing.Imaging.ImageAttributes())
             {
                 System.Drawing.Imaging.ColorMatrix colors = new System.Drawing.Imaging.ColorMatrix();
-                colors.Matrix33 = .36f;
+                colors.Matrix33 = floor==3 && World.MarketOpen && DiveWorld.Distance(pos,World.Pavilion)<=9 ? .15f : .36f;
                 fade.SetColorMatrix(colors);
-                g.DrawImage(ground,dest,(x-.75f-bounds.X)*Unit,(feet-.77f-bounds.Y)*Unit,
+                g.DrawImage(ground,dest,(left/(float)cell-bounds.X)*Unit,(top/(float)cell-bounds.Y)*Unit,
                     dest.Width*Unit/(float)cell,dest.Height*Unit/(float)cell,GraphicsUnit.Pixel,fade);
             }
         }

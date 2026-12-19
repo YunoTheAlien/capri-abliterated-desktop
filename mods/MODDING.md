@@ -275,6 +275,7 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `hotkeys`: Add keyboard shortcuts that work in any app
 - `music`: See what's playing, control your music apps and their volume, and hear how loud your PC's sound is
 - `pet`: Charge for her food, add to her Tamagotchi menu, and see when she was fed
+- `lines`: Have her brains grow more lines for this mod's own moments, kept apart from hers (`Acts.Grown`, API 33)
 - `web`: Show a page of its own in a window, made only of its own files, with no way to the internet
 
 ### The host
@@ -283,7 +284,7 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `Say(line)`: She says it, out loud if her voice is on
 - `Log(line)`: A line in `errors.txt`
 - `Art(name)`, `Sound(name)`, `PlayIntro()`: Her sprite strip, one of her sounds, a startup intro
-- `Api`: `24` here. Each call below that came after 4 says the API it needs (`Needs API 12`); the mod's page (`Web`) came in 24, her name (`Name`) in 23; `Budget.Show`, `CapriBudget.Earned` and `System.Busy` came in 19, `Pet.Doing` with an ease came in 18, her skills, brain asks besides one, pictures looked at, videos and models in 17; `Pet.Tended` and `Brain.News` came in 15, her budget report came in 14, her own tabs, search field and list (`Ui.Tabs`, `Ui.Field`, `Ui.List`) came in 13, her pet calls, drawers and tiles in 10 to 12. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
+- `Api`: `33` here. Each call below that came after 4 says the API it needs (`Needs API 12`); `Acts.Grown` came in 33; the mod's page (`Web`) came in 24, her name (`Name`) in 23; `Budget.Show`, `CapriBudget.Earned` and `System.Busy` came in 19, `Pet.Doing` with an ease came in 18, her skills, brain asks besides one, pictures looked at, videos and models in 17; `Pet.Tended` and `Brain.News` came in 15, her budget report came in 14, her own tabs, search field and list (`Ui.Tabs`, `Ui.Field`, `Ui.List`) came in 13, her pet calls, drawers and tiles in 10 to 12. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
 - `CapriVersion`, `Has(permission)`: Her version, and whether this mod asked for a permission
 - `Name`: Her name, from her personality's `name=` line; Capri when it gives none. Needs API 23
 
@@ -530,7 +531,8 @@ A value past its limit throws `ArgumentOutOfRangeException`. Everything the mod 
 
 - `Acts.Worth(name)`: What the act is worth to her now, -5 to 5, her personality and mood and every term in it. Needs API 9
 - `Acts.Line(name, liked)`: Her line for the act, a glad one or not. Needs API 9
-- `Acts.Pool(heading)`: A line from one of her pools in `lines.md` by its heading, like `gift remembered`. Needs API 9
+- `Acts.Pool(heading)`: A line from one of her pools in `lines.md` by its heading, like `gift remembered`, given as a sentence: its first letter a capital and a stop at its end. Needs API 9
+- `Acts.Grown(situation, lines)`: A line from a set the mod names by its moment, like `When she offers to do odd jobs for them`: the mod's own lines first, lines grown for that moment joining as her own sets grow, the one said longest ago picked, as a sentence with her name tokens filled. Its grown lines are kept under the mod's id, apart from hers and every other mod's. Needs the lines permission and API 33
 
 ### A pet game: `ICapriPet` and `capri.Pet` (pet)
 

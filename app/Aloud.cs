@@ -558,6 +558,9 @@ namespace CapriDesktop
             CloseTalk();
         }
 
+        // A part of a file she is reading out, or of a scene she is telling: long speech, where her tone may change.
+        private bool LongSpeech(int ticket) { return (aloudLive && ticket == aloudTicket) || Scenes.Telling; }
+
         // The first part now, the rest each once she has finished the one before. Anything they say, Esc or "stop" ends it.
         private void ReadAloud(int ticket, string text)
         {

@@ -1,0 +1,215 @@
+using static BlockPlacer.Gameplay.Tile;
+
+namespace BlockPlacer.Gameplay;
+
+public sealed partial class ExplorerState
+{
+    public string? InventoryName {get;set;}
+    public sealed record Ingredient(int Count,params Tile[] Choices);
+    public sealed record Formula(Tile Station,int Output,int Milliseconds,params Ingredient[] Parts){
+        // Reusable tools must be carried. Only Parts participate in payment.
+        public Tile[] Tools {get;init;}=[];
+        // Variable batches always use one unit of the first ingredient per craft.
+        public IReadOnlyDictionary<Tile,int>? Yields {get;init;}
+    }
+    // Each ingredient uses a disjoint pool. The same order drives the preview
+    // and the payment, including binding assembled from more than one stack.
+    public static readonly IReadOnlyDictionary<Tile,Formula> Recipes=new Dictionary<Tile,Formula>{
+        [Spot]=new(Air,1,650,new(3,Pebble),new(4,Stick)),
+        [FlintAxeHead]=new(Spot,1,850,new Ingredient(1,Flint)),
+        [FlintPickHead]=new(Spot,1,850,new Ingredient(1,Flint)),
+        [Pick]=HandTool(Spot,350,FlintPickHead),
+        [Hatchet]=HandTool(Spot,350,FlintAxeHead,IronAxeHead,SteelAxeHead,RunedAxeHead),
+        [Clippers]=new(Spot,1,1100,new(2,Flint),new(1,Bark,Fibre,Litter),new(2,Stick)),
+        [Planks]=new(Spot,2,700,new Ingredient(1,Log,Birch,Starwood)),
+        [Stick]=new(Spot,4,480,new Ingredient(1,Planks)),
+        [CustomBlock]=new(Table,1,650,new Ingredient(1,Planks)),
+        [Table]=new(Spot,1,1400,new(4,Planks),new(4,Stick)),
+        [Cobble]=new(Spot,1,650,new Ingredient(8,Pebble)),
+        [Gravel]=new(Spot,1,440,new Ingredient(4,LooseGravel)),
+        [Snow]=new(Spot,1,440,new Ingredient(4,Snowball)),
+        [Chest]=new(Table,1,1200,new(4,Planks),new(2,Bark,Fibre,Litter)),
+        [Flagstone]=new(Table,1,1250,new(1,Cobble),new(1,Flint)),
+        [Clay]=new(Table,1,750,new(3,Dirt),new(1,LooseGravel)),
+        [Brick]=new(Table,1,900,new(4,LooseBrick),new(1,Clay)),
+        [Shingle]=new(Table,2,850,new Ingredient(2,Planks)),
+        [Oven]=new(Spot,1,1800,new(1,Cobble),new(3,Clay)),
+        [Flour]=new(Spot,2,800,new Ingredient(2,Wheat)),
+        [Bread]=new(Oven,1,1900,new(1,Flour),new(1,Planks,CoalPiece)),
+        [BerryTart]=new(Oven,1,2100,new(1,Flour),new(2,Berries),new(1,Planks,CoalPiece)),
+        [ApplePie]=new(Oven,1,2300,new(1,Flour),new(2,Apple),new(1,Planks,CoalPiece)),
+        [MushroomPie]=new(Oven,1,2200,new(1,Flour),new(2,Mushroom),new(1,Planks,CoalPiece)),
+        [LooseBrick]=new(Oven,4,1700,new(2,Clay),new(1,Planks,CoalPiece)),
+        [Forge]=new(Table,1,2600,new(2,Brick),new(1,Cobble),new(2,Clay)),
+        [Glass]=new(Forge,1,2400,new(3,Sand,Shard),new(1,CoalPiece)),
+        [IronIngot]=new(Forge,1,2300,new(1,RawIron,IronGrit),new(1,CoalPiece)),
+        [CopperIngot]=new(Forge,1,1800,new(1,RawCopper,CopperGrit),new(1,CoalPiece)),
+        [GoldIngot]=new(Forge,1,2000,new(1,RawGold,GoldGrit),new(1,CoalPiece)),
+        [IronPick]=HandTool(Forge,800,IronPickHead,CopperPickHead,SteelPickHead,RunedPickHead),
+        [SoulCrystal]=new(Spot,1,950,new(2,Flint),new(1,Clay),new(1,Berries)),
+        [BlueCrystal]=new(Table,1,1400,new(1,SoulCrystal),new(2,Flint),new(1,Flower)),
+        [RadiantCrystal]=new(Forge,1,2200,new(1,BlueCrystal),new(1,Gem),new(1,GoldIngot)),
+        [Pedestal]=new(Table,1,1500,new(1,Flagstone),new(2,Clay),new(1,Flint)),
+        [Bone]=new(Spot,3,500,new Ingredient(1,AnimalBone)),
+        [BuilderHammer]=new(Spot,1,850,new(2,Pebble),new(1,Bark,Fibre,Litter),new(1,Stick)),
+        [FishingRod]=new(Spot,1,900,new(3,Stick),new(2,Fibre)),
+        [Roast]=new(Oven,1,1800,new(1,RawMeat),new(1,Planks,CoalPiece)),
+        [CopperRoof]=new(Table,3,1200,new(1,CopperIngot),new(2,Planks)),
+        [JoinerBench]=new(Table,1,950,new(4,Planks),new(2,Stick),new(1,Flint)),
+        [Stonecutter]=new(Table,1,1100,new(3,Cobble),new(2,Planks),new(1,IronIngot)),
+    }.Concat(ColonyBlocks.Recipes()).Concat(AnimalFood.Recipes).Concat(WorkshopRecipes.Parts).ToDictionary();
+    // An unset slot keeps the normal mixed-stack recipe. A selected material
+    // narrows only that slot and may change the yield.
+    public static Formula? Resolve(Tile item,IReadOnlyDictionary<int,Tile>? selected=null){
+        if(!Recipes.TryGetValue(item,out var recipe))return null;
+        if(selected==null || selected.Count==0)return recipe;
+        var parts=recipe.Parts.ToArray();
+        foreach(var (slot,material) in selected){
+            if(slot<0 || slot>=parts.Length || !parts[slot].Choices.Contains(material))return null;
+            parts[slot]=new Ingredient(parts[slot].Count,material);
+        }
+        return recipe with {Parts=parts,Output=recipe.Yields?[parts[0].Choices[0]]??recipe.Output};
+    }
+    public static Formula AtStation(Tile station,Tile item,IReadOnlyDictionary<int,Tile>? selected){
+        var recipe=Resolve(item,selected)!;
+        return station==TripHammer?recipe with {Tools=recipe.Tools.Where(t=>t!=SmithHammer).ToArray()}:recipe;
+    }
+    public static bool AnvilPart(Tile item)=>item is Tongs or IronPickHead or IronGear or CopperWire or MetalPlate or Rivets or BlankBoard or IronBlade or SwordGuard or Pommel or IronSword;
+    public static bool Supports(Tile station,Tile required,Tile item=Air)=>required==Air ||
+        station==TripHammer && item is IronGear or CopperWire or Rivets or MetalPlate or IronBlade or SwordGuard or Pommel ||
+        station==required || station==Table && (required==Spot || item==IronPick) || station==Anvil && AnvilPart(item);
+
+    public bool Transfer(Valley land,Cell at,Tile item,bool take,bool stack){
+        if(Trace(land)?.Target!=at)return false;
+        return MoveStock(land,at,item,take,stack);
+    }
+    public bool MoveStock(Valley land,Cell at,Tile item,bool take,bool stack){
+        if(Creative || !land.Nearby(Eye()).Contains(at) || land.Contents(at) is not { } store)return false;
+        var from=take?store:Bag;var to=take?Bag:store;
+        if(!take && store.Count>=Valley.ChestSlots && !store.ContainsKey(item))return false;
+        if(!from.TryGetValue(item,out int n))return false;
+        if(!stack)n=1;
+        if(to.GetValueOrDefault(item)+n>100000000)return false;
+        List<PartRun>? moved=FittedPart.Track(item)?[]:null;
+        if(take){
+            FittedStock.Remove(store,item,n,moved);
+            if((store[item]-=n)==0)store.Remove(item);
+        }else Spend(item,n,moved);
+        if(moved!=null)FittedStock.Append(to,item,moved);
+        if(take)Give(item,n);
+        else store[item]=store.GetValueOrDefault(item)+n;
+        return true;
+    }
+    // A nearby sort tops up matching stacks and never assigns a new kind to a chest.
+    public int MoveStacks(Valley land,Cell? target,bool take){
+        if(Creative || take && target==null)return 0;
+        var moved=0;
+        foreach(var at in land.Nearby(Eye()).Where(c=>target==null || c==target).ToArray()){
+            var stock=land.Contents(at)!;
+            foreach(var kind in (take?stock:Bag).Keys.ToArray()){
+                if(target==null && !stock.ContainsKey(kind))continue;
+                if(MoveStock(land,at,kind,take,true))moved++;
+            }
+        }
+        return moved;
+    }
+    public static readonly Tile[] Plans=[Table,Chest,Oven,Forge,Anvil,HandStone,SolderBench,EtchingTank,Watermill,Wheel3,Wheel5,Wheel7,DoubleBellows,TripHammer,Pedestal,MatterForge];
+    public bool Dismantle(Tile item){
+        if(Creative || !Bag.ContainsKey(item))return false;
+        if(Fitted(item) is {Removable:true,Inputs:{} inputs})return RecoverParts(item,inputs);
+        if(item is not (Spot or BuilderHammer))return false;
+        // Recover a common binding rather than upgrading a mixed recipe to rare materials.
+        var parts=Recipes[item].Parts;
+        if(parts.Any(p=>Bag.GetValueOrDefault(p.Choices[0])>100000000-p.Count))return false;
+        Spend(item);
+        foreach(var part in parts)Give(part.Choices[0],part.Count);
+        return true;
+    }
+    // Resolve stores only on menu access or a completed craft. Never tick chests.
+    public Sources Supplies(Valley land,bool nearby=true,bool chestsFirst=false){
+        var stores=nearby?land.Nearby(Eye()).Select(c=>land.Contents(c)!).ToList():[];
+        stores.Insert(chestsFirst?stores.Count:0,Bag);
+        return new(this,stores);
+    }
+    public sealed class Sources(ExplorerState owner,List<Dictionary<Tile,int>> stores){
+        public int NearbyCount=>stores.Count-1;
+        public int Carried(Ingredient part)=>part.Choices.Sum(t=>owner.Bag.GetValueOrDefault(t));
+        public int Available(Ingredient part)=>(int)Math.Min(100000000L,
+            stores.Sum(b=>part.Choices.Sum(t=>(long)b.GetValueOrDefault(t))));
+        // Walk stacks in payment order for both the preview and the actual craft.
+        internal IEnumerable<(Dictionary<Tile,int> Store,Tile Item,int Count)> Take(Ingredient part,int units){
+            foreach(var store in stores)foreach(var t in part.Choices){
+                int n=Math.Min(units,store.GetValueOrDefault(t));
+                if(n<=0)continue;
+                yield return (store,t,n);
+                units-=n;
+                if(units==0)yield break;
+            }
+        }
+        public Tile First(Ingredient part){
+            foreach(var stack in Take(part,1))return stack.Item;
+            return part.Choices[0];
+        }
+        public long OutputFor(Formula recipe,int count){
+            if(recipe.Yields==null)return (long)count*recipe.Output;
+            long result=0;
+            foreach(var (_,item,n) in Take(recipe.Parts[0],count)){
+                result+=(long)n*recipe.Yields[item];count-=n;
+            }
+            return result+(long)count*recipe.Output;
+        }
+        public bool HasTool(Tile tool)=>owner.Bag.GetValueOrDefault(tool)>0;
+        public Tile ToolFor(Tile item,Tile tool)=>item is WoodGear or WoodWheel && tool==StoneChisel && HasTool(IronChisel)?IronChisel:tool;
+        public int Capacity(Tile item,Formula recipe){
+            foreach(var tool in recipe.Tools)if(!HasTool(ToolFor(item,tool)))return 0;
+            int max=recipe.Parts.Min(p=>Available(p)/p.Count);
+            int room=100000000-owner.Bag.GetValueOrDefault(item);
+            if(recipe.Yields==null)return Math.Min(max,room/recipe.Output);
+            if(max==0)return 0;
+            int fit=0;
+            foreach(var (_,kind,n) in Take(recipe.Parts[0],max)){
+                int amount=recipe.Yields[kind];
+                if(room/amount<n)return fit+room/amount;
+                fit+=n;room-=n*amount;
+            }
+            return fit;
+        }
+        internal void TransferToOrder(Dictionary<Tile,int> from,Dictionary<Tile,int> to,Tile item,int n,List<PartRun> moved){
+            if(from==owner.Bag)owner.Spend(item,n,moved);
+            else{
+                FittedStock.Remove(from,item,n,moved);
+                if((from[item]-=n)==0)from.Remove(item);
+            }
+            Put(to,item,n,moved);
+        }
+        public bool Ready(Tile item)=>Recipes.TryGetValue(item,out var r) && Capacity(item,r)>0;
+        internal void Pay(Formula recipe,int count,Tile output=Air,Tile[][]? order=null){
+            var rows=FittedPart.Track(output)?new List<PartRun>[recipe.Parts.Length]:null;
+            for(int i=0;i<recipe.Parts.Length;i++){
+                var part=recipe.Parts[i];
+                List<PartRun>? paid=rows==null?null:rows[i]=[];
+                var stacks=order==null?Take(part,count*part.Count):
+                    order[i].Select(t=>(Store:stores[0],Item:t,Count:1));
+                foreach(var (store,t,n) in stacks){
+                    if(store==owner.Bag)owner.Spend(t,n,paid);
+                    else{
+                        FittedStock.Remove(store,t,n,paid);
+                        if((store[t]-=n)==0)store.Remove(t);
+                    }
+                }
+            }
+            if(rows!=null)FittedStock.Append(owner.Bag,output,FittedStock.Assemble(output,recipe,count,rows));
+        }
+    }
+    public bool Make(Valley land,Tile item,int count=1,bool chestsFirst=false,IReadOnlyDictionary<int,Tile>? selected=null){
+        if(Creative || count<=0 || Resolve(item,selected) is not { } recipe)return false;
+        if(!Supports(Trace(land)?.Kind??Air,recipe.Station,item))return false;
+        return Produce(land,item,count,chestsFirst,recipe);
+    }
+    internal bool Produce(Valley land,Tile item,int count,bool chestsFirst,Formula recipe){
+        var sources=Supplies(land,true,chestsFirst);
+        if(count>sources.Capacity(item,recipe))return false;
+        int output=checked((int)sources.OutputFor(recipe,count));
+        sources.Pay(recipe,count,item);Give(item,output);return true;
+    }
+}

@@ -64,7 +64,8 @@ namespace CapriDesktop
                     {
                         DiveWorld town = new DiveWorld(Folder);
                         town.BindKitchen(stock, store.CommitFridge, store.Get("dive receipt", ""));
-                        dive = new DiveSession(town, walking) { FoodPicture = groceryPicture };
+                        dive = new DiveSession(town, walking) { FoodPicture = groceryPicture,
+                            StockCompanion = delegate { return capri.ModelWorn == Mods.OwnModel; } };
                     }
                     if (open) dive.Open(capri);
                 }
@@ -99,7 +100,7 @@ namespace CapriDesktop
             private readonly List<Keys> directions = new List<Keys>();
             private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
             private long lastFrame, lastWalk;
-            private int pendingFace = -1, logicTime;
+            private int pendingFace = -1, logicTime, pendingDoor;
             private int tick, selection, look, progress, flash, target, messageUntil;
             private int hovered, moving, turns;
             private Point buildCursor;
@@ -111,10 +112,9 @@ namespace CapriDesktop
             private bool building, guide, choosing, saveFailed;
             private Point origin;
             private const int TopBar = 52, BottomBar = 76;
-            private bool Busy { get { return atlas!=null || household || journal || choosing || guide || basket || counter != 0 || world.Job >= 0 || world.Shop >= 0; } }
+            private bool Busy { get { return atlas!=null || festival || talking>=0 || household || journal || choosing || guide || basket || counter != 0 || world.Job >= 0 || world.Shop >= 0; } }
             private bool basket;
-            private int food, feature;
-            private int[] outfit;
+            private int food;
             private readonly string[] stock = new string[DiveWorld.Meal + 1];
 #if CHECKS
             private bool testFocused;
@@ -145,10 +145,9 @@ namespace CapriDesktop
                 BackColor = Neon.Ground;
                 KeyPreview = true;
                 choosing = s.Look < 0;
-                outfit = (int[])s.Outfit.Clone();
-                look = Math.Max(0, s.Look);
+                look = Math.Max(0, DiveWorld.Preset(s.Look));
                 timer.Tick += delegate { Advance(); };
-                Shown += delegate { timer.Start(); };
+                Shown += delegate { timer.Start(); session.PrepareDestination(); };
                 Activated += delegate { lastFrame=clock.ElapsedMilliseconds; };
                 Deactivate += delegate { Release(); SaveTown(true); };
                 FormClosing += delegate { Release(); SaveTown(true); };
@@ -156,7 +155,7 @@ namespace CapriDesktop
 
             protected override void Dispose(bool disposing)
             {
-                if (disposing) { if (atlas!=null) CloseMap(); Release(); timer.Dispose(); }
+                if (disposing) { if (atlas!=null) CloseMap(); ClearChat(); Release(); timer.Dispose(); }
                 base.Dispose(disposing);
             }
 
@@ -190,12 +189,25 @@ namespace CapriDesktop
             private void Advance()
             {
                 if (WindowState == FormWindowState.Minimized || !Visible || ActiveForm != this) return;
+                Frame();
+            }
+
+            // One frame of the town: saves polled, walking, the 32 ms clocks, then a repaint asked for.
+            private void Frame()
+            {
+                StepBegins();
+                session.FinishPreparation();
                 try { if (world.PollSave()) saveFailed=false; }
                 catch (Exception error) { SaveError(error); }
                 long now = clock.ElapsedMilliseconds;
                 int elapsed = (int)Math.Min(64,now-lastFrame);
                 lastFrame = now;
                 if (Busy || owner.diveMic == this) ClearWalk();
+                else if (pendingDoor!=0)
+                {
+                    int at=pendingDoor;
+                    if (!session.LoadingDoor(at)) { pendingDoor=0; Interact(at); }
+                }
                 else { WalkFrame(elapsed); GatherFrame(elapsed); }
                 // Animation follows elapsed time. The workshop, combat and crop clocks keep their original pace.
                 logicTime += elapsed;
@@ -229,6 +241,7 @@ namespace CapriDesktop
                 }
                 if (!Busy && owner.diveMic!=this) world.LifeFraction=logicTime/32f;
                 if (owner.diveMic == this && !KeyHeld((int)Keys.E)) Release();
+                StepEnds();
                 Invalidate();
             }
 
@@ -246,6 +259,7 @@ namespace CapriDesktop
                 gathering = 0;
                 directions.Clear();
                 pendingFace = -1;
+                pendingDoor=0;
                 world.StepLeft = 0;
                 world.Walk=0;
                 if (world.Together) world.HerWalk=0;
@@ -259,17 +273,33 @@ namespace CapriDesktop
                 int face = pendingFace;
                 pendingFace = -1;
                 if (face < 0 && directions.Count > 0) face = Face(directions[directions.Count-1]);
+                int door=face<0 ? 0 : world.At(s.Player+DiveWorld.Steps[face]);
+                if (building && world.Doorway(door)) { world.Walk=0; return; }
+                if (door!=0 && session.LoadingDoor(door) && world.AtDoorway(door,face))
+                {
+                    pendingFace=face;
+                    Notice("Opening "+DiveWorld.Areas[DiveWorld.Z(s.Travel[door])]);
+                    return;
+                }
+                int before=world.Level;
                 if (face >= 0 && world.Move(face))
                 {
-                    if (left > 0) world.StepLeft -= elapsed-left;
+                    if (world.Level!=before)
+                    {
+                        gathering=0;
+                        ShowMessage();
+                        SaveTown();
+                    }
+                    else if (left > 0) world.StepLeft -= elapsed-left;
                     lastWalk = clock.ElapsedMilliseconds;
-                    messageUntil = Math.Min(messageUntil,tick+16);
+                    if (world.Level==before) messageUntil = Math.Min(messageUntil,tick+16);
                 }
                 else { world.Walk=0; if (world.Together) world.HerWalk=0; }
             }
 
             private void StartWalk(Keys key)
             {
+                pendingDoor=0;
                 gathering = 0;
                 directions.Add(key);
                 pendingFace = Face(key);
@@ -318,6 +348,8 @@ namespace CapriDesktop
             private void Cancel()
             {
                 if (atlas!=null) CloseMap();
+                else if (festival) festival=false;
+                else if (talking>=0) ClearChat();
                 else if (household) household=false;
                 else if (adopting>=0) { adopting=-1; messageUntil=0; }
                 else if (journal) { journal = false; messageUntil = 0; }
@@ -372,10 +404,13 @@ namespace CapriDesktop
                 if (e.Alt || e.Control) return;
                 e.Handled = true;
                 if (!held.Add(key)) return;
+                if (key == Keys.F3) { counters = !counters; Invalidate(); return; }
                 if (key==Keys.Escape && world.CastTicks>0) { world.CastTicks=0; return; }
                 if (key == Keys.Escape) { Cancel(); return; }
                 if (atlas!=null) { if (key==Keys.M) CloseMap(); return; }
                 if (owner.diveMic == this) return;
+                if (talking>=0) { ChatKey(key); return; }
+                if (festival) { FestivalKey(key); return; }
                 if (household)
                 {
                     if (key==Keys.P) household=false;
@@ -385,10 +420,8 @@ namespace CapriDesktop
                 }
                 if (choosing)
                 {
-                    if (key == Keys.Up || key == Keys.W) feature = (feature + 9) % 10;
-                    if (key == Keys.Down || key == Keys.S) feature = (feature + 1) % 10;
-                    if (key == Keys.Left || key == Keys.A) ChangeFeature(feature, -1);
-                    if (key == Keys.Right || key == Keys.D) ChangeFeature(feature, 1);
+                    if (key == Keys.Up || key == Keys.W || key == Keys.Left || key == Keys.A) ChangePreset(-1);
+                    if (key == Keys.Down || key == Keys.S || key == Keys.Right || key == Keys.D) ChangePreset(1);
                     if (key == Keys.Enter || key == Keys.Space) Choose();
                     return;
                 }
@@ -417,6 +450,7 @@ namespace CapriDesktop
                 if (key == Keys.M) { OpenMap(); return; }
                 if (key == Keys.K) { OpenCounter(-1); return; }
                 if (key == Keys.J) { OpenJournal(lot); return; }
+                if (!building && key==Keys.T) { StartChat(world.ChatTarget(world.Nearby())); return; }
                 if (key==Keys.Z) { ToggleCloseView(); return; }
                 if (key == Keys.OemMinus || key == Keys.Subtract) Zoom(-8);
                 if (key == Keys.Oemplus || key == Keys.Add) Zoom(8);
@@ -436,7 +470,7 @@ namespace CapriDesktop
                 if (key == Keys.R) { ClearWalk(); world.ReturnHome(); building = false; ShowMessage(); }
                 if (key == Keys.Q) { world.Eat(); ShowMessage(); }
                 if (key == Keys.I) { OpenBasket(); return; }
-                if (key == Keys.V) { look = s.Look; outfit = (int[])s.Outfit.Clone(); feature = 0; choosing = true; return; }
+                if (key == Keys.V) { look = DiveWorld.Preset(s.Look); choosing = true; return; }
                 if (Face(key) >= 0) { StartWalk(key); return; }
                 if (building)
                 {
@@ -463,7 +497,6 @@ namespace CapriDesktop
             private void Choose()
             {
                 bool first = s.Look < 0;
-                s.Outfit = (int[])outfit.Clone();
                 s.Look = look; choosing = false; world.Dirty = true;
                 SaveTown();
                 if (first) Notice("Welcome home    •    H for your field guide");
@@ -472,9 +505,20 @@ namespace CapriDesktop
             private void Interact(int at)
             {
                 if (at == 0 || !world.Adjacent(at)) { Notice("Stand beside the object first"); return; }
+                if (session.LoadingDoor(at))
+                {
+                    ClearWalk();
+                    pendingDoor=at;
+                    Notice("Opening "+DiveWorld.Areas[DiveWorld.Z(s.Travel[at])]);
+                    return;
+                }
                 if (gathering == at) return;
                 gathering = 0;
+                int resident=world.SpeakerAt(at);
+                if (resident>=s.Town.Length || (resident>=0 && resident==world.GuestIndex)) { StartChat(resident); return; }
+                if (resident>=0) { OpenJournal(resident); return; }
                 string kind = world.Kind(at);
+                if (at==world.Pavilion) { ClearWalk(); festival=true; messageUntil=0; return; }
                 if (DiveWorld.Tree(kind) || kind=="shrub" || kind == "stone" || kind == "ore") { Gather(at,kind); return; }
                 if (world.Kind(at)==DiveWorld.TownBoard) { OpenJournal(0); return; }
                 if (world.Kind(at) == "site") { OpenJournal(Array.IndexOf(s.Lots, at)); return; }
@@ -522,7 +566,8 @@ namespace CapriDesktop
             {
                 string kind = BuildKind, next = DiveWorld.NextFacing(kind);
                 if (next!=kind) selection = Array.IndexOf(ActiveKit,next);
-                else if ((DiveWorld.FarmPiece(kind) || kind==DiveWorld.Greenhouse || kind=="crates" || kind=="picket" || kind=="work-table" || kind.StartsWith("neoni-")) && !kind.StartsWith("neoni-grow-bed-"))
+                else if ((DiveWorld.FarmPiece(kind) || kind==DiveWorld.Greenhouse || kind=="cart" || kind=="roses" ||
+                    kind=="crates" || kind=="picket" || kind=="work-table" || kind.StartsWith("neoni-")) && !kind.StartsWith("neoni-grow-bed-"))
                     turns = (turns+1)%4;
                 Invalidate();
             }
@@ -550,6 +595,7 @@ namespace CapriDesktop
                     messageUntil=0;
                     return;
                 }
+                else if (DiveWorld.Hanging(kind)) world.Hang(p,right ? "remove" : kind);
                 else if (DiveWorld.EdgeTool(kind))
                 {
                     wallStart=p;
@@ -563,6 +609,8 @@ namespace CapriDesktop
                 }
                 else if (DiveWorld.AreaTool(kind))
                 {
+                    wallPath.Clear();
+                    if (kind==DiveWorld.TreeWall) wallPath.Add(p);
                     areaStart=p;
                     erasing=right;
                     messageUntil=0;
@@ -645,7 +693,7 @@ namespace CapriDesktop
                     if (e.Button!=(erasing ? MouseButtons.Right : MouseButtons.Left)) return;
                     if (building && !Busy && p!=0 && e.Y>=TopBar+32 && e.X>=0 && e.X<Body.Width)
                     {
-                        world.BuildArea(areaStart,p,ActiveKit[selection],turns,erasing);
+                        world.BuildArea(areaStart,p,ActiveKit[selection],turns,erasing,wallPath);
                         ShowMessage();
                     }
                     areaStart=0;
@@ -728,6 +776,8 @@ namespace CapriDesktop
                 if (atlas!=null) { mapMouse=e.Location; Invalidate(); return; }
                 buildCursor=e.Location;
                 hovered=PointAt(e.Location);
+                if (areaStart!=0 && BuildKind==DiveWorld.TreeWall && hovered!=0 && !Busy && e.Y>=ToolBottom)
+                    DiveWorld.TraceTrees(wallPath,hovered);
                 if (wallStart!=0 && hovered!=0 && !Busy && e.Y>=ToolBottom && e.X>=0 && e.X<Body.Width)
                     TraceWall(e.Location);
             }
@@ -744,6 +794,8 @@ namespace CapriDesktop
                     return;
                 }
                 int x = e.X - Body.Width / 2, y = e.Y - Body.Height / 2;
+                if (talking>=0) { if (e.Button==MouseButtons.Left) ChatClick(e.Location); return; }
+                if (festival) { if (e.Button==MouseButtons.Left) FestivalClick(x,y); return; }
                 if (household) { FarmClick(x,y); return; }
                 if (adopting>=0)
                 {
@@ -755,7 +807,8 @@ namespace CapriDesktop
                 }
                 if (choosing)
                 {
-                    if (x >= -32 && x < 300 && y >= -150 && y < 150) ChangeFeature((y + 150) / 30, x < 115 ? -1 : 1);
+                    if (x>=-32 && x<296 && y>=-112 && y<68 && (y+112)%60<54)
+                        look=(y+112)/60;
                     if (x >= -286 && x < -62 && y >= 106 && y < 153) Choose();
                     return;
                 }
@@ -804,12 +857,13 @@ namespace CapriDesktop
                 if (areaStart!=0 || wallStart!=0) return;
                 if (building && e.Y>=TopBar && e.Y<TopBar+32 && e.X>=12 && e.X<12+BuildTools.Length*ToolWidth)
                 {
-                    SelectPiece((e.X-12)/ToolWidth-selection);
+                    SelectPiece(ToolSlot((e.X-12)/ToolWidth)-selection);
                     return;
                 }
                 if (building && SurfaceBar && e.Y>=TopBar+32 && e.Y<ToolBottom)
                 {
-                    if (e.X>=12 && e.X<12+SurfaceTools.Length*ToolWidth) SelectPiece(9+(e.X-12)/ToolWidth-selection);
+                    for (int i=0;i<SurfaceTools.Length;i++)
+                        if (SurfaceButton(i).Contains(e.Location)) { SelectPiece(9+i-selection); break; }
                     return;
                 }
                 if (building && e.Y >= Body.Height - BottomBar)
@@ -827,7 +881,7 @@ namespace CapriDesktop
                     BuildClick(p,e.Button==MouseButtons.Right);
                 }
                 else if (world.AnimalAt(p)!=null) { world.Tend(world.AnimalAt(p)); ShowMessage(); SaveTown(); }
-                else Interact(world.At(p));
+                else Interact(world.SpeakerAt(p)>=0 ? p : world.At(p));
             }
         }
     }

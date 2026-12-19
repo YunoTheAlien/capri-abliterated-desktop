@@ -1,0 +1,183 @@
+using System.Runtime.CompilerServices;
+using static BlockPlacer.Gameplay.Tile;
+
+namespace BlockPlacer.Gameplay;
+
+// A stack can contain different bindings, gears or boards. Keep the same order
+// for inspection, moving one, and paying for the next assembly.
+public sealed record FittedPart(Tile Item,FittedPart[]? Inputs=null,int StrikeMs=0)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int Wear {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ToolStats? Tool=>Inputs is [{ } head,{ } binding,{ } handle]
+        ?ToolStats.For(Item,head,binding.Item,handle.Item):null;
+    internal bool Recorded=>Inputs!=null || Drive!=null || Building!=null || Wear!=0;
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public WaterwheelDrive.State? Drive {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Parcel? Building {get;init;}
+    internal static bool Track(Tile t)=>t==Letterbox || Valley.Wheel(t) || t is Axle or Crucible or GearCasting or ChiselBlank or FlintAxeHead or FlintPickHead or Pick or Hatchet or Clippers or BuilderHammer or FishingRod or IronPick ||
+        WorkshopRecipes.Parts.TryGetValue(t,out var recipe) && recipe.Output==1 && !Valley.CanPlace(t);
+
+    // Only undo mechanical assembly. A cast gear cannot turn back into sand
+    // and an ingot, and shaped steel cannot turn back into ore.
+    public bool Removable=>Inputs!=null && Item is Pick or IronPick or Hatchet or Clippers or BuilderHammer or
+        StoneChisel or SmithHammer or SwordGrip or IronSword or Clutch or ComputerCase;
+
+    internal static int Strike(Tile item)=>item switch{
+        Pick=>870,IronPick=>465,Hatchet=>680,Clippers=>120,_=>0
+    };
+    internal bool Valid(int depth=0){
+        if(depth>12 || !Enum.IsDefined(Item) || Item==Air)return false;
+        if(Wear!=0 && (Wear<0 || Wear>=ToolStats.Edge(Item).Life))return false;
+        if(Item==Letterbox || Building!=null)return Item==Letterbox && Inputs==null && Drive==null && StrikeMs==0 && Building?.Valid()==true;
+        if(Drive!=null)return Valley.Wheel(Item) && Inputs==null && StrikeMs==0 && Drive.Valid();
+        if(Inputs==null)return StrikeMs==0;
+        if(!Track(Item) || StrikeMs!=(Tool?.StrikeMs??Strike(Item)))return false;
+        // Pre-mould saves stored raw stock on the finished part.
+        if(Inputs.Length==2 && Inputs[0] is {Inputs:null,StrikeMs:0} a && Inputs[1] is {Inputs:null,StrikeMs:0} b &&
+           ((Item==WoodGear && a.Item==Planks && b.Item==Stick) ||
+            (Item is GearCasting or ChiselBlank && a.Item==Sand && b.Item==IronIngot)))return true;
+        if(Item==GearCasting)return false;
+        if(Item==BlankBoard && Inputs.Length==4)
+            return Inputs.Select(p=>p?.Item).SequenceEqual(new Tile?[]{Steel,CopperWire,CopperWire,MagiChip}) &&
+                Inputs.All(p=>p.Valid(depth+1));
+        int index=0;
+        foreach(var part in ExplorerState.Recipes[Item].Parts){
+            for(int i=0;i<part.Count;i++){
+                if(index>=Inputs.Length || Inputs[index] is not {} child || !child.Valid(depth+1))return false;
+                // Earlier picks and hatchets were bound directly to raw flint.
+                bool oldHead=index==0 && (Item is Pick or Hatchet) && child.Item==Flint;
+                bool oldBoard=index==0 && Item is Motherboard or GraphicsCard && child.Item==BlankBoard;
+                if(!oldBoard && !oldHead && !part.Choices.Contains(child.Item))return false;
+                index++;
+            }
+        }
+        return index==Inputs.Length;
+    }
+    internal bool Same(FittedPart other){
+        if(Wear!=other.Wear || Building!=other.Building || Drive!=other.Drive || Item!=other.Item || StrikeMs!=other.StrikeMs)return false;
+        if(Inputs==null || other.Inputs==null)return Inputs==other.Inputs;
+        return Inputs.Length==other.Inputs.Length && Inputs.Zip(other.Inputs).All(p=>p.First.Same(p.Second));
+    }
+}
+
+public sealed class PartRun(FittedPart part,int count){
+    public FittedPart Part {get;internal set;}=part;
+    public int Count {get;set;}=count;
+}
+
+// Keep counts in the existing bag/chest dictionaries. The optional detail
+// follows that particular inventory and expires with it, including on reload.
+internal static class FittedStock
+{
+    static readonly ConditionalWeakTable<Dictionary<Tile,int>,Dictionary<Tile,Queue<PartRun>>> inventories=new();
+    public static FittedPart? First(Dictionary<Tile,int> store,Tile item)=>
+        inventories.TryGetValue(store,out var all) && all.TryGetValue(item,out var q) &&
+        q.TryPeek(out var first) && first.Part.Recorded?first.Part:null;
+
+    // Split a freshly used tool off its batch once, never rotate it to the back.
+    public static void UpdateFirst(Dictionary<Tile,int> store,FittedPart tool){
+        var all=inventories.GetOrCreateValue(store);
+        var runs=all[tool.Item];
+        var first=runs.Peek();
+        if(first.Count==1){first.Part=tool;return;}
+        first.Count--;
+        all[tool.Item]=new(runs.Prepend(new PartRun(tool,1)));
+    }
+
+    public static Dictionary<Tile,PartRun[]>? Save(Dictionary<Tile,int>? stock){
+        if(stock==null || !inventories.TryGetValue(stock,out var data) || data.Count==0)return null;
+        return data.ToDictionary(e=>e.Key,e=>e.Value.ToArray());
+    }
+    public static void Load(Dictionary<Tile,int> stock,Dictionary<Tile,PartRun[]>? saved){
+        if(saved==null)return;
+        foreach(var (item,runs) in saved){
+            if(runs==null || !FittedPart.Track(item) ||
+                runs.Any(r=>r?.Part==null || r.Part.Item!=item || r.Count<=0 || !r.Part.Valid()) ||
+                runs.Sum(r=>(long)r.Count)>stock.GetValueOrDefault(item))
+                throw new InvalidDataException("Invalid fitted parts");
+            if(runs.Length>0)inventories.GetOrCreateValue(stock)[item]=new(runs);
+        }
+    }
+    // Unrecorded units from older saves can coexist with crafted ones. They
+    // have no recoverable components. Append before increasing the count.
+    public static void Append(Dictionary<Tile,int> store,Tile item,List<PartRun> runs){
+        if(runs.All(r=>!r.Part.Recorded))return;
+        var all=inventories.GetOrCreateValue(store);
+        if(!all.TryGetValue(item,out var q))all[item]=q=new();
+        int gap=store.GetValueOrDefault(item)-q.Sum(r=>r.Count);
+        if(gap>0)q.Enqueue(new(new(item),gap));
+        foreach(var r in runs)q.Enqueue(r);
+    }
+    public static void SelectPlan(Dictionary<Tile,int> store,Parcel plan){
+        if(!inventories.TryGetValue(store,out var all) || !all.TryGetValue(Letterbox,out var q))return;
+        for(int i=0;i<q.Count && q.Peek().Part.Building!=plan;i++)q.Enqueue(q.Dequeue());
+    }
+    public static void Remove(Dictionary<Tile,int> store,Tile item,int n,List<PartRun>? taken=null){
+        if(inventories.TryGetValue(store,out var all) && all.TryGetValue(item,out var q)){
+            while(n>0 && q.TryPeek(out var first)){
+                int units=Math.Min(n,first.Count);
+                taken?.Add(new(first.Part,units));n-=units;
+                if(units==first.Count)q.Dequeue();
+                else first.Count-=units;
+            }
+            if(q.Count==0)all.Remove(item);
+        }
+        if(n>0) taken?.Add(new(new(item),n));
+    }
+
+    // Each row is one ingredient in actual payment order. Split at changes of
+    // source material, so even a machine order needn't allocate per output.
+    public static List<PartRun> Assemble(Tile item,ExplorerState.Formula formula,int count,List<PartRun>[] rows){
+        var result=new List<PartRun>();
+        int[] index=new int[rows.Length];
+        while(count>0){
+            int batch=count;
+            for(int slot=0;slot<rows.Length;slot++)
+                batch=Math.Min(batch,Math.Max(1,rows[slot][index[slot]].Count/formula.Parts[slot].Count));
+            var fitted=new List<FittedPart>();
+            for(int slot=0;slot<rows.Length;slot++){
+                var row=rows[slot];
+                int needed=formula.Parts[slot].Count;
+                while(needed>0){
+                    int j=index[slot];
+                    var run=row[j];
+                    int use=Math.Min(needed,run.Count);
+                    for(int k=0;k<use;k++)fitted.Add(run.Part);
+                    needed-=use;
+                    if(use*batch==run.Count)index[slot]++;
+                    else run.Count-=use*batch;
+                }
+            }
+            var output=new FittedPart(item,fitted.ToArray(),FittedPart.Strike(item));
+            if(output.Tool is {} stats)output=output with {StrikeMs=stats.StrikeMs};
+            // Etching adds capacity, it does not reset an edge to factory new.
+            if(item is RunedPickHead or RunedAxeHead)output=output with {Wear=fitted[0].Wear};
+            if(result.Count>0 && result[^1].Part.Same(output))
+                result[^1]=new(output,result[^1].Count+batch);
+            else result.Add(new(output,batch));
+            count-=batch;
+        }
+        return result;
+    }
+}
+
+public sealed partial class ExplorerState
+{
+    public FittedPart? Fitted(Tile item)=>FittedStock.First(Bag,item);
+    public static FittedPart? StoredPart(Valley land,Cell at,Tile item)=>
+        land.Contents(at) is {} chest?FittedStock.First(chest,item):null;
+    int StrikeTime(Tile item)=>Fitted(item) is {StrikeMs:>0} part?part.StrikeMs:FittedPart.Strike(item);
+    bool RecoverParts(Tile item,FittedPart[] inputs){
+        foreach(var group in inputs.GroupBy(part=>part.Item))
+            if(Bag.GetValueOrDefault(group.Key)>100000000-group.Count())return false;
+        Spend(item);
+        foreach(var part in inputs){
+            if(part.Recorded)FittedStock.Append(Bag,part.Item,[new(part,1)]);
+            Give(part.Item);
+        }
+        return true;
+    }
+}

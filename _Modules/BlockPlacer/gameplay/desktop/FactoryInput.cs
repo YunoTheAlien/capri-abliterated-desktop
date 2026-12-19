@@ -1,0 +1,195 @@
+using BlockPlacer.Gameplay;
+using static BlockPlacer.Gameplay.Tile;
+using System.Windows.Input;
+
+namespace BlockPlacer.Workshop;
+
+public sealed partial class WorkshopWindow
+{
+    Cell? programAt,readAt,routeStart;
+    Tile sample,kit;
+    bool wideRail;
+    Cell? costTarget;
+    string costHint="";
+    readonly List<Valley.Guide> guides=[];
+    bool CancelProgramming(){
+        if(programAt==null && routeStart==null && hammerRail==null)return false;
+        hammerRail=null;
+        programAt=readAt=routeStart=costTarget=null;guides.Clear();
+        TerrainView.Preview(null,guides);
+        return true;
+    }
+    static string FlowName(int direction)=>direction switch{0=>"West",1=>"North",2=>"East",3=>"South",4=>"Down",_=>"Up"};
+    string? FactoryHint(Contact? hit){
+        if(hammerRail!=null && Walker.Held()!=BuilderHammer)CancelProgramming();
+        if(hammerRail is {} plan && routeStart==null)return HammerRailHint(plan);
+        if(hammerRail==null && hit is Contact block && VillageHint(block) is string label)return label;
+        if(programAt!=null)return readAt==null?"Select source · Esc cancel":
+            Land.Block(programAt.Value)==ProgramBlock?"Select destination · Shift + rail to hold":"Select destination · Esc cancel";
+        if(routeStart is Cell start && kit==FreightRail){
+            string title=wideRail?"Heavy rail":"Cart rail";
+            if(hit is not {Kind:Tile.Chest} end || end.Target==start){
+                if(costTarget!=null)TerrainView.Preview(start,guides);
+                costTarget=null;
+                return $"{title} · {guides.Count} guides · {RailKey("run")} to snap";
+            }
+            if(costTarget!=end.Target){
+                costTarget=end.Target;
+                var issue=Land.PreviewRail(start,end.Target,guides.ToArray(),wideRail,out var preview);
+                costHint=issue??$"{title} · {preview!.Cost} kits · {preview.Length:0.#} blocks · {preview.Piers.Count} piers";
+                TerrainView.Preview(start,guides,preview);
+            }
+            return costHint;
+        }
+        if(routeStart!=null)return $"{Label(kit)} · {guides.Count} guides · RMB guide or end chest · Esc cancel";
+        if(hit is not {} h)return null;
+        var held=Walker.Held();
+        if(h.Kind==Tile.Chest){
+            if(held==FreightRail && Land.Outbound(h.Target) is {Rail:true} rail){
+                string destination=rail.ThroughTo is {} to?$" → {to.X}, {to.Y}, {to.Z}":"";
+                string status=!Land.Running(rail)?"Needs shaft":rail.Waiting?"Waiting":!rail.Home?$"{rail.Speed:0.#} blocks/s":
+                    rail.Stopped?"Held":rail.Drain?"Draining":"Powered";
+                return $"{(rail.Heavy?"Train":"Cart")}{destination} · {rail.Count}/{rail.Capacity} · {status} · RMB add siding";
+            }
+            if(held==FreightRail)return "RMB cart · Shift + RMB heavy rail";
+            if(Land.Outbound(h.Target) is {} r)
+                return $"{Label(r.Rail?FreightRail:CoveredRun)} · {r.Count}/{r.Capacity} · "+
+                    (r.Drain?"Draining":Land.Running(r)?"Running":"Needs adjacent shaft")+" · Shift pause feed · Ctrl remove";
+            if(held is FreightRail or CoveredRun)return "RMB start route";
+        }
+        var state=Land.DeviceAt(h.Target);
+        if(state==null)return null;
+        if(state.Left>0)return state.Work>0?$"Grinding · {(state.Work+999)/1000}s · {Land.ShaftHint(h.Target)}":
+            $"RMB collect {state.Left} × {Label(state.Output)}";
+        if(h.Kind==TripHammer)return null;
+        if(h.Kind==PoweredGrinder)return "Powered grinder · RMB feed · "+Land.ShaftHint(h.Target);
+        if(h.Kind is MechanicalArm or ProgramBlock)return Label(h.Kind)+" · "+(state.Paused?"Paused":Land.ShaftHint(h.Target))+
+            $" · {state.Steps.Count} links · RMB teach · Shift pause · Ctrl undo";
+        string name=state.Filter==Air?Label(h.Kind):Label(state.Filter);
+        return name+" · "+(state.Paused?"Paused":FlowName(state.Facing))+
+            (held!=Air?" · RMB set filter":h.Kind==Hopper?"":" · RMB turn")+" · Shift pause · Ctrl clear";
+    }
+    bool FactoryPress(){
+        bool undo=down.Contains(keys["sneak"]),shift=down.Contains(keys["run"]);
+        var held=Walker.Held();
+        var trace=Walker.Trace(Land,out float range);
+        if(hammerRail!=null && held!=BuilderHammer)CancelProgramming();
+        if(held==BuilderHammer && shift && routeStart==null && trace is not {Kind:BuildSite}){
+            CancelProgramming();pending=null;OpenPanel(PanelId.Build);return true;
+        }
+        if(hammerRail is {} plan && routeStart==null){
+            RailPress(plan,trace,range,undo);return true;
+        }
+        if(programAt==null && routeStart==null && trace is Contact target && VillagePress(target))return true;
+        if(programAt is Cell at){
+            if(shift && readAt is Cell sensor && Land.Block(at)==ProgramBlock){
+                if(Land.AimRail(Walker.Eye(),Walker.Direction(),range) is not {} signal ||
+                   !Land.BindSignal(signal.Line,new(at,sensor,sample))){
+                    Notice("Choose a chest and track within six blocks");return true;
+                }
+                Notice(sample==Air?"Hold on stock":"Hold on "+Label(sample));CancelProgramming();return true;
+            }
+            var port=Land.AimBelt(Walker)?.Port??trace?.Target;
+            if(port is not Cell p || !Land.TransferPort(p)){Notice("Select a chest, pulley, hammer or grinder");return true;}
+            if(readAt==null){readAt=p;return true;}
+            if(!Land.Program(at,new(readAt.Value,p,sample))){Notice("Check reach, ports and program length");return true;}
+            Notice("Transfer saved");CancelProgramming();return true;
+        }
+        if(routeStart is Cell from){
+            costTarget=null;
+            if(held!=(hammerRail==null?kit:BuilderHammer)){CancelProgramming();Notice("Route cancelled");return true;}
+            if(undo){
+                if(guides.Count==0)CancelProgramming();
+                else{guides.RemoveAt(guides.Count-1);TerrainView.Preview(from,guides);}
+                return true;
+            }
+            if(shift && kit==FreightRail){
+                if(guides.Count>=32){Notice("Limit 32 guides");return true;}
+                if(Land.AimRail(Walker.Eye(),Walker.Direction(),range,true) is not {} snap){
+                    Notice("Aim at the track centre");return true;
+                }
+                guides.Add(snap.Line.SnapGuide(snap.Along,wideRail));
+                TerrainView.Preview(from,guides);
+                Notice(snap.Line.Heavy==wideRail?"Turnout aligned":"Crossing aligned · 90°");return true;
+            }
+            if(trace is not Contact end)return true;
+            if(end.Kind==Tile.Chest){
+                int stock=Walker.Creative?int.MaxValue:Walker.Bag.GetValueOrDefault(kit);
+                if(Land.BuildRoute(from,end.Target,kit==FreightRail,guides.ToArray(),stock,wideRail) is string issue){Notice(issue);return true;}
+                var run=Land.Routes.Last(r=>r.From==from);
+                if(!Walker.Creative)Walker.PayRoute(kit,run.Cost);
+                Notice($"{run.Length:0.0} blocks · {run.Capacity} slots");CancelProgramming();return true;
+            }
+            if(guides.Count>=32 || Land.Block(end.Before)!=Air){Notice("Choose clear space");return true;}
+            // Keep the exact horizontal crosshair position, including fractions of a block.
+            var point=Walker.Eye()+Walker.Direction()*range;
+            guides.Add(new(point.X,end.Before.Y+.5f,point.Z));TerrainView.Preview(from,guides);
+            return true;
+        }
+        if(held==FreightRail && (undo || shift) && trace is not {Kind:Tile.Chest} &&
+            Land.AimRail(Walker.Eye(),Walker.Direction(),range) is {} track){
+            if(undo)RemoveRoute(track.Line);
+            else{
+                Land.HoldSignal(track.Line,!track.Line.Hold);
+                Notice(track.Line.Hold?"Signal held":"Signal released");
+            }
+            return true;
+        }
+        if(trace is not Contact h || Land.AimBelt(Walker)!=null)return false;
+        if(h.Kind==Tile.Chest){
+            if(Land.Outbound(h.Target) is {} run && (undo || shift)){
+                if(undo)RemoveRoute(run);
+                else{
+                    bool drain=!run.Drain;
+                    foreach(var line in Land.Routes.Where(r=>r.From==run.From))line.Drain=drain;
+                    Notice(drain?"Draining":"Feed open");
+                }
+                return true;
+            }
+            if(held is not (CoveredRun or FreightRail))return false;
+            var source=Land.Outbound(h.Target);
+            if(Land.TransportBusy(h.Target) && !(held==FreightRail &&
+                (source is {Rail:true} || Land.Routes.Any(r=>r.To==h.Target && r.Rail)))){
+                Notice("Choose a loading chest");return true;
+            }
+            wideRail=held==FreightRail && (source?.Heavy??shift);
+            routeStart=h.Target;kit=held;TerrainView.Preview(routeStart,guides);return true;
+        }
+        var state=Land.DeviceAt(h.Target);
+        if(state==null)return false;
+        if(state.Left>0){
+            if(!Land.CollectOutput(h.Target,Walker))Notice(state.Work>0?Land.ShaftHint(h.Target):"Check pack space and mode");
+            return true;
+        }
+        if(h.Kind==TripHammer)return false;
+        if(h.Kind==PoweredGrinder){
+            if(!Walker.FeedGrinder(Land,h.Target))Notice("Use a powered shaft and stone, rubble, raw ore or wheat");
+            return true;
+        }
+        if(shift){state.Paused=!state.Paused;return true;}
+        if(h.Kind is MechanicalArm or ProgramBlock){
+            if(undo){
+            if(h.Kind==ProgramBlock && Land.Routes.LastOrDefault(r=>r.Rule?.Controller==h.Target) is {} controlled){
+                Land.BindSignal(controlled,null);Notice("Signal disconnected");return true;
+            }
+            if(state.Steps.Count>0)state.Steps.RemoveAt(state.Steps.Count-1);
+                state.Next=0;Notice($"{state.Steps.Count} links");
+            }else{
+                programAt=h.Target;sample=held;readAt=null;
+                Notice(held==Air?"Any item":"Only "+Label(held));
+            }
+        }else if(undo)state.Filter=Air;
+        else if(held!=Air)state.Filter=held;
+        else if(h.Kind!=Hopper){
+            state.Facing=(state.Facing+1)%6;Land.Set(h.Target,h.Kind);
+        }
+        return true;
+    }
+    void RemoveRoute(Valley.Route run){
+        var part=run.Rail?FreightRail:CoveredRun;
+        if(!Walker.Creative && Walker.Bag.GetValueOrDefault(part)>100000000-run.Cost)Notice("Pack full");
+        else if(Land.ThroughStop(run))Notice("Clear the through destination first");
+        else if(!Land.Unlink(run))Notice("Drain and wait for trains to return");
+        else if(!Walker.Creative)Walker.Give(part,run.Cost);
+    }
+}

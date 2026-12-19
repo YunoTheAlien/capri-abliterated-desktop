@@ -101,6 +101,10 @@ namespace CapriDesktop
                 Color rose = Neon.Shown("rose");
                 string roseCss = "rgb(" + rose.R + ", " + rose.G + ", " + rose.B + ")";
                 if (parts.Length != 4 || parts[0] != Clip.Every().Length.ToString() || parts[1] != "1" || parts[2] != roseCss) wrong.Add("the page: " + read + " (her strips " + Clip.Every().Length + ", rose " + roseCss + ")");
+                const string foldCheck = "(function(){return [['fold-strips','strip-rows'],['fold-moves','move-rows']].every(function(ids){var b=document.getElementById(ids[0]),a=b.querySelector('.arrow'),rows=document.getElementById(ids[1]);"
+                    + "var r=document.createRange();r.selectNodeContents(b.firstChild);if(r.getBoundingClientRect().right>a.getBoundingClientRect().left)return false;"
+                    + "var ok=getComputedStyle(a).transform==='none'&&!rows.hidden;b.click();ok=ok&&rows.hidden&&new DOMMatrix(getComputedStyle(a).transform).b===1;b.click();return ok&&!rows.hidden;})?'ok':'bad';})()";
+                if (mainframe.AnimPage(foldCheck, 5000, said => said == "ok" || said == "bad") != "ok") wrong.Add("Strips or Moves lost its fold direction, placement or rows");
                 mainframe.PictureAnim(Path.Combine(output, "anim-editor.png"));
                 // The keyframe timeline: her body's layer with a key on each frame of idle, an audio layer, the ruler a cell a
                 // frame with the playhead's mark on 1, and its seven keys and + Layer.
@@ -202,7 +206,7 @@ namespace CapriDesktop
                 {
                     string title = mainframe.PlannerTitle(which);
                     if (title != (which ? "Project planner" : "Game planner")) wrong.Add("the " + (which ? "project" : "game") + " planner's window is called " + title);
-                    string read = mainframe.PlannerPage(which, probe, 20000);
+                    string read = mainframe.PlannerPage(which, probe, 20000, true);
                     if (read == null) { checks.Add("LIMIT planner split: the " + (which ? "project" : "game") + " planner's page didn't load in 20 s (" + PlannerWeb.Stage + ")"); return; }
                     if (which) project = read; else game = read;
                     mainframe.PicturePlanner(Path.Combine(output, which ? "planner-project.png" : "planner-game.png"), which);
@@ -227,8 +231,12 @@ namespace CapriDesktop
                     + "bar.appendChild(document.createElement('span'));bar.appendChild(m);document.body.appendChild(bar);var turn=function(){var x=new DOMMatrix(getComputedStyle(m).transform);return Math.round(Math.atan2(x.b,x.a)*180/Math.PI);};"
                     + "var ink=document.createElement('span');ink.style.color='var(--ink-3)';document.body.appendChild(ink);var c=getComputedStyle(ink).color;ink.remove();"
                     + "var shut=Math.abs(turn()),shutInk=getComputedStyle(m).color===c?1:0;bar.classList.add('open');var open=turn(),openInk=getComputedStyle(m).color===c?1:0;bar.remove();return [shut,open,shutInk,openInk].join(',');})()";
+                const string libraryMark = "(function(){var h=document.createElement('div');h.className='sectionHead';h.innerHTML='<span class=caret></span><span class=sectionTitle>Boards</span>';document.body.appendChild(h);"
+                    + "var m=h.firstChild,t=h.lastChild;var beside=m.getBoundingClientRect().left>=t.getBoundingClientRect().right;var shut=new DOMMatrix(getComputedStyle(m,'::before').transform).a;h.remove();"
+                    + "m.classList.add('open');document.body.appendChild(h);var open=new DOMMatrix(getComputedStyle(m,'::before').transform).b;h.remove();return beside&&shut===-1&&open===1?'ok':'bad';})()";
                 foreach (bool which in new[] { false, true })
                 {
+                    if (mainframe.PlannerPage(which, libraryMark, 5000) != "ok") wrong.Add("the library mark on " + (which ? "Project" : "StoryBoard"));
                     string mark = mainframe.PlannerPage(which, attrMark, 5000);
                     if (mark != "180,90,1,1") wrong.Add("the " + (which ? "project" : "game") + " planner's Attributes mark (turn folded, open, ink folded, open): " + mark);
                 }
@@ -365,7 +373,7 @@ namespace CapriDesktop
 
         // A script's answer from the planner's page, asked again until it says the project's cards are drawn or the time is
         // up; null if the page never loaded.
-        internal string PlannerPage(bool project, string script, int most)
+        internal string PlannerPage(bool project, string script, int most, bool waitForBoard = false)
         {
 #if WEBVIEW2
             PlannerSheet sheet = SheetOf(project);
@@ -379,7 +387,9 @@ namespace CapriDesktop
                     while (!asked.IsCompleted && waited.ElapsedMilliseconds < most) { Application.DoEvents(); Thread.Sleep(10); }
                     said = asked.IsCompleted && asked.Exception == null ? (asked.Result ?? "").Trim('"') : null;
                     string[] parts = said == null ? new string[0] : said.Split(',');
-                    if (parts.Length == 8 && parts[6] != "0") return said;
+                    // Only the startup probe waits for a board. Replaying a click can change the view under test.
+                    if (!waitForBoard && said != null) return said;
+                    if (parts.Length == 10 && (project ? parts[8] == "1" : parts[6] != "0" && parts[7] != "0")) return said;
                 }
                 Application.DoEvents();
                 Thread.Sleep(100);
