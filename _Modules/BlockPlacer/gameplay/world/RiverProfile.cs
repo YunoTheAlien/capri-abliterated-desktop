@@ -28,7 +28,7 @@ namespace BlockPlacer.Gameplay;
 public enum TerrainKind { Meadow, Woodland, Desert, Snow, Wetland, Grove }
 public readonly record struct TerrainBiome(TerrainKind Kind,bool Underworld);
 
-public sealed class RiverProfile(int seed)
+public sealed partial class RiverProfile(int seed,bool relief=false)
 {
     public const int Sea=10,Snow=26;
     readonly int ground=Child(seed,"ground"),hills=Child(seed,"hills"),river=Child(seed,"river-course"),
@@ -64,7 +64,8 @@ public sealed class RiverProfile(int seed)
     public (double Centre,double Width) Section(int z)=>(64+34*Noise(river,0,z*.009)+9*Noise(river,0,z*2.7*.009),
         5.5+1.8*Noise(river,182*.009,z*.009));
 
-    public int Surface(int x,int z){
+    public int Surface(int x,int z)=>relief?Landform(x,z).Top:Lowland(x,z);
+    int Lowland(int x,int z){
         var r=Section(z);
         double bank=Math.Abs(x-r.Centre)-r.Width;
         if(bank<0)return Sea-1-(int)Math.Min(3,-bank*.65);
@@ -77,14 +78,23 @@ public sealed class RiverProfile(int seed)
         return (int)Math.Floor(.5+meadow*(1-blend)+high*blend);
     }
     public double GroveNoise(double x,double z,int salt)=>Noise(caves^salt,x,z);
+    // World-space mineral bands. Two skewed planes keep a continuous edge
+    // over steps and around corners without projecting stripes down walls.
+    public double GlowPatch(int x,int y,int z){
+        double a=x+.59*y,b=z-.41*y;
+        return .62*GroveNoise(a/17,b/17,7391)+.31*GroveNoise((x-y)/11d,(z+y)/11d,7392)
+            +.12*GroveNoise((x+.3*z)/5,(z-.4*x+.5*y)/5,7393);
+    }
     public double Glow(int x,int z)=>Noise(seed^0x49a15c,x*.064,z*.064);
     public double Heat(int x,int z)=>Noise(heat,x*.006,z*.006);
     public double Wet(int x,int z)=>Noise(wet,x*.008,z*.008);
     // Keep the sand and snow rules used by riverside-v1. The grassland
     // split follows the habitat boundaries in Bestiary, not region edges.
-    public TerrainBiome SurfaceBiome(int x,int z,int top,double heat){
+    public TerrainBiome SurfaceBiome(int x,int z,int top,double heat)=>SurfaceBiome(x,z,top,heat,out _);
+    internal TerrainBiome SurfaceBiome(int x,int z,int top,double heat,out double moisture){
+        moisture=0;
         if(top>=Snow)return new(TerrainKind.Snow,false);
-        double moisture=Wet(x,z);
+        moisture=Wet(x,z);
         if(heat>.25 && moisture<-.1 && top<Snow-3)return new(TerrainKind.Desert,false);
         if(top<=Sea || moisture>.28)return new(TerrainKind.Wetland,false);
         return new(heat<-.1?TerrainKind.Woodland:TerrainKind.Meadow,false);

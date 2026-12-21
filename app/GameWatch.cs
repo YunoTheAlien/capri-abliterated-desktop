@@ -119,7 +119,7 @@ namespace CapriDesktop
                                     before = after = null;
                                     sense.Reset();
                                     if (ears != null) ears.Dispose();
-                                    ears = new GameEars(owner);
+                                    ears = new GameEars(owner) { Sensitivity = preferences.GameSoundSensitivity ?? 100 };
                                     int soundOwner = owner;
                                     // A burst of sound is taken up with the next frame, on this thread, so it can look for a banner too.
                                     ears.Loud += delegate(double level) { if (listening == soundOwner && watchedWindow != IntPtr.Zero && Native.GetForegroundWindow() == watchedWindow) Interlocked.Exchange(ref heard, 1); };

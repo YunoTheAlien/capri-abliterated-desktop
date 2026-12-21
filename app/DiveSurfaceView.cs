@@ -15,10 +15,64 @@ namespace CapriDesktop
             {new Rectangle(20,309,76,101),new Rectangle(117,309,76,101),new Rectangle(224,307,76,101),new Rectangle(323,309,76,101)}
         };
 
+        private static readonly Rectangle[,] KyotoProps={
+            {Cut(33,57,281,301),Cut(420,45,516,301),Cut(655,57,906,301),Cut(1046,45,1145,301)},
+            {Cut(48,353,274,610),Cut(365,353,565,610),Cut(674,353,894,610),Cut(1007,353,1206,610)},
+            {Cut(16,690,294,915),Cut(368,690,535,915),Cut(642,690,925,915),Cut(1028,690,1207,915)},
+            {Cut(41,949,267,1229),Cut(384,949,566,1229),Cut(671,949,898,1229),Cut(995,949,1179,1229)}
+        };
+
+        private static readonly Rectangle[,] KyotoTable={
+            { Cut(33,79,284,274),Cut(399,79,544,274),Cut(658,80,908,274),Cut(1025,79,1170,274) },
+            { Cut(38,362,280,581),Cut(1020,361,1173,580),Cut(662,361,905,581),Cut(395,360,549,580) },
+            { Cut(22,672,297,908),Cut(398,673,544,907),Cut(643,672,920,908),Cut(1023,672,1169,907) },
+            { Cut(74,963,239,1240),Cut(405,963,533,1240),Cut(701,963,866,1240),Cut(1032,966,1161,1240) },
+            { Cut(47,22,307,305),Cut(386,24,558,305),Cut(681,22,908,305),Cut(1014,24,1186,305) },
+            { Cut(59,344,312,605),Cut(1002,344,1186,605),Cut(688,341,888,605),Cut(378,344,561,605) },
+            { Cut(64,653,276,889),Cut(370,653,555,889),Cut(689,655,888,889),Cut(1010,655,1196,889) },
+            { Cut(19,950,311,1228),Cut(356,951,581,1228),Cut(647,951,938,1228),Cut(993,950,1212,1228) },
+            { Cut(89,60,281,274),Cut(402,52,566,274),Cut(685,61,876,274),Cut(999,54,1163,274) },
+            { Cut(35,390,329,578),Cut(1010,389,1173,578),Cut(640,392,920,579),Cut(401,385,562,578) },
+            { Cut(40,710,315,890),Cut(396,709,564,889),Cut(644,715,908,889),Cut(997,707,1169,889) },
+            { Cut(49,936,313,1230),Cut(399,936,563,1226),Cut(649,936,914,1229),Cut(1002,936,1165,1226) },
+        };
+
         private bool TablePicture(Graphics g,string kind,Rectangle box,int turn)
         {
+            int prop=kind==DiveWorld.Monitor ? 0 : kind==DiveWorld.Espresso ? 1 :
+                kind==DiveWorld.Sink ? 2 : kind==DiveWorld.DeskPlant ? 3 : -1;
+            if (prop>=0)
+            {
+                Bitmap art=Picture("kyoto-props");
+                if (art!=null && art.Width==1254 && art.Height==1254)
+                {
+                    Rectangle src=KyotoProps[prop,turn&3];
+                    int h=box.Height*(prop==2 ? 38 : 44)/Unit;
+                    int w=Math.Min(box.Width,h*src.Width/src.Height);
+                    var state=g.Save();
+                    g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(art,new Rectangle(box.X+(box.Width-w)/2,box.Y+box.Height*3/4-h,w,h),src,GraphicsUnit.Pixel);
+                    g.Restore(state);
+                    return true;
+                }
+            }
             int row=Array.IndexOf(DiveWorld.TableDecor,kind);
+            if (kind==DiveWorld.Biscuits) row=10;
+            if (kind==DiveWorld.Reading || kind=="neoni-books-and-mug") row=11;
             if (row<0) return false;
+            Bitmap fresh=Picture(row<4 ? "kyoto-food" : row<8 ? "kyoto-tea" : "kyoto-study");
+            if (fresh!=null && fresh.Width==1254 && fresh.Height==1254)
+            {
+                Rectangle src=KyotoTable[row,turn&3];
+                int h=Math.Min(box.Height*2/3,box.Width*3*src.Height/(4*src.Width));
+                int w=h*src.Width/src.Height;
+                var state=g.Save();
+                g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+                g.DrawImage(fresh,new Rectangle(box.X+(box.Width-w)/2,box.Y+box.Height*3/4-h,w,h),src,GraphicsUnit.Pixel);
+                g.Restore(state);
+                return true;
+            }
+            if (row>=10) return false;
             int kitchen=row-TableViews.GetLength(0);
             Bitmap sheet=Picture(kitchen<0 ? "tabletop" : "kitchen-tops");
             if (sheet==null) return true;
@@ -44,6 +98,15 @@ namespace CapriDesktop
         // at the foot of the sprite even when the sitter faces north.
         private void OfficeSeat(Graphics g,Rectangle box,int turn,bool backOnly=false)
         {
+            if (backOnly)
+            {
+                var clip=g.Save();
+                g.SetClip(new Rectangle(box.X,box.Y+box.Height/2,box.Width,box.Height/2),CombineMode.Intersect);
+                bool drawn=KyotoPiece(g,DiveWorld.OfficeChair,box,turn,0,0,box.Width);
+                g.Restore(clip);
+                if (drawn) return;
+            }
+            else if (KyotoPiece(g,DiveWorld.OfficeChair,box,turn,0,0,box.Width)) return;
             GraphicsState state=g.Save();
             g.TranslateTransform(box.X,box.Y);
             g.ScaleTransform(box.Width/64f,box.Height/64f);
@@ -65,6 +128,117 @@ namespace CapriDesktop
                     break;
             }
             g.Restore(state);
+        }
+
+        // Select the upright chair for its approach side. The same seat centre
+        // positions both the upholstery and the actor. Only the slab turns.
+        private bool DiningChair(Graphics g,Rectangle box,int face,bool back)
+        {
+            Bitmap seating=Picture("kyoto-seating");
+            if (seating!=null && seating.Width==1254 && seating.Height==1254)
+            {
+                var state=g.Save();
+                if (back) g.SetClip(new Rectangle(box.X,box.Y+box.Height/3,box.Width,box.Height),CombineMode.Intersect);
+                g.DrawImage(seating,box,FurnitureViews[19,(face+2)%4],GraphicsUnit.Pixel);
+                g.Restore(state);
+                return true;
+            }
+            Bitmap chairs=TeaSheet();
+            if (chairs==null) return false;
+            int id=face==0 ? 5 : face==2 ? 4 : face==1 ? 2 : 3;
+            Rectangle crop=TeaPieces[id];
+            if (back)
+            {
+                int cut=crop.Height/3;
+                crop.Y+=cut;
+                crop.Height-=cut;
+                box.Y+=box.Height/3;
+                box.Height-=box.Height/3;
+            }
+            g.DrawImage(chairs,box,crop,GraphicsUnit.Pixel);
+            return true;
+        }
+
+        // A two-square dining set has two chairs on each long side and
+        // one on each end. The north row goes behind the top, south in front.
+        private static Point DiningCentre(bool across,int face,int place)
+        {
+            int along=place==0 ? 43 : 85;
+            if ((face&1)==0) return new Point(across ? along : 64,face==0 ? 101 : 19);
+            return new Point(face==1 ? 16 : 112,across ? 61 : along);
+        }
+
+        private static Rectangle DiningSurface(bool across)
+        {
+            return across ? new Rectangle(21,28,86,52) : new Rectangle(34,24,60,60);
+        }
+
+        // Keep the table's existing contents and light in front of the far sitter.
+        private void ClipDiningFront(Graphics g,int cell)
+        {
+            int at=World.At(World.Seated);
+            Rectangle box=DiningBox(at,cell),top=DiningSurface((World.Turn(at)&1)==0);
+            g.ExcludeClip(new Rectangle(box.Left+top.X*box.Width/128,box.Top+top.Y*box.Height/128,
+                top.Width*box.Width/128,box.Height));
+        }
+
+        private bool DiningGroup(Graphics g,Rectangle box,int turn,bool overlap)
+        {
+            Bitmap wood=Picture("kyoto-living");
+            if (wood==null || wood.Width!=1254 || wood.Height!=1254) return false;
+            bool across=(turn&1)==0;
+            var state=g.Save();
+            g.TranslateTransform(box.X,box.Y);
+            g.ScaleTransform(box.Width/128f,box.Height/128f);
+            for(int face=2;face>=0;face-=2)
+            {
+                if (face==0 && !overlap)
+                {
+                    Rectangle surface=DiningSurface(across);
+                    int left=surface.X,top=surface.Y,w=surface.Width,h=surface.Height;
+                    g.DrawImage(wood,new Rectangle(left,top,w,h+19),FurnitureViews[41,turn&3],GraphicsUnit.Pixel);
+                }
+                if (overlap && face==2) continue;
+                for (int place=0;place<(across ? 2 : 1);place++)
+                {
+                    Point seat=DiningCentre(across,face,place);
+                    DiningChair(g,new Rectangle(seat.X-18,seat.Y-30,36,face==0 ? 52 : 55),face,overlap);
+                }
+            }
+            if (!overlap)
+                for (int side=1;side<=3;side+=2)
+                    for(int place=0;place<(across ? 1 : 2);place++)
+                    {
+                        Point seat=DiningCentre(across,side,place);
+                        DiningChair(g,new Rectangle(seat.X-16,seat.Y-31,32,51),side,false);
+                    }
+            g.Restore(state);
+            return true;
+        }
+
+        private Rectangle DiningBox(int at,int cell)
+        {
+            return FittingBox(at,new Rectangle(DiveWorld.X(at)*cell,DiveWorld.Y(at)*cell,cell*2,cell*2),2,2);
+        }
+
+        private void DiningPosition(int cell,ref int x,ref int y)
+        {
+            int p=World.Seated;
+            if (World.Kind(p)!="neoni-dining-set") return;
+            int at=World.At(p),face=World.S.Facing;
+            Rectangle box=DiningBox(at,cell);
+            Point seat=DiningCentre((World.Turn(at)&1)==0,face,(face&1)==0 ? (p-at)%100 : (p-at)/100);
+            x=box.Left+box.Width*seat.X/128;
+            y=box.Top+box.Height*seat.Y/128+(face==0 ? cell/3 : cell/2);
+        }
+
+        private void DiningOverlap(Graphics g,int cell)
+        {
+            int at=World.At(World.Seated);
+            if (World.Kind(at)=="neoni-dining-set" && World.S.Facing==0)
+                DiningGroup(g,DiningBox(at,cell),World.Turn(at),true);
+            if (World.Kind(at)=="neoni-dining-chair" && World.S.Facing==0)
+                DiningChair(g,FittingBox(at,new Rectangle(DiveWorld.X(at)*cell,DiveWorld.Y(at)*cell,cell,cell),1,1),0,true);
         }
 
         private bool FurnishingPart(Graphics g,string kind,Rectangle box)
@@ -147,19 +321,30 @@ namespace CapriDesktop
                 int dx=DiveWorld.X(support)-DiveWorld.X(anchor),dy=DiveWorld.Y(support)-DiveWorld.Y(anchor);
                 Rectangle slab=FittingBox(anchor,new Rectangle(box.X-dx*box.Width,box.Y-dy*box.Height,
                     size.Width*box.Width,size.Height*box.Height),size.Width,size.Height);
-                slab=CounterHeight(anchor,World.Kind(anchor),slab,size.Width);
-                box=new Rectangle(slab.X+dx*slab.Width/size.Width,slab.Y+dy*slab.Height/size.Height,
-                    slab.Width/size.Width,slab.Height/size.Height);
+                slab=CounterHeight(World.Kind(anchor),slab,box.Y+(size.Height-dy)*box.Height,box.Height,size.Height);
+                int stride=World.Kind(anchor)=="neoni-corner-counter" ? box.Height : slab.Height/size.Height;
+                box=new Rectangle(slab.X+dx*slab.Width/size.Width,slab.Y+dy*stride,
+                    slab.Width/size.Width,slab.Height-(size.Height-1)*stride);
             }
             string host=World.Kind(support);
-            if (host==DiveWorld.CounterTile || host=="neoni-straight-counter" || host=="neoni-corner-counter")
+            int row=FurnitureRow(host);
+            bool raised=(row==12 || row==13 || row==20 || row==21) && Picture(KyotoFurniture[row/4])!=null;
+            if (raised)
+            {
+                // The slab stays above its vertical face for all four turns.
+                // The support tile supplies the horizontal placement, even
+                // when a desk has its long edge running up the screen.
+                int lift=box.Height*(row==12 ? 29 : 26)/64;
+                box.Offset(0,-lift);
+            }
+            else if (host==DiveWorld.CounterTile || host=="neoni-straight-counter" || host=="neoni-corner-counter")
             {
                 // Keep the basin and small appliances on the shallower worktop.
-                int inset=box.Height/9;
+                int inset=box.Height/6;
                 if ((facing&1)==0) { if (facing==2) box.Y+=inset; box.Height-=inset; }
                 else { if (facing==1) box.X+=inset; box.Width-=inset; }
             }
-            int offset=box.Width*(host==DiveWorld.Desk ? 8 : 10)/64;
+            int offset=raised ? 0 : box.Width*(host==DiveWorld.Desk ? 8 : 10)/64;
             box.Offset(new[]{0,offset,0,-offset}[facing],new[]{-offset,0,offset,0}[facing]);
             if (TablePicture(g,kind,box,turn)) return;
             GraphicsState state=g.Save();

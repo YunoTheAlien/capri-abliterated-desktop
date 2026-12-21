@@ -315,7 +315,7 @@ namespace CapriDesktop
         {
             string file = null;
             for (System.IO.DirectoryInfo up = new System.IO.DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); up != null && file == null; up = up.Parent)
-                foreach (string here in new[] { System.IO.Path.Combine(up.FullName, "mods", TamagotchiMod + Mods.CodeExtension), System.IO.Path.Combine(up.FullName, "CapriSourceFiles", "mods", TamagotchiMod + Mods.CodeExtension) })
+                foreach (string here in new[] { System.IO.Path.Combine(up.FullName, "mods", TamagotchiMod + Mods.CodeExtension), System.IO.Path.Combine(up.FullName, "_Modules", "_Mainframe", "mods", TamagotchiMod + Mods.CodeExtension) })
                     if (file == null && System.IO.File.Exists(here)) file = here;
             if (file == null) { checks.Add("LIMIT the Tamagotchi mod: mods/tamagotchi isn't beside this build, so it wasn't imported"); return; }
             Mods mods = ModList;

@@ -1,14 +1,77 @@
 using static BlockPlacer.Gameplay.Tile;
 namespace BlockPlacer.Gameplay;
 
+public enum TownReply { None,Accept,Talk,Date,Friends,Daily }
 public sealed record Tenant(string Name,int Job,int Look)
 {
     public Guid Identity {get;init;}=Guid.NewGuid();
     public const int Generated=1024,LookLimit=Generated+16*24*24*6*5*4;
     [System.Text.Json.Serialization.JsonIgnore] public bool Named=>Look<Generated;
+    [System.Text.Json.Serialization.JsonIgnore] public bool CarriesSupplies=>Job is 8 or 10 or 11;
+    [System.Text.Json.Serialization.JsonInclude] public bool Isolated {get;internal set;}
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<Guid,Friendship>? Friends {get;internal set;}
+    [System.Text.Json.Serialization.JsonInclude] public int Conversations {get;internal set;}
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LanternWork? Lantern {get;internal set;}
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RequestBook[]? Requests {get;internal set;}
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<Tile,int>? Merchandise {get;internal set;}=TownShop.For(Look)?.Opening();
+    // Keep an empty till explicit. A carpenter receives starting capital once.
+    [System.Text.Json.Serialization.JsonInclude]
+    public int Till {get;internal set;}=Valley.Carpenter(Look)?ShelfOrder.Cost:0;
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ShelfOrder? Order {get;internal set;}
+    [System.Text.Json.Serialization.JsonInclude]
+    public Tile ShopShelf {get;internal set;}
+    public bool CanSocialiseWith(Tenant other)=>Identity!=other.Identity &&
+        (!Named || !other.Named || Isolated==other.Isolated);
+    public long[] GiftDay {get;init;}=[-1,-1];
+    public long[] ChatDay {get;init;}=[-1,-1];
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public EveningMemory?[]? Evenings {get;internal set;}
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DailyAnswer?[]? DailyChats {get;internal set;}
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SocialMemory?[]? Social {get;internal set;}
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<Tile,int>? Belongings {get;internal set;}
+    // A single personal slot, shared by both seats. Air is saved explicitly
+    // after transfer. Older worlds without the slot start with the resident's own item.
+    public static Tile Memento(int look)=>look is >=0 and <Generated?(Tile)((int)PressedMint+look%16):Air;
+    [System.Text.Json.Serialization.JsonInclude]
+    public Tile Keepsake {get;internal set;}=Memento(Look);
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ResidentPractice? Practice {get;internal set;}
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OutingMemory?[]? Moments {get;private set;}
+    internal const int MomentCount=(int)TownActivity.Lunch+1;
+    public OutingMemory? Moment(int seat,TownActivity kind)=>seat is 0 or 1 && Enum.IsDefined(kind)
+        ?Moments?[seat*MomentCount+(int)kind]:null;
+    internal void Remember(int seat,ActivityOffer offer,int reply){
+        Moments??=new OutingMemory?[2*MomentCount];
+        Moments[seat*MomentCount+(int)offer.Kind]=new(offer.Day,reply);
+    }
     public int[] Dates {get;init;}=[0,0];
     public int Dye {get;set;}
+    public int SwordDrills {get;set;}
+    public int SpellDrills {get;set;}
+    public const int DrillsPerRank=5,DrillLimit=3*DrillsPerRank;
+    [System.Text.Json.Serialization.JsonIgnore] public int GuardRange=>40+4*(SwordDrills/DrillsPerRank+SpellDrills/DrillsPerRank);
     public VillageCall? Call {get;set;}
+    [System.Text.Json.Serialization.JsonInclude] public long LastHomeDay {get;internal set;}=-1;
     public const int ArmourCount=6,SlotCount=11;
     // Keep saved armour indices stable. Older residents have no accessories.
     public int[] Armour {
@@ -29,8 +92,24 @@ public sealed record Tenant(string Name,int Job,int Look)
         (item==-1 || HasSlot(slot) && item>=0 && item<(slot is 6 or 7?1:5));
     [System.Text.Json.Serialization.JsonIgnore]
     public int Protection=>Armour.Take(ArmourCount).Sum(item=>item switch{0=>1,1=>2,2 or 3 or 4=>3,_=>0});
+    public const int ProposalHearts=5,TownHearts=10;
+    [System.Text.Json.Serialization.JsonIgnore] public int HeartLimit=>Named?TownHearts:ProposalHearts;
     public int[] Hearts {get;init;}=[0,0];
+    internal void GainHeart(int seat)=>Hearts[seat]=Math.Min(HeartLimit,Hearts[seat]+1);
     public int[] NextVisit {get;init;}=[0,0];
+    public TownReply[] Replies {get;init;}=[TownReply.None,TownReply.None];
+    // Each explorer keeps their last reply for each kind of outing. Old
+    // saves and residents without a shared outing have no memory array.
+    internal const int Activities=(int)OutingKind.Glowpool+1;
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    [System.Text.Json.Serialization.JsonInclude]
+    public OutingMemory?[]? Memories {get;private set;}
+    public OutingMemory? Memory(int seat,OutingKind kind)=>seat is 0 or 1 && Enum.IsDefined(kind)
+        ?Memories?[seat*Activities+(int)kind]:null;
+    internal void Remember(int seat,TownOuting date,int reply){
+        Memories??=new OutingMemory?[2*Activities];
+        Memories[seat*Activities+(int)date.Kind]=new(date.Day,reply);
+    }
 }
 public sealed record PackedBlock(Cell Offset,Tile Kind,Dictionary<Tile,int>? Stock=null,
     Dictionary<Tile,PartRun[]>? Parts=null,string? Name=null,int Pose=0);
@@ -45,6 +124,10 @@ public sealed class Parcel
     public Dictionary<Tile,int> Spoil {get;set;}=[];
     public Tenant[] Previous {get;set;}=[];
     public bool MoveIn {get;set;}
+    // The owner can work at a different lot. Keep the resident record only
+    // in the workplace, available list or moving parcel.
+    [System.Text.Json.Serialization.JsonInclude] public Guid? HomeOwner {get;internal set;}
+    public bool HomeImprovements {get;set;}
     public bool Furnished {get;set;}
     public List<PackedBlock> Contents {get;set;}=[];
     [System.Text.Json.Serialization.JsonIgnore]
@@ -52,14 +135,16 @@ public sealed class Parcel
     internal bool Valid(){
         if(Design<0 || Design>=VillagePlan.Names.Length || Style is <0 or >2 || Level is <1 or >3 ||
            PaidWood is <0 or >1000 || PaidStone is <0 or >1000 || Previous==null || Previous.Length>2 ||
-           Previous.Any(t=>!VillagePlan.ValidTenant(t)) || MoveIn && (Previous.Length!=1 || !Previous[0].Named) ||
+           Previous.Any(t=>!VillagePlan.ValidTenant(t)) || HomeOwner==Guid.Empty ||
+           MoveIn && (Previous.Length!=1 || !Previous[0].Named || HomeOwner!=null && HomeOwner!=Previous[0].Identity) ||
            Contents==null || Contents.Count>512 ||
            Spoil==null || Spoil.Any(e=>!Valley.ValidSpoil(e.Key) || e.Value is <=0 or >100000000))return false;
         foreach(var b in Contents){
             if(b==null || !VillagePlan.Portable(b.Kind) || !Valley.ValidLabel(b.Name) ||
                 b.Pose is <0 or >7 || b.Pose!=0 && !ColonyBlocks.Decor(b.Kind) ||
                 b.Offset.Y<0 || !Plan.Contains(b.Offset))return false;
-            if(b.Kind!=Chest){
+            // Before fitted kitchens a packed cabinet had no stock record.
+            if(!Valley.StorageBlock(b.Kind) || Valley.Cabinet(b.Kind) && b.Stock==null){
                 if(b.Stock!=null || b.Name!=null || b.Parts!=null)return false;
             }else{
                 if(b.Stock==null || b.Stock.Count>Valley.ChestSlots ||
@@ -91,6 +176,13 @@ public sealed class VillageLot
     public bool Pickup {get;set;}
     public bool Receive {get;set;}=true;
     public bool ShareBread {get;set;}
+    [System.Text.Json.Serialization.JsonInclude] public bool ShopChest {get;internal set;}
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasShop=>Staff.Any(t=>TownShop.For(t.Look)!=null);
+    [System.Text.Json.Serialization.JsonInclude] public bool FishingBreaks {get;internal set;}
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanFish=>Parcel.Design is VillagePlan.Colony+7 or VillagePlan.District+9;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanShareBread=>Parcel.Design-VillagePlan.District is 0 or 2 or 4 or 11 or 12;
     public bool DoorsOpen {get;set;}
     public bool Raids {get;set;}
     public int RaidClock {get;set;}
@@ -99,6 +191,26 @@ public sealed class VillageLot
     public string LastRaid {get;set;}="";
     public bool Admits(VisitorKind kind)=>Phase==BuildPhase.Open && (DoorsOpen || kind!=VisitorKind.Enemy);
     public int WorkTime {get;set;}
+    public DrillOrder Training {get;set;}
+    public int HomeTime {get;set;}
+    public Tile FieldSeed {get;set;}
+    public int Bed {get;set;}
+    public Tile Bake {get;set;}=Bread;
+    public Tile Smelt {get;set;}=Air;
+    // Display the result of the last paid shift on the walk back to the
+    // porch. These references carry no inventory and are never saved.
+    (Tenant Worker,Tile Item)[]? results;
+    internal void ClearResults(){if(results!=null)Array.Clear(results);}
+    internal void Finished(Tenant worker,Tile item){
+        results??=new (Tenant,Tile)[2];
+        int slot=ReferenceEquals(Staff[0],worker)?0:1;
+        if(results[slot].Worker==null)results[slot]=(worker,item);
+    }
+    internal Tile ResultFor(Tenant worker){
+        if(results!=null && WorkTime<3000)
+            foreach(var entry in results)if(ReferenceEquals(entry.Worker,worker))return entry.Item;
+        return Air;
+    }
     public const int FlourThreshold=3;
     public int FlourMisses {get;set;}
     public long Epoch {get;set;}
@@ -106,6 +218,8 @@ public sealed class VillageLot
     [System.Text.Json.Serialization.JsonIgnore] internal bool Awake {get;set;}
     public Cell? From {get;set;}
     public Cell? To {get;set;}
+    public Dictionary<Guid,CourierRun>? Deliveries {get;set;}
+    internal CourierRun? LegacyRun;
     public int NextStop {get;set;}
     public string LastTrip {get;set;}="";
     public Cell? Community {get;set;}
@@ -123,6 +237,7 @@ public sealed partial class VillagePlan
     public const int PorchHouse=9,LoftHouse=10,WoodLodge=11,WayStation=12,Warehouse=13,PostOffice=14,BuilderYard=15,Watchtower=16;
     public const int Colony=17,Windmill=25;
     public const int District=45;
+    public const int TrainingGround=District+30;
     static readonly (string Name,int Job)[] catalogue=[
         ("Gable cottage",0),("Orchard barn",1),("Crossroads inn",2),("Hearth smithy",3),("River mill",4),
         ("Market hall",5),("Quarry lodge",6),("Quarry entrance",6),("Mineshaft",6),
@@ -143,22 +258,52 @@ public sealed partial class VillagePlan
         ("Threshing barn",1),("Mason home",6),("Works depot",11),("Coach yard",8),
         ("Flour mill",4),("Fruit farm",1),("Council hall",11),("Bread shop",2),("Clinic",0),
         ("Livery",0),("Guard house",12),("Timber mill",7),("Glass shop",3),("Honey farm",1),
-        ("Reading hall",0),("Apothecary",0)
+        ("Reading hall",0),("Apothecary",0),("Training ground",12)
     ];
     public static readonly string[] Names=catalogue.Select(item=>item.Name).ToArray();
     public static int Suggested(int design)=>catalogue[design].Job;
     public static int Home(int index)=>(index%3) switch{1=>PorchHouse,2=>LoftHouse,_=>0};
+    public static bool Residential(int design)=>design is 0 or PorchHouse or LoftHouse or Colony or District or District+2 or District+4;
     public static readonly string[] Roles=["Resident","Farmer","Innkeeper","Smith","Miller","Trader","Quarry worker",
         "Gatherer","Courier","Warehouse","Post office","Builder","Guard"];
     public static readonly string[] Styles=["Oak","Birch","Starwood"];
     public static Tile Beam(int style)=>style==1?Birch:style==2?Starwood:Log;
     public static readonly Cell Mail=new(-2,0,0),Sign=new(2,0,0),Store=new(2,0,-2);
     public static bool ValidTenant(Tenant t)=>t!=null && t.Look is >=0 and <Tenant.LookLimit && t.Job>=0 && t.Job<Roles.Length &&
+        t.GiftDay is {Length:2} && t.GiftDay.All(n=>n>=-1) &&
+        t.ChatDay is {Length:2} && t.ChatDay.All(n=>n>=-1) &&
+        t.Till>=0 && (t.ShopShelf==Air || Valley.Grocer(t.Look) && t.ShopShelf==DecorOakBookcase) &&
+        (t.Order==null || Valley.Carpenter(t.Look) && t.Order.Valid() && t.Order.Buyer!=t.Identity) &&
+        (t.Evenings==null || t.Named && t.Evenings.Length==2 &&
+            t.Evenings.All(m=>m==null || m.Day>=0 && m.Friend!=Guid.Empty && m.Friend!=t.Identity)) &&
+        (t.Moments==null || t.Named && t.Moments.Length==2*Tenant.MomentCount &&
+            t.Moments.All(m=>m is null or {Day:>=0,Reply:0 or 1})) &&
+        (!t.Isolated || t.Named) && (t.LastHomeDay==-1 || t.Named && t.LastHomeDay>=0) &&
+        t.Conversations is >=0 and <=5 && (t.Lantern==null || t.Lantern.Valid(t)) &&
+        (t.Social==null || t.Named && t.Social.Length==2 && t.Social.All(m=>m==null || m.Valid())) &&
+        (t.Belongings==null || t.Named && t.Belongings.All(p=>p.Value is >0 and <=100000000 &&
+            (p.Key is PaperBookmark || LanternDesign.AddressedTo(p.Key,t.Look) ||
+                p.Key==Valley.Favourite(t) || StoryFork.For(t.Look).Accepts(p.Key)))) &&
+        (t.Practice==null || t.Named && t.Practice.Valid()) &&
+        (t.Keepsake==Air || t.Keepsake==Tenant.Memento(t.Look)) &&
+        (TownShop.For(t.Look) is {} shop?shop.ValidStock(t.Merchandise) &&
+            (t.Requests==null || t.Requests.Length==2 && t.Requests.All(b=>b!=null && b.Valid(shop))):
+            t.Merchandise==null && t.Requests==null) &&
+        (t.Friends==null || t.Named && t.Friends.Count<Valley.TownNames.Length &&
+            t.Friends.All(p=>p.Key!=Guid.Empty && p.Key!=t.Identity && p.Value is {Bond:>=1 and <=10,Day:>=0} &&
+                Enum.IsDefined(p.Value.First) && Enum.IsDefined(p.Value.Recent))) &&
         t.Dye is >=0 and <4 && t.Dates is {Length:2} && t.Dates.All(n=>n is >=0 and <=5) &&
+        t.SwordDrills is >=0 and <=Tenant.DrillLimit && t.SpellDrills is >=0 and <=Tenant.DrillLimit &&
         t.Armour is {Length:Tenant.SlotCount} && !t.Armour.Where((item,slot)=>!t.AllowsFitting(slot,item)).Any() &&
         t.Name!=null && Valley.ValidLabel(t.Name) && t.Identity!=Guid.Empty &&
-        t.Hearts is {Length:2} && t.Hearts.All(n=>n is >=0 and <=5) &&
-        t.NextVisit is {Length:2} && t.NextVisit.All(n=>n is >=0 and <=60000);
+        t.Hearts is {Length:2} && t.Hearts.All(n=>n>=0 && n<=t.HeartLimit) &&
+        t.NextVisit is {Length:2} && t.NextVisit.All(n=>n is >=0 and <=60000) &&
+        t.Replies is {Length:2} && t.Replies.All(Enum.IsDefined) && DailyQuestion.Valid(t) &&
+        (t.Replies[0]!=TownReply.Daily || t.DailyChats?[0]!=null) &&
+        (t.Replies[1]!=TownReply.Daily || t.DailyChats?[1]!=null) &&
+        (t.Memories==null || t.Named && t.Memories.Length==2*Tenant.Activities &&
+            t.Memories.Select((m,i)=>m is null or {Day:>=1,Reply:0 or 1} ||
+                m is {Day:>=1,Reply:2} && (OutingKind)(i%Tenant.Activities) is OutingKind.Fishing or OutingKind.Tea).All(ok=>ok));
     public static bool Portable(Tile t)=>ColonyBlocks.Decor(t) || t is Chest or Planks or Birch or Log or Stone or Flagstone or Brick or Glass or Cobble or Shingle or
         Table or HandStone or JoinerBench or Stonecutter or SolderBench or Oven or Forge or Anvil or EtchingTank or CopperRoof or Starwood;
     static readonly Dictionary<(int,int,int),VillagePlan> cache=[];

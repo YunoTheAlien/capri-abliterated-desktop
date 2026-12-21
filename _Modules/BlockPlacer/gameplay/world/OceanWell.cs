@@ -68,7 +68,8 @@ public sealed partial class Valley
         }
     }
     public bool AtGroves(int y)=>y<=GroveRoof+3;
-    public (int Bed,int Roof) GroveColumn(int x,int z)=>Chamber(x,z);
+    public (int Bed,int Roof) GroveColumn(int x,int z)=>GroveSpring(x,z) is {Mineral:true} s?
+        (s.Bed,s.Roof):Chamber(x,z);
 
     public Vector3? WellLanding(ExplorerState other){
         // A naturally dry outcrop. Check actual blocks, including edits.

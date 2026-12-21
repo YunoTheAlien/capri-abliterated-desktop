@@ -34,7 +34,63 @@ sealed partial class LandView
         public int Age;
     }
     readonly List<Pickup> pickups=[];
-    internal bool ShowingDrops=>pickups.Count!=0;
+    readonly List<ModelVisual3D> groundModels=[];
+    int groundRevision=-1;
+    Cell groundEye;
+    internal int GroundModelCount=>groundModels.Count;
+    // Static loot only needs rebuilding on a cell change or a pile edit.
+    // Keep distant piles in the world without keeping their WPF models alive.
+    void SyncGroundDrops(){
+        var eye=Cell.At(CameraEye);
+        if(groundRevision==land.DropRevision && groundEye==eye)return;
+        groundRevision=land.DropRevision;
+        groundEye=eye;
+        foreach(var model in groundModels)drops.Children.Remove(model);
+        groundModels.Clear();
+        foreach(var pile in land.NearbyDrops(eye,24).GroupBy(d=>d.At)){
+            var pos=pile.Key.Centre;
+            var delta=CameraEye-pos;
+            if(delta.LengthSquared()>24*24)continue;
+            double angle=Math.Atan2(delta.X,delta.Z);
+            int n=0;
+            foreach(var d in pile){
+                double offset=(n%2==0?-1:1)*((n+1)/2)*.34;
+                var at=new Point3D(pos.X+Math.Cos(angle)*offset,pos.Y-.43,pos.Z-Math.Sin(angle)*offset);
+                var model=ShowDrop(d.Part.Item,Air,at,angle*180/Math.PI+12,finish:d.Part.Finish);
+                groundModels.Add(model);
+                if(++n==3)break;
+            }
+        }
+    }
+    internal bool ShowingDrops=>pickups.Count!=0 || chips.Count!=0 || StreamingMatter;
+    readonly List<ModelVisual3D> chips=[];
+    Cell broken;
+    int elapsed;
+    internal void BreakChips(Cell at,Tile source){
+        if(!BlockDrop(source) || source==CustomBlock)return;
+        MoveChips(350);
+        broken=at;elapsed=0;
+        for(int i=0;i<7;i++)chips.Add(ShowDrop(source,Air,new(),0));
+        MoveChips(0);
+    }
+    void MoveChips(int ms){
+        if(chips.Count==0)return;
+        elapsed+=ms;
+        if(elapsed>=340){
+            foreach(var chip in chips)drops.Children.Remove(chip);
+            chips.Clear();return;
+        }
+        double t=elapsed/340d;
+        var p=broken.Centre;
+        for(int i=0;i<chips.Count;i++){
+            var m=Matrix3D.Identity;
+            double s=(.21+.06*(i%3))*(1-t*t),a=i*2.4,r=.1+t*.54;
+            m.Scale(new(s,s*.7,s));
+            m.Rotate(new Quaternion(new(1,2,0),i*75+t*173));
+            m.Translate(new(p.X+r*Math.Cos(a),p.Y+(.36+i*.1)*t-1.18*t*t,p.Z+r*Math.Sin(a)));
+            ((MatrixTransform3D)chips[i].Transform).Matrix=m;
+        }
+    }
     void RemovePickup(int index){
         drops.Children.Remove(pickups[index].Visual);
         pickups.RemoveAt(index);
@@ -49,8 +105,7 @@ sealed partial class LandView
         if(kind==Anvil)at.X+=2f/32; // centre the tool on the face, not the horn
         ShowCollection(at,item,tool);
     }
-    // Loot is already credited by the simulation. Only animate a bounded
-    // stack preview; neither expiration nor a change of view pays it again.
+    // Short previews are only for deliberate collections and bench work.
     void ShowCollection(System.Numerics.Vector3 at,Tile item,ToolStats? tool){
         var delta=CameraEye-at;
         if(delta.LengthSquared()>12*12)return;
@@ -70,6 +125,7 @@ sealed partial class LandView
         }
     }
     internal void AdvanceDrops(int ms){
+        MoveChips(ms);
         for(int i=pickups.Count-1;i>=0;i--){
             var pop=pickups[i];
             pop.Age+=ms;
@@ -90,11 +146,12 @@ sealed partial class LandView
         m.Translate(new(p.X+Math.Cos(pop.Angle)*spread,p.Y+lift,p.Z-Math.Sin(pop.Angle)*spread));
         ((MatrixTransform3D)pop.Visual.Transform).Matrix=m;
     }
-    internal ModelVisual3D ShowDrop(Tile item,Tile head,Point3D at,double yaw,SwordHilt hilt=default){
+    internal ModelVisual3D ShowDrop(Tile item,Tile head,Point3D at,double yaw,SwordHilt hilt=default,BoundaryChoice? finish=null){
         var transform=Matrix3D.Identity;
         transform.Rotate(new Quaternion(new Vector3D(0,1,0),yaw));
         transform.Translate(new(at.X,at.Y,at.Z));
-        var view=new ModelVisual3D{Content=DropModel(item,head,hilt),Transform=new MatrixTransform3D(transform)};
+        var art=finish==null?DropModel(item,head,hilt):BlockMiniature(item,finish);
+        var view=new ModelVisual3D{Content=art,Transform=new MatrixTransform3D(transform)};
         drops.Children.Add(view);
         return view;
     }
@@ -111,9 +168,10 @@ sealed partial class LandView
     }
     // Anchor on the lowest occupied point. Terrain keeps its real six faces,
     // and shaped/placeable blocks retain their original proportions.
-    static Model3D BlockMiniature(Tile item){
+    static Model3D BlockMiniature(Tile item,BoundaryChoice? finish=null){
         var model=new Model3DGroup();
-        if(BoundaryParts.Supports(item))model.Children.Add(DesignModel(BoundaryParts.Icon(item)));
+        if(finish!=null)model.Children.Add(PartMesh(item,finish));
+        else if(BoundaryParts.Supports(item))model.Children.Add(DesignModel(BoundaryParts.Icon(item)));
         else if(ColonyBlocks.Decor(item))model.Children.Add(DesignModel(ColonyBlocks.Shape(item)));
         else {
             var layers=Icon(item);

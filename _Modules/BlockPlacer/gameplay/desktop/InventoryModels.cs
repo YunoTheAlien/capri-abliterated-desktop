@@ -21,7 +21,7 @@ sealed partial class LandView
             Camera=new OrthographicCamera(mid+eye*10,-eye,up,Math.Max(Span(right),Span(up))*padding)};
         Light(view);view.Children.Add(new ModelVisual3D{Content=shape});return view;
     }
-    internal static Viewport3D InventoryModel(Tile kind,int size){
+    static Model3D? InventoryShape(Tile kind){
         if(!inventoryModels.TryGetValue(kind,out var model)){
             var b=new Batch();
             if(kind==MillFront)b.VillageArt(kind,0,0,0);
@@ -31,14 +31,17 @@ sealed partial class LandView
             }
             else if(kind is Wheel3 or Wheel5 or Wheel7)b.WheelIcon(Valley.WheelRadius(kind));
             else if(Wildlife.Crystals.ContainsKey(kind))b.SoulGem(kind);
-            else if(!b.WorkshopItem(kind) && !b.Gathering(kind) && !b.FoodIcon(kind))
-                throw new ArgumentOutOfRangeException(nameof(kind),kind,"Missing inventory model");
+            else if(!b.WorkshopItem(kind) && !b.Gathering(kind) && !b.FoodIcon(kind))return null;
             inventoryModels[kind]=model=b.Build().Terrain;
         }
+        return model;
+    }
+    internal static Viewport3D InventoryModel(Tile kind,int size){
+        var model=InventoryShape(kind)??throw new ArgumentOutOfRangeException(nameof(kind),kind,"Missing inventory model");
         var eye=kind switch{
             Wheel3 or Wheel5 or Wheel7 or MillFront or CastGear=>new Vector3D(1.7,1.1,5),
             SoulCrystal or BlueCrystal or RadiantCrystal=>new(1,.7,5),
-            DriveBelt or BerryTart or ApplePie or RawMeat or Roast or MetalPlate=>new(2,4,4),
+            DriveBelt or BerryTart or ApplePie or RawMeat or Roast or VegetableSoup or MeatStew or MetalPlate=>new(2,4,4),
             Stick or Fibre or Feather or AnimalBone or AnimalTooth or AnimalClaw=>new(1,1,5),
             _=>new(2,2.4,4)
         };

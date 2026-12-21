@@ -26,7 +26,10 @@ public sealed partial class Valley
     readonly Dictionary<Cell,WardZone> wards=[];
     public IEnumerable<WardZone> Wards=>wards.Values;
     public WardZone? WardAt(Cell at)=>wards.GetValueOrDefault(at);
-    public bool Warded(Cell at,int height=1,int id=0)=>wards.Values.Any(w=>w.Covers(at,height,id));
+    public bool Warded(Cell at,int height=1,int id=0){
+        foreach(var ward in wards.Values)if(ward.Covers(at,height,id))return true;
+        return false;
+    }
     internal void RestoreWards(WardZone[]? saved){
         foreach(var w in saved??[]){
             if(w==null || !wards.ContainsKey(w.At) || !w.Valid())throw new InvalidDataException("Invalid ward");
@@ -52,6 +55,7 @@ public sealed partial class Valley
         for(int index=0;index<lots.Count;index++){
             var centre=lots[index];
             if(only!=null && centre!=only || scheduled && !centre.Awake)continue;
+            changed|=ImproveHome(centre,ms,players);
             if(!centre.Grow || centre.Phase!=BuildPhase.Open || centre.Staff.Count==0 || centre.Staff[0].Call!=null || Sheltering(centre))continue;
             int builder=centre.Staff[0].Look+1;
             if(Warded(centre.Front,1,builder))continue;

@@ -2495,7 +2495,7 @@ namespace CapriDesktop
             private static string FeedText(string name, string url)
             {
                 System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;
-                System.Net.HttpWebRequest request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
+                System.Net.HttpWebRequest request = NetPolicy.Open(NetPolicy.Web, url);
                 request.UserAgent = CapriDesktop.Anon.Agent;
                 request.Timeout = request.ReadWriteTimeout = 20000;
                 using (System.Net.WebResponse response = request.GetResponse())

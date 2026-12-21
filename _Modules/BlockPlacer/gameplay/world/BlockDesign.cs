@@ -6,6 +6,7 @@ namespace BlockPlacer.Gameplay;
 public readonly record struct DesignPart(Vector3 Centre,Vector3 Size,Quaternion Rotation,uint Colour,byte Form);
 public sealed partial class BlockDesign : IEquatable<BlockDesign>
 {
+    internal const int MaxParts=528;
     readonly int hash;
     public bool FillsCell {get;}
     public override int GetHashCode()=>hash;
@@ -15,7 +16,7 @@ public sealed partial class BlockDesign : IEquatable<BlockDesign>
     readonly Hull[] hulls;
     public IReadOnlyList<DesignPart> Parts {get;}
     public BlockDesign(DesignPart[] parts){
-        if(parts==null || parts.Length is <1 or >528)throw new InvalidDataException("Invalid design size");
+        if(parts==null || parts.Length is <1 or >MaxParts)throw new InvalidDataException("Invalid design size");
         var pieces=new List<Hull>();
         var fingerprint=new HashCode();
         foreach(var p in parts){

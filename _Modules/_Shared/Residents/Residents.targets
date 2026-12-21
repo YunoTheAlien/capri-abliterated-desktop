@@ -1,0 +1,46 @@
+<Project>
+  <!-- Share by path and digest, not by forcing every game to ship every resident. -->
+  <PropertyGroup>
+    <ResidentSource>$(MSBuildThisFileDirectory)../../BlockPlacer/gameplay</ResidentSource>
+    <ResidentModels Condition="'$(ResidentModels)' == ''">$(MSBuildThisFileDirectory)Models</ResidentModels>
+    <ResidentPortraits Condition="'$(ResidentPortraits)' == ''">$(MSBuildThisFileDirectory)../BlockPlacer/NPCs</ResidentPortraits>
+    <ResidentArt>$(MSBuildThisFileDirectory)../NeoniTown/NPCs2D/*</ResidentArt>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(MSBuildThisFileDirectory)agency.json;$(MSBuildThisFileDirectory)censored.json;$(MSBuildThisFileDirectory)interests.json"
+             Link="Residents/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(ResidentPortraits)/*/*.jpg;$(ResidentPortraits)/*/*.alpha;$(MSBuildThisFileDirectory)../NeoniTown/Activities/*.png"
+             Link="Portraits/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(ResidentModels)/*.town"
+             Link="Models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(ResidentSource)/world/BoundaryStock.gz;$(MSBuildThisFileDirectory)../NeoniTown/Houses/NeoniHouse.txt"
+             Link="World/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(ResidentArt)/dive-walk-*.png" Exclude="$(ResidentArt)/dive-walk-*-*.png;$(ResidentArt)/dive-walk-capri.png"
+             Link="Sheets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(ResidentArt)/dive-card-lucy-rev5.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/lucy.png" />
+    <Content Include="$(ResidentArt)/dive-card-vas-market.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/vas.png" />
+    <Content Include="$(ResidentArt)/dive-card-lee-rev3.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/lee.png" />
+    <Content Include="$(ResidentArt)/dive-card-clover-rev2.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/clover.png" />
+    <Content Include="$(ResidentArt)/dive-card-anna-rev5.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/anna.png" />
+    <Content Include="$(ResidentArt)/dive-card-cherry-rev2.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/cherry.png" />
+    <Content Include="$(ResidentArt)/dive-card-chesa-rev2.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/chesa.png" />
+    <Content Include="$(ResidentArt)/dive-card-fiona-rev3.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/fiona.png" />
+    <Content Include="$(ResidentArt)/dive-card-justin-rev3.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/justin.png" />
+    <Content Include="$(ResidentArt)/dive-card-kira-rev5.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/kira.png" />
+    <Content Include="$(ResidentArt)/dive-card-kora-rev5.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/kora.png" />
+    <Content Include="$(ResidentArt)/dive-card-laura-rev5.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/laura.png" />
+    <Content Include="$(ResidentArt)/dive-card-lex-rev3.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/lex.png" />
+    <Content Include="$(ResidentArt)/dive-card-luna-turn.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/luna.png" />
+    <Content Include="$(ResidentArt)/dive-card-ren-rev3.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/ren.png" />
+    <Content Include="$(ResidentArt)/dive-card-sophie-rev4.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/sophie.png" />
+    <Content Include="$(ResidentArt)/dive-card-*-looks.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Novel/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(NeoniRole)' == 'House'">
+    <Content Remove="$(MSBuildThisFileDirectory)agency.json;$(MSBuildThisFileDirectory)censored.json;$(MSBuildThisFileDirectory)interests.json;$(ResidentPortraits)/*/*;$(MSBuildThisFileDirectory)../NeoniTown/Activities/*.png;$(ResidentArt)/dive-*.png;$(ResidentModels)/*.town" />
+    <Content Include="$(ResidentModels)/player.town;$(ResidentModels)/player.street.town"
+             Link="Models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'neoniWorld'">
+    <Content Remove="$(ResidentModels)/*.town;$(ResidentPortraits)/*/*;$(MSBuildThisFileDirectory)../NeoniTown/Activities/*.png;$(ResidentArt)/dive-walk-*.png;$(ResidentSource)/world/BoundaryStock.gz;$(MSBuildThisFileDirectory)../NeoniTown/Houses/NeoniHouse.txt" />
+  </ItemGroup>
+</Project>

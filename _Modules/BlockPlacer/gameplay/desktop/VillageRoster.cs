@@ -13,15 +13,17 @@ public sealed partial class WorkshopWindow
 
     static FrameworkElement VillagerIcon(Tenant person,int size,int facing=0)=>person.Named?
         TownPicture(person.Look,size,facing):NeighbourModel.Marker(person,size,facing);
-    Border ResidentPortrait(Tenant person,bool compact=false){
+    Border ResidentPortrait(Tenant person,bool compact=false)=>
+        ResidentPortrait(person,residentDirection,d=>residentDirection=d,compact);
+    static Border ResidentPortrait(Tenant person,int facing,Action<int> remember,bool compact=false){
         var stage=PortraitStage();stage.Height=compact?222:246;
-        double direction=residentDirection*90;
+        double direction=facing*90;
         var model=NeighbourModel.Mesh(person);
         var view=Showcase(model,208,stage.Height,direction);
         stage.Children.Add(view);
         TurnControls(stage,delta=>{
             direction=(direction+delta%360+360)%360;
-            residentDirection=(int)Math.Floor((direction+45)/90)%4;
+            remember((int)Math.Floor((direction+45)/90)%4);
             var eye=new System.Windows.Media.Media3D.Vector3D(Math.Sin(direction*Math.PI/180),.03,Math.Cos(direction*Math.PI/180));
             var camera=(System.Windows.Media.Media3D.OrthographicCamera)view.Camera;
             camera.Position=new System.Windows.Media.Media3D.Point3D(0,.876,0)+eye*4;camera.LookDirection=-eye;
@@ -45,7 +47,18 @@ public sealed partial class WorkshopWindow
         var owner=VillageButton("Managed by "+ManagerName(town),()=>{});
         owner.IsEnabled=false;return owner;
     }
+    static string IsolationHelp(bool isolated)=>isolated?
+        "Rejoin the main Neoni Town group. Friendships are remembered.":
+        "Only visit other isolated Neoni residents and local villagers. Home and work continue.";
     Button DismissButton(Settlement town,Tenant person,Action refresh){
+        if(person.Named){
+            bool isolate=!person.Isolated;
+            var toggle=VillageButton(isolate?"Isolate":"Rejoin",()=>{
+                if(Land.SetIsolation(town,person,isolate,Seat)){Changed();refresh();}
+            });
+            VillageHelp(toggle,IsolationHelp(person.Isolated));
+            return toggle;
+        }
         var dismiss=ConfirmAction("Dismiss","Remove?",()=>{
             Land.Dismiss(town,person,journey!.Players,Seat);refresh();
         });
@@ -173,6 +186,9 @@ public sealed partial class WorkshopWindow
                 actions.Children.Add(SectionBand("NEW ARRIVAL"));
                 actions.Children.Add(ChoiceRow(TownPicture(guest.Look,42,0),guest.Name,"Choose a home site",false,
                     ()=>HouseOffer(town,guest),compact:true));
+            }else if(town.ManagedBy(Seat)){
+                actions.Children.Add(SectionBand("NEXT ARRIVAL"));
+                actions.Children.Add(Text(Land.ArrivalStatus(town),14,muted));
             }
             centre.Children.Add(SectionBand("MANAGEMENT",ManagerName(town)));
             if(sites.FirstOrDefault(l=>l.Front==town.Centre) is {} main)
@@ -354,7 +370,14 @@ public sealed partial class WorkshopWindow
         Gauge("Requests",filled,required,"F8BA37",required==0?"No supply requests":$"{filled} / {required} supplies ready",ItemArt(Tile.Chest,16));
         RosterStat(centre,"Intact blocks",$"{current.Completed-missing} / {current.Completed}",width:150);
         if(current.Phase==BuildPhase.Open){
-            RosterStat(centre,"Upgrade stock",parcel.Level==3?"Max":$"{have} / {total}",width:150);
+            if(Land.PersonalHome(current) && Land.Manages(current,Seat)){
+                var toggle=VillageButton($"Home upgrades {(parcel.HomeImprovements?"on":"off")}   {have} / {total}",()=>{
+                    parcel.HomeImprovements=!parcel.HomeImprovements;Changed();VillageRoster();
+                },parcel.HomeImprovements);
+                toggle.Height=29;
+                VillageHelp(toggle,"Use materials in this home's chest for the next level. Leave new building space clear.");
+                centre.Children.Add(toggle);
+            }else RosterStat(centre,"Upgrade stock",parcel.Level==3?"Max":$"{have} / {total}",width:150);
         }else RosterStat(centre,"Construction",$"{current.Completed} / {parcel.Plan.Steps.Length}",width:150);
         centre.Children.Add(Plate(condition,3));
     }
@@ -391,7 +414,7 @@ public sealed partial class WorkshopWindow
             if(selected.Person==null)selected=matches[0];
             var current=selected.Person;selectedVillager=current.Identity;
             foreach(var (lot,person) in matches){
-                var at=lot==null?town.Centre:Land.WorkerAt(lot,person);
+                var at=lot==null?Land.BetweenJobs(town,person,Walker.Feet)??Land.HomeOf(null,person)?.Front??town.Centre:Land.WorkerAt(lot,person);
                 people.Children.Add(ChoiceRow(VillagerIcon(person,44,0),person.Name,$"{VillageDistance(at):0} blocks · {Role(lot,person)}",
                     person==current,()=>{selectedVillager=person.Identity;choosingJob=dispatchList=false;residentDirection=0;siteMessage="";Filter();},compact:true));
             }

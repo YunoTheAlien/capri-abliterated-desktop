@@ -22,11 +22,17 @@ public sealed partial class Valley
     public sealed record TransferStep(Cell From,Cell To,Tile Match=Air);
     public sealed class DeviceState
     {
+        // Paid materials travel with the machine. Port targets belong to the site.
+        [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public FittedPart? Assembly {get;set;}
         public int Facing {get;set;}
         public bool Alternate {get;set;}
         public Tile Filter {get;set;}
         public List<TransferStep> Steps {get;set;}=[];
         public int Next {get;set;}
+        // Visual only. A stroke represents a committed transfer, never cargo in transit.
+        [System.Text.Json.Serialization.JsonIgnore] public TransferStep? Stroke {get;internal set;}
+        [System.Text.Json.Serialization.JsonIgnore] public Cell? PreviousDrop {get;internal set;}
         public Tile Output {get;set;}
         public int Left {get;set;}
         public int Work {get;set;}
@@ -53,13 +59,13 @@ public sealed partial class Valley
             InRange(at,step.From,reach) && InRange(at,step.To,reach) &&
             Enum.IsDefined(step.Match) && step.Match!=Floor;
     }
+    public static int LinkLimit(Tile kind)=>kind switch{MechanicalArm=>4,ProgramBlock=>8,_=>0};
     public bool Program(Cell at,TransferStep step){
         var kind=Block(at);
         if(kind is not (MechanicalArm or ProgramBlock) || !StepFits(at,kind,step) ||
             !TransferPort(step.From) || !TransferPort(step.To))return false;
         var state=devices[at];
-        if(kind==MechanicalArm)state.Steps.Clear();
-        if(state.Steps.Count>=8)return false;
+        if(state.Steps.Count>=LinkLimit(kind) || kind==MechanicalArm && state.Steps.Contains(step))return false;
         state.Steps.Add(step);
         return true;
     }
@@ -133,13 +139,26 @@ public sealed partial class Valley
         return true;
     }
     bool Execute(Cell pos,DeviceState state){
+        if(state.Stroke is {} last){
+            state.PreviousDrop=last.To;
+            state.Stroke=null;
+        }
         if(state.Paused)return false;
         var kind=Block(pos);
         if(kind is MechanicalArm or ProgramBlock){
             if(state.Steps.Count==0 || !Powered(pos))return false;
-            var step=state.Steps[state.Next];
-            if(!Transfer(step.From,step.To,step.Match))return false;
-            state.Next=(state.Next+1)%state.Steps.Count;return true;
+            // An assembly program waits for its next input. Arm links are
+            // independent: bypass blocked links, but only one load per stroke.
+            int tries=kind==MechanicalArm?state.Steps.Count:1;
+            for(int i=0;i<tries;i++){
+                int index=(state.Next+i)%state.Steps.Count;
+                var step=state.Steps[index];
+                if(!Transfer(step.From,step.To,step.Match))continue;
+                if(kind==MechanicalArm)state.Stroke=step;
+                state.Next=(index+1)%state.Steps.Count;
+                return true;
+            }
+            return false;
         }
         if(kind is not (Funnel or Hopper or ItemFilter or Splitter))return false;
         if(kind==ItemFilter && state.Filter==Air)return false;
@@ -168,6 +187,7 @@ public sealed partial class Valley
                 if(Execute(pos,state))CargoRevision++;
             foreach(var line in controlled)ReadSignal(line);
             foreach(var lines in stops.Values){
+                if(lines[0].Fleet){AdvanceFleet(lines);continue;}
                 var route=Dispatch(lines);
                 if(route==null){
                     routes[lines[0].From].Mark();
@@ -196,8 +216,11 @@ public sealed partial class Valley
             if(entry==null || entry.State is not {} s || !devices.ContainsKey(entry.At) || !seen.Add(entry.At))
                 throw new InvalidDataException("Missing device");
             Tile kind=Block(entry.At);
+            if(s.Assembly is {} assembly && (assembly.Item!=kind || assembly.Inputs==null || !assembly.Valid()))
+                throw new InvalidDataException("Invalid machine parts");
             if(s.Facing is <0 or >5 || kind==Hopper && s.Facing!=4 || !Enum.IsDefined(s.Filter) || s.Filter==Floor ||
-               s.Steps==null || s.Steps.Count>(kind==ProgramBlock?8:kind==MechanicalArm?1:0) ||
+               s.Steps==null || s.Steps.Count>LinkLimit(kind) ||
+               kind==MechanicalArm && s.Steps.Distinct().Count()!=s.Steps.Count ||
                s.Steps.Any(step=>!StepFits(entry.At,kind,step)) || s.Next<0 || s.Next>=Math.Max(1,s.Steps.Count) ||
                s.Work is <0 or >CycleMs || s.Work>0 && (kind!=PoweredGrinder || s.Left==0) ||
                s.Left<0 || s.Left==0 && s.Output!=Air || s.Left>0 && !(kind==TripHammer && OrderAt(entry.At)==null &&

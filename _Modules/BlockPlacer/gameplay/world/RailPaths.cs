@@ -21,6 +21,35 @@ public sealed partial class Valley
         public Cell? ThroughTo {get;internal set;}
         internal Journey? Trip;
         internal Route? Carrier;
+        internal HashSet<Journey>? Services;
+        public int ThroughUsers=>Services?.Count??0;
+        // A newly booked section can obstruct only its line or one of
+        // its crossing partners. Leave trains elsewhere on the cheap path.
+        internal void CheckTraffic(Journey owner){
+            if(Carrier?.Trip is {} trip && trip!=owner)trip.CheckAhead=true;
+            if(Services!=null)foreach(var other in Services)if(other!=owner)other.CheckAhead=true;
+        }
+        internal bool Scheduled=>Carrier!=null || ThroughUsers>0;
+        internal Section? Whole;
+        internal Section SingleTrack=>Whole??=new(this,-HalfLength-.35f){End=Length+HalfLength+.35f};
+        // On a sufficiently straight trunk, distance along the centreline
+        // bounds physical separation. Keep both bodies and the survey margin
+        // clear even if the leading engine loses power between pulses.
+        internal float Spacing=>2*(HalfLength+Width)+1;
+        Section? entrance,exit;
+        internal Section Entrance=>entrance??=new(this,-HalfLength-.35f){End=Spacing};
+        internal Section Exit=>exit??=new(this,Length-Spacing){End=Length+HalfLength+.35f};
+        bool? straight;
+        internal bool AllowsFollowing(){
+            if(Length<=2*Spacing+4)return false;
+            if(straight.HasValue)return straight.Value;
+            var axis=Vector3.Normalize(Path[^1]-Path[0]);
+            for(int i=1;i<Path.Count;i++){
+                var direction=Vector3.Normalize(Path[i]-Path[i-1]);
+                if(!(Vector3.Dot(direction,axis)>=.99f)){straight=false;return false;}
+            }
+            straight=true;return true;
+        }
         internal Action? Notify;
         internal long NoPathAt=-1;
         public float Speed=>Home?0:Trip?.Speed*2 ?? Length*2/Travel;
@@ -67,34 +96,52 @@ public sealed partial class Valley
         return switches[line]=result;
     }
 
-    // Cost is actual distance, not number of stations. A held branch, busy
-    // span or occupied exit is not a departure option. No replanning in flight.
-    Leg[]? FindPath(Cell from,Cell to,bool dispatch){
+    // Search by distance. First try unused lines, then consider sharing
+    // complete intermediate spans. Keep both berths private for the round trip.
+    // A moving train starts its search on the last committed leg. The
+    // distance on that line includes its nose and the braking margin.
+    sealed record Continuation(Leg[] Path,int Index,float KeepUntil,float Passed){
+        internal Route Engine=>Path[0].Line;
+        internal Leg First=>Path[Index];
+    }
+    Leg[]? FindPath(Cell from,Cell to,bool dispatch,bool share=false,Continuation? moving=null,Route? departure=null){
         var queue=new PriorityQueue<Entry,(float Cost,int Order)>();
         Dictionary<Entry,(float Cost,Entry? Parent,int Exit)> reached=[];
         int order=0;
         void Offer(Entry entry,float cost,Entry? parent,int exit){
-            if(dispatch && (entry.Line.Carrier!=null || entry.Line.Stopped || entry.Line.Drain))return;
+            if(moving!=null && parent!=null){
+                // Never re-enter the part we need for the return journey.
+                for(int i=0;i<=moving.Index;i++)if(moving.Path[i].Line==entry.Line)return;
+            }
+            if(dispatch && (parent!=null || moving==null) &&
+                (!entry.Line.Home || entry.Line.Carrier!=null && entry.Line.Carrier!=moving?.Engine ||
+                entry.Line.Stopped || entry.Line.Drain || entry.Line.ThroughUsers>0 &&
+                (!share || parent==null || entry.At!=0 || moving!=null && entry.Line.SingleTrack.BlockedFor(moving.Engine))))return;
             if(reached.TryGetValue(entry,out var old) && old.Cost<=cost)return;
             reached[entry]=(cost,parent,exit);
             queue.Enqueue(entry,(cost,order++));
         }
-        foreach(var line in stops[from])Offer(new(line,0),0,null,0);
+        if(moving!=null)Offer(new(moving.First.Line,moving.First.Begin),0,null,0);
+        else if(departure!=null)Offer(new(departure,0),0,null,0);
+        else foreach(var line in stops[from])Offer(new(line,0),0,null,0);
         float best=float.MaxValue;
         Entry? goal=null;
         while(queue.TryDequeue(out var here,out var score)){
             if(score.Cost>=best)break;
             if(reached[here].Cost!=score.Cost)continue;
             var line=here.Line;
+            bool anchor=moving?.First.Line==line;
             bool Available(Leg leg)=>!dispatch || !line.Sections.Any(s=>
-                s.End>=leg.Start && s.Start<=line.DistanceAt(leg.End) && s.Blocked);
-            if(line.To==to){
+                s.End>=leg.Start && s.Start<=line.DistanceAt(leg.End) &&
+                (!anchor || s.End>=moving!.Passed) && s.BlockedFor(moving?.Engine));
+            if(line.To==to && (!dispatch || line.ThroughUsers==0)){
                 var last=new Leg(line,here.At,line.Last);
                 float total=score.Cost+last.Span;
                 if(total<best && Available(last)){best=total;goal=here;}
             }
             foreach(var turn in Turns(line)){
-                if(turn.Leave<=here.At || turn.Next.From==from)continue;
+                if(turn.Leave<=here.At || turn.Next.From==from || anchor && line.DistanceAt(turn.Leave)<=moving!.KeepUntil ||
+                    dispatch && line.ThroughUsers>0 && turn.Leave!=line.Last)continue;
                 var leg=new Leg(line,here.At,turn.Leave);
                 if(Available(leg))Offer(new(turn.Next,turn.Enter),score.Cost+leg.Span,here,turn.Leave);
             }
@@ -106,12 +153,14 @@ public sealed partial class Valley
             legs.Add(new(step.Line,step.At,end));
             var record=reached[step];end=record.Exit;goal=record.Parent;
         }
+        if(moving!=null)for(int i=moving.Index-1;i>=0;i--)legs.Add(moving.Path[i]);
         legs.Reverse();
         return legs.ToArray();
     }
 
     public string? SetRailDestination(Cell from,Cell? to){
         if(Outbound(from) is not {Rail:true} train)return "Select a loading chest";
+        if(train.Fleet)return "Select the fleet track instead";
         if(!train.Home)return "Wait for the train to return";
         if(to is Cell target && (from==target || Contents(target)==null || FindPath(from,target,false)==null))
             return "No aligned route to that chest";
@@ -121,15 +170,30 @@ public sealed partial class Valley
         return null;
     }
 
-    // Select once at departure. The selected engine stays owned by the
-    // loading chest, even while the train traverses somebody else's rail.
+    // A fleet destination belongs to the selected track even after the
+    // primary marker rotates. Only the continuation can take a diversion.
+    public string? SetFleetDestination(Route line,Cell? to){
+        if(!line.Fleet || !HasRoute(line))return "Choose a fleet track";
+        if(!line.Home || line.Scheduled)return "Wait for this track to clear";
+        if(to is Cell target && (target==line.From || Contents(target)==null ||
+            FindPath(line.From,target,false,departure:line)==null))return "No aligned route from this track";
+        line.ThroughTo=to==line.To?null:to;
+        TrackChanged();CargoRevision++;
+        return null;
+    }
+
+    // Select the engine at departure. It stays owned by the loading chest
+    // even if a later junction changes the route to the final destination.
     Route? ThroughDeparture(Route source,Cell target){
         var stock=Contents(source.From)!;
         if(!source.Home || !Running(source) || stock.Count==0)return null;
         var item=stock.Keys.First();
         if(Contents(target)==null || !Accepts(target,item,Math.Min(source.Capacity,stock[item])))return null;
         if(source.NoPathAt==railChange)return null;
-        var path=FindPath(source.From,target,true);
+        // Prefer a clear alternate even when the shorter trunk allows a queue.
+        var departure=source.Fleet?source:null;
+        var path=FindPath(source.From,target,true,departure:departure)??
+            FindPath(source.From,target,true,true,departure:departure);
         if(path==null){source.NoPathAt=railChange;return null;}
         var first=path[0].Line;
         var trip=new Journey(path);

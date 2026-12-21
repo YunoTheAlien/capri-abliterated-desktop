@@ -42,6 +42,8 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 
 ## What this build adds
 
+DesktopNeon 0.10.551 supports shared artwork for native game mods. Circuit designer opens from Learning and includes a PCB layout preview.
+
 DesktopNeon 0.10.170 gives Neoni Town its own clock and calendar. Plan visits and fishing trips with neighbours, follow the east road to Mulberry Green and take the south pier to Tidebell Beach. The BlockPlacer update fits blades, hilts and shovel heads to their tools.
 
 DesktopNeon 0.10.160 downloads large mod artwork in parts and checks each part before installation. Neoni reviews her writing for repeated sentences. In Neoni Dive, explore the seasonal town or use Trees in Build to paint a treeline.

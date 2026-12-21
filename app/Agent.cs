@@ -248,6 +248,7 @@ namespace CapriDesktop
             try
             {
                 ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+                NetPolicy.Demand(NetPolicy.Voice, new Uri(url).DnsSafeHost);
                 socket = new ClientWebSocket();
                 socket.ConnectAsync(new Uri(url), stop.Token).Wait();
                 Send("{\"type\":\"conversation_initiation_client_data\",\"conversation_config_override\":{\"agent\":{\"prompt\":{\"prompt\":" + Voice.Quote(Prompt + Brain.Speech() + Brain.Remembered()) + "}" + (Language != "en" ? ",\"language\":" + Voice.Quote(Language) : "") + "},\"tts\":{\"voice_id\":" + Voice.Quote(voiceId) + "}}}");

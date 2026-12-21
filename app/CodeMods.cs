@@ -1511,9 +1511,9 @@ namespace CapriDesktop
                     int pack, packHad;
                     if (!PackOf.TryGetValue(carried.Id, out pack)) pack = 1;
                     if (!stocked.TryGetValue(carried.Id + "+pack", out packWas) || !int.TryParse(packWas, out packHad)) packHad = 0;
-                    if (ArtPrefixes.TryGetValue(carried.Id, out artPrefix) && (packHad < pack || Array.IndexOf(ArtKept, carried.Id) >= 0 && ArtMissing(own, data, carried.Id, artPrefix)))
+                    if (ArtPrefixes.TryGetValue(carried.Id, out artPrefix) && (packHad < pack || Array.IndexOf(ArtKept, carried.Id) >= 0 && ArtMissing(CapriDesktop.OwnFiles.Both, data, carried.Id, artPrefix)))
                     {
-                        LayDoorArt(own, data, carried.Id, artPrefix);
+                        LayDoorArt(CapriDesktop.OwnFiles.Both, data, carried.Id, artPrefix);
                         stocked[carried.Id + "+pack"] = pack.ToString();
                         Directory.CreateDirectory(folder);
                         WritePairs(Path.Combine(folder, StockedFile), stocked);
@@ -1641,7 +1641,7 @@ namespace CapriDesktop
             }
         }
 
-        private static void LayDoorArt(Assembly own, string data, string id, string prefix)
+        private static void LayDoorArt(OwnFiles own, string data, string id, string prefix)
         {
             foreach (string name in own.GetManifestResourceNames())
             {
@@ -1674,9 +1674,9 @@ namespace CapriDesktop
 
         // Carried art laid again whenever a file of it is missing, not once a pack: Neoni's house isn't drawn without its
         // pictures, and her data folder may be cleared.
-        private static readonly string[] ArtKept = { "neoni" };
+        private static readonly string[] ArtKept = { "neoni", "neoni-house" };
 
-        private static bool ArtMissing(Assembly own, string data, string id, string prefix)
+        private static bool ArtMissing(OwnFiles own, string data, string id, string prefix)
         {
             foreach (string name in own.GetManifestResourceNames())
             {
@@ -1900,6 +1900,33 @@ namespace CapriDesktop
 
         // A mod that replaces another starts, the first time, with that one's store (Neoni with Tamagotchi's points and
         // gifts), so taking its place loses nothing.
+        // The household store refers to personal writing and practice files.
+        // Only the verified replacement inherits those, never Town or World.
+        // Copy store.json last so an interrupted copy can be retried.
+        private static void CarryHouseFiles(string source, string destination, int depth)
+        {
+            if (depth > 8) throw new IOException("House data is nested too deeply.");
+            if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0) return;
+            Directory.CreateDirectory(destination);
+            if ((File.GetAttributes(destination) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("House data folder is redirected.");
+            foreach (string file in Directory.GetFiles(source))
+            {
+                string name = Path.GetFileName(file);
+                if (depth == 0 && !Regex.IsMatch(name, @"^(groceries|recipes|wants|helpers|upgrades|work|writing-craft)\.md$|^upgrades\.json$")) continue;
+                if (depth != 0 && !Regex.IsMatch(name, @"\.(md|txt|json|png|jpg|jpeg|scad)$", RegexOptions.IgnoreCase)) continue;
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) continue;
+                string target = Path.Combine(destination, name);
+                if (!File.Exists(target)) File.Copy(file, target);
+            }
+            foreach (string dir in Directory.GetDirectories(source))
+            {
+                string name = Path.GetFileName(dir);
+                if (depth == 0 && !Regex.IsMatch(name, @"^(writing|work|practice|odd-jobs|memory|skills|models|references)$")) continue;
+                CarryHouseFiles(dir, Path.Combine(destination, name), depth + 1);
+            }
+        }
+
         private void CarryStore(string id)
         {
             Mod self = All.Find(one => one.File.Id == id);
@@ -1914,6 +1941,13 @@ namespace CapriDesktop
                 try
                 {
                     Directory.CreateDirectory(DataOf(self));
+                    if (id == "neoni-house" && other == "neoni")
+                    {
+                        if (!OnTrustedList(id, File.ReadAllBytes(self.Path))) return;
+                        if ((File.GetAttributes(theirs) & FileAttributes.ReparsePoint) != 0 ||
+                            (File.GetAttributes(DataOf(replaced)) & FileAttributes.ReparsePoint) != 0) return;
+                        CarryHouseFiles(DataOf(replaced), DataOf(self), 0);
+                    }
                     File.Copy(theirs, mine);
                     Brain.Log("mods", -1, id + " starts with " + other + "'s store.");
                 }
@@ -3115,7 +3149,7 @@ namespace CapriDesktop
                 // new hash on the list fails here. Read from the nearest source tree up from the exe.
                 string forks = null;
                 for (DirectoryInfo up = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); up != null && forks == null; up = up.Parent)
-                    foreach (string here in new[] { Path.Combine(up.FullName, "mods", "forks"), Path.Combine(up.FullName, "CapriSourceFiles", "mods", "forks") })
+                    foreach (string here in new[] { Path.Combine(up.FullName, "mods", "forks"), Path.Combine(up.FullName, "_Modules", "_Mainframe", "mods", "forks") })
                         if (forks == null && Directory.Exists(here)) forks = here;
                 if (forks != null)
                     foreach (string file in Mods.FilesOf(forks, Mods.CodeExtension))

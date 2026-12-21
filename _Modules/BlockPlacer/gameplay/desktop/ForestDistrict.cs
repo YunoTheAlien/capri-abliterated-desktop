@@ -51,7 +51,7 @@ internal sealed class ForestDistrict
                 land.SetDesign(at,block);
             }
             foreach(var batch in Kit.Parts.GroupBy(p=>Home?HouseLayer(p):(Layer(p),0,0))){
-                var model=new Model3DGroup{Children={Paint(batch)},Transform=new TranslateTransform3D(X,0,Z)};
+                var model=new Model3DGroup{Children={Paint(batch)},Transform=new TranslateTransform3D(X,Kit.Lift/1000d,Z)};
                 model.Freeze();
                 Layers.Add((batch.Key.Item1,batch.Key.Item2,model));
             }
@@ -90,51 +90,72 @@ internal sealed class ForestDistrict
     internal readonly Model3D Landscape;
     internal readonly List<(int x,int z)> Outline=[];
     internal readonly ExplorerState Player=new(){Creative=true};
+    internal readonly ValleyRoute[] Areas=[new(0),new(1),new(2),new(3)];
+    // Keep the original stop numbers, lot indices and save junctions stable.
+    internal static readonly (int Id,int X,int Z,bool North,string Name)[] Lanes=[
+        (14,25,-69,false,"Kora"),(16,3,-78,false,"Lex"),(12,-15,-64,false,"Fiona"),
+        (10,-39,-74,false,"Kira"),(15,-70,-67,false,"Justin"),
+        (13,25,91,true,"Chesa"),(10,4,101,true,"Laura"),(16,-19,88,true,"Ren"),
+        (15,-43,99,true,"Sophie"),(12,-68,86,true,"Luna")];
     internal static readonly (string Label,float X,float Z)[] Stops=[
         ("Cedar mill",6.7f,12.1f),("Log carriage",5.6f,7.77f),("Tally room",15.74f,4.07f),
         ("Mulberry joinery",35.5f,12.84f),("Lee’s smithy",-16.5f,12.93f),("Glowpool quarry",-18.5f,-12.1f),
         ("Lucy’s market",13,37.54f),("River tackle",35.5f,37.8f),("North pier",50.4f,20),
         ("Vas’s tea house",-18,37.45f),("Anna’s clinic",-18,43.33f),
         ("Clover’s garden",32,-9.6f),("Mill cottage",6,-10.58f),
-        ("Cottage I",1,43.5f),("Cottage II",19,44.5f),("Cottage III",37,43.5f),("Cottage IV",-38,38.5f),
+        ("Cottage I",1,43.5f),("Cottage II",18,44.5f),("Cottage III",38,43.5f),("Cottage IV",-38,38.5f),
         ("Town hall",76,16.5f),("Orchard kitchen",95,37.5f),("Lantern brewery",76,43.5f),
         ("Festival court",77,33),("Cedar bridge",55,14),
         ("Neoni House",-49.5f,8.5f),("Crop beds",-56,14),
         ("Glowpool",-18.5f,-22.5f),("Lost railway",-18.5f,-22.5f),("Crystal heart",-18.5f,-22.5f),
-        ("Tidebell Beach",51,39),("South pier",51,39),("Mine mouth",-18.5f,-22.5f)];
+        ("Tidebell Beach",51,39),("South pier",51,39),("Mine mouth",-18.5f,-22.5f),
+        ("Cedar hollow",-57,29),("Moss lantern",76,-8),("River lights",66,26),("Fruit grove",89.5f,10),
+        ("Orchard glasshouse",88,-7),
+        ..Lanes.Select(h=>($"{h.Name} · "+(h.North?"Willow lane":"Pine lane"),h.X+7f,h.Z+(h.North?-3.5f:15.5f))),
+        ("Laying barn",-41,14),("Quarry cutting yard",-17.5f,-19.5f)];
     internal static readonly (int Id,int X,int Z,bool North)[] Homes=[
-        (10,25,-25,false),(16,-1,-26,false),(12,-6,47,true),(13,12,49,true),
-        (14,30,47,true),(15,-45,23,false)];
+        (10,25,-25,false),(16,-1,-26,false),(12,-6,47,true),(13,11,49,true),
+        (14,31,47,true),(15,-45,23,false)];
     internal ForestDistrict(){
         Lots.Add(new("Cedar mill",0,0,KyotoKitchen.Sawmill(),-.4,-.4,18.4,10.55));
         Lots.Add(new("Mulberry joinery",31,5,KyotoKitchen.WoodShop(),.56,.56,8.44,7.47));
         Lots.Add(new("Lee’s smithy",-21,5,KyotoKitchen.Smithy(),.56,.56,8.44,7.47));
-        Lots.Add(new("Glowpool quarry",-27,-26,KyotoKitchen.StoneYard(),0,0,17,15));
-        Lots.Add(new("Lucy’s market",8,25,KyotoKitchen.Market(),-.3,-.3,10.3,10.4));
-        Lots.Add(new("River tackle",31,27,KyotoKitchen.TackleShop(),-.3,-.3,9.3,8.4));
+        Lots.Add(new("Glowpool quarry",-27,-26,KyotoKitchen.GlowpoolCut(),-16,-3,17,15));
+        Lots.Add(new("Lucy’s market",8,25,KyotoKitchen.Market().ShopFoundation(3200,true),-.3,-.3,10.3,10.4));
+        Lots.Add(new("River tackle",31,27,KyotoKitchen.TackleShop().ShopFoundation(3200),-.3,-.3,9.3,8.4));
         Lots.Add(new("River landings",46,18,KyotoKitchen.RiverPiers(),0,0,7,23));
-        Lots.Add(new("Vas’s tea house",-24,25,KyotoKitchen.TeaHouse(),-.3,-.3,12.3,10.4));
-        Lots.Add(new("Anna’s clinic",-24,47,KyotoKitchen.Clinic().NorthFacing(12000,12000),-.3,-.3,12.3,12.4));
+        Lots.Add(new("Vas’s tea house",-24,25,KyotoKitchen.TeaHouse().ShopFoundation(3360),-.3,-.3,12.3,10.4));
+        Lots.Add(new("Anna’s clinic",-24,47,KyotoKitchen.Clinic().ShopFoundation(3360).NorthFacing(12000,12000),-.3,-.3,12.3,12.4));
         int stop=11;
         foreach(var (id,x,z,north) in Homes){
-            var house=KyotoKitchen.Cottage(id);
+            var house=KyotoKitchen.Cottage(id).ShopFoundation(3360);
             Lots.Add(new(Stops[stop++].Label,x,z,north?house.NorthFacing(14000,12000):house,-.3,-.3,14.3,12.4));
         }
-        Lots.Add(new("Town hall",69,1,KyotoKitchen.AssemblyHall(),-.3,-.3,14.3,12.4));
-        Lots.Add(new("Orchard kitchen",89,23,KyotoKitchen.OrchardKitchen(),-.3,-.3,12.3,11.4));
-        Lots.Add(new("Lantern brewery",70,47,KyotoKitchen.Brewery().NorthFacing(12000,12000),-.3,-.4,12.3,12.3));
+        Lots.Add(new("Town hall",69,1,KyotoKitchen.AssemblyHall().ShopFoundation(3960),-.3,-.3,14.3,12.4));
+        Lots.Add(new("Orchard kitchen",89,23,KyotoKitchen.OrchardKitchen().ShopFoundation(3360),-.3,-.3,12.3,11.4));
+        Lots.Add(new("Lantern brewery",70,47,KyotoKitchen.Brewery().ShopFoundation(3360).NorthFacing(12000,12000),-.3,-.4,12.3,12.3));
         Lots.Add(new("Festival court",70,22,KyotoKitchen.Festival(),0,0,14,14));
         Lots.Add(new("River bridges",46,0,KyotoKitchen.Bridges(),0,0,0,0));
         Lots.Add(new("Neoni House",-55,-5,KyotoKitchen.Home(),-.25,-1.25,18.25,15.25,true));
         Lots.Add(new("Garden",-59,11,KyotoKitchen.Farm(),0,0,6,2));
+        Lots.Add(new("Cedar hollow",-53,29,KyotoKitchen.Clearing(false),-8,-7,2,4));
+        Lots.Add(new("Moss lantern",77,-12,KyotoKitchen.Clearing(true),-5,-2,4,5));
+        Lots.Add(new("Orchard glasshouse",85,-15,KyotoKitchen.HerbHouse(),0,0,6,6));
+        foreach(var (id,x,z,north,name) in Lanes){
+            var house=KyotoKitchen.Cottage(id).ShopFoundation(3360);
+            Lots.Add(new(name+"’s house",x,z,north?house.NorthFacing(14000,12000):house,-.3,-.3,14.3,12.4));
+        }
+        Lots.Add(new("Tributary crossings",0,0,KyotoKitchen.Footbridges(),0,0,0,0));
         HashSet<Cell> occupied=[];
+        KyotoKitchen.Excavate(Land);
         foreach(var lot in Lots)lot.Install(Land,occupied);
         Landscape=TownLandscape.Make(Land,occupied,Outline);
         Jump(0);
     }
     internal void Jump(int index){
         var s=Stops[index];
-        Player.Feet=new(s.X,KyotoKitchen.Floor+.015f,s.Z);
+        Player.Feet=new(s.X,KyotoKitchen.RaisedFloor+.015f,s.Z);
+        Player.Walk(Land,.25f,default);
         Player.Walk(Land,.12f,default);
     }
     internal int AtLot()=>Lots.FindIndex(l=>l.Inside(Player.Feet.X,Player.Feet.Z));
@@ -143,11 +164,13 @@ internal sealed class ForestDistrict
         Player.Yaw=yaw;
         Player.Walk(Land,dt,input);
         var p=Player.Feet;
+        if(!OnLand(p))Player.Feet=before;
+    }
+    internal static bool OnLand(Vector3 p){
         bool deck=p.Z is >=18.31f and <=21.69f or >=37.31f and <=40.69f;
         bool crossing=TownLandscape.Crossings.Any(mid=>Math.Abs(p.Z-mid)<=1.69f);
         int row=(int)Math.Floor(p.Z);
-        if(TownLandscape.Inland(p.X,p.Z)<3 ||
-            !crossing && p.X>(deck?52.69:TownLandscape.WestBank(row)-.31) && p.X<TownLandscape.Bank(row)+.31)
-            Player.Feet=before;
+        return TownLandscape.Inland(p.X,p.Z)>=3 && TownLandscape.Dry(p.X,p.Z) &&
+            (crossing || p.X<=(deck?52.69:TownLandscape.WestBank(row)-.31) || p.X>=TownLandscape.Bank(row)+.31);
     }
 }

@@ -1753,6 +1753,201 @@ namespace CapriDesktop
         [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr monitor, int kind, out int x, out int y);
     }
 
+    // Retain changed views the job already used. No extra screen grab, audio,
+    // input recording, task text in filenames or disk writes before Save.
+    internal sealed class JobReplay
+    {
+        private readonly object gate = new object();
+        private readonly List<byte[]> pictures = new List<byte[]>();
+        private readonly Stopwatch clock = Stopwatch.StartNew();
+        private long armedUntil, keepUntil, next;
+        private int bytes, generation;
+        private bool active;
+        private IntPtr window;
+        private string program;
+
+        internal void Clear()
+        {
+            lock (gate)
+            {
+                generation++;
+                pictures.Clear();
+                bytes = 0;
+                armedUntil = keepUntil = next = 0;
+                active = false;
+                window = IntPtr.Zero;
+                program = null;
+            }
+        }
+
+        internal void Arm()
+        {
+            lock (gate) { Clear(); armedUntil = clock.ElapsedMilliseconds + 60000; }
+        }
+
+        internal int Begin()
+        {
+            lock (gate)
+            {
+                if (clock.ElapsedMilliseconds >= armedUntil) return 0;
+                armedUntil = 0;
+                active = true;
+                keepUntil = clock.ElapsedMilliseconds + 600000;
+                return generation;
+            }
+        }
+
+        internal void End(int ticket)
+        {
+            lock (gate)
+            {
+                if (ticket != generation || ticket == 0) return;
+                active = false;
+                window = IntPtr.Zero;
+                program = null;
+            }
+        }
+
+        internal void Expire()
+        {
+            lock (gate) if (keepUntil != 0 && clock.ElapsedMilliseconds >= keepUntil) Clear();
+        }
+
+        internal string Status()
+        {
+            lock (gate)
+            {
+                Expire();
+                if (armedUntil > clock.ElapsedMilliseconds) return "Next visual job";
+                if (active) return "Recording · " + pictures.Count;
+                return pictures.Count == 0 ? "No replay" : pictures.Count + " replay frames";
+            }
+        }
+
+        internal List<byte[]> Copy()
+        {
+            lock (gate) { Expire(); return active ? new List<byte[]>() : new List<byte[]>(pictures); }
+        }
+
+        internal void Add(int ticket, Picture shot, Func<bool> allowed)
+        {
+            Sight view = shot.Sight;
+            if (view == null || view.Window == IntPtr.Zero || string.IsNullOrEmpty(view.Program)
+                || SysLines.Skipped(view.Program, view.Title) || view.Targets.Exists(t => t.Secret)) return;
+            lock (gate)
+            {
+                Expire();
+                if (!active || ticket != generation || next > clock.ElapsedMilliseconds || pictures.Count >= 80
+                    || (window != IntPtr.Zero && (window != view.Window || program != view.Program))) return;
+            }
+            Rectangle part = Rectangle.Intersect(shot.Area, view.Bounds);
+            if (part.Width < 64 || part.Height < 48 || !allowed()) return;
+            Point at = shot.FromScreen(part.Location), end = shot.FromScreen(new Point(part.Right, part.Bottom));
+            byte[] data;
+            using (MemoryStream input = new MemoryStream(shot.Jpeg, false))
+            using (Bitmap full = new Bitmap(input))
+            {
+                Rectangle crop = Rectangle.Intersect(new Rectangle(Point.Empty, full.Size), Rectangle.FromLTRB(at.X, at.Y, end.X, end.Y));
+                if (crop.Width < 48 || crop.Height < 36) return;
+                using (Bitmap frame = full.Clone(crop, PixelFormat.Format24bppRgb)) data = Companion.Jpeg(frame, 960);
+            }
+            lock (gate)
+            {
+                if (!active || generation != ticket || bytes + data.Length > 16 * 1024 * 1024) return;
+                window = view.Window;
+                program = view.Program;
+                pictures.Add(data);
+                bytes += data.Length;
+                next = clock.ElapsedMilliseconds + 300;
+            }
+        }
+
+        private static IEnumerable<ClipPart> Parts(List<byte[]> frames)
+        {
+            for (int i = 0; i < frames.Count; i++)
+                yield return new ClipPart { Data = frames[i], At = i * 7500000L, End = (i + 1) * 7500000L };
+        }
+
+        internal static string Save(List<byte[]> frames, string folder)
+        {
+            if (frames.Count == 0) return null;
+            Directory.CreateDirectory(folder);
+            using (ClipSave clip = new ClipSave())
+            {
+                clip.Path = Path.Combine(folder, "Task-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture) + ".mp4");
+                clip.Settings = new ClipSettings(folder, 60, 15, 0, 0);
+                clip.Pictures.Merge(Parts(frames));
+                clip.End = frames.Count * 7500000L;
+                ClipResult result = ClipMedia.Save(clip);
+                return result.Problem == null && File.Exists(clip.Path) ? clip.Path : null;
+            }
+        }
+
+#if CHECKS
+        internal static void Check(List<string> checks, string output)
+        {
+            JobReplay replay = new JobReplay();
+            if (replay.Begin() != 0) throw new Exception("Replay on by default.");
+            replay.Arm();
+            int id = replay.Begin();
+            if (id == 0 || replay.Begin() != 0) throw new Exception("Replay was not single use.");
+            Picture sample;
+            using (Bitmap image = new Bitmap(480, 270))
+            using (Graphics g = Graphics.FromImage(image))
+            {
+                g.Clear(Color.Red);
+                g.FillRectangle(Brushes.Blue, 80, 50, 320, 180);
+                sample = Picture.Of(image, new Rectangle(-480, 0, 480, 270));
+            }
+            sample.Sight = new Sight { Window = new IntPtr(5), Program = "sample", Title = "Test", Bounds = new Rectangle(-400, 50, 320, 180) };
+            sample.Sight.Targets.Add(new Target { Secret = true });
+            replay.Add(id, sample, delegate { return true; });
+            sample.Sight.Targets.Clear();
+            replay.Add(id, sample, delegate { return false; });
+            if (replay.pictures.Count != 0) throw new Exception("Private frame retained.");
+            replay.Add(id, sample, delegate { return true; });
+            replay.next = 0;
+            sample.Sight.Window = new IntPtr(6);
+            replay.Add(id, sample, delegate { return true; });
+            replay.End(id);
+            List<byte[]> frames = replay.Copy();
+            if (frames.Count != 1) throw new Exception("Replay lost the window boundary.");
+            using (MemoryStream input = new MemoryStream(frames[0]))
+            using (Bitmap part = new Bitmap(input))
+                if (part.Size != new Size(320, 180) || part.GetPixel(10, 10).B < 200) throw new Exception("Replay included the desktop.");
+            replay.Clear();
+            replay.Add(id, sample, delegate { return true; });
+            if (replay.Copy().Count != 0) throw new Exception("Stopped replay retained a late frame.");
+            checks.Add("PASS visual replay is one job only, crops to the window, excludes private and switched windows and clears on stop");
+            frames.Add(frames[0]);
+            string path = null;
+            Exception failure = null;
+            Thread encode = new Thread(delegate()
+            {
+                try
+                {
+                    path = Save(frames, Path.Combine(output, "task-film"));
+                    if (path == null) return;
+                    double length, audioLength;
+                    Bitmap first;
+                    long[] times;
+                    bool sound;
+                    int peak;
+                    ClipMedia.Inspect(path, out length, out first, out times, out sound, out audioLength, out peak);
+                    using (first)
+                        if (first == null || first.Size != new Size(320, 180) || sound || Math.Abs(length - 1.5) > .1 || times.Length < 22)
+                            throw new Exception("Unexpected replay layout, length or audio.");
+                }
+                catch (Exception error) { failure = error; }
+            });
+            encode.IsBackground = true;
+            encode.Start();
+            if (!encode.Join(30000) || failure != null || path == null || new FileInfo(path).Length < 200) throw new Exception("Replay MP4 failed.", failure);
+            checks.Add("PASS Media Foundation saved and reopened a silent 320 by 180 task replay from synthetic frames");
+        }
+#endif
+    }
+
     internal sealed class ClipResult
     {
         private int announced;

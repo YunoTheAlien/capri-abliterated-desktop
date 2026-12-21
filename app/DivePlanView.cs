@@ -9,6 +9,8 @@ namespace CapriDesktop
     {
         internal void OrientedPiece(Graphics g, string kind, Rectangle box, int turns)
         {
+            if (kind=="neoni-dining-set" && DiningGroup(g,box,turns,false)) return;
+            if (KyotoPiece(g,kind,box,turns,0,0,0)) return;
             if (turns==0) { DrawPiece(g,kind,box); return; }
             if (TablePicture(g,kind,box,turns)) return;
             if (CafeFitting(g,kind,box,turns,0,0)) return;
@@ -128,8 +130,8 @@ namespace CapriDesktop
                 int x=30, y=15, elbow=111, bottom=126;
                 int endX=right ? 219 : 226, endY=extend ? 203 : 240;
                 g.DrawImage(image,new Rectangle(0,0,Unit,Unit),Rectangle.FromLTRB(x,y,elbow,bottom),GraphicsUnit.Pixel);
-                g.DrawImage(image,new Rectangle(Unit,0,Unit,35),Rectangle.FromLTRB(elbow,y,endX,89),GraphicsUnit.Pixel);
-                g.DrawImage(image,new Rectangle(Unit,35,Unit,Unit-35),Rectangle.FromLTRB(elbow,89,endX,bottom),GraphicsUnit.Pixel);
+                g.DrawImage(image,new Rectangle(Unit,0,Unit,31),Rectangle.FromLTRB(elbow,y,endX,89),GraphicsUnit.Pixel);
+                g.DrawImage(image,new Rectangle(Unit,31,Unit,Unit-31),Rectangle.FromLTRB(elbow,89,endX,bottom),GraphicsUnit.Pixel);
                 if (extend && Picture("neoni-straight-counter")!=null)
                 {
                     g.TranslateTransform(0,2*Unit);
@@ -304,13 +306,13 @@ namespace CapriDesktop
             }
             bool cutaway=World.S.Edges.ContainsKey(2*(at+100*height)) ||
                 World.Kind(at+100*height)=="wall";
-            int rise=!cutaway && Headroom(at,width) ? 34 : 0;
+            int rise=!cutaway && Headroom(at,width) ? 62 : 0;
             int unit=box.Height/height;
             int top=box.Top-rise*unit/Unit;
             int bottom=box.Bottom-(cutaway || World.SolidFace(at-100) ? 0 : unit/12);
             int w=box.Width;
             Rectangle src=books ? Rectangle.FromLTRB(13,29,242,100) : Trim[kind];
-            int cap=Math.Max(2,unit/8);
+            int cap=Math.Max(2,unit/6);
             Box(g,Color.FromArgb(100,27,17,14),box.X+2,bottom-4,w-2,cap);
             // End-on storage has two bays. Show the near ends of both
             // shelves instead of stretching the cap across an entire tile.
@@ -374,15 +376,18 @@ namespace CapriDesktop
 
         // Share the oven's top edge. Keep the base on the floor, and carry
         // the projected slab into placement previews and tabletop anchors.
-        private Rectangle CounterHeight(int at,string kind,Rectangle box,int width)
+        private static Rectangle CounterHeight(string kind,Rectangle box,int bottom,int cell,int height)
         {
             if (kind!=DiveWorld.CounterTile && kind!="neoni-straight-counter" &&
-                kind!="neoni-sink-counter" && kind!="neoni-corner-counter") return box;
-            if (!Headroom(at,width)) return box;
-            int rise=box.Width*10/(width*Unit);
-            if (kind!="neoni-corner-counter" && box.Height<=box.Width) rise=box.Height*10/Unit;
-            box.Y-=rise;
-            box.Height+=rise;
+                kind!="neoni-sink-counter" && kind!="neoni-corner-counter" &&
+                kind!="neoni-starter-stove" && kind!="neoni-washing-machine" &&
+                kind!="neoni-bathroom-vanity" && kind!="neoni-clothes-dryer" && kind!=TeaCounter &&
+                kind!="neoni-clinic-reception" && kind!="neoni-craft-workbench" &&
+                kind!="neoni-repair-workbench" && kind!="work-table") return box;
+            // A window takes wall space, not worktop height. Do not scale a
+            // slab to the narrower clearance box at the end of a run.
+            box.Y=bottom-height*cell-cell*10/Unit;
+            box.Height=bottom-box.Y;
             return box;
         }
 
@@ -462,9 +467,15 @@ namespace CapriDesktop
         {
             Size size=World.Foot(kind);
             int width=(turn&1)==0 ? size.Width : size.Height, height=(turn&1)==0 ? size.Height : size.Width;
+            int cell=box.Width/width;
+            int bottom=box.Bottom;
             box=FittingBox(at,box,width,height);
-            box=CounterHeight(at,kind,box,width);
+            box=CounterHeight(kind,box,bottom,cell,height);
+            if (KyotoPiece(g,kind,box,turn,at,moving,cell)) return;
+            if (KyotoStorage(g,kind,at,box,width,height,turn)) return;
             if (kind==DiveWorld.OfficeChair) { OfficeSeat(g,box,turn); return; }
+            if (kind=="neoni-dining-set" && DiningGroup(g,box,turn,false)) return;
+            if (kind=="neoni-dining-chair" && DiningChair(g,box,(turn+2)&3,false)) return;
             int right=at+width-1;
             if (kind==Booth && floor==8)
             {
@@ -561,11 +572,14 @@ namespace CapriDesktop
                         for (int dx=-1;dx<=size.Width;dx++)
                             if (!World.S.Floors.ContainsKey(item.Key+dy*100+dx))
                                 g.ExcludeClip(new Rectangle(x+dx*Unit,y+dy*Unit,Unit,Unit));
-                    Box(g,bed ? Color.FromArgb(90,56,40) : Color.FromArgb(49,42,48),left,top,wide,high);
-                    using (HatchBrush weave = new HatchBrush(HatchStyle.Weave,Color.FromArgb(42,Color.Wheat),Color.Transparent))
-                        g.FillRectangle(weave,left,top,wide,high);
-                    using (Pen trim=new Pen(Color.FromArgb(153,Color.BurlyWood),2))
-                        foreach (int inset in new[] {4,9}) g.DrawRectangle(trim,left+inset,top+inset,wide-inset*2,high-inset*2);
+                    if (!KyotoRug(g,new Rectangle(left,top,wide,high),bed ? 2 : 0))
+                    {
+                        Box(g,bed ? Color.FromArgb(90,56,40) : Color.FromArgb(49,42,48),left,top,wide,high);
+                        using (HatchBrush weave = new HatchBrush(HatchStyle.Weave,Color.FromArgb(42,Color.Wheat),Color.Transparent))
+                            g.FillRectangle(weave,left,top,wide,high);
+                        using (Pen trim=new Pen(Color.FromArgb(153,Color.BurlyWood),2))
+                            foreach (int inset in new[] {4,9}) g.DrawRectangle(trim,left+inset,top+inset,wide-inset*2,high-inset*2);
+                    }
                     g.Restore(rug);
                 }
                 if (World.S.Floors.ContainsKey(item.Key) && !kind.StartsWith("neoni-grow-bed-")) FurnitureShadow(g,item.Key,kind,x,y,w,h);
@@ -577,35 +591,47 @@ namespace CapriDesktop
             }
         }
 
-        private const int WallRise=54;
+        private const int WallRise=54, RearLift=60;
+
+        // Only the outside back wall can project above its row. A partition
+        // shares that space with the furniture and occupants of the next room.
+        private int RearWallLift(int p)
+        {
+            if (floor>=7) return DiveWorld.Y(p)==DiveWorld.Bounds(floor).Top+1 ? RearLift : 0;
+            if (floor==0 && World.Covered(p) && !World.Covered(p-100) && World.Kind(p-100)=="") return RearLift;
+            return 0;
+        }
 
         // Both the solid timber rooms and the modular partitions use the
         // same vertical grain, cap, recessed panels and skirting.
-        private void Panelling(Graphics g,int x,int y,bool timber)
+        private void Panelling(Graphics g,int x,int y,bool timber,int lift,bool window=false)
         {
+            if (KyotoPanel(g,x,y,lift,window)) return;
             var state=g.Save();
-            g.TranslateTransform(x,y);
+            g.TranslateTransform(x,y-lift);
+            int height=Unit+lift;
             Bitmap boards=Picture("wood-planks");
-            Box(g,Color.FromArgb(95,65,46),0,0,Unit,Unit);
+            Box(g,Color.FromArgb(95,65,46),0,0,Unit,height);
             if (boards!=null)
             {
                 var grain=g.Save();
                 g.TranslateTransform(Unit,0);
                 g.RotateTransform(90);
-                g.DrawImage(boards,new Rectangle(0,0,Unit,Unit),new Rectangle(4,4,182,182),GraphicsUnit.Pixel);
+                g.DrawImage(boards,new Rectangle(0,0,height,Unit),new Rectangle(4,4,182,182),GraphicsUnit.Pixel);
                 g.Restore(grain);
             }
-            var face=new Rectangle(0,0,Unit,Unit);
+            var face=new Rectangle(0,0,Unit,height);
             using (var shade=new LinearGradientBrush(face,Color.FromArgb(175,29,19,21),
                 timber ? Color.FromArgb(70,112,52,21) : Color.FromArgb(142,25,32,39),90f))
                 g.FillRectangle(shade,face);
-            Box(g,Color.FromArgb(95,17,12,11),0,10,3,46);
-            Box(g,Color.FromArgb(99,232,174,99),3,10,1,46);
+            Box(g,Color.FromArgb(95,17,12,11),0,10,3,46+lift);
+            Box(g,Color.FromArgb(99,232,174,99),3,10,1,46+lift);
             Bitmap trim=Picture(timber ? "wall-EW" : "apartment-outer-EW");
             if (trim!=null)
             {
                 g.DrawImage(trim,new Rectangle(0,0,Unit,13),new Rectangle(0,48,128,32),GraphicsUnit.Pixel);
-                g.DrawImage(trim,new Rectangle(0,54,Unit,10),new Rectangle(0,57,128,23),GraphicsUnit.Pixel);
+                if (lift>0) g.DrawImage(trim,new Rectangle(0,height-39,Unit,6),new Rectangle(0,57,128,23),GraphicsUnit.Pixel);
+                g.DrawImage(trim,new Rectangle(0,height-10,Unit,10),new Rectangle(0,57,128,23),GraphicsUnit.Pixel);
             }
             g.Restore(state);
         }
@@ -618,9 +644,29 @@ namespace CapriDesktop
             Rectangle.FromLTRB(133,153,250,229), Rectangle.FromLTRB(264,150,375,240)
         };
 
+        private static readonly Rectangle[,] KyotoDetails={
+            { Cut(47,15,268,305),Cut(343,25,599,299),Cut(641,59,926,274),Cut(949,62,1242,270) },
+            { Cut(24,325,289,618),Cut(337,377,604,571),Cut(645,376,922,590),Cut(987,323,1211,640) },
+            { Cut(24,652,289,921),Cut(395,643,544,930),Cut(646,646,920,929),Cut(963,643,1233,912) },
+            { Cut(23,955,291,1241),Cut(327,971,614,1222),Cut(638,964,929,1235),Cut(990,1010,1206,1225) },
+        };
+
+        private bool Detail(Graphics g,int id,Rectangle box)
+        {
+            Bitmap sheet=Picture("kyoto-hang");
+            if (sheet==null || sheet.Width!=1254 || sheet.Height!=1254) return false;
+            Rectangle src=KyotoDetails[id/4,id%4];
+            int h=Math.Min(box.Height,box.Width*src.Height/src.Width);
+            int w=h*src.Width/src.Height;
+            g.DrawImage(sheet,new Rectangle(box.X+(box.Width-w)/2,box.Y+(box.Height-h)/2,w,h),src,GraphicsUnit.Pixel);
+            return true;
+        }
+
         internal void DrawHanging(Graphics g,string kind,Rectangle box)
         {
             int index=Array.IndexOf(DiveWorld.WallDecor,kind);
+            int id=index>=0 ? index : kind==DiveWorld.WallShelf ? 6 : kind==DiveWorld.WallPlant ? 7 : 8;
+            if (Detail(g,id,Rectangle.Inflate(box,-box.Width/12,-box.Height/7))) return;
             if (index>=0)
             {
                 Bitmap sheet=Picture("wall-decor");
@@ -648,6 +694,13 @@ namespace CapriDesktop
             g.Restore(state);
         }
 
+        internal int HangingLift(int p,int cell)
+        {
+            if (World.SolidFace(p))
+                return (floor==1 || floor==2) && !World.S.Floors.ContainsKey(p-100) ? RearLift*2/3*cell/Unit : 0;
+            return RearWallLift(p+100)*2/3*cell/Unit;
+        }
+
         private void WallDecor(Graphics g,int p,int x,int y)
         {
             string item;
@@ -658,8 +711,9 @@ namespace CapriDesktop
         {
             if (World.SolidFace(p))
             {
-                Panelling(g,x,y,true);
-                WallDecor(g,p,x,y);
+                int lift=(floor==1 || floor==2) && !World.S.Floors.ContainsKey(p-100) ? RearLift : 0;
+                Panelling(g,x,y,true,lift);
+                WallDecor(g,p,x,y-HangingLift(p,Unit));
                 return;
             }
             if (floor==1 || floor==2)
@@ -701,12 +755,12 @@ namespace CapriDesktop
         private void RoomShell(Graphics g,Rectangle bounds)
         {
             int w=bounds.Width*Unit,h=bounds.Height*Unit;
-            Box(g,Neon.Deep,0,0,w,Unit);
+            Box(g,Neon.Deep,0,0,w,2*Unit);
             Box(g,Neon.Deep,0,Unit,Unit,h-Unit);
             Box(g,Neon.Deep,w-Unit,Unit,Unit,h-Unit);
             Box(g,Neon.Deep,Unit,h-Unit,w-2*Unit,Unit);
             if (wallFaces==null) return;
-            using (var back=new Region(new Rectangle(0,0,w,Unit+10)))
+            using (var back=new Region(new Rectangle(0,0,w,2*Unit+10)))
                 BackWall(g,back);
         }
 
@@ -743,11 +797,12 @@ namespace CapriDesktop
                     for (int dy=0;dy<=200 && !crown;dy+=100)
                         for (int dx=-1;dx<=1;dx++)
                             if (World.Kind(p+dy+dx)==DiveWorld.TreeWall) { crown=true; break; }
-                    if (!crown && !DiveWorld.TallFitting(kind) && kind!="neoni-starter-stove" &&
+                    int lift=RearWallLift(p);
+                    if (lift==0 && !crown && !DiveWorld.TallFitting(kind) && kind!="neoni-starter-stove" &&
                         kind!="neoni-clothes-dryer" && kind!="neoni-washing-machine" &&
                         kind!="lantern" && kind!="neoni-porch-planter" && kind!="neoni-henhouse-closed") continue;
                     int x=(DiveWorld.X(p)-bounds.X)*Unit,y=(DiveWorld.Y(p)-bounds.Y)*Unit;
-                    var strip=new Rectangle(x,y-Unit,Unit,Unit+10);
+                    var strip=new Rectangle(x,y-Unit-lift,Unit,Unit+10+lift);
                     back.Union(strip);
                 }
                 BackWall(g,back);
@@ -790,8 +845,9 @@ namespace CapriDesktop
                         Box(g,Color.FromArgb(32,26,30),x+5,y-rise,3,Unit+rise);
                         continue;
                     }
-                    Panelling(g,x,y-Unit,false);
-                    WallDecor(g,p-100,x,y-Unit);
+                    int lift=RearWallLift(p);
+                    Panelling(g,x,y-Unit,false,lift,edge.Value==DiveWorld.Window);
+                    WallDecor(g,p-100,x,y-Unit-HangingLift(p-100,Unit));
                 }
                 // Vertical posts tie the projecting cap back to its footprint.
                 HashSet<int> posts=new HashSet<int>();
@@ -807,8 +863,9 @@ namespace CapriDesktop
                     int x=(DiveWorld.X(p)-bounds.X)*Unit, y=(DiveWorld.Y(p)-bounds.Y)*Unit;
                     bool side=WallPost(2*p+1) || WallPost(2*(p-100)+1);
                     if (!side) continue;
-                    Box(g,Color.FromArgb(53,34,26),x-8,y-rise,16,rise+6);
-                    Box(g,Color.FromArgb(135,84,47),x-6,y-rise,4,rise+4);
+                    int post=rise+CapLift(p);
+                    Box(g,Color.FromArgb(53,34,26),x-8,y-post,16,post+6);
+                    Box(g,Color.FromArgb(135,84,47),x-6,y-post,4,post+4);
                     Box(g,Color.FromArgb(230,152,69),x-6,y-3,11,2);
                 }
                 g.TranslateTransform(0,-rise);
@@ -895,6 +952,11 @@ namespace CapriDesktop
 
         // MapMaker's masks are centred on grid intersections. Two neighbouring half
         // runs meet at the middle of an edge. Leave the gap under each open door clear.
+        private int CapLift(int p)
+        {
+            return Math.Max(WallPost(2*p) ? RearWallLift(p) : 0,WallPost(2*(p-1)) ? RearWallLift(p-1) : 0);
+        }
+
         private void ApartmentWalls(Graphics g, Rectangle bounds,bool cap=false)
         {
             HashSet<int> corners = new HashSet<int>();
@@ -923,6 +985,7 @@ namespace CapriDesktop
                     if (kind=="apartment-outer") family=kind;
                 }
                 int x=(DiveWorld.X(p)-bounds.Left)*Unit, y=(DiveWorld.Y(p)-bounds.Top)*Unit;
+                if (cap) y-=CapLift(p);
                 DrawPiece(g,family+"-"+mask,new Rectangle(x-32,y-32,Unit,Unit));
             }
             g.Restore(state);
@@ -933,11 +996,12 @@ namespace CapriDesktop
                 bool vertical=(edge.Key&1)!=0;
                 int x=(DiveWorld.X(p)-bounds.Left)*Unit, y=(DiveWorld.Y(p)-bounds.Top)*Unit;
                 if (cap && (vertical || edge.Value==DiveWorld.Door)) continue;
+                if (cap && edge.Value==DiveWorld.Window && floorParts.ContainsKey(-112)) continue;
                 state=g.Save();
                 g.TranslateTransform(x+(vertical ? 0 : 32),y+(vertical ? 32 : 0));
                 if (vertical) g.RotateTransform(90);
                 if (edge.Value==DiveWorld.Door) DoorFrame(g,-32,0,0);
-                else DrawPiece(g,edge.Value,new Rectangle(-32,cap ? -18 : -32,Unit,Unit));
+                else DrawPiece(g,edge.Value,new Rectangle(-32,cap ? -18-RearWallLift(p)/2 : -32,Unit,Unit));
                 g.Restore(state);
             }
         }

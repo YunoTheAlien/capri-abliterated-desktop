@@ -12,7 +12,7 @@ namespace BlockPlacer.Workshop;
 
 public sealed partial class WorkshopWindow
 {
-    enum PanelId { Home,Map,Keys,Player,Wear,Maker,Status,Build,Craft,Worlds,Checkpoint,Tames,Video,PlayerSettings,Guide,Skins,Sound,Creative,TameGear,Building,WardZone,Villages }
+    enum PanelId { Home,Map,Keys,Player,Wear,Maker,Status,Build,Craft,Worlds,Checkpoint,Tames,Video,PlayerSettings,Guide,Skins,Sound,Creative,TameGear,Building,WardZone,Villages,Company,Blueprinting,BreedingBook }
     PanelId panel;
     internal bool MapOpen=>panel==PanelId.Map;
     readonly Dictionary<string,Key> keys=[];
@@ -23,14 +23,15 @@ public sealed partial class WorkshopWindow
         new("left","Move left",Key.A),new("right","Move right",Key.D),
         new("previewJump","Jump",Key.Space),new("empty","Empty hand",Key.D0),
         new("run","Run",Key.LeftShift),new("sneak","Sneak",Key.LeftCtrl),
-        new("collect","Pick up",Key.F),new("save","Save",Key.F5),
+        new("collect","Pick up",Key.F),new("save","Save",Key.F5),new("talk","Talk to resident",Key.T),
         ..Enumerable.Range(1,9).Select(n=>new Binding("slot"+n,"Slot "+n,Key.D1+n-1))];
     string? waitingFor;
     const string keysFile="Workshop.keys.json";
 
-    T? LoadLocal<T>(string name)
+    T? LoadLocal<T>(string name)=>LoadLocal<T>(saveDirectory,name);
+    static T? LoadLocal<T>(string directory,string name)
     {
-        var path=Path.Combine(saveDirectory,name);
+        var path=Path.Combine(directory,name);
         try{
             // An edited 32-part branch can exceed the small preferences limit.
             long maxBytes=typeof(T)==typeof(BlockPlacer.Rendering.AnimationClip[])?AnimationDocument.MaxBytes:
@@ -42,14 +43,19 @@ public sealed partial class WorkshopWindow
 
     bool SaveLocal<T>(string name,T value)
     {
-        var path=Path.Combine(saveDirectory,name);
+        if(SaveLocal(saveDirectory,name,value))return true;
+        Notice("Could not save changes");return false;
+    }
+    static bool SaveLocal<T>(string directory,string name,T value)
+    {
+        var path=Path.Combine(directory,name);
         try{
-            Directory.CreateDirectory(saveDirectory);
+            Directory.CreateDirectory(directory);
             File.WriteAllBytes(path+".tmp",JsonSerializer.SerializeToUtf8Bytes(value));
             File.Move(path+".tmp",path,true);
             return true;
         }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){
-            Notice("Could not save changes");return false;
+            return false;
         }
     }
 
@@ -101,6 +107,7 @@ public sealed partial class WorkshopWindow
 
     internal bool HandleKey(Key code,bool repeat=false)
     {
+        if(scene!=null)return SceneKey(code,repeat);
         if(code==Key.Escape && !repeat && CancelProgramming())return true;
         if(reviewYard)return YardKey(code,repeat);
         if(practice)return PracticeKey(code,repeat);
@@ -139,6 +146,7 @@ public sealed partial class WorkshopWindow
             if(!repeat){StockStations();DrawBelt();OutdoorAim();Changed();Notice("Supplies replenished");}
             return true;
         }
+        if(panel==PanelId.BreedingBook && code==Key.Escape){Navigate(ActionId.Resume);return true;}
         if(panel==PanelId.TameGear && code==Key.Escape){OpenTames(selectedAnimal);return true;}
         if(panel==PanelId.Villages && villageView!=VillageView.Directory && code==Key.Escape){VillageBack();return true;}
         if(panel==PanelId.Wear && code==Key.Escape){LeaveEditor();return true;}
@@ -170,7 +178,7 @@ public sealed partial class WorkshopWindow
 
     void ShowPanel()
     {
-        if(panel is PanelId.PlayerSettings or PanelId.Keys or PanelId.Video or PanelId.Sound or PanelId.Skins or PanelId.Creative or PanelId.Checkpoint){DrawSettings();return;}
+        if(panel is PanelId.PlayerSettings or PanelId.Keys or PanelId.Video or PanelId.Sound or PanelId.Skins or PanelId.Company or PanelId.Creative or PanelId.Checkpoint){DrawSettings();return;}
         if(panel==PanelId.Wear){OpenEditorSurface();return;}
         if(panel==PanelId.Maker){studio!.Show();return;}
         EquipmentScreen();

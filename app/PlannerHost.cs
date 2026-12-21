@@ -619,7 +619,7 @@ namespace CapriDesktop
                 string cookie = null;
                 Func<string, string, byte[], string, KeyValuePair<int, string>> call = delegate(string method, string path, byte[] body, string hostName)
                 {
-                    HttpWebRequest request = (HttpWebRequest)WebRequest.Create(address + path);
+                    HttpWebRequest request = NetPolicy.Open(NetPolicy.Web, address + path);
                     request.Method = method;
                     request.Proxy = null;
                     request.Timeout = 10000;

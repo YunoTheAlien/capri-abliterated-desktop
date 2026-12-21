@@ -73,7 +73,11 @@ internal static class NeighbourModel
         source.Freeze();var icon=new Image{Source=source,Width=size,Height=size,IsHitTestVisible=false};
         RenderOptions.SetBitmapScalingMode(icon,BitmapScalingMode.NearestNeighbor);return icon;
     }
-    internal static long Gear(Tenant t)=>t.Armour.Aggregate((long)t.Dye,(code,index)=>code*6+index+1);
+    internal static long Gear(Tenant t){
+        long code=t.Dye;
+        foreach(int index in t.Armour)code=code*6+index+1;
+        return code;
+    }
     internal static GeometryModel3D Mesh(Tenant t,bool small=false){
         var key=(t.Look,Gear(t),small);
         if(cache.TryGetValue(key,out var model))return model;

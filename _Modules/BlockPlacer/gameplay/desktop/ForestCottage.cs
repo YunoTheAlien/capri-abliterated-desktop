@@ -85,7 +85,7 @@ internal sealed partial class KyotoKitchen
             Anchor("books",11094,0,11995,2);LowLibrary(false);
         }else{
             Put(area==12?"three-seat-sofa":"chaise",12692,11903,2);
-            Put("coffee-table",11996,9722,2,1);
+            Put("coffee-table",area==12?12260:11996,9722,2,1);
             Anchor("books",13980,0,8332,3);LowLibrary(false);
         }
         if(area==10){

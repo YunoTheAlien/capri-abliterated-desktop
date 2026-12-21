@@ -26,6 +26,15 @@ public static class WorkshopRecipes
         [MatterForge]=new(Table,1,2600,new(2,Brick),new(2,MetalPlate),new(1,EtchedBoard),new(2,MagiChip)),
         [RunedPickHead]=new(MatterForge,1,2200,new(1,SteelPickHead),new(1,StarShard),new(1,CopperWire)),
         [RunedAxeHead]=new(MatterForge,1,2200,new(1,SteelAxeHead),new(1,StarShard),new(1,CopperWire)),
+        [FlintPoint]=new(Spot,1,720,new Ingredient(1,Flint)),
+        [CopperPoint]=new(Forge,1,1200,new Ingredient(1,CopperIngot)),
+        [IronPoint]=new(Forge,1,1500,new Ingredient(1,IronIngot)),
+        [SteelPoint]=new(Anvil,1,1700,new Ingredient(1,Steel)){Tools=[SmithHammer]},
+        [RunedPoint]=new(MatterForge,1,2200,new(1,SteelPoint),new(1,StarShard),new(1,CopperWire)),
+        [FlintHoeHead]=new(Spot,1,800,new Ingredient(1,Flint)),
+        [CopperHoeHead]=new(Forge,1,1250,new Ingredient(1,CopperIngot)),
+        [IronHoeHead]=new(Forge,1,1600,new Ingredient(1,IronIngot)),
+        [WateringCan]=new(Table,1,900,new(1,StandingBucket),new(1,CopperIngot,IronIngot),new(1,Stick,SwordGrip)),
         [CopperShovelHead]=new(Forge,1,1500,new Ingredient(2,CopperIngot)),
         [IronShovelHead]=new(Forge,1,2000,new Ingredient(2,IronIngot)),
         [SteelShovelHead]=new(Anvil,1,2100,new Ingredient(2,Steel)){Tools=[SmithHammer]},
@@ -95,8 +104,12 @@ public static class WorkshopRecipes
         [ComputerCase]=new(Table,1,1400,new(2,MetalPlate),new(4,CopperWire),new(3,Rivets)){Tools=[SmithHammer]}
     };
 
-    public static bool Tool(Tile item)=>item is Tongs or CrucibleTongs or PouringTongs or SmithHammer or Crucible or IronChisel or StoneChisel or SolderIron or IronSword or MatterSpewer;
+    public static bool Tool(Tile item)=>item is Tongs or CrucibleTongs or PouringTongs or SmithHammer or Crucible or IronChisel or StoneChisel or SolderIron or IronSword or Spear or MatterSpewer;
     public static string Name(Tile item)=>item switch{
+        Spear=>"Spear",FlintPoint=>"Flint point",CopperPoint=>"Copper point",IronPoint=>"Iron point",
+        SteelPoint=>"Steel point",RunedPoint=>"Runed point",
+        Hoe=>"Hoe",FlintHoeHead=>"Flint hoe head",CopperHoeHead=>"Copper hoe head",IronHoeHead=>"Iron hoe head",
+        WateringCan=>"Watering can",StandingBucket=>"Standing bucket",RainBarrel=>"Rain barrel",
         CopperShovelHead=>"Copper shovel head",IronShovelHead=>"Iron shovel head",
         SteelShovelHead=>"Steel shovel head",RunedShovelHead=>"Runed shovel head",
         Ward=>"Ward",

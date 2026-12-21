@@ -43,58 +43,47 @@ sealed partial class LandView
 
     sealed partial class Batch
     {
+        // Keep each growth centred on the actual shaft. One continuous,
+        // irregular surface joins the three roots without intersecting
+        // skirts or a fringe of evenly spaced spikes.
+        static readonly (double X,double Z,double Radius)[] quartzRoots=[(.48,.45,.21),(.74,.59,.15),(.23,.48,.13)];
+        static readonly (double X,double Z,double Radius)[] prismRoots=[(.47,.42,.23),(.70,.62,.18),(.25,.65,.14)];
+        static readonly (double X,double Z,double Radius)[] columnRoots=[(.5,.5,.42)];
+
         public void CrystalBed(Tile kind,int x,int y,int z){
             var mesh=Layer(CrystalFoot,0,x,y,z,out _,out _,out _,out _);
-            bool tall=kind is PrismBase or PrismTip;
-            int seed=unchecked(x*43^z*71^y*17)&31;
-            const int sides=16;
+            var roots=kind switch{StarQuartz=>quartzRoots,PrismCluster=>prismRoots,_=>columnRoots};
+            int seed=unchecked(x*73856093^z*19349663^y*83492791);
+            const int steps=10,stride=steps+1;
             int start=mesh.Positions.Count;
-            for(int i=0;i<=sides;i++){
-                int k=i%sides;
-                double theta=Math.Tau*k/sides+seed*.13;
-                double dx=Math.Cos(theta),dz=Math.Sin(theta);
-                double chip=((seed*13+k*19+k*k*7)&31)/32d;
-                // Broader shoulders reach under the outlying points, not
-                // just the tallest spike in the middle of a cluster.
-                double spread=(1-.055*chip)/Math.Pow(dx*dx*dx*dx+dz*dz*dz*dz,.25);
-                void Vertex(double radius,double height,double v){
-                    double u=dx*radius*spread,d=dz*radius*spread*(tall?1:.93);
-                    mesh.Positions.Add(new(x+.5+u,y+height,z+.5+d));
-                    mesh.Normals.Add(new(dx*.36,.92,dz*.36));
-                    mesh.TextureCoordinates.Add(new(i/(double)sides,v));
+            Span<double> heights=stackalloc double[stride*stride];
+            for(int j=0;j<=steps;j++)for(int i=0;i<=steps;i++){
+                int k=j*stride+i;
+                double u=.025+.95*i/steps,v=.025+.95*j/steps;
+                int hash=unchecked((seed^(i*3547+j*1151))*16908799);
+                double grit=((hash>>15)&255)/255d-.5;
+                double h=0;
+                foreach(var root in roots){
+                    double dx=Math.Abs(u-root.X),dz=Math.Abs(v-root.Z);
+                    double distance=Math.Max(dx,dz)+.55*Math.Min(dx,dz);
+                    double shoulder=distance-root.Radius;
+                    h=Math.Max(h,Math.Min(.20,root.Radius*.89)-shoulder*1.18+grit*.095);
                 }
-                Vertex(0,tall?.21:.14,0);
-                Vertex(.35+chip*.055,(tall?.095:.036)+chip*.068,.26+chip*.09);
-                Vertex(.498,.004,.999);
-                if(i==0)continue;
-                int j=start+3*(i-1);
-                void Tri(int a,int b,int c){
-                    mesh.TriangleIndices.Add(j+a);mesh.TriangleIndices.Add(j+b);mesh.TriangleIndices.Add(j+c);
-                }
-                Tri(0,4,1);Tri(1,4,5);Tri(1,5,2);
+                heights[k]=i==0 || i==steps || j==0 || j==steps?0:Math.Max(0,h);
+                mesh.Positions.Add(new(x+u,y+.003+heights[k],z+v));
+                mesh.TextureCoordinates.Add(new(.07+.73*u+.15*v,Math.Clamp(.999-heights[k]*4.4,.04,.999)));
             }
-            // Small cleavage planes crop out between the points. Keep the
-            // jagged crest in the same batch as its translucent skirt.
-            for(int i=0;i<10;i++){
-                int key=(seed*11+i*17+i*i*3)&31;
-                double angle=i*Math.Tau/10+seed*.32+key*.008;
-                double dx=Math.Cos(angle),dz=Math.Sin(angle);
-                double radius=.34+key*.002;
-                double size=.028+.0018*key;
-                double u=(key+1)/34d;
-                double cx=x+.5+dx*radius,cz=z+.5+dz*radius;
-                var peak=new Point3D(cx+dx*.023,y+.085+size,cz+dz*.023);
-                Point3D Base(int n)=>new(cx+size*Math.Cos(angle+n*Math.PI*.5),y+.017,
-                    cz+size*Math.Sin(angle+n*Math.PI*.5));
-                for(int j=0;j<4;j++){
-                    var a=Base(j);var b=Base(j+1);
-                    var normal=Vector3D.CrossProduct(peak-a,b-a);normal.Normalize();
-                    int index=mesh.Positions.Count;
-                    mesh.Positions.Add(a);mesh.Positions.Add(peak);mesh.Positions.Add(b);
-                    mesh.TextureCoordinates.Add(new(u,.51));mesh.TextureCoordinates.Add(new(u+.027,.025));
-                    mesh.TextureCoordinates.Add(new(u+.042,.39));
-                    for(int n=0;n<3;n++){mesh.Normals.Add(normal);mesh.TriangleIndices.Add(index+n);}
-                }
+            for(int j=0;j<=steps;j++)for(int i=0;i<=steps;i++){
+                int k=j*stride+i;
+                var normal=new Vector3D(heights[i==0?k:k-1]-heights[i==steps?k:k+1],.19,
+                    heights[j==0?k:k-stride]-heights[j==steps?k:k+stride]);
+                normal.Normalize();
+                mesh.Normals.Add(normal);
+                if(i==steps || j==steps)continue;
+                if(heights[k]+heights[k+1]+heights[k+stride]+heights[k+stride+1]==0)continue;
+                int a=start+k,b=a+stride;
+                mesh.TriangleIndices.Add(a);mesh.TriangleIndices.Add(b);mesh.TriangleIndices.Add(a+1);
+                mesh.TriangleIndices.Add(a+1);mesh.TriangleIndices.Add(b);mesh.TriangleIndices.Add(b+1);
             }
         }
     }

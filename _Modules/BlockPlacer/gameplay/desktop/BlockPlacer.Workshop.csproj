@@ -11,18 +11,19 @@
     <Description>BlockPlacer native Windows game</Description>
     <AssemblyName>BlockPlacer</AssemblyName>
     <TownArt>../../../../mods/neoni-art</TownArt>
-    <TownArt Condition="Exists('../../../../CapriSourceFiles/mods/neoni-art')">../../../../CapriSourceFiles/mods/neoni-art</TownArt>
-    <Version>0.10.039</Version>
+    <TownArt Condition="Exists('../../../_Mainframe/mods/neoni-art')">../../../_Mainframe/mods/neoni-art</TownArt>
+    <Version>0.10.044</Version>
   </PropertyGroup>
+  <Import Project="../../../_Shared/Residents/Residents.targets" Condition="'$(ResidentStore)' == 'true'" />
   <Target Name="CheckTownArt" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(TownArt)/dive-walk-kira.png') or !Exists('$(TownArt)/dive-walk-cherry.png')" Text="BlockPlacer needs the Neoni Town character sheets." />
   </Target>
   <ItemGroup>
     <!-- TownPicture takes four views per neighbour from the sheets in BlockPlacer.View.dll. Outfit strips use a
          different frame grid. -->
+    <EmbeddedResource Condition="'$(ResidentStore)' != 'true'" Include="NeoniHouse.txt" LogicalName="NeoniHouse.txt" />
     <EmbeddedResource Include="StationStock.gz" LogicalName="StationStock.gz" />
     <EmbeddedResource Include="Alderford.blocks" LogicalName="Alderford.blocks" />
-    <EmbeddedResource Include="NeoniHouse.txt" LogicalName="NeoniHouse.txt" />
     <EmbeddedResource Condition="'$(ModelYard)' == 'true'" Include="../../../../appBuildOutput/CraftStock.bin" LogicalName="CraftStock.bin" />
     <EmbeddedResource Include="Models/*.json" LogicalName="%(Filename).json" />
     <Resource Include="Terrain/*.png" />

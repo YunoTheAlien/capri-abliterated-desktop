@@ -335,7 +335,7 @@ sealed partial class LandView
             hideTexture=true;
             for(int face=0;face<6;face++){
                 Quad(tone?[face]??hex,face,(x-w/2)/32,y/32,(z-d/2)/32,w/32,h/32,d/32);
-                var mesh=meshes[tone==null?hex:"palette"];
+                var mesh=meshes[(tone==null?hex:"palette",light)];
                 if(tone!=null && (animal!=null || stag || fabric))Map(mesh,face,hex,w,h,d,art?.GetValueOrDefault(face));
                 if(m.IsIdentity)continue;
                 for(int i=mesh.Positions.Count-4;i<mesh.Positions.Count;i++){
@@ -593,7 +593,7 @@ sealed partial class LandView
             if(model==null || model.Look!=look || model.Ghost!=ghost || model.Kind!=a.Kind || model.Merged!=merged ||
                     model.Palette!=a.Coat || model.Juvenile!=a.Young)
                 unbuilt.Add((range,unbuilt.Count,a,ghost,merged,look,model==null,model==null || model.Ghost!=ghost));
-            else model.Update(a,t,!merged,obstacles);
+            else Pose(model,a);
         }
         Probe.End("animals pose",probe);
         probe=Probe.Begin();
@@ -613,22 +613,27 @@ sealed partial class LandView
                 // the other form, live or hologram, cannot follow it and holds its last pose.
                 WaitingPuppets++;
                 if(model==null)UnseenPuppets++;
-                if(model?.Ghost==ghost)model.Update(a,t,!model.Merged,obstacles);
+                if(model?.Ghost==ghost)Pose(model,a);
                 continue;
             }
             VisualBuilds++;
             if(model!=null)fauna.Children.Remove(model.Root);
             visibleAnimals[a.Id]=model=new(a.Kind,ghost,merged,a.Mutated,palette:a.Coat,look:look,individual:a);
             fauna.Children.Add(model.Root);
-            model.Update(a,t,!merged,obstacles);
+            Pose(model,a);
             // The larger crowd budget holds only while the next animal to build has no puppet.
             spent=System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds>=(i+1<unbuilt.Count && unbuilt[i+1].Unseen?most:budget);
         }
         Probe.End("animals build",probe);
+        void Pose(Puppet model,Animal a){
+            model.Update(a,t,!model.Merged,obstacles);
+            if(!model.Ghost)model.Shade(AnimalLight(a.Centre));
+        }
         foreach(var (id,puppet) in visibleAnimals){
             if(inView.Contains(id))continue;
             fauna.Children.Remove(puppet.Root);visibleAnimals.Remove(id);
         }
+        ShowRipples(t);
         if(budget<double.PositiveInfinity && !spent){
             // Spare budget prepares rigs for animals about to come into view, nearest
             // first, so their first frame there costs no rig build.

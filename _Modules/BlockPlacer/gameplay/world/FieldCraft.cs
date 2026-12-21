@@ -20,6 +20,10 @@ public sealed partial class ExplorerState
         [FlintPickHead]=new(Spot,1,850,new Ingredient(1,Flint)),
         [Pick]=HandTool(Spot,350,FlintPickHead),
         [Hatchet]=HandTool(Spot,350,FlintAxeHead,IronAxeHead,SteelAxeHead,RunedAxeHead),
+        [Spear]=HandTool(Spot,640,FlintPoint,CopperPoint,IronPoint,SteelPoint,RunedPoint),
+        [Hoe]=HandTool(Spot,420,FlintHoeHead,CopperHoeHead,IronHoeHead),
+        [StandingBucket]=new(Table,1,800,new(3,Planks),new(1,Bark,Fibre)),
+        [RainBarrel]=new(Table,1,1200,new(6,Planks),new(2,Bark,Fibre)),
         [Clippers]=new(Spot,1,1100,new(2,Flint),new(1,Bark,Fibre,Litter),new(2,Stick)),
         [Planks]=new(Spot,2,700,new Ingredient(1,Forest.Logs)),
         [Stick]=new(Spot,4,480,new Ingredient(1,Planks)),
@@ -54,7 +58,15 @@ public sealed partial class ExplorerState
         [Bone]=new(Spot,3,500,new Ingredient(1,AnimalBone)),
         [BuilderHammer]=new(Spot,1,850,new(2,Pebble),new(1,Bark,Fibre,Litter),new(1,Stick)),
         [FishingRod]=new(Spot,1,900,new(3,Stick),new(2,Fibre)),
+        [FishingHook]=new(Spot,1,600,new Ingredient(1,Bone)),
+        [BarkPaper]=new(Spot,2,650,new(1,Bark),new(1,Fibre)),
+        [BreedingBook]=new(Spot,1,950,new(2,BarkPaper),new(1,Fibre)),
+        [RiverKite]=new(Table,1,1000,new(1,BarkPaper),new(2,Stick),new(1,Fibre)),
+        [CupGame]=new(Oven,1,1300,new(2,Clay),new(1,Pebble),new(1,Planks,CoalPiece)),
+        [LanternFrame]=new(Table,1,850,new(2,Stick),new(1,Fibre)),
         [Roast]=new(Oven,1,1800,new(1,RawMeat),new(1,Planks,CoalPiece)),
+        [VegetableSoup]=new(Oven,1,2000,new(1,Carrot),new(1,Potato),new(1,Planks,CoalPiece)),
+        [MeatStew]=new(Oven,1,2600,new(1,RawMeat),new(1,Carrot),new(1,Potato),new(1,Planks,CoalPiece)),
         [CopperRoof]=new(Table,3,1200,new(1,CopperIngot),new(2,Planks)),
         [JoinerBench]=new(Table,1,950,new(4,Planks),new(2,Stick),new(1,Flint)),
         [Stonecutter]=new(Table,1,1100,new(3,Cobble),new(2,Planks),new(1,IronIngot)),
@@ -85,7 +97,7 @@ public sealed partial class ExplorerState
         return MoveStock(land,at,item,take,stack);
     }
     public bool MoveStock(Valley land,Cell at,Tile item,bool take,bool stack){
-        if(Creative || !land.Nearby(Eye()).Contains(at) || land.Contents(at) is not { } store)return false;
+        if(Creative || !land.NearStorage(Eye(),at) || land.Contents(at) is not { } store)return false;
         var from=take?store:Bag;var to=take?Bag:store;
         if(!take && store.Count>=Valley.ChestSlots && !store.ContainsKey(item))return false;
         if(!from.TryGetValue(item,out int n))return false;
@@ -128,11 +140,20 @@ public sealed partial class ExplorerState
     }
     // Resolve stores only on menu access or a completed craft. Never tick chests.
     public Sources Supplies(Valley land,bool nearby=true,bool chestsFirst=false){
-        var stores=nearby?land.Nearby(Eye()).Select(c=>land.Contents(c)!).ToList():[];
+        List<Dictionary<Tile,int>> stores=[];
+        HashSet<Cell>? kitchen=null;
+        if(nearby)foreach(var cell in land.Nearby(Eye())){
+            if(Valley.Cabinet(land.Block(cell))){
+                kitchen??=Trace(land) is {Kind:Oven} hit?land.Kitchen(hit.Target,Eye()):[];
+                if(!kitchen.Contains(cell))continue;
+            }
+            stores.Add(land.Contents(cell)!);
+        }
         stores.Insert(chestsFirst?stores.Count:0,Bag);
-        return new(this,stores);
+        return new(this,stores){CabinetCount=kitchen?.Count??0};
     }
     public sealed class Sources(ExplorerState owner,List<Dictionary<Tile,int>> stores){
+        public int CabinetCount {get;init;}
         public int NearbyCount=>stores.Count-1;
         public int Carried(Ingredient part)=>part.Choices.Sum(t=>owner.Bag.GetValueOrDefault(t));
         public int Available(Ingredient part)=>(int)Math.Min(100000000L,

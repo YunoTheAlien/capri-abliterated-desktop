@@ -5,17 +5,21 @@ public sealed partial class Valley
     // Indices refer only to this snapshot. No train ID or computed lock is
     // authoritative: recheck the directed joins and swept areas on load.
     public sealed record RailLegSave(int Line,int Begin,int End);
-    public sealed record JourneySave(RailLegSave[] Legs,float Position,float Speed,int[] Approach);
+    public sealed record JourneySave(RailLegSave[] Legs,float Position,float Speed,int[] Approach,bool Shared=false,bool Following=false);
 
     void RestoreTraffic(RouteSave[] saved){
         var lines=saved.Select(RestoreRoute).ToArray();
         if(routes.Count!=stops.Count)throw new InvalidDataException("Missing train");
+        foreach(var group in stops.Values)
+            if(group[0].Fleet && group.Count<2 || group.Any(r=>r.Fleet!=group[0].Fleet))
+                throw new InvalidDataException("Invalid fleet at loading chest");
         for(int i=0;i<lines.Length;i++){
             var source=lines[i];var data=saved[i];
             if(data.Destination is Cell target){
-                if(source.Siding || !source.Rail || target==source.From || !destinations.ContainsKey(target))
+                if(source.Siding && !source.Fleet || !source.Rail || target==source.From || !destinations.ContainsKey(target))
                     throw new InvalidDataException("Invalid through destination");
-                foreach(var line in stops[source.From])line.ThroughTo=target;
+                if(source.Fleet)source.ThroughTo=target;
+                else foreach(var line in stops[source.From])line.ThroughTo=target;
             }
             if(data.Journey is {} motion){
                 if(source.Home || !source.Rail || motion.Legs==null || motion.Legs.Length==0 ||
@@ -37,7 +41,8 @@ public sealed partial class Valley
                 if(legs[^1].End!=legs[^1].Line.Last || legs[^1].Line.To!=(data.Destination??source.To) ||
                     data.Destination==null && legs.Length!=1)
                     throw new InvalidDataException("Invalid freight destination");
-                new Journey(legs).Resume(motion);
+                // Old saves index approach bands without the trunk signal.
+                new Journey(legs,motion.Shared,motion.Following).Resume(motion);
             }else if(!source.Home && source.Rail){
                 if(data.Destination!=null)throw new InvalidDataException("Through train has no itinerary");
                 // Legacy saves use only the travel clock. Recover the exact

@@ -367,6 +367,16 @@ namespace CapriDesktop
         }
 
         // A tool that asks every time, whatever its cog or SECURITY says: sending mail from her Email plug-in.
+        internal static bool EmailReadAllowed()
+        {
+            PluginInfo plugin;
+            PluginTool tool;
+            if (!Find(Mods.MailStarter + "__recent_mail", out plugin, out tool) || plugin.Id != Mods.MailStarter
+                || tool.Tool != "recent_mail" || !tool.ReadOnly || !Array.Exists(plugin.Servers, s => s.Name == tool.Server && s.BuiltIn == "mail")) return false;
+            return PluginSettings.Now(plugin.Id, PluginSettings.Tool, tool.Tool) == PluginSettings.Allowed
+                || Security.On(Security.PluginTools) && !Forced("plugin", new ToolArguments { Name = tool.Exposed }, Security.PluginTools);
+        }
+
         internal static bool AlwaysAsks(PluginInfo plugin, PluginTool tool)
         {
             return plugin != null && tool != null && tool.Tool == "send_mail" && Array.Exists(plugin.Servers, one => one.Name == tool.Server && one.BuiltIn == "mail");

@@ -47,7 +47,7 @@ namespace CapriDesktop
 
         private static Rectangle FrontBox(int index,Rectangle plot)
         {
-            return Rectangle.FromLTRB(plot.Left-14,plot.Top-(index==1 || index==3 ? 60 : 36),plot.Right+14,plot.Bottom+4);
+            return Rectangle.FromLTRB(plot.Left-14,plot.Top-(index==1 || index==3 ? 44 : 28),plot.Right+14,plot.Bottom+4);
         }
 
         private void Shopfront(Graphics g, int i, Rectangle plot,int at=0)
@@ -57,17 +57,18 @@ namespace CapriDesktop
             Threshold(g,plot);
             int index=i==6 ? 3 : i;
             Rectangle face=FrontBox(index,plot);
-            if (i==6 && CottageFront(g,at,face)) return;
-            Bitmap roofs=StreetRoof(i);
-            Bitmap houses=roofs ?? Picture("machiya");
-            if (roofs!=null) DoorScale(g,roofs,index,face);
-            else if (houses!=null) g.DrawImage(houses,face,Exteriors[index],GraphicsUnit.Pixel);
-            else DrawPiece(g,i==5 ? "home" : DiveWorld.Buildings[index],face);
-            if (i == 5 || i==6 || World.Open(i))
+            bool kyoto=KyotoFront(g,i,at,face);
+            if (!kyoto)
             {
-                if (houses!=null && i!=6) ShopSign(g,i,face);
-                return;
+                if (i==6 && CottageFront(g,at,face)) return;
+                Bitmap roofs=StreetRoof(i);
+                Bitmap houses=roofs ?? Picture("machiya");
+                if (roofs!=null) DoorScale(g,roofs,index,face);
+                else if (houses!=null) g.DrawImage(houses,face,Exteriors[index],GraphicsUnit.Pixel);
+                else DrawPiece(g,i==5 ? "home" : DiveWorld.Buildings[index],face);
             }
+            if (i!=6 && (i==5 || World.Open(i))) ShopSign(g,i,face);
+            if (i==5 || i==6 || World.Open(i)) return;
             int stage = World.Stage(i);
             if (stage >= 3 || Scaffold(g,plot,stage)) return;
             // The old storefront stays visible behind the timber during renovation.
@@ -90,6 +91,7 @@ namespace CapriDesktop
 
         private void Cabinet(Graphics g, int x, int y, bool counter)
         {
+            if (KyotoDisplay(g,x,y,counter)) return;
             Bitmap tea=counter && floor==8 ? CafeSheet() : null;
             if (tea!=null)
             {
@@ -289,6 +291,8 @@ namespace CapriDesktop
 
         private void Crown(Graphics g,int seed,int x,int bottom,int height,int type,int form)
         {
+            if (World.GrowingSeason!=3 && type!=1 && type!=2 && seed%4==0 &&
+                KyotoGarden(g,World.GrowingSeason==2 ? 1 : 0,x,bottom,height)) return;
             if (ExtraTree(g,type,form,seed,x,bottom,height)) return;
             Bitmap trees=Picture("valley");
             int width=height*(74+(seed>>5)%24)/100;
@@ -740,17 +744,24 @@ namespace CapriDesktop
                         if (!World.S.Floors.TryGetValue(DiveWorld.Cell(floor,x,y),out tile) || tile != "wood-planks")
                             g.ExcludeClip(new Rectangle(x*Unit,y*Unit,Unit,Unit));
                     }
-                Box(g,Color.FromArgb(176, floor == 1 ? Color.Maroon : Color.DarkSlateBlue),left*Unit,top*Unit,width*Unit,4*Unit);
-                using (Pen trim = new Pen(Color.BurlyWood, 3))
-                    for (int i = 7; i < 20; i+=9) g.DrawRectangle(trim,left*Unit+i,top*Unit+i,width*Unit-2*i,4*Unit-2*i);
+                if (!KyotoRug(g,new Rectangle(left*Unit,top*Unit,width*Unit,4*Unit),floor==1 ? 3 : 0))
+                {
+                    Box(g,Color.FromArgb(176, floor == 1 ? Color.Maroon : Color.DarkSlateBlue),left*Unit,top*Unit,width*Unit,4*Unit);
+                    using (Pen trim = new Pen(Color.BurlyWood, 3))
+                        for (int i = 7; i < 20; i+=9) g.DrawRectangle(trim,left*Unit+i,top*Unit+i,width*Unit-2*i,4*Unit-2*i);
+                }
                 Took(StageRoom,lap);
             }
             else if (floor >= 7 && floor<12)
             {
                 Color rug = new[] { Color.DarkOliveGreen, Color.Maroon, Color.SaddleBrown, Color.Teal, Color.DarkSlateBlue }[floor-7];
-                Box(g, Color.FromArgb(178,rug), 19*Unit,14*Unit,3*Unit,4*Unit);
-                using (Pen trim = new Pen(Color.BurlyWood, 3))
-                    for (int i = 7; i < 20; i+=9) g.DrawRectangle(trim,19*Unit+i,14*Unit+i,3*Unit-2*i,4*Unit-2*i);
+                if (!KyotoRug(g,new Rectangle(19*Unit,14*Unit,3*Unit,4*Unit),
+                    new[]{4,2,3,1,5}[floor-7]))
+                {
+                    Box(g, Color.FromArgb(178,rug), 19*Unit,14*Unit,3*Unit,4*Unit);
+                    using (Pen trim = new Pen(Color.BurlyWood, 3))
+                        for (int i = 7; i < 20; i+=9) g.DrawRectangle(trim,19*Unit+i,14*Unit+i,3*Unit-2*i,4*Unit-2*i);
+                }
                 Took(StageRoom,lap);
             }
             g.Restore(state);

@@ -41,7 +41,8 @@ public static class BoundaryParts
     public static IReadOnlyDictionary<string,Family> Materials {get;}
     public static IReadOnlyDictionary<string,string[]> Metals=>stock.Metals;
     static BoundaryParts(){
-        using var stream=typeof(BoundaryParts).Assembly.GetManifestResourceStream("BoundaryStock.gz")!;
+        string path=DesktopNeon.Residents.ResidentAssets.FileFor("World","BoundaryStock.gz");
+        using var stream=File.Exists(path)?File.OpenRead(path):typeof(BoundaryParts).Assembly.GetManifestResourceStream("BoundaryStock.gz")!;
         using var gzip=new GZipStream(stream,CompressionMode.Decompress);
         stock=JsonSerializer.Deserialize<Stock>(gzip,new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         Materials=stock.Materials.ToDictionary(m=>m.Id);

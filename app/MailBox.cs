@@ -7,6 +7,7 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace CapriDesktop
 {
@@ -23,6 +24,7 @@ namespace CapriDesktop
         [DataMember(Name = "address")] public string Address;
         [DataMember(Name = "name")] public string Name;
         [DataMember(Name = "login")] public string Login;
+        [DataMember(Name = "watch_minutes", EmitDefaultValue = false)] public int WatchMinutes;
         [DataMember(Name = "imap_host")] public string ImapHost;
         [DataMember(Name = "imap_port")] public int ImapPort;
         [DataMember(Name = "smtp_host")] public string SmtpHost;
@@ -40,6 +42,7 @@ namespace CapriDesktop
         internal string Login = "";
         internal string ImapHost = "";
         internal int ImapPort = 993;
+        internal int WatchMinutes;
         internal string SmtpHost = "";
         internal int SmtpPort = 465;
         internal bool SmtpImplicitTls = true;
@@ -111,6 +114,7 @@ namespace CapriDesktop
             McpSignIn.Gate(Path.GetDirectoryName(folder));
             Directory.CreateDirectory(folder);
             MailAccountFile f = new MailAccountFile();
+            f.WatchMinutes = WatchMinutes;
             f.Address = Address; f.Name = Name; f.Login = Login;
             f.ImapHost = ImapHost; f.ImapPort = ImapPort; f.SmtpHost = SmtpHost; f.SmtpPort = SmtpPort;
             f.SmtpImplicitTls = SmtpImplicitTls; f.Plain = Plain; f.Password = Password;
@@ -123,8 +127,8 @@ namespace CapriDesktop
             string path = FilePath(folder);
             string temp = path + ".tmp";
             File.WriteAllText(temp, Voice.Protect(json), new UTF8Encoding(false));
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(temp, path);
+            if (File.Exists(path)) File.Replace(temp, path, null);
+            else File.Move(temp, path);
         }
 
         internal static MailAccount Load(string folder)
@@ -139,6 +143,7 @@ namespace CapriDesktop
                 using (MemoryStream s = new MemoryStream(Encoding.UTF8.GetBytes(json))) f = (MailAccountFile)new DataContractJsonSerializer(typeof(MailAccountFile)).ReadObject(s);
                 if (f == null || string.IsNullOrEmpty(f.Address)) return null;
                 MailAccount a = new MailAccount();
+                a.WatchMinutes = f.WatchMinutes >= 1 && f.WatchMinutes <= 60 ? f.WatchMinutes : 0;
                 a.Address = f.Address; a.Name = f.Name ?? ""; a.Login = f.Login ?? "";
                 a.ImapHost = f.ImapHost ?? ""; a.ImapPort = f.ImapPort > 0 ? f.ImapPort : 993;
                 a.SmtpHost = f.SmtpHost ?? ""; a.SmtpPort = f.SmtpPort > 0 ? f.SmtpPort : 465;
@@ -165,6 +170,7 @@ namespace CapriDesktop
         internal readonly string Host;
 
         internal MailWire(Stream s, string host) { stream = s; Host = host; }
+        internal void ReadTimeout(int milliseconds) { if (stream.CanTimeout) stream.ReadTimeout = milliseconds; }
 
         internal static bool Loopback(string host)
         {
@@ -173,6 +179,7 @@ namespace CapriDesktop
 
         internal static MailWire Connect(string host, int port, bool tls, bool plain)
         {
+            if (!NetPolicy.Allowed(NetPolicy.Mail, host)) throw new MailException("Mail network access disabled.");
             if (plain && !Loopback(host)) throw new MailException("Unencrypted mail connections are only allowed on this computer.");
             TcpClient tcp = new TcpClient();
             try
@@ -250,6 +257,7 @@ namespace CapriDesktop
 
         internal void Write(byte[] data)
         {
+            if (!NetPolicy.Allowed(NetPolicy.Mail, Host)) throw new MailException("Mail network access disabled.");
             try { stream.Write(data, 0, data.Length); stream.Flush(); }
             catch (IOException) { throw new MailException("The mail server at " + Host + " stopped answering."); }
         }
@@ -450,11 +458,65 @@ namespace CapriDesktop
             return names;
         }
 
+        internal bool OffersIdle()
+        {
+            ImapReply result = Command("CAPABILITY");
+            return result.Ok && result.Untagged.Exists(s => Regex.IsMatch(s, @"^\* CAPABILITY .*?\bIDLE\b", RegexOptions.IgnoreCase));
+        }
+
+        // Only the Email plug-in uses this connection. Finish IDLE before any search, timeout or close.
+        internal bool WaitForChange(int milliseconds, CancellationToken cancel)
+        {
+            string tag = "A" + (++tagCounter);
+            wire.Write(tag + " IDLE\r\n");
+            bool arrived = false;
+            string line;
+            while ((line = wire.ReadLine()) != null && line.StartsWith("* ", StringComparison.Ordinal))
+                if (Regex.IsMatch(line, @"^\* \d+ EXISTS\b", RegexOptions.IgnoreCase)) arrived = true;
+            if (line == null || !line.StartsWith("+", StringComparison.Ordinal)) return false;
+            object gate = new object();
+            bool done = false;
+            Action finish = delegate
+            {
+                lock (gate)
+                {
+                    if (done) return;
+                    done = true;
+                    try { wire.Write("DONE\r\n"); } catch (MailException) { }
+                }
+            };
+            wire.ReadTimeout(milliseconds + 20000);
+            try
+            {
+                using (cancel.Register(finish))
+                using (var timer = new Clock.OffTimer("Mail idle", delegate { finish(); }, null, milliseconds, Timeout.Infinite))
+                {
+                    if (arrived) finish();
+                    while ((line = wire.ReadLine()) != null)
+                    {
+                        if (line.StartsWith(tag + " ", StringComparison.Ordinal)) return line.StartsWith(tag + " OK", StringComparison.OrdinalIgnoreCase);
+                        if (line.StartsWith("* BYE", StringComparison.OrdinalIgnoreCase)) break;
+                        if (Regex.IsMatch(line, @"^\* \d+ (?:EXISTS|RECENT)\b", RegexOptions.IgnoreCase)) finish();
+                    }
+                    throw new MailException("The mail watch ended.");
+                }
+            }
+            finally { lock (gate) done = true; wire.ReadTimeout(20000); }
+        }
+
+        internal string MailboxEpoch { get; private set; }
+
         internal void Select(string folder, bool readOnly)
         {
             if (string.IsNullOrEmpty(folder)) folder = "INBOX";
             ImapReply r = Command(readOnly ? "EXAMINE" : "SELECT", Arg(Mutf7Encode(folder)));
             if (!r.Ok) throw new MailException("There's no mail folder called \"" + folder + "\". Ask for the folder list to see the names.");
+            MailboxEpoch = "";
+            foreach (string response in r.Untagged)
+            {
+                Match validity = Regex.Match(response, @"\[UIDVALIDITY (\d+)\]", RegexOptions.IgnoreCase);
+                if (validity.Success) MailboxEpoch = validity.Groups[1].Value;
+            }
         }
 
         internal List<int> Search(params object[] criteria)

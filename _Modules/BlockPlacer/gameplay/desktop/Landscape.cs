@@ -22,7 +22,12 @@ sealed partial class LandView
         double bank=Math.Abs(x-section.Centre)-section.Width;
         bool steep=Math.Abs(profile.Surface(x-1,z)-profile.Surface(x+1,z))>=2 ||
             Math.Abs(profile.Surface(x,z-1)-profile.Surface(x,z+1))>=2;
-        return new(x,z,top,profile.SurfaceBiome(x,z,top,profile.Heat(x,z)).Kind,profile.Wet(x,z),
+        double heat=profile.Heat(x,z),moisture=profile.Wet(x,z);
+        var kind=profile.SurfaceBiome(x,z,top,heat).Kind;
+        if(land.ForestEdges && land.VariedForest && !land.CrystalZone && !land.Flat && top>RiverProfile.Sea &&
+            kind is TerrainKind.Woodland or TerrainKind.Wetland or TerrainKind.Meadow)
+            kind=Forest.Fringe(profile,x,z,heat,moisture).Kind;
+        return new(x,z,top,kind,moisture,
             profile.GroveNoise(x*.087,z*.087,9745)*.72+profile.GroveNoise(x*.23,z*.23,9746)*.28,bank,steep);
     }
     // No position relative to a mesh origin participates in the site choice.
@@ -31,6 +36,12 @@ sealed partial class LandView
         int depth=site.Top-at.Y;
         if(depth<0 || depth>7 || land.Edited(at))return null;
         var patch=site.Patch;
+        if(tile==Stone && land.ConeAt(at.X,at.Z))
+            return side==0 && patch>.18?"grove-shale":"grove-basalt";
+        if(tile==Stone && land.Relief && site.Steep && at.Y>=RiverProfile.Snow){
+            double seam=at.Y+land.Profile.GroveNoise(at.X/60d,at.Z/60d,6190)*4;
+            return (int)Math.Floor(seam)%11 is 0 or 1?"pale-limestone":"limestone";
+        }
         bool woods=site.Kind==TerrainKind.Woodland;
         bool damp=site.Kind==TerrainKind.Wetland || site.Bank is >=-2 and <=4;
         if(tile==Snow && side==0)return site.Steep || patch<-.15?"dense-snow":patch>.16?"powder-snow":null;

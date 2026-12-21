@@ -2,6 +2,21 @@ using static BlockPlacer.Gameplay.Tile;
 
 namespace BlockPlacer.Gameplay;
 
+public sealed partial class Valley
+{
+    // Each natural jungle stem carries one climber. Keep its direction through
+    // vertical region boundaries and use the same face for clipping and drawing.
+    public Cell VineFace(Cell p){
+        if(!JungleGrowth || !VariedForest || !ForestEdges || CrystalZone || Flat ||
+            Edited(p) || Block(p)!=JungleTrunk)return default;
+        return (int)(Profile.Hash(p.X,0,p.Z,5482)*4) switch{
+            0=>new(1,0,0),1=>new(-1,0,0),2=>new(0,0,1),_=>new(0,0,-1)
+        };
+    }
+    public bool VineAt(Contact hit)=>hit.Kind==JungleTrunk && hit.Before!=hit.Target &&
+        hit.Target+VineFace(hit.Target)==hit.Before;
+}
+
 public static class Forest
 {
     // Matching offsets in the appended trunk and crown ranges. Dead trees have no leaves.
@@ -40,13 +55,33 @@ public static class Forest
         }
     }
 
-    internal static Tile Species(RiverProfile profile,int x,int z,TerrainKind terrain,double heat){
+    // Vary the vegetation across a climate boundary without moving the river,
+    // changing the wildlife habitat or using a chunk-local random sequence.
+    public readonly record struct Stand(TerrainKind Kind,bool Tropical,double ExtraTrees,double Understory);
+    public static Stand Fringe(RiverProfile profile,int x,int z,double heat,double moisture){
+        static double Fade(double t){
+            t=Math.Clamp(t,0,1);
+            return t*t*(3-2*t);
+        }
+        double wet=Fade((moisture-.13)/.30),warm=Fade((heat-.01)/.26);
+        double cool=Fade((.02-heat)/.24);
+        bool marsh=profile.Hash(x,0,z,5461)<wet;
+        bool woods=!marsh && profile.Hash(x,0,z,5462)<cool;
+        var kind=marsh?TerrainKind.Wetland:woods?TerrainKind.Woodland:TerrainKind.Meadow;
+        double shade=wet*(.009+.025*warm)+(1-wet)*cool*.009;
+        if(shade==0)return new(kind,false,0,0);
+        double patch=Fade(.55+profile.GroveNoise(x/19d,z/19d,5464));
+        return new(kind,marsh && profile.Hash(x,0,z,5463)<warm,
+            shade*(.28+.84*patch),wet*(.035+.12*(1-patch)));
+    }
+
+    internal static Tile Species(RiverProfile profile,int x,int z,TerrainKind terrain,double heat,bool? tropical=null){
         // Large stands share a species, with a few individual trees mixed in.
         double n=profile.GroveNoise(x*.032,z*.032,5401)+.44*(profile.Hash(x,0,z,9151)-.5);
         return terrain switch{
             TerrainKind.Desert=>DeadTrunk,TerrainKind.Snow=>PineTrunk,
             TerrainKind.Woodland=>n<-.33?PineTrunk:n<-.04?CedarTrunk:n<.36?BirchTrunk:AspenTrunk,
-            TerrainKind.Wetland when heat>.14=>n<-.2?RubberTrunk:n<.3?JungleTrunk:IronwoodTrunk,
+            TerrainKind.Wetland when tropical??(heat>.14)=>n<-.2?RubberTrunk:n<.3?JungleTrunk:IronwoodTrunk,
             TerrainKind.Wetland=>n<-.1?MyrtleTrunk:n<.25?AspenTrunk:IronwoodTrunk,
             _ when heat>.25=>n<.2?IronbarkTrunk:RubberTrunk,
             _=>n<-.47?CherryTrunk:n>.54?MyrtleTrunk:OakTrunk
@@ -55,7 +90,7 @@ public static class Forest
 
     // Each region evaluates the same two-cell halo. Never read another region
     // while generating a crown, and never replace solid ground with a branch.
-    internal static void Grow(Valley.ChunkData data,RiverProfile profile,Cell origin,Cell root,Tile trunk,int height){
+    internal static void Grow(Valley.ChunkData data,RiverProfile profile,Cell origin,Cell root,Tile trunk,int height,bool forestEdges){
         int h=height+(trunk switch{JungleTrunk=>3,PineTrunk=>2,AspenTrunk or CedarTrunk=>1,DeadTrunk or CherryTrunk=>-1,_=>0});
         if(root.Y+h+2<origin.Y || root.Y>=origin.Y+15)return;
         var owner=(root+new Cell(0,1,0)).Region;
@@ -68,11 +103,21 @@ public static class Forest
             }
             int index=Valley.ChunkData.Index(x,t,z);
             var old=data[index];
-            if(old!=Air && !(tile==trunk && Crown(old)))return;
+            if(old!=Air && !(tile==trunk && Crown(old)) && !(forestEdges && old==Lightvine && tile!=Lightvine))return;
             data.Put(x,t,z,tile);
             if(!local)data.AssignTree(index,owner);
         }
         Shape(profile,root,trunk,h,Put);
+        if(!forestEdges || trunk!=JungleTrunk)return;
+        // The inner ring always has a leaf at h-2. Keep each strand inside
+        // the same generation halo as its crown, even along a region seam.
+        for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++){
+            if(dx==0 && dz==0)continue;
+            double strand=profile.Hash(root.X,dx+3*dz,root.Z,5481);
+            if(strand>=.27)continue;
+            int length=1+(int)(strand*14);
+            for(int i=0;i<length;i++)Put(dx,h-3-i,dz,Lightvine);
+        }
     }
     internal static void Shape(RiverProfile profile,Cell root,Tile trunk,int h,Action<int,int,int,Tile> Put){
         bool pine=trunk==PineTrunk,cedar=trunk==CedarTrunk,slim=trunk is AspenTrunk or BirchTrunk;

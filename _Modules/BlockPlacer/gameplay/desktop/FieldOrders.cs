@@ -35,6 +35,7 @@ public sealed partial class WorkshopWindow
 
     string FieldHint(Contact hit){
         var at=hit.Target;
+        if(Land.VineAt(hit))return Walker.Held()==Clippers?"RMB clip vine for fibre":"Jungle trunk · Use clippers for fibre";
         int capacity=Valley.RainCapacity(hit.Kind);
         if(capacity>0)return $"{Label(hit.Kind)} · Water {Land.RainWater(at)}/{capacity} · "+
             (Land.Sheltered(at+new Cell(0,1,0))?"Covered":"Open sky");

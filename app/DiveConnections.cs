@@ -75,7 +75,7 @@ namespace CapriDesktop
             Bitmap slab=Picture("neoni-straight-counter");
             if (slab==null) return;
             int start=left ? 32 : 25, end=right ? 223 : 230;
-            int depth=kind=="neoni-straight-counter" || kind=="neoni-sink-counter" ? 35 : 44;
+            int depth=kind=="neoni-straight-counter" || kind=="neoni-sink-counter" ? 31 : 36;
             g.DrawImage(slab,new Rectangle(0,0,width,depth),Rectangle.FromLTRB(start,8,end,83),GraphicsUnit.Pixel);
             Rectangle lip=new Rectangle(0,depth,width,Unit-depth);
             if (kind=="neoni-clinic-reception")

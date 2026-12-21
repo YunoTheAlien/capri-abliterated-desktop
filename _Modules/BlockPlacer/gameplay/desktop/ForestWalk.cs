@@ -25,7 +25,8 @@ internal sealed partial class ForestWalk:Window
     readonly List<(int index,ForestDistrict.Face face,int floor,ModelVisual3D visual,Model3D model)> layers=[];
     readonly ModelVisual3D marker=new();
     readonly ModelVisual3D[] crops=new ModelVisual3D[12];
-    readonly byte[] growth=new byte[12];
+    readonly byte[] growth;
+    readonly byte[] visibleBeds=new byte[12];
     int selected=-1;
     readonly Model3D[] gait=Stride();
     readonly Stopwatch clock=new();
@@ -33,9 +34,20 @@ internal sealed partial class ForestWalk:Window
     int walls,stop;
     bool map;
     Point drag;
-    internal ForestWalk(ForestDistrict world){
+    readonly bool linked;
+    internal ForestWalk(ForestDistrict world,string? file=null,string? link=null){
         this.world=world;
-        Title="Neoni Town   /   Timber Road";
+        var roads=new TownPaths(world);
+        checkpoint=file;
+        linked=link!=null;
+        if(link!=null)Life=TownLife.Unpack(link,roads);
+        else try{Life=file!=null && System.IO.File.Exists(file)?TownLife.Read(file,roads):new TownLife(roads);}
+        catch(Exception e) when(e is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException
+            or System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException or NullReferenceException){
+            checkpoint=null;Life=new TownLife(roads);message="Town save unreadable. This session leaves it untouched.";timeout=14;
+        }
+        growth=Life.Beds;
+        Title="Neoni Town   /   Timber Road"+(linked?"   /   F5 saves to Neoni Town":"");
         Width=Math.Min(1480,SystemParameters.WorkArea.Width);
         Height=Math.Min(960,SystemParameters.WorkArea.Height);
         MinWidth=820;MinHeight=530;WindowStartupLocation=WindowStartupLocation.CenterScreen;
@@ -62,15 +74,20 @@ internal sealed partial class ForestWalk:Window
         places.DropDownClosed+=(_,_)=>{if(places.SelectedIndex>=0)FocusStop(places.SelectedIndex);};
         top.Children.Add(places);
         top.SizeChanged+=(_,_)=>angle.Visibility=top.ActualWidth>=955?Visibility.Visible:Visibility.Collapsed;
-        var bottom=new WrapPanel{Height=48,VerticalAlignment=VerticalAlignment.Center};
+        var bottom=new WrapPanel{Height=32,VerticalAlignment=VerticalAlignment.Center};
         DockPanel.SetDock(bottom,Dock.Bottom);page.Children.Add(bottom);
-        Label(bottom,new(),"WASD  walk    /    F  use    /    Space  pulse    /    Drag  rotate    /    Wheel  zoom    /    PgUp  PgDn  destinations    /    Home  reset",14,"#dfdfce");
+        Label(bottom,new(),"WASD  walk    F  use    B  work & trade    Y  talk    K  calendar    T  speed    P  pause    I  bag    F5  save    Space  strike    Drag  rotate    Wheel  zoom    PgUp  PgDn  places",13,"#dfdfce");
+        var strip=new DockPanel{MinHeight=38,Background=Brush("#253732")};
+        notes.TextWrapping=TextWrapping.Wrap;
+        DockPanel.SetDock(strip,Dock.Bottom);page.Children.Add(strip);
+        Label(strip,dayLabel,"",14,"#f7cb89");Label(strip,notes,"",14,"#e8e6d2");
+        ledger.Content=desk;ledger.Background=Brush("#233432");
+        DockPanel.SetDock(ledger,Dock.Right);page.Children.Add(ledger);
         page.Children.Add(view);view.Camera=camera;
         var lights=new Model3DGroup();
-        lights.Children.Add(new AmbientLight(Color.FromRgb(151,143,137)));
+        lights.Children.Add(sky);
         lights.Children.Add(new DirectionalLight(Color.FromRgb(111,101,89),new(-.43,-1,-.61)));
         lights.Children.Add(new DirectionalLight(Color.FromRgb(34,33,32),new(.68,-.42,.9)));
-        lights.Freeze();
         view.Children.Add(new ModelVisual3D{Content=lights});
         view.Children.Add(ground);
         for(int i=0;i<world.Lots.Count;i++)foreach(var (face,floor,mesh) in world.Lots[i].Layers){
@@ -79,13 +96,19 @@ internal sealed partial class ForestWalk:Window
         }
         for(int i=0;i<crops.Length;i++){
             view.Children.Add(crops[i]=new());
-            Grow(i,(byte)(i%4));
+            Grow(i,growth[i]);
         }
         view.Children.Add(marker);
         view.Children.Add(excursion);
         view.Children.Add(hero);
+        view.Children.Add(crowd);
+        view.Children.Add(mintBeds);
+        view.Children.Add(sparks);
+        view.Children.Add(works);view.Children.Add(birds);view.Children.Add(tool);
+        view.Children.Add(furniture);view.Children.Add(sample);
         KeyDown+=(_,e)=>{
             if(e.IsRepeat)return;
+            if(LifeKey(e.Key)){e.Handled=true;return;}
             switch(e.Key){
                 case Key.Q:case Key.Left:Rotate(-Math.PI/2);break;
                 case Key.E:case Key.Right:Rotate(Math.PI/2);break;
@@ -103,15 +126,23 @@ internal sealed partial class ForestWalk:Window
         };
         KeyUp+=(_,e)=>{held.Remove(e.Key);if(held.Count==0)UpdateView(false);};
         Deactivated+=(_,_)=>{held.Clear();UpdateView(false);};
-        view.MouseLeftButtonDown+=(_,e)=>{drag=e.GetPosition(view);view.CaptureMouse();};
+        view.MouseLeftButtonDown+=(_,e)=>{
+            if(decorating){PreviewPiece(e.GetPosition(view),1);return;}
+            drag=e.GetPosition(view);view.CaptureMouse();
+        };
         view.MouseLeftButtonUp+=(_,_)=>view.ReleaseMouseCapture();
         view.MouseMove+=(_,e)=>{
+            if(decorating){PreviewPiece(e.GetPosition(view));return;}
             SelectBed(e.GetPosition(view));
             if(!view.IsMouseCaptured)return;
             var next=e.GetPosition(view);Rotate((drag.X-next.X)*.009);drag=next;
         };
-        view.MouseRightButtonDown+=(_,e)=>{SelectBed(e.GetPosition(view));Tend();};
-        view.MouseLeave+=(_,_)=>SelectBed(new(-1,-1));
+        view.MouseRightButtonDown+=(_,e)=>{
+            if(decorating){PreviewPiece(e.GetPosition(view),2);return;}
+            if(ledger.Visibility==Visibility.Visible)return;
+            SelectBed(e.GetPosition(view));Tend();
+        };
+        view.MouseLeave+=(_,_)=>{sample.Content=null;cursorPiece=null;SelectBed(new(-1,-1));};
         view.MouseWheel+=(_,e)=>Zoom(Math.Pow(.82,e.Delta/120d));
         view.SizeChanged+=(_,_)=>UpdateView(false);
         Loaded+=(_,_)=>{clock.Start();CompositionTarget.Rendering+=Tick;};
@@ -119,11 +150,11 @@ internal sealed partial class ForestWalk:Window
         FocusStop(0);
     }
     void Grow(int index,byte phase){
-        growth[index]=phase;
-        crops[index].Content=phase==0?null:ForestDistrict.Paint(KyotoKitchen.Crop(index,phase).Parts);
+        visibleBeds[index]=growth[index]=phase;
+        crops[index].Content=phase==0?null:ForestDistrict.Paint(KyotoKitchen.Crop(index,phase,Life.Field.Types[index]).Parts);
     }
     void Tend(){
-        if(selected>=0)Grow(selected,(byte)((growth[selected]+1)%4));
+        if(selected>=0){Say(Life.Tend(selected));Grow(selected,growth[selected]);}
     }
     internal int SelectBed(Point cursor){
         int next=-1;
@@ -146,11 +177,17 @@ internal sealed partial class ForestWalk:Window
         return next;
     }
     internal void FocusStop(int id){
+        ledger.Visibility=Visibility.Collapsed;
+        decorating=false;sample.Content=null;cursorPiece=null;
+        tool.Content=null;swing=0;
+        if(timeout<=5)timeout=0;
+        Life.Seated=false;talking=null;
         if(id is >=24 and <=27){yaw=.28;Enter(id-24);return;}
         if(Route!=null)Leave();
         map=false;stop=id;world.Jump(id);walls=0;
-        yaw=.28+(id is 10 or 19 || id>=11 && id<11+ForestDistrict.Homes.Length && ForestDistrict.Homes[id-11].North?Math.PI:0);
-        span=id==0?34:id==22?43:id is 1 or 2 or 23?13:id>=11?27:22;
+        yaw=.28+(id is 10 or 19 || id>=11 && id<11+ForestDistrict.Homes.Length && ForestDistrict.Homes[id-11].North ||
+            id>=35 && id<35+ForestDistrict.Lanes.Length && ForestDistrict.Lanes[id-35].North?Math.PI:0);
+        span=id==0?34:id==22?43:id is 1 or 2 or 23 or 45 or 46?13:id>=11?27:22;
         places.SelectedIndex=id;
         heading=180;distance=0;UpdateView(false);
     }
@@ -161,23 +198,34 @@ internal sealed partial class ForestWalk:Window
     }
     internal void Cycle(){walls=(walls+1)%3;UpdateView(false);}
     internal bool Showing(int index,ForestDistrict.Face face)=>layers.Any(l=>l.index==index && l.face==face && l.visual.Content!=null);
+    partial void PracticeStep(float dt,bool manual);
     void Tick(object? sender,EventArgs e){
         float dt=Math.Min(.1f,(float)clock.Elapsed.TotalSeconds);clock.Restart();
+        TownTick(dt);
+        if(Life.Seated && (Life.Time>=490 || Life.Booked<0)){Life.Seated=false;UpdateView(false);}
+        AnimateTool(dt);
+        if(talking!=null || ledger.Visibility==Visibility.Visible)return;
         int Down(Key k)=>held.Contains(k)?1:0;
         var input=new N.Vector2(Down(Key.D)-Down(Key.A),Down(Key.W)-Down(Key.S));
-        if(Route!=null)Advance(dt);
+        if(Route!=null && !paused)Advance(dt);
+        PracticeStep(dt,input.LengthSquared()>0);
         if(input.LengthSquared()>0)Move(dt,input);
         else if(Route is {Beach:false} && !map)UpdateView(false);
     }
     internal void Move(float dt,N.Vector2 input){
         map=false;
+        Life.Seated=false;
         var before=world.Player.Feet;
         if(Route is {} r){
             var v=N.Vector2.Transform(N.Vector2.Normalize(input),N.Matrix3x2.CreateRotation((float)yaw));
             var step=new N.Vector3(v.X,0,-v.Y)*(dt*3.5f);
             world.Player.Feet=r.Walk(before,step);
             heading=Math.Atan2(step.X,step.Z)*180/Math.PI;
-        }else world.Step(dt,(float)-yaw,input);
+        }else{
+            world.Step(dt,(float)-yaw,input);
+            if(BedBlocked(before,world.Player.Feet) || YardBlocked(before,world.Player.Feet) ||
+                Life.Furniture.Any(p=>p.Contains(world.Player.Feet) && !p.Contains(before)))world.Player.Feet=before;
+        }
         var d=world.Player.Feet-before;
         double travel=Math.Sqrt(d.X*d.X+d.Z*d.Z);
         if(travel>.00001){heading=Math.Atan2(d.X,d.Z)*180/Math.PI;distance+=travel;}
@@ -211,7 +259,9 @@ internal sealed partial class ForestWalk:Window
         }
         camera.Position=aim+direction*105;camera.LookDirection=-direction;
         int inside=Route==null?world.AtLot():-1;
-        int level=map?0:height<-.25?-1:height>1.6?1:0;
+        double localHeight=height-(inside>=0?world.Lots[inside].Kit.Lift/1000d:0);
+        int level=map?0:localHeight<-.25?-1:localHeight>1.6?1:0;
+        DrawRoom(level,Route!=null);
         bool below=level<0 && inside>=0 && world.Lots[inside].Home && walls!=2;
         bool hideTown=below || Route!=null;
         var terrain=hideTown?null:world.Landscape;
@@ -242,10 +292,11 @@ internal sealed partial class ForestWalk:Window
             if(visual.Content!=next)visual.Content=next;
         }
         int frame=moving?1+(int)(distance*10)%16:0;
-        var pose=gait[frame];hero.Content=pose;
+        var pose=Life.Seated?Pose(Life.People[9],-5):gait[frame];hero.Content=pose;
+        var anchor=Life.Seated?TownLife.GuestSeat:p;
         var transform=new Transform3DGroup();
-        transform.Children.Add(new RotateTransform3D(new AxisAngleRotation3D(new(0,1,0),heading)));
-        transform.Children.Add(new TranslateTransform3D(p.X,height-pose.Bounds.Y,p.Z));
+        transform.Children.Add(new RotateTransform3D(new AxisAngleRotation3D(new(0,1,0),Life.Seated?180:heading)));
+        transform.Children.Add(new TranslateTransform3D(anchor.X,anchor.Y-KyotoKitchen.Floor-pose.Bounds.Y,anchor.Z));
         hero.Transform=transform;
         location.Text=inside<0?"Timber Road":world.Lots[inside].Name;
         if(selected>=0)SelectBed(Mouse.GetPosition(view));
@@ -255,6 +306,7 @@ internal sealed partial class ForestWalk:Window
         angle.Text=$"45° raised    /    {(yaw*180/Math.PI%360+360)%360:0}°";
         if(Route is {} r)RegionView(r);
         else if(ActionHint() is {Length:>0} hint)location.Text=hint;
+        LifeView();
     }
     static Model3D[] Stride(){
         var t=new Tenant("Kira",0,6);

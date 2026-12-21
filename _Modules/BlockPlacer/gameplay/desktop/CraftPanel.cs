@@ -65,7 +65,7 @@ public sealed partial class WorkshopWindow
         panel=PanelId.Home;
         DrawBelt();OutdoorAim();
     }
-    static int GroupOf(Tile t)=>AnimalFood.Recipes.ContainsKey(t)?4:t is BuilderHammer or FishingRod or Tile.Pick or IronPick or Shovel or Hatchet or Clippers || WorkshopRecipes.Tool(t) || Wildlife.Crystals.ContainsKey(t)?1:Valley.CanPlace(t)?2:3;
+    static int GroupOf(Tile t)=>AnimalFood.Recipes.ContainsKey(t)?4:t is BuilderHammer or FishingRod or Tile.Pick or IronPick or Shovel or Hoe or WateringCan or Hatchet or Clippers || WorkshopRecipes.Tool(t) || Wildlife.Crystals.ContainsKey(t)?1:Valley.CanPlace(t)?2:3;
     static string StationName(Tile t)=>t switch{JoinerBench or Stonecutter=>Label(t),MatterForge=>"Matter forge",TripHammer=>"Trip hammer",EtchingTank=>"Etching tank",Spot=>"Stone spot",Table=>"Work table",Oven=>"Stone oven",Forge=>"Forge",Anvil=>"Anvil",HandStone=>"Grindstone",SolderBench=>"Soldering bench",_=>"By hand"};
     static string WhereFound(Tile t)=>t switch{
         GearCasting=>"Pour into a gear mould",CosmicMushroom=>"Crystal Groves",StarShard=>"Star quartz · Basin",Carrot or Potato=>"Plant tuft drops",PrimeMeat=>"Large wildlife",
@@ -164,8 +164,10 @@ public sealed partial class WorkshopWindow
         if(stock.NearbyCount>0){
             string order=chestsFirst?"Chests first":"Bag first";
             string next=chestsFirst?"Bag first":"Chests first";
+            int chests=stock.NearbyCount-stock.CabinetCount;
+            string links=stock.CabinetCount==0?"":$"   ·   {stock.CabinetCount} linked {(stock.CabinetCount==1?"cabinet":"cabinets")}";
             var priority=CraftControl(SourceIcon(chestsFirst),order,
-                $"{order}   ·   {stock.NearbyCount} nearby {(stock.NearbyCount==1?"chest":"chests")}   ·   Switch to {next.ToLowerInvariant()}",
+                $"{order}   ·   {chests} nearby {(chests==1?"chest":"chests")}{links}   ·   Switch to {next.ToLowerInvariant()}",
                 ()=>{chestsFirst=!chestsFirst;CraftPanel();});
             priority.Width=40;
             priority.IsEnabled=remaining==0;Right(priority);
@@ -240,7 +242,7 @@ public sealed partial class WorkshopWindow
     }
     static string UseOf(Tile t)=>t switch{
         MatterChamber=>"Glass core for the matter spewer",MatterCharge=>"One pulse per charge",
-        MatterSpewer=>"7 damage · Uses matter charges",
+        MatterSpewer=>"7 damage · Mines into pack · 1 charge",
         SweptGuard=>"Reduces blade wear",BraidedGrip=>"Faster strikes",HeavyPommel=>"+1 damage · Slower strikes",
         CopperBlade or SteelBlade or RunedBlade=>"Sword blade",
         HotCrucible=>"Lift with empty tongs",Etchant=>"Etch a board in the tank",BlankBoard=>"Load with etching acid",EtchedBoard=>"Fit components at the soldering bench",
@@ -259,6 +261,12 @@ public sealed partial class WorkshopWindow
         _ when Valley.CosmicStarter(t)=>"Plant on glow soil underground",
         BuilderHammer=>"Select and place blocks",
         FishingRod=>"Fish with wheat seeds",
+        FishingHook=>"Reusable hook for a resident’s fishing trip",
+        BarkPaper=>"Bind a book, fold birds or cut lantern shades",
+        BreedingBook=>"Hold and right-click to compare coats and food",
+        RiverKite=>"Fly together in the open on a clear day",
+        CupGame=>"Two fired cups and a pebble for a table game",
+        LanternFrame=>"Help a companion assemble a market lantern",
         _ when AnimalFood.Grind.TryGetValue(t,out var source)=>$"Power {Wildlife.Crystals[source].Power} · breeding spice",
         _ when AnimalFood.Feeds.ContainsKey(t)=>"Feed a tame · shorter rest",
         WildTreat or DinoTreat or CrystalTreat or RiverTreat=>"Breeding · one per parent",
@@ -269,6 +277,10 @@ public sealed partial class WorkshopWindow
         SoulCrystal=>"Capture small wildlife",BlueCrystal=>"Capture foxes and small wildlife",
         RadiantCrystal=>"Capture with the highest power",Pedestal=>"Display a tame as a hologram",
         Bone=>"Break down an animal bone",LooseBrick=>"Fired clay for brickwork",IronPick=>"Mine rock and ore faster",
+        Spear=>"Bind a point for longer reach",FlintPoint or CopperPoint or IronPoint or SteelPoint or RunedPoint=>"Fit to a spear",
+        Hoe=>"Till grass, dirt or glow soil",WateringCan=>"Fill at water, then water a growing crop",
+        RainBarrel or StandingBucket=>"Collect rain under open sky",
+        FlintHoeHead or CopperHoeHead or IronHoeHead=>"Fit to a hoe",
         Shovel=>"Dig soil, sand, gravel, clay and snow",
         CopperShovelHead or IronShovelHead or SteelShovelHead or RunedShovelHead=>"Fit to a shovel",
         IronPickHead or CopperPickHead or SteelPickHead or RunedPickHead=>"Fit to a metal pick",
@@ -312,7 +324,7 @@ public sealed partial class WorkshopWindow
             var kind=stock.First(cost);
             string description=cost.Choices.Length>1 && GroupOf(product)!=4 && !ToolStats.Modular(product)?SlotTitle(cost.Choices[0]):Label(kind);
             var row=RequiredRow(ItemArt(kind,33),description,$"Need {need}",have>=need);
-            string source=have==0?WhereFound(kind):have==bag?$"{bag} in pack":$"{bag} pack · {have-bag} chest";
+            string source=have==0?WhereFound(kind):have==bag?$"{bag} in pack":$"{bag} pack · {have-bag} {(stock.CabinetCount>0?"stored":"chest")}";
             bool sub=ExplorerState.OfferedAt(surface,kind) && need>have && kind!=Stick;
             if(!sub && need>have && WhereFound(kind)=="" && ExplorerState.Recipes.TryGetValue(kind,out var origin))
                 source=(have>0?$"{have} · ":"")+StationName(origin.Station);

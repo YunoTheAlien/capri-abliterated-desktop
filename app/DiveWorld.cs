@@ -15,6 +15,7 @@ namespace CapriDesktop
         [DataMember] public int Relic;
         // DataContract skips field initializers when loading older saves.
         [DataMember] public int Forged=3;
+        [DataMember(EmitDefaultValue=false)] public string TimberRoad;
         [DataMember] public Dictionary<int, DiveTray[]> Trays = new Dictionary<int, DiveTray[]>();
         [DataMember] public bool TownWoods, WideStreets, SquareFitted, SpacedLanterns, DeepWoods;
         [DataMember] public bool ForestLandmarks;

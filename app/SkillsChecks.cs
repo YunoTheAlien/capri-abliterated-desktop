@@ -476,6 +476,7 @@ namespace CapriDesktop
                     wrong.Add("reflex tool: in her tools with Instant reflex off");
                 Computer.ReflexOn = delegate { return true; };
                 SkillsPaths.Data = data;
+                CheckLessons(data, game, wrong);
                 // A good one is saved, listed and read back as written.
                 string jump = J("{'name':'jump','vars':[{'name':'n','type':'number','value':0}],'pages':[{'name':'Main','nodes':[{'id':1,'type':'seen','set':{'label':'thing'}},{'id':2,'type':'set','set':{'var':'n','value':1}}],'wires':[{'from':[1,''],'to':[2,'']}]}]}");
                 string said = tool("write", "Jump on sight", jump);
@@ -1279,6 +1280,80 @@ namespace CapriDesktop
                 SkillsCard.Use = card; SkillsPaths.Data = root;
                 if (Directory.Exists(data)) Directory.Delete(data, true);
             }
+        }
+
+        private static void CheckLessons(string data, string game, List<string> wrong)
+        {
+            string json = J("{'name':'etch','lesson':{'start':'word:ready','success':'word:etched','failure':'word:missing'}," +
+                "'pages':[{'name':'Main','nodes':[{'id':1,'type':'seen','set':{'label':'word:ready'}},{'id':2,'type':'press','set':{'key':'e'}}]," +
+                "'wires':[{'from':[1,''],'to':[2,'']}]}]}");
+            string why;
+            SkillsGraph graph = SkillsTool.Checked(data, game, json, out why);
+            if (graph == null) { wrong.Add("lesson graph: " + why); return; }
+            if (SkillsTool.Checked(data, game, json.Replace("word:etched", "word:missing"), out why) != null ||
+                SkillsTool.Checked(data, game, json.Replace("word:etched", "unmatched"), out why) != null)
+                wrong.Add("ambiguous lesson accepted");
+            var brain = new SkillsBrain(graph, null, 1);
+            var learning = new SkillsLessons(data, game, "one");
+            learning.Add(brain);
+            long frame = 0;
+            double now = 0;
+            Action<string, bool> see = (s, fresh) =>
+            {
+                now += .2;
+                learning.Observe(new List<SkillsSighting> { new SkillsSighting { Label = "word:" + s, Score = 1 } }, fresh, ++frame, now, now);
+            };
+            see("ready", true);
+            if (!learning.Begin(brain, now)) wrong.Add("lesson never ready");
+            learning.Dispatch(brain, true, now);
+            see("missing", true);
+            see("missing", false);
+            if (learning.Begin(brain, now)) wrong.Add("lesson fired twice");
+            see("missing", true);
+            var first = learning.Finish(now);
+            if (first.Length != 1 || !first[0].Contains(" F 1 4 ") || first[0].Contains("missing")) wrong.Add("lesson failure evidence");
+            foreach (bool other in new[] { true, false })
+            {
+                var isolated = new SkillsLessons(data, game, other ? "two" : "one");
+                var check = other ? brain : new SkillsBrain(SkillsTool.Checked(data, game, json.Replace("etch", "new"), out why), null, 2);
+                isolated.Add(check);
+                isolated.Observe(new List<SkillsSighting> { new SkillsSighting { Label = "word:ready", Score = 1 } }, true, 1, 0, 0);
+                if (!isolated.Qualified(check)) wrong.Add("miss leaked to another revision or player");
+                isolated.Finish(0);
+            }
+            learning = new SkillsLessons(data, game, "one");
+            learning.Add(brain);
+            see("ready", true);
+            if (learning.Qualified(brain) || learning.Begin(brain, now)) wrong.Add("lesson forgot miss");
+            see("ready", true);
+            if (!learning.Begin(brain, now)) wrong.Add("lesson did not recover");
+            learning.Dispatch(brain, true, now);
+            see("etched", true);
+            see("etched", true);
+            see("ready", true);
+            if (!learning.Begin(brain, now)) wrong.Add("lesson did not reset after success");
+            learning.Dispatch(brain, true, now);
+            see("etched", true);
+            var rows = learning.Finish(now);
+            if (rows.Length != 2 || !rows[0].Contains(" W ") || !rows[1].Contains(" ? ") || learning.Finish(now).Length != 0)
+                wrong.Add("lesson confirmation or interrupted attempt");
+            learning = new SkillsLessons(data, game, "two");
+            learning.Add(brain);
+            see("ready", true);
+            if (!learning.Begin(brain, now)) wrong.Add("lesson player changed");
+            learning.Dispatch(brain, false, now);
+            if (learning.Finish(now).Length != 0) wrong.Add("refused input counted");
+            learning = new SkillsLessons(null, game, null);
+            learning.Add(brain);
+            for (int i = 0; i < 130; i++)
+            {
+                see("ready", true);
+                if (!learning.Begin(brain, now)) { wrong.Add("steady replay refused"); break; }
+                learning.Dispatch(brain, true, now);
+                see("etched", true);
+                see("etched", true);
+            }
+            if (learning.Finish(now).Length != 128) wrong.Add("unbounded lesson history");
         }
 
         private static void SmokeSkills(List<string> checks)

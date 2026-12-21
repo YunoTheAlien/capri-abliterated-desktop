@@ -155,7 +155,7 @@ namespace CapriDesktop
                 string token = host.Url.Substring(root.Length).Split('/')[0];
                 Func<string, string, byte[], KeyValuePair<int, string>> ask = delegate(string method, string path, byte[] body)
                 {
-                    HttpWebRequest request = (HttpWebRequest)WebRequest.Create(root + path);
+                    HttpWebRequest request = NetPolicy.Open(NetPolicy.Web, root + path);
                     request.Method = method;
                     request.Proxy = null;
                     request.AllowAutoRedirect = false;

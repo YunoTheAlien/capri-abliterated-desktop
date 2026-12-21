@@ -36,7 +36,7 @@ public sealed partial class WorkshopWindow
     }
 
     // Settings, the roster and the guide share the same selected state.
-    static Button ChoiceRow(FrameworkElement icon,string name,string detail,bool selected,Action choose,bool compact=false,bool showTick=true){
+    static Button ChoiceRow(FrameworkElement icon,string name,string detail,bool selected,Action choose,bool compact=false,bool showTick=true,bool toggle=false){
         var row=TableLine(compact?46:54,0,compact?22:28);row.Height=compact?44:50;
         icon.HorizontalAlignment=HorizontalAlignment.Center;icon.VerticalAlignment=VerticalAlignment.Center;
         At(row,0,icon);
@@ -50,7 +50,7 @@ public sealed partial class WorkshopWindow
         if(detail.Length>0)LabelLine(detail,compact?12:13,muted);
         At(row,1,description);
         if(selected && showTick)At(row,2,Text("✓",18,gold,true));
-        var button=OptionButton(row,()=>{if(!selected)choose();},selected);
+        var button=OptionButton(row,()=>{if(!selected || toggle)choose();},selected);
         if(compact)button.Padding=new Thickness(2);
         button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         System.Windows.Automation.AutomationProperties.SetName(button,name+(selected?", selected":", available"));

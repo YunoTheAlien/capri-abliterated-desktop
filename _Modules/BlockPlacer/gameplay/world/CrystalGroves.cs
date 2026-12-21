@@ -76,6 +76,13 @@ public sealed partial class Valley
         bool Own(int x,int z)=>x>=x0 && x<x0+16 && z>=z0 && z<z0+16;
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++){
             var (bed,roof)=Chamber(x,z,out double heat,out var region);
+            if(GroveSpring(x,z) is {Mineral:true} spring){
+                int start=Math.Min(bed-1,spring.Bed-2);
+                for(int y=Math.Max(y0,start);y<=Math.Min(y0+15,roof+1);y++)
+                    data.Put(x,y,z,y<=spring.Bed || y>=roof?GrottoStone:
+                        spring.Wet && y<=spring.WaterTop?Water:Air);
+                continue;
+            }
             if(roof==0 || bed>y0+16 || roof+2<y0)continue;
             double r=Profile.Hash(x,bed,z,81471);
             bool hot=heat>=HotEdge;
@@ -106,7 +113,7 @@ public sealed partial class Valley
         // Reach across borders without generating another chunk or scheduling
         // growth. A saved cut or placed block is applied after this pass.
         void Put(int x,int y,int z,Tile t){
-            if(Own(x,z) && y>=y0 && y<y0+16)data.Put(x,y,z,t);
+            if(Own(x,z) && y>=y0 && y<y0+16 && !GroveSpring(x,z).Mineral)data.Put(x,y,z,t);
         }
         // Each jittered candidate belongs to the terrain, not to a room or a
         // loaded chunk. Regenerate the same shape on either side of a seam.
@@ -118,7 +125,7 @@ public sealed partial class Valley
             int z=j*step+(int)(step*Profile.Hash(i,0,j,930));
             if(x<x0-reach || z<z0-reach || x>=x0+16+reach || z>=z0+16+reach)continue;
             var (ground,roof)=Chamber(x,z,out double heat,out var region);
-            if(heat>CoolEdge)continue;
+            if(heat>CoolEdge || GroveSpring(x,z).Mineral)continue;
             if((CrystalZone && WellDistance(x,z)<31) || roof-ground<12 || ground-9>=y0+16 || ground+30<y0 || ground<GroveLake)continue;
             // Leave the watercourse, the lookout and a path to the next gallery open.
             double axis=Math.Abs(x-RiverAxis(z));

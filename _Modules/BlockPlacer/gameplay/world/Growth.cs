@@ -14,7 +14,11 @@ public sealed record GrowthRules(double ShortMin=120,double ShortMax=300,double 
         return min+Random.Shared.NextDouble()*(max-min);
     }
 }
-public sealed record Plant(Cell Root,Tile Kind,int Stage,double Remaining,double Last,Cell[] Crown,bool Regional=false);
+public sealed record Plant(Cell Root,Tile Kind,int Stage,double Remaining,double Last,Cell[] Crown,bool Regional=false){
+    // A dose lasts for this stage, not for a fixed wall-clock interval.
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? WateredAt {get;init;}
+}
 
 public sealed partial class Valley
 {
@@ -56,6 +60,7 @@ public sealed partial class Valley
         foreach(var p in records??[]){
             if(p==null || !Inside(p.Root) || !CosmicStarter(p.Kind) && !Tree(p.Kind) && p.Kind is not (Sprout or BerryBush or CarrotTop or PotatoEye) ||
                 p.Stage<0 || p.Stage>(Tree(p.Kind)?3:p.Kind==Sprout?1:0) ||
+                p.WateredAt is double watered && (!double.IsFinite(watered) || watered<0 || watered>time || Tree(p.Kind)) ||
                 p.Remaining is not (>=0 and <=86400) || p.Last<0 || p.Last>time || !double.IsFinite(p.Last) ||
                 p.Crown==null || p.Crown.Length>75 || plants.ContainsKey(p.Root) || treeCells.ContainsKey(p.Root) ||
                 Block(p.Root)!=AtRoot(p.Kind,p.Stage))throw new InvalidDataException("Invalid planted crop");
@@ -83,7 +88,8 @@ public sealed partial class Valley
                 else if(cover!=Glass)return 0;
             }
         }
-        for(int y=plant.Root.Y+start;y<48;y++){
+        int cap=SurfaceCap(plant.Root.X,plant.Root.Z);
+        for(int y=plant.Root.Y+start;y<cap;y++){
             var cell=plant.Root with {Y=y};
             if(treeCells.GetValueOrDefault(cell)==plant.Root && treeCells.ContainsKey(cell))continue;
             var tile=Block(cell);
@@ -94,7 +100,7 @@ public sealed partial class Valley
     }
     // Wake a bounded slice of only the planted list. One visible stage per
     // visit, even if a distant field has accumulated a long wait.
-    public bool Grow(double seconds,Vector3 eye,ExplorerState[] players){
+    public bool Grow(double seconds,Vector3 eye,ExplorerState[] players,Vector3? secondEye=null){
         if(!double.IsFinite(seconds) || seconds<0)throw new ArgumentOutOfRangeException(nameof(seconds));
         if(plants.Count==0){pending.Clear();return false;}
         GrowingTime+=seconds;
@@ -103,14 +109,22 @@ public sealed partial class Valley
         for(int i=0;i<budget;i++){
             var p=pending.Dequeue();
             if(!ReferenceEquals(plants.GetValueOrDefault(p.Root),p))continue;
-            if(Vector3.DistanceSquared(p.Root.Centre,eye)>Growth.Reach*Growth.Reach){
+            if(Vector3.DistanceSquared(p.Root.Centre,eye)>Growth.Reach*Growth.Reach &&
+                (secondEye==null || Vector3.DistanceSquared(p.Root.Centre,secondEye.Value)>Growth.Reach*Growth.Reach)){
                 pending.Enqueue(p);continue;
             }
             var soil=Block(p.Root+new Cell(0,-1,0));
             bool glow=soil is GlowSoil or UnderworldFarmland && (CosmicStarter(p.Kind) || p.Kind==StarSapling);
             if(!glow && !Soil(soil)){CancelGrowth(p.Root);continue;}
             double light=glow?1:Sky(p);
-            double left=Math.Max(0,p.Remaining-(GrowingTime-p.Last)*Growth.Rate*light);
+            double elapsed=GrowingTime-p.Last;
+            if(!Tree(p.Kind) && soil is Farmland or UnderworldFarmland){
+                var plot=p.Root+new Cell(0,-1,0);
+                // No retroactive bonus for time before the player watered.
+                double wet=p.WateredAt is double from?GrowingTime-Math.Max(p.Last,from):WetPlot(plot)?elapsed:0;
+                elapsed=elapsed*1.2+wet*.5;
+            }
+            double left=Math.Max(0,p.Remaining-elapsed*Growth.Rate*light);
             if(left==0 && light>0 && Growth.Rate>0 && Advance(p,players)){changed=true;continue;}
             var next=p with {Last=GrowingTime,Remaining=left};
             plants[p.Root]=next;

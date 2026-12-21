@@ -380,7 +380,10 @@ namespace CapriDesktop
         private static object Do(SkillsContext context, string hook, string what, Func<SkillsHands, string> act)
         {
             SkillsJob job = SkillsJobs.JobOf(context.Brain);
+            bool learning = job != null && context.Brain.LessonReady != null;
+            if (learning && !job.Learning.Begin(context.Brain, job.Eyes.Now)) return false;
             string why = job == null ? "refused: no job runs it" : act(job.Hands);
+            if (learning) job.Learning.Dispatch(context.Brain, why == null, job.Eyes.Now);
             if (job != null) job.Hands.Noted(hook + " " + what + ": " + (why ?? "done"));
             if (why == null) return true;
             context.Brain.Refused(hook, why);

@@ -17,7 +17,9 @@ public sealed partial class Valley
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         Cell? Destination=null,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        JourneySave? Journey=null);
+        JourneySave? Journey=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        bool Fleet=false);
     public sealed partial class Route(Cell from,Cell to,bool rail,Guide[] guides,Vector3[] points,float[] distance)
     {
         public Cell From=>from;
@@ -54,13 +56,14 @@ public sealed partial class Valley
             return Vector3.Lerp(points[i-1],points[i],(target-distance[i-1])/(distance[i]-distance[i-1]));
         }
         internal RouteSave Save(Dictionary<Route,int> ids)=>new(from,to,rail,guides,Drain,Clock,ReturnAt,Freight.ToArray(),Gauge,Siding,Hold,Rule,
-            Extras.Count==0?null:Extras.Select(f=>f.Part).ToArray(),Siding?null:ThroughTo,Trip?.Save(ids));
+            Extras.Count==0?null:Extras.Select(f=>f.Part).ToArray(),Siding && !Fleet?null:ThroughTo,Trip?.Save(ids),Fleet);
     }
     readonly Dictionary<Cell,Route> routes=[];
     readonly Dictionary<Cell,List<Route>> stops=[];
     readonly Dictionary<Cell,int> reservedTrack=[];
     public IEnumerable<Route> Routes=>stops.Values.SelectMany(lines=>lines);
     public Route? Outbound(Cell at)=>routes.GetValueOrDefault(at);
+    public IReadOnlyList<Route> Departures(Cell at)=>stops.TryGetValue(at,out var lines)?lines:[];
     public bool OnTrack(Cell at)=>reservedTrack.ContainsKey(at);
     public static Vector3 Dock(Cell chest)=>chest.Centre+Vector3.UnitY;
     public static string? Curve(Cell from,Cell to,bool rail,Guide[] guides,out Route? route){
@@ -134,19 +137,25 @@ public sealed partial class Valley
     }
     public bool Running(Route run)=>FlowDirections.Any(d=>Powered(run.From+d));
     bool AdvanceRoute(Route run){
-        if(!Running(run) || run.Carrier!=null && run.Carrier!=run)return false;
+        if(!Running(run) || run.ThroughUsers>0 || run.Carrier!=null && run.Carrier!=run)return false;
         bool changed=false;
         if(!run.Home){
             if(run.Trip is {} trip){
                 // Distance, not the original due tick, gates unloading.
-                if(!trip.Step())return trip.Speed>0;
+                var onward=trip.Reconsider(this);
+                if(!onward.Step())return onward.Speed>0 || onward!=trip;
                 if(run.Returning){
                     run.Clock=run.ReturnAt;
-                    trip.Finish();
+                    onward.Finish();
                     return true;
                 }
                 run.Clock=run.Freight.Peek().Due;
-            }else run.Clock++;
+            }else{
+                run.Clock++;
+                // A direct, unsignalled service has no Journey.Finish to wake
+                // through trains that saw this local line away from home.
+                if(run.Rail && run.Home)TrackChanged();
+            }
             changed=true;
         }
         while(run.Freight.TryPeek(out var front) && front.Due<=run.Clock){
@@ -181,7 +190,8 @@ public sealed partial class Valley
     Route RestoreRoute(RouteSave data){
         if(data==null || data.Clock<0 || data.Clock>long.MaxValue/2 || data.Freight==null ||
             data.Gauge is <0 or >2 || !data.Rail && (data.Gauge!=0 || data.Siding || data.Hold) ||
-            data.Siding && (data.Freight.Length>0 || data.ReturnAt>data.Clock) ||
+            data.Fleet && !data.Rail ||
+            data.Siding && !data.Fleet && (data.Freight.Length>0 || data.ReturnAt>data.Clock) ||
             !data.Siding && routes.ContainsKey(data.From) ||
             Lay(data.From,data.To,data.Rail,data.Guides,int.MaxValue,data.Gauge,false,data,out var restored)!=null)
             throw new InvalidDataException("Invalid route");

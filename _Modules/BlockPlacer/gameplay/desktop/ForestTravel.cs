@@ -4,7 +4,6 @@ namespace BlockPlacer.Workshop;
 
 internal sealed partial class ForestWalk
 {
-    readonly ValleyRoute?[] journeys=new ValleyRoute?[4];
     readonly ModelVisual3D excursion=new();
     readonly List<(ModelVisual3D slot,Model3D mesh,int tile,bool wall)> cliffs=[];
     readonly List<(ModelVisual3D slot,ValleyRoute.Slime foe)> foes=[];
@@ -20,7 +19,7 @@ internal sealed partial class ForestWalk
     }
     internal void Enter(int id,bool back=false){
         Leave();map=false;walls=0;span=24;heading=back || id==3?0:180;
-        var r=Route=journeys[id]??=new ValleyRoute(id);
+        var r=Route=world.Areas[id];
         world.Player.Feet=r.Center(r.Landing(back));
         places.SelectedIndex=24+id;stop=24+id;
         var kit=KyotoKitchen.Grotto(r);
@@ -40,7 +39,7 @@ internal sealed partial class ForestWalk
     internal string ActionHint(){
         var p=world.Player.Feet;
         if(Route is not {} r){
-            if(Math.Abs(p.X+18.5f)<1.55 && p.Z< -21.8)return "F  Glowpool";
+            if(Math.Abs(p.X+18.5f)<1.55 && p.Z is >-25 and < -21.8f)return "F  Glowpool";
             if(p.X>50 && p.Z is >=37.3f and <=40.7f)return "F  Tidebell";
             return "";
         }
@@ -59,8 +58,10 @@ internal sealed partial class ForestWalk
         if(selected>=0){Tend();return;}
         var p=world.Player.Feet;
         if(Route is not {} r){
-            if(Math.Abs(p.X+18.5f)<1.55 && p.Z< -21.8)Enter(0);
+            if(Math.Abs(p.X+18.5f)<1.55 && p.Z is >-25 and < -21.8f)Enter(0);
             else if(p.X>50 && p.Z is >=37.3f and <=40.7f)Enter(3);
+            else if(Life.UsePlace() is {Length:>0} message){UpdateView(false);Say(message);}
+            else if(Life.Near()!=null)Talk();
             return;
         }
         int at=r.Cell(p);
@@ -72,6 +73,8 @@ internal sealed partial class ForestWalk
         else{
             int next=at+r.Facing((float)heading);
             if(r.Tile(next) is 'o' or 's' && r.Removed.Add(next)){
+                if(r.Tile(next)=='o')Life.Ore++;else Life.Goods.Stone++;
+                Swing("pick");
                 Report(r.Tile(next)=='o'?"Ore":"Stone");UpdateView(false);
             }
         }
@@ -84,7 +87,8 @@ internal sealed partial class ForestWalk
     internal void Strike(){
         if(map || cooldown>0 || Route is not {Beach:false} r)return;
         cooldown=.32f;
-        Report(r.Pulse(world.Player.Feet,(float)heading)?"Pulse hit":"Pulse");
+        if(Life.Blades>0)Swing("blade");
+        Report(r.Pulse(world.Player.Feet,(float)heading,Math.Max(1,Life.Goods.Blade))?"Pulse hit":"Pulse");
         UpdateView(false);
     }
     void Advance(float dt){

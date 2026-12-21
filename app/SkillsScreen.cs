@@ -70,6 +70,9 @@ namespace CapriDesktop
 
         private static Dictionary<string, object> Seen(SkillsContext context)
         {
+            if (context.Brain.LessonReady != null &&
+                string.Equals(SkillsData.Text(context.Set("label")), context.Brain.Graph.Lesson[0], StringComparison.OrdinalIgnoreCase) &&
+                !context.Brain.LessonReady()) return null;
             SkillsSighting best = Best(context);
             if (best == null) return null;
             return new Dictionary<string, object> { { "centre", new[] { best.X + best.Width / 2, best.Y + best.Height / 2 } }, { "score", best.Score }, { "size", Math.Max(best.Width, best.Height) } };
@@ -240,10 +243,25 @@ namespace CapriDesktop
         private bool live;
         private long nextCheck;
 
+        internal SkillsLessons Learning;
         private string workshopTitle;
         internal void StartPlay(string title)
         {
             workshopTitle = title;
+            foreach (SkillsBrain brain in Runner.Brains)
+            {
+                if (brain.Graph.Lesson == null || string.IsNullOrEmpty(brain.Graph.Revision)) continue;
+                if (Learning == null) Learning = new SkillsLessons(SkillsPaths.Data, App, title);
+                Learning.Add(brain);
+                SkillsBrain current = brain;
+                brain.LessonReady = () => Learning.Qualified(current);
+            }
+            if (Learning != null) Eyes.Evidence = (labels, words, frame, captured) =>
+            {
+                if (!ended && !Computer.Interrupted && Computer.ReflexOn() &&
+                    (workshopTitle == null || Computer.WindowCaption(Window) == workshopTitle))
+                    Learning.Observe(labels, words, frame, captured, Eyes.Now);
+            };
             live = true;
             nextCheck = clock.ElapsedMilliseconds + 1000;
             Runner.Each = PlayTick;
@@ -328,6 +346,7 @@ namespace CapriDesktop
             // Again once its clock has ended, for a key a tick pressed while the stop was going out.
             Hands.LetGoAll();
             Eyes.Stop(Left(since));
+            if (Learning != null) Learning.Finish(Eyes.Now);
         }
 
         private static int Left(Stopwatch since) { return (int)Math.Max(0, 2000 - since.ElapsedMilliseconds); }

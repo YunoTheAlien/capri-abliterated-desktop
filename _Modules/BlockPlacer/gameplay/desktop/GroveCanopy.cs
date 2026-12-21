@@ -9,7 +9,6 @@ sealed partial class LandView
 {
     readonly ModelVisual3D mist=new();
     readonly MatrixTransform3D mistPose=new();
-    bool emberMist,darkMist;
     // A few depth-tested, camera-facing layers give the tunnels a distance
     // cue. No particle systems or local lights per block.
     void GroveMist(){
@@ -24,12 +23,11 @@ sealed partial class LandView
                     TriangleIndices=new(){0,2,1,0,3,2}
                 };
                 byte alpha=(byte)(depth<20?12:58);
-                var colour=darkMist?Color.FromArgb(alpha,3,3,9):
-                    emberMist?Color.FromArgb(alpha,42,18,26):Color.FromArgb(alpha,26,31,77);
-                var mat=new EmissiveMaterial(new SolidColorBrush(colour));
+                mesh.Freeze();
+                var mat=new EmissiveMaterial(mistTint){Color=Color.FromArgb(alpha,255,255,255)};
                 layers.Children.Add(new GeometryModel3D(mesh,mat){BackMaterial=mat});
             }
-            layers.Freeze();mist.Content=layers;mist.Transform=mistPose;
+            mist.Content=layers;mist.Transform=mistPose;
         }
         var d=camera.LookDirection;d.Normalize();
         var right=Vector3D.CrossProduct(new(0,1,0),d);right.Normalize();
@@ -137,7 +135,7 @@ sealed partial class LandView
                     var top=Pt(i,height,0);
                     void FacePoint(string colour,Point3D p,Point3D q,Point3D s,
                         System.Windows.Point u,System.Windows.Point v,System.Windows.Point w){
-                        var mesh=Layer(kind is StarShard or StarQuartz?QuartzFaces:colour,0,x,y,z,out _,out _,out _,out _);
+                        var mesh=Layer(kind is StarShard or StarQuartz?QuartzFaces:"opaque"+colour,0,x,y,z,out _,out _,out _,out _);
                         int at=mesh.Positions.Count;
                         var normal=Vector3D.CrossProduct(q-p,s-p);normal.Normalize();
                         mesh.Positions.Add(p);mesh.Positions.Add(q);mesh.Positions.Add(s);
@@ -159,13 +157,16 @@ sealed partial class LandView
                 Spike(.06,.12,.37,.13,.73,.19);
             }
             else if(kind==PrismTip)Column(x,y,z,true,true,false);
-            else if(kind==StarQuartz){
-                Spike(.48,.45,.95,.21,.03);
-                Spike(.74,.59,.56+seed*.013,.15,.13);
-                Spike(.23,.48,.43,.13,-.17);
-            }
             else{
-                Spike(.47,.42,1,.23,.08);Spike(.7,.62,.69,.18,.16);Spike(.25,.65,.53,.14,-.14);
+                bool quartz=kind==StarQuartz;
+                var roots=quartz?quartzRoots:prismRoots;
+                void Sprout(int i,double height,double lean){
+                    var root=roots[i];
+                    Spike(root.X,root.Z,height,root.Radius,lean);
+                }
+                Sprout(0,quartz?.95:1,quartz?.03:.08);
+                Sprout(1,quartz?.56+seed*.013:.69,quartz?.13:.16);
+                Sprout(2,quartz?.43:.53,quartz?-.17:-.14);
             }
         }
     }

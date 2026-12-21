@@ -21,7 +21,8 @@ namespace CapriDesktop
             internal TcpListener Listener = new TcpListener(IPAddress.Loopback, 0);
             internal Dictionary<int, string> Messages = new Dictionary<int, string>();
             internal HashSet<int> Seen = new HashSet<int>();
-            internal bool SetSeenByFetch;
+            internal bool SetSeenByFetch, Idle, IdleChange;
+            internal int Epoch = 1;
             internal string Password = "good";
             internal int Port { get { return ((IPEndPoint)Listener.LocalEndpoint).Port; } }
 
@@ -101,11 +102,18 @@ namespace CapriDesktop
                     }
                     else if (!login) Put(s, tag + " BAD log in first\r\n");
                     else if (upper.StartsWith("LOGOUT")) { Put(s, "* BYE\r\n" + tag + " OK done\r\n"); return; }
+                    else if (upper.StartsWith("CAPABILITY")) Put(s, "* CAPABILITY IMAP4rev1" + (Idle ? " IDLE" : "") + "\r\n" + tag + " OK done\r\n");
+                    else if (upper == "IDLE" && Idle)
+                    {
+                        Put(s, "+ idling\r\n" + (IdleChange ? "* 4 EXISTS\r\n" : ""));
+                        if (Line(s) != "DONE") return;
+                        Put(s, tag + " OK idle ended\r\n");
+                    }
                     else if (upper.StartsWith("LIST "))
                         Put(s, "* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n* LIST (\\Noselect) \"/\" \"[Gmail]\"\r\n* LIST (\\HasNoChildren) \"/\" \"Sent\"\r\n* LIST (\\HasNoChildren) \"/\" \"Caf&AOk-\"\r\n" + tag + " OK done\r\n");
                     else if (upper.StartsWith("EXAMINE ") || upper.StartsWith("SELECT "))
                     {
-                        if (rest.Contains("\"INBOX\"")) Put(s, "* 3 EXISTS\r\n" + tag + " OK [READ-ONLY] selected\r\n");
+                        if (rest.Contains("\"INBOX\"")) Put(s, "* 3 EXISTS\r\n* OK [UIDVALIDITY " + Epoch + "] test\r\n" + tag + " OK [READ-ONLY] selected\r\n");
                         else Put(s, tag + " NO no such mailbox\r\n");
                     }
                     else if (upper.StartsWith("UID SEARCH"))
@@ -336,6 +344,21 @@ namespace CapriDesktop
 
         internal static void Run(List<string> checks, string folder)
         {
+            MailHead sample = new MailHead { From = "News <news@example.test>", ReplyTo = "hello@example.test" };
+            MailPart mail = MailMime.Parse(Raw("Content-Type: text/html", "", "<a href='https://www.example.test/'>news</a>"), 0);
+            if (MailMime.Cautions(sample, mail, new List<string>()) != "") throw new Exception("Same-domain mail was flagged.");
+            sample.ReplyTo = "billing@example.test.other.test";
+            mail.Body = "<a href='https://example.test@other.test/'>example.test</a>";
+            string warning = MailMime.Cautions(sample, mail, new List<string> { "bill.pdf.EXE " });
+            if (!warning.Contains("different reply") || !warning.Contains("outside sender") || !warning.Contains("embedded login")
+                || !warning.Contains("attachment") || warning.Contains("other.test")) throw new Exception("Missed mail evidence or echoed a link.");
+            checks.Add("PASS local mail observations cover reply domains, executable names, link destinations and embedded login without following links");
+            MailPart list = MailMime.Parse(Raw("From: news@example.test", "Return-Path: <x@other.test>", "List-ID: list.example", "Authentication-Results: server; dmarc=fail", "", "Dear customer,"), 0);
+            string clues = MailMime.Cautions(sample, list, new List<string>(), "Dear customer,");
+            Need(clues.Contains("return path") && clues.Contains("failed authentication") && clues.Contains("generic greeting") && clues.Contains("without unsubscribe"), "missing mail clues " + clues);
+            list.Headers["list-unsubscribe"] = "<https://example.test/off>";
+            Need(!MailMime.Cautions(sample, list, new List<string>()).Contains("unsubscribe"), "explicit unsubscribe was missed");
+            checks.Add("PASS mail reports envelope and authentication clues, generic greetings and missing unsubscribe details only for list mail");
             FakeImap imap = new FakeImap();
             imap.Messages[1] = Raw("From: Alice <alice@example.com>", "To: me@example.com", "Subject: Lunch", "Date: Mon, 02 Mar 2026 10:00:00 +0000", "Message-ID: <m1@example.com>", "Content-Type: text/plain; charset=us-ascii", "", "See you at noon.", ".", "End");
             string qp = Raw("From: =?UTF-8?B?Sm9zw6k=?= <jose@example.com>", "To: me@example.com", "Subject: =?utf-8?Q?Caf=C3=A9_?= =?utf-8?Q?menu?=", "Date: Tue, 03 Mar 2026 09:30:00 +1000", "Message-ID: <m2@example.com>", "References: <m0@example.com>", "MIME-Version: 1.0", "Content-Type: multipart/alternative; boundary=\"alt\"", "",
@@ -358,6 +381,30 @@ namespace CapriDesktop
                 MailTools.Account = a;
                 bool err;
 
+                Need(a.WatchMinutes == 0, "email watch must be off on a new account");
+                InboxWatch watch = new InboxWatch(a);
+                using (MailBox box = MailBox.Open(a))
+                {
+                    box.Select("INBOX", true);
+                    Need(!box.OffersIdle() && watch.Count(box) == 0, "polling baseline should ignore existing mail");
+                }
+                imap.Messages[4] = imap.Messages[1];
+                imap.Idle = imap.IdleChange = true;
+                using (MailBox box = MailBox.Open(a))
+                {
+                    box.Select("INBOX", true);
+                    Need(box.OffersIdle() && box.WaitForChange(1000, CancellationToken.None), "IDLE did not finish on EXISTS");
+                    Need(watch.Count(box) == 1 && watch.Count(box) == 0, "new mail should count once");
+                    imap.IdleChange = false;
+                    Need(box.WaitForChange(40, CancellationToken.None), "IDLE timed refresh");
+                    Need(box.WaitForChange(20000, new CancellationToken(true)), "IDLE cancellation");
+                    imap.Epoch++;
+                    box.Select("INBOX", true);
+                    Need(watch.Count(box) == 0, "a rebuilt mailbox replayed mail");
+                }
+                imap.Messages.Remove(4);
+                imap.Idle = false;
+                checks.Add("PASS Email module watches read-only UIDs, skips old mail, supports polling, IDLE notification, refresh, cancellation and UIDVALIDITY reset");
                 string text = Reply(MailTools.Call("recent_mail", Args()), out err);
                 Need(!err && text.IndexOf("3 | 2026-03-04 08:00 | Bob <bob@example.com> | Report (unread)", StringComparison.Ordinal) >= 0, "recent mail line: " + text);
                 Need(text.IndexOf("2 | 2026-03-03 09:30 | José <jose@example.com> | Café menu (unread)", StringComparison.Ordinal) >= 0, "encoded sender and subject: " + text);
@@ -457,12 +504,13 @@ namespace CapriDesktop
                 Need(err && text == MailTools.NotSetUp, "no account says to set it up");
                 Need(MailTools.NotSetUp == "Email isn't set up yet. Set it up from Email's cog in Mods.", "setup message");
                 a.Password = "Sup3r-secret-pw";
+                a.WatchMinutes = 5;
                 a.Save(dir);
                 string file = File.ReadAllText(MailAccount.FilePath(dir));
                 Need(!file.Contains("Sup3r-secret-pw") && !file.Contains("me@example.com") && !file.Contains("127.0.0.1"), "the saved file is sealed whole, address and servers too: " + file.Substring(0, Math.Min(60, file.Length)));
                 Need(McpSignIn.Gated(Path.GetDirectoryName(dir)), "the account's folder lets in only this Windows user and the system");
                 MailAccount back = MailAccount.Load(dir);
-                Need(back != null && back.Address == "me@example.com" && back.ImapPort == imap.Port, "account loads back");
+                Need(back != null && back.WatchMinutes == 5 && back.Address == "me@example.com" && back.ImapPort == imap.Port, "account loads back");
                 Need(back.Password == "Sup3r-secret-pw", "password comes back, sealed to this PC");
                 MailAccount.Delete(dir);
                 checks.Add("PASS mail: no account asks for setup, Outlook is refused plainly, and the account is sealed whole for this Windows user, address, servers and app password, in a folder only they and the system can open");

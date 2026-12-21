@@ -3427,8 +3427,17 @@ namespace CapriDesktop
             message.Result = new IntPtr(1);
         }
 
+        private readonly VerticalPan pagePan = new VerticalPan();
+
         private void HandleMessage(ref Message message)
         {
+            int panDelta;
+            if ((message.Msg == 0x119 || message.Msg == 0x11a) && loaded && paged && pageView < PageNow
+                && pagePan.Read(ref message, Unit(), out panDelta))
+            {
+                ScrollPage(ShownScroll + panDelta);
+                return;
+            }
             if (message.Msg == 0x0231) { Point at = MouseAt(); grabbed = new Point(at.X - Left, at.Y - Top); moveFrames.Begin(at); DragSteps.Begin(); }
             // Only a drag by the mouse is paced: moved by the keyboard (Alt+Space, Move) the box Windows asked for stands.
             if (message.Msg == 0x0216 && windowMoving && LeftHeld()) { PaceMove(ref message); return; }
@@ -8911,7 +8920,7 @@ namespace CapriDesktop
 
             private static string Asked(string url)
             {
-                System.Net.HttpWebRequest ask = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
+                System.Net.HttpWebRequest ask = NetPolicy.Open(NetPolicy.Models, url);
                 ask.Method = "GET";
                 ask.Timeout = 4000;
                 ask.ReadWriteTimeout = 4000;

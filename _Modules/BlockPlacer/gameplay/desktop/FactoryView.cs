@@ -96,7 +96,13 @@ sealed partial class LandView
     sealed class RouteVisual
     {
         public readonly ModelVisual3D Root=new();
-        readonly List<(ModelVisual3D Model,MatrixTransform3D Pose,float Offset)> cars=[];
+        readonly List<(ModelVisual3D Model,MatrixTransform3D Pose,bool Wagon)> cars=[];
+        public Vector3? CarAt(int index){
+            var (model,pose,_)=cars[index];
+            var m=pose.Matrix;
+            return Root.Children.Contains(model)?new((float)m.OffsetX,(float)m.OffsetY,(float)m.OffsetZ):null;
+        }
+        public bool Shows(Valley.RailLight aspect)=>lamps.Any(l=>l.Lamp.Content==lenses[(int)aspect]);
         readonly List<(ModelVisual3D Lamp,Valley.Section? Section,bool Reverse)> lamps=[];
         Valley.Section? first;
         int sectionCount=-1;
@@ -141,9 +147,9 @@ sealed partial class LandView
             }
             Root.Content=b.Build().Terrain;
             // 10 blocks total, with room for drawgear and the two ends to swing.
-            if(route.Heavy){AddCar(2,true);AddCar(-2.9f,false);}
-            else AddCar(0,false);
-            void AddCar(float offset,bool cab){
+            if(route.Heavy)AddCar(true);
+            AddCar(false);
+            void AddCar(bool cab){
                 var pose=new MatrixTransform3D();
                 var model=new ModelVisual3D{Transform=pose};
                 if(route.Heavy){
@@ -160,7 +166,7 @@ sealed partial class LandView
                 }else{
                     var cart=new Batch();cart.Cart();model.Content=cart.Build().Terrain;
                 }
-                cars.Add((model,pose,offset));
+                cars.Add((model,pose,route.Heavy && !cab));
                 Root.Children.Add(model);
             }
         }
@@ -241,15 +247,15 @@ sealed partial class LandView
             }
             if(fittingRevision!=route.FittingRevision || sectionCount!=route.Signals.Count ||
                 first!=route.Signals.FirstOrDefault())Posts(route);
+            var train=route.Presentation(pulse);
             foreach(var (lamp,section,reverse) in lamps){
-                var state=section?.Aspect(reverse)??(route.Stopped || route.Drain?Valley.RailLight.Stop:
-                    !route.Home?Valley.RailLight.Reserved:Valley.RailLight.Clear);
+                var state=section?.Aspect(reverse)??train.Signal;
                 if(lamp.Content!=lenses[(int)state])lamp.Content=lenses[(int)state];
             }
-            float along=route.TrainCentre(route.DrawnCart(pulse));
-            if(route.Heavy && !route.Siding){
+            float along=train.Along;
+            if(route.Heavy && !train.Stabled){
                 spin.Angle=-along*32/Radius(false)*180/Math.PI;
-                freight.Content=route.Count>0?Load(Armoured):null;
+                freight.Content=train.Loaded?Load(Armoured):null;
                 if(Armoured){
                     double phase=-along*32/Radius(true);
                     drivers.Angle=phase*180/Math.PI;
@@ -257,13 +263,13 @@ sealed partial class LandView
                     crank.OffsetY=(4+Radius(true)+Math.Sin(phase)*9)/32;
                 }
             }
-            foreach(var (model,pose,offset) in cars){
-                if(route.Stabled){
+            foreach(var (model,pose,wagon) in cars){
+                if(train.Stabled){
                     if(Root.Children.Contains(model))Root.Children.Remove(model);
                     continue;
                 }
                 if(!Root.Children.Contains(model))Root.Children.Add(model);
-                var p=route.TrainPoint(along+offset);var v=route.TrainAxis(along+offset);
+                var (p,v)=wagon?train.Wagon:train.Front;
                 var m=Matrix3D.Identity;
                 m.Rotate(new(new(0,0,1),Math.Asin(Math.Clamp(v.Y,-1,1))*180/Math.PI));
                 m.Rotate(new(new(0,1,0),Math.Atan2(-v.Z,v.X)*180/Math.PI));
@@ -303,13 +309,17 @@ sealed partial class LandView
         }
         previewTrack.Content=b.Build().Terrain;View.Children.Add(previewTrack);
     }
+    internal IReadOnlyCollection<Valley.Route>? SharedTracks;
+    internal Vector3? RailCar(Valley.Route line,int index)=>trackModels[line].CarAt(index);
+    internal bool RailLamp(Valley.Route line,Valley.RailLight light)=>trackModels[line].Shows(light);
     void ShowRoutes(){
-        if(trackModels.Count==0 && !land.Routes.Any())return;
+        var routes=SharedTracks??land.Routes;
+        if(trackModels.Count==0 && !routes.Any())return;
         foreach(var (route,visual) in trackModels.ToArray()){
-            if(land.HasRoute(route))continue;
+            if(SharedTracks?.Contains(route)??land.HasRoute(route))continue;
             View.Children.Remove(visual.Root);trackModels.Remove(route);
         }
-        foreach(var route in land.Routes){
+        foreach(var route in routes){
             if(!trackModels.TryGetValue(route,out var visual)){
                 trackModels.Add(route,visual=new(route));View.Children.Insert(2,visual.Root);
             }

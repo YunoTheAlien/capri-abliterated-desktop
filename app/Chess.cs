@@ -358,6 +358,7 @@ namespace CapriDesktop
     {
         internal ChessMove Move = new ChessMove(-1, -1, 0);
         internal int Score, Depth, Worker;
+        internal int? PlayedScore;
         internal long Nodes, Milliseconds;
     }
 
@@ -367,13 +368,13 @@ namespace CapriDesktop
         internal ChessChoice Choice;
         internal Exception Error;
 
-        internal static ChessWork Start(ChessPosition position, string level, int seed)
+        internal static ChessWork Start(ChessPosition position, string level, int seed, ChessMove? review = null)
         {
             ChessWork work = new ChessWork();
             ChessPosition copy = position.Copy();
             ThreadPool.QueueUserWorkItem(delegate
             {
-                try { work.Choice = new ChessSearch(copy, level, new Random(seed), delegate { return work.Cancelled; }).Run(); }
+                try { work.Choice = new ChessSearch(copy, level, new Random(seed), delegate { return work.Cancelled; }).Run(review); }
                 catch (Exception error) { work.Error = error; }
                 finally { work.Done = true; }
             });
@@ -405,7 +406,7 @@ namespace CapriDesktop
         internal static int DepthFor(string level) { return level == "easy" ? 2 : level == "hard" ? 6 : 4; }
         internal static int TimeFor(string level) { return level == "easy" ? 250 : level == "hard" ? 2500 : 800; }
 
-        internal ChessChoice Run()
+        internal ChessChoice Run(ChessMove? review = null)
         {
             clock.Start();
             ChessChoice result = new ChessChoice { Worker = Thread.CurrentThread.ManagedThreadId };
@@ -426,12 +427,15 @@ namespace CapriDesktop
                         Poll();
                         ChessUndo undo = board.Push(move, true);
                         int value;
-                        try { value = -Search(depth - 1, -Mate - 1, level == "easy" ? Mate + 1 : -best, 1); }
+                        try { value = -Search(depth - 1, -Mate - 1, level == "easy" || review.HasValue && move.Same(review.Value) ? Mate + 1 : -best, 1); }
                         finally { board.Pop(undo); }
                         ranked.Add(new Ranked { Move = move, Score = value });
                         if (value > best) { best = value; bestMove = move; }
                     }
                     ranked.Sort(delegate(Ranked left, Ranked right) { return right.Score.CompareTo(left.Score); });
+                    // Only compare scores from the same completed depth, with a full search window for the played move.
+                    if (review.HasValue)
+                        foreach (Ranked line in ranked) if (line.Move.Same(review.Value)) result.PlayedScore = line.Score;
                     completed = ranked;
                     result.Move = bestMove; result.Score = best; result.Depth = depth;
                     if (Math.Abs(result.Score) > Mate - 128) break;

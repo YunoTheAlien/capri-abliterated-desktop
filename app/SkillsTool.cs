@@ -19,7 +19,8 @@ namespace CapriDesktop
         internal const string Description = "Build reflexes: small node graphs that run on their own while you play, faster than you can think, like pressing a key the moment something shows up. " +
             "action nodes lists what you can build with in this game; list and read show the reflexes saved for it; write saves one, name and its graph JSON in text, after checking it; " +
             "try runs one for 3 seconds of game time without touching anything and tells you what it would do; node saves a new node made from existing ones, its JSON in text; " +
-            "request asks for a sense or an action no node can do yet, its JSON in text. A refusal says why, so fix that and write again.";
+            "request asks for a sense or an action no node can do yet, its JSON in text. A refusal says why, so fix that and write again. " +
+            "For a single-action reflex only, optional lesson has start, success and failure labels (three detector names or three word: tokens). It waits for the start and checks the result before retrying.";
         internal const string Schema = "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"description\":\"What to do\",\"enum\":[\"nodes\",\"list\",\"read\",\"write\",\"try\",\"node\",\"request\"]}," +
             "\"name\":{\"type\":\"string\",\"description\":\"The reflex, node or request name\"},\"text\":{\"type\":\"string\",\"description\":\"The graph, node or request JSON\"}},\"required\":[\"action\"]}";
         private static readonly object writing = new object();
@@ -226,6 +227,7 @@ namespace CapriDesktop
             if (Encoding.UTF8.GetByteCount(json) > catalog.Rules.FileMost) { refused = "too-big: " + (catalog.Rules.FileMost / 1024) + " KB at most"; return null; }
             SkillsGraph graph = SkillsGraph.Load(json, catalog, out refused);
             if (graph == null) return null;
+            if (graph.Lesson != null) graph.Revision = SkillsLessons.Id(json);
             refused = Problem(graph);
             return refused == null ? graph : null;
         }
@@ -262,6 +264,19 @@ namespace CapriDesktop
         {
             int nodes = graph.Pages.Sum(p => p.Nodes.Count);
             if (nodes > NodesMost) return "too-many-nodes: " + nodes + ", " + NodesMost + " at most";
+            if (graph.Lesson != null)
+            {
+                int hands = 0;
+                bool trigger = false;
+                foreach (SkillsNode node in graph.Pages.SelectMany(p => p.Nodes))
+                {
+                    string hook = graph.Catalog.Find(node.Type).Hook ?? "";
+                    if (hook.StartsWith("hands.", StringComparison.Ordinal) && hook != "hands.letgo") hands++;
+                    if (hook == "eyes.seen" && string.Equals(SkillsData.Text(SkillsData.Field(node.Set, "label")),
+                        graph.Lesson[0], StringComparison.OrdinalIgnoreCase)) trigger = true;
+                }
+                if (!trigger || hands != 1) return "bad-lesson: use Seen with the start label and one hand action";
+            }
             return SkillsGraph.WaitlessLoop(graph);
         }
 

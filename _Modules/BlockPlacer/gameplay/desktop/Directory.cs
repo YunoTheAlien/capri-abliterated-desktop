@@ -47,21 +47,29 @@ public sealed partial class WorkshopWindow
         return stack;
     }
     int FoodShown=>(int)Math.Ceiling(Walker.Food);
-    FrameworkElement ConditionRings(int[] stats,bool hud=false,Resident? resident=null){
+    static FrameworkElement ResidentCondition(int armour,int hearts,int limit){
         var rings=new UniformGrid{Rows=1};
-        if(resident==null){
-            rings.Children.Add(Ring("Health",0,stats[0]+"/"+stats[0],1,"6CCF54",hud));
-            rings.Children.Add(Ring("Hunger",1,$"{FoodShown}/{ExplorerState.Full}",FoodShown/(double)ExplorerState.Full,"F8BA37",hud));
-        }else{
-            int hearts=resident.Person.Hearts[Seat];
-            rings.Children.Add(Ring("Friendship",0,$"{hearts}/5",hearts/5d,"6CCF54",hud));
-        }
+        rings.Children.Add(Ring("Friendship",0,$"{hearts}/{limit}",hearts/(double)limit,"6CCF54",false));
+        rings.Children.Add(Ring("Armour",2,armour.ToString(),Math.Min(1,armour/20d),"4CB5FF",false));
+        return ConditionPanel(rings);
+    }
+    FrameworkElement ConditionRings(int[] stats,bool hud=false){
+        var rings=new UniformGrid{Rows=1};
+        int health=Walker.Health(stats[0]);
+        rings.Children.Add(Ring("Health",0,health+"/"+stats[0],health/(double)stats[0],health*4<=stats[0]?"F55747":"6CCF54",hud));
+        rings.Children.Add(Ring("Hunger",1,$"{FoodShown}/{ExplorerState.Full}",FoodShown/(double)ExplorerState.Full,"F8BA37",hud));
         rings.Children.Add(Ring("Armour",2,stats[1].ToString(),Math.Min(1,stats[1]/20d),"4CB5FF",hud));
+        if(hud && AirShown>=0){
+            var bubbles=new Path{Width=17,Height=16,Stroke=Ink("C2F8FF"),StrokeThickness=1.5,
+                Data=Geometry.Parse("M 11,10 A 5,5 0 1 1 1,10 A 5,5 0 1 1 11,10 M 16,4 A 3,3 0 1 1 10,4 A 3,3 0 1 1 16,4 M 3,10 Q 3,8 5,8")};
+            rings.Children.Add(Ring("Breath",0,AirShown+"s",AirShown/10d,AirShown<=2?"F55747":"52DBEB",true,bubbles));
+        }
         return rings;
     }
-    FrameworkElement Condition(int[] stats,Resident? resident=null){
+    FrameworkElement Condition(int[] stats)=>ConditionPanel(ConditionRings(stats));
+    static FrameworkElement ConditionPanel(FrameworkElement rings){
         var column=new StackPanel();column.Children.Add(Compact("CONDITION",11,muted,true));
-        column.Children.Add(ConditionRings(stats,resident:resident));return Plate(column,3);
+        column.Children.Add(rings);return Plate(column,3);
     }
     void FitPanel(UIElement content,bool enlarge=false,double reserveHeight=0){
         if(content is FrameworkElement panelBody)
@@ -71,7 +79,7 @@ public sealed partial class WorkshopWindow
         var view=new Viewbox{Child=framed,Stretch=Stretch.Uniform,StretchDirection=enlarge?StretchDirection.Both:StretchDirection.DownOnly,MaxWidth=enlarge?875:944,
             HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
         string key=State.Page==BlockPlacer.Gameplay.Page.Storage?"Storage":panel switch{
-            PanelId.Video or PanelId.PlayerSettings or PanelId.Keys or PanelId.Sound or PanelId.Skins or PanelId.Creative or PanelId.Checkpoint=>"Settings",
+            PanelId.Video or PanelId.PlayerSettings or PanelId.Keys or PanelId.Sound or PanelId.Skins or PanelId.Company or PanelId.Creative or PanelId.Checkpoint=>"Settings",
             _=>panel.ToString()};
         overlay.Child=Floating(view,key);
     }
@@ -100,7 +108,9 @@ public sealed partial class WorkshopWindow
             columns.Children.Add(Plate(col,6));return col;
         }
         void Entry(StackPanel col,int icon,string label,Action? action=null){
-            var line=new DockPanel();line.Children.Add(label=="Field guide"?Sprite("navigation",2,34):label=="Crafting"?ItemArt(Tile.Table,34):Sprite("directory-icons",icon,34,5));
+            var line=new DockPanel();line.Children.Add(label switch{
+                "Field guide"=>Sprite("navigation",2,34),"Crafting"=>ItemArt(Tile.Table,34),
+                "Build"=>ItemArt(Tile.BuilderHammer,34),_=>Sprite("directory-icons",icon,34,5)});
             var arrow=Text("›",18,muted);DockPanel.SetDock(arrow,Dock.Right);line.Children.Add(arrow);
             line.Children.Add(Text(label,15,bright,true));
             var b=Pick(line,()=>action?.Invoke());
@@ -155,8 +165,10 @@ public sealed partial class WorkshopWindow
                 Entry(right,11,"Map",()=>OpenPanel(PanelId.Map));
             }else{
                 var mid=Section("CREATE");
+                Entry(mid,8,"Build",()=>OpenPanel(PanelId.Build));
                 Entry(mid,4,"Crafting",()=>OpenCraft());
-                Entry(mid,6,"Skin library");Entry(mid,7,"Block editor",EnterBlockEditor);Entry(mid,8,"Blueprinting");
+                Entry(mid,6,"Skin library");Entry(mid,7,"Block editor",EnterBlockEditor);
+                Entry(mid,8,"Blueprinting",()=>{draftPrint=null;noticePanel.Visibility=Visibility.Collapsed;OpenPanel(PanelId.Blueprinting);});
                 Entry(mid,5,"Animation Maker",()=>StartStudio(false));
                 mid.Children.Add(Text("RECENT",13,muted,true));
                 var recent=Walker.Bag.Keys.Reverse().Take(3).ToList();
@@ -196,6 +208,13 @@ public sealed partial class WorkshopWindow
                     mapKey=null;lastSky=-1;Changed();Navigate(ActionId.Resume);
                 });
                 menu.Children.Add(Compact("Separate packs and tames   ·   Crystal wildlife at night",13,muted));
+                if(!FlatTour && !stationTest && !practice && !reviewYard){
+                    menu.Children.Add(SectionBand("PLAY TOGETHER","Local and LAN"));
+                    Entry(menu,11,"Host "+Region,()=>OpenShared(true));
+                    Entry(menu,9,"Join game",()=>OpenShared(false));
+                    var hint=Text("Play on this PC or invite someone on your network. The guest uses the host’s Neon position and inventory.",13,muted);
+                    hint.TextWrapping=TextWrapping.Wrap;menu.Children.Add(hint);
+                }
             }
         }
         search.TextChanged+=(_,_)=>{

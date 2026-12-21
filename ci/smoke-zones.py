@@ -61,9 +61,10 @@ def changed_members(base):
                 touched.setdefault(path, set()).update(range(start - 1, start - 1 + max(count, 1)))
     names = set()
     for path, rows in touched.items():
-        full = os.path.join(TREE, path.replace("CapriSourceFiles/", "", 1)) if not os.path.isabs(path) else path
+        full = os.path.join(TREE, path.replace("_Modules/_Mainframe/", "", 1).replace("CapriSourceFiles/", "", 1)) if not os.path.isabs(path) else path
         if not os.path.exists(full):
-            full = os.path.join(os.path.dirname(TREE), path)
+            top = os.path.dirname(TREE)
+            full = os.path.join(os.path.dirname(top) if os.path.basename(top) == "_Modules" else top, path)
         if not full.endswith(".cs") or not os.path.exists(full):
             continue
         with open(full, encoding="utf-8-sig", errors="replace") as handle:

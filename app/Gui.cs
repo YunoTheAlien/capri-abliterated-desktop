@@ -264,7 +264,7 @@ namespace CapriDesktop
                 string[] labels = { "Mic: default", "Output: none yet", "Refresh", "Saved providers", "Mainframe: Ctrl + Alt + M (taken)" };
                 foreach (string value in pcValues) if (!ThisPc(value)) throw new Exception("The GUI maker would collect a value of this PC as a label: " + value);
                 foreach (string label in labels) if (ThisPc(label)) throw new Exception("The GUI maker would skip a real label: " + label);
-                string tables = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath) ?? "", "..", "CapriSourceFiles", "languages");
+                string tables = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath) ?? "", "..", "_Modules", "_Mainframe", "languages");
                 if (Directory.Exists(tables))
                     foreach (string file in Directory.GetFiles(tables, "gui-*.txt"))
                         foreach (string row in File.ReadAllLines(file, System.Text.Encoding.UTF8))

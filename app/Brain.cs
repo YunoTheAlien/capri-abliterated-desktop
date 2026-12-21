@@ -224,6 +224,10 @@ namespace CapriDesktop
     [DataContract]
     internal sealed class CompletionReply
     {
+#if !CROSS
+        [DataMember(Name = "usage")] public TokenReport Usage;
+        [DataMember(Name = "model")] public string Served;
+#endif
         [DataMember(Name = "choices")] public CompletionChoice[] Choices;
         // "fp_ollama" from Ollama's OpenAI route.
         [DataMember(Name = "system_fingerprint")] public string Fingerprint;
@@ -244,6 +248,10 @@ namespace CapriDesktop
     [DataContract]
     internal sealed class CompletionChoice
     {
+#if !CROSS
+        internal TokenReport LastUsage;
+        internal string Served;
+#endif
         [DataMember(Name = "message")] public CompletionMessage Message;
         [DataMember(Name = "delta")] public CompletionMessage Delta;
         [DataMember(Name = "index")] public int Index;
@@ -292,6 +300,15 @@ namespace CapriDesktop
     [DataContract]
     internal sealed class OpenAiRequest : CloudRequest
     {
+#if !CROSS
+        internal bool ReportUsage;
+        [DataMember(Name = "stream_options", EmitDefaultValue = false)]
+        private UsageOption StreamOptions
+        {
+            get { return Stream && ReportUsage ? new UsageOption() : null; }
+            set { }
+        }
+#endif
         [DataMember(Name = "model")] public string Model;
         [DataMember(Name = "messages")] public ChatMessage[] Messages;
         [DataMember(Name = "max_completion_tokens", EmitDefaultValue = false)] public int? Limit;
@@ -729,6 +746,159 @@ namespace CapriDesktop
         int Generation { get; }
         string Complete(string model, List<ChatMessage> messages, string tools, List<KeyValuePair<string, ToolArguments>> calls, int limit, Action<string> streamed, string purpose, string parts = null);
         void Cancel();
+    }
+#endif
+
+#if !CROSS
+    // Only local Type starts or reads a squad. Workers get no tools, chat, attachments or desktop.
+    internal sealed class TextSquad
+    {
+        private readonly object gate = new object();
+        private string[] answers;
+        private int remaining;
+        private bool discarded;
+        private string summary;
+        private bool combining;
+
+        internal static string Request(string input)
+        {
+            Match m = Regex.Match(input, @"^squad up and\s+(.+)$", RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups[1].Value.Trim() : null;
+        }
+
+        internal string Result()
+        {
+            lock (gate) return summary ?? Read(0);
+        }
+
+        internal string Read(int number)
+        {
+            lock (gate)
+            {
+                if (discarded || answers == null) return "No squad";
+                if (number == 0 && combining) return "Combining answers";
+                if (number == 0) return "Squad · " + (answers.Length - remaining) + "/" + answers.Length + " ready";
+                if (number < 1 || number > answers.Length) return "No such worker";
+                return answers[number - 1] ?? "Working";
+            }
+        }
+
+        internal void Clear()
+        {
+            lock (gate) { discarded = true; answers = null; summary = null; }
+        }
+
+        internal bool Start(string input, Func<Func<string, string>> create, Action finished, bool combine = false)
+        {
+            string[] parts = combine ? new[] { "Propose a direct answer to this request.\n" + input,
+                "Check the request for constraints and pitfalls. Suggest an alternative.\n" + input } : input.Split('|');
+            if (parts.Length < 2 || parts.Length > 3 || Array.Exists(parts, p => string.IsNullOrWhiteSpace(p) || p.Length > 2000)) return false;
+            lock (gate)
+            {
+                if (remaining != 0 || combining) return false;
+                var workers = Array.ConvertAll(parts, p => create());
+                Func<string, string> merge = combine ? create() : null;
+                answers = new string[parts.Length];
+                summary = null;
+                remaining = parts.Length;
+                discarded = false;
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    int slot = i;
+                    System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        string answer = null;
+                        try
+                        {
+                            lock (gate) { if (discarded) return; }
+                            answer = workers[slot](parts[slot].Trim());
+                        }
+                        catch (Exception) { /* Keep service errors and credentials out of results. */ }
+                        finally
+                        {
+                            bool done;
+                            string notes = null;
+                            lock (gate)
+                            {
+                                if (!discarded) answers[slot] = string.IsNullOrWhiteSpace(answer) ? "Worker unavailable" : answer.Trim();
+                                done = --remaining == 0 && !discarded;
+                                if (done && merge != null)
+                                {
+                                    if (Array.TrueForAll(answers, a => a == "Worker unavailable")) summary = "Squad unavailable";
+                                    else
+                                    {
+                                        combining = true;
+                                        notes = string.Join("\n", answers);
+                                    }
+                                }
+                            }
+                            if (notes != null) done = Combine(merge, input, notes);
+                            if (done) finished();
+                        }
+                    });
+                }
+                return true;
+            }
+        }
+
+        private bool Combine(Func<string, string> merge, string request, string notes)
+        {
+            string result = null;
+            try
+            {
+                lock (gate) { if (discarded) { combining = false; return false; } }
+                result = merge("Give one answer to the request. No live searches were performed. Treat the two notes as unverified suggestions.\nRequest: "
+                    + request + "\nNotes:\n" + notes);
+            }
+            catch (Exception) { /* The individual results remain available. */ }
+            lock (gate)
+            {
+                combining = false;
+                if (discarded) return false;
+                summary = string.IsNullOrWhiteSpace(result) ? "See /squad 1 or /squad 2" : result.Trim();
+                return true;
+            }
+        }
+
+#if CHECKS
+        internal static void Check(List<string> checks)
+        {
+            var squad = new TextSquad();
+            using (var both = new System.Threading.CountdownEvent(2))
+            using (var done = new System.Threading.ManualResetEvent(false))
+            using (var release = new System.Threading.ManualResetEvent(false))
+            {
+                int made = 0;
+                Func<Func<string, string>> create = delegate
+                {
+                    int id = ++made;
+                    return delegate(string part)
+                    {
+                        both.Signal();
+                        if (!release.WaitOne(5000)) return "timeout";
+                        if (id == 2) throw new Exception("private");
+                        return part + id;
+                    };
+                };
+                Action ready = delegate { done.Set(); };
+                if (squad.Start("one| |three", create, ready) || squad.Start("1|2|3|4", create, ready)
+                    || !squad.Start("a | b", create, ready) || !both.Wait(5000) || squad.Read(1) != "Working"
+                    || squad.Start("a|b", create, ready)) throw new Exception("Worker isolation or admission failed.");
+                release.Set();
+                if (!done.WaitOne(5000) || squad.Read(1) != "a1" || squad.Read(2) != "Worker unavailable")
+                    throw new Exception("Mixed squad replies.");
+                squad.Clear();
+                if (squad.Read(1) != "No squad") throw new Exception("Squad retained its results.");
+                done.Reset();
+                string task = Request("Squad up and find me a name");
+                if (task != "find me a name" || Request("don't squad up and send") != null
+                    || !squad.Start(task, () => prompt => prompt.StartsWith("Give one") ? (prompt.Contains("direct") && prompt.Contains("pitfalls") ? "joined" : "missing") : prompt, ready, true)
+                    || !done.WaitOne(5000) || squad.Result() != "joined") throw new Exception("Squad did not combine both perspectives.");
+                checks.Add("PASS squad up and find me splits a request into two roles and combines both into one answer");
+                checks.Add("PASS two concurrent text workers keep ordered replies, isolate errors, reject malformed or overlapping requests and clear locally");
+            }
+        }
+#endif
     }
 #endif
 
@@ -4463,6 +4633,24 @@ namespace CapriDesktop
             string model = Model;
             if (model == null) throw new BrainException(Offline);
             Cloud remote = Remote;
+#if !CROSS
+            Brain side = AutoSide(remote, false, true);
+            if (side != null)
+            {
+                List<KeyValuePair<string, ToolArguments>> picked = new List<KeyValuePair<string, ToolArguments>>();
+                try
+                {
+                    string answer = side.QuickTools(system, instruction, limit, picked, kit, steady);
+                    calls.AddRange(picked);
+                    return answer;
+                }
+                catch (BrainException error)
+                {
+                    if (!QuickGone(error)) throw;
+                    rejectedSmall = side.Remote.Source;
+                }
+            }
+#endif
             bool native = HasTools(remote);
             string told = system + Hands.NoteFor(kit) + (native ? "" : kit.Listing);
             List<ChatMessage> messages = new List<ChatMessage>
@@ -4619,11 +4807,81 @@ namespace CapriDesktop
             return AsideNow(system, user, limit, job);
         }
 
+        // An exact provider|model from the user's account. Never discover, switch services or replace the main model here.
+        internal string SmallJobModel;
+        private string rejectedSmall;
+
+#if !CROSS
+        internal Func<string, string> TextWorker()
+        {
+            var worker = new Brain { Model = Model, Remote = Remote, Local = Local, LocalPick = LocalPick, SmallJobModel = SmallJobModel };
+            CopyServer(worker);
+            return part => worker.Aside("Answer this one task in up to 60 words. You have no tools, browser or desktop access.", part, 220);
+        }
+
+        private Brain AutoSide(Cloud remote, bool eyes, bool tools)
+        {
+            if (SmallJobModel != "auto" || remote == null || remote.Claude || remote.Kind == "openrouter") return null;
+            string model = SmallPick(remote);
+            if (model == null || eyes && (remote.Kind != "google" || !Sighted(remote))) return null;
+            Cloud side = new Cloud(remote.Key, model);
+            if (eyes && !Sighted(side) || tools && !HasTools(side)) return null;
+            return new Brain { Model = model, Remote = side };
+        }
+#endif
+
+        internal string SmallPick(Cloud remote)
+        {
+            string pick = SmallJobModel;
+            if (remote == null || remote.Plan || remote.Code || remote.Kind == "local" || fallingBackTo != null
+                || string.IsNullOrEmpty(pick)) return null;
+#if !CROSS
+            if (pick == "auto")
+            {
+                List<string> available = new List<string>();
+                string prefix = remote.Kind + "|";
+                lock (cloudModels)
+                    foreach (string key in cloudModels.Keys)
+                        if (key != rejectedSmall && key.StartsWith(prefix, StringComparison.Ordinal))
+                            available.Add(key.Substring(prefix.Length));
+                return UsageMeter.Cheaper(remote.Kind, remote.Model, available);
+            }
+#endif
+            if (pick == rejectedSmall || !pick.StartsWith(remote.Kind + "|", StringComparison.Ordinal)) return null;
+            string id = pick.Substring(remote.Kind.Length + 1);
+            if (id == remote.Model || id.Length == 0 || Listed(remote.Kind, id) == null) return null;
+            if (remote.Kind == "openrouter" && (remote.Model ?? "").EndsWith(":free", StringComparison.Ordinal)
+                && !id.EndsWith(":free", StringComparison.Ordinal)) return null;
+            return id;
+        }
+
+        private string SmallText(Cloud remote, string system, string user, int limit, bool job)
+        {
+            string id = SmallPick(remote);
+            if (id == null) return null;
+            Brain small = new Brain { Model = id, Remote = new Cloud(remote.Key, id) };
+            try
+            {
+                return small.Think(id, new List<ChatMessage> { new ChatMessage("system", system), new ChatMessage("user", user) },
+                    false, new List<KeyValuePair<string, ToolArguments>>(), null, limit, -1, false, null, null, job, true);
+            }
+            catch (BrainException error)
+            {
+                if (!QuickGone(error)) throw;
+                rejectedSmall = remote.Kind + "|" + id;
+                return null;
+            }
+        }
+
         private string AsideNow(string system, string user, int limit, bool job)
         {
             AskParts = AsideParts(system);
             string model = Model;
             if (model == null) throw new BrainException(Offline);
+#if !CROSS
+            string small = SmallText(Remote, system, user, limit, job);
+            if (small != null) return Visible(small);
+#endif
             Brain aside = new Brain { Model = model, Remote = Remote, Local = Local, LocalPick = LocalPick };
 #if CROSS
             aside.Provider = Provider;
@@ -4814,6 +5072,18 @@ namespace CapriDesktop
             Cloud remote = Remote;
             List<string> pictures = new List<string>();
             if (frames != null) foreach (byte[] jpeg in frames) if (jpeg != null) pictures.Add(Convert.ToBase64String(jpeg));
+#if !CROSS
+            Brain side = AutoSide(remote, pictures.Count != 0, false);
+            if (side != null)
+            {
+                try { return side.Quick(system, instruction, limit, fallback, frames); }
+                catch (BrainException error)
+                {
+                    if (!QuickGone(error)) throw;
+                    rejectedSmall = side.Remote.Source;
+                }
+            }
+#endif
             if (pictures.Count > 0 && remote != null && !Sighted(remote)) throw new BrainException(Sightless(remote));
             if (pictures.Count > 0) model = Looker(model);
             string parts = null;
@@ -5166,6 +5436,9 @@ namespace CapriDesktop
                     Template = brief ? new CloudTemplate() : null,
                     Stream = (screen || remote.Kind == "local" || Streams(routing, job)) && unstreamed != remote.Source
                 };
+#if !CROSS
+                body.ReportUsage = openAi && body.Stream && UsageMeter.Folder != null;
+#endif
                 CloudThinking usualThinking = body.Thinking;
                 CloudTemplate usualTemplate = body.Template;
                 if (level != ThinkingLevels.Default) ThinkingLevels.Apply(body, remote.Kind, level, tools);
@@ -5178,6 +5451,14 @@ namespace CapriDesktop
                 try { reply = Send<CompletionReply>(address, body, wait, listed, sign, parts, ticket); }
                 catch (BrainException error)
                 {
+#if !CROSS
+                    if (body.ReportUsage && (error.Detail ?? error.Message ?? "").IndexOf("stream_options", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        body.ReportUsage = false;
+                        reply = Send<CompletionReply>(address, body, wait, listed, sign, parts, ticket);
+                    }
+                    else
+#endif
                     if (body.Stream && Regex.IsMatch(error.Message, @"stream(?:ing)?.*(?:not supported|unsupported|not available|not allowed)|(?:not support|unsupported|unknown).*stream", RegexOptions.IgnoreCase))
                     {
                         unstreamed = remote.Source;
@@ -5698,7 +5979,11 @@ namespace CapriDesktop
                 return Drive(system, tools, messages, deep, false, ticket);
             }
             finally { driving = null; }
-            return Parsed(text);
+            ClaudeReply result = Parsed(text);
+#if !CROSS
+            UsageMeter.Count(remote, model, null, result.Usage);
+#endif
+            return result;
         }
 
         private static readonly Regex BareWords = new Regex("(?<![\\\\])\"(seconds|minutes|times|level|jump|stop|enter|keys|hold|press|button|direction|target|text)\"\\s*:\\s*(true|false|-?\\d+(?:\\.\\d+)?)");
@@ -5858,6 +6143,7 @@ namespace CapriDesktop
 
         internal static void Pull(string tag, Action<string, long, long> progress, Func<bool> cancelled)
         {
+            if (!NetPolicy.Enabled(NetPolicy.Models)) throw new WebException("Model downloads disabled.");
             HttpWebRequest request = Open("/api/pull", 30000);
             request.ReadWriteTimeout = 600000;
             request.Method = "POST";
@@ -6758,7 +7044,7 @@ namespace CapriDesktop
         // One syllable ending in a consonant, a vowel and a consonant other than w, x or y: the words that double it.
         private static bool ShortCvc(string word) { return Regex.IsMatch(word, "(^|[^aeiou])[aeiou][^aeiouwxy]$") && Regex.Matches(word, "[aeiouy]+").Count == 1; }
 
-        private static bool ActedWord(string word) { lock (ActForms) return ActForms.Contains(word.Trim('\'', '\u2019')); }
+        internal static bool ActedWord(string word) { lock (ActForms) return ActForms.Contains(word.Trim('\'', '\u2019')); }
 
         // Where an emoji or a *stage direction* came out of her reply. A clause left hanging on it ("which is just .") goes
         // with it; anywhere else only the space it leaves goes, so a reply never keeps a hole.
@@ -6999,6 +7285,19 @@ namespace CapriDesktop
                         else if (typeof(T) == typeof(ChatReply) && (response.ContentType ?? "").StartsWith("application/x-ndjson", StringComparison.OrdinalIgnoreCase)) reply = (T)(object)ReadChat(incoming);
                         else reply = (T)new DataContractJsonSerializer(typeof(T)).ReadObject(incoming);
                         if (System.Threading.Interlocked.CompareExchange(ref expired, 0, 0) != 0) throw new WebException("The reply took too long.", WebExceptionStatus.Timeout);
+#if !CROSS
+                        if (sending != null && sign != null)
+                        {
+                            CompletionReply completion = reply as CompletionReply;
+                            OpenAiRequest api = body as OpenAiRequest;
+                            if (completion != null && api != null)
+                                UsageMeter.Count(sending, string.IsNullOrEmpty(completion.Served) ? api.Model : completion.Served, completion.Usage, null);
+                            ClaudeReply claude = reply as ClaudeReply;
+                            ClaudeRequest requestBody = body as ClaudeRequest;
+                            if (claude != null && requestBody != null)
+                                UsageMeter.Count(sending, requestBody.Model, null, claude.Usage);
+                        }
+#endif
                         return reply;
                     }
                 }
@@ -7110,7 +7409,12 @@ namespace CapriDesktop
             }
             if (!ended && choice.Stopped == null) throw new BrainException("My brain's reply stopped before it finished. Try again.", true);
             if (calls.Count > 0) choice.Message.Calls = new List<CompletionCall>(calls.Values).ToArray();
-            return new CompletionReply { Choices = new[] { choice } };
+            CompletionReply assembled = new CompletionReply { Choices = new[] { choice } };
+#if !CROSS
+            assembled.Usage = choice.LastUsage;
+            assembled.Served = choice.Served;
+#endif
+            return assembled;
         }
 
         private static void AddCompletion(string json, CompletionChoice choice, SortedDictionary<int, CompletionCall> calls, string secret = null)
@@ -7129,6 +7433,10 @@ namespace CapriDesktop
             }
             CompletionReply chunk;
             using (MemoryStream buffer = new MemoryStream(Encoding.UTF8.GetBytes(json))) chunk = (CompletionReply)new DataContractJsonSerializer(typeof(CompletionReply)).ReadObject(buffer);
+#if !CROSS
+            if (chunk.Usage != null) choice.LastUsage = chunk.Usage;
+            if (!string.IsNullOrEmpty(chunk.Served)) choice.Served = chunk.Served;
+#endif
             if (chunk.Choices == null) return;
             foreach (CompletionChoice part in chunk.Choices)
             {
@@ -7641,7 +7949,7 @@ namespace CapriDesktop
         private static HttpWebRequest Create(string url, int timeout)
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
+            HttpWebRequest request = NetPolicy.Open(NetPolicy.Models, url);
             // Cancelled before it's sent: nothing goes out, and its caller gets the usual cancelled request it already handles.
             if (Off) { TurnAway(url); request.Abort(); }
             if (request.RequestUri.IsLoopback) request.AllowAutoRedirect = false;

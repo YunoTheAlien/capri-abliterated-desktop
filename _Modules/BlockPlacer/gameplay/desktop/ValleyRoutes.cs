@@ -138,13 +138,14 @@ internal sealed class ValleyRoute
         }
         return dist;
     }
-    internal bool Pulse(Vector3 p,float heading){
+    internal bool Pulse(Vector3 p,float heading,int damage=1){
         int at=Cell(p),dir=Facing(heading);
         for(int i=0;i<=2;i++,at+=dir){
             if(!Free(at))break;
             var hit=Slimes.Find(s=>Cell(s.Position(this))==at);
             if(hit==null)continue;
-            if(--hit.Hp<=0)Slimes.Remove(hit);
+            hit.Hp-=damage;
+            if(hit.Hp<=0)Slimes.Remove(hit);
             hit.Wait=1.15f;
             return true;
         }

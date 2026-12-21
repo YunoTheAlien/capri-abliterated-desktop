@@ -273,6 +273,63 @@ namespace CapriDesktop
         }
     }
 
+    // Windows sends screen coordinates, including the inertial tail. Use the same
+    // units as the destination and carry sub-pixel motion across small updates.
+    internal sealed class VerticalPan
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Config { internal uint Id, Want, Block; }
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Info
+        {
+            internal uint Size, Flags, Id;
+            internal IntPtr Target;
+            internal short X, Y;
+            internal uint Instance, Sequence;
+            internal ulong Arguments;
+            internal uint Extra;
+        }
+        [DllImport("user32.dll")] private static extern bool SetGestureConfig(IntPtr window, uint reserved, uint count, ref Config config, uint size);
+        [DllImport("user32.dll")] private static extern bool GetGestureInfo(IntPtr handle, ref Info info);
+        [DllImport("user32.dll")] private static extern bool CloseGestureInfoHandle(IntPtr handle);
+        private const int Gesture = 0x119, Notify = 0x11a;
+        private const uint Pan = 4, Begin = 1, End = 4;
+        private bool active;
+        private int last;
+        private double remainder;
+
+        internal int Step(int y, uint flags, float scale)
+        {
+            bool start = !active || (flags & Begin) != 0;
+            double delta = start ? 0 : remainder + (last - y) / (double)scale;
+            last = y;
+            active = (flags & End) == 0;
+            int whole = (int)delta;
+            remainder = delta - whole;
+            return whole;
+        }
+
+        internal bool Read(ref Message message, float scale, out int delta)
+        {
+            delta = 0;
+            if (message.Msg == Notify)
+            {
+                active = false;
+                Config config = new Config { Id = Pan, Want = 1 | 2 | 8 | 16, Block = 4 };
+                SetGestureConfig(message.HWnd, 0, 1, ref config, (uint)Marshal.SizeOf(typeof(Config)));
+                return false;
+            }
+            if (message.Msg != Gesture) return false;
+            Info info = new Info { Size = (uint)Marshal.SizeOf(typeof(Info)) };
+            if (!GetGestureInfo(message.LParam, ref info) || info.Id != Pan) return false;
+            // Windows owns the handle for messages passed on to DefWindowProc.
+            CloseGestureInfoHandle(message.LParam);
+            delta = Step(info.Y, info.Flags, scale);
+            message.Result = IntPtr.Zero;
+            return true;
+        }
+    }
+
     // A panel that scrolls without Windows' own bar on it. AutoScroll still does the scrolling, so the wheel
     // and the keyboard are unchanged; the bar itself is told to stay hidden every time Windows works out the
     // panel's frame, which is the one moment it would otherwise put it back.
@@ -280,6 +337,7 @@ namespace CapriDesktop
     {
         [DllImport("user32.dll")] private static extern bool ShowScrollBar(IntPtr window, int bar, bool show);
 
+        private readonly VerticalPan pan = new VerticalPan();
         private const int WmNcCalcSize = 0x0083;
         private const int BothBars = 3;
 
@@ -292,6 +350,12 @@ namespace CapriDesktop
 
         protected override void WndProc(ref Message message)
         {
+            int delta;
+            if ((message.Msg == 0x119 || message.Msg == 0x11a) && DisplayRectangle.Height > ClientSize.Height && pan.Read(ref message, 1, out delta))
+            {
+                PanBy(delta);
+                return;
+            }
             if (message.Msg == WmNcCalcSize && IsHandleCreated) ShowScrollBar(Handle, BothBars, false);
             base.WndProc(ref message);
         }
@@ -318,6 +382,15 @@ namespace CapriDesktop
             GlideBy(-e.Delta * notch / 120);
             HandledMouseEventArgs handled = e as HandledMouseEventArgs;
             if (handled != null) handled.Handled = true;
+        }
+
+        internal void PanBy(int delta)
+        {
+            glide.Stop();
+            heading = -1;
+            int limit = DisplayRectangle.Height - ClientSize.Height;
+            AutoScrollPosition = new Point(-AutoScrollPosition.X, Math.Max(0, Math.Min(limit, delta - AutoScrollPosition.Y)));
+            Moved();
         }
 
         // Ease towards a point that many pixels further on; a notch while it moves adds to where it is heading.
@@ -400,6 +473,18 @@ namespace CapriDesktop
                 if (-list.AutoScrollPosition.Y != reach) throw new Exception("A glide past the end stopped at " + (-list.AutoScrollPosition.Y) + ", not the end " + reach + ".");
                 go(-100000, 0);
                 if (-list.AutoScrollPosition.Y != 0) throw new Exception("A glide past the top stopped at " + (-list.AutoScrollPosition.Y) + ".");
+                list.GlideBy(250);
+                list.PanBy(list.pan.Step(-20, 1, 2));
+                list.PanBy(list.pan.Step(-21, 0, 2));
+                list.PanBy(list.pan.Step(-101, 2, 2));
+                list.PanBy(list.pan.Step(-102, 4, 2));
+                if (list.Gliding || -list.AutoScrollPosition.Y != 41 || list.pan.Step(200, 0, 1) != 0)
+                    throw new Exception("A pan lost movement, carried the last gesture or left the wheel running.");
+                list.PanBy(99999);
+                if (-list.AutoScrollPosition.Y != reach) throw new Exception("Pan overran the end.");
+                list.PanBy(-99999);
+                if (list.AutoScrollPosition.Y != 0) throw new Exception("Pan overran the start.");
+                checks.Add("PASS finger panning takes over a glide, carries fractional movement, resets and stops at both ends");
                 checks.Add("PASS her lists glide on the wheel: " + down.Count + " frames to 360 px in " + ms.ToString("0") + " ms (" + rate.ToString("0") + " a second, the clock on 1 ms waits while it moved), and they stop exactly at the end and the top");
             }
         }

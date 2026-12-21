@@ -67,17 +67,29 @@ namespace CapriDesktop
                 if (NativeGameId(Folder) || NativeGameId(Id))
                 {
                     if (WebSha != null || WebSize != 0 || WebManifest != null) return false;
-                    if (string.Equals(Folder, "block-placer", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(Id, "block-placer", StringComparison.OrdinalIgnoreCase))
-                        return Folder == "block-placer" && FileName == "block-placer.neon-code" &&
+                    if (GameApp((Folder ?? "").ToLowerInvariant()) != null || GameApp((Id ?? "").ToLowerInvariant()) != null)
+                        return GameApp(Folder) != null && FileName == Folder + ".neon-code" &&
                             Tag != null && GameSha != null && GameSize > 0;
                 }
                 return true;
             }
         }
 
+        internal static string GameApp(string id)
+        {
+            switch (id)
+            {
+                case "block-placer": return "BlockPlacer";
+                case "neoni-house": return "NeoniHouse";
+                case "neoni-town": return "NeoniTown";
+                case "neoni-world": return "neoniWorld";
+                default: return null;
+            }
+        }
+
         internal static bool NativeGameId(string id)
         {
+            if (GameApp((id ?? "").ToLowerInvariant()) != null) return true;
             switch ((id ?? "").ToLowerInvariant())
             {
                 case "block-placer": case "neoni": case "neon-town": case "neoni-town": case "neoni-dive": return true;
@@ -119,6 +131,8 @@ namespace CapriDesktop
         private const long Largest = 96L * 1024 * 1024;
         // A mod's own pictures sent in parts may be larger: Neoni's are about 553 MB, with room to grow to twice that.
         internal const long LargestArt = 1024L * 1024 * 1024;
+        // Only multipart native games can exceed the normal download limit.
+        internal const long LargestGame = 192L * 1024 * 1024;
         private const int LargestPart = 45000000; // Decimal MB, shared with the store splitter.
         private const int ManifestLimit = 10000;
         private static readonly Regex PartHash = new Regex(@"\A[a-f0-9]{64}\z");
@@ -135,7 +149,7 @@ namespace CapriDesktop
         private static readonly Regex PreviewFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/preview\.png$");
         private static readonly Regex WebFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/web\.zip$");
         private static readonly Regex ArtFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/art\.zip$");
-        private static readonly Regex GameFile = new Regex(@"^mods/(block-placer)/game\.zip$");
+        private static readonly Regex GameFile = new Regex(@"^mods/(block-placer|neoni-house|neoni-town|neoni-world)/game\.zip$");
         internal const long LargestWeb = Largest;
         private static readonly Regex ReadmeFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/((?i:README\.md))$");
         // The README lines View has read this session, by folder. Reads finish on worker threads, so it's locked.
@@ -426,7 +440,7 @@ namespace CapriDesktop
             Dictionary<string, string> previews = new Dictionary<string, string>();
             Dictionary<string, string> readmes = new Dictionary<string, string>();
             Dictionary<string, TreeEntry> webs = new Dictionary<string, TreeEntry>(), arts = new Dictionary<string, TreeEntry>();
-            TreeEntry game = null;
+            var games = new Dictionary<string, TreeEntry>(StringComparer.Ordinal);
             HashSet<string> incomplete = new HashSet<string>();
             foreach (TreeEntry entry in tree.Entries ?? new TreeEntry[0])
             {
@@ -437,13 +451,12 @@ namespace CapriDesktop
                 if (native) match = GameFile.Match(entry.Path);
                 if (!match.Success) continue;
                 string folder = match.Groups[1].Value;
-                Dictionary<string, TreeEntry> files = web.Success ? webs : arts;
+                Dictionary<string, TreeEntry> files = native ? games : web.Success ? webs : arts;
                 bool valid = entry.Type == "multipart" ? tag != null && PartHash.IsMatch(entry.Manifest ?? "")
                     : entry.Type == "blob" && entry.Manifest == null;
-                long most = !web.Success && !native && entry.Type == "multipart" ? LargestArt : LargestWeb;
-                if (!valid || entry.Size <= 0 || entry.Size > most || !Blob.IsMatch(entry.Sha ?? "") || (native ? game != null : files.ContainsKey(folder)))
+                long most = entry.Type != "multipart" || web.Success ? LargestWeb : native ? LargestGame : LargestArt;
+                if (!valid || entry.Size <= 0 || entry.Size > most || !Blob.IsMatch(entry.Sha ?? "") || files.ContainsKey(folder))
                     incomplete.Add(folder);
-                else if (native) game = entry;
                 else files[folder] = entry;
             }
             foreach (TreeEntry entry in tree.Entries ?? new TreeEntry[0])
@@ -476,7 +489,8 @@ namespace CapriDesktop
                 TreeEntry page, pictures;
                 webs.TryGetValue(match.Groups[1].Value, out page);
                 arts.TryGetValue(match.Groups[1].Value, out pictures);
-                TreeEntry payload = entry.Path == "mods/block-placer/block-placer.neon-code" ? game : null;
+                TreeEntry payload;
+                games.TryGetValue(match.Groups[1].Value, out payload);
                 found.Add(new ModListing { Folder = match.Groups[1].Value, FileName = match.Groups[2].Value, Sha = entry.Sha, Size = entry.Size, PreviewSha = previewSha, ReadmeName = readmeName, Tag = tag,
                     GameSha = payload == null ? null : payload.Sha, GameSize = payload == null ? 0 : payload.Size, GameManifest = payload == null ? null : payload.Manifest,
                     ManifestSha = entry.Manifest, WebSha = page == null ? null : page.Sha, WebSize = page == null ? 0 : page.Size, WebManifest = page == null ? null : page.Manifest,
@@ -884,9 +898,9 @@ namespace CapriDesktop
 
         // Parts written to the file as each arrives, never the whole in memory; the git hash is taken as they go and a file
         // that ends up different is deleted.
-        private static void JoinPartsTo(string url, string file, long size, string digest, string sha, string into)
+        private static void JoinPartsTo(string url, string file, long size, string digest, string sha, string into, long limit)
         {
-            PackManifest manifest = ReadManifest(url, file, size, digest, LargestArt);
+            PackManifest manifest = ReadManifest(url, file, size, digest, limit);
             bool whole = false;
             try
             {
@@ -920,10 +934,11 @@ namespace CapriDesktop
             else bytes = got == null ? Get(FileAt(listing, listing.FileName), Largest) : GetTold(FileAt(listing, listing.FileName), Largest, got);
             if (!Matches(bytes, listing)) throw new ModException(listing.FileName + " didn't match what the directory listed, so it wasn't installed.");
             byte[] web = Extra(listing, Mods.WebZip, listing.WebSize, listing.WebSha, listing.WebManifest);
-            // Pictures sent in parts go straight to the file; only they may be over the usual limit.
+            // Stream multipart pictures and games directly into the download folder.
             bool parted = listing.ArtSha != null && listing.ArtManifest != null;
             byte[] art = parted ? null : Extra(listing, Mods.ArtZip, listing.ArtSize, listing.ArtSha, listing.ArtManifest);
-            byte[] game = Extra(listing, Mods.GameZip, listing.GameSize, listing.GameSha, listing.GameManifest);
+            bool partedGame = listing.GameSha != null && listing.GameManifest != null;
+            byte[] game = partedGame ? null : Extra(listing, Mods.GameZip, listing.GameSize, listing.GameSha, null);
             string folder = Path.Combine(under, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             string file = Path.Combine(folder, Path.GetFileName(listing.FileName));
@@ -933,9 +948,12 @@ namespace CapriDesktop
                 if (web != null) File.WriteAllBytes(Path.Combine(folder, Mods.WebZip), web);
                 if (art != null) File.WriteAllBytes(Path.Combine(folder, Mods.ArtZip), art);
                 if (game != null) File.WriteAllBytes(Path.Combine(folder, Mods.GameZip), game);
+                if (partedGame)
+                    JoinPartsTo(FileAt(listing, Mods.GameZip), listing.Folder + "-" + Mods.GameZip, listing.GameSize,
+                        listing.GameManifest, listing.GameSha, Path.Combine(folder, Mods.GameZip), LargestGame);
                 if (parted)
                 {
-                    try { JoinPartsTo(FileAt(listing, Mods.ArtZip), listing.Folder + "-" + Mods.ArtZip, listing.ArtSize, listing.ArtManifest, listing.ArtSha, Path.Combine(folder, Mods.ArtZip)); }
+                    try { JoinPartsTo(FileAt(listing, Mods.ArtZip), listing.Folder + "-" + Mods.ArtZip, listing.ArtSize, listing.ArtManifest, listing.ArtSha, Path.Combine(folder, Mods.ArtZip), LargestArt); }
                     catch (ModException) { throw new ModException(listing.Title + " could not be installed because " + Mods.ArtZip + " did not match the directory."); }
                 }
             }
@@ -1288,7 +1306,7 @@ namespace CapriDesktop
         private static byte[] Fetch(string url, long most, int wait, int readWait, Action<long> got)
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
+            HttpWebRequest request = NetPolicy.Open(NetPolicy.Mods, url);
             request.UserAgent = CapriDesktop.Anon.Agent;
             request.Accept = "application/octet-stream";
             request.Timeout = wait;

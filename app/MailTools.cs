@@ -1,12 +1,89 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Threading;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
 namespace CapriDesktop
 {
+    // Owned by the Email starter. The companion only receives an unread count, never mail text or credentials.
+    internal sealed class InboxWatch
+    {
+        internal readonly MailAccount Account;
+        internal readonly int Minutes;
+        private readonly CancellationTokenSource stop = new CancellationTokenSource();
+        private string epoch;
+        private int high;
+        private int pending;
+        internal volatile string State = "Starting";
+
+        internal InboxWatch(MailAccount account) { Account = account; Minutes = account.WatchMinutes; }
+
+        internal int Count(MailBox box)
+        {
+            if (epoch != box.MailboxEpoch)
+            {
+                List<int> all = box.Search("UID", "*");
+                high = all.Count == 0 ? 0 : all[all.Count - 1];
+                epoch = box.MailboxEpoch;
+                return 0;
+            }
+            List<int> unread = box.Search("UNSEEN", "UID", ((long)high + 1).ToString(CultureInfo.InvariantCulture) + ":*");
+            int arrivals = 0;
+            foreach (int uid in unread)
+            {
+                if (uid <= high) continue;
+                high = uid;
+                arrivals++;
+            }
+            return arrivals;
+        }
+
+        internal void Start()
+        {
+            new Thread(Run) { IsBackground = true, Name = "Email inbox" }.Start();
+        }
+
+        internal void Stop()
+        {
+            Interlocked.Exchange(ref pending, 0);
+            // A server can stall on DONE. Don't wait on the UI thread.
+            ThreadPool.QueueUserWorkItem(delegate { stop.Cancel(); });
+        }
+
+        internal int Take() { return Interlocked.Exchange(ref pending, 0); }
+
+        private void Run()
+        {
+            int delay = Minutes * 60000;
+            CancellationToken cancel = stop.Token;
+            while (!cancel.IsCancellationRequested && Plugins.EmailReadAllowed() && Account == MailTools.Account)
+            {
+                try
+                {
+                    using (MailBox box = MailBox.Open(Account))
+                    {
+                        box.Select("INBOX", true);
+                        bool idle = box.OffersIdle();
+                        while (!cancel.IsCancellationRequested && Plugins.EmailReadAllowed() && Account == MailTools.Account)
+                        {
+                            int added = Count(box);
+                            if (added > 0 && !cancel.IsCancellationRequested) Interlocked.Add(ref pending, added);
+                            State = idle ? "Watching" : "Polling";
+                            if (!idle || !box.WaitForChange(Math.Min(delay, 25 * 60000), cancel)) { State = "Polling"; break; }
+                            if (cancel.WaitHandle.WaitOne(1000)) return;
+                        }
+                    }
+                }
+                catch (Exception) { State = "Retrying"; }
+                if (cancel.WaitHandle.WaitOne(delay)) return;
+            }
+            State = "Stopped";
+        }
+    }
+
     // Capri's own mail tools, which only her Email plug-in reaches (Plugins.BuiltIns): check, search and read mail, list
     // folders, and send, which always asks first. None takes a path or touches her settings, security or mods.
     internal static class MailTools
@@ -258,6 +335,7 @@ namespace CapriDesktop
             List<string> attachments = new List<string>();
             string body = MailMime.Body(part, attachments);
             StringBuilder sb = new StringBuilder();
+            sb.Append(MailMime.Cautions(h, part, attachments, body));
             sb.Append("From: " + Line(h.From) + "\n");
             sb.Append("To: " + Line(h.To) + "\n");
             sb.Append("Date: " + MailMime.ShortDate(h.Date) + "\n");

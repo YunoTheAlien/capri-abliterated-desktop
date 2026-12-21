@@ -33,6 +33,7 @@ sealed partial class LandView
     sealed class MillVisual
     {
         public readonly ModelVisual3D Root=new();
+        public double Degrees=>rotor.Angle;
         readonly AxisAngleRotation3D rotor=new(new(0,0,1),0),beam=new(new(1,0,0),0);
         readonly AxisAngleRotation3D rod=new(new(0,0,1),0);
         readonly ScaleTransform3D folds=new(1,1,1,0,.25,0);
@@ -143,10 +144,10 @@ sealed partial class LandView
             }
         }
         readonly AxisAngleRotation3D arm=new(new(0,1,0),0);
+        public void Reach(double degrees)=>arm.Angle=degrees;
         public void Turn(double turns){
             double a=turns*2*Math.PI;
             rotor.Angle=turns*360;
-            if(Kind==MechanicalArm)arm.Angle=90+90*Math.Cos(a);
             if(Kind==DoubleBellows){
                 double travel=Valley.Travel(turns)*5;
                 folds.ScaleY=1-travel/15;
@@ -168,9 +169,10 @@ sealed partial class LandView
         }
     }
     readonly Dictionary<Cell,MillVisual> machinery=[];
+    internal double? RotorDegrees(Cell at)=>machinery.GetValueOrDefault(at)?.Degrees;
     internal void ShowMills(){
         ShowRoutes();
-        if(machinery.Count==0 && !land.Mechanisms.Any())return;
+        if(machinery.Count==0 && !land.Mechanisms.Any() && driveBelts.Count==0)return;
         bool VisibleAt(Cell at)=>shown.ContainsKey(at.Region) &&
             (camera.Position-new Point3D(at.X,at.Y,at.Z)).LengthSquared<camera.FarPlaneDistance*camera.FarPlaneDistance;
         foreach(var (at,model) in machinery.ToArray()){
@@ -184,7 +186,8 @@ sealed partial class LandView
                 machinery[at]=model=new(at,tile,tile==DoubleBellows && land.Furnace(at)?.X<at.X,land.ShaftAlongX(at));
                 View.Children.Insert(2,model.Root);
             }
-            model.Turn(land.ShaftTurns(at));
+            if(tile==MechanicalArm)model.Reach(land.ArmHeading(at));
+            else model.Turn(land.ShaftTurns(at));
         }
         ShowBelts();
     }

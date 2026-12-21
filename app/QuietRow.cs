@@ -347,7 +347,7 @@ namespace CapriDesktop
             else if (on) ToggleShush(false);
             else
             {
-                if (Focused) EndFocus(false);
+                if (Focused) { QuietGame(false, true); EndFocus(false); }
                 if (shushed) ToggleShush(false);
             }
             if (mainframe != null) mainframe.QuietTick();
@@ -387,7 +387,7 @@ namespace CapriDesktop
         private void CheckQuiet(double now)
         {
             if (!shushed || quietUntil < 0 || now < quietUntil) return;
-            ToggleShush(false);
+            ToggleShush(false, false, true);
             Remark("", "Quiet's over. I'm back.", true);
         }
 

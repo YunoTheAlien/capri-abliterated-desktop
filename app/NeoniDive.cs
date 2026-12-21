@@ -34,18 +34,18 @@ namespace CapriDesktop
             private Func<string, Bitmap> groceryPicture;
             byte[] ICapriDive.ReadArt(string name)
             {
-                if (over || id != "neoni" || string.IsNullOrEmpty(name) || ModWeb.PagePath(name) != name || name.Contains("/")) return null;
+                if (over || (id != "neoni" && id != "neoni-house") || string.IsNullOrEmpty(name) || ModWeb.PagePath(name) != name || name.Contains("/")) return null;
                 return ModWeb.Read(Path.Combine(Folder, "art"), name);
             }
 
             string[] ICapriDive.FoodLists()
             {
-                return over || id != "neoni" ? new string[0] : ModWeb.FoodLists(Path.Combine(Folder, "art"));
+                return over || (id != "neoni" && id != "neoni-house") ? new string[0] : ModWeb.FoodLists(Path.Combine(Folder, "art"));
             }
 
             void ICapriDive.Household(Func<string, int, string> read, Func<string, Bitmap> icon)
             {
-                if (!over && id == "neoni") { stock = read; groceryPicture = icon; }
+                if (!over && (id == "neoni" || id == "neoni-house")) { stock = read; groceryPicture = icon; }
             }
 
             void ICapriDive.Prepare(Func<Bitmap> sheet)
@@ -193,6 +193,7 @@ namespace CapriDesktop
 
             private void Advance()
             {
+                if (timberOpen) return;
                 if (WindowState == FormWindowState.Minimized || !Visible || ActiveForm != this) return;
                 Frame();
             }
@@ -435,6 +436,8 @@ namespace CapriDesktop
                 if (e.Alt || e.Control) return;
                 e.Handled = true;
                 if (!held.Add(key)) return;
+                if (key==Keys.F8 && !Busy && !building && world.CastTicks==0 && !timberOpen)
+                { OpenTimberRoad(e.Shift); return; }
                 if (key == Keys.F3) { counters = !counters; Invalidate(); return; }
                 if (key==Keys.Escape && world.CastTicks>0) { world.CastTicks=0; return; }
                 if (key == Keys.Escape) { Cancel(); return; }

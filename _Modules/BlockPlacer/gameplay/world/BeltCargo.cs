@@ -15,7 +15,12 @@ public sealed partial class Valley
         public const int PitchMs=CycleMs/2;
         public const float Radius=1/MathF.PI,HalfWidth=.375f;
         public Belt Belt {get;}
-        public bool Closed {get;internal set;}
+        // A new installation also needs a fresh stamp. A removed belt may
+        // be replaced at exactly the same pulleys before a guest clicks.
+        static long serial;
+        internal long Revision {get;private set;}=Interlocked.Increment(ref serial);
+        void Changed()=>Revision=Interlocked.Increment(ref serial);
+        public bool Closed {get;internal set{if(field!=value){field=value;Changed();}}}
         public bool Reverse {get;private set;}=true;
         public bool Ready {get;private set;}
         public int Phase {get;private set;}
@@ -48,6 +53,7 @@ public sealed partial class Valley
             else for(int i=Count;i>rank;i--)parts[Index(i)]=parts[Index(i-1)];
             parts[Index(rank)]=part;
             bits|=1UL<<slot;
+            Changed();
             return true;
         }
         internal void Remove(int slot){
@@ -59,6 +65,7 @@ public sealed partial class Valley
                 parts![Index(last)]=null;
             }
             bits&=~(1UL<<slot);
+            Changed();
             if(slot==Output)Ready=false;
             if(!Loaded)Phase=0;
         }
@@ -66,6 +73,7 @@ public sealed partial class Valley
         internal void Direction(bool reverse){
             if(Reverse==reverse)return;
             Reverse=reverse;Phase=0;Ready=false;
+            Changed();
         }
         internal bool Advance(int ms){
             if(ms==0)return false;
@@ -74,6 +82,7 @@ public sealed partial class Valley
             long total=Phase+Math.Abs((long)ms);
             Phase=(int)(total%PitchMs);
             for(long steps=total/PitchMs;steps>0;steps--){
+                Changed();
                 Ready=(bits&(1UL<<Output))!=0;
                 if(Ready && Packed){Phase=0;break;}
                 // Find the first gap from the outlet. The packed prefix

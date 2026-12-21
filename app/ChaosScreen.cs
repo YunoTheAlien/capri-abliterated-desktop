@@ -5,7 +5,6 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.IO;
-using System.Reflection;
 using System.Windows.Forms;
 
 namespace CapriDesktop
@@ -414,7 +413,7 @@ namespace CapriDesktop
                     }
                 }
                 if (found.Count > 0) return found;
-                Assembly own = typeof(ViewerEffect).Assembly;
+                OwnFiles own = OwnFiles.Both;
                 string[] names = own.GetManifestResourceNames();
                 Array.Sort(names, StringComparer.Ordinal);
                 foreach (string name in names)

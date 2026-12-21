@@ -472,7 +472,6 @@ public sealed partial class WorkshopWindow
 {
     static readonly bool FlatTour=KyotoKitchen.Active || Environment.GetCommandLineArgs().Contains("--colony-flat") ||
         Environment.GetCommandLineArgs().Contains("--colony-styles");
-    bool flatFlight;
     string lastTourLabel="";
     void FlatCaption(Contact? h){
         if(KyotoKitchen.Active)return;
@@ -492,8 +491,8 @@ public sealed partial class WorkshopWindow
             int n=KyotoKitchen.Views.Length;
             if(key==Key.F7){
                 if(!Walker.Creative)return;
-                flatFlight=!flatFlight;
-                Notice(flatFlight?"Flight · jump to rise · sneak to descend":"Walking");
+                Walker.Flight=!Walker.Flight;
+                Notice(Walker.Flight?"Flight · jump to rise · sneak to descend":"Walking");
             }else{
                 kitchenView=key==Key.F6?0:(kitchenView+n+(key==Key.PageUp?-1:1))%n;
                 KyotoKitchen.Look(Walker,kitchenView);
@@ -505,14 +504,14 @@ public sealed partial class WorkshopWindow
         int previous=ColonyYard.Nearest(Walker.Feet);
         if(key==Key.F7){
             if(!Walker.Creative){Notice("Choose Creative for flight");return;}
-            flatFlight=!flatFlight;
-            if(flatFlight)ColonyYard.Move(Land,Walker,previous,true);
+            Walker.Flight=!Walker.Flight;
+            if(Walker.Flight)ColonyYard.Move(Land,Walker,previous,true);
             EndMining();OutdoorAim();Changed();Animate();
-            Notice(flatFlight?"Flight · jump to rise · sneak to descend":"Walking");
+            Notice(Walker.Flight?"Flight · jump to rise · sneak to descend":"Walking");
             return;
         }
         int currentTour=key==Key.F6?-1:key==Key.PageUp?(Math.Max(0,previous)+count-1)%count:(previous+1)%count;
-        EndMining();ColonyYard.Move(Land,Walker,currentTour,flatFlight && Walker.Creative);
+        EndMining();ColonyYard.Move(Land,Walker,currentTour,Walker.Flight && Walker.Creative);
         OutdoorAim();Changed();
         Notice(currentTour<0?"Middle click a sample to copy":$"{currentTour+1}/{count} · {ColonyYard.Names[currentTour]}");
     }

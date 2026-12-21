@@ -54,6 +54,7 @@ namespace CapriDesktop
         private Rectangle[] masks = new Rectangle[0];
         internal void Mask(IEnumerable<Rectangle> areas) { lock (gate) masks = areas == null ? new Rectangle[0] : new List<Rectangle>(areas).ToArray(); }
         internal double ReadMs;
+        internal Action<List<SkillsSighting>, bool, long, double> Evidence;
         private readonly object gate = new object();
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly AutoResetEvent ready = new AutoResetEvent(false);
@@ -213,6 +214,7 @@ namespace CapriDesktop
                     try { List<SkillsSighting> boxes = detector.Find(frame); if (boxes != null) found.AddRange(boxes); }
                     catch (Exception caught) { CapriDesktop.Brain.Caught(caught); }
                 }
+                bool freshWords = false;
                 if (Now - readAt >= (Halved ? ReadEvery * 2 : ReadEvery) && Read != null)
                 {
                     readAt = Now;
@@ -227,6 +229,7 @@ namespace CapriDesktop
                         read.Sort((a, b) => (b.Width * b.Height).CompareTo(a.Width * a.Height));
                         if (read.Count > WordsMost) read.RemoveRange(WordsMost, read.Count - WordsMost);
                         words = read;
+                        freshWords = true;
                     }
                 }
                 int detected = found.Count, masked = 0;
@@ -243,6 +246,8 @@ namespace CapriDesktop
                     if (i < detected && Inside(hidden, at.X + at.Width / 2, at.Y + at.Height / 2)) { masked++; continue; }
                     placed.Add(at);
                 }
+                if (Evidence != null && !stopping && SkillsGuard.Front() == Window)
+                    Evidence(placed, freshWords, frame.Number, offered);
                 lock (gate)
                 {
                     if (stopping) return;

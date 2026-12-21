@@ -12,14 +12,13 @@ namespace BlockPlacer.Workshop;
 public sealed partial class WorkshopWindow
 {
     readonly Dictionary<bool,BlockDesign?> designs=[];
-    internal BlockDesign? SavedDesign{
-        get{
-            if(!designs.TryGetValue(NeonSeat,out var design)){
-                var saved=LoadLocal<WearSettings>(BlockFile);
-                designs[NeonSeat]=design=saved==null?null:BakeDesign(WearSettings.Read(saved,true));
-            }
-            return design;
+    internal BlockDesign? SavedDesign=>DesignFor(NeonSeat);
+    BlockDesign? DesignFor(bool neon){
+        if(!designs.TryGetValue(neon,out var design)){
+            var saved=LoadLocal<WearSettings>(BlockFileFor(neon));
+            designs[neon]=design=saved==null?null:BakeDesign(WearSettings.Read(saved,true));
         }
+        return design;
     }
     bool SaveBlock(){
         if(!SaveLocal(BlockFile,draft))return false;

@@ -150,7 +150,7 @@ namespace CapriDesktop
             string carried = Path.Combine(laid, "mods", TamagotchiMod + Mods.CodeExtension);
             string file = File.Exists(carried) ? carried : null;
             for (DirectoryInfo up = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); up != null && file == null; up = up.Parent)
-                foreach (string here in new[] { Path.Combine(up.FullName, "mods", TamagotchiMod + Mods.CodeExtension), Path.Combine(up.FullName, "CapriSourceFiles", "mods", TamagotchiMod + Mods.CodeExtension) })
+                foreach (string here in new[] { Path.Combine(up.FullName, "mods", TamagotchiMod + Mods.CodeExtension), Path.Combine(up.FullName, "_Modules", "_Mainframe", "mods", TamagotchiMod + Mods.CodeExtension) })
                     if (file == null && File.Exists(here)) file = here;
             if (file == null || tamagotchiItem == null) return false;
             Func<ModFile, string, bool> askWas = mainframe.ModAsk;

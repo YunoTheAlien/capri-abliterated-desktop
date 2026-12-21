@@ -48,6 +48,8 @@ internal sealed partial class KyotoKitchen
                 q.random.Next(29,172),3,18,Tone(c,-16));
         }
         q.DrumStage();
+        q.StreetStall(3030,4610,false);
+        q.StreetStall(10970,4610,true);
         foreach(int a in new[]{900,13100})foreach(int b in new[]{2820,11320}){
             q.Anchor("bench",a,0,b,a==900?1:3);
             foreach(int x in new[]{-972,862}){

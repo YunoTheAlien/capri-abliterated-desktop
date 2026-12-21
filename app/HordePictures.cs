@@ -64,7 +64,7 @@ namespace CapriDesktop
         {
             try
             {
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(Api + path);
+                HttpWebRequest request = NetPolicy.Open(NetPolicy.Web, Api + path);
                 request.Method = method;
                 request.Timeout = request.ReadWriteTimeout = 60000;
                 request.AllowAutoRedirect = false;

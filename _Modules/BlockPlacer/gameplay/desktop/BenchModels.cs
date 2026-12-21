@@ -29,7 +29,7 @@ sealed partial class LandView
         return move;
     }
     static readonly Dictionary<Tile,Model3D> partIcons=[];
-    internal static Viewport3D PartIcon(Tile tile,int size){
+    static Model3D? PartShape(Tile tile){
         if(!partIcons.TryGetValue(tile,out var shape)){
             var b=new Batch();
             switch(tile){
@@ -54,10 +54,14 @@ sealed partial class LandView
                 case GearCasting:b.Gear("#90624C");break;
                 case ChiselBlank:b.C("#636B79",0,-2,0,29,4,6);b.C("#A6B2B9",0,2,0,29,.3,1);break;
 
-                default:throw new ArgumentOutOfRangeException(nameof(tile));
+                default:return null;
             }
             partIcons[tile]=shape=b.Build().Terrain;
         }
+        return shape;
+    }
+    internal static Viewport3D PartIcon(Tile tile,int size){
+        var shape=PartShape(tile)??throw new ArgumentOutOfRangeException(nameof(tile));
         var v=new Viewport3D{Width=size,Height=size,IsHitTestVisible=false};
         var dir=new Vector3D(-1,-4,-2);
         v.Camera=new OrthographicCamera(new Point3D(0,tile==ComputerCase?-.15:0,0)-dir,dir,new(0,1,0),1.22);

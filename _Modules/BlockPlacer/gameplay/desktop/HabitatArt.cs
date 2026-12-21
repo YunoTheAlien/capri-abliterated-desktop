@@ -34,7 +34,7 @@ sealed partial class LandView
         void Vine(int x,int y,int z){
             for(int face=2;face<=4;face+=2){
                 var normal=sides[face];
-                var m=Layer("grove-vine",face,x,y,z,out _,out _,out _,out _);
+                var m=Layer(y>0?"moss-block":"grove-vine",face,x,y,z,out _,out _,out _,out _);
                 foreach(var (row,start,end) in vineRuns.Value){
                     int at=m.Positions.Count;
                     void Point(int a,int b){

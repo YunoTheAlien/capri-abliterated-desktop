@@ -6,12 +6,12 @@ public sealed record SiteCut(Cell Offset,Tile Before,Tile After);
 public sealed partial class Valley
 {
     internal static bool SoilCut(Tile t)=>t is Grass or Dirt or Sand or Gravel or Snow;
-    static bool Brush(Tile t)=>t is Flower or Tuft or Rock or Branch or Flint;
+    static bool Brush(Tile t)=>t is Litter or Flower or Tuft or Rock or Branch or Flint;
     bool Touched(Cell at)=>changes.TryGetValue(at.Region,out var edits) && edits.ContainsKey(at);
     static Tile Recovered(Tile t)=>t switch{
         Grass=>Dirt,Stone=>Cobble,Gravel=>LooseGravel,Snow=>Snowball,Rock=>Pebble,Branch=>Stick,Tuft=>Fibre,_=>t
     };
-    public static bool ValidSpoil(Tile t)=>t is Dirt or Sand or LooseGravel or Snowball or Pebble or Stick or Fibre or Flower or Flint or Cobble;
+    public static bool ValidSpoil(Tile t)=>t is Dirt or Sand or LooseGravel or Snowball or Pebble or Stick or Litter or Fibre or Flower or Flint or Cobble;
     static bool Base(Tile t)=>t is Grass or Dirt or Sand or Stone or Cobble or Planks or Brick or Flagstone or Gravel or Snow;
     // Plan in local coordinates. Only untouched natural cover and shallow
     // soil can be cut. Never mine a vein, cut a tree or overwrite an edit.

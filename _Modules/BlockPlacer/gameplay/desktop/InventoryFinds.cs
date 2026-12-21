@@ -130,6 +130,20 @@ sealed partial class LandView
         public bool FoodIcon(Tile t){
             const string crust="#BD6123",wheat="#E6A333",cream="#FFE3A0";
             switch(t){
+                case VegetableSoup:case MeatStew:
+                    bool stew=t==MeatStew;
+                    C("#67351C",0,0,0,13,3,13);
+                    for(int i=0;i<12;i++){
+                        double a=i*Math.PI/6,x=Math.Sin(a),z=Math.Cos(a);
+                        C(i%3==0?"#824421":"#985127",9*x,2,9*z,5.4,6,3,yaw:30*i);
+                        C(i%2==0?"#AD6430":"#BD7238",10*x,8,10*z,5.8,3,2,yaw:30*i);
+                    }
+                    for(int i=-1;i<=1;i++)C(stew?"#914021":"#DB8029",0,6,i*5,i==0?18:14,3,5);
+                    C("#F59627",-5,9,-2,4,2,3,yaw:-20);C("#FFB239",4,9,3,4,1.8,3,yaw:20);
+                    C(cream,-1,9,5,4,1.4,3);C(stew?"#713420":"#FCC755",2,9,-4,5,2,4,yaw:15);
+                    C(stew?"#A0502B":"#FBD070",-2,9,0,4,2.4,4,yaw:-18);
+                    C("#779535",4,9,-1,3,1.6,2);C("#558538",-5,9,3,2,1.4,3,yaw:30);
+                    break;
                 case RawMeat:case Roast:
                     bool cooked=t==Roast;
                     C(cooked?"#763923":"#BD4145",0,0,0,23,6,13);

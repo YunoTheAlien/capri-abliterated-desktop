@@ -337,7 +337,7 @@ namespace CapriDesktop
                 long before = have;
                 try
                 {
-                    HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
+                    HttpWebRequest request = NetPolicy.Open(NetPolicy.Models, url);
                     request.UserAgent = CapriDesktop.Anon.Agent;
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 60000;
@@ -425,23 +425,96 @@ namespace CapriDesktop
             return (int)((free / Mib + 255) / 256 * 256);
         }
 
+        // Keep the server's automatic choice for an incomplete list, a single card or a model needing partial offload.
+        internal sealed class Adapter
+        {
+            internal string Id;
+            internal long Bytes, Spare;
+            internal bool Integrated;
+        }
+
+        private static int Reserve(long bytes, long eyes, int limit)
+        {
+            if (limit > 0 && bytes >= (1L << 30))
+            {
+                long capped = (bytes >> 20) - ((long)limit << 10) + (eyes >> 20);
+                if (capped > 1024) return (int)Math.Min(int.MaxValue, capped);
+            }
+            return FreeOnCard(bytes, eyes);
+        }
+
+        internal static Adapter ChooseAdapter(string text, long model, long eyes, int limit)
+        {
+            if (string.IsNullOrEmpty(text) || model <= 0 || limit < 0) return null;
+            Adapter best = null;
+            var ids = new System.Collections.Generic.HashSet<string>();
+            foreach (string row in text.Split('\n'))
+            {
+                Match m = Regex.Match(row.Trim(), @"^((?:Vulkan|CUDA|ROCm)[0-9]{1,3}):\s+(.+?)\s+\(([0-9]{1,7}) MiB,\s*([0-9]{1,7}) MiB free\)$");
+                if (!m.Success) continue;
+                string id = m.Groups[1].Value;
+                long total = long.Parse(m.Groups[3].Value) << 20, free = long.Parse(m.Groups[4].Value) << 20;
+                if (total == 0 || free > total) continue;
+                if (!ids.Add(id)) return null;
+                long spare = free - ((long)Reserve(total, eyes, limit) << 20) - model;
+                if (spare < 0) continue;
+                bool integrated = Regex.IsMatch(m.Groups[2].Value, @"\b(UHD|Iris|integrated|HD Graphics|Radeon\(TM\) Graphics)\b", RegexOptions.IgnoreCase);
+                if (best == null || (best.Integrated != integrated ? best.Integrated : spare > best.Spare))
+                    best = new Adapter { Id = id, Bytes = total, Spare = spare, Integrated = integrated };
+            }
+            return ids.Count > 1 ? best : null;
+        }
+
+        // Run on the loader, outside the server lock. Only the bundled executable and a fixed query are used.
+        private Adapter ProbeAdapter(Pick pick)
+        {
+            int limit = Brain.GpuLimit;
+            if (CpuOnly || limit < 0 || Running || !Has(pick) || Spawn != Process.Start) return null;
+            try
+            {
+                long model = new FileInfo(ModelPath(pick)).Length;
+                long eyes = HasEyes(pick) ? new FileInfo(EyesPath(pick)).Length : 0;
+                ProcessStartInfo info = new ProcessStartInfo(Server, "--list-devices") {
+                    UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Folder,
+                    RedirectStandardOutput = true, RedirectStandardError = true
+                };
+                using (Process probe = Process.Start(info))
+                {
+                    int closed = 0;
+                    StringBuilder lines = new StringBuilder();
+                    DataReceivedEventHandler read = delegate(object sender, DataReceivedEventArgs e)
+                    {
+                        if (e.Data == null) Interlocked.Increment(ref closed);
+                        else lock (lines) if (lines.Length + e.Data.Length < 32768) lines.AppendLine(e.Data);
+                    };
+                    probe.OutputDataReceived += read;
+                    probe.ErrorDataReceived += read;
+                    try
+                    {
+                        probe.BeginOutputReadLine();
+                        probe.BeginErrorReadLine();
+                        if (!probe.WaitForExit(2000) || probe.ExitCode != 0) return null;
+                        if (!SpinWait.SpinUntil(delegate { return Volatile.Read(ref closed) == 2; }, 250)) return null;
+                        lock (lines) return ChooseAdapter(lines.ToString(), model, eyes, limit);
+                    }
+                    finally { if (!probe.HasExited) probe.Kill(); }
+                }
+            }
+            catch (Exception error) { Brain.Caught(error); return null; }
+        }
+
         private static Machine card;
 
         // limit: Brain VRAM from her Resources panel, in GB. Auto (0) leaves the margin scaled to the card; a cap
         // leaves everything above it free instead, with her eyes on top as before.
-        private string Margin(Pick pick, bool eyes, int limit)
+        private string Margin(Pick pick, bool eyes, int limit, Adapter adapter)
         {
             try
             {
-                if (card == null) card = Machine.Read();
+                if (adapter == null && card == null) card = Machine.Read();
                 long eyesSize = 0;
                 if (eyes) { FileInfo file = new FileInfo(EyesPath(pick)); if (file.Exists) eyesSize = file.Length; }
-                if (limit > 0 && card.Vram >= (1L << 30))
-                {
-                    long capped = (card.Vram >> 20) - ((long)limit << 10) + (eyesSize >> 20);
-                    if (capped > 1024) return " -fitt " + capped.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                }
-                int free = FreeOnCard(card.Vram, eyesSize);
+                int free = Reserve(adapter == null ? card.Vram : adapter.Bytes, eyesSize, limit);
                 return free <= 0 ? "" : " -fitt " + free.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
             catch (Exception caughtOne) { Brain.Caught(caughtOne); return ""; }
@@ -449,13 +522,30 @@ namespace CapriDesktop
 
         internal ProcessStartInfo StartInfo(Pick pick, bool eyes, bool cpu, int number, int window = 4096, int limit = 0)
         {
+            return StartInfo(pick, eyes, cpu, number, window, limit, null);
+        }
+
+        private ProcessStartInfo StartInfo(Pick pick, bool eyes, bool cpu, int number, int window, int limit, Adapter adapter)
+        {
             int threads = Threads(Environment.ProcessorCount);
-            ProcessStartInfo info = new ProcessStartInfo(Server, "-m \"" + ModelPath(pick) + "\"" + (eyes ? " --mmproj \"" + EyesPath(pick) + "\"" : "") + " --host 127.0.0.1 --port " + number + " -c " + window + " -np 1 -a capri --jinja --reasoning off --no-webui --sleep-idle-seconds 900 --log-disable -t " + threads + " -tb " + threads + " -b 256 -ub 128 --poll 0 --poll-batch 0" + (cpu ? " --device none -ngl 0 --no-mmproj-offload" : Margin(pick, eyes, limit)));
+            ProcessStartInfo info = new ProcessStartInfo(Server, "-m \"" + ModelPath(pick) + "\"" + (eyes ? " --mmproj \"" + EyesPath(pick) + "\"" : "") + " --host 127.0.0.1 --port " + number + " -c " + window + " -np 1 -a capri --jinja --reasoning off --no-webui --sleep-idle-seconds 900 --log-disable -t " + threads + " -tb " + threads + " -b 256 -ub 128 --poll 0 --poll-batch 0" + (cpu ? " --device none -ngl 0 --no-mmproj-offload" : (adapter == null ? "" : " --device " + adapter.Id) + Margin(pick, eyes, limit, adapter)));
             info.UseShellExecute = false;
             info.CreateNoWindow = true;
             info.WorkingDirectory = Folder;
             return info;
         }
+
+#if CHECKS
+        internal static void CheckAdapter(string output, Adapter selected)
+        {
+            Engine engine = new Engine(Path.Combine(output, "gpu-list"));
+            string gpu = engine.StartInfo(Qwen4B, false, false, 12000, 4096, 0, selected).Arguments;
+            string cpu = engine.StartInfo(Qwen4B, false, true, 12000, 4096, -1, selected).Arguments;
+            if (!gpu.Contains(" --device Vulkan1 ") || !gpu.EndsWith(" -fitt 2560", StringComparison.Ordinal)
+                || !cpu.Contains(" --device none -ngl 0 --no-mmproj-offload") || cpu.Contains("Vulkan") || cpu.Contains("-fitt"))
+                throw new Exception("The chosen card's margin or forced CPU launch changed.");
+        }
+#endif
 
         internal static Func<ProcessStartInfo, Process> Spawn = Process.Start;
 
@@ -516,8 +606,9 @@ namespace CapriDesktop
             }
         }
 
-        private void Load(Pick pick)
+        private void Load(Pick pick, bool choose = true)
         {
+            Adapter adapter = choose ? ProbeAdapter(pick) : null;
             int window;
             bool careful;
             lock (gate)
@@ -539,7 +630,8 @@ namespace CapriDesktop
                 // The try is marked before it starts, so a load that takes Capri or the PC down with it leaves her on the CPU for
                 // this version.
                 if (retryGpu && !serverCpu) KeepCpu("trying the graphics card again");
-                try { server = Spawn(StartInfo(pick, eyes, serverCpu, port, window, limit)); }
+                if (cpu) adapter = null;
+                try { server = Spawn(StartInfo(pick, eyes, serverCpu, port, window, limit, adapter)); }
                 catch (System.ComponentModel.Win32Exception error)
                 {
                     Brain.Log("brain", -1, "llama-server couldn't start: Windows error " + error.NativeErrorCode + Guards());
@@ -566,6 +658,13 @@ namespace CapriDesktop
                     bool retry = running != null && onGpu;
                     int code = running == null ? 0 : ExitCode(running);
                     bool barred = running != null && Barred(code);
+                    // A backend rejecting an explicit device gets one normal launch. Driver crashes keep the CPU safety path.
+                    if (adapter != null && retry && !barred && code == 1)
+                    {
+                        Brain.Log("brain", -1, "Retrying the server's automatic graphics choice.");
+                        Load(pick, false);
+                        return;
+                    }
                     string reason = "llama-server stopped while loading " + pick.Name + (onGpu ? "" : " on the CPU") + (running == null ? "" : " with exit code 0x" + ((uint)code).ToString("X8")) + (barred ? Guards() : "") + (retry ? careful ? ", keeping its previous memory size" : ", restarting it on the CPU" : "");
                     Brain.Log("brain", -1, reason);
                     if (barred) throw new BrainException(Refused, true);
@@ -584,7 +683,7 @@ namespace CapriDesktop
         {
             try
             {
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(Address + "/health");
+                HttpWebRequest request = NetPolicy.Open(NetPolicy.Models, Address + "/health");
                 request.Proxy = null;
                 request.Timeout = 2000;
                 using (HttpWebResponse response = (HttpWebResponse)request.GetResponse()) return response.StatusCode == HttpStatusCode.OK;

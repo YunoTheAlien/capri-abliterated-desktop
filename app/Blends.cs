@@ -166,7 +166,7 @@ namespace CapriDesktop
             if (sets.Count == 0) return 0;
             words.Append("\nReply with only a JSON object and nothing else: each situation's name as a key, and an array of its lines as the value.\n");
             string reply = null;
-            try { reply = ask("You write short dialogue lines for a companion character in a cozy desktop role-playing game. Reply with only the JSON asked for.", words.ToString()); }
+            try { reply = ask("You write short dialogue lines for a companion character in a desktop role-playing game. Reply with only the JSON asked for.", words.ToString()); }
             catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
             Dictionary<string, string[]> made = Kept(reply, sets);
             // A line the brain copied from the examples it was shown is already hers, so it is not a blend.

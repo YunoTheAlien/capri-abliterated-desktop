@@ -22,6 +22,8 @@ namespace CapriDesktop
         internal Rectangle Box;
         internal bool Secret;
         internal bool Focused;
+        internal AutomationElement ScanControl;
+        internal bool Automatable;
         internal bool Line;
         // A web page's or app's document, as opposed to the tab strip, address bar and window buttons around it.
         internal bool Page;
@@ -1171,7 +1173,38 @@ namespace CapriDesktop
             return picked == null ? new Sight() : See(picked);
         }
 
-        internal static Sight See(OpenWindow picked)
+        // Explicit local request only. Never invoke, type into, or click a target.
+        internal static bool FocusScanned(Sight view, Target target, Func<bool> current)
+        {
+            AutomationElement element = target.ScanControl;
+            if (element == null || target.Secret || string.IsNullOrEmpty(target.Id) || RunSeal.On || !current()) return false;
+            try
+            {
+                if (FieldId(element) != target.Id || !element.Current.IsEnabled || element.Current.IsOffscreen
+                    || !element.Current.IsKeyboardFocusable || element.Current.IsPassword) return false;
+                Sight front = Glimpse();
+                if (front == null || front.Window != view.Window || front.Program != view.Program || front.Title != view.Title
+                    || SysLines.Skipped(front.Program, front.Title) || !current() || Native.GetForegroundWindow() != view.Window) return false;
+                element.SetFocus();
+                return element.Current.HasKeyboardFocus;
+            }
+            catch (ElementNotAvailableException) { return false; }
+            catch (ElementNotEnabledException) { return false; }
+            catch (InvalidOperationException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            catch (COMException) { return false; }
+        }
+
+        internal static Sight Scan()
+        {
+            OpenWindow picked = Pick();
+            if (picked == null || SysLines.Skipped(picked.Program, picked.Title)) return null;
+            return See(picked, true);
+        }
+
+        internal static Sight See(OpenWindow picked) { return See(picked, false); }
+
+        private static Sight See(OpenWindow picked, bool labelsOnly)
         {
             Sight sight = Framed(picked);
             List<Target> found = null;
@@ -1179,7 +1212,7 @@ namespace CapriDesktop
             Exception failed = null;
             Thread reader = new Thread(delegate()
             {
-                try { found = Read(sight.Window, sight.Bounds, words); }
+                try { found = Read(sight.Window, sight.Bounds, words, labelsOnly); }
                 catch (Exception error) { failed = error; }
             });
             reader.IsBackground = true;
@@ -1187,7 +1220,7 @@ namespace CapriDesktop
             if (!reader.Join(6000)) sight.Problem = "This window took too long to read. Try press, wait, or open something else.";
             else if (failed != null || found == null) sight.Problem = "Couldn't read this window's buttons. Try press, or open something else.";
             else { sight.Targets.AddRange(found); sight.Words.AddRange(words); }
-            if (GameWindow(sight)) NoteGame(sight);
+            if (!labelsOnly && GameWindow(sight)) NoteGame(sight);
             return sight;
         }
 
@@ -1438,6 +1471,16 @@ namespace CapriDesktop
             catch (Exception) { return null; }
             if (shot == null) return null;
             using (shot) return Picture.Of(shot, area);
+        }
+
+        internal static bool ReplayViewSafe(Sight view)
+        {
+            if (view == null || Native.GetForegroundWindow() != view.Window || Recorders.On) return false;
+            Target focus = Focused();
+            if (focus == null || focus.Secret) return false;
+            Sight current = Glimpse();
+            return current != null && current.Window == view.Window && current.Bounds == view.Bounds && current.Title == view.Title
+                && current.Program == view.Program && !SysLines.Skipped(current.Program, current.Title) && Native.GetForegroundWindow() == view.Window;
         }
 
         private static Target Focused() { return Within(delegate { return Pointed(AutomationElement.FocusedElement, true); }); }
@@ -1736,6 +1779,7 @@ namespace CapriDesktop
                     if (placed) Glide(at);
                     if (interrupted) return Why;
                     Thread.Sleep(60);
+                    DesktopWait clickWait = BeforeInput(sight);
                     Point pressAt = placed ? at : HerAt;
                     Borrow(pressAt);
                     bool pressingKeys = false;
@@ -1749,7 +1793,7 @@ namespace CapriDesktop
                         Press(name == "right_click" ? "right" : name == "middle_click" ? "middle" : "left", name == "double_click" ? 2 : name == "triple_click" ? 3 : 1);
                     }
                     finally { if (pressingKeys) Hold(held, false); GiveBack(); }
-                    Pause(600);
+                    clickWait.After(600);
                     return interrupted ? Why : "Clicked.";
                 case "left_click_drag":
                     Point from;
@@ -1830,10 +1874,11 @@ namespace CapriDesktop
                     if (combos.Count == 0) return "There's no key to press.";
                     ready = KeysReady(sight, GameWindow(sight), Movement(string.Join(" ", combos.ToArray())));
                     if (ready != null) return ready;
+                    DesktopWait keyWait = BeforeInput(sight);
                     int times = Math.Max(1, (int)Math.Min(int.MaxValue, Math.Round(args.Repeat ?? 1)));
                     for (int i = 0; i < times && !interrupted; i++)
                         foreach (string combo in combos) { if (interrupted) break; Keys(combo); }
-                    Pause(400);
+                    keyWait.After(400);
                     return interrupted ? Why : "Pressed " + string.Join(" ", combos.ToArray()) + (times > 1 ? " " + times + " times." : ".");
                 case "hold_key":
                     string chord = Combo(args.Text);
@@ -1880,7 +1925,7 @@ namespace CapriDesktop
             Mouse(0x0004, 0);
         }
 
-        private static List<Target> Read(IntPtr window, Rectangle bounds, List<string> words)
+        private static List<Target> Read(IntPtr window, Rectangle bounds, List<string> words, bool labelsOnly = false)
         {
             AutomationElement root = AutomationElement.FromHandle(window);
             CacheRequest cache = new CacheRequest();
@@ -1891,7 +1936,7 @@ namespace CapriDesktop
             cache.Add(AutomationElement.IsPasswordProperty);
             cache.Add(AutomationElement.HasKeyboardFocusProperty);
             cache.Add(AutomationElement.IsKeyboardFocusableProperty);
-            cache.Add(ValuePattern.ValueProperty);
+            if (!labelsOnly) cache.Add(ValuePattern.ValueProperty);
             List<Condition> kinds = new List<Condition>();
             foreach (ControlType kind in Kinds) kinds.Add(new PropertyCondition(AutomationElement.ControlTypeProperty, kind));
             kinds.Add(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
@@ -1914,7 +1959,7 @@ namespace CapriDesktop
                 ControlType kind = info.ControlType;
                 if (kind == ControlType.Text)
                 {
-                    if (name.Length >= 2 && words.Count < 25 && !words.Contains(name)) words.Add(name.Length > 60 ? name.Substring(0, 57) + "..." : name);
+                    if (!labelsOnly && name.Length >= 2 && words.Count < 25 && !words.Contains(name)) words.Add(name.Length > 60 ? name.Substring(0, 57) + "..." : name);
                     continue;
                 }
                 bool typable = kind == ControlType.Edit || kind == ControlType.ComboBox || (kind == ControlType.Document && info.IsKeyboardFocusable);
@@ -1923,13 +1968,13 @@ namespace CapriDesktop
                 string key = kind.ProgrammaticName + "|" + name + "|" + shown.X / 4 + "|" + shown.Y / 4;
                 if (!seen.Add(key)) continue;
                 string value = null, text = null;
-                if (typable && !info.IsPassword)
+                if (!labelsOnly && typable && !info.IsPassword)
                 {
                     object read = element.GetCachedPropertyValue(ValuePattern.ValueProperty, true);
                     if (read is string) { text = (string)read; value = Regex.Replace(text, @"\s+", " ").Trim(); }
                     if (value != null && value.Length > 60) value = value.Substring(0, 57) + "...";
                 }
-                targets.Add(new Target { Id = FieldId(element), Role = Role(kind), Name = name, Value = value, Text = info.HasKeyboardFocus ? text : null, Box = shown, Secret = info.IsPassword, Focused = info.HasKeyboardFocus, Line = kind == ControlType.Edit || kind == ControlType.ComboBox, Page = kind == ControlType.Document });
+                targets.Add(new Target { Id = FieldId(element), Automatable = !labelsOnly && !info.IsPassword, ScanControl = labelsOnly && info.IsKeyboardFocusable && !info.IsPassword ? element : null, Role = Role(kind), Name = name, Value = value, Text = info.HasKeyboardFocus ? text : null, Box = shown, Secret = info.IsPassword, Focused = info.HasKeyboardFocus, Line = kind == ControlType.Edit || kind == ControlType.ComboBox, Page = kind == ControlType.Document });
             }
             Comparison<Target> reading = delegate(Target a, Target b) { int row = (a.Box.Top / 12).CompareTo(b.Box.Top / 12); return row != 0 ? row : a.Box.Left.CompareTo(b.Box.Left); };
             targets.Sort(reading);
@@ -2123,8 +2168,15 @@ namespace CapriDesktop
             if (tool == "click")
             {
                 if (target == null) return "There's no number given to click.";
-                Click(target.Middle, args.Button);
-                Pause(700);
+                DirectResult direct = Direct(sight, target, tool, args);
+                string failure = DirectFailure(direct);
+                if (failure != null) return failure;
+                if (direct == DirectResult.Unsupported)
+                {
+                    DesktopWait wait = BeforeInput(sight);
+                    if (!Click(target.Middle, args.Button, wait.Window)) return interrupted ? Why : "Couldn't verify that window.";
+                    wait.After(700);
+                }
                 return interrupted ? Why : "Clicked " + target.Label + ".";
             }
             if (tool == "type")
@@ -2133,17 +2185,28 @@ namespace CapriDesktop
                 string ready = KeysReady(sight, GameWindow(sight), false);
                 if (ready != null) return ready;
                 if (!Typist && ((target != null && target.Secret) || (target == null && sight.Targets.Exists(found => found.Focused && found.Secret)) || FocusedSecret())) return "Won't type in a password box. They type passwords themselves.";
+                DirectResult direct = Direct(sight, target, tool, args);
+                string failure = DirectFailure(direct);
+                if (failure != null) return failure;
+                if (direct == DirectResult.Done) return "Typed " + Voice.Quote(args.Text) + (args.Enter == "yes" ? " and pressed Enter." : ".");
+                DesktopWait wait = BeforeInput(sight);
                 if (target != null)
                 {
-                    Click(target.Middle, "left");
+                    if (!Click(target.Middle, "left", wait.Window)) return interrupted ? Why : "Couldn't verify that window.";
                     Pause(250);
                     if (target.Line && !string.IsNullOrEmpty(target.Value) && !interrupted) { Keys("ctrl+a"); Pause(100); }
                 }
                 if (interrupted) return Why;
                 if (!Typist && FocusedSecret()) return "Won't type in a password box. They type passwords themselves.";
                 Write(args.Text);
-                if (args.Enter == "yes" && !interrupted) { Pause(150); Keys("enter"); }
-                Pause(700);
+                if (args.Enter == "yes" && !interrupted)
+                {
+                    Pause(150);
+                    if (wait.Window != IntPtr.Zero && Native.GetForegroundWindow() != wait.Window) return DirectFailure(DirectResult.Uncertain);
+                    wait = BeforeInput(sight);
+                    Keys("enter");
+                }
+                wait.After(700);
                 return interrupted ? Why : "Typed " + Voice.Quote(args.Text) + (args.Enter == "yes" ? " and pressed Enter." : ".");
             }
             if (tool == "press")
@@ -2153,12 +2216,17 @@ namespace CapriDesktop
                 if (Barred(keys)) return "Won't press " + keys + ".";
                 string ready = KeysReady(sight, GameWindow(sight), Movement(keys));
                 if (ready != null) return ready;
+                DesktopWait wait = BeforeInput(sight);
                 if (!Keys(keys)) return "There's no key called " + args.Keys + ".";
-                Pause(600);
+                wait.After(600);
                 return interrupted ? Why : "Pressed " + keys + ".";
             }
             if (tool == "scroll")
             {
+                DirectResult direct = Direct(sight, target, tool, args);
+                string failure = DirectFailure(direct);
+                if (failure != null) return failure;
+                if (direct == DirectResult.Done) return "Scrolled " + (args.Direction == "up" ? "up" : "down") + ".";
                 Point at = target != null ? target.Middle : new Point(sight.Bounds.Left + sight.Bounds.Width / 2, sight.Bounds.Top + sight.Bounds.Height / 2);
                 Glide(at);
                 if (interrupted) return Why;
@@ -2554,7 +2622,7 @@ namespace CapriDesktop
             int flags = (up ? 0x0002 : 0) | (extended ? 0x0001 : 0) | (scan != 0 ? 0x0008 : 0);
             if (!up) InputRelease.Key(code, extended ? 3 : 1);
             Input[] inputs = { new Input { Type = 1, Data = new InputUnion { Key = new KeyInput { Key = code, Scan = scan, Flags = flags } } } };
-            SendInput(1, inputs, Marshal.SizeOf(typeof(Input)));
+            if (SendInput(1, inputs, Marshal.SizeOf(typeof(Input))) != 1) keyRejected = true;
             if (up) InputRelease.Key(code, 0);
         };
 
@@ -2725,6 +2793,7 @@ namespace CapriDesktop
         internal Func<string, string, List<KeyValuePair<string, ToolArguments>>, string> Think;
         internal Action<string> Progress;
         internal Action<Sight> Seen;
+        internal Action<Picture> ReplayFrame;
         internal Action<string> Busy;
         internal Action<JobStep> Stepped;
         // True once Stop on a phone's JOBS ended this job, read once her hands are armed so a stopped job never starts.
@@ -3849,6 +3918,11 @@ namespace CapriDesktop
             Computer.Shown = fresh;
             newest = fresh.Jpeg;
             if (!same) pictures.Add(fresh.Jpeg);
+            if (!same && ReplayFrame != null && target != null && !Playing && !Computer.Streaming)
+            {
+                try { ReplayFrame(fresh); }
+                catch (Exception error) { ReplayFrame = null; Brain.Caught(error); }
+            }
             if (TraceFolder != null) File.WriteAllBytes(Path.Combine(TraceFolder, "shot-" + (++shots).ToString("0000") + ".jpg"), fresh.Jpeg);
             return true;
         }
@@ -4007,8 +4081,11 @@ namespace CapriDesktop
             if (doing != null) Mark(new JobStep { Tool = name, Label = doing });
             string result;
             // Her own hands go first: a reflex lets go and waits until this act ends.
+            bool playingBefore = Computer.PlayingStep;
+            Computer.PlayingStep = Playing;
             try { using (Computer.HerOwn()) result = name == "learn" ? GameNotes.Learn(Game(), args.Text) : member ? Computer.Use(name, args, shown) : Computer.Act(name, args, sight); }
             catch (Exception error) { result = Hands.Problem(error); }
+            finally { Computer.PlayingStep = playingBefore; }
             if (result != null && result.StartsWith(Computer.OffScreen, StringComparison.Ordinal))
             {
                 misses++;
@@ -4159,8 +4236,11 @@ namespace CapriDesktop
             }
             else
             {
+                bool playingBefore = Computer.PlayingStep;
+                Computer.PlayingStep = Playing;
                 try { using (Computer.HerOwn()) result = Computer.Act(tool, args, sight); }
                 catch (Exception error) { result = Hands.Problem(error); }
+                finally { Computer.PlayingStep = playingBefore; }
             }
             if (secret) { result = Hush(result, args.Text); if (shown != null) shown = Hush(shown, args.Text); }
             Steps.Add(Computer.Describe(tool, masked, sight) + ": " + result);

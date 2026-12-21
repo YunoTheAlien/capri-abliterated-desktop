@@ -31,7 +31,8 @@ public sealed partial class WorkshopWindow
     }
 
     readonly HashSet<string> selection=[];
-    string BlockFile=>NeonSeat?"Neon.block.json":"Explorer.block.json";
+    static string BlockFileFor(bool neon)=>neon?"Neon.block.json":"Explorer.block.json";
+    string BlockFile=>BlockFileFor(NeonSeat);
     (double Angle,bool Walking) beforeBlock;
     void EnterBlockEditor(){
         var stored=LoadLocal<WearSettings>(BlockFile);

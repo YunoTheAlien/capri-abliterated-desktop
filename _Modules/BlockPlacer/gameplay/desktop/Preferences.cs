@@ -20,10 +20,18 @@ public sealed partial class WorkshopWindow
     void CreativePage(DockPanel page){
         var rows=new StackPanel();page.Children.Add(rows);
         rows.Children.Add(SectionBand("CREATIVE"));
-        rows.Children.Add(ChoiceRow(ItemArt(Tile.Brick,44),"Creative mode",
+        var mode=ChoiceRow(ItemArt(Tile.Brick,44),"Creative mode",
             Walker.Creative?"On   ·   All blocks in Storage":"Off   ·   Using your survival inventory",Walker.Creative,()=>{
                 Walker.Creative=!Walker.Creative;pending=null;Changed();DrawBelt();DrawSettings();
-            }));
+            },toggle:true);
+        rows.Children.Add(mode);
+        var flight=ChoiceRow(Sprite("directory-icons",11,40,5),"Flight",
+            Walker.Creative?$"{(Walker.Flight?"On":"Off")}   ·   {keys["previewJump"]} to rise   ·   {keys["sneak"]} to descend":
+            "Turn on Creative mode to fly",Walker.Creative && Walker.Flight,()=>{
+                Walker.Flight=!Walker.Flight;Changed();DrawSettings();
+            },toggle:true);
+        flight.IsEnabled=Walker.Creative;
+        rows.Children.Add(flight);
         rows.Children.Add(Text("Your Survival pack and hotbar stay separate.",14,muted));
     }
     void CheckpointPage(DockPanel page){

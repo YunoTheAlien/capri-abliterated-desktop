@@ -37,7 +37,11 @@ public sealed partial class WorkshopWindow : Window
     {
         var app=new Application();
         var args=Environment.GetCommandLineArgs();
-        if(args.Contains("--timber-road")){app.Run(new ForestWalk(new ForestDistrict()));return;}
+        bool check=Guid.TryParseExact(Environment.GetEnvironmentVariable("DESKTOPNEON_STORE_CHECK"),"N",out var test);
+        string Storage(string profile)=>Path.Combine(check?Path.GetTempPath():Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DesktopNeon","BlockPlacer",check?"Check-"+test.ToString("N"):profile);
+        if(args.Contains("--join-local")){app.Run(new SharedWindow(null,true,directory:Storage("Workshop")));return;}
+        if(args.Contains("--timber-road")){app.Run(ForestWalk.OpenTown());return;}
         int plan=args.Contains("--joinery-plan")?6:args.Contains("--quarry-plan")?5:
             args.Contains("--smith-plan")?4:args.Contains("--house-plan")?0:-1;
         if(plan>=0){
@@ -55,20 +59,19 @@ public sealed partial class WorkshopWindow : Window
         bool village=!practice && !yard && (FlatTour || claims || Environment.GetCommandLineArgs().Contains("--village-test"));
         var profile=village?(TownTames?"TownTames":claims?"VillageClaims":"VillageTrial"):factory?"RiversideWorks":cargo?"BeltStorage":belts?"BeltWorkshop":mill?"MillworksTest":stations?"StationTest":practice?"CraftPractice":yard?"ModelYard":"Workshop";
         if(FlatTour)profile=KyotoKitchen.Joinery?"NeoniJoinery01":KyotoKitchen.Quarry?"NeoniQuarry01":
-            KyotoKitchen.Smith?"NeoniSmithy01":KyotoKitchen.House?"NeoniHouse03":KyotoKitchen.Active?"KyotoKitchen01":
+            KyotoKitchen.Smith?"NeoniSmithy01":KyotoKitchen.House?"NeoniHouse04":KyotoKitchen.Active?"KyotoKitchen01":
             ColonyYard.Styles?"ColonyStyles2":"ColonyFlatworld";
-        bool check=Guid.TryParseExact(Environment.GetEnvironmentVariable("DESKTOPNEON_STORE_CHECK"),"N",out var test);
         if(check)profile="Check-"+test.ToString("N");
         using var focus=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\DesktopNeon.BlockPlacer.Focus."+profile);
         using var single=new Mutex(true,"Local\\DesktopNeon.BlockPlacer."+profile,out bool first);
         if(!first){focus.Set();return;}
         try{
-            var storage=Path.Combine(check?Path.GetTempPath():Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "DesktopNeon","BlockPlacer",profile);
+            var storage=Storage(profile);
             var window=new WorkshopWindow(storage,true,yard,practice,stations,mill,belts,cargo,factory,village);
             var watch=ThreadPool.RegisterWaitForSingleObject(focus,(_,_)=>window.Dispatcher.InvokeAsync(()=>{
-                if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;
-                window.Activate();
+                Window active=window.Shared is {} play?play:window;
+                if(active.WindowState==WindowState.Minimized)active.WindowState=WindowState.Normal;
+                active.Activate();
             }),null,Timeout.Infinite,false);
             try{app.Run(window);}
             finally{watch.Unregister(null);}
@@ -90,6 +93,7 @@ public sealed partial class WorkshopWindow : Window
         WindowStartupLocation=WindowStartupLocation.CenterScreen;
         UseLayoutRounding=true;
         CreateLayout();
+        LoadDisplay();
     }
 
     void ConnectInput()
@@ -109,11 +113,15 @@ public sealed partial class WorkshopWindow : Window
         timer.Tick+=(_,_)=>Tick();
         animalTimer.Tick+=(_,_)=>AnimalTick();
         IsVisibleChanged+=(_,_)=>{
-            if(IsVisible && State.Focused && State.Page==Page.Play)animalTimer.Start();
+            if(IsVisible && State.Focused && State.Page==Page.Play){
+                ConditionTime=lastAnimalTick=clock.ElapsedMilliseconds;
+                animalTimer.Start();
+            }
             else animalTimer.Stop();
         };
         Closed+=(_,_)=>animalTimer.Stop();
         Closing+=(_,e)=>{
+            if(Shared!=null){e.Cancel=true;Shared.Close();return;}
             if(studio!=null && !studio.CanLeave()){e.Cancel=true;return;}
             StopWork();
             if(dirty && !Save() && MessageBox.Show("Unable to save. Close and lose these changes?",
@@ -142,6 +150,7 @@ public sealed partial class WorkshopWindow : Window
         down.Clear();StopWork();
         noticePanel.Visibility=Visibility.Collapsed;
         candidate=null;gearPage=GearPage.Gear;
+        ClearCompany();
         ChangeController();
         Changed();Rebuild();
     }
@@ -218,7 +227,7 @@ public sealed partial class WorkshopWindow : Window
             if(studio!=null)studio.Advance(ms);
             else fitting?.Advance(ms,PlayerAngle,walking);
         }
-        if(State.Page==Page.Play && State.Focused)OutdoorStep(ms,budget);
+        if(State.Page==Page.Play && State.Focused)OutdoorStep(ms,budget,now);
         if(panel==PanelId.Craft && State.Focused)AdvanceCraft(ms);
         if(now>=noticeUntil)noticePanel.Visibility=Visibility.Collapsed;
         if(dirty && now>=saveAt)Save();

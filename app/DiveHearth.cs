@@ -113,6 +113,7 @@ namespace CapriDesktop
                 int at = DiveWorld.Cell(floor,col,10);
                 if (World.Kind(at) != "wall" || World.Kind(at+1) != "wall") continue;
                 int x = (col-b.Left)*Unit, y = (10-b.Top)*Unit;
+                if (floor==2 && !World.S.Floors.ContainsKey(at-100)) y-=RearLift*2/3;
                 Shine(g,x+Unit,y+Unit,Color.FromArgb(104,255,213,124),165);
                 Furnishing(g,"window",new Rectangle(x+7,y,114,77));
             }
@@ -247,7 +248,8 @@ namespace CapriDesktop
                         g.SetClip(new RectangleF((x-.5f)*cell,(feet-.64f)*cell,cell,.68f*cell),CombineMode.Intersect);
                         g.ScaleTransform(cell/(float)Unit,cell/(float)Unit);
                         Rectangle face=FrontBox(index,plot);
-                        if (kind!=DiveWorld.Cottage || !CottageFront(g,at,face))
+                        if (!KyotoFront(g,kind==DiveWorld.Cottage ? 6 : index,at,face) &&
+                            (kind!=DiveWorld.Cottage || !CottageFront(g,at,face)))
                             DoorScale(g,StreetRoof(kind==DiveWorld.Cottage ? 6 : index),index,face);
                         g.Restore(state);
                         return;

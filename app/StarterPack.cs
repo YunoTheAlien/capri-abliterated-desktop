@@ -113,7 +113,7 @@ namespace CapriDesktop
             string root = Path.Combine(Path.GetTempPath(), "capri-starters-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
-                System.Reflection.Assembly own = typeof(Mods).Assembly;
+                var own = CapriDesktop.OwnFiles.Both;
                 Func<string, byte[]> resource = delegate(string name)
                 {
                     using (Stream from = own.GetManifestResourceStream(name))

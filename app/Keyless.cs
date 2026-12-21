@@ -246,7 +246,7 @@ namespace CapriDesktop
             }
         }
 
-        internal const string Instructions = "You write short dialogue lines for a companion character in a cozy desktop role-playing game. Reply with only the JSON asked for.";
+        internal const string Instructions = "You write short dialogue lines for a companion character in a desktop role-playing game. Reply with only the JSON asked for.";
         // Her other side's own role-play instruction, from its file: the free ones grow that side's lines too.
         internal static string SenpaiInstructions = "";
         private static string InstructionsNow { get { return Brain.SenpaiLive && SenpaiInstructions.Length > 0 ? SenpaiInstructions : Instructions; } }
@@ -525,7 +525,7 @@ namespace CapriDesktop
                 Limit = longer ? 2400 : 900,
                 Temperature = 0.9
             };
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(one.Address + "/v1/chat/completions");
+            HttpWebRequest request = NetPolicy.Open(NetPolicy.Models, one.Address + "/v1/chat/completions");
             request.Method = "POST";
             request.ContentType = "application/json";
             request.Timeout = request.ReadWriteTimeout = 60000;
@@ -635,7 +635,7 @@ namespace CapriDesktop
             if (seeing == null) throw new Exception("lists no model that sees pictures");
             string body = "{\"model\":" + Quoted(seeing) + ",\"max_tokens\":600,\"temperature\":0.4,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":"
                 + Quoted(question) + "},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64," + Convert.ToBase64String(png) + "\"}}]}]}";
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(one.Address + "/v1/chat/completions");
+            HttpWebRequest request = NetPolicy.Open(NetPolicy.Models, one.Address + "/v1/chat/completions");
             request.Method = "POST";
             request.ContentType = "application/json";
             request.Timeout = request.ReadWriteTimeout = 90000;
@@ -980,7 +980,7 @@ namespace CapriDesktop
                 if (fixedLine != "[sigh] Welcome back. I'm here, %name%... I think. Is it me I see?") throw new Exception("A grown line wasn't cased: " + fixedLine);
                 File.AppendAllText(Path.Combine(root, "Sassy Playful wanting 3.txt"), "well, i'd say so. you did it." + Environment.NewLine);
                 string[] cased = Expansion.Lines("Sassy", "Playful", 3, "petted");
-                if (Expansion.Add("Sassy", "Playful", 3, "petted", new[] { "hi. i'll stay" }) != 1 || Array.IndexOf(Expansion.Lines("Sassy", "Playful", 3, "petted"), "Hi. I'll stay") < 0 || Array.IndexOf(cased, "Well, I'd say so. You did it.") < 0)
+                if (Expansion.Add("Sassy", "Playful", 3, "petted", new[] { "hi. i'll stay", "Hi. I'll stay." }) != 1 || Array.IndexOf(Expansion.Lines("Sassy", "Playful", 3, "petted"), "Hi. I'll stay.") < 0 || Array.IndexOf(cased, "Well, I'd say so. You did it.") < 0)
                     throw new Exception("Grown lines weren't cased when kept or read: " + string.Join("|", cased));
                 string first = Path.Combine(root, "Sassy Playful wanting 3.txt");
                 File.AppendAllText(first, new string('x', Expansion.Roll));
@@ -1419,15 +1419,49 @@ namespace CapriDesktop
             return found;
         }
 
-        private static string[] Section(string text, string section)
+        // A reaction is picked on its own. Named files also hold facts, memes
+        // and other non-sentence text, so retain their existing casing rules.
+        private static string Reaction(string raw)
+        {
+            string line = (raw ?? "").Trim();
+            if (line.Length == 0 || line[0] == '#' || line[0] == '>') return "";
+            if (line.IndexOf('*') >= 0)
+            {
+                line = Regex.Replace(line, @"\*{1,2}([^*\r\n]{1,80})\*{1,2}", delegate(Match mark)
+                {
+                    string word = mark.Groups[1].Value.Trim();
+                    return word.IndexOf(' ') >= 0 || Brain.ActedWord(word) ? " " : word;
+                });
+                line = Regex.Replace(line.Replace("*", ""), @"\s+", " ").Trim();
+                line = Regex.Replace(line, @" +([,.!?])", "$1");
+            }
+            line = Cased(line);
+            string words = Regex.Replace(line, @"^(?:\[[^\]]+\]\s*)+", "");
+            if (!Regex.IsMatch(words, @"[\p{L}\p{N}]") || SheOfHerself(line)) return "";
+            // Drop dangling continuations, keeping complete questions and
+            // story openings such as "And so the day began."
+            if (Regex.IsMatch(words, @"^(?:And|Or|But|Mostly)\s+[\p{L}]+ing[.!…]*$", RegexOptions.IgnoreCase)) return "";
+            int end = line.TrimEnd('"', '\u201d', '\u2019', '\'', ')').Length;
+            if (end == 0) return "";
+            char last = line[end - 1];
+            if (last == ',' || last == ';' || last == ':') return "";
+            if (char.IsLetterOrDigit(last) || last == '%') line = line.Insert(end, ".");
+            return line;
+        }
+
+        private static string[] Section(string text, string section, bool reactions)
         {
             List<string> lines = new List<string>();
+            HashSet<string> seen = reactions ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
             bool under = false;
             foreach (string raw in (text ?? "").Replace("\r\n", "\n").Split('\n'))
             {
                 string row = raw.Trim();
                 if (row.StartsWith("## ", StringComparison.Ordinal)) { under = string.Equals(row.Substring(3).Trim(), section, StringComparison.OrdinalIgnoreCase); continue; }
-                if (under && row.Length > 0 && !row.StartsWith(">", StringComparison.Ordinal) && !row.StartsWith("#", StringComparison.Ordinal) && !SheOfHerself(row)) lines.Add(Cased(row));
+                if (!under || row.Length == 0 || row[0] == '>' || row[0] == '#') continue;
+                if (!reactions) { if (!SheOfHerself(row)) lines.Add(Cased(row)); continue; }
+                string one = Reaction(row);
+                if (one.Length > 0 && seen.Add(one)) lines.Add(one);
             }
             return lines.ToArray();
         }
@@ -1474,7 +1508,7 @@ namespace CapriDesktop
             return string.IsNullOrEmpty(root) ? null : Path.Combine(root, name);
         }
 
-        internal static string[] Lines(string personality, string mood, int band, string section, string model = null) { return LinesAt(Stem(personality, mood, band, model), section); }
+        internal static string[] Lines(string personality, string mood, int band, string section, string model = null) { return LinesAt(Stem(personality, mood, band, model), section, true); }
 
         internal static string[] LinesNamed(string name, string section) { return LinesAt(Named(name), section); }
 
@@ -1493,7 +1527,7 @@ namespace CapriDesktop
             return moved;
         }
 
-        private static string[] LinesAt(string stem, string section)
+        private static string[] LinesAt(string stem, string section, bool reactions = false)
         {
             try
             {
@@ -1504,7 +1538,7 @@ namespace CapriDesktop
                 string[] best = new string[0];
                 for (int i = 0; i < files.Count; i++)
                 {
-                    string[] lines = Section(File.ReadAllText(files[i == 0 ? first : (i <= first ? i - 1 : i)], Encoding.UTF8), section);
+                    string[] lines = Section(File.ReadAllText(files[i == 0 ? first : (i <= first ? i - 1 : i)], Encoding.UTF8), section, reactions);
                     if (lines.Length >= Thin) return lines;
                     if (lines.Length > best.Length) best = lines;
                 }
@@ -1626,11 +1660,11 @@ namespace CapriDesktop
 
         // New lines under the section, in the newest file or a new one past the roll size; a line any of its files has is
         // left out. How many went in.
-        internal static int Add(string personality, string mood, int band, string section, IEnumerable<string> lines, string model = null) { return AddAt(Stem(personality, mood, band, model), section, lines); }
+        internal static int Add(string personality, string mood, int band, string section, IEnumerable<string> lines, string model = null) { return AddAt(Stem(personality, mood, band, model), section, lines, true); }
 
         internal static int AddNamed(string name, string section, IEnumerable<string> lines) { return AddAt(Named(name), section, lines); }
 
-        private static int AddAt(string stem, string section, IEnumerable<string> lines)
+        private static int AddAt(string stem, string section, IEnumerable<string> lines, bool reactions = false)
         {
             if (stem == null) return 0;
             lock (gate)
@@ -1638,9 +1672,14 @@ namespace CapriDesktop
                 List<string> files = Files(stem);
                 HashSet<string> had = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (string file in files)
-                    foreach (string row in File.ReadAllText(file, Encoding.UTF8).Replace("\r\n", "\n").Split('\n')) if (row.Trim().Length > 0) had.Add(row.Trim());
+                    foreach (string row in File.ReadAllText(file, Encoding.UTF8).Replace("\r\n", "\n").Split('\n'))
+                        if (row.Trim().Length > 0) had.Add(reactions ? Reaction(row) : row.Trim());
                 List<string> fresh = new List<string>();
-                foreach (string line in lines) { string one = Cased((line ?? "").Trim()); if (one.Length > 0 && !one.StartsWith("#", StringComparison.Ordinal) && !SheOfHerself(one) && had.Add(one)) fresh.Add(one); }
+                foreach (string line in lines)
+                {
+                    string one = reactions ? Reaction(line) : Cased((line ?? "").Trim());
+                    if (one.Length > 0 && !one.StartsWith("#", StringComparison.Ordinal) && !SheOfHerself(one) && had.Add(one)) fresh.Add(one);
+                }
                 if (fresh.Count == 0) return 0;
                 string path = files.Count == 0 ? stem + ".txt" : files[files.Count - 1];
                 if (File.Exists(path) && new FileInfo(path).Length >= Roll) path = stem + "_" + files.Count + ".txt";

@@ -55,26 +55,33 @@ public sealed partial class WorkshopWindow
             foreach(var person in site.Staff){
                 var at=Land.WorkerAt(site,person);
                 if(Land.Warded(at,2,person.Look+1))continue;
-                if(side>81){Mark(at.X,at.Z,"•",person.Job is 8 or 10?Ink("45F3E2"):gold);continue;}
+                if(side>81){Mark(at.X,at.Z,"•",person.CarriesSupplies?Ink("45F3E2"):gold);continue;}
                 double x=(at.X-(double)focus.X)*size/side+size*.5,z=(at.Z-(double)focus.Z)*size/side+size*.5;
                 if(x<0 || z<0 || x>=size || z>=size)continue;
                 int facing=site.WorkTime<3000?0:1;
                 if(person.Call is {} call){
-                    int dx=call.To.X-at.X,dz=call.To.Z-at.Z;
+                    var target=call.Evening is {Returning:true}?call.From:call.To;
+                    int dx=target.X-at.X,dz=target.Z-at.Z;
                     facing=Math.Abs(dx)>Math.Abs(dz)?dx<0?2:3:dz<0?1:0;
-                }else if(person.Job is 8 or 10 && site.From is Cell from && site.To is Cell to){
-                    var a=site.WorkTime<2000?site.Front:site.WorkTime<4000?from:to;
-                    var b=site.WorkTime<2000?from:site.WorkTime<4000?to:site.Front;
+                }else if(Land.DeliveryFor(site,person) is {} run){
+                    var (a,b)=run.Leg(site,Land.CourierTime(site));
                     facing=Math.Abs(a.X-b.X)>Math.Abs(a.Z-b.Z)?b.X<a.X?2:3:b.Z<a.Z?1:0;
                 }
                 var sprite=VillagerIcon(person,side==41?42:25,facing);
                 Canvas.SetLeft(sprite,x-sprite.Width*.5);Canvas.SetTop(sprite,z-sprite.Height*.85);marks.Children.Add(sprite);
             }
         }
-        // Idle villagers are already at the meeting point. One marker covers the group.
-        if(chart.Mobs)foreach(var town in Land.Villages)
-            if(town.Available.Count>0 && Land.AtGroves(town.Centre.Y)==Land.AtGroves(focus.Y))
-                Mark(town.Centre.X,town.Centre.Z,"● ",gold,town.Available.Count.ToString());
+        if(chart.Mobs)foreach(var town in Land.Villages){
+            if(town.Available.Count==0 || Land.AtGroves(town.Centre.Y)!=Land.AtGroves(focus.Y))continue;
+            int group=town.Available.Count;
+            if(side<=81)foreach(var person in town.Available){
+                if(Land.BetweenJobs(town,person,Walker.Feet) is not {} at || ChartAt(at)!=ChartAt(focus) ||
+                    Land.Warded(at,2,person.Look+1))continue;
+                Mark(at.X,at.Z,"●",gold);
+                group--;
+            }
+            if(group>0)Mark(town.Centre.X,town.Centre.Z,"● ",gold,group.ToString());
+        }
         if(chart.Pins)foreach(var pin in chart.Places)
             if(ChartAt(new(pin.X,pin.Y,pin.Z))==ChartAt(focus))Mark(pin.X,pin.Z,"⚑ ",gold,pin.Name);
         if(marker is Cell pinAt)Mark(pinAt.X,pinAt.Z,"✚",gold);

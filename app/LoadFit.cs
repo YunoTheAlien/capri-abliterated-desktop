@@ -319,6 +319,7 @@ namespace CapriDesktop
         private void FeedBusy(UseView view)
         {
             double cpu = view.OthersTotal.Cpu, gpu = view.GpuKnown ? view.OthersTotal.Gpu : -1;
+            if (!ForGame) FrameGrab.SpareCpu(view.Cpu >= 0 && view.Cpu < LoadFit.Number(LoadFit.Numbers(null), "CPU clear"), 25);
             busyBefore = busyNow;
             busyNow = Math.Max(Math.Max(0, cpu), gpu);
         }
@@ -345,6 +346,7 @@ namespace CapriDesktop
             lock (loadSteps) call = LoadFit.Decide(read, loadProfile.Kind, loadSteps.ToArray(), numbers, out why);
             if (call != null) LoadStep(call.Substring(1), call[0] == '+', why);
             loadDueAt = now + LoadFit.ReadAfter(now - loadSince, LoadFit.High(read, numbers), loadSteps.Count > 0, numbers);
+            FrameGrab.SpareCpu(read.Cpu >= 0 && LoadFit.Clear(read, numbers) && loadSteps.Count == 0, loadDueAt - now);
         }
 
         // One step taken or undone, and said in her log with its reason.

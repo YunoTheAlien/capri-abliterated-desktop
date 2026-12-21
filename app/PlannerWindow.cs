@@ -66,7 +66,7 @@ namespace CapriDesktop
 
         private static bool LayPlanner(string folder)
         {
-            using (Stream packed = typeof(Companion).Assembly.GetManifestResourceStream("Capri.Planner.zip"))
+            using (Stream packed = OwnFiles.Both.GetManifestResourceStream("Capri.Planner.zip"))
             {
                 string app = Path.Combine(folder, "app"), stamp = Path.Combine(app, ".capri-pack");
                 if (packed == null) return File.Exists(Path.Combine(app, "index.html"));

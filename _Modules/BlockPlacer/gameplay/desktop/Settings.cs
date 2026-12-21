@@ -16,8 +16,8 @@ public sealed partial class WorkshopWindow
         var close=CloseScreen();
         DockPanel.SetDock(close,Dock.Right);title.Children.Add(close);
         if(panel is PanelId.Video or PanelId.Keys){
-            var reset=panel==PanelId.Video?OptionButton("Reset video",()=>{
-                Walker.HorizontalRegions=Walker.VerticalRegions=2;Walker.Particles=true;SetWingCollision(false);Walker.ThirdPerson=false;Changed();DrawSettings();
+            var reset=panel==PanelId.Video?OptionButton("Reset display",()=>{
+                ResetDisplay();Walker.HorizontalRegions=Walker.VerticalRegions=2;Walker.Particles=true;SetWingCollision(false);Walker.ThirdPerson=false;Changed();DrawSettings();
             }):OptionButton("Reset keybinds",()=>{waitingFor=null;ResetKeys();StoreKeys();Rebuild();});
             reset.VerticalAlignment=VerticalAlignment.Center;
             DockPanel.SetDock(reset,Dock.Right);title.Children.Add(reset);
@@ -30,14 +30,14 @@ public sealed partial class WorkshopWindow
         var page=new DockPanel();
         At(columns,0,WornPanel(sections));At(columns,1,WornPanel(page));
         body.Children.Add(columns);
-        foreach(var (id,label) in new[]{(PanelId.Keys,"Keybinds"),(PanelId.Video,"Video"),(PanelId.PlayerSettings,"Player"),(PanelId.Skins,"Skin history"),(PanelId.Sound,"Sound"),(PanelId.Creative,"Creative"),(PanelId.Checkpoint,"Save & load")}){
+        foreach(var (id,label) in new[]{(PanelId.Keys,"Keybinds"),(PanelId.Video,"Display"),(PanelId.PlayerSettings,"Player"),(PanelId.Skins,"Skin history"),(PanelId.Sound,"Sound"),(PanelId.Company,"World"),(PanelId.Creative,"Creative"),(PanelId.Checkpoint,"Save & load")}){
             bool active=id==panel;
             var line=new DockPanel();
             var arrow=Text("›",17,active?gold:muted,true);
             DockPanel.SetDock(arrow,Dock.Right);line.Children.Add(arrow);
             line.Children.Add(Text(label,15,active?gold:bright,true));
             var entry=OptionButton(line,()=>OpenPanel(id),active);
-            entry.Height=40;
+            entry.Height=34;
             entry.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             choices.Children.Add(entry);
         }
@@ -57,6 +57,7 @@ public sealed partial class WorkshopWindow
         else if(panel==PanelId.Skins)SkinPage(page);
         else if(panel==PanelId.Sound)SoundPage(page);
         else if(panel==PanelId.Creative)CreativePage(page);
+        else if(panel==PanelId.Company)CompanionPage(page);
         else PlayerPage(page);
         // Hold the header and section targets still as the shorter Player page opens.
         FitPanel(body,reserveHeight:406-columns.Height);

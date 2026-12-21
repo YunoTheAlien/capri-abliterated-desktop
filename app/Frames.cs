@@ -517,6 +517,20 @@ namespace CapriDesktop
 
         // Each pixel out is the average of the frame's pixels under it, so text and a game's HUD lines don't shimmer. At the same
         // size it's a plain copy.
+        // The existing load sampler publishes a short lease. No sampling on a capture thread.
+        private static long spareUntil;
+        private static int resizing;
+        internal static void SpareCpu(bool clear, double seconds)
+        {
+            System.Threading.Interlocked.Exchange(ref spareUntil, clear ? DateTime.UtcNow.AddSeconds(Math.Min(60, seconds)).Ticks : 0);
+        }
+
+        internal static int Ranges(int width, int height, int tall, int cores, bool clear)
+        {
+            if (!clear || (long)width * height < 400000 || tall < 128) return 1;
+            return Math.Max(1, Math.Min(4, cores / 2));
+        }
+
         private static unsafe void Shrink(byte* source, int across, int down, int width, int height, BitmapData target, int wide, int tall)
         {
             if (wide == width && tall == height)
@@ -531,7 +545,29 @@ namespace CapriDesktop
             }
             int[] lefts = new int[wide + 1];
             for (int column = 0; column <= wide; column++) lefts[column] = (int)((long)column * width / wide);
-            for (int row = 0; row < tall; row++)
+            int jobs = Ranges(width, height, tall, Environment.ProcessorCount, DateTime.UtcNow.Ticks < System.Threading.Interlocked.Read(ref spareUntil));
+            // At most one resize borrows workers, even when Clips and Watch are running together.
+            if (jobs == 1 || System.Threading.Interlocked.CompareExchange(ref resizing, 1, 0) != 0)
+            {
+                ShrinkRows(source, across, down, height, target, wide, tall, lefts, 0, tall);
+                return;
+            }
+            try { SplitRows((IntPtr)source, across, down, height, target, wide, tall, lefts, jobs); }
+            finally { System.Threading.Interlocked.Exchange(ref resizing, 0); }
+        }
+
+        private static unsafe void SplitRows(IntPtr source, int across, int down, int height, BitmapData target, int wide, int tall, int[] lefts, int jobs)
+        {
+            // Join before either the mapped source or the locked destination is released.
+            System.Threading.Tasks.Parallel.For(0, jobs, delegate(int i)
+            {
+                ShrinkRows((byte*)source, across, down, height, target, wide, tall, lefts, i * tall / jobs, (i + 1) * tall / jobs);
+            });
+        }
+
+        private static unsafe void ShrinkRows(byte* source, int across, int down, int height, BitmapData target, int wide, int tall, int[] lefts, int first, int end)
+        {
+            for (int row = first; row < end; row++)
             {
                 int top = (int)((long)row * height / tall), bottom = Math.Max(top + 1, (int)((long)(row + 1) * height / tall));
                 uint* to = (uint*)((byte*)target.Scan0 + (long)row * target.Stride);
@@ -549,6 +585,40 @@ namespace CapriDesktop
                 }
             }
         }
+
+#if CHECKS
+        internal static unsafe void CheckScaling()
+        {
+            if (Ranges(1920, 1080, 540, 16, false) != 1 || Ranges(640, 480, 240, 8, true) != 1 ||
+                Ranges(1920, 1080, 127, 8, true) != 1 || Ranges(1920, 1080, 540, 4, true) != 2 || Ranges(3840, 2160, 540, 16, true) != 4)
+                throw new Exception("Unexpected resize worker budget.");
+            const int w = 1024, h = 720, tw = 256, th = 181;
+            uint[] input = new uint[w * h], a = new uint[tw * th], b = new uint[a.Length];
+            int[] lefts = new int[tw + 1];
+            for (int x = 0; x <= tw; x++) lefts[x] = x * 4;
+            fixed (uint* raw = input, first = a, second = b)
+            {
+                for (int turn = 0; turn < 4; turn++)
+                {
+                    int dx = new[] { 1, h, -1, -h }[turn], dy = new[] { w, -1, -w, 1 }[turn];
+                    uint* source = raw - Math.Min(0, dx * (w - 1)) - Math.Min(0, dy * (h - 1));
+                    for (int y = 0; y < h; y++)
+                        for (int x = 0; x < w; x++)
+                            source[y * dy + x * dx] = (uint)((x % 4 == 1 ? 255 : 0) | (y & 255) << 8 | ((x + y) & 255) << 16);
+                    BitmapData target = new BitmapData { Scan0 = (IntPtr)first, Stride = tw * 4 };
+                    ShrinkRows((byte*)source, dx * 4, dy * 4, h, target, tw, th, lefts, 0, th);
+                    target.Scan0 = (IntPtr)(second + tw * (th - 1));
+                    target.Stride = -tw * 4;
+                    Array.Clear(b, 0, b.Length);
+                    SplitRows((IntPtr)source, dx * 4, dy * 4, h, target, tw, th, lefts, 4);
+                    for (int y = 0; y < th; y++)
+                        for (int x = 0; x < tw; x++)
+                            if (a[y * tw + x] != b[(th - 1 - y) * tw + x] || (a[y * tw + x] & 255) != 63)
+                                throw new Exception("Resize lost a fine line or a rotated row.");
+                }
+            }
+        }
+#endif
 
         internal byte[] Gray(int width, int height)
         {

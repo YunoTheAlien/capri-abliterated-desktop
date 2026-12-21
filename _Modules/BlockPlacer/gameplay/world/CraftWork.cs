@@ -86,7 +86,7 @@ public sealed partial class CraftWork
         }else{
             Task=For(item);
             int normal=Task switch{
-                _ when item is ChipCore or IronPick or Shovel or Pick or Hatchet=>1,
+                _ when item is ChipCore or IronPick or Shovel or Hoe or Spear or WateringCan or Pick or Hatchet=>1,
                 _ when item is FlintPickHead or FlintAxeHead=>4,
                 _ when item==IronPickHead=>2,
                 _ when item==MagiChip=>2,
@@ -114,8 +114,8 @@ public sealed partial class CraftWork
         Motherboard or GraphicsCard or MagiChip=>Operation.Solder,
         ComputerCase or Clutch=>Operation.Rivet,
         Anvil or MetalPlate or Rivets or CopperWire or IronPickHead or BlankBoard=>Operation.Hammer,
-        Pick or IronPick or Shovel or Hatchet or SmithHammer or BuilderHammer or Clippers or FishingRod or SolderIron or DriveBelt or StoneChisel=>Operation.Bind,
-        FlintPickHead or FlintAxeHead or Cobble or Flagstone or HandStone or Gravel or Bone=>Operation.Chip,
+        Pick or IronPick or Shovel or Hoe or Spear or WateringCan or Hatchet or SmithHammer or BuilderHammer or Clippers or FishingRod or SolderIron or DriveBelt or StoneChisel or BreedingBook=>Operation.Bind,
+        FlintPickHead or FlintAxeHead or Cobble or Flagstone or HandStone or Gravel or Bone or FishingHook=>Operation.Chip,
         Planks or Stick or Shingle or Axle=>Operation.Split,
         JoinerBench or Stonecutter or SolderBench or Table or Chest or Oven or Forge or Spot or Pedestal or CopperRoof=>Operation.Join,
         _ when AnimalFood.Recipes.ContainsKey(item) || item is Flour or Clay or Snow=>Operation.Mix,
@@ -147,7 +147,7 @@ public sealed partial class CraftWork
             // Draw one end at a time. Bigger batches need a second blow per end.
             left=[(n+1)/2,n/2];
             sites=[new(-7+J(1.5),J(1)),new(7+J(1.5),J(1))];
-        }else if(Product is IronPick or Shovel or Pick or Hatchet){
+        }else if(Product is IronPick or Shovel or Hoe or Spear or WateringCan or Pick or Hatchet){
             sites=n==1?[new(0,-7)]:[new(-1.4,-7),new(1.4,-7)];
         }else if(Product==IronBlade)sites=[new(-9,0),new(-3,0),new(3,0),new(9,0)];
         else if(Product==IronSword){

@@ -198,7 +198,7 @@ namespace CapriDesktop
             };
             Func<string, string, string, string, string> ask = delegate(string path, string body, string token, string agent)
             {
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(hub.Address.Replace("/v1", "") + path);
+                HttpWebRequest request = NetPolicy.Open(NetPolicy.Models, hub.Address.Replace("/v1", "") + path);
                 request.Method = "POST";
                 request.ContentType = "application/json";
                 request.Timeout = request.ReadWriteTimeout = 20000;

@@ -443,7 +443,7 @@ namespace CapriDesktop
         internal static HttpWebRequest Open(string path, string key, string method)
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(Host + path);
+            HttpWebRequest request = NetPolicy.Open(NetPolicy.Voice, Host + path);
             request.Method = method;
             request.UserAgent = CapriDesktop.Anon.Agent;
             request.Headers["xi-api-key"] = key;
@@ -3526,6 +3526,110 @@ namespace CapriDesktop
         // Her free voice's folder, where sherpa-onnx is, and the folder models from an archive are unpacked into. Set at startup.
         internal static string Engine;
         internal static string Shelf;
+
+        // Archive names, byte counts, SHA-256 pins and speaker credits from Lachy's Capri 1.0.4 PiperVoices catalogue.
+        private sealed class PiperPack
+        {
+            internal readonly string Code, Folder, Hash, Credit;
+            internal readonly long Bytes;
+            internal PiperPack(string code, string name, long bytes, string hash, string credit)
+            {
+                Code = code; Folder = "vits-piper-" + name; Bytes = bytes; Hash = hash; Credit = credit;
+            }
+        }
+
+        private const string PiperHost = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/";
+        private static readonly PiperPack[] piperPacks = {
+            new PiperPack("cs", "cs_CZ-jirka-medium", 67212775, "321aafd83dd89b3d5b2c36c5898e0710d4f472f3c191cb7f73901a89b7f8539f", "Jirka (CC0)"),
+            new PiperPack("nl", "nl_BE-nathalie-medium", 67226472, "c7484313abea395243e872196bc75181c07aad8120b8a61e0f6f4b3863b6a7c8", "Nathalie (CC0)"),
+            new PiperPack("fi", "fi_FI-harri-medium", 67205198, "a7fd608e73983c366a5e0bcd13382e6529a6749f67efc406b5a7f9021e3a8b1d", "Harri (CC0)"),
+            new PiperPack("de", "de_DE-thorsten-medium", 67214254, "50487d9c95fdf2191f31d2588569381063ba1591dcd4c7d4bdd30f12b2191714", "Thorsten (CC0)"),
+            new PiperPack("hu", "hu_HU-anna-medium", 67167701, "c67b13e57b71eca19098fe499afc35ebce8f63a0b524017c786af2025821216a", "Anna (CC0)"),
+            new PiperPack("lv", "lv_LV-aivars-medium", 67196173, "a0df58c9924761e201ef75d82473b90bde32c5372267e9b4c628fdd267cf2508", "Aivars by Raivis Dejus (CC0)"),
+            new PiperPack("pl", "pl_PL-gosia-medium", 67211182, "75bd34dcbdc4dd98d763954756b4b34b4208100497c836381542e4d73dcefa9c", "Gosia (CC0)"),
+            new PiperPack("ro", "ro_RO-mihai-medium", 67182137, "cfbee3cdc25cf063339f69e189f4d93cc3be6610d267567537323ced3cf87f4d", "Mihai (CC0)"),
+            new PiperPack("sk", "sk_SK-lili-medium", 67183092, "a00dfbca5d34733862a59d9e309f4e94a92fccc9337c2b124de9a241b604fc0d", "Lili (CC0)"),
+            new PiperPack("sl", "sl_SI-artur-medium", 67025668, "df805f31c4513864edebf7e287cf0b54d72788fc661ed73f88dc4e5aabc5efd5", "Artur by Peter Pisljar, from the ARTUR studio recordings (CC BY 4.0)"),
+            new PiperPack("sv", "sv_SE-alma-medium", 67154700, "4ab8212595575e52595bc95c37d0b4f79450c0f00b63496346cdc5941d913edc", "Alma by yeagersthlm, from Spr\x00E5kbanken's NST recordings (CC BY 4.0)"),
+            new PiperPack("ru", "ru_RU-denis-medium", 67190991, "efa4c18e0b5e32b81d1b6df36b9d312831e5d545200e27848ef926a4cd930300", "Denis (CC0)"),
+            new PiperPack("uk", "uk_UA-lada-x_low", 26520908, "7a2228f249299d19016cd6ca170bf6916f8664231bcbd9e61f447b861a039cf5", "Lada from Yehor Smoliakov's ukrainian-tts-datasets (Apache 2.0)"),
+            new PiperPack("ca", "ca_ES-upc_ona-medium", 67223188, "b6c50f22e13cfc72ce51c496d22b987adf6704047f6d342968197b4b0b3127a5", "Ona, from UPC's Festcat recordings (CC BY-SA 3.0 ES)"),
+            new PiperPack("eu", "eu_ES-maider-medium", 67247291, "60493b81a7f117ea96b6efc841d7465c1d4107ea72ef553ff91f92f72fbd95c1", "Maider, from itzune's recordings (CC BY 4.0)"),
+            new PiperPack("no", "no_NO-talesyntese-medium", 67194829, "dcb7c36b7222e290cca1fd4cdecb474e7fd651dc5b0d3d42c33d416a8e62018b", "Talesyntese (CC0)"),
+            new PiperPack("vi", "vi_VN-vais1000-medium", 67154040, "fa1367710767d36ed5cf13b4a449e20c35ffd12791c2e47c2e64142bfa55551a", "VAIS-1000 (CC BY 4.0)"),
+            new PiperPack("zh", "zh_CN-chaowen-medium", 60443846, "1b69bdcf10bb6331c7f8a7591940febeb175c6bb86caa3802d96531f8e4ad211", "Chaowen (CC0)"),
+            new PiperPack("ne", "ne_NP-chitwan-medium", 67213467, "65fa157c090844bbe5b38c1c3e4321535f569fdbb526c08aaa2ad22c09d51279", "Chitwan (CC0)"),
+            new PiperPack("ur", "ur_PK-fasih-medium", 67227718, "de64e03109f3c896b7cf910db6d9ffd2703e3d665580d9a19bedbf3e0760d0e4", "Fasih by Ihor Shevchuk (MIT)"),
+            new PiperPack("fa", "fa_IR-ganji-medium", 67186157, "6eae2acccd1b4460159fa5acdad4bb5d2df6d64d8da3e4029dbdff4db14e7a7a", "Ganji (CC0)"),
+        };
+
+        // Explicit command only. Keep downloads outside the live shelf and never replace an imported voice.
+        internal static int InstallPiper(string home, string code)
+        {
+            PiperPack pack = Array.Find(piperPacks, p => string.Equals(p.Code, code, StringComparison.OrdinalIgnoreCase));
+            if (pack == null) return 2;
+            string voice = Path.Combine(home, "voice");
+            string work = Path.Combine(voice, "piper-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string target = Path.Combine(voice, "models", pack.Folder);
+                if (Directory.Exists(target)) return MatchesPiper(target, pack) ? 0 : 3;
+                Directory.CreateDirectory(work);
+                string file = pack.Folder + ".tar.bz2";
+                string archive = Path.Combine(work, file);
+                CapriDesktop.Engine.Fetch(PiperHost + file, archive, pack.Bytes, pack.Hash, pack.Folder, delegate { }, delegate { return false; });
+                return PublishPiper(work, archive, target, pack);
+            }
+            catch (Exception error) { Console.Error.WriteLine(error.Message); return 1; }
+            finally
+            {
+                try { if (Directory.Exists(work)) Directory.Delete(work, true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        private static bool MatchesPiper(string folder, PiperPack pack)
+        {
+            return Kind(folder) == "vits" && Language(folder, pack.Code) == pack.Code;
+        }
+
+        private static int PublishPiper(string work, string archive, string target, PiperPack pack)
+        {
+            string stage = Path.Combine(work, "unpacked");
+            Directory.CreateDirectory(stage);
+            OwnUntar(archive, stage);
+            string inside = Path.Combine(stage, pack.Folder);
+            if (!MatchesPiper(inside, pack)) return 3;
+            File.WriteAllText(Path.Combine(inside, "DesktopNeon-credit.txt"), pack.Credit + Environment.NewLine + PiperHost + Path.GetFileName(archive));
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            Directory.Move(inside, target);
+            return 0;
+        }
+
+#if CHECKS
+        internal static void CheckPiper(string root)
+        {
+            HashSet<string> codes = new HashSet<string>();
+            foreach (PiperPack pack in piperPacks)
+                if (!codes.Add(pack.Code) || pack.Bytes <= 0 || !Regex.IsMatch(pack.Hash, "^[0-9a-f]{64}$") || pack.Credit.Length == 0)
+                    throw new Exception("Invalid Piper entry " + pack.Code);
+            if (codes.Count != 21 || InstallPiper(root, "../de") != 2) throw new Exception("Piper language list changed.");
+            PiperPack sample = Array.Find(piperPacks, p => p.Code == "de");
+            string folder = Path.Combine(root, sample.Folder), target = Path.Combine(root, "voice", "models", sample.Folder);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "de_DE-test.onnx"), "test");
+            File.WriteAllText(Path.Combine(folder, "tokens.txt"), "test");
+            string archive = folder + ".tar.bz2";
+            TarWriter.TarBz2(root, sample.Folder, archive);
+            if (PublishPiper(root, archive, target, sample) != 0 || InstallPiper(root, "DE") != 0
+                || !File.ReadAllText(Path.Combine(target, "DesktopNeon-credit.txt")).Contains("Thorsten"))
+                throw new Exception("Piper did not install and reuse the expected voice.");
+            File.Delete(Path.Combine(target, "tokens.txt"));
+            if (InstallPiper(root, "de") != 3 || !File.Exists(Path.Combine(target, "de_DE-test.onnx")))
+                throw new Exception("An existing voice was replaced.");
+        }
+#endif
         internal delegate short[] Generate(string folder, string language, string speaker, string text, out int rate);
         internal static Generate Run;
         private static readonly object gate = new object();
@@ -4295,7 +4399,7 @@ namespace CapriDesktop
                     bool up = false;
                     try
                     {
-                        HttpWebRequest request = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + number + "/health");
+                        HttpWebRequest request = NetPolicy.Open(NetPolicy.Voice, "http://127.0.0.1:" + number + "/health");
                         request.Proxy = null;
                         request.Timeout = 2000;
                         using (HttpWebResponse response = (HttpWebResponse)request.GetResponse()) up = response.StatusCode == HttpStatusCode.OK;
@@ -4412,7 +4516,7 @@ namespace CapriDesktop
         private byte[] Ask(int number, string path, string json)
         {
             byte[] payload = Encoding.UTF8.GetBytes(json);
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + number + path);
+            HttpWebRequest request = NetPolicy.Open(NetPolicy.Voice, "http://127.0.0.1:" + number + path);
             request.Method = "POST";
             request.Proxy = null;
             request.ContentType = "application/json";
@@ -4814,7 +4918,7 @@ namespace CapriDesktop
                 UriBuilder at = new UriBuilder(tts.Scheme, tts.Host, tts.Port, "/model");
                 at.Query = "self=true&page_size=100&page_number=" + page;
                 if (tts.Scheme == Uri.UriSchemeHttps) ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(at.Uri);
+                HttpWebRequest request = NetPolicy.Open(NetPolicy.Voice, at.Uri);
                 request.Method = "GET";
                 request.UserAgent = CapriDesktop.Anon.Agent;
                 if (tts.IsLoopback) request.Proxy = null;
@@ -4868,7 +4972,7 @@ namespace CapriDesktop
                 + "--" + boundary + "\r\nContent-Disposition: form-data; name=\"voices\"; filename=\"" + Regex.Replace(file.Name, "[\"\\r\\n]", "_") + "\"\r\nContent-Type: application/octet-stream\r\n\r\n");
             byte[] tail = Encoding.UTF8.GetBytes("\r\n--" + boundary + "--\r\n");
             if (tts.Scheme == Uri.UriSchemeHttps) ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(new UriBuilder(tts.Scheme, tts.Host, tts.Port, "/model").Uri);
+            HttpWebRequest request = NetPolicy.Open(NetPolicy.Voice, new UriBuilder(tts.Scheme, tts.Host, tts.Port, "/model").Uri);
             request.Method = "POST";
             request.UserAgent = CapriDesktop.Anon.Agent;
             if (tts.IsLoopback) request.Proxy = null;
@@ -5020,7 +5124,7 @@ namespace CapriDesktop
         {
             byte[] payload = Encoding.UTF8.GetBytes(json);
             if (endpoint.Scheme == Uri.UriSchemeHttps) ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(endpoint);
+            HttpWebRequest request = NetPolicy.Open(NetPolicy.Voice, endpoint);
             request.Method = "POST";
             // A server on this PC is reached directly, never through a proxy.
             if (endpoint.IsLoopback) request.Proxy = null;

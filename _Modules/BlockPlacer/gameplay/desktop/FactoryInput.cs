@@ -13,15 +13,37 @@ public sealed partial class WorkshopWindow
     string costHint="";
     readonly List<Valley.Guide> guides=[];
     bool CancelProgramming(){
+        if(printActor!=null){StopPrint();return true;}
+        if(brushing){EndBrush();return true;}
         if(programAt==null && routeStart==null && hammerRail==null)return false;
-        hammerRail=null;
+        hammerRail=null;fleetTrack=null;
         programAt=readAt=routeStart=costTarget=null;guides.Clear();
         TerrainView.Preview(null,guides);
         return true;
     }
     static string FlowName(int direction)=>direction switch{0=>"West",1=>"North",2=>"East",3=>"South",4=>"Down",_=>"Up"};
     string? FactoryHint(Contact? hit){
+        if(printActor!=null){
+            if(PrintActive())return PrintHint(hit);
+            StopPrint();
+        }
+        if(brushing){
+            if(Walker.Held()==BuilderHammer && Walker.Creative)return BrushHint(hit);
+            EndBrush();
+        }
         if(hammerRail!=null && Walker.Held()!=BuilderHammer)CancelProgramming();
+        if(hit is not {Kind:Tile.Chest} && programAt==null && routeStart==null &&
+            (hammerRail==RailPlan.Through || Walker.Held()==FreightRail)){
+            Walker.Trace(Land,out float reach);
+            if(Land.AimRail(Walker.Eye(),Walker.Direction(),reach,true) is {} track && track.Line.Fleet){
+                var line=track.Line;
+                var end=line.ThroughTo??line.To;
+                string kind=line.ThroughTo==null?"Local":"Through";
+                string action=hammerRail==RailPlan.Through?$"RMB set · {RailKey("sneak")} + RMB clear":
+                    line.Returning?"Returning":line.Stopped?"Held":line.Waiting?"Waiting":$"{line.Count}/{line.Capacity}";
+                return $"Dock fleet · {kind} → {end.X}, {end.Y}, {end.Z} · {action}";
+            }
+        }
         if(hammerRail is {} plan && routeStart==null)return HammerRailHint(plan);
         if(hammerRail==null && hit is Contact block && VillageHint(block) is string label)return label;
         if(programAt!=null)return readAt==null?"Select source · Esc cancel":
@@ -46,8 +68,15 @@ public sealed partial class WorkshopWindow
         var held=Walker.Held();
         if(h.Kind==Tile.Chest){
             if(held==FreightRail && Land.Outbound(h.Target) is {Rail:true} rail){
+                if(rail.Fleet){
+                    var lines=Land.Departures(rail.From);
+                    int moving=lines.Count(r=>!r.Home);
+                    string stateText=rail.Drain?"Draining":Land.Running(rail)?"Powered":"Needs adjacent shaft";
+                    return $"Dock fleet · {moving}/{lines.Count} away · {stateText} · RMB add siding";
+                }
                 string destination=rail.ThroughTo is {} to?$" → {to.X}, {to.Y}, {to.Z}":"";
-                string status=!Land.Running(rail)?"Needs shaft":rail.Waiting?"Waiting":!rail.Home?$"{rail.Speed:0.#} blocks/s":
+                string status=rail.ThroughUsers>0?$"{rail.ThroughUsers} through service"+(rail.ThroughUsers==1?"":"s"):
+                    !Land.Running(rail)?"Needs shaft":rail.Waiting?"Waiting":!rail.Home?$"{rail.Speed:0.#} blocks/s":
                     rail.Stopped?"Held":rail.Drain?"Draining":"Powered";
                 return $"{(rail.Heavy?"Train":"Cart")}{destination} · {rail.Count}/{rail.Capacity} · {status} · RMB add siding";
             }
@@ -64,7 +93,7 @@ public sealed partial class WorkshopWindow
         if(h.Kind==TripHammer)return null;
         if(h.Kind==PoweredGrinder)return "Powered grinder · RMB feed · "+Land.ShaftHint(h.Target);
         if(h.Kind is MechanicalArm or ProgramBlock)return Label(h.Kind)+" · "+(state.Paused?"Paused":Land.ShaftHint(h.Target))+
-            $" · {state.Steps.Count} links · RMB teach · Shift pause · Ctrl undo";
+            $" · {state.Steps.Count}/{Valley.LinkLimit(h.Kind)} links · RMB teach · Shift pause · Ctrl undo";
         string name=state.Filter==Air?Label(h.Kind):Label(state.Filter);
         return name+" · "+(state.Paused?"Paused":FlowName(state.Facing))+
             (held!=Air?" · RMB set filter":h.Kind==Hopper?"":" · RMB turn")+" · Shift pause · Ctrl clear";
@@ -74,9 +103,16 @@ public sealed partial class WorkshopWindow
         var held=Walker.Held();
         var trace=Walker.Trace(Land,out float range);
         if(hammerRail!=null && held!=BuilderHammer)CancelProgramming();
+        if(printActor!=null){
+            if(!PrintActive())StopPrint();
+            else if(shift){StopPrint();OpenPanel(PanelId.Build);}
+            else PrintClick(trace,undo);
+            return true;
+        }
         if(held==BuilderHammer && shift && routeStart==null && trace is not {Kind:BuildSite}){
             CancelProgramming();pending=null;OpenPanel(PanelId.Build);return true;
         }
+        if(brushing && held==BuilderHammer && Walker.Creative){BrushClick(trace,undo);return true;}
         if(hammerRail is {} plan && routeStart==null){
             RailPress(plan,trace,range,undo);return true;
         }
@@ -92,8 +128,13 @@ public sealed partial class WorkshopWindow
             var port=Land.AimBelt(Walker)?.Port??trace?.Target;
             if(port is not Cell p || !Land.TransferPort(p)){Notice("Select a chest, pulley, hammer or grinder");return true;}
             if(readAt==null){readAt=p;return true;}
-            if(!Land.Program(at,new(readAt.Value,p,sample))){Notice("Check reach, ports and program length");return true;}
-            Notice("Transfer saved");CancelProgramming();return true;
+            var step=new Valley.TransferStep(readAt.Value,p,sample);
+            var kind=Land.Block(at);
+            if(kind==MechanicalArm && Land.DeviceAt(at)!.Steps.Contains(step)){
+                Notice("Already linked");CancelProgramming();return true;
+            }
+            if(!Land.Program(at,step)){Notice("Check reach, ports and program length");return true;}
+            Notice($"Link {Land.DeviceAt(at)!.Steps.Count}/{Valley.LinkLimit(kind)} saved");CancelProgramming();return true;
         }
         if(routeStart is Cell from){
             costTarget=null;
@@ -141,7 +182,7 @@ public sealed partial class WorkshopWindow
                 if(undo)RemoveRoute(run);
                 else{
                     bool drain=!run.Drain;
-                    foreach(var line in Land.Routes.Where(r=>r.From==run.From))line.Drain=drain;
+                    foreach(var line in Land.Departures(run.From))line.Drain=drain;
                     Notice(drain?"Draining":"Feed open");
                 }
                 return true;
@@ -169,11 +210,14 @@ public sealed partial class WorkshopWindow
         if(shift){state.Paused=!state.Paused;return true;}
         if(h.Kind is MechanicalArm or ProgramBlock){
             if(undo){
-            if(h.Kind==ProgramBlock && Land.Routes.LastOrDefault(r=>r.Rule?.Controller==h.Target) is {} controlled){
-                Land.BindSignal(controlled,null);Notice("Signal disconnected");return true;
-            }
-            if(state.Steps.Count>0)state.Steps.RemoveAt(state.Steps.Count-1);
-                state.Next=0;Notice($"{state.Steps.Count} links");
+                if(h.Kind==ProgramBlock && Land.Routes.LastOrDefault(r=>r.Rule?.Controller==h.Target) is {} controlled){
+                    Land.BindSignal(controlled,null);Notice("Signal disconnected");return true;
+                }
+                if(state.Steps.Count>0)state.Steps.RemoveAt(state.Steps.Count-1);
+                if(state.Next>=state.Steps.Count)state.Next=0;
+                Notice($"{state.Steps.Count} links");
+            }else if(h.Kind==MechanicalArm && state.Steps.Count==Valley.LinkLimit(h.Kind)){
+                Notice("Arm full · Ctrl undo");
             }else{
                 programAt=h.Target;sample=held;readAt=null;
                 Notice(held==Air?"Any item":"Only "+Label(held));

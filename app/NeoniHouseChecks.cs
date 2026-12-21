@@ -9,6 +9,8 @@ namespace CapriDesktop
 {
     internal sealed partial class DiveSession
     {
+        internal Bitmap FrontageSheet(string key) { return Picture(key); }
+
         internal void CheckResidentLooks(string output)
         {
             using (var sheet=new Bitmap(1536,120*DiveWorld.NamesInTown.Length))
@@ -246,6 +248,27 @@ namespace CapriDesktop
                 }
                 result.Save(Path.Combine(output,"dive-office-turns.png"));
             }
+            const int table=916;
+            using(var views=new Bitmap(1280,384))
+            using(var g=Graphics.FromImage(views))
+            {
+                int[] approaches={1116,915,816,918};
+                for(int face=0;face<4;face++)
+                {
+                    int stand=approaches[face];
+                    World.Visit(stand);
+                    World.Use(table);
+                    if (World.S.Facing!=face || World.Seated==0 || World.At(World.Seated)!=table)
+                        throw new Exception("Dining chair direction "+face+" from "+stand);
+                    var state=g.Save();
+                    g.SetClip(new Rectangle(320*face,0,320,384));
+                    Scene(g,new Point(320*face+160-17*104,192-10*104),104,120,false);
+                    g.Restore(state);
+                    World.Use(table);
+                    if (World.S.Player!=stand || World.Seated!=0) throw new Exception("Dining stand-up");
+                }
+                views.Save(Path.Combine(output,"dive-dining-turns.png"));
+            }
         }
 
         internal void CheckHarbour(string output)
@@ -311,10 +334,10 @@ namespace CapriDesktop
                 World.Visit(step);
                 if (!World.Free(step) || !World.Move(0) || World.Level!=z || !World.CanBuild)
                     throw new Exception("East entry "+z);
-                using(var frame=new Bitmap(648,576))
+                using(var frame=new Bitmap(648,648))
                 using(var g=Graphics.FromImage(frame))
                 {
-                    Scene(g,new Point(-16*72,-11*72),72,120,false);
+                    Scene(g,new Point(-16*72,-10*72),72,120,false);
                     frame.Save(Path.Combine(output,"dive-east-"+z+".png"));
                 }
                 if (!World.Move(2) || s.Player!=step) throw new Exception("East threshold "+z);
@@ -1227,6 +1250,18 @@ namespace CapriDesktop
             // the walking sprite and the same 64 px projection as the terrain.
             private void CheckStreetScale(string output)
             {
+                foreach (string key in new[]{"kyoto-homes","kyoto-trades"})
+                {
+                    Bitmap sheet=session.FrontageSheet(key);
+                    if (sheet==null || sheet.Width!=1536 || sheet.Height!=1024)
+                        throw new Exception("Missing frontage sheet "+key);
+                    for (int i=0;i<6;i++)
+                    {
+                        int x=i%3*512,y=i/3*512;
+                        if (sheet.GetPixel(x+256,y+350).A<230 || sheet.GetPixel(x+1,y+1).A>20)
+                            throw new Exception("Check frontage and clear border "+key+" "+i);
+                    }
+                }
                 const int cell=64;
                 using (var image=new Bitmap(1296,856))
                 using (Graphics g=Graphics.FromImage(image))
@@ -1596,7 +1631,7 @@ namespace CapriDesktop
                 check(world.Level == 3, "town");
                 Action<string> mapShot = delegate(string name)
                 {
-                    Rectangle bounds = DiveWorld.Bounds(world.Level);
+                    Rectangle bounds = DiveSession.SceneBounds(world.Level);
                     int scale = world.Level == 3 ? 30 : world.Level == 0 ? 32 : world.Level >= 7 ? 84 : 48;
                     using (Bitmap map = new Bitmap(bounds.Width * scale, bounds.Height * scale))
                     using (Graphics graphics = Graphics.FromImage(map))

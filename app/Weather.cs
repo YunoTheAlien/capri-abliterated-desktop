@@ -96,7 +96,7 @@ namespace CapriDesktop
         internal static string Download(string url)
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
+            HttpWebRequest request = NetPolicy.Open(NetPolicy.Web, url);
             request.UserAgent = CapriDesktop.Anon.Agent;
             request.Timeout = 10000;
             request.ReadWriteTimeout = 10000;

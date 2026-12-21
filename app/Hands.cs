@@ -2260,6 +2260,9 @@ namespace CapriDesktop
             string done = DoTool(tool, args);
             try
             {
+#if !CROSS
+                if (!RunSeal.On && (args == null || string.IsNullOrEmpty(args.Choose))) ActionHistory.Tool(tool);
+#endif
                 DayWithYou.Tool(tool);
                 // What she did, in her log: named by its target, never by what she typed or wrote.
                 string target = args == null ? null : args.Name ?? args.Site ?? args.Search ?? args.Song ?? args.Action;
@@ -6518,6 +6521,7 @@ namespace CapriDesktop
         {
             try
             {
+                if (!NetPolicy.Enabled(NetPolicy.Web)) return false;
                 System.Threading.Tasks.Task<IPAddress[]> looking = Dns.GetHostAddressesAsync(host);
                 return looking.Wait(1500) && looking.Result.Length > 0;
             }
@@ -7158,6 +7162,7 @@ namespace CapriDesktop
             if (spotifies.Count > 0)
             {
                 if (liked) named = "their Liked Songs";
+                if (!NetPolicy.Enabled(NetPolicy.Web) && (webPlayer || !liked && !ownPlaylist && known == null)) return "Web access disabled.";
                 string spotted = liked || ownPlaylist ? null : known ?? SpotifyLink(Fetch("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString("site:open.spotify.com/" + (kind == "song" ? "track" : kind) + " " + song)), kind, song);
                 if (current != null && !current()) return "That call errand has ended.";
                 if (webPlayer)
@@ -7184,6 +7189,7 @@ namespace CapriDesktop
                 return failed ?? PlayingNow("Spotify", sounding);
 #endif
             }
+            if (!NetPolicy.Enabled(NetPolicy.Web)) return "Web access disabled.";
             string where = Searches[0, 1] + Uri.EscapeDataString(look);
             System.Text.RegularExpressions.Match list = Regex.Match(kind == "song" ? "" : Fetch(where + "&sp=EgIQAw%253D%253D") ?? "", @"""watchEndpoint"":\{""videoId"":""([A-Za-z0-9_-]{11})"",""playlistId"":""([A-Za-z0-9_-]+)""");
             string page = list.Success ? null : Fetch(where) ?? "";
@@ -7579,7 +7585,7 @@ namespace CapriDesktop
         private static string Download(string address)
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(address);
+            HttpWebRequest request = NetPolicy.Open(NetPolicy.Web, address);
             request.UserAgent = CapriDesktop.Anon.Agent;
             request.Headers["Accept-Language"] = "en";
             request.Timeout = 8000;
@@ -8210,6 +8216,9 @@ namespace CapriDesktop
             if (was.Value == want) return char.ToUpperInvariant(label[0]) + label.Substring(1) + " was already " + way + "." + SettingsNote(args.Name, false);
             string note = args.FromAgent ? SetAgentSetting(args.Name, want) : SetSetting(args.Name, want);
             bool? now = SettingOn(args.Name);
+#if !CROSS
+            if (now == want) ActionHistory.Setting(args.Name, was.Value ? 1 : 0, want ? 1 : 0, false);
+#endif
             note = string.IsNullOrEmpty(note) ? "" : " " + note;
             return now == want ? "Turned " + label + " " + way + "." + note + SettingsNote(args.Name, true) : "Couldn't turn " + label + " " + way + ": it's still " + (now == true ? "on" : now == false ? "off" : "unreadable") + "." + note;
         }
@@ -8239,6 +8248,9 @@ namespace CapriDesktop
             if (want == was) return named + " is already " + steps[was] + (Nudge(Spoken(args.Level)) != 0 ? ", as far as it goes." : ".") + SettingsNote(args.Name, false);
             string note = SetLevel(args.Name, want);
             int now = LevelOf(args.Name);
+#if !CROSS
+            if (now == want) ActionHistory.Setting(args.Name, was, want, true);
+#endif
             note = string.IsNullOrEmpty(note) ? "" : " " + note;
             return now == want ? "Set " + label + " to " + steps[want] + "." + note + SettingsNote(args.Name, true) : "Couldn't set " + label + " to " + steps[want] + ": it's still " + (now < 0 || now >= steps.Length ? "unreadable" : steps[now]) + "." + note;
         }

@@ -10,6 +10,8 @@ public sealed partial class Valley
     public Tile BedPlant(Cell p){
         if(Block(p)!=Water || changes.TryGetValue(p.Region,out var edits) && edits.ContainsKey(p))return Air;
         var (x,y,z)=p;
+        if(y<=GroveRoof && GroveSpring(x,z).Mineral)return Air;
+        if(CrystalZone && y<LandingPool && y>GroveLake && DescentShelf(x,z).Mineral)return Air;
         var floor=Block(x,y-1,z);
         if(floor is not (Sand or ClayBank or Gravel or Stone or Dirt or GrottoStone or GlowSoil))return Air;
         bool glow=floor is GlowSoil or GrottoStone || y<=GroveRoof || CrystalZone && Profile.Glow(x,z)>-.12;

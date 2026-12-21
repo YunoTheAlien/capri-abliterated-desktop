@@ -5,104 +5,321 @@ namespace BlockPlacer.Gameplay;
 public sealed partial class Valley
 {
     public const int LandingPool=RiverProfile.Sea-64;
-    public const int DescentLength=1120;
-    public readonly record struct Passage(int X,int Z,int Floor,int Radius,int Height);
+    public const int DescentLength=1680;
+    public const int BasinSeed=81725;
+    // A side trail wraps around the bluff. Both arms meet on the same
+    // landing, even when the drop is an odd number of blocks.
+    public readonly record struct Bluff(int Origin,int Top,int Bottom,int Span,int Offset){
+        public int Reach=>(Top-Bottom+1)/2;
+        public int Arm(int u)=>Span-(Span-5)*Math.Clamp(u,0,Reach)/Reach;
+        public int Edge=>Origin-Reach-9;
+        public bool Trail(int x){
+            int u=Origin-x;
+            return u<=Reach+2 && (Math.Abs(Math.Abs(Offset)-Arm(u))<=2 ||
+                u>=Reach && Math.Abs(Offset)<=5);
+        }
+        public int Ground(int x,double noise){
+            int u=Math.Clamp(Origin-x,0,Reach);
+            int upper=Top-Math.Min(u,(Top-Bottom)/2),lower=Bottom+u;
+            int arm=Arm(u);
+            if(Offset< -arm-2)return Math.Min(Top,upper+(-Offset-arm-2)*5);
+            if(Offset>arm+2)return Math.Max(Bottom,lower-(Offset-arm-2)*5);
+            // Leave a broken stone face between the two walkable ledges.
+            return Offset<Math.Round(2*noise)?upper:lower;
+        }
+    }
+
+    // Follow the same river downstream in five lanes. Each side has an
+    // inner shelf and an outer one with its own erosion front and height.
+    public readonly record struct Banks(int OuterLeft,int Left,int Right,int OuterRight){
+        public int High=>Math.Max(Math.Max(OuterLeft,Left),Math.Max(Right,OuterRight));
+        public int Low=>Math.Min(Math.Min(OuterLeft,Left),Math.Min(Right,OuterRight));
+        public int Bed(int river,bool left,double distance){
+            double t=Math.Clamp(distance*2,0,2);
+            int inside=left?Left:Right,outside=left?OuterLeft:OuterRight;
+            int a=t<1?river:inside,b=t<1?inside:outside;
+            if(t>=1)t--;
+            return a+(int)Math.Round((b-a)*t*t*(3-2*t));
+        }
+    }
+    public readonly record struct Passage(int X,int Z,int Floor,int Radius,int Height){
+        public int Stream=>Floor;
+        public int Depth {get;init;}
+        public int Run {get;init;}
+        public bool MainLip {get;init;}
+        public Bluff? Cliff {get;init;}
+        public Banks Shelves {get;init;}
+        public Spring? Pools {get;init;}
+        public int Bank {get;init;}
+        public double Bend {get;init;}
+        public int High=>Math.Max(Math.Max(Floor,Shelves.High),Cliff?.Top??Floor);
+        public int Low=>Math.Min(Math.Min(Floor-Depth,Shelves.Low),Cliff?.Bottom??Floor);
+        public bool Channel(int x)=>x>=X+2 && x<=X+Bank;
+        public bool Beach(int x)=>Run>=4 && x>X+Bank && x<=X+Bank+2;
+        public bool Path(int x)=>Math.Abs(x-X)<=4 || Beach(x) || x<=X && Cliff is {} bluff && bluff.Trail(x);
+        public int WaterDepth(int x){
+            // The deep thread follows the outside of a bend. Keep the
+            // impact pool deep under the entire incoming sheet.
+            double across=(x-X-2d)/(Bank-2);
+            double cut=.5+.31*Bend;
+            int shallow=(int)Math.Round((Depth-1)*Math.Pow(Math.Abs(across-cut)*1.55,2));
+            return Math.Max(Run is >=0 and <=5?5:1,Depth-shallow);
+        }
+    }
     Passage[]? descent;
     public Passage DescentAt(int distance)=>(descent??=MakeDescent())[distance];
 
-    // One centreline per seed. The ground falls at most one block per row.
-    // Wide, level landings interrupt different lengths of descending passage.
+    readonly record struct Fall(int Lip,int Top,int Bottom,int Reach){
+        public int Drop=>Top-Bottom;
+    }
+
+    Fall[] RiverFalls(){
+        // Start from an irregular layout. Keep the main flats and the gentle
+        // first crossing while moving the shorter runs and falls between them.
+        int[] runs=[69,28,50,34,120,42,26,90,25,54,66,250,46,24,65,31,39,350,29,50,30,36];
+        int[] drops=[12,21,15,28,22,29,23,17,27,16,30,19,25,20,14,24,13,18,31,20,32,26];
+        int[] major=[0,2,4,7,11,14,17];
+        int lip=0,shift=0;
+        for(int i=0;i<runs.Length;i++){
+            lip+=runs[i];
+            int reach=Array.IndexOf(major,i);
+            if(reach<0 || reach==0 || Seed==BasinSeed)continue;
+            int offset=(int)Math.Round(6*Profile.GroveNoise(lip/65d,reach*.77,2033));
+            runs[i]+=offset-shift;
+            shift=offset;
+        }
+        // A blind shuffle can produce matching steps. Only keep exchanges
+        // that preserve both neighbouring contrasts and the total head/run.
+        void Vary(int[] values,int contrast,int salt){
+            bool Fits(int i)=>(i==0 || Math.Abs(values[i]-values[i-1])>=contrast) &&
+                (i==values.Length-1 || Math.Abs(values[i]-values[i+1])>=contrast);
+            for(int pass=0;pass<3;pass++)
+            for(int i=1;i<values.Length;i++){
+                int j=1+(int)(Profile.Hash(i,pass,0,salt)*(values.Length-1));
+                if(i==j || values==runs && (major.Contains(i) || major.Contains(j)))continue;
+                (values[i],values[j])=(values[j],values[i]);
+                if(!Fits(i) || !Fits(j))(values[i],values[j])=(values[j],values[i]);
+            }
+        }
+        Vary(runs,6,2031);
+        Vary(drops,4,2032);
+        var falls=new Fall[runs.Length];
+        int top=LandingPool;
+        lip=0;
+        for(int i=0;i<falls.Length;i++){
+            lip+=runs[i];
+            int bottom=top-drops[i];
+            falls[i]=new(lip,top,bottom,Array.IndexOf(major,i));
+            top=bottom;
+        }
+        return falls;
+    }
+
+    int[] SideProfile(Fall[] falls,int lane){
+        var beds=new int[DescentLength+1];
+        int start=0,level=LandingPool;
+        for(int i=0;i<falls.Length;i++){
+            var f=falls[i];
+            int before=f.Lip-(i==0?0:falls[i-1].Lip);
+            int after=(i+1==falls.Length?DescentLength:falls[i+1].Lip)-f.Lip;
+            // Cut into the outside wall first, leaving a resistant shoulder
+            // opposite. The two outer cuts can migrate further upstream.
+            int direction=Profile.GroveNoise(f.Lip/91d,0,2721)<0?-1:1;
+            bool early=lane*direction<0;
+            double retreat=(Math.Abs(lane)==2?.28:.11)+.08*Profile.Hash(i,lane,0,2722);
+            int edge=f.Lip+(int)Math.Round((early?-before:after)*retreat);
+            int shoulder=5+(int)(10*Profile.Hash(i,lane,0,2723));
+            int bed=f.Bottom+((lane is -2 or 1)^(i%2==0)?shoulder:-shoulder);
+            bed=Math.Max(GroveLake,bed);
+            int half=Math.Min(Math.Min(before,after)/8,4+(int)(9*Profile.Hash(i,lane,0,2724)));
+            for(int d=start;d<=edge+half;d++){
+                double t=Math.Clamp((d-edge+half)/(2d*half),0,1);
+                beds[d]=level+(int)Math.Round((bed-level)*t*t*(3-2*t));
+            }
+            start=edge+half+1;level=bed;
+        }
+        for(int d=start;d<=DescentLength;d++){
+            double t=Math.Clamp((DescentLength-d)/45d,0,1);
+            beds[d]=GroveLake+(int)Math.Round((level-GroveLake)*t);
+        }
+        return beds;
+    }
+
     Passage[] MakeDescent(){
         var route=new Passage[DescentLength+1];
-        int start=0,level=LandingPool;
+        var falls=RiverFalls();
+        var outerLeft=SideProfile(falls,-2);var left=SideProfile(falls,-1);
+        var right=SideProfile(falls,1);var outerRight=SideProfile(falls,2);
         int outlet=(int)Math.Round(RiverAxis(WellZ-DescentLength))-3;
-        const int stages=7;
-        for(int i=1;i<=stages;i++){
-            int end=i==stages?DescentLength:i*DescentLength/stages+(int)(32*Profile.Hash(i,0,0,2031))-16;
-            int shelf=i==1?49:20+(int)(26*Profile.Hash(i,0,0,2032));
-            int target=LandingPool+(GroveLake-LandingPool)*i/stages;
-            int radius=18+(int)(14*Profile.Hash(i,0,0,2033));
-            for(int d=start;d<end;d++){
-                double t=Math.Max(0,d-start-shelf)/(double)(end-start-shelf);
-                double broad=Math.Clamp(Math.Min(d-start+24,start+shelf+28-d)/24d,0,1);
-                broad=Math.Max(broad,Math.Clamp((d-end+24)/24d,0,1));
-                double bend=Profile.GroveNoise(d/148d,0,7283)*38+Profile.GroveNoise(0,d/54d,7284)*7;
-                double exit=Math.Clamp((d-DescentLength+100)/100d,0,1);
-                int z=WellZ-d;
-                int x=(int)Math.Round(bend*Math.Clamp((d-24)/86d,0,1)*(1-exit)+outlet*exit);
-                if(d>0)x=Math.Clamp(x,route[d-1].X-1,route[d-1].X+1);
-                int floor=level+(int)Math.Round((target-level)*t);
-                int width=(int)Math.Round(11+(radius-11)*broad+3*Profile.Glow(0,d/3));
-                route[d]=new(x,z,floor,width,14+(int)(17*broad+4*Profile.Glow(d/4,0)));
-            }
-            start=end;level=target;
+        var axis=new int[route.Length];
+        for(int d=0;d<=DescentLength;d++){
+            double bend=Profile.GroveNoise(d/148d,0,7283)*38+Profile.GroveNoise(0,d/54d,7284)*7;
+            double exit=Math.Clamp((d-DescentLength+100)/100d,0,1);
+            int x=(int)Math.Round(bend*Math.Clamp((d-24)/86d,0,1)*(1-exit)+outlet*exit);
+            axis[d]=d==0?0:Math.Clamp(x,axis[d-1]-1,axis[d-1]+1);
         }
-        route[DescentLength]=new(outlet,WellZ-DescentLength,GroveLake,12,16);
+        // Do not let a tight last bend miss the outlet by one column.
+        axis[DescentLength]=outlet;
+        for(int d=DescentLength-1;d>=0;d--)axis[d]=Math.Clamp(axis[d],axis[d+1]-1,axis[d+1]+1);
+        int passed=0;
+        for(int d=0;d<=DescentLength;d++){
+            if(passed<falls.Length && d==falls[passed].Lip)passed++;
+            var previous=passed==0?default:falls[passed-1];
+            int floor=passed==0?LandingPool:previous.Bottom;
+            int run=passed==0?DescentLength:d-previous.Lip;
+            int ahead=passed==falls.Length?DescentLength:falls[passed].Lip-d;
+            double bend=Math.Clamp((2*axis[d]-axis[Math.Max(0,d-9)]-axis[Math.Min(DescentLength,d+9)])/6d,-1,1);
+            double throat=Math.Clamp(1-ahead/14d,0,1);
+            // A narrow lip opens to a scoured bowl, then a shallow tail.
+            int length=19+previous.Drop/7;
+            double scour=Math.Clamp((length-run)/(double)(length-5),0,1);
+            double flare=scour*Math.Min(1,(run+1)/6d);
+            double grain=Profile.GroveNoise(d/32d,0,2036);
+            int bank=(int)Math.Round(7+grain*2+Math.Abs(bend)*2+flare*8-throat*3);
+            bank=Math.Clamp(bank,4,17);
+            int depth=(int)Math.Round(2.4+Math.Abs(bend)*1.8+scour*(3+previous.Drop/32d)-throat);
+            int width=(int)Math.Round(30+grain*6+flare*9+Math.Abs(bend)*4-throat*3);
+            var banks=new Banks(outerLeft[d],left[d],right[d],outerRight[d]);
+            int height=19+(int)(11*flare+9*Profile.GroveNoise(d/62d,0,2037));
+            height+=Math.Max(0,(int)Math.Round(previous.Drop*Math.Clamp((42-run)/22d,0,1)));
+            route[d]=new(axis[d],WellZ-d,floor,Math.Max(bank+14,width),height){
+                Run=run<length?run:-1,MainLip=run==0 && previous.Reach>=0,
+                Depth=Math.Clamp(depth,1,9),Bank=bank,Bend=bend,Shelves=banks
+            };
+        }
+        // Fit the existing dry trails after the full river is known. Short
+        // reaches can contain the tail of one pool and the next approach.
+        for(int i=0;i<falls.Length;i++){
+            var f=falls[i];
+            int before=f.Lip-(i==0?0:falls[i-1].Lip);
+            int after=(i+1==falls.Length?DescentLength:falls[i+1].Lip)-f.Lip;
+            // Adjacent turns need separate landings. Each arm can move
+            // at most one row per block of its horizontal run.
+            int span=Math.Min(Math.Min(before,after)/2-4,Math.Min(5+(f.Drop+1)/2,
+                14+(int)(Profile.Hash(i+1,0,0,2034)*6)));
+            int first=f.Lip-span-3,last=f.Lip+span+3;
+            int origin=int.MaxValue;
+            for(int d=first;d<=last;d++)origin=Math.Min(origin,route[d].X-3);
+            for(int d=first;d<=last;d++)
+                route[d]=route[d] with {Cliff=new Bluff(origin,f.Top,f.Bottom,span,d-f.Lip)};
+        }
+        PlaceSprings(route,falls);
         return route;
     }
 
     // The map and the generator sample the same shelf, without loading
     // unvisited regions to find the water or the height of a waypoint.
-    public readonly record struct Shelf(int Bed,int Roof,int Rise,bool Wet,Tile Soil);
+    public readonly record struct Shelf(int Bed,int Roof,int Rise,bool Wet,Tile Soil){
+        public int Surface {get;init;}
+        public int WaterTop {get;init;}
+        public bool Mineral {get;init;}
+    }
     public Shelf DescentShelf(int x,int z){
         int d=WellZ-z;
         if(!CrystalZone || d is < -32 or >DescentLength)return default;
         var p=DescentAt(Math.Max(0,d));
         double side=Math.Abs(x-p.X);
         double noise=Profile.Glow(x,z);
-        double r=side/(p.Radius+2*noise);
+        bool bluff=p.Cliff.HasValue && x<p.X;
+        var cliff=p.Cliff.GetValueOrDefault();
+        int width=bluff?Math.Max(p.Radius,p.X-cliff.Edge):p.Radius;
+        double r=side/(width+2*noise);
         double distance=WellDistance(x,z);
         if(d<32)r=Math.Min(d<0?2:r,distance/(30+2*noise));
         if(r>=1)return default;
-        double rim=Math.Clamp((r-.4)/.6,0,1);
-        int rise=side<=4?0:(int)Math.Round(rim*(3+3*noise+4*rim));
-        int floor=p.Floor+rise;
+        bool path=p.Path(x);
         bool bowl=distance<=19;
+        bool stream=d>=12 && p.Channel(x);
+        // The banks divide into two galleries per side. Carry the low-water
+        // line through the middle and warp each bank with the local rock.
+        int bank=x<p.X?3:p.Bank+2;
+        double across=Math.Clamp((side-bank)/(width-bank-2d),0,1);
+        double lane=Math.Clamp(across+.09*noise*Math.Sin(across*Math.PI),0,1);
+        double rock=Profile.GroveNoise(x/22d,z/51d,2772);
+        int floor=p.Shelves.Bed(p.Floor,x<p.X,lane);
+        if(!path && across>0){
+            int ripple=(int)Math.Round((noise*2+rock*4)*Math.Min(1,across*5));
+            floor=Math.Max(GroveLake,floor+ripple);
+        }
+        if(bluff && x<=cliff.Origin){
+            int ledge=cliff.Ground(x,noise);
+            int u=cliff.Origin-x;
+            int gap=Math.Abs(Math.Abs(cliff.Offset)-cliff.Arm(u));
+            double weight=cliff.Trail(x)?1:Math.Clamp((7-gap)/5d,0,1)*Math.Clamp((cliff.Reach+6-u)/4d,0,1);
+            floor+=(int)Math.Round((ledge-floor)*weight);
+        }
+        if(path && (!bluff || x>=cliff.Origin))floor=p.Floor;
         if(bowl)floor=LandingPool-1-(int)((19-distance)*.26);
-        bool stream=d>=12 && x>=p.X+2 && x<=p.X+Math.Clamp(p.Radius/3,4,7);
-        if(stream)floor=Math.Min(floor,p.Floor-1);
-        int roof=p.Floor+(int)(p.Height*(1-.54*rim*rim)+3*noise);
+        if(stream)floor=Math.Min(floor,p.Stream-p.WaterDepth(x));
+        if(p.Pools is {} spring && x>p.X+p.Bank)
+            return SpringShelf(p,spring,x,d,floor,noise);
+
+        // Leave occasional limestone ribs between the inner and outer
+        // passages. Cross-cuts open again where the rock is less resistant.
+        double ridge=Math.Clamp(1-Math.Abs(lane-.73)*10,0,1);
+        double rib=path || stream || bowl || d<45?0:ridge*Math.Clamp((rock+.1)*2,0,1);
+        if(rib>.74)return default;
+        int rise=floor-p.Floor;
+        int roof=p.Floor+p.Height+(int)(4*noise);
+        if(across>0){
+            double headroom=13+8*Profile.GroveNoise(x/31d,z/45d,2773)+3*noise;
+            double slot=Math.Max(0,Profile.GroveNoise(x/16d,z/26d,2774)-.43);
+            headroom+=100*slot*slot;
+            int arch=Math.Min(-9,floor+(int)Math.Clamp(headroom,6,53));
+            roof+=(int)Math.Round((arch-roof)*Math.Min(1,across*2.5));
+        }
+        roof=Math.Min(-9,Math.Max(roof,floor+6));
+        if(rib>0)roof=floor+Math.Max(3,(int)((roof-floor)*(1-rib)));
+        if(stream && p.Run==0)roof=Math.Max(roof,DescentAt(d-1).Floor+8);
         if(roof-floor<3)return default;
         bool night=GlowingBank(x,z,d);
-        Tile soil=night?GlowSoil:Grass;
-        return new(floor,roof,rise,bowl || stream,soil);
+        Tile soil=!path && (rib>.3 || Math.Abs(rise)>17)?GrottoStone:night?GlowSoil:Grass;
+        int top=p.Stream;
+        if(stream && d>12){
+            var prior=DescentAt(d-1);
+            if(prior.Channel(x))top=prior.Stream;
+        }
+        return new(floor,roof,rise,bowl || stream,soil){Surface=p.Stream,WaterTop=top};
     }
 
     bool GlowingBank(int x,int z,int d){
         if(d<=94)return false;
-        if(d>=819)return true;
-        return (d-94)/725d>.5+.44*Profile.GroveNoise(x/19d,z/22d,213)+.22*Profile.Glow(x,z);
+        const int deep=DescentLength*73/100;
+        if(d>=deep)return true;
+        return (d-94)/(double)(deep-94)>.5+.44*Profile.GroveNoise(x/19d,z/22d,213)+.22*Profile.Glow(x,z);
     }
 
     void CarveDescent(ChunkData data,int x0,int y0,int z0){
-        if(y0>LandingPool+36 || y0+15<GroveLake-3 || x0>84 || x0+15< -84 ||
+        if(y0>LandingPool+48 || y0+15<GroveLake-12 || x0>128 || x0+15< -136 ||
            z0>WellZ+32 || z0+15<WellZ-DescentLength)return;
         for(int z=z0;z<z0+16;z++){
             int d=WellZ-z;
             if(d is < -32 or >DescentLength)continue;
             var p=DescentAt(Math.Max(0,d));
-            // A drop fills the riser too. Adjacent rows share at least two
-            // wet cells, even on bends and across vertical chunk seams.
-            int waterline=d>0?DescentAt(d-1).Floor:LandingPool;
-            if(y0>p.Floor+40 || y0+15<p.Floor-8 || Math.Abs(x0+8-p.X)>44)continue;
+            int lining=p.Low-7;
+            int ceiling=Math.Max(p.Floor+p.Height+6,p.High+61);
+            if(y0>ceiling || y0+15<lining-7 || x0>p.X+p.Radius+2 ||
+               x0+15<Math.Min(p.X-p.Radius,p.Cliff?.Edge??p.X)-2)continue;
             for(int x=x0;x<x0+16;x++){
-                var (floor,roof,rise,wet,soil)=DescentShelf(x,z);
+                var shelf=DescentShelf(x,z);
+                var (floor,roof,rise,wet,soil)=shelf;
                 if(roof==0)continue;
                 double distance=WellDistance(x,z);
                 bool opening=distance<=30 && Rim(x,z).Lip<0;
                 bool waterfall=distance<=19 && Rim(x,z) is (>=0 and <1.4,<RiverProfile.Sea);
-                bool path=Math.Abs(x-p.X)<=4 && d>=18;
+                bool path=p.Path(x) && d>=18 || shelf.Mineral;
                 bool night=soil==GlowSoil;
                 double r1=Profile.Hash(x,0,z,2134);
-                Tile sprout=path || wet || rise>5?Air:night?r1 switch{
+                Tile sprout=path || wet || soil==GrottoStone || rise>5?Air:night?r1 switch{
                     <.007=>StarAppleBush,<.014=>StarBerryBush,<.021=>StarPotatoes,<.028=>StarCarrots,
                     <.056=>Starcap,<.12=>GlowFern,<.15=>PrismCluster,_=>Air
                 }:r1<.15?Tuft:r1<.17?Flower:Air;
-                for(int y=Math.Max(y0,floor-2);y<=Math.Min(y0+15,roof+1);y++){
+                int baseY=Math.Min(floor-2,lining-2);
+                for(int y=Math.Max(y0,baseY);y<=Math.Min(y0+15,roof+1);y++){
                     if((opening || waterfall) && y>LandingPool)continue;
                     if(y>=roof && roof<=GroveRoof)continue;
                     Tile t=y<floor?GrottoStone:y==floor?wet?GrottoStone:soil:
-                        wet && y<=waterline?Water:y==floor+1?sprout:y>=roof?GrottoStone:Air;
+                        wet && y<=shelf.WaterTop?Water:y==floor+1?sprout:y>=roof?GrottoStone:Air;
                     data.Put(x,y,z,t);
                 }
             }
@@ -118,19 +335,21 @@ public sealed partial class Valley
     void DescentTrees(ChunkData data,int x0,int y0,int z0){
         for(int d=Math.Max(0,WellZ-z0-18);d<=Math.Min(DescentLength,WellZ-z0+3);d++){
             var p=DescentAt(d);
-            if(p.Floor+20<y0 || p.Floor>=y0+16 || p.Radius<16)continue;
+            if(p.High+24<y0 || p.Low-6>=y0+16 || p.Radius<16)continue;
             for(int x=x0-3;x<=x0+18;x++){
                 int side=Math.Abs(x-p.X);
                 if(side<6 || (x>p.X && side<=7) || side>p.Radius*.61 || WellDistance(x,p.Z)<22 ||
                    Profile.Hash(x,0,p.Z,312)>.032)continue;
+                if(p.Pools is {} pools && x>=pools.X-5 && Math.Abs(d-pools.Distance)<15)continue;
                 var root=DescentShelf(x,p.Z);
-                if(root.Roof==0 || root.Wet)continue;
+                if(root.Roof==0 || root.Wet || root.Mineral || p.Path(x) || root.Soil==GrottoStone || root.Roof-root.Bed<12)continue;
                 bool glow=root.Soil==GlowSoil;
                 bool trailing=Trailing(x,p.Z,Math.Clamp((p.Radius-16)/20d,0,1));
                 int h=5+(int)(4*Profile.Hash(x,0,p.Z,611));
                 for(int u=Math.Max(x-3,x0);u<=Math.Min(x+3,x0+15);u++)
                 for(int v=Math.Max(p.Z-3,z0);v<=Math.Min(p.Z+3,z0+15);v++){
-                    if(Math.Abs(u-DescentAt(Math.Clamp(WellZ-v,0,DescentLength)).X)<=4)continue;
+                    var row=DescentAt(Math.Clamp(WellZ-v,0,DescentLength));
+                    if(row.Path(u) || row.Channel(u))continue;
                     int dist=(x-u)*(x-u)+(v-p.Z)*(v-p.Z);
                     for(int j=1;j<=h+2;j++){
                         int y=root.Bed+j;

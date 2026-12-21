@@ -1184,6 +1184,9 @@ namespace CapriDesktop
             lock (gate)
             {
                 changes.Add(change);
+#if !CROSS
+                if (this == Hands.Keeper) ActionHistory.File(this, change.Id);
+#endif
                 if (changes.Count > Kept) changes.RemoveRange(0, changes.Count - Kept);
                 Save();
             }
@@ -1205,7 +1208,14 @@ namespace CapriDesktop
 
         internal string Undo() { return Undo(null); }
 
+        private readonly object undoGate = new object();
+
         internal string Undo(string id)
+        {
+            lock (undoGate) return RestoreChange(id);
+        }
+
+        private string RestoreChange(string id)
         {
             FileChange change = null;
             lock (gate)
@@ -1223,9 +1233,10 @@ namespace CapriDesktop
                     {
                         if (!File.Exists(step.To) || Hash(File.ReadAllBytes(step.To)) != step.Hash) { missing++; continue; }
                         // Never a full erase: what goes is sent to the Recycle Bin first, and one the Bin can't take stays.
+                        byte[] original = step.Kind == "edit" ? File.ReadAllBytes(step.Backup) : null;
                         string kept = Recycle(step.To, false);
                         if (kept != null) { unbinned.Add(System.IO.Path.GetFileName(step.To) + " (" + kept + ")"); missing++; continue; }
-                        if (step.Kind == "edit") File.WriteAllBytes(step.To, File.ReadAllBytes(step.Backup));
+                        if (original != null) File.WriteAllBytes(step.To, original);
                         back++;
                         continue;
                     }

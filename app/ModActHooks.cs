@@ -154,7 +154,7 @@ namespace CapriDesktop
         {
             string folder = null;
             for (System.IO.DirectoryInfo up = new System.IO.DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); up != null && folder == null; up = up.Parent)
-                foreach (string here in new[] { System.IO.Path.Combine(up.FullName, "mods", ModTemplates.FolderName), System.IO.Path.Combine(up.FullName, "CapriSourceFiles", "mods", ModTemplates.FolderName) })
+                foreach (string here in new[] { System.IO.Path.Combine(up.FullName, "mods", ModTemplates.FolderName), System.IO.Path.Combine(up.FullName, "_Modules", "_Mainframe", "mods", ModTemplates.FolderName) })
                     if (folder == null && System.IO.Directory.Exists(here)) folder = here;
             if (folder == null) { checks.Add("LIMIT the template pack: mods/templates isn't beside this build, so it wasn't imported"); return; }
             string pack = System.IO.Path.Combine(folder, "night-owl" + Mods.Extension), code = System.IO.Path.Combine(folder, "night-owl-switch" + Mods.CodeExtension);

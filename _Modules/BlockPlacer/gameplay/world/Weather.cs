@@ -41,7 +41,7 @@ public sealed partial class Valley
             foreach(int y in roofs.Reverse()){
                 if(WeatherCover(new(x,y,z)))return y+1;
             }
-        for(int cy=2;cy>=GroveRoof>>4;cy--){
+        for(int cy=(SurfaceCap(x,z)>>4)-1;cy>=GroveRoof>>4;cy--){
             var chunk=Get(x>>4,cy,z>>4);
             for(int y=chunk.Top;y>=cy*16 && y>GroveRoof;y--)
                 if(WeatherCover(new(x,y,z)))return y+1;
@@ -79,7 +79,8 @@ public sealed partial class Valley
     public bool Edited(Cell at)=>Touched(at);
     public bool WetPlot(Cell at){
         if(!Cultivated(at,Block(at),Block(at+new Cell(0,1,0))))return false;
-        return RainReaches(at) || Block(at.X-1,at.Y,at.Z)==Water || Block(at.X+1,at.Y,at.Z)==Water ||
+        return displayedWet?.Contains(at)==true || plants.GetValueOrDefault(at+new Cell(0,1,0))?.WateredAt!=null ||
+            RainReaches(at) || Block(at.X-1,at.Y,at.Z)==Water || Block(at.X+1,at.Y,at.Z)==Water ||
             Block(at.X,at.Y,at.Z-1)==Water || Block(at.X,at.Y,at.Z+1)==Water;
     }
 

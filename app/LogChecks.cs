@@ -172,10 +172,12 @@ namespace CapriDesktop
             }
             finally
             {
+                // SaveLog announces success. A following local command must start idle.
+                if (heard == "save log") CloseTalk();
                 Logs.Folder = folderWas;
                 Brain.LogPath = logWas;
                 Logs.Began = beganWas;
-            Logs.Binned = binWas;
+                Logs.Binned = binWas;
                 PickLogFile = pickWas;
                 try { Directory.Delete(root, true); }
                 catch (IOException) { }

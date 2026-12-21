@@ -54,8 +54,10 @@ public sealed partial class Valley
         double heat=Thermal(x,z,region);
         return heat>=HotEdge?(true,region.Surface.Kind):(false,Understory(x,z,region.Surface,heat).Kind);
     }
-    public Tile GrovePool(int x,int z,int bed)=>bed>=GroveLake?Air:Volcanic(x,z)?Lava:Water;
+    public Tile GrovePool(int x,int z,int bed)=>GroveSpring(x,z) is {Mineral:true} s?
+        s.Wet?Water:Air:bed>=GroveLake?Air:Volcanic(x,z)?Lava:Water;
     public PoolColour WaterColour(int x,int z){
+        if(GroveSpring(x,z).Wet)return PoolColour.Turquoise;
         if(Gallery(x,z)>0)return PoolColour.Natural;
         double tint=Profile.GroveNoise(x/390d,z/390d,8314);
         if(tint is >=-.14 and <=.16 && Profile.GroveNoise(x/153d,z/153d,8320)>.28)return PoolColour.Purple;

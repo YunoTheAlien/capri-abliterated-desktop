@@ -60,7 +60,7 @@ public sealed partial class ExplorerState
             h.Target.X==h.Before.X && h.Target.Z!=h.Before.Z);
     public bool FieldTarget(Contact h)=>h.Kind==Axle && Held() is WoodGear or IronGear or CastGear or DriveBelt || Valley.Wheel(h.Kind) || h.Kind is BuildSite or DoubleBellows || Valley.CastingProp(h.Kind) ||
         h.Kind==Forge && Held()==Air && BellowsFace(h) ||
-        !Valley.Station(h.Kind) && h.Kind is not (Chest or Pedestal) && LoadOf(Held())!=Air;
+        !Valley.Station(h.Kind) && !Valley.StorageBlock(h.Kind) && h.Kind!=Pedestal && LoadOf(Held())!=Air;
     bool HandleSite(Valley land,Contact h,out string? note){
         note=null;
         if(h.Kind==Axle && (Held()==DriveBelt || land.Pulley(h.Target)!=null && Held() is Air or WoodGear or IronGear or CastGear)){

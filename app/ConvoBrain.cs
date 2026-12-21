@@ -229,9 +229,10 @@ namespace CapriDesktop
                     {
                         try
                         {
-                            using (System.Net.WebClient web = new System.Net.WebClient())
+                            using (System.Net.WebResponse web = NetPolicy.Open(NetPolicy.Models, Brain.Ollama + "/api/tags").GetResponse())
+                            using (System.IO.StreamReader reader = new System.IO.StreamReader(web.GetResponseStream()))
                             {
-                                string tags = web.DownloadString(Brain.Ollama + "/api/tags");
+                                string tags = reader.ReadToEnd();
                                 System.Text.RegularExpressions.Match found = System.Text.RegularExpressions.Regex.Match(tags, "\"name\":\"" + System.Text.RegularExpressions.Regex.Escape(ConvoOllama) + "(?::latest)?\"[^}]*?\"modified_at\":\"([0-9-]{10})");
                                 DateTime at;
                                 if (found.Success && DateTime.TryParse(found.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out at))

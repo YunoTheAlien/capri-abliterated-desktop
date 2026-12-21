@@ -841,8 +841,9 @@ namespace CapriDesktop
 
     internal sealed partial class Mods
     {
-        // API 34 installs the signed BlockPlacer launcher and its matching game together.
-        internal const int Api = 34;
+        // API 35 adds signed BlockPlacer artwork to the API 34 native package.
+        // API 36 installs separately signed native House, Town and World games.
+        internal const int Api = 36;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =

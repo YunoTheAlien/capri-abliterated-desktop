@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # A page mod's web folder as the web.zip the mods directory serves beside its mod file: every file under it, sorted,
 # forward slashes, one fixed date, so the same folder always packs to the same bytes and the same hash.
-#     python -I ci/pack-web.py ../_Modules/MapMaker/src/mapmaker-web <to>/mods/mapmaker/web.zip
+#     python -I ci/pack-web.py ../MapMaker/src/mapmaker-web <to>/mods/mapmaker/web.zip
 import os
 import shutil
 import sys

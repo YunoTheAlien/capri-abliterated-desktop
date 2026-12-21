@@ -87,7 +87,18 @@ namespace CapriDesktop
                 keeper.Do(new ToolArguments { Name = "beach day", Folder = trip, Kind = "video" }, null);
                 moved = keeper.Do(new ToolArguments { Action = "move", Path = "all", Target = beachFolder }, null);
                 Expect(File.Exists(Path.Combine(beachFolder, "beach day (2).mp4")) && File.ReadAllText(Path.Combine(beachFolder, "beach day.mp4")) == "video", "A move overwrote a file with the same name: " + moved);
-                Expect(keeper.Undo().StartsWith("Put back 1", StringComparison.Ordinal) && File.ReadAllText(beach) == "a second one", "Undo didn't put the second move back.");
+                int changeNumber = ActionHistory.File(keeper, keeper.Recent()[1].Id);
+                Func<bool> wasFiling = Hands.Filing;
+                try
+                {
+                    Hands.Filing = delegate { return false; };
+                    Expect(ActionHistory.Undo(changeNumber, keeper) == "Undo unavailable" && !File.Exists(beach), "File undo ignored the disabled keeper.");
+                    Hands.Filing = delegate { return true; };
+                    Expect(ActionHistory.IsFile(changeNumber) && ActionHistory.Undo(changeNumber, new FileKeeper(null)) == "Undo unavailable", "File undo crossed owners.");
+                    Expect(ActionHistory.Undo(changeNumber, keeper).StartsWith("Put back 1", StringComparison.Ordinal) && File.ReadAllText(beach) == "a second one", "Undo didn't put the second move back.");
+                    Expect(ActionHistory.Undo(changeNumber, keeper) == "Undo unavailable", "An action number repeated file undo.");
+                }
+                finally { Hands.Filing = wasFiling; }
                 string undone = keeper.Undo();
                 Expect(undone.StartsWith("Put back 2", StringComparison.Ordinal) && File.ReadAllText(Path.Combine(trip, "beach day (2).mp4")) == "video" && File.Exists(dog) && !Directory.Exists(beachFolder), "Undo didn't put the first move back or left its folder: " + undone);
                 File.Delete(beach); File.Move(Path.Combine(trip, "beach day (2).mp4"), beach);

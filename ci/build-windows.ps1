@@ -1,6 +1,9 @@
-﻿param([string]$OutputDirectory, [switch]$SmokeTest, [int]$SmokeSeconds = 60, [switch]$Store, [switch]$Checks, [switch]$Split, [switch]$Carry)
+﻿param([string]$OutputDirectory, [switch]$SmokeTest, [int]$SmokeSeconds = 60, [switch]$Store, [switch]$Checks, [switch]$Split, [switch]$Carry, [switch]$GameTrial)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+# The project folder: her tree's parent, or the one above when her tree is _Modules\_Mainframe.
+$projectTop = Split-Path -Parent $root
+if ((Split-Path -Leaf $projectTop) -eq '_Modules') { $projectTop = Split-Path -Parent $projectTop }
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 # Which compiler, and why it matters beyond speed.
 #
@@ -33,6 +36,12 @@ if (-not (Test-Path -LiteralPath $compiler)) { throw 'csc.exe not found. Capri n
 if (-not $winmd) { throw 'Windows.winmd not found. Install the Windows 10 or 11 SDK.' }
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $OutputDirectory = Join-Path $root 'out\windows' }
 $out = [IO.Path]::GetFullPath($OutputDirectory)
+if ($GameTrial) {
+    $trials = [IO.Path]::GetFullPath((Join-Path $projectTop '_smoke')) + '\'
+    if (!$Checks -or $SmokeTest -or $Store -or $Carry -or $Split -or !$out.StartsWith($trials,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'GameTrial requires -Checks and a separate output directory under _smoke.'
+    }
+}
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $app = Join-Path $out 'DesktopNeon.exe'
 $setup = Join-Path $out 'DesktopNeon-Setup.exe'
@@ -43,6 +52,11 @@ $shared = @('/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/utf
 if ($SmokeTest) { $Checks = $true }
 if ($Checks) { $shared += '/define:CHECKS' }
 $references = @('/reference:System.Runtime.Serialization.dll', '/reference:System.IO.Compression.dll', '/reference:System.IO.Compression.FileSystem.dll', '/reference:System.Security.dll', '/reference:System.Management.dll', ('/reference:' + (Join-Path $wpf 'UIAutomationClient.dll')), ('/reference:' + (Join-Path $wpf 'UIAutomationTypes.dll')), ('/reference:' + (Join-Path $wpf 'WindowsBase.dll')), ('/reference:' + (Join-Path $wpf 'PresentationCore.dll')), ('/reference:' + (Join-Path $wpf 'System.Speech.dll')), ('/reference:' + $winmd), ('/reference:' + (Join-Path $framework 'System.Runtime.dll')), ('/reference:' + (Join-Path $framework 'System.Runtime.WindowsRuntime.dll')), ('/reference:' + (Join-Path $framework 'System.Runtime.InteropServices.WindowsRuntime.dll')))
+if ($GameTrial) {
+    # The private CLI never starts the shell or uses the bundled artwork and installer.
+    $shared += '/define:GAME_TRIAL'
+    $resources = @()
+} else {
 $resources = @(
     ('/resource:' + $icon + ',Capri.Chip.ico'),
     ('/resource:' + (Join-Path $root 'assets\chip.png') + ',Capri.Chip.png'),
@@ -61,11 +75,11 @@ $resources += Get-ChildItem -LiteralPath (Join-Path $root 'assets\lines') -Filte
 # The shipped Skills nodes, read-only in the exe (SkillsScreen.Shipped).
 $resources += Get-ChildItem -LiteralPath (Join-Path $root 'assets\skills') -Filter '*.node.json' | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.SkillsNodes.' + $_.Name }
 # The Blueprinting conformance cases ride in the test build only, for SmokeSkills to run through the core.
-$graphTests = Join-Path $root '..\_Modules\_Shared\graph-tests'
+$graphTests = Join-Path $projectTop '_Modules\_Shared\graph-tests'
 if ($Checks -and (Test-Path -LiteralPath $graphTests)) { $resources += Get-ChildItem -LiteralPath $graphTests -Filter '*.json' | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.GraphTests.' + $_.Name } }
 # The defaults lock's list rides in the test build only, for SmokeDefaultsLock to hold a new install's settings to.
 # Each module's own source: _Modules inside her tree in the public copy, else beside it.
-$modules = @((Join-Path $root '_Modules'), (Join-Path $root '..\_Modules')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1 | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
+$modules = @((Join-Path $root '_Modules'), (Join-Path $projectTop '_Modules')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1 | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
 if (-not $modules) { $modules = Join-Path $root '_Modules' }
 # DragonStory and its page zipped as the mods directory serves them, in the test build only, for SmokeDragonStory.
 $dragon = Join-Path $modules 'DragonStory\src\dragon-story.neon-code'
@@ -135,7 +149,8 @@ $templates = Join-Path $root 'mods\templates'
 $resources += Get-ChildItem -LiteralPath $templates -File -Recurse | Sort-Object FullName | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Template.' + $_.FullName.Substring($templates.Length + 1).Replace('\', '/') }
 # Her own model pack, as every model is a pack, her stories inside it: skin.json, personality.md and lore.md from
 # model-packs\Capri, zipped as capri.neon-skin with fixed times (the same files, the same bytes) and laid in on start.
-$herPack = Join-Path (Split-Path -Parent $root) 'model-packs\Capri'
+$herPack = @((Join-Path $projectTop '_Modules\model-packs\Capri'), (Join-Path $projectTop 'model-packs\Capri')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $herPack) { $herPack = Join-Path $projectTop '_Modules\model-packs\Capri' }
 if (Test-Path -LiteralPath (Split-Path -Parent $herPack)) {
     foreach ($need in @('skin.json', 'personality.md', 'lore.md')) {
         if (-not (Test-Path -LiteralPath (Join-Path $herPack $need))) { throw "Her pack has no $need in model-packs\Capri." }
@@ -229,7 +244,9 @@ if (Test-Path -LiteralPath (Join-Path $plannerShared 'app\index.html')) {
     finally { $to.Dispose() }
     $resources += ('/resource:' + $plannerZip + ',Capri.Planner.zip')
 }
+}
 # One file a line, sorted, so branches that add files touch different lines.
+if ($Checks) { $references += ('/reference:' + (Join-Path $wpf 'PresentationFramework.dll')) }
 $sources = @(
     'ActChecks',
     'Acts',
@@ -281,6 +298,7 @@ $sources = @(
     'Commands',
     'Commentary',
     'Computer',
+    'DesktopActions',
     'Conversation',
     'ConvoBrain',
     'DefaultsLock',
@@ -339,6 +357,8 @@ $sources = @(
     'Growth',
     'Gui',
     'Hands',
+    'ActionHistory',
+    'UsageMeter',
     'HearingStatus',
     'Hours',
     'Budget',
@@ -445,6 +465,19 @@ $sources = @(
     'SkillsRunner',
     'SkillsScreen',
     'SkillsTool',
+    'SkillsLessons',
+    'OfflineGame',
+    'OfflineMap',
+    'OfflineProduction',
+    'OfflineMissions',
+    'OfflinePower',
+    'OfflineOrders',
+    'OfflineRoutes',
+    'OfflinePractice',
+    'OfflineCombat',
+    'OfflineDemonstration',
+    'OfflineBlueprints',
+    'OfflineFortify',
     'SkillsHands',
     'SkillsSides',
     'SkillsAsk',
@@ -628,6 +661,7 @@ $sources = @(
     'WorkApps',
     'Working',
     'Workspace',
+    'TimberRoad',
     'WorkspaceLook',
     'WorkspaceParts',
     'WorkspaceWindow',
@@ -645,13 +679,22 @@ if ($deterministic) { $stable = @('/deterministic', '/langversion:5', ('/pathmap
 # An unstamped direct build takes the number after version.txt without adding a label. build-capri.ps1 stamps release
 # builds first, so only a direct build gets this temporary source copy; the program and its files keep one version form.
 $info = Join-Path $root 'app\AssemblyInfo.cs'
-$counter = Join-Path (Split-Path -Parent $root) 'version.txt'
+$counter = Join-Path $projectTop 'version.txt'
+$finish = Join-Path $projectTop 'office\finish-item.ps1'
+$recordTest = $false
 $infoText = [IO.File]::ReadAllText($info)
 if ($infoText -match 'AssemblyFileVersion\("0\.9\.1"\)' -and (Test-Path -LiteralPath $counter)) {
     $last = [regex]::Match([IO.File]::ReadAllText($counter), '(\d+)\.(\d+)\.(\d+)')
     if ($last.Success) {
         $patch = [int]$last.Groups[3].Value + 1
-        $buildVersion = $last.Groups[1].Value + '.' + $last.Groups[2].Value + '.' + $patch.ToString('000')
+        $minor = [int]$last.Groups[2].Value
+        if ($patch -ge 1000) { $patch = 0; $minor++ }
+        $buildVersion = '{0}.{1}.{2:000}' -f $last.Groups[1].Value,$minor,$patch
+        # Only a private checkout has the office ledger. A public export is already stamped.
+        if (Test-Path -LiteralPath $finish) {
+            $buildVersion = & $finish -NextBuild
+            $recordTest = $true
+        }
         $stampedInfo = Join-Path $out 'AssemblyInfo.build.cs'
         [IO.File]::WriteAllText($stampedInfo, ($infoText -replace 'AssemblyFileVersion\("0\.9\.1"\)', ('AssemblyFileVersion("' + $buildVersion + '")')), (New-Object Text.UTF8Encoding $false))
         $sources = @($sources | ForEach-Object { if ($_ -eq $info) { $stampedInfo } else { $_ } })
@@ -667,8 +710,13 @@ $response = Join-Path $out 'csc-args.rsp'
 [IO.File]::WriteAllLines($response, [string[]]($arguments | ForEach-Object { '"' + $_ + '"' }), (New-Object Text.UTF8Encoding $false))
 & $compiler ('@' + $response)
 $failed = $LASTEXITCODE -ne 0
-Remove-Item -LiteralPath $response -Force -ErrorAction SilentlyContinue
+if (!$GameTrial) { Remove-Item -LiteralPath $response -Force -ErrorAction SilentlyContinue }
 if ($failed) { throw 'Capri compilation failed.' }
+if ($GameTrial) {
+    if ($recordTest) { & $finish -TestBuild $app }
+    Write-Output ("Built game trial " + $app + " (" + (Get-Item -LiteralPath $app).Length + " bytes)")
+    return
+}
 if ($Store) {
     # The Store copy gets its number too. It is a different exe from the ordinary one on purpose, with
     # no driver in it, so the two hashes are meant to differ and each is meant to repeat.
@@ -681,7 +729,9 @@ if ($Store) {
 if ($Split) {
     $splitOut = Join-Path $out 'split'
     New-Item -ItemType Directory -Path $splitOut -Force | Out-Null
-    $starter = Join-Path (Split-Path -Parent $root) 'launcher\0.10.128\DesktopNeon.exe'
+    # The pinned launcher sits in her tree; a staged copy of the tree goes without it, so it is found in the project's.
+    $starter = @((Join-Path $root 'launcher\0.10.128\DesktopNeon.exe'), (Join-Path $projectTop '_Modules\_Mainframe\launcher\0.10.128\DesktopNeon.exe'), (Join-Path $projectTop 'launcher\0.10.128\DesktopNeon.exe')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $starter) { $starter = Join-Path $root 'launcher\0.10.128\DesktopNeon.exe' }
     $starterHash = 'ec863d6af9fa4d82aa3b71b3b272c089d451180aab2619203f7a29780d22041e'
     if (-not (Test-Path -LiteralPath $starter -PathType Leaf)) {
         throw "Place DesktopNeon.exe from the v0.10.128 GitHub release at $starter before building with -Split."
@@ -720,6 +770,7 @@ $stamp = (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvarian
 Write-Output "Built $app and $setup"
 Write-Output "Hash     $stamp"
 
+if ($recordTest) { & $finish -TestBuild $app }
 if (-not $SmokeTest) { return }
 $runtime = Join-Path $out 'smoke\runtime'
 $package = Join-Path $out 'smoke\package'

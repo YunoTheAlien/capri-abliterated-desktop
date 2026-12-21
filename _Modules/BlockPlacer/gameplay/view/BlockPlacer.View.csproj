@@ -1,17 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <Product>BlockPlacer</Product>
+    <Description>BlockPlacer rendering and Neoni Town artwork</Description>
+    <Version>0.10.044</Version>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <TownArt>../../../../mods/neoni-art</TownArt>
-    <TownArt Condition="Exists('../../../../CapriSourceFiles/mods/neoni-art')">../../../../CapriSourceFiles/mods/neoni-art</TownArt>
+    <TownArt Condition="Exists('../../../_Mainframe/mods/neoni-art')">../../../_Mainframe/mods/neoni-art</TownArt>
   </PropertyGroup>
   <ItemGroup>
     <!-- The Neoni Town sheets ride here, not in the game's own DLL: TownSheets.cs says why. -->
-    <EmbeddedResource Include="$(TownArt)/dive-walk-*.png"
+    <EmbeddedResource Condition="'$(ResidentStore)' != 'true'" Include="$(TownArt)/dive-walk-*.png"
                       Exclude="$(TownArt)/dive-walk-*-*.png;$(TownArt)/dive-walk-capri.png"
                       LogicalName="Town/%(Filename)%(Extension)" />
+    <!-- The player sheet is read from Gameplay alongside the portrait set. -->
+    <EmbeddedResource Remove="$(TownArt)/dive-walk-capri.png" />
     <Compile Remove="WorkshopMeshes.cs" />
     <ProjectReference Include="../BlockPlacer.Gameplay.csproj" />
   </ItemGroup>

@@ -37,15 +37,19 @@ internal sealed partial class KyotoKitchen
         foreach(int z in new[]{0,638})q.B(90,266,z,1940,314,72,0x938775);
         q.B(90,266,72,1940,226,566,0x3c6769);
         for(int j=0;j<15;j++)q.B(181+108*j,492,106+q.random.Next(419),93,3,21,0x719997);
+        q.LayingBarn();
         return q;
     }
     void FarmPost(int a,int b){
         B(a-78,0,b-78,156,1084,156,bark);
         B(a-89,1084,b-89,178,51,178,iron,2);
-        foreach(int y in new[]{411,881})B(a-15,y,b+78,30,30,6,iron);
+        foreach(int y in new[]{411,881}){
+            if(a is 125 or 9875)B(a==125?a-84:a+78,y,b-15,6,30,30,iron);
+            else B(a-15,y,b+78,30,30,6,iron);
+        }
     }
 
-    internal static KyotoKitchen Crop(int index,int phase){
+    internal static KyotoKitchen Crop(int index,int phase,int plant=-1){
         var q=Blank();
         int a=-59000+index%6*1000,b=11000+index/6*1000;
         q.Anchor("bed"+index,a,0,b);
@@ -64,7 +68,8 @@ internal sealed partial class KyotoKitchen
             }
             q.Anchor("bed"+index,a,0,b);
             if(phase==3){
-                q.B(x-72,top,z-74,144,114,148,index<6?0xc5431fu:0xf2b43du,2);
+                uint[] fruits=[0xe58037,0x9cb554,0x659445,0xe8d6ac,0x457145,0xc5431f,0xbc8651,0xf2b43d,0xa92f25];
+                q.B(x-72,top,z-74,144,114,148,fruits[plant<0?index<6?5:7:plant],2);
                 q.B(x-19,top+114,z-19,38,21,38,leaf);
             }
         }

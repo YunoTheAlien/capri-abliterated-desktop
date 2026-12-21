@@ -9,30 +9,33 @@ public sealed record FittedPart(Tile Item,FittedPart[]? Inputs=null,int StrikeMs
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int Wear {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int WaterUnits {get;init;}
     [System.Text.Json.Serialization.JsonIgnore]
     public ToolStats? Tool=>Item==IronSword && Inputs is [{} blade,{} guard,{} grip,{} pommel]
         ?ToolStats.Sword(blade,guard.Item,grip.Item,pommel.Item)
         :Inputs is [{ } head,{ } binding,{ } handle]
         ?ToolStats.For(Item,head,binding.Item,handle.Item):null;
-    internal bool Recorded=>Inputs!=null || Drive!=null || Building!=null || Wear!=0 || Finish!=null;
+    internal bool Recorded=>Inputs!=null || Drive!=null || Building!=null || WaterUnits!=0 || Wear!=0 || Finish!=null;
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public BoundaryChoice? Finish {get;init;}
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public WaterwheelDrive.State? Drive {get;init;}
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Parcel? Building {get;init;}
-    internal static bool Track(Tile t)=>BoundaryParts.Supports(t) || t==Letterbox || Valley.Wheel(t) || t is Axle or Crucible or GearCasting or ChiselBlank or FlintAxeHead or FlintPickHead or Pick or Hatchet or Clippers or BuilderHammer or FishingRod or IronPick or Shovel ||
+    internal static bool Track(Tile t)=>Valley.Device(t) || t==TripHammer || BoundaryParts.Supports(t) || t==Letterbox || Valley.Wheel(t) || t is Axle or Crucible or GearCasting or ChiselBlank or FlintAxeHead or FlintPickHead or Pick or Hatchet or Clippers or BuilderHammer or FishingRod or IronPick or Spear or Hoe or Shovel ||
         WorkshopRecipes.Parts.TryGetValue(t,out var recipe) && recipe.Output==1 && !Valley.CanPlace(t);
 
     // Only undo mechanical assembly. A cast gear cannot turn back into sand
     // and an ingot, and shaped steel cannot turn back into ore.
-    public bool Removable=>Inputs!=null && Item is Pick or IronPick or Shovel or Hatchet or Clippers or BuilderHammer or
-        StoneChisel or SmithHammer or SwordGrip or BraidedGrip or IronSword or Clutch or ComputerCase or MatterSpewer;
+    public bool Removable=>Inputs!=null && (Valley.Device(Item) || Item is TripHammer or Pick or IronPick or Shovel or Spear or Hoe or WateringCan or Hatchet or Clippers or BuilderHammer or
+        StoneChisel or SmithHammer or SwordGrip or BraidedGrip or IronSword or Clutch or ComputerCase or MatterSpewer);
 
     internal static int Strike(Tile item)=>item switch{
-        Pick=>870,IronPick=>465,Shovel=>ToolStats.Edge(IronShovelHead).Time,Hatchet=>680,Clippers=>120,_=>0
+        Pick=>870,IronPick=>465,Spear=>ToolStats.Edge(FlintPoint).Time,Hoe=>ToolStats.Edge(FlintHoeHead).Time,Shovel=>ToolStats.Edge(IronShovelHead).Time,Hatchet=>680,Clippers=>120,_=>0
     };
     internal bool Valid(int depth=0){
+        if(WaterUnits!=0 && (Item!=WateringCan || WaterUnits<0 || WaterUnits>ExplorerState.CanCapacity))return false;
         if(depth>12 || !Enum.IsDefined(Item) || Item==Air)return false;
         if(Finish!=null)return BoundaryParts.Supports(Item) && Finish.Valid && Finish.For(Item)==Finish &&
             StrikeMs==0 && Inputs==null && Drive==null && Building==null && Wear==0;
@@ -67,7 +70,7 @@ public sealed record FittedPart(Tile Item,FittedPart[]? Inputs=null,int StrikeMs
         return index==Inputs.Length;
     }
     internal bool Same(FittedPart other){
-        if(Finish!=other.Finish || Wear!=other.Wear || Building!=other.Building || Drive!=other.Drive || Item!=other.Item || StrikeMs!=other.StrikeMs)return false;
+        if(WaterUnits!=other.WaterUnits || Finish!=other.Finish || Wear!=other.Wear || Building!=other.Building || Drive!=other.Drive || Item!=other.Item || StrikeMs!=other.StrikeMs)return false;
         if(Inputs==null || other.Inputs==null)return Inputs==other.Inputs;
         return Inputs.Length==other.Inputs.Length && Inputs.Zip(other.Inputs).All(p=>p.First.Same(p.Second));
     }
@@ -86,11 +89,18 @@ internal static class FittedStock
     public static FittedPart? First(Dictionary<Tile,int> store,Tile item)=>
         inventories.TryGetValue(store,out var all) && all.TryGetValue(item,out var q) &&
         q.TryPeek(out var first) && first.Part.Recorded?first.Part:null;
+    internal static IEnumerable<Parcel> Letterboxes(Dictionary<Tile,int> store){
+        if(!inventories.TryGetValue(store,out var all) || !all.TryGetValue(Letterbox,out var runs))yield break;
+        foreach(var run in runs)if(run.Part.Building is {} plan)yield return plan;
+    }
 
     // Split a freshly used tool off its batch once, never rotate it to the back.
     public static void UpdateFirst(Dictionary<Tile,int> store,FittedPart tool){
         var all=inventories.GetOrCreateValue(store);
-        var runs=all[tool.Item];
+        if(!all.TryGetValue(tool.Item,out var runs)){
+            all[tool.Item]=new([new PartRun(tool,1)]);
+            return;
+        }
         var first=runs.Peek();
         if(first.Count==1){first.Part=tool;return;}
         first.Count--;
@@ -172,7 +182,8 @@ internal static class FittedStock
             var output=new FittedPart(item,fitted.ToArray(),FittedPart.Strike(item));
             if(output.Tool is {} stats)output=output with {StrikeMs=stats.StrikeMs};
             // Etching adds capacity, it does not reset an edge to factory new.
-            if(item is RunedPickHead or RunedAxeHead or RunedShovelHead or RunedBlade)output=output with {Wear=fitted[0].Wear};
+            if(item is RunedPickHead or RunedAxeHead or RunedShovelHead or RunedBlade or RunedPoint)
+                output=output with {Wear=fitted[0].Wear};
             if(result.Count>0 && result[^1].Part.Same(output))
                 result[^1]=new(output,result[^1].Count+batch);
             else result.Add(new(output,batch));

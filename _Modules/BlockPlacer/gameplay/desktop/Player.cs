@@ -116,26 +116,40 @@ public sealed partial class WorkshopWindow
         }
     }
 
-    void DrawPlayer(StackPanel body,Resident? resident)
-    {
+    sealed record ResidentKit(Gameplay.Tenant Person,int Hearts,bool ReadOnly,Func<Border> Portrait,Action<int,int> Fit,Action<int> Dye);
+    void DrawPlayer(StackPanel body,Resident? resident){
         if(resident==null)Appearance();
-        var selection=resident==null?playerGear:residentGear;
-        bool readOnly=resident!=null && !resident.Town.ManagedBy(Seat);
+        ResidentKit? kit=resident==null?null:new(resident.Person,resident.Person.Hearts[Seat],!resident.Town.ManagedBy(Seat),
+            ()=>ResidentPortrait(resident.Person),(slot,item)=>{
+                if(!Land.FitArmour(resident.Town,resident.Person,slot,item,Seat))return;
+                Changed();Rebuild();
+            },colour=>{
+                if(!resident.Town.ManagedBy(Seat))return;
+                resident.Person.Dye=colour;Changed();Rebuild();
+            });
+        DrawFittings(body,this,Slots,resident==null?playerGear:residentGear,kit,()=>Rebuild());
+    }
+    static void DrawFittings(StackPanel body,WorkshopWindow? player,SlotDrag slots,GearSelection selection,
+        ResidentKit? resident,Action Rebuild){
+        WorkshopWindow Local()=>player??throw new InvalidOperationException("Player equipment needs a local explorer.");
+        bool readOnly=resident?.ReadOnly??false;
+        var settings=player?.settings??new WearSettings();
+        var looks=player?.looks??new Dictionary<string,GeometryModel3D>();
         var zone=selection.Zone;
         int Slot(string id)=>Array.IndexOf(residentSlots,id);
         static Explorer.Part Part(string id)=>id switch{
             "horns"=>new("horns","Horns"),"wings"=>new("wings","Wings"),
             _=>Explorer.Outfit.First(p=>p.Id==id)
         };
-        bool Wearing(string id)=>resident==null?!hidden.Contains(id):resident.Person.Armour[Slot(id)]>=0;
+        bool Wearing(string id)=>resident==null?!Local().hidden.Contains(id):resident.Person.Armour[Slot(id)]>=0;
         void FitResident(int slot,int item){
-            if(resident==null || !Land.FitArmour(resident.Town,resident.Person,slot,item,Seat))return;
+            if(resident==null)return;
             selection.Candidate=null;
             if(selection.Page==GearPage.Compare)selection.Page=GearPage.Gear;
-            Changed();Rebuild();
+            resident.Fit(slot,item);
         }
         void Stow(string id){
-            if(resident==null)Store(new(hidden){id},settings.Copy());
+            if(resident==null)Store(new(Local().hidden){id},settings.Copy());
             else FitResident(Slot(id),-1);
         }
         var layout=TableLine(151,0,176);layout.Height=396;
@@ -149,7 +163,7 @@ public sealed partial class WorkshopWindow
         left.Children.Add(new ScrollViewer{Content=list,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
         Put(left,0);
-        var invisible=resident==null?Invisible():new HashSet<string>();
+        var invisible=resident==null?Local().Invisible():new HashSet<string>();
         var covered=resident==null?Explorer.Covered(invisible):[];
         var active=Part(zone);
         int Count(string id)=>id is "trail_pack" or "trail_scarf"?1:
@@ -169,9 +183,10 @@ public sealed partial class WorkshopWindow
             return Showcase(model,size,size,part.Id=="trail_pack" || (part.Id=="fox_tail" && type==TailStyle.Bunny)?146:24,item:true);
         }
         void Store(HashSet<string> next,WearSettings options){
-            if(!StoreSettings(options) || !SaveLocal(LookFile,next.ToArray()))return;
-            hidden.Clear();hidden.UnionWith(next);
-            candidate=null;if(gearPage==GearPage.Compare)gearPage=GearPage.Gear;walking=false;
+            var owner=Local();
+            if(!owner.StoreSettings(options) || !owner.SaveLocal(owner.LookFile,next.ToArray()))return;
+            owner.hidden.Clear();owner.hidden.UnionWith(next);
+            owner.candidate=null;if(owner.gearPage==GearPage.Compare)owner.gearPage=GearPage.Gear;owner.walking=false;
             Rebuild();
         }
         void Group(string title,params string[] ids){
@@ -181,18 +196,18 @@ public sealed partial class WorkshopWindow
                 FrameworkElement icon=resident!=null && Count(id)>1?LandView.FittingIcon(id,Math.Max(0,resident.Person.Armour[Slot(id)]),18):
                     id==Chest?CoatIcon(settings.Coat,18):Icon(p,settings.Tail,18);
                 icon.Opacity=Wearing(id)?1:.58;
-                var select=ZoneButton(icon,p.Name,Count(id),id==zone,covered.Contains(id),()=>{
+                var select=slots.ZoneButton(icon,p.Name,Count(id),id==zone,covered.Contains(id),()=>{
                     if(id==zone)return;
                     selection.Zone=id;selection.Candidate=null;
                     if(selection.Page==GearPage.Compare)selection.Page=GearPage.Gear;
                     if(resident==null){
-                        if(id=="fox_tail" || id=="trail_pack")PlayerAngle=145;
-                        if(id is "fox_ears" or "drake_head" or "trail_helm" or "adventurer_hair")PlayerAngle=18;
+                        if(id=="fox_tail" || id=="trail_pack")Local().PlayerAngle=145;
+                        if(id is "fox_ears" or "drake_head" or "trail_helm" or "adventurer_hair")Local().PlayerAngle=18;
                     }
                     Rebuild();
                 });
                 AutomationProperties.SetName(select,p.Name+", equipment slot");
-                if(!readOnly && Wearing(id))GearAction(select,true,()=>Stow(id));
+                if(!readOnly && Wearing(id))slots.GearAction(select,true,()=>Stow(id));
                 list.Children.Add(select);
             }
         }
@@ -218,25 +233,25 @@ public sealed partial class WorkshopWindow
         var middle=new DockPanel();
         Put(middle,1);
         EquipmentTabs(middle,selection.Page,selection.Candidate.HasValue,page=>{
-            if(resident==null)walking=false;
+            if(resident==null)Local().walking=false;
             selection.Page=page;Rebuild();
         });
         if(selection.Page==GearPage.Gear && resident!=null){
             var portrait=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             portrait.Children.Add(Compact(resident.Person.Name,15,bright,true));
-            portrait.Children.Add(ResidentPortrait(resident.Person));
+            portrait.Children.Add(resident.Portrait());
             middle.Children.Add(portrait);
         }else if(selection.Page==GearPage.Gear){
             var stage=new Grid();
-            stage.Children.Add(CharacterView());
-            var step=Small(walking?"Stand":"Walk",()=>{walking=!walking;Rebuild();});
+            stage.Children.Add(Local().CharacterView());
+            var step=Small(Local().walking?"Stand":"Walk",()=>{Local().walking=!Local().walking;Rebuild();});
             step.HorizontalAlignment=HorizontalAlignment.Right;
             step.VerticalAlignment=VerticalAlignment.Top;
             stage.Children.Add(step);
             middle.Children.Add(stage);
         }else{
             var totals=new StackPanel();
-            Values(totals,selection,worn?current:null,ShortName,ImageAt,resident);
+            Values(player,totals,selection,worn?current:null,ShortName,ImageAt,resident);
             middle.Children.Add(totals);
         }
 
@@ -249,20 +264,22 @@ public sealed partial class WorkshopWindow
         if(worn){
             var info=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             info.Children.Add(Compact(ShortName(current),13,bright,true));
-            var show=new CheckBox{Content="Show",Foreground=bright,FontSize=13,
-                Margin=new Thickness(5,2,0,0),IsChecked=!settings.Muted.Contains(zone),IsEnabled=!covered.Contains(zone)};
-            show.Click+=(_,_)=>{
-                var next=settings.Copy();
-                if(show.IsChecked==true)next.Muted.Remove(zone);else next.Muted.Add(zone);
-                if(StoreSettings(next))Rebuild();
-            };
-            if(resident==null)info.Children.Add(show);
-            var item=WornChoice(ImageAt(current,43),FullName(current),ClearComparison,()=>Stow(zone));
+            if(resident==null){
+                var show=new CheckBox{Content="Show",Foreground=bright,FontSize=13,
+                    Margin=new Thickness(5,2,0,0),IsChecked=!settings.Muted.Contains(zone),IsEnabled=!covered.Contains(zone)};
+                show.Click+=(_,_)=>{
+                    var next=settings.Copy();
+                    if(show.IsChecked==true)next.Muted.Remove(zone);else next.Muted.Add(zone);
+                    if(Local().StoreSettings(next))Rebuild();
+                };
+                info.Children.Add(show);
+            }
+            var item=slots.WornChoice(ImageAt(current,43),FullName(current),ClearComparison,()=>Stow(zone));
             if(readOnly)item.IsEnabled=false;
             entry.Children.Add(item);entry.Children.Add(info);
         }else entry.Children.Add(Text("Empty slot",14,muted));
         var card=Plate(entry,2);
-        if(!readOnly)GearTarget(card);
+        if(!readOnly)slots.GearTarget(card);
         DockPanel.SetDock(card,Dock.Top);rail.Children.Add(card);
         if(readOnly){
             rail.Children.Add(Compact("View only",13,muted));
@@ -279,7 +296,7 @@ public sealed partial class WorkshopWindow
             DockPanel.SetDock(reason,Dock.Top);rail.Children.Add(reason);
         }
         if(resident==null && worn && !invisible.Contains(zone) && !covered.Contains(zone) && zone is "fox_tail" or "fox_ears" or "trail_pack"){
-            var edit=Pick("Edit",()=>EnterEditor(zone),true);
+            var edit=Pick("Edit",()=>Local().EnterEditor(zone),true);
             DockPanel.SetDock(edit,Dock.Bottom);rail.Children.Add(edit);
         }
         if(zone==Chest){
@@ -294,9 +311,8 @@ public sealed partial class WorkshopWindow
                 var icon=ExplorerModel.Make(sample.Parts(Explorer.Outfit.Where(p=>p.Id!=Chest)
                     .Select(p=>p.Id).ToHashSet()).Where(b=>b.Layer==Chest));
                 var button=Pick(Showcase(icon,30,30,22,item:true),()=>{
-                    if(resident==null){if(StoreSettings(sample))Rebuild();return;}
-                    if(!resident.Town.ManagedBy(Seat))return;
-                    resident.Person.Dye=id;Changed();Rebuild();
+                    if(resident==null){if(Local().StoreSettings(sample))Rebuild();return;}
+                    resident.Dye(id);
                 },(resident?.Person.Dye??settings.Dye)==id);
                 button.ToolTip=names[id];button.Padding=new Thickness(1);button.Margin=new Thickness(2);
                 AutomationProperties.SetName(button,resident==null?names[id]+", chest skin":"Chest skin, "+names[id]);
@@ -306,7 +322,7 @@ public sealed partial class WorkshopWindow
             DockPanel.SetDock(shelf,Dock.Bottom);rail.Children.Add(shelf);
         }
         var offers=new StackPanel{Background=Brushes.Transparent};
-        GearTarget(offers,true);
+        slots.GearTarget(offers,true);
         rail.Children.Add(offers);
         for(int i=0;i<Count(zone);i++){
             int index=i;
@@ -316,16 +332,16 @@ public sealed partial class WorkshopWindow
                 selection.Candidate=index;
                 // Selection previews the change. Only an explicit equip action writes a look.
                 selection.Page=GearPage.Compare;
-                if(resident==null)walking=false;
+                if(resident==null)Local().walking=false;
                 Rebuild();
             });
-            GearAction(button,false,()=>{
+            slots.GearAction(button,false,()=>{
                 if(resident!=null){FitResident(Slot(zone),index);return;}
                 var next=settings.Copy();
                 if(zone=="fox_tail")next.Tail=(TailStyle)index;
                 if(zone==Chest)next.Coat=index;
                 next.Muted.Remove(zone);
-                var wornNext=new HashSet<string>(hidden);wornNext.Remove(zone);
+                var wornNext=new HashSet<string>(Local().hidden);wornNext.Remove(zone);
                 Store(wornNext,next);
             });
             offers.Children.Add(button);

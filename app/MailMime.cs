@@ -277,6 +277,83 @@ namespace CapriDesktop
             return p.Header("content-disposition").ToLowerInvariant().StartsWith("attachment");
         }
 
+        // Observations for the existing read tool only. Never load links, images, receipts or attachments.
+        private static string SenderHost(string address)
+        {
+            if (string.IsNullOrWhiteSpace(address) || address.Length > 1024) return "";
+            try { return new System.Net.Mail.MailAddress(address).Host.TrimEnd('.').ToLowerInvariant(); }
+            catch (FormatException) { return ""; }
+        }
+
+        private static bool DifferentHost(string sender, string host)
+        {
+            return sender.Length > 0 && !host.Equals(sender, StringComparison.OrdinalIgnoreCase)
+                && !host.EndsWith("." + sender, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static readonly Regex mailDestinations = new Regex(
+            @"(?:\bhref\s*=\s*[""']?(?:https?:)?|https?:)//[^\s""'<>]{1,2048}", RegexOptions.IgnoreCase, HtmlWait);
+
+        private static void CheckLinks(MailPart part, string sender, ref int left, ref bool other, ref bool disguised)
+        {
+            if (left <= 0 || Attachment(part)) return;
+            if (part.Parts.Count > 0)
+            {
+                foreach (MailPart child in part.Parts) CheckLinks(child, sender, ref left, ref other, ref disguised);
+                return;
+            }
+            string type = ContentType(part.Header("content-type"));
+            if ((type != "text/plain" && type != "text/html") || part.Body.Length > MostHtml * 2) return;
+            string text = Text(part);
+            if (text.Length > left) text = text.Substring(0, left);
+            left -= text.Length;
+            if (type == "text/html") text = WebUtility.HtmlDecode(text);
+            foreach (Match item in mailDestinations.Matches(text))
+            {
+                string raw = item.Value;
+                int slash = raw.IndexOf("//", StringComparison.Ordinal);
+                if (slash == 0) continue;
+                Uri link;
+                if (!Uri.TryCreate("https:" + raw.Substring(slash), UriKind.Absolute, out link)) continue;
+                if (link.UserInfo.Length != 0 || link.HostNameType == UriHostNameType.IPv4 || link.HostNameType == UriHostNameType.IPv6)
+                    disguised = true;
+                if (DifferentHost(sender, link.Host.TrimEnd('.'))) other = true;
+                if (other && disguised) return;
+            }
+        }
+
+        internal static string Cautions(MailHead header, MailPart part, List<string> files, string body = "")
+        {
+            List<string> notes = new List<string>();
+            string sender = SenderHost(header.From);
+            if (sender.IndexOf('.') < 1) notes.Add("unusual sender domain");
+            if (DifferentHost(sender, SenderHost(header.ReplyTo)) && !string.IsNullOrWhiteSpace(header.ReplyTo)) notes.Add("different reply domain");
+            string envelope = SenderHost(part.Header("return-path"));
+            if (envelope.Length > 0 && DifferentHost(sender, envelope)) notes.Add("different return path");
+            // The reported result is a clue only. A received header cannot certify the sender.
+            if (Regex.IsMatch(part.Header("authentication-results"), @"\b(?:dmarc|dkim|spf)=fail\b", RegexOptions.IgnoreCase))
+                notes.Add("header reports failed authentication");
+            string first = body.Length > 256 ? body.Substring(0, 256) : body;
+            if (Regex.IsMatch(first, @"^\s*(?:dear|hello)\s*(?:[,!]|(?:valued\s+)?(?:customer|user|client|member|sir|madam)\b)", RegexOptions.IgnoreCase))
+                notes.Add("generic greeting");
+            bool bulk = part.Header("list-id").Length > 0 || Regex.IsMatch(part.Header("precedence"), @"^(?:bulk|list)\b", RegexOptions.IgnoreCase);
+            if (bulk && part.Header("list-unsubscribe").Length == 0 && body.IndexOf("unsubscribe", StringComparison.OrdinalIgnoreCase) < 0)
+                notes.Add("mailing list without unsubscribe details");
+            foreach (string file in files)
+            {
+                string name = (file ?? "").TrimEnd(' ', '.');
+                if (name.IndexOf('\u202e') >= 0 || Regex.IsMatch(name, @"\.(exe|scr|msi|js|vbs|hta|cmd|bat|ps1|lnk|iso|docm|xlsm|pptm|com|pif|wsf)\z", RegexOptions.IgnoreCase))
+                { notes.Add("executable or disguised attachment"); break; }
+            }
+            bool other = false, disguised = false;
+            int left = MostHtml;
+            try { CheckLinks(part, sender, ref left, ref other, ref disguised); }
+            catch (RegexMatchTimeoutException) { notes.Add("incomplete link check"); }
+            if (disguised) notes.Add("link uses an IP address or embedded login");
+            if (other) notes.Add("link outside sender domain");
+            return notes.Count == 0 ? "" : "Check before acting: " + string.Join(", ", notes.ToArray()) + ".\n";
+        }
+
         internal static string Body(MailPart p, List<string> attachments)
         {
             string type = ContentType(p.Header("content-type"));

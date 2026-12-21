@@ -1,14 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <Product>BlockPlacer</Product>
+    <Description>BlockPlacer world simulation and game rules</Description>
+    <Version>0.10.044</Version>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TownArt>../../../mods/neoni-art</TownArt>
+    <TownArt Condition="Exists('../../_Mainframe/mods/neoni-art')">../../_Mainframe/mods/neoni-art</TownArt>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Commands.cs" />
+    <Compile Include="../../_Shared/Residents/ResidentAssets.cs" Link="ResidentAssets.cs" />
     <Compile Include="world/*.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ResidentStore)' != 'true'">
     <EmbeddedResource Include="world/BoundaryStock.gz" LogicalName="BoundaryStock.gz" />
+    <!-- Keep the portrait set together. View also carries the paired Town rigs. -->
+    <EmbeddedResource Include="view/Portraits/*.jpg;view/Portraits/*.alpha;view/Portraits/*.png" LogicalName="Town/%(Filename)%(Extension)" />
+    <EmbeddedResource Condition="Exists('view/Town/player.town')" Include="$(TownArt)/dive-walk-capri.png" LogicalName="Town/dive-walk-capri.png" />
   </ItemGroup>
 </Project>

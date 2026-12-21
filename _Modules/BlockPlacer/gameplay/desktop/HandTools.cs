@@ -113,10 +113,23 @@ sealed partial class LandView
         }
         return implements[name]=new(b.Build().Terrain,null,new(0,22f/32,0));
     }
-    internal static bool IsTool(Tile t)=>ExplorerState.IsTongs(t) || t is BuilderHammer or SmithHammer or FishingRod or Pick or IronPick or Shovel or Hatchet or Clippers or SolderIron or IronChisel or StoneChisel or IronSword or MatterSpewer;
+    internal static bool IsTool(Tile t)=>ExplorerState.IsTongs(t) || t is BuilderHammer or SmithHammer or FishingRod or Pick or IronPick or Shovel or Hoe or Spear or WateringCan or Hatchet or Clippers or SolderIron or IronChisel or StoneChisel or IronSword or MatterSpewer;
     internal static ToolShape Tool(Tile kind,bool unbound=false,Tile head=Air,SwordHilt hilt=default){
         if(kind==MatterSpewer)return new(Weapon(kind),null,new(-1,9f/32,0));
-        if(kind==IronSword)return new(Weapon(head==Air?IronBlade:head,hilt),null,new(0,29f/32,0));
+        if(kind==IronSword){
+            var height=head switch{CopperBlade=>27,SteelBlade or RunedBlade=>32,_=>29};
+            return new(Weapon(head==Air?IronBlade:head,hilt),null,new(0,height/32f,0));
+        }
+        if(kind==Spear){
+            var point=head is CopperPoint or IronPoint or SteelPoint or RunedPoint?head:FlintPoint;
+            if(!toolShapes.TryGetValue(point,out var pole))toolShapes[point]=pole=Pole(point);
+            return pole;
+        }
+        if(kind is Hoe or WateringCan){
+            var form=kind==WateringCan?WateringCan:head is CopperHoeHead or IronHoeHead?head:FlintHoeHead;
+            if(!toolShapes.TryGetValue(form,out var garden))toolShapes[form]=garden=FarmTool(form);
+            return garden;
+        }
         if(kind==Shovel){
             var blade=head is CopperShovelHead or SteelShovelHead or RunedShovelHead?head:IronShovelHead;
             if(!toolShapes.TryGetValue(blade,out var fitted))toolShapes[blade]=fitted=Spade(blade);
@@ -262,7 +275,7 @@ sealed partial class LandView
         return new(Half(-1),Half(1),new(0,21f/32,0));
     }
 
-    static ToolShape AnglingRod(){
+    static ToolShape AnglingRod(bool casting=false){
         var b=new Batch();
         const string oak="#92532C",brass="#E6A23F",sun="#FFE19B",steel="#455E78",line="#F1D7A0";
         b.C("#48271E",0,-7,0,3.5,12,3.5);
@@ -283,6 +296,7 @@ sealed partial class LandView
         b.C(brass,7,4.5,2.6,4,1,1);
         b.C(oak,9,4,3,1.6,2,2.5);
         b.C(brass,1.75,25,0,1,1,1);
+        if(casting)return new(b.Build().Terrain,null,new(1.75f/32,25.5f/32,0));
         b.C(line,5,23.25,0,6.71,.5,.5,roll:-26.565);
         b.C(line,8,20,0,.5,2,.5);
         b.C("#AD2421",8,19,0,2,1,2);

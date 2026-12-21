@@ -78,7 +78,7 @@ namespace CapriDesktop
 
         private static byte[] OwnBytes()
         {
-            using (Stream carried = typeof(SkillsCard).Assembly.GetManifestResourceStream(Resource))
+            using (Stream carried = OwnFiles.Both.GetManifestResourceStream(Resource))
             {
                 if (carried == null) throw new FileNotFoundException("the eyes model isn't in this build");
                 using (MemoryStream copy = new MemoryStream()) { carried.CopyTo(copy); return copy.ToArray(); }

@@ -998,6 +998,7 @@ namespace CapriDesktop
         private void ListenIrc()
         {
             client = new TcpClient();
+            NetPolicy.Demand(NetPolicy.Twitch, Host);
             client.Connect(Host, Port);
             client.ReceiveTimeout = 400000;
             stream = new SslStream(client.GetStream(), false);
@@ -1020,6 +1021,7 @@ namespace CapriDesktop
         {
             using (System.Net.WebSockets.ClientWebSocket socket = new System.Net.WebSockets.ClientWebSocket())
             {
+                NetPolicy.Demand(NetPolicy.Twitch, WebHost);
                 if (!socket.ConnectAsync(new Uri("wss://" + WebHost + ":443"), System.Threading.CancellationToken.None).Wait(20000)) throw new IOException("Twitch's chat socket timed out.");
                 if (socket.State != System.Net.WebSockets.WebSocketState.Open) throw new IOException("Twitch's chat socket did not open.");
                 Action<string> send = delegate(string out_)

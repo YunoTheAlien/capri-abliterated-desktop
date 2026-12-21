@@ -45,6 +45,8 @@ public sealed partial class WorkshopWindow
         [Tile.Flour]=("pantry",0,3),
         [Tile.Mushroom]=("herbs-fungi",0,3),
         [Tile.Bread]=("savoury",0,3),
+        [Tile.VegetableSoup]=("savoury",1,3),
+        [Tile.MeatStew]=("savoury",2,3),
         [Tile.MushroomPie]=("savoury",5,3),
         [Tile.BerryTart]=("baking-desserts",2,3),
         [Tile.ApplePie]=("baking-desserts",3,3),

@@ -59,7 +59,7 @@ internal sealed partial class HousePlan:Window
         ActionButton(top,person,"Kira",()=>Choose(1));
         ActionButton(top,new(),"Reset",Reset);
         ActionButton(top,edit,"Arrange",Edit);
-        ActionButton(top,new(),"Town",()=>new ForestWalk(new ForestDistrict()){Owner=this}.Show());
+        ActionButton(top,new(),"Town",()=>{var town=ForestWalk.OpenTown();town.Owner=this;town.Show();});
         var bottom=Bar(Dock.Bottom);
         Label(bottom,caption,"",14);
         Label(bottom,hints,orbitHelp,13);
@@ -160,6 +160,7 @@ internal sealed partial class HousePlan:Window
                 if(level==7 && wallMode==3){
                     home.Machiya();
                     home.Parts.RemoveAll(p=>p.Y< -75);
+                    home.HouseFoundation();
                 }
                 if(level==7 && wallMode is 0 or 2)home.Parts.RemoveAll(p=>p.Group=="wall-hall-end" ||
                     p.Group=="wall-hall-side" || p.Group=="post:hall" || p.Group=="hall-lantern" ||

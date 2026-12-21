@@ -23,6 +23,7 @@ internal sealed partial class KyotoKitchen
     // collision. Relative furniture facing never depends on the camera.
     internal KyotoKitchen NorthFacing(int width,int depth){
         var q=Blank();
+        q.Lift=Lift;
         foreach(var p in Parts){
             string g=p.Group switch{"east"=>"west","west"=>"east","south"=>"north","north"=>"south",_=>p.Group};
             q.Parts.Add(p with{X=width-p.X-p.W,Z=depth-p.Z-p.D,Group=g});

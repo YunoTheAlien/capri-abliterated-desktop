@@ -490,7 +490,7 @@ namespace CapriDesktop
                     list.Remove(panel);
                     foreach (Control control in new List<Control>(panel.Offsets.Keys))
                     {
-                        inlineOptions.Remove(control);
+                        if (inlineOptions.Remove(control)) ForgetOptionHint(control);
                         panelOf.Remove(control);
                         built.Remove(control);
                         pageLeft.RemoveAll(entry => entry.Key == control);

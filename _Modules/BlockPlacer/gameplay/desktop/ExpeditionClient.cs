@@ -28,13 +28,13 @@ public sealed partial class WorkshopWindow
         LoadLand();
         if(KyotoKitchen.Active && FlatTour)
             foreach(var p in journey!.Players)
-                if(Math.Abs(p.Feet.Y-KyotoKitchen.Floor)<.02f && p.ClearFloorOverlap(Land,.02f))Changed();
+                if(Math.Abs(p.Feet.Y-(KyotoKitchen.House?KyotoKitchen.RaisedFloor:KyotoKitchen.Floor))<.02f && p.ClearFloorOverlap(Land,.02f))Changed();
         terrain.MouseMove+=(_,_)=>LookAround();
         terrain.MouseDown+=(_,e)=>{
             if(State.Page!=Page.Play || !IsActive)return;
-            OutdoorPress(e.ChangedButton);e.Handled=true;
+            OutdoorDown(e.ChangedButton);e.Handled=true;
         };
-        terrain.MouseLeftButtonUp+=(_,_)=>EndMining();
+        terrain.MouseUp+=(_,e)=>OutdoorUp(e.ChangedButton);
         terrain.LostMouseCapture+=(_,_)=>{ResetPointer();EndMining();};
         terrain.MouseWheel+=(_,e)=>{
             if(State.Page==Page.Play)ScrollBelt(e.Delta,Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
@@ -67,5 +67,8 @@ public sealed partial class WorkshopWindow
         },true);
     }
 
-    internal void StopWork(){CloseDetail();ReleaseLook();}
+    internal void StopWork(){
+        if(printActor!=null)StopPrint();
+        CloseDetail();ReleaseLook();
+    }
 }

@@ -71,10 +71,12 @@ public sealed partial class Valley
 
     // Validate the entire next pose before touching edits. A failed swing must
     // leave both the current leaves and every unrelated block in place.
+    internal static bool ValidBoundary(Boundary item)=>BoundaryParts.Supports(item.Kind) && item.Choice?.Valid==true &&
+        item.Choice.For(item.Kind)==item.Choice && item.Turns is >=0 and <=3 &&
+        (item.Kind is Gate or BuildingStairs || item.Turns==0) && (!item.Open || item.Kind==Gate) &&
+        (!item.Inverted || item.Kind==BuildingStairs) && Inside(item.At);
     string? Install(Boundary item,Assembly? old,ExplorerState? player,ExplorerState? other){
-        if(!BoundaryParts.Supports(item.Kind) || item.Choice?.Valid!=true || item.Choice.For(item.Kind)!=item.Choice ||
-           item.Turns is <0 or >3 || item.Kind is not (Gate or BuildingStairs) && item.Turns!=0 ||
-           item.Open && item.Kind!=Gate || item.Inverted && item.Kind!=BuildingStairs || !Inside(item.At))return "Invalid building part";
+        if(!ValidBoundary(item))return "Invalid building part";
         var next=Shape(item);
         var hulls=new Dictionary<Cell,BlockDesign>();
         foreach(var (p,boxes) in next.Boxes){

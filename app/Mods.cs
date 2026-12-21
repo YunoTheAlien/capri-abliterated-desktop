@@ -331,6 +331,7 @@ namespace CapriDesktop
                 string old = pair.Key, now = pair.Value;
                 foreach (string dir in Directory.GetDirectories(root, old + "*", SearchOption.AllDirectories))
                 {
+                    if (InSharedApp(root, dir)) continue;
                     string name = Path.GetFileName(dir);
                     if (name != old && name != old + "-data") continue;
                     string to = Path.Combine(Path.GetDirectoryName(dir), now + name.Substring(old.Length));
@@ -340,6 +341,7 @@ namespace CapriDesktop
                 }
                 foreach (string file in Directory.GetFiles(root, old + ".*", SearchOption.AllDirectories))
                 {
+                    if (InSharedApp(root, file)) continue;
                     if (file.IndexOf(Path.DirectorySeparatorChar + "_old" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) >= 0) continue;
                     string to = Path.Combine(Path.GetDirectoryName(file), now + Path.GetFileName(file).Substring(old.Length));
                     try
@@ -385,6 +387,7 @@ namespace CapriDesktop
             foreach (KeyValuePair<string, string> renaming in oldKinds)
                 foreach (string old in Directory.GetFiles(root, "*" + renaming.Key, SearchOption.AllDirectories))
                 {
+                    if (InSharedApp(root, old)) continue;
                     string kind = renaming.Value;
                     if (!string.Equals(Path.GetExtension(old), renaming.Key, StringComparison.OrdinalIgnoreCase) || old.IndexOf(Path.DirectorySeparatorChar + "_old" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) >= 0) continue;
                     if (kind != PluginExtension && !OurNames.Contains(Path.GetFileNameWithoutExtension(old))) continue;
@@ -654,8 +657,15 @@ namespace CapriDesktop
                     page = true;
                 }
                 if (File.Exists(art)) { CheckArt(art); pictures = true; }
-                if (Path.GetFileName(file).Equals("block-placer.neon-code", StringComparison.OrdinalIgnoreCase))
-                    InstallBlockPlacer(fixedUp.File, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), GameZip));
+                string gameId = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
+                if (gameId == "neoni-house" && string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase))
+                {
+                    var pin = Regex.Match(File.ReadAllText(fixedUp.File), @"(?m)^// house-art: ([a-f0-9]{64})\r?$");
+                    if (!pin.Success || !pictures || !IntactAsset(art, pin.Groups[1].Value))
+                        throw new ModException("Missing or changed House interface. Refresh Mods and download again.");
+                }
+                if (ModListing.GameApp(gameId) != null && string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase))
+                    InstallGame(gameId, fixedUp.File, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), GameZip));
                 Mod made = Importing(fixedUp.File, ask, keepOff);
                 if (made != null) LastMark = fixedUp.Mark;
                 if (made != null && page && made.Code && made.File.Permissions != null && Array.IndexOf(made.File.Permissions, "web") >= 0)
@@ -686,52 +696,233 @@ namespace CapriDesktop
         internal const string GameZip = "game.zip";
 
         // The signed launcher pins the exact native archive. A tree hash alone cannot authorize code.
-        private void InstallBlockPlacer(string launcher, string archive)
+        private void InstallGame(string id, string launcher, string archive)
         {
             byte[] code = File.ReadAllBytes(launcher);
-            Match pin = Regex.Match(Words(code), @"(?m)^// game: ([a-f0-9]{64})\r?$");
-            if (!pin.Success) throw new ModException("BlockPlacer needs the native launcher and game.zip.");
-            if (!pin.Success || !OnTrustedList("block-placer", code))
-                throw new ModException("Refresh the official Mods directory to verify BlockPlacer.");
-            if (!File.Exists(archive) || new FileInfo(archive).Length > ModDirectory.LargestWeb)
-                throw new ModException("The BlockPlacer game archive is missing or too large.");
-            string home = Path.Combine(PlaceFor("block-placer", launcher, Words(code)), "block-placer-data");
+            string text = Words(code);
+            Match pin = Regex.Match(text, @"(?m)^// game: ([a-f0-9]{64})\r?$");
+            if (!pin.Success || ReadHeader(text).Id != id) throw new ModException("Matching native launcher and game.zip required.");
+            if (!OnTrustedList(id, code))
+                throw new ModException("Refresh the official Mods directory to verify " + id + ".");
+            var art = BlockPlacerArt(text);
+            long limit = art.Count == 0 ? ModDirectory.LargestWeb : ModDirectory.LargestGame;
+            if (!File.Exists(archive) || new FileInfo(archive).Length > limit)
+                throw new ModException("The native game archive is missing or too large.");
+            string home = Path.Combine(PlaceFor(id, launcher, text), id + "-data");
             using (FileStream stream = File.OpenRead(archive))
-                LayBlockPlacer(stream, home, pin.Groups[1].Value);
+                LayGame(stream, home, pin.Groups[1].Value, art, id);
         }
 
-        internal static void LayBlockPlacer(Stream stream, string home, string digest)
+        // Only the trusted launcher may extend the fixed runtime list. Paths in the zip grant no permissions.
+        internal static Dictionary<string, string> BlockPlacerArt(string text)
+        {
+            var art = new Dictionary<string, string>(StringComparer.Ordinal);
+            using (var lines = new StringReader(text))
+                for (string line; (line = lines.ReadLine()) != null; )
+                {
+                    if (!line.StartsWith("// game-art:", StringComparison.Ordinal)) continue;
+                    Match row = Regex.Match(line, @"\A// game-art: ((?:Novel|Sheets)/[a-z][a-z0-9-]{0,62}\.png|" +
+                        @"Portraits/[a-z][a-z0-9-]{0,62}\.(?:jpg|alpha|png)|Models/[a-z]{2,20}(?:\.street)?\.town|" +
+                        @"World/(?:BoundaryStock\.gz|NeoniHouse\.txt)|Residents/(?:agency|censored|interests)\.json) ([a-f0-9]{64})\z");
+                    string name = row.Groups[1].Value;
+                    if (!row.Success || art.Count >= 512 || art.ContainsKey(name) ||
+                        Regex.IsMatch(name, @"/(con|prn|aux|nul|com[1-9]|lpt[1-9])\."))
+                        throw new ModException("Invalid BlockPlacer artwork manifest.");
+                    art.Add(name, row.Groups[2].Value);
+                }
+            return art;
+        }
+
+        internal static void LayBlockPlacer(Stream stream, string home, string digest, Dictionary<string, string> art)
+        {
+            LayGame(stream, home, digest, art, "block-placer");
+        }
+
+        // Signed data only. Game binaries, launchers, save files and mod settings
+        // never enter this tree. Different revisions of a picture may coexist.
+
+        private static bool IntactAsset(string path, string digest)
+        {
+            if (!File.Exists(path)) return false;
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new ModException("Shared asset cannot be redirected.");
+            using (var stream = File.OpenRead(path))
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant() == digest;
+        }
+
+        // Dive may launch only the enabled signed module. Never select by folder date
+        // or fall back to an old executable next to DesktopNeon.
+        internal string VillageGame(bool house)
+        {
+            string id = house ? "neoni-house" : "neoni-town";
+            Mod mod = All.Find(one => one.Code && one.On && !one.Changed && one.File.Id == id);
+            if (mod == null) return null;
+            try
+            {
+                byte[] script = File.ReadAllBytes(mod.Path);
+                if (!OnTrustedList(id, script)) return null;
+                string text = Words(script);
+                Match pin = Regex.Match(text, @"(?m)^// game: ([a-f0-9]{64})\r?$");
+                if (!pin.Success || ReadHeader(text).Id != id) return null;
+                var root = Path.Combine(DataOf(mod),"game-" + pin.Groups[1].Value.Substring(0,20));
+                string app = ModListing.GameApp(id);
+                if (!Directory.Exists(root) || Directory.GetFiles(root).Length != 6 ||
+                    (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return null;
+                foreach (string file in new[] {app+".exe",app+".dll",app+".deps.json",app+".runtimeconfig.json",
+                                            "Neoni.Scene.dll","SharedAssets.txt"})
+                {
+                    var match = Regex.Match(text, "Matches\\(root, \"" + Regex.Escape(file) + "\", \"([0-9A-F]{64})\"\\)");
+                    if (!match.Success || !IntactAsset(Path.Combine(root,file), match.Groups[1].Value.ToLowerInvariant())) return null;
+                }
+                var art = BlockPlacerArt(text);
+                if (!ValidNeoniAssets(id, art)) return null;
+                var assets = Path.Combine(Directory.GetParent(DataOf(mod)).Parent.FullName,SharedAppFolder,"assets");
+                foreach (var pair in art)
+                {
+                    string path = Path.Combine(assets,AssetGroup(pair.Key),pair.Value.Substring(0,20),Path.GetFileName(pair.Key));
+                    if (!IntactAsset(path,pair.Value)) return null;
+                }
+                return root;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (ModException) { return null; }
+        }
+
+        // House shares the building and player, never the Town cast. World has its own 3D models.
+        private static bool ValidNeoniAssets(string id, Dictionary<string,string> art)
+        {
+            bool home = art.ContainsKey("World/NeoniHouse.txt") && art.ContainsKey("World/BoundaryStock.gz") &&
+                art.ContainsKey("Models/player.town") && art.ContainsKey("Models/player.street.town");
+            if (id == "neoni-house") return home && art.Count == 4;
+            if (!art.ContainsKey("Novel/lucy.png") || !art.ContainsKey("Residents/agency.json") ||
+                !art.ContainsKey("Residents/censored.json") || !art.ContainsKey("Residents/interests.json")) return false;
+            if (id == "neoni-town") return home;
+            if (id != "neoni-world") return false;
+            foreach (string key in art.Keys)
+                if (!key.StartsWith("Novel/",StringComparison.Ordinal) &&
+                    !key.StartsWith("Residents/",StringComparison.Ordinal)) return false;
+            return true;
+        }
+
+        private static string AssetGroup(string name)
+        {
+            if (name.StartsWith("Novel/", StringComparison.Ordinal)) return "CharacterPortraits";
+            if (name.StartsWith("Portraits/", StringComparison.Ordinal)) return "CharacterBadges";
+            if (name.StartsWith("Sheets/", StringComparison.Ordinal)) return "CharacterSheets";
+            if (name.StartsWith("Models/", StringComparison.Ordinal)) return "CharacterModels";
+            if (name.StartsWith("Residents/", StringComparison.Ordinal)) return "Residents";
+            if (name.StartsWith("World/", StringComparison.Ordinal)) return "World";
+            throw new ModException("Unknown shared asset group.");
+        }
+
+        private static string AssetDirectory(string parent, string part)
+        {
+            string path = Path.Combine(parent, part);
+            Directory.CreateDirectory(path);
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new ModException("Shared asset folder cannot be redirected.");
+            return path;
+        }
+
+        // Incoming files are verified in the private install stage. Leave a damaged
+        // copy there until the replacement succeeds, so a failed move can roll back.
+        internal static void InstallSharedFile(string incoming, string path, string digest)
+        {
+            string aside = incoming + ".previous";
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    if (IntactAsset(path, digest)) return;
+                    if (File.Exists(path)) File.Move(path, aside);
+                    try { File.Move(incoming, path); }
+                    catch
+                    {
+                        if (!File.Exists(path) && File.Exists(aside)) File.Move(aside, path);
+                        throw;
+                    }
+                    if (IntactAsset(path, digest)) return;
+                    throw new ModException("Shared asset verification failed.");
+                }
+                catch (IOException) { if (attempt >= 5) throw; }
+                catch (UnauthorizedAccessException) { if (attempt >= 5) throw; }
+                System.Threading.Thread.Sleep(40 * (attempt + 1));
+            }
+        }
+
+        private static void ShareAssets(string apps, string stage, string runtime, Dictionary<string,string> art)
+        {
+            var assets = AssetDirectory(AssetDirectory(apps, SharedAppFolder), "assets");
+            var index = new System.Text.StringBuilder();
+            foreach (var pair in new SortedDictionary<string,string>(art, StringComparer.Ordinal))
+            {
+                string incoming = Path.Combine(stage, pair.Key);
+                string group = AssetGroup(pair.Key), revision = pair.Value.Substring(0,20);
+                var folder = AssetDirectory(AssetDirectory(assets, group), revision);
+                string path = Path.Combine(folder, Path.GetFileName(pair.Key));
+                InstallSharedFile(incoming, path, pair.Value);
+                index.Append(pair.Key).Append(' ').Append(group).Append('/').Append(revision).Append('\n');
+            }
+            File.WriteAllText(Path.Combine(runtime,"SharedAssets.txt"),index.ToString(),new System.Text.UTF8Encoding(false));
+        }
+
+        private static void LayGame(Stream stream, string home, string digest, Dictionary<string, string> art, string id)
         {
             using (var sha = System.Security.Cryptography.SHA256.Create())
                 if (BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant() != digest)
-                    throw new ModException("BlockPlacer does not match the signed launcher.");
+                    throw new ModException("Game does not match the signed launcher.");
             stream.Position = 0;
             string target = Path.Combine(home, "game-" + digest.Substring(0, 20));
-            string stage = Path.Combine(home, "install-" + Guid.NewGuid().ToString("N"));
+            string stage = Path.Combine(home, "install-" + Guid.NewGuid().ToString("N").Substring(0,20));
             var remaining = new HashSet<string>(StringComparer.Ordinal) {
                 "BlockPlacer.exe", "BlockPlacer.dll", "BlockPlacer.Gameplay.dll", "BlockPlacer.View.dll",
                 "BlockPlacer.runtimeconfig.json", "BlockPlacer.deps.json",
                 "Credits/Baunilha-License.txt", "Credits/CREDITS.txt", "Credits/License.txt",
                 "samples/Dragon sweep.bpclip", "samples/Fox lookout.bpclip" };
-            Directory.CreateDirectory(stage);
+            if (id != "block-placer")
+            {
+                string app = ModListing.GameApp(id);
+                if (app == null || !ValidNeoniAssets(id, art))
+                    throw new ModException("Invalid native game contents.");
+                remaining = new HashSet<string>(StringComparer.Ordinal) { app + ".exe", app + ".dll",
+                    app + ".runtimeconfig.json", app + ".deps.json",
+                    id == "neoni-world" ? "THIRD-PARTY-NOTICES.txt" : "Neoni.Scene.dll" };
+            }
+            remaining.UnionWith(art.Keys);
+            long limit = art.Count == 0 ? ModDirectory.LargestWeb : ModDirectory.LargestGame;
+            var installed = Directory.GetParent(home);
+            bool shared = id != "block-placer" || art.ContainsKey("Residents/agency.json");
+            if (shared && (installed == null || installed.Parent == null || installed.Name != id || installed.Parent.Name != PluginsApps))
+                throw new ModException("Shared games require a PluginsApps installation.");
+            string runtime = Path.Combine(stage,"run");
+            Directory.CreateDirectory(runtime);
             try
             {
                 long total = 0;
                 using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read, true))
                     foreach (var entry in zip.Entries)
                     {
-                        if (!remaining.Remove(entry.FullName) || entry.Length > ModDirectory.LargestWeb - total)
+                        if (!remaining.Remove(entry.FullName) || entry.Length > limit - total)
                             throw new ModException("Unexpected file in the BlockPlacer game.");
                         total += entry.Length;
-                        string path = Path.Combine(stage, entry.FullName);
+                        string path = Path.Combine(shared && art.ContainsKey(entry.FullName) ? stage : runtime, entry.FullName);
                         Directory.CreateDirectory(Path.GetDirectoryName(path));
                         System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, path);
+                        string expected;
+                        if (art.TryGetValue(entry.FullName, out expected))
+                            using (var picture = File.OpenRead(path))
+                            using (var sha = System.Security.Cryptography.SHA256.Create())
+                                if (BitConverter.ToString(sha.ComputeHash(picture)).Replace("-", "").ToLowerInvariant() != expected)
+                                    throw new ModException("BlockPlacer artwork did not match the signed launcher.");
                     }
-                if (remaining.Count != 0) throw new ModException("Incomplete BlockPlacer game.");
+                if (remaining.Count != 0) throw new ModException("Incomplete native game.");
+                if (shared) ShareAssets(installed.Parent.FullName, stage, runtime, art);
                 // Reinstall can repair a damaged copy. Keep the previous game intact on failure.
                 string previous = stage + "-previous";
                 if (Directory.Exists(target)) Directory.Move(target, previous);
-                try { Directory.Move(stage, target); }
+                try { Directory.Move(runtime, target); }
                 catch
                 {
                     if (Directory.Exists(previous)) Directory.Move(previous, target);
@@ -750,7 +941,7 @@ namespace CapriDesktop
         // Neoni can read the archive directly. Older mods still expect loose pictures.
         private static void LayArt(string zip, string to, string id)
         {
-            if (id == "neoni")
+            if (id == "neoni" || id == "neoni-house")
             {
                 Directory.CreateDirectory(to);
                 File.Copy(zip, ModWeb.ZipOf(to), true);

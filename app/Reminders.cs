@@ -98,6 +98,7 @@ namespace CapriDesktop
         [DataMember] public bool Said;
         // Empty for a one off. "day", "week", a weekday name, or a number of minutes.
         [DataMember] public string Repeat;
+        [DataMember(EmitDefaultValue = false)] public string RoutineName;
 
         internal DateTime Due { get { return DateTime.ParseExact(When, "o", CultureInfo.InvariantCulture, DateTimeStyles.None); } }
     }
@@ -134,7 +135,37 @@ namespace CapriDesktop
 
         internal string Remind(ToolArguments args) { return remindersFile.Told(RemindReply(args)); }
 
-        private string RemindReply(ToolArguments args)
+        // A due errand offers its saved routine for local review. Never interpret reminder text as instructions.
+        private readonly Dictionary<string, DateTime> offered = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+
+        internal string Schedule(string when, string phrase)
+        {
+            lock (gate)
+            {
+                phrase = phrase.Trim();
+                if (when.Length > 80 || phrase.Length > 80 || phrase.StartsWith("/") || Steps(phrase) == null)
+                    return "Choose a saved routine";
+                var route = Route(phrase);
+                if (route.Key != "routine" || route.Value.Action != "run") return "Choose another phrase";
+                if (reminders.Exists(r => !r.Said && r.RoutineName != null && Key(r.RoutineName) == Key(phrase)))
+                    return "Already scheduled";
+                return remindersFile.Told(RemindReply(new ToolArguments { Text = "Errand " + phrase, When = when.Trim() }, phrase));
+            }
+        }
+
+        internal string Offered(string phrase, DateTime now, bool take)
+        {
+            lock (gate)
+            {
+                string key = phrase;
+                DateTime until;
+                if (!offered.TryGetValue(key, out until)) return null;
+                if (take || now >= until) offered.Remove(key);
+                return now < until ? Steps(phrase) : null;
+            }
+        }
+
+        private string RemindReply(ToolArguments args, string routine = null)
         {
             lock (gate)
             {
@@ -171,7 +202,7 @@ namespace CapriDesktop
                         : over == "day" ? "tomorrow 9am" : over == "week" || over == "month" ? "tomorrow 9am" : over;
                 }
                 if (!Parse(said, Now(), out when)) return "What time should I remind you? Try in 20 minutes, on Friday at 6, or every day at 9.";
-                changed.Add(new Reminder { Text = args.Text.Trim(), Repeat = over, When = DateTime.SpecifyKind(when, DateTimeKind.Unspecified).ToString("o", CultureInfo.InvariantCulture) });
+                changed.Add(new Reminder { Text = args.Text.Trim(), RoutineName = routine, Repeat = over, When = DateTime.SpecifyKind(when, DateTimeKind.Unspecified).ToString("o", CultureInfo.InvariantCulture) });
                 remindersFile.Write(changed, ".new");
                 reminders = changed;
                 return (over == null ? "I'll remind you " : "I'll remind you every time, starting ") + when.ToString("f") + ": " + args.Text.Trim();
@@ -205,6 +236,13 @@ namespace CapriDesktop
                 else next.When = Again(was, next.Repeat, now).ToString("o", CultureInfo.InvariantCulture);
                 try { remindersFile.Write(reminders, ".new"); }
                 catch { next.Said = false; next.When = was.ToString("o", CultureInfo.InvariantCulture); throw; }
+                if (!string.IsNullOrWhiteSpace(next.RoutineName))
+                {
+                    if (Steps(next.RoutineName) == null) return "Routine unavailable · " + next.RoutineName;
+                    foreach (string key in new List<string>(offered.Keys)) if (offered[key] <= now) offered.Remove(key);
+                    offered[next.RoutineName] = now.AddMinutes(10);
+                    return "Errand · /errand run " + next.RoutineName;
+                }
                 string line = "Reminder: " + next.Text;
                 string overdue = Overdue(next.Due, now);
                 return overdue == null ? line : line + (Regex.IsMatch(line, @"[.!?]$") ? " " : ". ") + overdue;

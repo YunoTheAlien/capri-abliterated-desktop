@@ -126,6 +126,18 @@ namespace CapriDesktop
             foreach (Control child in control.Controls) WatchHint(child, hint);
         }
 
+        private void ForgetOptionHint(Control control)
+        {
+            SettingHint hint;
+            if (!hints.TryGetValue(control, out hint)) return;
+            if (waitingHint == hint) DismissHint();
+            if (overHint == hint) overHint = null;
+            if (dismissedHint == hint) dismissedHint = null;
+            hintRows.Remove(hint);
+            foreach (Control key in new List<Control>(hints.Keys))
+                if (hints[key] == hint) hints.Remove(key);
+        }
+
         private void PrepareHints()
         {
             Explain(minimize, "Minimize");
@@ -185,6 +197,7 @@ namespace CapriDesktop
             Explain(miniGames, "mini_game", "Hands.cs", null, "Mini-games");
             Explain(languages, "I speak", "Mainframe.cs", FindHintLabel("I speak"), "I speak");
             Explain(nickname, "What should she call you?", "Mainframe.cs", FindHintLabel("What should she call you?"), "What should she call you?");
+            Explain(pronouns, "Pronouns", "Mainframe.cs", null, "Pronouns");
             Explain(layersKey, "Voice layers", "Mainframe.cs", null, "Layers");
             layersKey.StateValue = true;
             Explain(remoteKey, "Remote", "MainframeRemote.cs", null, "DesktopNeon Remote");

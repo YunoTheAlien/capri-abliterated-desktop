@@ -66,6 +66,7 @@ public sealed partial class WorkshopWindow
 
     void Rebuild()
     {
+        CloseScene();
         if(field!=null)field.View.Visibility=outdoorHud.Visibility=Visibility.Visible;
         OutdoorLayout();
     }

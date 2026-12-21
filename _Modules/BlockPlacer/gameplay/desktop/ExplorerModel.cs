@@ -43,12 +43,36 @@ internal static partial class ExplorerModel
 
     public static GeometryModel3D Make(IEnumerable<Explorer.Box> parts,bool finish=false)=>Bake(parts,false,finish:finish)[""];
 
+    // Reserve the vertex buffers once for a street model. DetailShapes emits
+    // three vertices per cap triangle and four per quad. Block builds can
+    // discard buried faces, so leave those on the variable-size path.
+    static MeshGeometry3D StreetGeometry(Explorer.Box[] boxes){
+        int vertices=0,indices=0;
+        foreach(var box in boxes){
+            var (points,triangles)=box.Shape switch{
+                BlockShape.Box=>(24,12),
+                BlockShape.Wedge=>(18,8),
+                BlockShape.Frame=>(64,32),
+                _=>(132,60)
+            };
+            vertices+=points;
+            indices+=triangles*3;
+        }
+        return new(){
+            Positions=new Point3DCollection(vertices),Normals=new Vector3DCollection(vertices),
+            TextureCoordinates=new PointCollection(vertices),TriangleIndices=new Int32Collection(indices)
+        };
+    }
+
     // Each joint gets an independently movable mesh. All share the single baked texture.
     public static Dictionary<string,GeometryModel3D> Bake(IEnumerable<Explorer.Box> parts,bool rigged,int selected=-1,Dictionary<string,List<int>>? ends=null,bool small=false,bool finish=false)
     {
         var boxes=parts.ToArray();
-        var solids=boxes.Select(Bounds).ToArray();
+        bool street=small && !rigged && !boxes.Any(box=>box.Layer=="block");
+        var solids=street?Array.Empty<Solid>():boxes.Select(Bounds).ToArray();
         var geometries=new Dictionary<string,MeshGeometry3D>();
+        if(street)geometries[""]=StreetGeometry(boxes);
+        ReadOnlySpan<int> quad=[0,1,2,0,2,3];
         int cell=0;
         int tile=finish?18:small?4:boxes.Length is >0 and <=16 && boxes[0].Layer=="block"?60:14;
         int columns=(int)Math.Ceiling(Math.Sqrt(boxes.Length*6)),size=tile*columns;
@@ -77,7 +101,7 @@ internal static partial class ExplorerModel
                 }
                 if(box.Shape==BlockShape.Box){
                     Vertex(corner,0,0);Vertex(corner+u,1,0);Vertex(corner+u+v,1,1);Vertex(corner+v,0,1);
-                    foreach(int i in new[]{0,1,2,0,2,3})geometry.TriangleIndices.Add(index+i);
+                    foreach(int i in quad)geometry.TriangleIndices.Add(index+i);
                 }
                 near.Clear();
                 var span=.5f*(Vector3.Abs(u)+Vector3.Abs(v));

@@ -21,6 +21,15 @@ namespace CapriDesktop
             {
                 switch(key)
                 {
+                    case "kyoto-facades":
+                        int[] ridges={116,231,150,641,635,756};
+                        for (int i=0;i<ridges.Length;i++) SnowBand(snow,ShopCuts[i],ridges[i],key,i);
+                        break;
+                    case Trades:
+                    case Homes:
+                        int[] eaves=key==Trades ? new[]{240,193,235,750,727,740} : new[]{225,228,220,725,728,727};
+                        for (int i=0;i<eaves.Length;i++) SnowBand(snow,CottagePanel(i),eaves[i],key,i);
+                        break;
                     case "cottages":
                         for (int i=0;i<CottageEaves.Length;i++)
                             SnowBand(snow,CottagePanel(i),CottageEaves[i],key,i);
@@ -85,6 +94,8 @@ namespace CapriDesktop
                         byte* px=(byte*)data.Scan0+(y-area.Top)*data.Stride+4*(x-area.Left);
                         if (px[3]<115) continue;
                         if (top<0) top=y;
+                        if (key==Trades && index==5 && x>=1391 && x<1461 && y<654) continue;
+                        if (key==Homes && index==1 && x>=628 && x<906 && y>=72 && y<120) continue;
                         if (key=="cottages")
                         {
                             // The recessed gable, loft and vent stay under cover.

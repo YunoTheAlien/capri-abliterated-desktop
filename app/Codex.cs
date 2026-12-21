@@ -471,7 +471,7 @@ namespace CapriDesktop
             try
             {
                 ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(Address(name));
+                HttpWebRequest request = NetPolicy.Open(NetPolicy.Models, Address(name));
                 request.UserAgent = CapriDesktop.Anon.Agent;
                 request.Timeout = 30000;
                 request.ReadWriteTimeout = 60000;

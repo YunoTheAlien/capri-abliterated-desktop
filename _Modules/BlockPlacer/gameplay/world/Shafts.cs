@@ -25,6 +25,7 @@ public sealed partial class Valley
             if(machines.GetValueOrDefault(at)==kind)return;
             machines[at]=kind;
         }else if(!machines.Remove(at))return;
+        machineRegions=null;
         links.Clear();
     }
     // Open belts keep direction between parallel shafts. Meshing gears reverse it.
@@ -101,6 +102,7 @@ public sealed partial class Valley
         return Powered(at)?$"12 rpm · {load}/{capacity}":"Check the waterwheel";
     }
     public double ShaftTurns(Cell at){
+        if(displayedMotors!=null)return displayedMotors.GetValueOrDefault(at)/(double)CycleMs;
         Connect();
         var link=links[at];
         if(link.Net.Source is not Cell m)return 0;

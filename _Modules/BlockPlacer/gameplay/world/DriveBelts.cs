@@ -36,12 +36,14 @@ public sealed partial class Valley
         if(!restoring && !BeltClear(belt))return "Clear the belt path";
         for(int i=0;i<=belt.Length;i++)spans.Add(belt.At(i),belt);
         lines.Add(belt,new(belt));
+        beltRegions=null;
         links.Clear();
         return null;
     }
     internal void UnfitBelt(Belt belt){
         if(lines[belt].Loaded)throw new InvalidOperationException("Unload the belt first");
         lines.Remove(belt);
+        beltRegions=null;
         for(int i=0;i<=belt.Length;i++)spans.Remove(belt.At(i));
         links.Clear();
     }
@@ -51,9 +53,11 @@ public sealed partial class ExplorerState
 {
     // A first click is a selection only. Never save or charge for it.
     Cell? beltStart;
+    internal Cell? BeltAnchor=>beltStart;
+    internal void CancelBelt()=>beltStart=null;
     public string BeltHint(Cell at)=>beltStart==at?"RMB cancel belt":
         beltStart==null?"RMB start drive belt":"RMB connect belt · Straight run up to 8 blocks";
-    string? UseBelt(Valley land,Cell at){
+    internal string UseBelt(Valley land,Cell at){
         if(land.Pulley(at) is {} belt){
             if(land.Line(belt).Loaded)return "Take the items off first";
             if(Held()!=Air)return "Use an empty hand to remove the belt";

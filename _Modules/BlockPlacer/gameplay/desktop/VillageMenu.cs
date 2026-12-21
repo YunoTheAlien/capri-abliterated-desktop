@@ -89,29 +89,36 @@ public sealed partial class WorkshopWindow
         side.Children.Add(PlanThumbnail(HousePlan,structureDesign,Blueprints));
         StyleButtons(side,Blueprints);
         Materials(side,HousePlan,null);
-        side.Children.Add(VillageButton("Take placement block",()=>{
+        side.Children.Add(Placement(VillageButton("Take placement block",()=>{
             if(Walker.TakePlan(structureDesign,structureStyle,structureLevel)){Changed();Navigate(ActionId.Resume);}
-        },false,ItemArt(Tile.Letterbox,18)));
-        side.Children.Add(VillageButton("Place with hammer",()=>{
-            placeStructure=true;Walker.Equip(Tile.BuilderHammer);Navigate(ActionId.Resume);
-        },true));
+        },false,ItemArt(Tile.Letterbox,18))));
+        side.Children.Add(Placement(VillageButton("Place with hammer",()=>StartPlacement(true),true)));
     }
-    void StyleButtons(StackPanel panel,Action refresh){
+    void StyleButtons(StackPanel panel,Action refresh)=>StyleButtons(panel,structureStyle,structureLevel,(style,level)=>{
+        structureStyle=style;structureLevel=level;refresh();
+    });
+    static int NextDesign(int design,bool residential){
+        do design=(design+1)%VillagePlan.Names.Length;
+        while(residential && !VillagePlan.Residential(design));
+        return design;
+    }
+    static void StyleButtons(StackPanel panel,int style,int level,Action<int,int> change){
         var row=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
-        row.Children.Add(VillageButton(VillagePlan.Styles[structureStyle]+"   ▾",()=>{
-            structureStyle=(structureStyle+1)%VillagePlan.Styles.Length;refresh();
-        },icon:ItemArt(VillagePlan.Beam(structureStyle),18)));
-        row.Children.Add(VillageButton("Level "+structureLevel+"   ▾",()=>{structureLevel=structureLevel%3+1;refresh();}));
+        row.Children.Add(VillageButton(VillagePlan.Styles[style]+"   ▾",()=>change((style+1)%VillagePlan.Styles.Length,level),
+            icon:ItemArt(VillagePlan.Beam(style),18)));
+        row.Children.Add(VillageButton("Level "+level+"   ▾",()=>change(style,level%3+1)));
         panel.Children.Add(row);
     }
-    static void Materials(StackPanel panel,VillagePlan plan,Parcel? paid,int? stone=null){
+    static void Materials(StackPanel panel,VillagePlan plan,Parcel? paid,int? stone=null)=>
+        Materials(panel,plan,paid?.PaidWood??0,paid?.PaidStone??0,stone??plan.StoneCost);
+    static void Materials(StackPanel panel,VillagePlan plan,int paidWood,int paidStone,int stone){
         panel.Children.Add(Text($"{plan.Radius*2+1} × {plan.Depth+1}   ·   {plan.Height} high",13,gold,true));
         var row=Line();
         void Cost(Tile t,int n){
             row.Children.Add(ItemArt(t,24));row.Children.Add(Text(n.ToString(),14,bright,true));
         }
-        Cost(Tile.Log,Math.Max(0,plan.Timber-(paid?.PaidWood??0)));
-        Cost(Tile.Pebble,Math.Max(0,(stone??plan.StoneCost)-(paid?.PaidStone??0)));
+        Cost(Tile.Log,Math.Max(0,plan.Timber-paidWood));
+        Cost(Tile.Pebble,Math.Max(0,stone-paidStone));
         panel.Children.Add(row);
     }
     string? VillageHint(Contact hit){
@@ -169,6 +176,12 @@ public sealed partial class WorkshopWindow
         void Refresh(){Changed();BuildingPanel();}
         void Act(StackPanel group,string title,Action use,bool selected=false)=>group.Children.Add(VillageButton(title,use,selected));
         if(deployAt is Cell front){
+            if(parcel.HomeOwner is {} id && Land.ResidentsAndFormer().FirstOrDefault(t=>t.Identity==id) is {} owner){
+                left.Children.Add(SectionBand("HOME FOR"));
+                var row=Line();
+                row.Children.Add(VillagerIcon(owner,36,0));
+                row.Children.Add(Compact(owner.Name,13,bright,true));left.Children.Add(row);
+            }
             if(parcel.Previous.Length>0){
                 left.Children.Add(SectionBand(parcel.MoveIn?"MOVING IN":"PREVIOUS TENANTS"));
                 foreach(var tenant in parcel.Previous){
@@ -177,7 +190,10 @@ public sealed partial class WorkshopWindow
                     row.Children.Add(Compact(tenant.Name,13,bright,true));left.Children.Add(row);
                 }
             }
-            Act(right,VillagePlan.Names[design]+"   ▾",()=>{structureDesign=(design+1)%VillagePlan.Names.Length;siteMessage="";BuildingPanel();});
+            Act(right,VillagePlan.Names[design]+"   ▾",()=>{
+                structureDesign=NextDesign(structureDesign,parcel.MoveIn || parcel.HomeOwner!=null);
+                siteMessage="";BuildingPanel();
+            });
             StyleButtons(right,BuildingPanel);
             right.Children.Add(SectionBand("ADDITIONAL MATERIALS"));
             Materials(right,HousePlan,parcel);
@@ -205,17 +221,75 @@ public sealed partial class WorkshopWindow
         if(siteMessage!="")body.Children.Add(Text(siteMessage,14,gold,true));
         FitPanel(body,true);
     }
+    const string SmithHelp="Cycle iron, copper, gold, glass and off. Each shift uses one coal plus one raw metal or grit. Glass takes one coal and three sand or glass shards in any mix.";
+    static string SupplyLabel(Tile item)=>item switch{
+        Tile.RawIron or Tile.RawCopper or Tile.RawGold=>Label(item)+" or grit",
+        Tile.Sand=>"Sand or glass shards",
+        _=>Label(item)
+    };
+    static string OrderLabel(int job,int setting)=>job switch{
+        1=>setting==(int)Tile.Air?"Field off":"Plant "+Label((Tile)setting),
+        2=>((Tile)setting is Tile.Roast or Tile.VegetableSoup or Tile.MeatStew?"Cook ":"Bake ")+Label((Tile)setting),
+        3=>(Tile)setting switch{Tile.Air=>"Forge off",Tile.Glass=>"Make glass",_=>"Smelt "+Label((Tile)setting).ToLowerInvariant()},
+        _=>"Drills   ·   "+(DrillOrder)setting
+    };
+    const string FishingHelp="Two neighbours can fish on a clear day. Keep two rods in this chest. They use one wheat seed as bait and land one perch per village day.";
+    static string FishingLabel(bool on)=>on?"Fishing breaks on":"Fishing breaks off";
+    static string ShopLabel(bool on)=>on?"Shop uses spare stock":"Shop chest off";
+    const string ShopHelp="Sell spare bundles and pack parcels from this chest. With delivery on, couriers can fetch missing supplies. Lucy may pay Lex for a shelf using two spare planks from a staffed pickup chest.";
     void DispatchPanel(VillageLot home,StackPanel body,Action refresh){
         body.Children.Add(SectionBand("DELIVERY ROUTES"));
         var controls=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
         controls.Children.Add(VillageButton(home.Pickup?"Pickup on":"Pickup off",()=>{home.Pickup=!home.Pickup;refresh();},home.Pickup));
         controls.Children.Add(VillageButton(home.Receive?"Delivery on":"Delivery off",()=>{home.Receive=!home.Receive;refresh();},home.Receive));
         if(Land.Manages(home,Seat))body.Children.Add(controls);
-        if(Land.Manages(home,Seat) && home.Parcel.Design-VillagePlan.District is 0 or 2 or 4 or 11 or 12)
+        if(Land.Manages(home,Seat) && home.HasShop){
+            var shop=VillageButton(ShopLabel(home.ShopChest),()=>{
+                if(Land.SetShopChest(home,Seat,!home.ShopChest)){Changed();refresh();}
+            },home.ShopChest);
+            VillageHelp(shop,ShopHelp);body.Children.Add(shop);
+        }
+        if(Land.Manages(home,Seat) && home.CanShareBread)
             body.Children.Add(VillageButton(home.ShareBread?"Share 1 bread per visit":"Bread sharing off",()=>{
                 home.ShareBread=!home.ShareBread;refresh();
             },home.ShareBread));
         var list=new StackPanel();
+        if(home.CanFish){
+            var fishing=VillageButton(FishingLabel(home.FishingBreaks),()=>{
+                if(Land.SetFishingBreaks(home,Seat,!home.FishingBreaks)){Changed();refresh();}
+            },home.FishingBreaks);
+            fishing.IsEnabled=Land.Manages(home,Seat);
+            VillageHelp(fishing,FishingHelp);list.Children.Add(fishing);
+            list.Children.Add(Compact(Land.FishingStatus(home),13,gold));
+        }
+        if(Land.Manages(home,Seat)){
+            void Cycle(int job,string label,string help){
+                if(!home.Staff.Any(t=>t.Job==job))return;
+                var choice=VillageButton(label,()=>{
+                    if(Land.NextProduction(home,Seat,job)){Changed();refresh();}
+                });
+                VillageHelp(choice,help);list.Children.Add(choice);
+            }
+            Cycle(1,OrderLabel(1,(int)home.FieldSeed),
+                "Cycle crops for six beds beside the front path. Uses the building's planting stock. Off keeps ordinary wheat shifts.");
+            if(home.FieldSeed!=Tile.Air && home.Staff.FirstOrDefault(t=>t.Job==1) is {} farmer){
+                var progress=Text(Land.FieldStatus(home,farmer),13,gold);
+                progress.TextWrapping=TextWrapping.Wrap;
+                progress.ToolTip="Face the building. Beds are two blocks either side of the centre, one to three blocks out from the sign.";
+                list.Children.Add(progress);
+            }
+            Cycle(2,OrderLabel(2,(int)home.Bake),
+                "Choose bread, a tart, a pie or a roast. Pastries use flour and two fillings. A roast uses one raw meat. Both need a plank or coal.");
+            Cycle(3,OrderLabel(3,(int)home.Smelt),SmithHelp);
+            if(home.Parcel.Design==VillagePlan.TrainingGround){
+                Cycle(12,OrderLabel(12,(int)home.Training),
+                    "Choose Mixed, Sword or Magic. Five drills in one skill add four blocks of guard range, up to 64 blocks.");
+                foreach(var guard in home.Staff.Where(t=>t.Job==12)){
+                    var report=Text($"{guard.Name}   ·   {guard.GuardRange} blocks\nSword {guard.SwordDrills}/{Tenant.DrillLimit}    Magic {guard.SpellDrills}/{Tenant.DrillLimit}",13,gold);
+                    report.TextWrapping=TextWrapping.Wrap;list.Children.Add(report);
+                }
+            }
+        }
         foreach(var stop in Land.Directory(home)){
             var address=Text(Land.Address(stop),14,stop==home?gold:bright,true);
             address.TextWrapping=TextWrapping.Wrap;list.Children.Add(address);
@@ -224,20 +298,21 @@ public sealed partial class WorkshopWindow
             status.Children.Add(Text((stop.Pickup?"Pickup   ":"")+(needs.Length>0?"Needs":stop.Receive?"No requests":"Closed"),13,muted));
             foreach(var request in needs){
                 var item=request.Types[0];
-                status.Children.Add(WithIcon(ItemArt(item,18),Compact($"{request.Need} {Label(item)}",13,bright)));
+                status.Children.Add(WithIcon(ItemArt(item,18),Compact($"{request.Need} {SupplyLabel(item)}",13,bright)));
             }
             list.Children.Add(status);
         }
         body.Children.Add(new ScrollViewer{Content=list,Height=208,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-        if(home.LastTrip!=""){
-            var trip=Text(home.LastTrip,13,gold,true);
-            // Older saves record the last delivery only as "count × Tile   origin → destination".
-            var fields=home.LastTrip.Split(' ',4,StringSplitOptions.RemoveEmptyEntries);
-            if(fields.Length==4 && fields[1]=="×" && Enum.TryParse<Tile>(fields[2],out var item) &&
-                item!=Tile.Air && Enum.IsDefined(item)){
-                trip.Text=$"{fields[0]} × {Label(item)}   {fields[3]}";
-                var line=new DockPanel();line.Children.Add(ItemArt(item,18));line.Children.Add(trip);body.Children.Add(line);
-            }else body.Children.Add(trip);
-        }
+        if(home.LastTrip!="")LastDelivery(body,home.LastTrip);
+    }
+    static void LastDelivery(StackPanel body,string last){
+        var trip=Text(last,13,gold,true);
+        // Older saves record the last delivery only as "count × Tile   origin → destination".
+        var fields=last.Split(' ',4,StringSplitOptions.RemoveEmptyEntries);
+        if(fields.Length==4 && fields[1]=="×" && Enum.TryParse<Tile>(fields[2],out var item) &&
+            item!=Tile.Air && Enum.IsDefined(item)){
+            trip.Text=$"{fields[0]} × {Label(item)}   {fields[3]}";
+            var line=new DockPanel();line.Children.Add(ItemArt(item,18));line.Children.Add(trip);body.Children.Add(line);
+        }else body.Children.Add(trip);
     }
 }

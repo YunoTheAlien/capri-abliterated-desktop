@@ -5,7 +5,7 @@ using BlockPlacer.Gameplay;
 namespace BlockPlacer.Workshop;
 
 // Paint the low ground in batches. Only actual obstructions need collision cells.
-internal sealed class TownLandscape
+internal sealed partial class TownLandscape
 {
     readonly Random rng=new(783);
     readonly Dictionary<uint,MeshGeometry3D> patches=[];
@@ -16,7 +16,11 @@ internal sealed class TownLandscape
     static readonly (int x,int z,int rx,int rz)[] Glades=[
         (-48,9,28,35),(-48,30,21,20),(-27,30,35,32),(-17,-8,29,34),
         (8,4,36,43),(35,-10,26,30),(49,16,40,45),(85,14,30,36),
-        (93,33,24,23),(74,43,27,29),(37,40,31,34),(2,39,47,34)];
+        (93,33,24,23),(74,43,27,29),(37,40,31,34),(2,39,47,34),
+        (-60,-54,29,35),(-44,-27,28,33),(-30,-60,25,36),
+        (-8,-46,32,34),(9,-66,23,35),(29,-52,24,35),(27,-28,25,30),
+        (-58,84,27,33),(-38,94,24,32),(-40,57,29,31),(-8,81,33,37),
+        (11,103,26,29),(28,80,27,40)];
     internal static double Inland(double x,double z){
         double u=x+2.6*Math.Sin(.18*z)+1.2*Math.Sin(.39*z+.12*x)+.6*Math.Sin(.83*z-.29*x);
         double v=z+2.3*Math.Sin(.16*x+.09*z)+1.5*Math.Cos(.31*x-.14*z)+.7*Math.Cos(.81*x+.48*z);
@@ -27,17 +31,21 @@ internal sealed class TownLandscape
         }
         return depth;
     }
-    const int Top=-50,Bottom=82;
+    const int Top=-110,Bottom=140;
     // Leave the harbour straight against its piers. Above and below the
     // bridge approaches let both banks turn together.
     internal static int WestBank(int z){
         double t=z< -8?(-8-z)*.139:z>43?(z-43)*.16:0;
         return 46+(int)Math.Round((z<0?-1:1)*(2.6*Math.Sin(t)+2*Math.Sin(.49*t)));
     }
-    void Patch(double x,double y,double z,double w,double d,uint color){
+    MeshGeometry3D Page(uint color){
         if(!patches.TryGetValue(color,out var mesh) || mesh.Positions.Count>=16000){
             patches[color]=mesh=new();pages.Add((color,mesh));
         }
+        return mesh;
+    }
+    void Patch(double x,double y,double z,double w,double d,uint color){
+        var mesh=Page(color);
         int k=mesh.Positions.Count;
         mesh.Positions.Add(new(x,y,z));mesh.Positions.Add(new(x,y,z+d));
         mesh.Positions.Add(new(x+w,y,z+d));mesh.Positions.Add(new(x+w,y,z));
@@ -46,6 +54,14 @@ internal sealed class TownLandscape
     // The gravel haul road stays west of the mill. Board deliveries leave
     // through the east gate. The pedestrian frontage is a separate loop.
     internal static bool Road(double x,double z)=>
+        LaneRoad(x,z) ||
+        x>=78 && x<90 && z>=-9 && z< -5 ||
+        x>=86 && x<91 && z>=-6 && z<0 ||
+        x>=-62 && x< -58 && z>=14 && z<25 ||
+        x>=-61 && x< -54 && z>=21 && z<25 ||
+        x>=-59 && x< -54 && z>=24 && z<33 ||
+        x>=64 && x<68 && z>=-11 && z< -5 ||
+        x>=66 && x<80 && z>=-11 && z< -7 ||
         x>=-52 && x< -48 && z>=5 && z<21 ||
         x>=-61 && x< -48 && z>=13 && z<17 ||
         x>=-52 && x< -26 && z>=18 && z<22 ||
@@ -54,7 +70,7 @@ internal sealed class TownLandscape
         z>=-7 && z<40 && (x>=-10 && x< -6 || x>=24 && x<28) ||
         z>=37 && z<41 && x>=-40 && x<46 ||
         z>=41 && z<46 && x>=-20 && x< -16 ||
-        z>=41 && z<47 && (x>=-1 && x<3 || x>=17 && x<21 || x>=35 && x<39) ||
+        z>=41 && z<47 && (x>=-1 && x<3 || x>=16 && x<20 || x>=36 && x<40) ||
         z>=-12 && z< -5 && (x>=4 && x<8 || x>=30 && x<34) ||
         z>=-8 && z< -4 && x>=28 && x<46 ||
         x>=42 && x<46 && z>=-6 && z<41 ||
@@ -76,39 +92,50 @@ internal sealed class TownLandscape
         new TownLandscape().Build(land,occupied,outline);
     Model3D Build(Valley land,HashSet<Cell> occupied,List<(int,int)> outline){
         var scene=new Model3DGroup();
-        uint[] loam=[0x4d5d38,0x56663c,0x50633a,0x59693e,0x53663d,0x486038,0x5b6c43];
-        uint[] clay=[0x947453,0x977754,0x8b6c4e,0xa47e55,0x9d7d54,0x967451];
+        Sculpt(land,occupied);
+        QuarryBluff();
+        Rigging();
         uint[] floor=[0x35462e,0x3f5031,0x394b30,0x4a5733,0x425432,0x344933,0x485835];
         var candidates=new List<(int x,int z)>();
         var scatter=new Random(1881);
-        for(int z=Top;z<Bottom;z++)for(int x=-85;x<125;x++){
+        for(int z=Top;z<Bottom;z++)for(int x=-98;x<125;x++){
             double depth=Inland(x+.5,z+.5);
             if(depth<0)continue;
             if(depth<2)outline.Add((x,z));
             if(x>=WestBank(z) && x<Bank(z)){
                 Water(x,z);continue;
             }
-            if(occupied.Contains(new Cell(x,KyotoKitchen.Floor-1,z)))continue;
+            if(Shore(x,z) || KyotoKitchen.InCut(x,z) || occupied.Contains(new Cell(x,KyotoKitchen.Floor-1,z)))continue;
             bool road=Road(x+.5,z+.5);
-            bool canopy=depth<Thicket(x,z)+rng.Next(-2,3) || Coppice(x,z);
+            bool canopy=depth<Thicket(x,z)+rng.Next(-2,3) || Coppice(x,z) || Fringe(x,z);
             if(canopy && !road && depth>=1 && !(x is >=85 and <=101 && z is >=-1 and <=14))
                 candidates.Add((x,z));
-            var colors=road?clay:canopy?floor:loam;
-            int shade=rng.Next(colors.Length);
-            Patch(x,-.002,z,1,1,colors[shade]);
-            for(int j=0;j<6;j++){
-                var u=x+rng.Next(5,683)/1000d;
-                double v=z+j*.16+.048;
-                Patch(u,-.001,v,rng.Next(38,291)/1000d,rng.Next(18,76)/1000d,colors[rng.Next(colors.Length)]);
-            }
+            Ground(x,-.002,z,1,road?Surface.Trail:canopy?Surface.Shade:Surface.Grass);
+            if(!road && !Raised(x,z))Undergrowth(x,z,canopy);
             if(!road)continue;
-            if(!Road(x-.5,z+.5))Patch(x+.08,0,z+.03,.19,.89,0x68543e);
-            if(!Road(x+.5,z-.5))Patch(x+.03,0,z+.08,.88,.19,0x775b41);
-            if(z is 15 or 17)Patch(x+.02,.001,z+.03,.96,.083,0x816344);
+            if(x is >=-62 and <=-55 && z>=18 || x>=64 && z<=-8){
+                // Feather the old trail into the moss while keeping the walk clear.
+                for(int j=0;j<9;j++)for(int i=0;i<9;i++){
+                    double u=x+i/9d,v=z+j/9d;
+                    double distance=x<0?Math.Min(Math.Abs(u+60)+Math.Max(0,v-23),
+                        Math.Min(Math.Abs(v-23)+Math.Max(0,u+57),Math.Abs(u+57)+Math.Max(0,23-v))):
+                        Math.Min(Math.Abs(v+9)+Math.Max(0,u-77),Math.Abs(u-66));
+                    double grain=Math.Sin(u*2.7+v*.85)+Math.Cos(v*3.7-u*.69)+Math.Sin(73*u+123*v)*.67;
+                    if(distance>1.09+.24*grain)Patch(u,.0011,v,1d/9,1d/9,floor[Math.Abs((int)(grain*75))%floor.Length]);
+                }
+                continue;
+            }
+            Verge(x,z);
         }
         var wood=KyotoKitchen.Blank();
         var trunks=new HashSet<(int x,int z)>();
         void Tree(int x,int z,bool fruit=false,bool grove=false){
+            if(KyotoKitchen.InCut(x,z) || x is >=-45 and <=-10 && z is >=-32 and <=-26)return;
+            if(x is >=-60 and <=-50 && z is >=25 and <=35 ||
+                x is >=-63 and <=-56 && z is >=-5 and <=9 ||
+                Raised(x,z) || !Dry(x+.5,z+.5) || Span(x+.5,z+.5,2.6) ||
+                x is >=82 and <=93 && z is >=-16 and <=-2 ||
+                x is >=73 and <=81 && z is >=-12 and <=-5)return;
             if(Inland(x+.5,z+.5)<1 || x>=WestBank(z) && x<Bank(z) || Road(x+.5,z+.5) ||
                 occupied.Contains(new Cell(x,KyotoKitchen.Floor-1,z)) || occupied.Contains(new Cell(x,KyotoKitchen.Floor,z)))return;
             if(grove){
@@ -135,12 +162,15 @@ internal sealed class TownLandscape
             Tree(x,z,grove:true);
         }
         var bank=KyotoKitchen.RiverEdge(Top,Bottom);
+        scene.Children.Add(ForestDistrict.Paint(banks.Parts.Where(p=>!Crown(p)),true));
         scene.Children.Add(ForestDistrict.Paint(bank.Parts,true));
         foreach(var (p,d) in wood.Blocks(b=>b.Y==0 && b.H>1000)){
             // Dense crowns are visual. Collision is provided by the trunk.
             if(p.Y==KyotoKitchen.Floor && !occupied.Contains(p))land.SetDesign(p,d);
         }
-        scene.Children.Add(ForestDistrict.Paint(wood.Parts,true));
+        scene.Children.Add(ForestDistrict.Paint(wood.Parts.Where(p=>!Crown(p)),true));
+        var finish=new DiffuseMaterial(Colours());
+        foreach(var mesh in painted)scene.Children.Add(new GeometryModel3D(mesh,finish));
         foreach(var (color,mesh) in pages){
             var brush=new SolidColorBrush(Color.FromRgb((byte)(color>>16),(byte)(color>>8),(byte)color));
             scene.Children.Add(new GeometryModel3D(mesh,new DiffuseMaterial(brush)));
@@ -168,7 +198,7 @@ internal sealed class TownLandscape
     void Water(int x,int z){
         bool shallows=x==WestBank(z) || x>=Bank(z)-2;
         uint tint=shallows?0x466d62u:0x255259u;
-        Patch(x,-.46,z,1,1,tint);
+        Ground(x,-.46,z,1,shallows?Surface.Shallow:Surface.Deep);
         for(int i=0;i<4;i++){
             int shade=rng.Next(21);
             double width=rng.Next(64,614)/1000d;
@@ -185,6 +215,7 @@ internal sealed partial class KyotoKitchen
         for(int z=top;z<bottom;z++){
             foreach(bool east in new[]{true,false}){
                 int bank=east?TownLandscape.Bank(z):TownLandscape.WestBank(z);
+                if(!east && TownLandscape.Mouth(z))continue;
                 if(TownLandscape.Inland(bank+(east?.5:-.5),z+.5)<0)continue;
                 if(east)q.B(bank*1000,-663,z*1000,978,638,1000,0x424333);
                 else q.B(bank*1000-250,-616,z*1000,249,591,1000,0x504738);

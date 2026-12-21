@@ -12,8 +12,9 @@ namespace BlockPlacer.Workshop;
 
 public sealed partial class WorkshopWindow
 {
-    ToolStats? FirstTool(Tile item)=>!Walker.Creative && ToolStats.Modular(item)?Walker.Fitted(item)?.Tool:null;
-    string CarriedName(Tile item)=>FirstTool(item) is {} edge?ToolName(item,edge):
+    static ToolStats? FirstTool(ExplorerState player,Tile item)=>!player.Creative && ToolStats.Modular(item)?player.Fitted(item)?.Tool:null;
+    ToolStats? FirstTool(Tile item)=>FirstTool(Walker,item);
+    string CarriedName(Tile item)=>item==Tile.WateringCan?$"{Label(item)} · {Walker.CanWater}/{ExplorerState.CanCapacity}":FirstTool(item) is {} edge?ToolName(item,edge):
         !Walker.Creative && Walker.Fitted(item)?.Finish is {} choice?FinishName(item,choice):Label(item);
     static string FinishName(Tile item,BoundaryChoice choice){
         var mat=BoundaryParts.Materials[choice.Material];
@@ -26,13 +27,16 @@ public sealed partial class WorkshopWindow
     static string ToolName(Tile item,ToolStats stats)=>ToolName(item,stats.Head);
     internal static string ToolName(Tile item,Tile head)=>head switch{
         Tile.CopperBlade=>"Copper sword",Tile.SteelBlade=>"Steel sword",Tile.RunedBlade=>"Runed sword",
+        Tile.FlintPoint=>"Flint spear",Tile.CopperPoint=>"Copper spear",Tile.IronPoint=>"Iron spear",
+        Tile.SteelPoint=>"Steel spear",Tile.RunedPoint=>"Runed spear",
+        Tile.FlintHoeHead=>"Flint hoe",Tile.CopperHoeHead=>"Copper hoe",Tile.IronHoeHead=>"Iron hoe",
         Tile.CopperShovelHead=>"Copper shovel",Tile.IronShovelHead=>"Iron shovel",
         Tile.SteelShovelHead=>"Steel shovel",Tile.RunedShovelHead=>"Runed shovel",
         Tile.CopperPickHead=>"Copper pick",Tile.SteelPickHead=>"Steel pick",Tile.RunedPickHead=>"Runed pick",
         Tile.IronAxeHead=>"Iron hatchet",Tile.SteelAxeHead=>"Steel hatchet",Tile.RunedAxeHead=>"Runed hatchet",
         _=>Label(item)
     };
-    FrameworkElement CarriedArt(Tile item,int size)=>!Walker.Creative && Walker.Fitted(item)?.Finish is {} choice
+    FrameworkElement CarriedArt(Tile item,int size)=>BoundaryParts.Supports(item) && HeldFinish(Walker,item) is {} choice
         ?LandView.PartPreview(item,choice,size):StockArt(item,size,FirstTool(item));
     FrameworkElement StockArt(Tile item,int size,ToolStats? tool)=>tool is {} stats
         ?LandView.ToolIcon(item,size,stats.Head,stats.Hilt):BuildArt(item,size);
@@ -73,8 +77,12 @@ public sealed partial class WorkshopWindow
                 if(x<0 || z<0 || x>=compassSize || z>=compassSize || Land.Warded(at,2,person.Look+1))continue;
                 int i=z*compassSize+x;
                 if(z>0)villageMap[i-compassSize]=0xFFDE92;
-                villageMap[i]=person.Job is 8 or 10?0x45F3E2:0xFFE736;
+                villageMap[i]=person.CarriesSupplies?0x45F3E2:0xFFE736;
             }
+        }
+        if(chart.Mobs && Land.OutingFor(Walker,Seat) is {Company:not null,Stop:{} meeting}){
+            int x=meeting.X-p.X+compassSize/2,z=meeting.Z-p.Z+compassSize/2;
+            if(x>=0 && z>=0 && x<compassSize && z<compassSize)villageMap[z*compassSize+x]=0xFF91C4;
         }
         riverMap.WritePixels(new(0,0,compassSize,compassSize),villageMap,compassSize*4,0);
     }
@@ -87,13 +95,18 @@ public sealed partial class WorkshopWindow
     void ReloadLand(bool? crystal=null){
         try{
             var load=Expedition.Load(saveDirectory,crystal??Land.CrystalZone);
-            terrain.Children.Remove(field!.View);
-            mapKey=null;journey=load;field=new(Land);terrain.Children.Insert(0,field.View);
-            Title=WindowTitle;beacon=null;selectedAnimal=null;lastVitals=null;lastSky=-1;
+            InstallWorld(load);
             Navigate(ActionId.Resume);
         }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException){
             Notice("Could not read the save. Still playing the current world.");
         }
+    }
+    void InstallWorld(Expedition load){
+        dialogue.ResetHistory();
+        CancelGarden();
+        terrain.Children.Remove(field!.View);
+        mapKey=null;journey=load;field=new(Land);terrain.Children.Insert(0,field.View);
+        Title=WindowTitle;beacon=null;selectedAnimal=null;lastVitals=null;lastSky=-1;
     }
     void FollowMap(){
         var p=Cell.At(Walker.Feet);
@@ -139,6 +152,10 @@ public sealed partial class WorkshopWindow
                     continue;
                 }
                 if(layer==ChartLevel.Descent){pixel[z*side+x]=0x17152F;continue;}
+                if(Land.GroveSpring(a,b) is {Mineral:true} spring){
+                    pixel[z*side+x]=spring.Wet?0x61CDCA:0xB6AF9F;
+                    continue;
+                }
                 var (floor,roof)=Land.GroveColumn(a,b);
                 pixel[z*side+x]=roof==0?0x17152F:Land.Volcanic(a,b)?(floor<Valley.GroveLake?0xEE641A:0x492E39):
                     floor<Valley.GroveLake?0x2077A0:
@@ -239,7 +256,8 @@ public sealed partial class WorkshopWindow
         var header=new DockPanel();body.Children.Add(header);
         void Right(FrameworkElement button){DockPanel.SetDock(button,Dock.Right);header.Children.Add(button);}
         Right(CloseScreen());
-        string ChestTitle(Cell at)=>Land.ChestName(at)??"Wooden chest";
+        string DefaultTitle(Cell at)=>Valley.Cabinet(Land.Block(at))?ColonyBlocks.Label(Land.Block(at)):"Wooden chest";
+        string ChestTitle(Cell at)=>Land.ChestName(at)??DefaultTitle(at);
         string packTitle=Walker.InventoryName??"Inventory";
         if(!all && storageBelt==null){
             var rename=new ContentControl{VerticalAlignment=VerticalAlignment.Center};
@@ -249,7 +267,7 @@ public sealed partial class WorkshopWindow
                     Background=earth,Foreground=bright,CaretBrush=gold,VerticalAlignment=VerticalAlignment.Center};
                 void Confirm(){
                     string? value=input.Text.Trim();
-                    if(value.Length==0 || value==(storageChest!=null?"Wooden chest":"Inventory"))value=null;
+                    if(value.Length==0 || value==(storageChest is Cell store?DefaultTitle(store):"Inventory"))value=null;
                     if(!Valley.ValidLabel(value))return;
                     if(storageChest is Cell at){
                         if(!Land.Nearby(Walker.Eye()).Contains(at) || !Land.NameChest(at,value))return;
@@ -321,7 +339,7 @@ public sealed partial class WorkshopWindow
         }
         foreach(var at in Land.Nearby(Walker.Eye())){
             var stock=Land.Contents(at)!;
-            var entry=StorageRow(ItemArt(Tile.Chest,37),ChestTitle(at),stock.Count,Valley.ChestSlots,
+            var entry=StorageRow(ItemArt(Land.Block(at),37),ChestTitle(at),stock.Count,Valley.ChestSlots,
                 ()=>SelectChest(at),storageChest==at);
             ChestDrop(entry,at);
             entry.ToolTip=$"{at.X}, {at.Y}, {at.Z}";entry.IsEnabled=!Walker.Creative;nearby.Children.Add(entry);

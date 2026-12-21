@@ -75,7 +75,7 @@ namespace CapriDesktop
                         OptionSteps(panel, label, items.FindAll(one => one.OwnerItem == parent && ToggleSheet.SliderOf(one) == label), ref y, null, group);
                 }
             }
-            if (id == "neoni" || id == "tamagotchi")
+            if (id == "neoni" || id == "neoni-house" || id == "tamagotchi")
             {
                 Label rates = Caption("Need rates", 28 + Column, y + 4, Font, White);
                 panel.Offsets[rates] = rates.Top;
@@ -97,6 +97,8 @@ namespace CapriDesktop
 #if CHECKS
         internal bool HasInlineOptions(string mod)
         {
+            foreach (Control row in hints.Keys)
+                if (row.IsDisposed) throw new Exception("Help kept a removed Settings row");
             foreach (Control row in foldWatched)
                 if (row.IsDisposed || !panelOf.ContainsKey(row)) throw new Exception("Folding kept a removed Settings row");
             foreach (Control row in inlineOptions.Keys)
@@ -118,6 +120,13 @@ namespace CapriDesktop
                 foreach (Control row in inlineOptions.Keys)
                     if (panelOf[row].Mod == "options/" + mod) options.Add(row);
                 if (options.Count == 0) throw new Exception("Missing Settings panel for " + mod);
+                foreach (Control option in options)
+                {
+                    SettingHint hint;
+                    if (!hints.TryGetValue(option, out hint) || hint.Topic.File != "MainframeModOptions.cs")
+                        throw new Exception("Missing Settings help for " + option.AccessibleName);
+                    CheckHintText(hint);
+                }
                 options.Sort((a,b) => a.Top.CompareTo(b.Top));
                 for (int i = 1; i < options.Count; i++)
                     if (options[i].Top < options[i-1].Bottom) throw new Exception("Overlapping mod settings for " + mod);
@@ -130,7 +139,7 @@ namespace CapriDesktop
                     DrawToBitmap(shot, new Rectangle(Point.Empty, shot.Size));
                     shot.Save(System.IO.Path.Combine(output, "settings-" + mod + ".png"), System.Drawing.Imaging.ImageFormat.Png);
                 }
-                if (mod == "neoni")
+                if (mod == "neoni" || mod == "neoni-house")
                 {
                     foreach (string name in Companion.PetRates.Needs)
                         if (!options.Exists(c => c is Slider && c.AccessibleName == name)) throw new Exception("Missing rate " + name);
@@ -165,6 +174,8 @@ namespace CapriDesktop
             Toggle toggle = new Toggle { Text = item.Text, AccessibleName = item.Text, Font = Font,
                 Bounds = new Rectangle(28 + Column, y, 328, 22) };
             Controls.Add(toggle);
+            string topic = panel.Mod == "options/" + Companion.SaverModId ? (Equals(item.Tag, "savers:all") ? "Screensavers" : "Look") : "Switch";
+            Explain(toggle, topic, "MainframeModOptions.cs", null, toggle.AccessibleName);
             panel.Offsets[toggle] = y;
             y += Row;
             inlineOptions[toggle] = delegate
@@ -191,6 +202,8 @@ namespace CapriDesktop
             }, delegate(int at) { if (!items[at].IsDisposed) items[at].PerformClick(); }, group);
         }
 
+        private static readonly string[] SaverSliderTopics = { "After", "See through", "Size", "Speed", "Flashing", "Density" };
+
         private void OptionSlider(Panel panel, string label, string[] steps, ref int y, Func<int> get, Action<int> set, string group = null)
         {
             int indent = string.IsNullOrEmpty(group) ? 0 : 14;
@@ -200,6 +213,8 @@ namespace CapriDesktop
                 Bounds = new Rectangle(Column + ValueAt, y, ValueWide, 22) };
             Controls.Add(name);
             Controls.Add(slider);
+            string topic = panel.Mod == "options/" + Companion.SaverModId && Array.IndexOf(SaverSliderTopics, label) >= 0 ? label : "Slider";
+            Explain(slider, topic, "MainframeModOptions.cs", name, slider.AccessibleName);
             panel.Offsets[name] = name.Top;
             panel.Offsets[slider] = y;
             y += Row;

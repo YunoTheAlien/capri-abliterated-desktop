@@ -46,7 +46,8 @@ namespace CapriDesktop
             int bad = 0;
             foreach (string file in files)
             {
-                string kind = Mods.IsPluginFile(file) ? "plug-in" : Path.GetExtension(file).TrimStart('.').Replace("capri-", "");
+                // Both names of each kind, so a .neon-code is kept off and not started here, as a .capri-code is.
+                string kind = Mods.IsPluginFile(file) ? "plug-in" : Path.GetExtension(file).TrimStart('.').Replace("capri-", "").Replace("neon-", "");
                 string id = "", asked = "";
                 bool came = false;
                 try

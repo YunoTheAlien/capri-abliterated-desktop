@@ -94,11 +94,11 @@ public sealed partial class WorkshopWindow
             if(i==0 || i==armourSlots)ZoneGroup(zones,i==0?"ARMOUR":"GEAR");
             var icon=Art(id,fittingSet[id]<0?2:fittingSet[id],18);
             if(fittingSet[id]<0)icon.Opacity=.58;
-            var row=ZoneButton(icon,tameZones[id],TameCount(id),id==tameZone,false,()=>{
+            var row=Slots.ZoneButton(icon,tameZones[id],TameCount(id),id==tameZone,false,()=>{
                 if(tameZone==id)return;
                 tameZone=id;ClearChoice();
             });
-            if(fittingSet[id]>=0)GearAction(row,true,()=>Fit(id,-1));
+            if(fittingSet[id]>=0)Slots.GearAction(row,true,()=>Fit(id,-1));
             zones.Children.Add(row);
         }
         EquipmentTabs(centre,tameTab,tameSample.HasValue,page=>{
@@ -145,7 +145,7 @@ public sealed partial class WorkshopWindow
         void ClearComparison(){if(tameSample!=null)ClearChoice();}
         void Stow()=>Fit(tameZone,-1);
         if(current>=0){
-            var item=WornChoice(ImageAt(current,43),Name(current),ClearComparison,Stow);
+            var item=Slots.WornChoice(ImageAt(current,43),Name(current),ClearComparison,Stow);
             entry.Children.Add(item);
             var info=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             info.Children.Add(Compact(Name(current),13,bright,true));
@@ -157,16 +157,16 @@ public sealed partial class WorkshopWindow
             }
             entry.Children.Add(info);
         }else entry.Children.Add(Text("Empty slot",14,muted));
-        var card=Plate(entry,2);GearTarget(card);Top(rail,card);
+        var card=Plate(entry,2);Slots.GearTarget(card);Top(rail,card);
         var offers=new StackPanel{Background=Brushes.Transparent};
-        GearTarget(offers,true);rail.Children.Add(offers);
+        Slots.GearTarget(offers,true);rail.Children.Add(offers);
         for(int i=0;i<TameCount(tameZone);i++){
             int item=i;
             if(item==current)continue;
             var option=GearChoice(ImageAt(item,25),Name(item),Name(item),tameSample==item,()=>{
                 tameSample=item;tameTab=GearPage.Compare;tameWalking=false;TameEquipment();
             });
-            GearAction(option,false,()=>Fit(tameZone,item));
+            Slots.GearAction(option,false,()=>Fit(tameZone,item));
             offers.Children.Add(option);
         }
         FitPanel(body,true);

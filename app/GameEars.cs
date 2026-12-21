@@ -20,6 +20,8 @@ namespace CapriDesktop
         private double level, previous, lastLoud = double.NegativeInfinity;
         private bool armed = true;
 
+        internal int Sensitivity = 100;
+
         internal GameEars(int processId)
         {
             if (processId <= 0) throw new ArgumentOutOfRangeException("processId");
@@ -131,9 +133,10 @@ namespace CapriDesktop
             Array.Copy(recent, sorted, filled);
             Array.Sort(sorted, 0, filled);
             double median = filled == 0 ? 0 : filled % 2 == 0 ? (sorted[filled / 2 - 1] + sorted[filled / 2]) * 0.5 : sorted[filled / 2];
-            double threshold = Math.Max(0.04, median * 3 + 0.015);
+            double quiet = (100 - Math.Max(0, Math.Min(100, Sensitivity))) / 100.0;
+            double threshold = Math.Max(0.04 + 0.5 * quiet, median * (3 + 3 * quiet) + 0.015);
             if (value < threshold * 0.6) armed = true;
-            bool spike = filled >= 6 && armed && value > threshold && value > previous * 1.3 + 0.01 && at - lastLoud >= 0.18;
+            bool spike = Sensitivity > 0 && filled >= 6 && armed && value > threshold && value > previous * 1.3 + 0.01 && at - lastLoud >= 0.18;
             if (spike) { armed = false; lastLoud = at; }
             previous = value;
             recent[next] = value;

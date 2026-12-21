@@ -86,7 +86,7 @@ namespace CapriDesktop
             if (!Allowed(url, out uri)) throw new McpException("Capri only connects to https addresses, and " + Shown(url) + " isn't one.");
             try
             {
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(uri);
+                HttpWebRequest request = NetPolicy.Open(NetPolicy.Mods, uri);
                 request.Method = method;
                 request.AllowAutoRedirect = false;
                 request.Timeout = timeout;

@@ -36,22 +36,39 @@ public sealed partial class Valley
     }
     public string? StartLot(Cell at,Parcel parcel,ExplorerState[] players,bool free=false,bool autonomous=false,VillageLot? parent=null,int? builder=null){
         if(!parcel.Valid())return "Invalid building";
+        if((parcel.MoveIn || parcel.HomeOwner!=null) && !VillagePlan.Residential(parcel.Design))return "Choose a residential design";
+        Settlement? homeTown=null;
+        if(parcel.HomeOwner is {} owner){
+            if(lots.Any(l=>l.Parcel.HomeOwner==owner))return "This resident already has a home";
+            if(ResidentTown(owner) is {} town){
+                if(builder is {} seat && !town.ManagedBy(seat))return "Only the village manager can place this home";
+                if(!InRange(at,town.Centre,40))return $"Build within 40 blocks of {town.Name}";
+                homeTown=town;
+            }else if(!parcel.Previous.Any(t=>t.Identity==owner))return "Recall the owner from their packed workplace first";
+        }
         var lot=new VillageLot{Front=at,Parcel=parcel};
         if(SurveyGround(at,parcel,players,lot.Grade,autonomous) is string issue)return issue;
         var plan=parcel.Plan;
-        if(parcel.MoveIn && Ground(at,plan).Any(c=>Warded(c,plan.Height,parcel.Previous[0].Look+1)))return "Protected home site";
+        if(MoveInBlocked(lot))return "Protected home site";
         if(plan.Styled && !parcel.Furnished){
             var extra=plan.Furniture.Where(f=>!parcel.Contents.Any(b=>b.Offset==f.Key)).ToArray();
             if(extra.Length+parcel.Contents.Count>512)return "Reduce furniture before moving";
-            foreach(var (p,t) in extra)parcel.Contents.Add(new(p,t,t==Chest?[]:null,Pose:plan.FurniturePose.GetValueOrDefault(p)));
+            foreach(var (p,t) in extra)parcel.Contents.Add(new(p,t,StorageBlock(t)?[]:null,Pose:plan.FurniturePose.GetValueOrDefault(p)));
             parcel.Furnished=true;
         }
         if(free){parcel.PaidWood=plan.Timber;parcel.PaidStone=lot.StoneNeeded;}
         lot.Phase=Paid(lot)?BuildPhase.Building:BuildPhase.Supplies;
-        JoinVillage(lot,parent,builder);RegisterLot(lot);lot.Awake=true;Set(lot.Mail,Letterbox);
+        JoinVillage(lot,parent,builder,homeTown);RegisterLot(lot);lot.Awake=true;Set(lot.Mail,Letterbox);
         TrackTravellers(parcel,false);return null;
     }
     static bool Paid(VillageLot l)=>l.Parcel.PaidWood>=l.Parcel.Plan.Timber && l.Parcel.PaidStone>=l.StoneNeeded;
+    bool SiteWarded(VillageLot lot,int id)=>wards.Count!=0 &&
+        Ground(lot.Front,lot.Parcel.Plan).Any(c=>Warded(c+new Cell(0,-1,0),lot.Parcel.Plan.Height+1,id));
+    static void CreditSite(VillageLot lot,bool timber,int count){
+        if(timber)lot.Parcel.PaidWood+=count;
+        else lot.Parcel.PaidStone+=count;
+        if(Paid(lot))lot.Phase=BuildPhase.Building;
+    }
     public void ShowMail(VillageLot lot,bool visible){
         if(lot.Phase!=BuildPhase.Open || lot.Hidden!=visible)return;
         lot.Hidden=!visible;Set(lot.Mail,visible?Letterbox:Air);
@@ -76,6 +93,8 @@ public sealed partial class Valley
         if(lot.Phase==BuildPhase.Supplies){lot.Phase=BuildPhase.Packed;return null;}
         if(lot.Phase!=BuildPhase.Open)return "Wait for construction";
         var bundle=lot.Parcel;var plan=bundle.Plan;
+        if(lot.Staff.Concat(bundle.Previous).DistinctBy(t=>t.Identity).Skip(2).Any(t=>t.Named))
+            return "Reassign a worker before packing so the previous resident keeps their place";
         var contents=new List<PackedBlock>();
         foreach(var foot in Ground(lot.Front,plan))for(int y=0;y<plan.Height;y++){
             if(bundle.Design==VillagePlan.Mine && foot.Z<lot.Front.Z-6)continue;
@@ -98,10 +117,12 @@ public sealed partial class Valley
         // during the transition, even if saved between two construction ticks.
         bundle.Contents=contents;
         var village=VillageOf(lot);
-        if(village.Visit is {} v && (Lot(v.Table)==lot || lot.Staff.Any(t=>v.Includes(t.Identity))))village.Visit=null;
+        if(village.Visit is {} v && (Lot(v.Table)==lot || Lot(v.Left[0])==lot || Lot(v.Right[0])==lot))EndVisit(village);
+        if(village.Lantern?.Front==lot.Front)ClearMarket(village);
         foreach(var resident in lot.Staff)resident.Call=null;
         if(lot.Staff.Count!=0)bundle.Previous=lot.Staff.Concat(bundle.Previous).DistinctBy(t=>t.Identity).Take(2).ToArray();
         lot.Staff.Clear();lot.Grow=false;lot.Progress=0;lot.FlourMisses=0;
+        lot.Deliveries=null;lot.From=lot.To=null;lot.LegacyRun=null;lot.ShopChest=false;
         ShowMail(lot,true);Set(lot.Sign,Air);
         foreach(var b in contents)Contents(lot.Front+b.Offset)?.Clear();
         lot.Installed=contents.Count;
@@ -114,6 +135,13 @@ public sealed partial class Valley
         TrackTravellers(lot.Parcel,true);
         FittedStock.SelectPlan(p.Bag,lot.Parcel);
         p.Give(Letterbox);Set(lot.Mail,Air);RemoveLot(lot);return true;
+    }
+    bool MoveInBlocked(VillageLot lot){
+        if(wards.Count==0)return false;
+        var parcel=lot.Parcel;
+        var resident=parcel.MoveIn?parcel.Previous[0]:parcel.HomeOwner is {} id?
+            ResidentsAndFormer().FirstOrDefault(t=>t.Identity==id):null;
+        return resident!=null && Ground(lot.Front,parcel.Plan).Any(c=>Warded(c,parcel.Plan.Height,resident.Look+1));
     }
     void FinishBuilding(VillageLot lot){
         foreach(var b in lot.Parcel.Contents){
@@ -128,8 +156,16 @@ public sealed partial class Valley
         lot.Phase=BuildPhase.Open;Set(lot.Sign,VillageSign);
         if(lot.Parcel.MoveIn){
             var guest=lot.Parcel.Previous[0];lot.Parcel.MoveIn=false;
+            lot.Parcel.HomeOwner=guest.Identity;
+            lot.Parcel.HomeImprovements=true;
             Recruit(lot,guest);
-            Welcome(VillageOf(lot));
+            CompletedHouse(guest);
+            // The chosen home may be across the valley from the original invitation.
+            foreach(var town in Villages)if(town.MovingGuest==guest.Identity){
+                town.MovingGuest=null;town.NextArrivalDay=MarketDay+1;
+            }
+        }else if(lot.Parcel.HomeOwner is {} owner){
+            CompletedHouse(ResidentsAndFormer().FirstOrDefault(t=>t.Identity==owner));
         }
     }
     int buildingDebt,roundRobin;
@@ -137,15 +173,15 @@ public sealed partial class Valley
     bool nearbyWork;
     public long VillagePulse {get;private set;}
     int interval,catchIndex;
-    Cell? lastVisit;
+    Cell? lastVisit,secondVisit;
     const int maxCatch=600000;
     // Sample residency once a second. A fast flyover leaves the saved clock
     // untouched. One outstanding six-second job shares each live pulse.
-    public bool UpdateVillage(int ms,ExplorerState player,ExplorerState[] players,long utc){
+    public bool UpdateVillage(int ms,ExplorerState player,ExplorerState[] players,long utc,ExplorerState? second=null){
         if(lots.Count==0 || ms<=0)return false;
         scheduled=true;
         try{
-            bool changed=false;
+            bool changed=AdvanceOutings(ms,players,second==null?player:null);
             interval+=Math.Min(ms,1000);
             if(interval>=1000){
                 interval-=1000;VillagePulse++;
@@ -153,31 +189,36 @@ public sealed partial class Valley
                 bool settled=lastVisit is Cell old && InRange(old,here,6);
                 lastVisit=here;
                 int range=16*Math.Max(1,player.HorizontalRegions);
+                var there=second==null?default:Cell.At(second.Feet);
+                bool settledThere=second!=null && secondVisit is Cell prior && InRange(prior,there,6);
+                secondVisit=second==null?null:there;
                 nearbyWork=false;
                 foreach(var lot in lots){
-                    bool near=InRange(lot.Front,here,range);
-                    if(!near || !settled && !lot.Awake){lot.Awake=false;continue;}
+                    bool near=(settled || lot.Awake) && InRange(lot.Front,here,range);
+                    if(!near && second!=null && (settledThere || lot.Awake))
+                        near=InRange(lot.Front,there,16*Math.Max(1,second.HorizontalRegions));
+                    if(!near){lot.Awake=false;continue;}
                     if(!lot.Awake && lot.Epoch>0 && utc>lot.Epoch){
                         lot.Owed=(int)Math.Min(maxCatch,lot.Owed+Math.Min(maxCatch,utc-lot.Epoch));
                     }
                     lot.Awake=true;lot.Epoch=utc;nearbyWork=true;
                 }
-                if(!nearbyWork)return VillageLife(1000);
-                changed=VillageLife(1000) | GrowVillages(1000,players) | VillageWork(1000);
+                if(!nearbyWork)return VillageLife(1000) | changed;
+                changed|=VillageLife(1000) | GrowVillages(1000,players) | VillageWork(1000,players);
                 for(int i=0;i<lots.Count;i++){
                     catchIndex%=lots.Count;
                     var site=lots[catchIndex++];
                     if(!site.Awake || site.Owed<=0)continue;
                     int slice=Math.Min(6000,site.Owed);site.Owed-=slice;
-                    GrowVillages(slice,players,site);VillageWork(slice,site);changed=true;break;
+                    GrowVillages(slice,players,site);VillageWork(slice,players,site);changed=true;break;
                 }
             }
-            return nearbyWork && (AdvanceVillage(ms,players) || changed);
+            return nearbyWork && AdvanceVillage(ms,players) || changed;
         }finally{scheduled=false;}
     }
     public bool AdvanceVillage(int ms,ExplorerState[] players){
         if(lots.Count==0 || ms<=0)return false;
-        bool changed=!scheduled && (VillageLife(ms) | GrowVillages(ms,players) | VillageWork(ms));
+        bool changed=!scheduled && (AdvanceOutings(ms,players) | VillageLife(ms) | GrowVillages(ms,players) | VillageWork(ms,players));
         buildingDebt=Math.Min(300,buildingDebt+Math.Min(ms,300));
         if(buildingDebt<100)return changed;
         buildingDebt-=100;
@@ -212,6 +253,7 @@ public sealed partial class Valley
                 }
                 if(lot.Completed==0)lot.Phase=BuildPhase.Packed;
             }else if(lot.Phase==BuildPhase.Building){
+                if(MoveInBlocked(lot))continue;
                 if(lot.Community is Cell centre && wards.Count!=0 &&
                     Ground(lot.Front,lot.Parcel.Plan).Any(c=>Warded(c+new Cell(0,-1,0),lot.Parcel.Plan.Height+1,
                         (Lot(centre)?.Staff.FirstOrDefault()?.Look??-1)+1)))continue;
@@ -252,11 +294,19 @@ public sealed partial class Valley
         foreach(var lot in saved??[]){
             if(lot?.Parcel==null || !lot.Parcel.Valid() || !Inside(lot.Front) || !Enum.IsDefined(lot.Phase) ||
                !ValidGrade(lot) || lot.RaidClock is <0 or >=300000 || lot.Recovery is <0 or >30000 ||
+               !FieldChoices.Contains(lot.FieldSeed) || !KitchenChoices.Contains(lot.Bake) || !SmithChoices.Contains(lot.Smelt) ||
+               lot.Bed is <0 or >=6 || lot.FishingBreaks && !lot.CanFish ||
                lot.WorkTime is <0 or >=6000 || lot.FlourMisses is <0 or >VillageLot.FlourThreshold ||
-               lot.NextStop<0 || lot.Progress is <0 or >=60000 ||
+               !Enum.IsDefined(lot.Training) || lot.Training!=DrillOrder.Mixed && lot.Parcel.Design!=VillagePlan.TrainingGround ||
+               lot.NextStop<0 || lot.Progress is <0 or >=60000 || lot.HomeTime is <0 or >=30000 ||
                lot.Epoch<0 || lot.Owed is <0 or >maxCatch || lot.Installed<0 || lot.Installed>lot.Parcel.Contents.Count ||
                lot.From is Cell a && !InRange(lot.Front,a,40) || lot.To is Cell bEnd && !InRange(lot.Front,bEnd,40) ||
+               lot.Deliveries is {} runs && (runs.Count>2 || runs.Any(pair=>pair.Key==Guid.Empty ||
+                   pair.Value is not {Count:>=1 and <=8} run || !CourierItem(run.Item) ||
+                   run.From==run.To || !Inside(run.From) || !Inside(run.To) ||
+                   !InRange(lot.Front,run.From,40) || !InRange(lot.Front,run.To,40))) ||
                lot.Staff==null || lot.Staff.Count>2 || lot.Staff.Any(t=>!VillagePlan.ValidTenant(t)) ||
+               lot.ShopChest && (!lot.HasShop || lot.Phase!=BuildPhase.Open) ||
                lot.Hidden && lot.Phase!=BuildPhase.Open || lot.Completed<0 || lot.Completed>lot.Parcel.Plan.Steps.Length ||
                Block(lot.Mail)!=(lot.Hidden?Air:Letterbox) || lot.Phase==BuildPhase.Open!=(Block(lot.Sign)==VillageSign) ||
                lot.Phase==BuildPhase.Open && (lot.Completed!=lot.Parcel.Plan.Steps.Length || Block(lot.Store)!=Chest) ||
@@ -279,6 +329,7 @@ public sealed partial class ExplorerState
         if(packed && (original==null || Bag.GetValueOrDefault(Letterbox)<1))return "Select the packed letterbox";
         if(!packed && Held()!=BuilderHammer)return "Hold the builder hammer";
         var next=new Parcel{Design=design,Style=style,Level=level,PaidWood=original?.PaidWood??0,PaidStone=original?.PaidStone??0,
+            HomeImprovements=original?.HomeImprovements??false,HomeOwner=original?.HomeOwner,
             Furnished=original?.Furnished??false,Contents=original?.Contents??[],Previous=original?.Previous??[],Spoil=original?.Spoil??[],MoveIn=original?.MoveIn??false};
         if(land.StartLot(front,next,players,Creative,builder:Array.IndexOf(players,this)) is string error)return error;
         if(packed)Spend(Letterbox);

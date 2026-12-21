@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
@@ -9,6 +10,173 @@ using System.Windows.Forms;
 
 namespace CapriDesktop
 {
+    // A portable copy of her personal text files. Settings and model packs
+    // already have their own transfer paths. Archive names never become paths.
+    internal sealed class PersonalShard
+    {
+        private static readonly string[] names = { "me.md", "memories.md", "personality.md" };
+        private const int Maximum = 4 * 1024 * 1024;
+        private const string Format = "DesktopNeon personal notes 1";
+        private static readonly UTF8Encoding utf8 = new UTF8Encoding(false, true);
+        private readonly Dictionary<string, string> entries = new Dictionary<string, string>(StringComparer.Ordinal);
+        internal string Contents { get { return string.Join(", ", new List<string>(entries.Keys).ToArray()); } }
+
+        private static void Validate(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text) || text.IndexOf('\0') >= 0 || utf8.GetByteCount(text) > Maximum)
+                throw new InvalidDataException("Invalid note.");
+            if (Brain.Redacted(Brain.Scrubbed(text)) != text) throw new InvalidDataException("Possible private key.");
+        }
+
+        private static void CheckFile(string path)
+        {
+            FileInfo file = new FileInfo(path);
+            if (file.Exists && (file.Length > Maximum || (file.Attributes & FileAttributes.ReparsePoint) != 0)) throw new InvalidDataException();
+            for (DirectoryInfo folder = file.Directory; folder != null; folder = folder.Parent)
+                if (folder.Exists && (folder.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
+        }
+
+        internal static PersonalShard Take(string[] paths)
+        {
+            PersonalShard shard = new PersonalShard();
+            for (int i = 0; i < names.Length; i++)
+            {
+                string path = paths[i];
+                CheckFile(path);
+                if (!File.Exists(path)) continue;
+                string text = File.ReadAllText(path, utf8);
+                Validate(text);
+                shard.entries.Add(names[i], text);
+            }
+            if (shard.entries.Count == 0) throw new InvalidDataException();
+            return shard;
+        }
+
+        private static void Write(ZipArchive archive, string name, string text)
+        {
+            byte[] bytes = utf8.GetBytes(text);
+            using (Stream stream = archive.CreateEntry(name).Open()) stream.Write(bytes, 0, bytes.Length);
+        }
+
+        internal void Save(string destination)
+        {
+            if (!string.Equals(Path.GetExtension(destination), ".neon-shard", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException();
+            using (MemoryStream bytes = new MemoryStream())
+            {
+                using (ZipArchive archive = new ZipArchive(bytes, ZipArchiveMode.Create, true))
+                {
+                    Write(archive, "format.txt", Format);
+                    foreach (KeyValuePair<string, string> entry in entries) Write(archive, entry.Key, entry.Value);
+                }
+                using (FileStream file = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None)) bytes.WriteTo(file);
+            }
+        }
+
+        internal static PersonalShard Read(string path)
+        {
+            PersonalShard shard = new PersonalShard();
+            bool manifest = false;
+            using (FileStream file = File.OpenRead(path))
+            {
+                if (file.Length > 4 * Maximum) throw new InvalidDataException();
+                using (ZipArchive archive = new ZipArchive(file, ZipArchiveMode.Read))
+                {
+                    if (archive.Entries.Count > names.Length + 1) throw new InvalidDataException();
+                    foreach (ZipArchiveEntry entry in archive.Entries)
+                    {
+                        string name = entry.FullName;
+                        bool header = name == "format.txt";
+                        if ((header ? manifest : Array.IndexOf(names, name) < 0 || shard.entries.ContainsKey(name))
+                            || entry.Length < 1 || entry.Length > (header ? 64 : Maximum)) throw new InvalidDataException();
+                        byte[] bytes = new byte[(int)entry.Length];
+                        using (Stream stream = entry.Open())
+                        {
+                            int count = 0;
+                            while (count < bytes.Length)
+                            {
+                                int read = stream.Read(bytes, count, bytes.Length - count);
+                                if (read == 0) throw new InvalidDataException();
+                                count += read;
+                            }
+                            if (stream.ReadByte() != -1) throw new InvalidDataException();
+                        }
+                        string text = utf8.GetString(bytes);
+                        if (header) { if (text != Format) throw new InvalidDataException(); manifest = true; }
+                        else { Validate(text); shard.entries.Add(name, text); }
+                    }
+                }
+            }
+            if (!manifest || shard.entries.Count == 0) throw new InvalidDataException();
+            return shard;
+        }
+
+        // Back up every changed file before replacing any of them. WrittenNote
+        // checks for intervening edits again immediately before its atomic swap.
+        internal int Restore(string[] paths, Func<int, WrittenNote> open)
+        {
+            List<int> changed = new List<int>();
+            WrittenNote[] notes = new WrittenNote[names.Length];
+            string suffix = "." + Guid.NewGuid().ToString("N").Substring(0, 12) + ".bak";
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (!entries.ContainsKey(names[i])) continue;
+                CheckFile(paths[i]);
+                notes[i] = open(i);
+                if (notes[i].Path != paths[i]) throw new InvalidDataException();
+                if (File.Exists(paths[i]) && notes[i].Text == entries[names[i]]) continue;
+                if (File.Exists(paths[i])) File.Copy(paths[i], paths[i] + suffix, false);
+                changed.Add(i);
+            }
+            foreach (int i in changed)
+            {
+                CheckFile(paths[i]);
+                if (notes[i].Save(entries[names[i]]) != null) throw new IOException("Note changed during restore.");
+            }
+            return changed.Count;
+        }
+
+#if CHECKS
+        internal static void Check(List<string> checks, string output)
+        {
+            string folder = Path.Combine(output, "shard-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            string[] paths = Array.ConvertAll(names, n => Path.Combine(folder, n));
+            string saved = Path.Combine(folder, "copy.neon-shard");
+            File.WriteAllText(paths[0], "My notes 日本語");
+            File.WriteAllText(paths[1], "Memory");
+            File.WriteAllText(paths[2], "Personality");
+            File.WriteAllText(Path.Combine(folder, "settings.json"), "never carried");
+            Take(paths).Save(saved);
+            PersonalShard from = Read(saved);
+            File.WriteAllText(paths[1], "Newer memory");
+            Func<int, WrittenNote> open = i => new WrittenNote(paths[i], "", new object());
+            if (from.entries.Count != 3 || from.Restore(paths, open) != 1 || from.Restore(paths, open) != 0
+                || File.ReadAllText(paths[1]) != "Memory" || File.ReadAllText(Directory.GetFiles(folder, "*.bak")[0]) != "Newer memory"
+                || from.entries["me.md"] != "My notes 日本語") throw new Exception("Shard round trip or pre-restore copy failed.");
+            bool blocked = false;
+            try { Take(paths).Save(saved); } catch (IOException) { blocked = true; }
+            if (!blocked) throw new Exception("Backup overwritten.");
+            foreach (string bad in new[] { "../me.md", "settings.json", "me.md", "folder/me.md" })
+            {
+                string test = Path.Combine(folder, Guid.NewGuid().ToString("N"));
+                using (FileStream file = File.Create(test))
+                using (ZipArchive archive = new ZipArchive(file, ZipArchiveMode.Create))
+                {
+                    Write(archive, "format.txt", Format);
+                    Write(archive, "me.md", "test");
+                    Write(archive, bad, "different");
+                }
+                try { Read(test); throw new Exception("Rejected shard entry accepted."); }
+                catch (InvalidDataException) { }
+            }
+            try { Validate("Bearer " + new string('x', 40)); throw new Exception("Key-shaped data accepted."); }
+            catch (InvalidDataException) { }
+            checks.Add("PASS shard round trip, Unicode, backup, repeat import, overwrite, duplicate, path and key guards");
+        }
+#endif
+    }
+
     // Her settings out to a file and back: Export and Import under SETTINGS, and once after an update they are put
     // back from the settings.json she kept.
     internal sealed partial class Companion
@@ -45,7 +213,7 @@ namespace CapriDesktop
         {
             if (field.FieldType == typeof(RemoteSettings)) return false;
             if (field.FieldType == typeof(string) && SettingsFile.IsSecret(field.Name)) return false;
-            foreach (string own in new[] { "LastVersion", "SenpaiOn", "CareWritten" }) if (field.Name == own) return false;
+            foreach (string own in new[] { "LastVersion", "SenpaiOn", "CareWritten", "LockedMonitor", "NetworkBlocks" }) if (field.Name == own) return false;
             return true;
         }
 
@@ -916,6 +1084,54 @@ namespace CapriDesktop
                 return "Saved to " + Path.GetFileName(path) + ".";
             }
             catch (Exception caught) { return "Couldn't save it: " + caught.Message; }
+        }
+
+        private void ShardCommand(string option)
+        {
+            if (testing || RunSeal.On || quitting || hidden || docked || modSendDepth != 0 || CallModeOn ||
+                Security.Holding != null || job != null || working != null || talkState != TalkState.Off) return;
+            if (option != "save" && option != "restore") { ShowResult("/shard save or restore"); return; }
+            if (typer.Visible) typer.Hide();
+            string[] paths = { ownNotes, Brain.MemoriesPath, ownPersonality };
+            const string filter = "DesktopNeon (*.neon-shard)|*.neon-shard";
+            bool restoring = option == "restore";
+            try
+            {
+                if (!restoring)
+                {
+                    using (SaveFileDialog picker = new SaveFileDialog())
+                    {
+                        picker.Title = "Save personal shard";
+                        picker.Filter = filter;
+                        picker.DefaultExt = "neon-shard";
+                        picker.OverwritePrompt = false;
+                        picker.FileName = "DesktopNeon-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".neon-shard";
+                        if (picker.ShowDialog(mainframe) != DialogResult.OK) return;
+                        PersonalShard shard = PersonalShard.Take(paths);
+                        if (!Question.Ask(mainframe, "Private, unencrypted copy\n" + shard.Contents + "\nLocal files only. Excludes Obsidian and packs.", "Save shard", "Save", "Cancel")) return;
+                        shard.Save(picker.FileName);
+                        ShowResult("Shard saved");
+                    }
+                    return;
+                }
+                using (OpenFileDialog picker = new OpenFileDialog())
+                {
+                    picker.Title = "Restore personal shard";
+                    picker.Filter = filter;
+                    if (picker.ShowDialog(mainframe) != DialogResult.OK) return;
+                    PersonalShard shard = PersonalShard.Read(picker.FileName);
+                    if (!Question.Ask(mainframe, "Replace local files from a trusted shard?\n" + shard.Contents + "\nKeeps .bak copies.", "Restore shard", "Restore", "Cancel")) return;
+                    if (paths[0] != ownNotes || paths[1] != Brain.MemoriesPath || paths[2] != ownPersonality || quitting || Security.Holding != null || job != null) return;
+                    int count = shard.Restore(paths, i => (i == 0 && paths[0] == Brain.MemoryPath) || i == 1
+                        ? Brain.OpenNote(i == 1) : new WrittenNote(paths[i], "", new object()));
+                    if (count > 0) { WearPersonality(); mainframe.Sync(); }
+                    ShowResult(count > 0 ? "Restored · " + count : "Already current");
+                }
+            }
+            catch (InvalidDataException) { ShowResult("Invalid shard or sensitive data"); }
+            catch (IOException) { ShowResult(restoring ? "Restore interrupted · check backups" : "Use a new writable file"); }
+            catch (UnauthorizedAccessException) { ShowResult("Access denied"); }
+            catch (ArgumentException) { ShowResult("Invalid file"); }
         }
 
         internal string SettingsFolder { get { return SettingsFile.Folder; } }

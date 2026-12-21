@@ -16,9 +16,16 @@ internal sealed partial class InventoryPixels
     internal static readonly Tile[] Items=[
         CoalPiece,Flint,Pebble,RawIron,RawCopper,RawGold,IronIngot,CopperIngot,GoldIngot,Steel,
         Snowball,IronBlade,CopperBlade,SteelBlade,RunedBlade,SwordGuard,SweptGuard,SwordGrip,BraidedGrip,
-        Pommel,HeavyPommel,IronSword,Hatchet,SmithHammer,BuilderHammer,FishingRod,
+        Pommel,HeavyPommel,IronSword,Hatchet,SmithHammer,BuilderHammer,FishingRod,FishingHook,
+        PressedMint,StripedShell,PeachRibbon,SunflowerPacket,HandwrittenChorus,SailorKnot,KiteBolt,FoldedBlossom,
+        Dedication,BrassFeather,OakPlectrum,InitialledJar,SeaGlass,WatchPendant,PaperStars,PaintedCup,
+        BarkPaper,PaperBird,RiverKite,CupGame,LanternShade,LanternFrame,PaperCutting,PaperBookmark,
+        AnnaNote,CherryNote,ChesaNote,CloverNote,FionaNote,JustinNote,KiraNote,KoraNote,
+        LauraNote,LeeNote,LexNote,LucyNote,LunaNote,RenNote,SophieNote,VasNote,
+        BreedingBook,
         SolderIron,Tongs,CrucibleTongs,PouringTongs,
         Pick,IronPick,StoneChisel,IronChisel,Clippers,ChiselBlank,
+        Hoe,FlintHoeHead,CopperHoeHead,IronHoeHead,WateringCan,Spear,FlintPoint,CopperPoint,IronPoint,SteelPoint,RunedPoint,
         Shovel,CopperShovelHead,IronShovelHead,SteelShovelHead,RunedShovelHead,
         FlintPickHead,CopperPickHead,IronPickHead,SteelPickHead,RunedPickHead,
         FlintAxeHead,IronAxeHead,SteelAxeHead,RunedAxeHead,
@@ -31,7 +38,7 @@ internal sealed partial class InventoryPixels
     }
     internal static BitmapSource Source(Tile item,Tile head=Air,SwordHilt hilt=default){
         if(head==Air)head=item switch{
-            IronSword=>IronBlade,Hatchet=>FlintAxeHead,Pick=>FlintPickHead,IronPick=>IronPickHead,Shovel=>IronShovelHead,_=>Air};
+            IronSword=>IronBlade,Hatchet=>FlintAxeHead,Pick=>FlintPickHead,IronPick=>IronPickHead,Hoe=>FlintHoeHead,Spear=>FlintPoint,Shovel=>IronShovelHead,_=>Air};
         if(cache.TryGetValue((item,head,hilt),out var known))return known;
         var sprite=new InventoryPixels();
         sprite.Paint(item,head,hilt);
@@ -224,6 +231,23 @@ internal sealed partial class InventoryPixels
             Steel or SteelBlade=>steel,RunedBlade=>rune,_=>iron
         };
         switch(item){
+            case >=PressedMint and <=PaintedCup:Keepsake(item);break;
+            case >=BarkPaper and <=VasNote:LeisureArt(item);break;
+            case BreedingBook:BoundBook();break;
+            case FishingHook:
+                // Carved bone shank, barb and an open eye wrapped in cord.
+                Face(0x483633,(8,18),(20,25),(15,26),(16,33),(22,37),(29,34),(31,28),(31,10),
+                    (38,10),(38,31),(34,39),(26,44),(17,43),(10,37),(8,31));
+                Face(0xc19464,(9,20),(17,24),(13,25),(14,34),(22,39),(30,35),(33,29),(33,11),
+                    (36,11),(36,31),(32,38),(25,42),(18,41),(11,36),(9,30));
+                Line(0xffefbf,34,16,34,30);Line(0xffefbf,34,30,31,37);Line(0xffefbf,31,37,24,40);
+                Line(0xffefbf,10,22,11,32);Line(0xffefbf,11,32,16,38);
+                foreach(int shade in new[]{0x483633,0xe8c88f,0xffefbf}){
+                    int r=shade==0x483633?6:shade==0xe8c88f?5:4;
+                    for(int i=0;i<64;i++)Dot(34+(int)Math.Round(r*Math.Cos(i*.1)),9+(int)Math.Round(r*Math.Sin(i*.1)),shade);
+                }
+                for(int y=15;y<=19;y+=2){Line(0x493436,30,y,38,y-1);Line(0x8bc3ab,31,y+1,37,y);}
+                break;
             case CoalPiece:case Flint:case Pebble:case RawIron:case RawGold:case RawCopper:Minerals(item,p);break;
             case IronIngot:case GoldIngot:case CopperIngot:case Steel:Bar(p);break;
             case Snowball:Ball();break;
@@ -232,6 +256,11 @@ internal sealed partial class InventoryPixels
             case SwordGuard:case SweptGuard:case SwordGrip:case BraidedGrip:Hilt(item);break;
             case Hatchet:case SmithHammer:case BuilderHammer:case FishingRod:HandTool(item,blade);break;
             case SolderIron:case Tongs:case CrucibleTongs:case PouringTongs:WorkshopTool(item);break;
+            case Hoe:case FlintHoeHead:case CopperHoeHead:case IronHoeHead:
+                HoeArt(item==Hoe?blade:item,item==Hoe);Thickness(item);break;
+            case Spear:case FlintPoint:case CopperPoint:case IronPoint:case SteelPoint:case RunedPoint:
+                SpearArt(item==Spear?blade:item,item==Spear);Thickness(item);break;
+            case WateringCan:CanArt();Thickness(item);break;
             case Shovel:case CopperShovelHead:case IronShovelHead:case SteelShovelHead:case RunedShovelHead:
                 SpadeArt(item==Shovel?blade:item,item==Shovel);Thickness(item);break;
             case Pick:case IronPick:PickArt(blade,true);Thickness(item);break;

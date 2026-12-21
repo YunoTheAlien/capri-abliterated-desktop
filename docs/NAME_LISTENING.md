@@ -34,8 +34,7 @@ latch rather than automatically reopening a stopped microphone every UI tick.
 TALK stops name listening and waits for its worker to exit before opening the
 default microphone, so pending name transcripts cannot submit the same words.
 Re-enable Listen for Capri afterward. Lines Capri says during TALK wait until
-the turn finishes. TALK setup is in [README: Linux TALK setup](../README.md#linux-talk-setup)
-and [help: TALK on Linux](../site/help/knowledge.md#talk-on-linux).
+the turn finishes. See [Linux TALK setup](../LINUX.md#linux-talk-setup).
 
 ## Retained setup and recovery
 

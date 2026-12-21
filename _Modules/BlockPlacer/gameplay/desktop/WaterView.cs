@@ -29,6 +29,7 @@ sealed partial class LandView
                 System.Windows.Media.Animation.KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(i*130))));
         }
         if(below)brush.Opacity=.82;
+        else if(name is "amber" or "turquoise" or "purple" or "deep-water")brush.Opacity=.56;
         clock=frames.CreateClock();
         brush.ApplyAnimationClock(ImageBrush.ImageSourceProperty,clock);
         return brush;
@@ -58,6 +59,7 @@ public sealed partial class WorkshopWindow
         int tenths=depth>0?Math.Max(1,(int)Math.Round(depth*10)):0;
         if(tenths==lastDepth)return;
         lastDepth=tenths;
+        outingLabel.Margin=new Thickness(8,tenths>0?52:10,8,0);
         depthPlate.Visibility=immersion.Visibility=tenths==0?Visibility.Collapsed:Visibility.Visible;
         if(tenths>0)depthLabel.Text="≋   Underwater   ·   "+(tenths>=320?"32+":(tenths*.1).ToString("0.0"))+" m";
     }

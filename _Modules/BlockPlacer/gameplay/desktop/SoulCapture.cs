@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Media3D;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -15,33 +16,40 @@ sealed partial class LandView
 {
     readonly AmbientLight skyLight=new();
     readonly DirectionalLight sunLight=new(){Direction=new(-.42,-1,-.23)};
-    public Brush Daylight(double f,bool volcanic=false,bool dark=false){
-        if(emberMist!=volcanic || darkMist!=dark){
-            emberMist=volcanic;darkMist=dark;mist.Content=null;GroveMist();
-        }
-        if(dark){
-            skyLight.Color=Color.FromRgb(17,17,28);
-            sunLight.Color=Colors.Black;
-            return Brushes.Black;
-        }
-        if(volcanic){
-            skyLight.Color=Color.FromRgb(30,21,30);
-            sunLight.Color=Colors.Black;
-            return new LinearGradientBrush(Color.FromRgb(8,5,13),Color.FromRgb(42,14,10),90);
-        }
-        if(f<0){
-            skyLight.Color=Color.FromRgb(93,101,145);
-            sunLight.Color=Color.FromRgb(105,118,131);
-            return new LinearGradientBrush(Color.FromRgb(6,8,23),Color.FromRgb(12,18,39),90);
-        }
+    readonly LinearGradientBrush skyGradient=new(Colors.Black,Colors.Black,90);
+    readonly SolidColorBrush mistTint=new(Color.FromRgb(26,31,77));
+    static void Blend(Animatable target,DependencyProperty property,Color colour,bool gradual){
+        var prior=(Color)target.GetValue(property);
+        target.BeginAnimation(property,null);
+        target.SetValue(property,colour);
+        if(gradual && prior!=colour)
+            target.BeginAnimation(property,new ColorAnimation(prior,colour,TimeSpan.FromMilliseconds(600)){
+                AccelerationRatio=.25,DecelerationRatio=.45,FillBehavior=FillBehavior.Stop});
+    }
+    public Brush Daylight(double f,bool volcanic=false,bool dark=false,bool gradual=false,double depth=0){
         Color Fade(int r,int g,int b,int dayR,int dayG,int dayB)=>Color.FromRgb(
             (byte)(r+(dayR-r)*f),(byte)(g+(dayG-g)*f),(byte)(b+(dayB-b)*f));
-        skyLight.Color=Fade(47,62,108,156,155,164);
-        sunLight.Color=Fade(59,69,108,132,125,110);
-        return new LinearGradientBrush(Fade(7,12,35,98,163,196),Fade(65,72,132,249,207,137),90);
+        var (ambient,sun,top,bottom,haze)=dark?
+            (Color.FromRgb(17,17,28),Colors.Black,Colors.Black,Colors.Black,Color.FromRgb(3,3,9)):
+            volcanic?(Color.FromRgb(30,21,30),Colors.Black,Color.FromRgb(8,5,13),Color.FromRgb(42,14,10),Color.FromRgb(42,18,26)):
+            f<0?(Color.FromRgb(93,101,145),Color.FromRgb(105,118,131),Color.FromRgb(6,8,23),Color.FromRgb(12,18,39),Color.FromRgb(26,31,77)):
+            (Fade(47,62,108,156,155,164),Fade(59,69,108,132,125,110),Fade(7,12,35,98,163,196),
+                Fade(65,72,132,249,207,137),Color.FromRgb(26,31,77));
+        if(depth>0){
+            Color Mix(Color a,Color b)=>Color.FromRgb((byte)Math.Round(a.R+(b.R-a.R)*depth),
+                (byte)Math.Round(a.G+(b.G-a.G)*depth),(byte)Math.Round(a.B+(b.B-a.B)*depth));
+            ambient=Mix(ambient,Color.FromRgb(17,17,28));sun=Mix(sun,Colors.Black);
+            top=Mix(top,Colors.Black);bottom=Mix(bottom,Colors.Black);haze=Mix(haze,Color.FromRgb(3,3,9));
+        }
+        Blend(skyLight,System.Windows.Media.Media3D.Light.ColorProperty,ambient,gradual);
+        Blend(sunLight,System.Windows.Media.Media3D.Light.ColorProperty,sun,gradual);
+        Blend(skyGradient.GradientStops[0],GradientStop.ColorProperty,top,gradual);
+        Blend(skyGradient.GradientStops[1],GradientStop.ColorProperty,bottom,gradual);
+        Blend(mistTint,SolidColorBrush.ColorProperty,haze,gradual);
+        return skyGradient;
     }
     static readonly Dictionary<Tile,Model3D> trophies=[];
-    public static Viewport3D Trophy(Tile t,int size){
+    static Model3D TrophyShape(Tile t){
         if(!trophies.TryGetValue(t,out var mesh)){
             var b=new Batch();
             if(HasRemains(t))Remains(b,t);
@@ -81,6 +89,10 @@ sealed partial class LandView
             }
             trophies[t]=mesh=b.Build().Terrain;
         }
+        return mesh;
+    }
+    public static Viewport3D Trophy(Tile t,int size){
+        var mesh=TrophyShape(t);
         var v=new Viewport3D{Width=size,Height=size,IsHitTestVisible=false};
         v.Camera=new OrthographicCamera(new(1,1,2),new(-1,-.65,-2),new(0,1,0),t==Tile.RunnerSkull || t>=Tile.CompySkull?1.18:.99);
         Light(v);v.Children.Add(new ModelVisual3D{Content=mesh});return v;
@@ -97,6 +109,7 @@ public sealed partial class WorkshopWindow
     internal double AnimalSeconds=>wildlifeTime;
     readonly Canvas wildEffects=new(){IsHitTestVisible=false,ClipToBounds=true};
     Wildlife.Cast? throwing;
+    internal bool ThrowInFlight=>throwing!=null;
     Animal? HeldPet=>Land.Animals.Bound(Walker,Seat,Walker.Selected);
     int flight;
     long? beacon;
@@ -111,17 +124,21 @@ public sealed partial class WorkshopWindow
         return grid;
     }
     int lastSky=-1;
+    V? lastSkyEye;
     void RefreshSky(){
         var cell=Cell.At(Walker.Feet);
         bool deep=Land.AtGroves(cell.Y);
         bool underground=deep || (Land.CrystalZone && cell.Y<0);
-        var cave=deep?Land.CaveLight(cell.X,cell.Z):CaveHabitat.Forest;
-        int sun=cave==CaveHabitat.Volcanic?-3:cave==CaveHabitat.Dark?-4:
-            underground?-2:(int)Math.Round((Land.Storm?16:20)*Land.Animals.Sunlight);
+        // Habitat still controls spawning. Brightness belongs to the lit
+        // faces in each region and does not switch as the player crosses it.
+        int depth=underground?(int)Math.Clamp(Math.Round((Valley.GroveRoof+28-Walker.Feet.Y)*4),0,100):0;
+        int sun=underground?-2-depth:(int)Math.Round((Land.Storm?16:20)*Land.Animals.Sunlight);
         if(lastSky!=sun){
             lastSky=sun;
-            terrain.Background=TerrainView.Daylight(sun/20.0,sun==-3,sun==-4);
+            bool walking=lastSkyEye is {} prev && V.DistanceSquared(prev,Walker.Feet)<64;
+            terrain.Background=TerrainView.Daylight(sun/20.0,gradual:walking,depth:depth*.01);
         }
+        lastSkyEye=Walker.Feet;
     }
     // Milliseconds of animal model building a world tick: the plain budget, and the larger one while animals
     // with no model are still to be built. A crowd is spread over a few ticks. Other callers build all at once.
@@ -139,10 +156,14 @@ public sealed partial class WorkshopWindow
         long now=clock.ElapsedMilliseconds;
         long whole=Probe.Begin(),probe=whole;
         int elapsed=(int)Math.Clamp(now-lastAnimalTick,0,1000);
+        ConditionTick(now);
+        UpdateCompany(elapsed);
         int casts=Land.PoweredPours;
         long drive=Land.DriveTime,cargo=Land.CargoRevision;
         Land.AdvanceForges(elapsed);
-        if(Land.UpdateVillage(elapsed,Walker,journey!.Players,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())){
+        bool villageChanged=Land.UpdateVillage(elapsed,Walker,journey!.Players,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        if(villageChanged || showingPair || outingDay!=Land.MarketDay)OutingHint();
+        if(villageChanged){
             if(!dirty){dirty=true;saveAt=now+1500;}
             TerrainView.Look(Walker);
         }
@@ -172,7 +193,7 @@ public sealed partial class WorkshopWindow
         probe=Probe.Begin();
         RefreshAnimals(PuppetBudget,CrowdBudget);
         Probe.End("animals draw",probe);
-        if(moved)AnimalLabel(Walker.Trace(Land));
+        if(moved && !reviewYard)AimLabel(Walker.Trace(Land,out float reach),reach);
         Probe.End("world tick",whole);
     }
     Animal? LookingAt()=>Land.Animals.Aim(Land,Walker.Eye(),Walker.Direction(),
@@ -181,13 +202,16 @@ public sealed partial class WorkshopWindow
         if(CraftRunning && ActiveWork is {} w){ShowWork(w);return;}
         var a=LookingAt();
         targetLabel.Text=HeldPet is {} pet?pet.Name+(pet.Out?" · RMB recall":" · RMB place"):
+            mining is {} hit?Label(Land.Original(hit.Target)):
+            !Walker.Creative && Walker.AimedDrop(Land) is {} loot?
+                $"{keys["collect"]}  Pick up   ·   {Label(loot.Part.Item)} × {loot.Count}":
             FactoryHint(block) is {} hint?hint:Land.AimBelt(Walker) is {} cargo?BeltLabel(cargo):
             a!=null?$"{a.Name}   ·   {a.Health}/{a.MaxHealth}   ·   "+
             (a.Owner>=0?"Tame":Wildlife.Crystals[Wildlife.Required(a.Form)].Name):block.HasValue?FieldHint(block.Value):"";
         targetLabel.Visibility=targetLabel.Text.Length==0?Visibility.Hidden:Visibility.Visible;
         if(throwing==null && (beacon!=null || wildEffects.Children.Count!=0))DrawBeacon();
     }
-    bool AnimalInput(MouseButton button){
+    bool AnimalInput(MouseButton button,bool hold=false){
         if(throwing!=null)return true;
         if(button==MouseButton.Right && Walker.Trace(Land)?.Kind is Tile target && (Valley.Station(target) || target is Tile.Pedestal or Tile.Chest) &&
             HeldPet==null && LookingAt()==null)return false;
@@ -202,9 +226,13 @@ public sealed partial class WorkshopWindow
             }else if(a.Owner==Seat)OpenTames(a.Id);
             else Notice(a.Owner>=0?"Already tame":"Needs a "+Wildlife.Crystals[Wildlife.Required(a.Form)].Name.ToLowerInvariant());
         }else if(button==MouseButton.Left){
+            if(hold && a.Owner<0 && Walker.Held() is Tile.IronSword or Tile.Spear)Hold(WorkAction.Melee,0);
             int before=a.Health;
             Notice(Land.Animals.Strike(Land,Walker));
-            if(a.Health<before && Walker.Held()==Tile.MatterSpewer){toolHand.Start();Animate();}
+            if(a.Health<before && Walker.Held() is Tile.MatterSpewer or Tile.Spear or Tile.IronSword){
+                toolHand.Start(Walker.Fitted(Walker.Held())?.Tool?.StrikeMs??340);Animate();
+                if(Walker.Held()==Tile.MatterSpewer)PulseAt(a.Centre);
+            }
             if(a.Health<=0)TerrainView.ShowFall(a,wildlifeTime);
             RefreshAnimals();Changed();DrawBelt();OutdoorAim();
         }

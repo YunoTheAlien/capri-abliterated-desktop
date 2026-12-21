@@ -120,7 +120,7 @@ public sealed partial class Wildlife(bool crystal=false)
     public sealed record Archive(long[] Removed,Animal[] Kept,double Time=0,long ActiveTicks=0);
     readonly HashSet<long> removed=[];
     readonly Dictionary<long,Animal> kept=[];
-    readonly Dictionary<(int X,int Z),List<Animal>> groups=[];
+    readonly Dictionary<(int X,int Z,Band Band),List<Animal>> groups=[];
     readonly List<Animal> active=[];
     public IReadOnlyList<Animal> Nearby=>active;
     public IEnumerable<Animal> Tames(int seat)=>kept.Values.Where(a=>a.Owner==seat);
@@ -154,7 +154,7 @@ public sealed partial class Wildlife(bool crystal=false)
             if(a.Home==default || !Valley.Inside(Cell.At(a.Home)))a.Home=a.Feet;
         }
     }
-    static bool Clear(Tile t)=>t is Air or Tuft or Flower or Mushrooms or GlowFern or Lightvine;
+    static bool Clear(Tile t)=>t is Air or Litter or Tuft or Flower or Mushrooms or GlowFern or Lightvine;
     static bool Ground(Tile t)=>t is Grass or Snow or Sand or ClayBank or Dirt;
     static bool Free(Valley land,int x,int y,int z)=>Valley.Inside(new(x,y,z)) && Clear(land.Block(x,y,z));
     static bool Nest(Valley land,int x,int z,Species kind,out Vector3 feet){
@@ -222,26 +222,41 @@ public sealed partial class Wildlife(bool crystal=false)
     }
     (int X,int Z)? firstChunk;
     (int X,int Z)? centre;
-    public void Survey(Valley land,Vector3 feet){
+    (int X,int Z,Band Band)? secondCentre;
+    public void Survey(Valley land,Vector3 feet,Vector3? other=null){
         var cell=Cell.At(feet);
         var here=cell.Chunk;
         var band=BandAt(land,cell);
-        if(here==centre && surveyed==band)return;
-        if(band!=surveyed)groups.Clear();
+        (int X,int Z,Band Band)? second=null;
+        if(other is {} p){
+            var guest=Cell.At(p);
+            second=(guest.Chunk.X,guest.Chunk.Z,BandAt(land,guest));
+        }
+        if(here==centre && surveyed==band && second==secondCentre)return;
+        secondCentre=second;
         surveyed=band;
-        if(band==Band.Surface)firstChunk??=Cell.At(land.Start()).Chunk;
+        if(band==Band.Surface || second?.Band==Band.Surface)firstChunk??=Cell.At(land.Start()).Chunk;
         centre=here;
         active.Clear();
-        foreach(var key in groups.Keys)
-            if(Math.Abs(key.X-here.X)>1 || Math.Abs(key.Z-here.Z)>1)groups.Remove(key);
-        for(int z=here.Z-1;z<=here.Z+1;z++)for(int x=here.X-1;x<=here.X+1;x++){
-            if(band==Band.Rock)continue;
-            if(!groups.TryGetValue((x,z),out var list))groups[(x,z)]=list=band==Band.Surface
-                ?Populate(land,x,z):CaveFamily(land,x,z,band==Band.Slope);
-            active.AddRange(list);
+        bool First(int x,int z,Band b)=>b==band && Math.Abs(x-here.X)<=1 && Math.Abs(z-here.Z)<=1;
+        foreach(var key in groups.Keys){
+            if(First(key.X,key.Z,key.Band))continue;
+            if(second is not {} s || key.Band!=s.Band || Math.Abs(key.X-s.X)>1 || Math.Abs(key.Z-s.Z)>1)groups.Remove(key);
         }
+        void Include(int cx,int cz,Band b,bool skipShared){
+            if(b==Band.Rock)return;
+            for(int z=cz-1;z<=cz+1;z++)for(int x=cx-1;x<=cx+1;x++){
+                if(skipShared && First(x,z,b))continue;
+                if(!groups.TryGetValue((x,z,b),out var list))groups[(x,z,b)]=list=b==Band.Surface
+                    ?Populate(land,x,z):CaveFamily(land,x,z,b==Band.Slope);
+                active.AddRange(list);
+            }
+        }
+        Include(here.X,here.Z,band,false);
+        if(second is {} next)Include(next.X,next.Z,next.Band,true);
         foreach(var a in kept.Values)
-            if(a.Owner>=0 || Vector3.DistanceSquared(a.Feet,feet)<36*36)active.Add(a);
+            if(a.Owner>=0 || Vector3.DistanceSquared(a.Feet,feet)<36*36 ||
+                other is {} guest && Vector3.DistanceSquared(a.Feet,guest)<36*36)active.Add(a);
         if(crystal)SetHabitats(land);
     }
     static bool Walkable(Valley land,Vector3 pos,Breed form,out float y,bool swim=false){
@@ -270,8 +285,8 @@ public sealed partial class Wildlife(bool crystal=false)
     }
     // Shared 10 Hz simulation. Distant families get one turn in four.
     int turn;
-    public void Advance(Valley land,ExplorerState p,int seat){
-        Survey(land,p.Feet);
+    public void Advance(Valley land,ExplorerState p,int seat,ExplorerState? other=null){
+        Survey(land,p.Feet,other?.Feet);
         bool wasNight=Night;
         if(crystal){
             Time=(Time+.1)%CycleSeconds;
@@ -280,7 +295,13 @@ public sealed partial class Wildlife(bool crystal=false)
         activeTicks++;
         if(activeTicks%10==0)land.CollectRain();
         turn++;
+        var first=p;int firstSeat=seat;
         foreach(var a in active){
+            if(other!=null){
+                bool guest=a.Owner>=0?a.Owner!=firstSeat:
+                    Vector3.DistanceSquared(other.Feet,a.Feet)<Vector3.DistanceSquared(first.Feet,a.Feet);
+                p=guest?other:first;seat=guest?1-firstSeat:firstSeat;
+            }
             // Only recheck an obstructed youngster once per active second.
             if(a.Young && activeTicks>=a.BreedAfter && (activeTicks==a.BreedAfter || activeTicks%10==a.Id%10) &&
                 (!a.Out || Vector3.DistanceSquared(p.Feet,a.Feet)<28*28 && !a.Falling && a.Climb==null &&
@@ -388,6 +409,9 @@ public sealed partial class Wildlife(bool crystal=false)
     public string Strike(Valley land,ExplorerState p){
         var a=Aim(land,p.Eye(),p.Direction(),WeaponReach(p.Held())).Target;
         if(a==null)return "Out of reach";
+        return Strike(land,p,a);
+    }
+    internal string Strike(Valley land,ExplorerState p,Animal a){
         if(a.Owner>=0)return a.Name+" is tame";
         int damage=p.Attack(out var reason);
         if(damage==0)return reason;
@@ -403,7 +427,7 @@ public sealed partial class Wildlife(bool crystal=false)
         return a.Name+"   ·   Collected";
     }
     public const float Reach=10,HandReach=3.5f;
-    public static float WeaponReach(Tile item)=>item==MatterSpewer?Reach:HandReach;
+    public static float WeaponReach(Tile item)=>item switch{MatterSpewer=>Reach,Spear=>5f,_=>HandReach};
     public Animal? Bound(ExplorerState p,int seat,int slot)=>p.SoulAt(slot) is long id &&
         kept.TryGetValue(id,out var pet) && pet.Owner==seat && pet.Stand==null?pet:null;
     public sealed record Cast(Vector3 From,Vector3 Direction,Tile Item,int Owner,float Range,long? Occupant=null,bool Recall=false);

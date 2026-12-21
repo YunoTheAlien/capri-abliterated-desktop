@@ -6,7 +6,6 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
@@ -195,7 +194,7 @@ namespace CapriDesktop
 
         internal static EmoteClip Load(string name)
         {
-            using (Stream zip = Assembly.GetExecutingAssembly().GetManifestResourceStream(Resource(name)))
+            using (Stream zip = OwnFiles.Both.GetManifestResourceStream(Resource(name)))
                 return zip == null ? null : new EmoteClip(name, zip);
         }
 

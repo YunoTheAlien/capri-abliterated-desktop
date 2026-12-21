@@ -116,7 +116,7 @@ public sealed partial class ExplorerState
         Give(job.Product,n);
         land.SetOrder(h.Target,null);
         if(Valley.CanPlace(job.Product) || WorkshopRecipes.Tool(job.Product) ||
-           job.Product is Pick or Hatchet or IronPick or Shovel or BuilderHammer or FishingRod or Clippers)Equip(job.Product);
+           job.Product is Pick or Hatchet or IronPick or Shovel or Hoe or Spear or WateringCan or BuilderHammer or FishingRod or Clippers)Equip(job.Product);
         land.FinishedTool(h.Target,job.Product,tool);
         return null;
     }

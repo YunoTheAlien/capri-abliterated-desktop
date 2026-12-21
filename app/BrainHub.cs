@@ -610,7 +610,7 @@ namespace CapriDesktop
         // A request carrying nothing of hers: no app name, version or repo, only what the provider needs.
         private static string Post(string url, string format, string key, string json, int waitSeconds, out int status)
         {
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
+            HttpWebRequest request = NetPolicy.Open(NetPolicy.Models, url);
             request.Method = "POST";
             request.ContentType = "application/json";
             request.Timeout = request.ReadWriteTimeout = waitSeconds * 1000;

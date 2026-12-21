@@ -71,46 +71,79 @@ internal sealed class ToolSwing
         Pose((float)elapsed/period);
     }
     static float Ease(float x){x=Math.Clamp(x,0,1);return x*x*(3-2*x);}
+    // The model's -X axis runs down the barrel. Preserve a vertical grip.
+    internal static Quaternion BoreRotation(Vector3 axis)=>
+        Quaternion.CreateFromRotationMatrix(Matrix4x4.CreateWorld(Vector3.Zero,Vector3.Cross(axis,Vector3.UnitY),
+            Vector3.UnitY-axis*axis.Y));
     void Pose(float t){
         previous=t;
         if(Shape==null)return;
         bool snip=Kind==Tile.Clippers;
         float edge=View.ActualWidth>0 && View.ActualHeight>0?(float)(View.ActualHeight/View.ActualWidth):.625f;
-        float unit=Math.Min(.635f,edge);
-        bool tongs=ExplorerState.IsTongs(Kind);
-        float scale=unit*(tongs?.92f:snip?1.41f:1.25f);
+        // At unit depth the lower edge is -height/width. Size the tool by
+        // screen height, keeping the wrist on the right even on wide screens.
+        float unit=Math.Min(.65f,edge);
+        float side=Math.Clamp(.55f+.42f*(unit-.53f),.50f,.63f);
         float lift=MathF.Sin(Math.Min(1,t/.52f)*MathF.PI);
         float reach=Ease((t-.18f)/.36f)*(1-Ease((t-.57f)/.43f));
+        float Inward(float rest,float active)=>float.Lerp(rest,active,reach);
+        static Quaternion Tilt(float yaw,float pitch,float roll)=>Quaternion.CreateFromRotationMatrix(
+            Matrix4x4.CreateRotationY(yaw)*Matrix4x4.CreateRotationX(pitch)*Matrix4x4.CreateRotationZ(roll));
         SwingAngle=.21f*reach-.105f*lift;
-        bool dig=Kind==Tile.Shovel;
-        var ready=Matrix4x4.CreateRotationY(dig?-.46f:-.92f)*Matrix4x4.CreateRotationX(tongs?.23f:-.26f+lift*.17f)*
-            Matrix4x4.CreateRotationZ(.20f-.115f*lift);
-        float yaw=Kind switch{Tile.Shovel=>-.21f,Tile.Clippers=>-.48f,Tile.Hatchet=>-.55f,_=>-.97f};
-        var hit=Matrix4x4.CreateRotationY(yaw)*Matrix4x4.CreateRotationX(snip?-.44f:-.36f)*
-            Matrix4x4.CreateRotationZ(snip?.59f:.61f);
-        var turn=Quaternion.Slerp(Quaternion.CreateFromRotationMatrix(ready),Quaternion.CreateFromRotationMatrix(hit),reach);
-
-        // Keep the grip below the lower edge. Aiming and harvest distance belong to the
-        // world ray, so even a distant hit stays a short swing near the camera.
-        float x=float.Lerp(tongs?.64f:.53f,unit*(snip?.65f:.34f),reach);
-        Grip=new Vector3(x,-edge-unit*((tongs?-.16f:.03f)-.020f*reach-.015f*lift),-1);
-        if(dig){
-            // Push the edge down, then lift the scoop on the return stroke.
-            float scoop=MathF.Sin(Math.Clamp((t-.55f)/.45f,0,1)*MathF.PI);
-            Grip+=new Vector3(.055f+unit*.44f*reach,unit*(.085f*scoop-.07f*reach),0);
-        }else if(snip){
-            // Keep the hinge beside the target label during the squeeze.
-            Grip+=new Vector3(0,unit*(.06f+.095f*reach),0);
+        // Long pick tails and the float swing toward the near plane on
+        // wind-up. Bring the elbow in on narrow windows to keep them visible.
+        float narrow=Math.Clamp((unit-.50f)/.15f,0,1);
+        Grip=new(Inward(side,unit*.52f)+unit*(.06f-.29f*narrow)*lift,-edge-unit*(.036f-.025f*lift),-1);
+        float scale=unit*1.38f;
+        var turn=Tilt(Inward(-.80f,-1.04f),Inward(-.17f,-.48f)+.17f*lift,Inward(.31f,.50f)-.11f*lift);
+        if(Kind==Tile.MatterSpewer){
+            // Sight along the chamber. Its rear stays low at the shoulder
+            // and the bore converges on the centre of the view.
+            scale=unit*1.22f;
+            float kick=lift*.058f;
+            var rear=new Vector3(side+.035f,-edge+unit*.415f,-1);
+            var axis=Vector3.Normalize(new Vector3(0,0,-2.95f)-rear);
+            turn=BoreRotation(axis);
+            Grip=rear-Vector3.Transform(new Vector3(0,9f/32*scale,0),turn)-axis*kick;
+            SwingAngle=-kick;
+        }else if(Kind==Tile.Spear){
+            // Translate the pole along its shaft for a thrust.
+            scale=unit*1.25f;
+            var axis=Vector3.Normalize(new Vector3(-side*.78f,unit*.68f,-1));
+            turn=Quaternion.CreateFromRotationMatrix(Matrix4x4.CreateWorld(Vector3.Zero,
+                Vector3.Normalize(Vector3.Cross(axis,Vector3.UnitX)),axis));
+            Grip=new Vector3(side,-edge*.99f,-1)+axis*unit*(reach*.41f-lift*.15f);
         }else if(Kind==Tile.IronSword){
-            Grip+=new Vector3(.11f,.12f*unit,0);
-        }else if(Kind==Tile.MatterSpewer){
-            // Pull back along the sight line instead of chopping like a pick.
-            scale=unit*.96f;
-            turn=Quaternion.CreateFromYawPitchRoll(-.77f,.1f+lift*.08f,-.08f);
-            Grip=new(.72f+.04f*lift,-edge+unit*.165f,-1+.09f*lift);
+            scale=unit*1.27f;
+            turn=Tilt(Inward(-.55f,-1.06f),Inward(-.14f,-.46f)+lift*.14f,Inward(.28f,.91f)-lift*.24f);
+            Grip=new(Inward(side+.04f,unit*.64f)+lift*.09f,-edge+unit*(.08f+.07f*reach),-1);
+        }else if(Kind==Tile.FishingRod){
+            scale=unit*1.38f;
+            Grip=new(Inward(side,unit*.53f)-unit*.17f*narrow*lift,-edge+unit*.06f,-1);
+            turn=Tilt(-.38f,Inward(-.32f,-.94f)+lift*.46f,Inward(.25f,.45f)-lift*.15f);
+        }else if(Kind==Tile.WateringCan){
+            scale=unit*1.21f;
+            turn=Quaternion.CreateFromAxisAngle(Vector3.UnitZ,.05f+.68f*reach)*
+                 Quaternion.CreateFromAxisAngle(Vector3.UnitY,-.93f);
+            Grip=new(Inward(side*1.08f,unit*.85f),-edge+unit*(.19f+.15f*reach),-1);
         }else if(ExplorerState.LoadOf(Kind)!=Tile.Air){
-            turn=Quaternion.CreateFromAxisAngle(Vector3.UnitY,.4f);
-            Grip=new(x,-edge+unit*(.24f+.06f*lift),-1);
+            scale=unit*1.13f;
+            turn=Quaternion.CreateFromYawPitchRoll(.42f,.18f+.14f*reach,0);
+            Grip=new(Inward(side,unit*.66f),-edge+unit*.04f,-1);
+        }else if(Kind==Tile.Tongs || snip){
+            scale=unit*(snip?1.53f:1.25f);
+            turn=Tilt(-.32f,Inward(-.44f,-.73f),Inward(.39f,.52f));
+            Grip=new(Inward(side,unit*.56f),-edge+unit*(.04f+.09f*reach),-1);
+        }else if(Kind is Tile.Shovel or Tile.Hoe){
+            bool shovel=Kind==Tile.Shovel;
+            float scoop=MathF.Sin(Math.Clamp((t-.55f)/.45f,0,1)*MathF.PI);
+            scale=unit*(shovel?1.24f:1.33f);
+            turn=Tilt(shovel?-.33f:-.73f,Inward(-.25f,-.75f)+lift*.14f,Inward(.37f,.54f)-lift*.15f);
+            Grip=new(Inward(side,unit*.50f)+unit*.32f*scoop,-edge+unit*(.14f*scoop+.04f*reach),-1);
+        }else if(Kind is Tile.SolderIron or Tile.IronChisel or Tile.StoneChisel || borrowed){
+            scale=unit*(Kind==Tile.StoneChisel?1.58f:1.33f);
+            turn=Tilt(-.29f,Inward(-.48f,-.83f),Inward(.47f,.55f));
+            Grip=new(Inward(side,unit*.55f),-edge+unit*(.06f+.13f*reach),-1);
         }
         var pose=Matrix4x4.CreateScale(scale)*Matrix4x4.CreateFromQuaternion(turn)*Matrix4x4.CreateTranslation(Grip);
         Tip=Vector3.Transform(Shape.Tip,pose);

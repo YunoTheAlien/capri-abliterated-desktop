@@ -39,7 +39,7 @@ namespace CapriDesktop
         private static string Get(string address)
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(address);
+            HttpWebRequest request = NetPolicy.Open(NetPolicy.Web, address);
             request.UserAgent = CapriDesktop.Anon.Agent;
             request.Headers["Accept-Language"] = "en";
             request.Timeout = 10000;

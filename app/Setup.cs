@@ -817,6 +817,7 @@ namespace CapriSetup
         internal static void LayFiles(string destination)
         {
             Directory.CreateDirectory(destination);
+            if (CapriDesktop.Updater.Split) OwnFiles.CopyAssets(destination);
             // An uninstaller still exiting must not fail the install. Details moved to external AV file.
             try { SetupFiles.ClearOld(Path.Combine(destination, "Uninstall.exe")); }
             catch (IOException) { }
@@ -1648,6 +1649,8 @@ namespace CapriSetup
                 try
                 {
                     SetupFiles.RemoveApp(Path.Combine(destination, AppFile));
+                    foreach (string file in Directory.GetFiles(destination, "DesktopNeonAssets-*.dll"))
+                        if (OwnFiles.AssetName(Path.GetFileName(file))) File.Delete(file);
                     if (File.Exists(Path.Combine(destination, OldAppFile))) SetupFiles.RemoveApp(Path.Combine(destination, OldAppFile));
                     foreach (string pack in Packs)
                     {

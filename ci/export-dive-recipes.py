@@ -8,7 +8,7 @@ import re
 root = Path(__file__).resolve().parents[1]
 modules = root / '_Modules'
 if not modules.is_dir():
-    modules = root.parent / '_Modules'
+    modules = root.parent if root.parent.name == '_Modules' else root.parent / '_Modules'
 source = modules / 'BlockPlacer/src/block-placer-web/js'
 target = root / 'app/DiveRecipes.cs'
 bench = (source / 'workstations.js').read_text(encoding='utf-8')

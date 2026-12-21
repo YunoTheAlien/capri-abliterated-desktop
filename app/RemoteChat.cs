@@ -100,6 +100,7 @@ namespace CapriDesktop
         private void RemoteConnect()
         {
             RemoteDisconnect();
+            if (!NetPolicy.Enabled(NetPolicy.Remote)) { remoteNote = "Network disabled"; return; }
             if (!RemoteLink.Available) { remoteNote = RemoteLink.NoRemote; return; }
             RemoteSettings settings = RemotePrefs;
             string relay = RemoteLink.RelayBase(settings.Host);

@@ -504,6 +504,8 @@ namespace CapriDesktop
     internal sealed class SkillsGraph
     {
         internal string Name = "", Kind = "";
+        internal string[] Lesson;
+        internal string Revision;
         internal readonly Dictionary<string, string> VarTypes = new Dictionary<string, string>();
         internal readonly Dictionary<string, object> VarValues = new Dictionary<string, object>();
         internal readonly List<SkillsPage> Pages = new List<SkillsPage>();
@@ -578,9 +580,26 @@ namespace CapriDesktop
             SkillsRules rules = catalog.Rules;
             Dictionary<string, object> read = SkillsData.Read(json, rules.GraphMost, out refused);
             if (read == null) { refused = "unreadable: " + refused; return null; }
-            string stranger = SkillsData.Stranger(read, "name", "kind", "vars", "events", "pages", "hidden");
+            string stranger = SkillsData.Stranger(read, "name", "kind", "vars", "events", "pages", "hidden", "lesson");
             if (stranger != null) { refused = "unknown-key: " + stranger; return null; }
             SkillsGraph graph = new SkillsGraph { Catalog = catalog, Name = SkillsData.Text(SkillsData.Field(read, "name")), Kind = SkillsData.Text(SkillsData.Field(read, "kind")) };
+            if (read.ContainsKey("lesson"))
+            {
+                var lesson = SkillsData.Fields(read["lesson"]);
+                var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                graph.Lesson = new string[3];
+                string[] fields = { "start", "success", "failure" };
+                if (lesson == null || SkillsData.Stranger(lesson, fields) != null)
+                { refused = "bad-lesson: expected start, success and failure"; return null; }
+                for (int i = 0; i < fields.Length; i++)
+                {
+                    string label = SkillsData.Text(SkillsData.Field(lesson, fields[i]));
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(label, @"\A(?:word:)?[a-zA-Z0-9_-]{1,40}\z") ||
+                        !labels.Add(label) || (i > 0 && label.StartsWith("word:", StringComparison.Ordinal) != graph.Lesson[0].StartsWith("word:", StringComparison.Ordinal)))
+                    { refused = "bad-lesson: use three distinct detector labels or three word: labels"; return null; }
+                    graph.Lesson[i] = label;
+                }
+            }
             List<object[]> vars = new List<object[]>();
             foreach (object item in SkillsData.Items(SkillsData.Field(read, "vars")))
             {
@@ -721,6 +740,7 @@ namespace CapriDesktop
         internal const int RunMost = 400, Deepest = 64, LogMost = 50;
         internal readonly SkillsGraph Graph;
         internal readonly object Host;
+        internal Func<bool> LessonReady;
         internal readonly Dictionary<string, object> Memo = new Dictionary<string, object>();
         internal double Time;
         internal string State;

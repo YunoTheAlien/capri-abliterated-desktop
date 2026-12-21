@@ -1258,6 +1258,7 @@ namespace CapriDesktop
                 using (CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(w.Stop.Token))
                 {
                     limit.CancelAfter(ConnectMs);
+                    NetPolicy.Demand(NetPolicy.Remote, uri.DnsSafeHost);
                     await w.Socket.ConnectAsync(uri, limit.Token).ConfigureAwait(false);
                     connected = true;
                 }

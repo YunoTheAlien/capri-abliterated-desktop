@@ -24,7 +24,10 @@ internal sealed partial class KyotoKitchen
         internal bool Interior=>Kind is not ("wall" or "open-oak-door");
     }
     internal static Dictionary<int,Site> Layout(){
-        using var reader=new StreamReader(typeof(KyotoKitchen).Assembly.GetManifestResourceStream("NeoniHouse.txt")!);
+        var source=DesktopNeon.Residents.ResidentAssets.FileFor("World","NeoniHouse.txt");
+        using var reader=new StreamReader(File.Exists(source)
+            ?File.OpenRead(source)
+            :typeof(KyotoKitchen).Assembly.GetManifestResourceStream("NeoniHouse.txt")!);
         var map=new Dictionary<int,Site>();
         while(reader.ReadLine() is string line){
             var a=line.Split('|');
@@ -59,6 +62,7 @@ internal sealed partial class KyotoKitchen
             var house=StackHouse(Home);
             house.Ceilings();
             house.Machiya();
+            house.HouseFoundation();
             return house;
         }
         var kit=new KyotoKitchen();

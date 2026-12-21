@@ -124,7 +124,9 @@ namespace CapriDesktop
             });
             all.Add(new Tool { Id = "budget", Short = "Budget", Full = OwnTools[BudgetTool, 1], Section = "productivity", Icon = "budget", On = delegate { return capri.ToolOn("budget") && Starters.Budget; }, Open = delegate { OpenBudget(); } });
             all.Add(new Tool { Id = "languages", Short = "Languages", Full = OwnTools[LearnTool, 1], Section = "learning", Icon = "languages", On = delegate { return capri.ToolOn("languages") && Starters.Learn; }, Open = delegate { OpenLearn(); } });
-            all.Add(new Tool { Id = "circuit", Short = "Circuit designer", Full = OwnTools[1, 1], Section = "learning", Icon = "chip", Soon = true, On = delegate { return capri.ToolOn("circuit"); } });
+            List<Tool> circuits;
+            Tool designer = modTiles.TryGetValue("circuit-designer", out circuits) ? circuits.Find(t => t.Id == "tile:circuit-designer:circuit designer") : null;
+            all.Add(new Tool { Id = "circuit", Short = "Circuit designer", Full = OwnTools[1, 1], Section = "learning", Icon = "chip", Soon = designer == null, Open = designer == null ? null : designer.Open, On = delegate { return capri.ToolOn("circuit"); } });
             all.Add(new Tool { Id = "coding", Short = "Coding teacher", Full = OwnTools[2, 1], Section = "learning", Icon = "code", Soon = true, On = delegate { return capri.ToolOn("coding"); } });
             // Fun: the pet game's window while its mod runs, then what her Play menu opens.
             all.Add(new Tool
@@ -187,7 +189,12 @@ namespace CapriDesktop
                 });
             }
             foreach (KeyValuePair<string, List<Tool>> mod in modTiles)
-                foreach (Tool tile in mod.Value) { tile.Section = SectionOfMod(mod.Key); all.Add(tile); }
+                foreach (Tool tile in mod.Value)
+                {
+                    if (tile == designer) continue;
+                    tile.Section = SectionOfMod(mod.Key);
+                    all.Add(tile);
+                }
 #if CHECKS
             all.AddRange(ExtraTools);
 #endif
@@ -1339,7 +1346,7 @@ namespace CapriDesktop
                 {
                     Bitmap found;
                     if (Textures.TryGetValue(kind, out found)) return found;
-                    using (Stream source = typeof(Mainframe).Assembly.GetManifestResourceStream("Capri.ToolIcon." + kind + ".png"))
+                    using (Stream source = OwnFiles.Both.GetManifestResourceStream("Capri.ToolIcon." + kind + ".png"))
                     {
                         if (source == null) return null;
                         using (Bitmap loaded = new Bitmap(source)) found = new Bitmap(loaded);

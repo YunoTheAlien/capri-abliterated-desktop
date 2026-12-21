@@ -25,13 +25,15 @@ public sealed partial class ExplorerState
     public double Food {get;set;}=Full;
     public static int Nourishment(Tile t)=>t switch{
         CosmicMushroom=>5,Carrot or Potato=>3,CrystalCarrot or CrystalPotato=>5,CrystalApple=>6,CrystalBerries=>4,
-        Roast=>7,Apple=>4,Berries=>2,Bread=>6,MushroomPie=>8,BerryTart=>8,ApplePie=>10,_=>0
+        Roast=>7,Apple=>4,Berries=>2,Bread=>6,MushroomPie=>8,BerryTart=>8,ApplePie=>10,
+        VegetableSoup=>8,MeatStew=>12,_=>0
     };
+    internal bool Hungry=>Food<=Full-1;
     public bool Eat(){
         var item=Held();
         int amount=Nourishment(item);
-        if(Creative || amount==0 || Food>Full-1 || !Bag.ContainsKey(item))return false;
-        Food=Math.Min(Full,Food+amount);
+        if(Creative || amount==0 || !Hungry || !Bag.ContainsKey(item))return false;
+        Food=Math.Min(Full,Food+Survival.Nutrition(item,amount));
         Spend(item);
         return true;
     }
@@ -43,7 +45,9 @@ public sealed partial class ExplorerState
     public int Gathered {get;set;}
     public int Built {get;set;}
     public int Selected {get;set;}
-    public bool Creative {get;set;}
+    bool creative;
+    public bool Creative {get=>creative;set{creative=value;if(!value)Flight=false;}}
+    public bool Flight {get;set;}
     public Dictionary<Tile,int> Bag {get;set;}=[];
     public Vector3 Eye()=>Feet+new Vector3(0,1.58f,0);
     public Vector3 Direction()=>new(MathF.Sin(Yaw)*MathF.Cos(Pitch),MathF.Sin(Pitch),-MathF.Cos(Yaw)*MathF.Cos(Pitch));
@@ -122,13 +126,14 @@ public sealed partial class ExplorerState
         return false;
     }
     public void Walk(Valley land,float dt,Vector2 input,bool jump=false,bool run=false,bool sneak=false,FlightAssist held=default,FlightAssist falling=default,bool fly=false){
+        if(Creative){Survival.Descent=0;landing=0;}
         var before=Feet;
         if(input.LengthSquared()>1)input=Vector2.Normalize(input);
         var (sin,cos)=MathF.SinCos(Yaw);
         var dir=new Vector2(input.X*cos+input.Y*sin,input.X*sin-input.Y*cos);
         for(float left=Math.Clamp(dt,0,.25f);left>.000001f;left-=.01f){
             float t=Math.Min(left,.01f);
-            if(fly && Creative && land.Flat){
+            if(fly && Creative){
                 vertical=0;
                 float travel=t*(run?16:8);
                 MoveAxis(land,0,travel*dir.X,false);
@@ -138,6 +143,8 @@ public sealed partial class ExplorerState
             }
             bool immersed=Valley.Pool(land.Block(Cell.At(Feet+Vector3.UnitY*.45f)));
             bool grounded=vertical<=0 && Collides(land,Feet-Vector3.UnitY*.001f);
+            if(Creative || immersed)Survival.Descent=0;
+            else if(grounded && Survival.Descent>0)Landed();
             if(immersed)vertical=jump?5.8f:Math.Max(-2.6f,vertical-9*t);
             else if(grounded && !jump)vertical=0;
             else{
@@ -149,7 +156,14 @@ public sealed partial class ExplorerState
             var step=dir*((sneak?1.3f:run && (Creative || Food>0)?6.5f:4.3f)*(immersed?.55f:1)*t);
             bool edge=sneak && grounded && !jump;
             MoveAxis(land,0,step.X,edge);MoveAxis(land,2,step.Y,edge);
-            if(!MoveAxis(land,1,vertical*t,false))vertical=0;
+            float y=Feet.Y;
+            bool free=MoveAxis(land,1,vertical*t,false);
+            if(!Creative && !immersed && vertical<0){
+                if(falling.Descent>0 || jump && held.Descent>0)Survival.Descent=0;
+                else Survival.Descent=Math.Min(64,Survival.Descent+Math.Max(0,y-Feet.Y));
+                if(!free)Landed();
+            }
+            if(!free)vertical=0;
         }
         double walked=new Vector2(Feet.X-before.X,Feet.Z-before.Z).Length();
         Distance+=walked;
@@ -158,9 +172,10 @@ public sealed partial class ExplorerState
 
     public Contact? Trace(Valley land)=>Trace(land,out _);
     public Contact? Trace(Valley land,out float range,bool surface=false)=>Trace(land,Direction(),out range,surface);
-    internal Contact? Trace(Valley land,Vector3 dir,out float range,bool surface=false){
+    internal Contact? Trace(Valley land,Vector3 dir,out float range,bool surface=false)=>
+        TraceFrom(land,Eye(),dir,out range,surface);
+    static Contact? TraceFrom(Valley land,Vector3 o,Vector3 dir,out float range,bool surface){
         range=5.5f;
-        var o=Eye();
         int sx=Math.Sign(dir.X),sy=Math.Sign(dir.Y),sz=Math.Sign(dir.Z);
         static float First(float p,float v)=>v==0?float.PositiveInfinity:(MathF.Floor(p)+(v>0?1:0)-p)/v;
         float x=First(o.X,dir.X),y=First(o.Y,dir.Y),z=First(o.Z,dir.Z);
@@ -192,19 +207,26 @@ public sealed partial class ExplorerState
         return null;
     }
     public Contact? PlacementTarget(Valley land)=>
-        Trace(land,out _,Valley.Wheel(Held()) || Held()==BuilderHammer && Valley.Wheel(BuildChoice));
+        Trace(land,out _,Held()==WateringCan || Valley.Wheel(Held()) || Held()==BuilderHammer && Valley.Wheel(BuildChoice));
     public string? Place(Valley land,bool spot,ExplorerState other,BlockDesign? design=null){
         if(PlacementTarget(land) is not Contact h)return "Out of reach";
+        if(!spot && Held()==Clippers && land.VineAt(h)){
+            if(land.Reserved(h.Target))return "Inside a building";
+            land.Set(h.Target,JungleTrunk);
+            if(!Creative){land.Collect(this,h.Target.Centre,Fibre);Gathered++;}
+            return null;
+        }
         if(!spot && h.Kind==Gate && Held() is not (Fence or StoneWall))return land.ToggleGate(h.Target,this,other);
         bool extend=ExtendShaft(land,h);
         if(!extend && HandleSite(land,h,out var siteResult))return siteResult;
         if(!extend && land.OrderAt(h.Target) is {} order)return WorkOrder(land,h,order);
+        if(!spot && Held() is Hoe or WateringCan && h.Kind!=Chest && !Valley.Station(h.Kind))return Tend(land,h);
         if(h.Kind==RipeBush && Held()!=Clippers && !Creative){
             land.Set(h.Target,BerryBush);land.Sow(h.Target,BerryBush);
             land.Collect(this,h.Target.Centre,Berries,Random.Shared.Next(2,5));Gathered++;return null;
         }
         if(Valley.CosmicStarter(h.Kind) || Forest.Seedling(h.Kind) || h.Kind is CarrotTop or PotatoEye or BerryBush or Sprout or GreenWheat)return "Still growing";
-        if(Valley.Loose(h.Kind))return Harvest(land,h)?null:"Needs a tool";
+        if(Valley.Loose(h.Kind))return Harvest(land,h,true)?null:"Needs a tool";
         Tile item=spot?Spot:Held()==BuilderHammer?BuildChoice:Held();
         if(!extend && Valley.Station(h.Kind) || h.Kind==Chest)return "Open the work surface";
         if(!spot && Held()==BuilderHammer && !Plans.Contains(item))return "Choose a blueprint";
@@ -239,6 +261,7 @@ public sealed partial class ExplorerState
             :p.Touches(h.Before);
         if(Valley.Solid(item) && (Occupied(this) || Occupied(other)))return "Someone is in the way";
         var drive=!Creative && Valley.Wheel(item)?Fitted(item)?.Drive:null;
+        var assembly=!Creative && (Valley.Device(item) || item==TripHammer)?Fitted(item):null;
         if(!Creative){
             if(spot){
                 if(!Supplies(land,false).Ready(Spot))return "Need 3 pebbles and 4 sticks";
@@ -252,17 +275,19 @@ public sealed partial class ExplorerState
         if(ColonyBlocks.Shaped(item))land.SetDesign(h.Before,design!,item);
         else land.Set(h.Before,placed,shaftX:shaftX);
         if(drive!=null)land.DriveAt(h.Before)!.Restore(drive);
+        if(assembly!=null)land.DeviceAt(h.Before)!.Assembly=assembly;
         if(sow)land.Sow(h.Before,placed);
         Built++;return null;
     }
     static bool WoodTarget(Tile t)=>Forest.Trunk(t) || t is JoinerBench or Starwood or Log or Birch or Planks or Table or Chest or Shingle or Axle or WoodGear or IronGear or CastGear or Watermill or Wheel3 or Wheel5 or Wheel7 or DoubleBellows;
     static bool RockTarget(Tile t)=>t is Stonecutter or PrismBase or PrismTip or GrottoStone or Stone or Cobble or Brick or Flagstone or Coal or Copper or Iron or Gold or Diamond or Oven or Forge or MatterForge or Anvil or TripHammer or HandStone or EtchingTank or SolderBench or CopperRoof or Pedestal;
     bool Digging(Tile source)=>Held()==Shovel && (Valley.Soil(source) ||
-        source is DirtPath or Sand or Gravel or Snow or ClayBank or GlowSoil);
+        source is Mud or BogTurf or DirtPath or Sand or Gravel or Snow or ClayBank or GlowSoil);
     public int Milliseconds(Tile t){
         if(Valley.Detail(t) && t!=Ward)return 0;
         if(t is BuildSite or HotCrucible)return 0;
         if(Creative)return 110;
+        if(Held()==MatterSpewer)return 720;
         return t switch{
             var plant when Valley.Loose(plant)=>150, _ when Forest.Crown(t) || t is StarLeaves or Leaves or Aspen=>Held()==Clippers?StrikeTime(Clippers):370,
             _ when Digging(t)=>StrikeTime(Shovel),
@@ -272,48 +297,67 @@ public sealed partial class ExplorerState
             _=>490
         };
     }
-    public bool Harvest(Valley land,Contact hit){
+    public bool Harvest(Valley land,Contact hit)=>Harvest(land,hit,false);
+    bool Harvest(Valley land,Contact hit,bool gathering){
         if(land.Reserved(hit.Target))return false;
         if(land.TransportBusy(hit.Target))return false;
         if(land.Pulley(hit.Target) is {} belt && land.Line(belt).Loaded)return false;
         if(land.OrderAt(hit.Target)!=null || land.OrderAt(hit.Target+new Cell(0,1,0))!=null || land.Block(hit.Target+new Cell(0,1,0))==HotCrucible)return false;
         var source=land.Original(hit.Target);
         var recover=Creative?null:land.BoundaryAt(hit.Target);
-        if(recover is {Crafted:true} && Bag.GetValueOrDefault(source)>=100000000)return false;
+        var machine=Creative?null:land.DeviceAt(hit.Target)?.Assembly;
         if(land.Animals.Displayed(hit.Target)!=null || Trace(land)!=hit || Milliseconds(source)==0 || land.Contents(hit.Target)?.Count>0)return false;
-        if(!Creative && land.DriveAt(hit.Target)!=null && Bag.GetValueOrDefault(source)>=100000000)return false;
-        if(!Creative && land.Pulley(hit.Target)!=null && Bag.GetValueOrDefault(DriveBelt)>=100000000)return false;
-        if(!Creative && (WoodTarget(source) || RockTarget(source) || Digging(source)) && !UseEdge())return false;
+        bool stream=!gathering && Held()==MatterSpewer;
+        if(!Creative && stream && Attack(out _)==0)return false;
+        if(!Creative && !stream && (WoodTarget(source) || RockTarget(source) || Digging(source)) && !UseEdge())return false;
+        void Award(Cell at,FittedPart part,int count){
+            var drop=new GroundDrop(at,part,count);
+            if(!(stream || gathering) || !ReceiveDrop(drop))land.Leave(drop);
+        }
         if(!Creative && land.DriveAt(hit.Target) is {} drive){
-            var assembly=new FittedPart(source){Drive=drive.Save() with {Braked=true}};
-            FittedStock.Append(Bag,source,[new(assembly,1)]);
+            machine=new FittedPart(source){Drive=drive.Save() with {Braked=true}};
         }
         if(!Creative && land.Pulley(hit.Target)!=null){
-            land.Collect(this,hit.Target.Centre,DriveBelt);
+            Award(hit.Target,new(DriveBelt),1);
         }
         Cell above=hit.Target+new Cell(0,1,0);
         var extra=land.Block(above);
         if(extra==Cactus){
             int height=1;
             while(height<3 && land.Block(above.X,above.Y+height,above.Z)==Cactus)height++;
-            for(int i=height-1;i>0;i--){land.Set(above+new Cell(0,i,0),Air);Drop(land,above,Cactus);}
+            for(int i=height-1;i>0;i--){land.Set(above+new Cell(0,i,0),Air);Drop(hit.Target,Cactus);}
         }
         if(extra==Water && land.BedPlant(above) is not Air and var growth){
-            land.Set(above,Water);Drop(land,above,growth);
+            land.Set(above,Water);Drop(hit.Target,growth);
         }
         land.Set(hit.Target,land.Block(hit.Target)==Water?Water:Air);
-        if(recover is {Crafted:true})GiveBuildingPart(recover.Kind,recover.Choice,1);
-        if(Valley.Loose(extra) || extra is Spot or MillCasting or SandMould or GearMould or PouredGear or Crucible){land.Set(above,Air);Drop(land,above,extra);}
-        Drop(land,hit.Target,source);
+        if(recover is {Crafted:true})Award(hit.Target,new(recover.Kind){Finish=recover.Choice},1);
+        if(Valley.Loose(extra) && !(extra==Lightvine && above.Y>0 && land.ForestEdges && !land.CrystalZone) ||
+            extra is Spot or MillCasting or SandMould or GearMould or PouredGear or Crucible){land.Set(above,Air);Drop(hit.Target,extra);}
+        Drop(hit.Target,source,machine);
         return true;
+
+        void Drop(Cell at,Tile kind,FittedPart? assembly=null){
+            if(Creative)return;
+            Gathered++;
+            void Yield(Tile item,int count=1)=>Award(at,assembly?.Item==item?assembly:new(item),count);
+            if(kind==Lightvine && (land.Relief || land.ForestEdges && !land.CrystalZone) && at.Y>0){Yield(Fibre);return;}
+            if(Held()==Clippers && kind is BerryBush or RipeBush){Yield(BerryBush);return;}
+            if(Held()==Clippers && (Forest.Crown(kind) || kind is GlowSoil or StarLeaves or Bellcap or GlowReed or Leaves or Aspen or Grass or Flower or Tuft)){
+                Yield(kind);return;
+            }
+            foreach(var part in HarvestParts[kind])
+                if(part.Chance>=1 || Random.Shared.NextDouble()<part.Chance)
+                    Yield(part.Item,Random.Shared.Next(part.Min,part.Max+1));
+        }
     }
     // Only committed stages change the world. Resume after an interrupted
     // strike from the last threshold, keeping the original material for loot.
-    public double Progress(Valley land,Contact h)=>Creative?0:(land.Original(h.Target),h.Kind) switch{
+    public double Progress(Valley land,Contact h)=>Creative || Held()==MatterSpewer?0:(land.Original(h.Target),h.Kind) switch{
         (Stone,Cobble)=>.30,(Stone,Gravel)=>.60,(Grass,Dirt)=>.50,_=>0
     };
     public Contact Wear(Valley land,Contact h,double progress){
-        if(Creative || land.Reserved(h.Target) || land.Block(h.Target)!=h.Kind)return h;
+        if(Creative || Held()==MatterSpewer || land.Reserved(h.Target) || land.Block(h.Target)!=h.Kind)return h;
         var source=land.Original(h.Target);
         if(Milliseconds(source)==0 || progress<=Progress(land,h) || Trace(land)!=h)return h;
         var next=source switch{
@@ -323,22 +367,12 @@ public sealed partial class ExplorerState
         if(next!=h.Kind)land.Set(h.Target,next,source);
         return h with {Kind=next};
     }
-    void Drop(Valley land,Cell at,Tile kind){
-        if(Creative)return;
-        Gathered++;
-        void Award(Tile item,int count=1)=>land.Collect(this,at.Centre-Vector3.UnitY*.5f,item,count);
-        if(Held()==Clippers && kind is BerryBush or RipeBush){Award(BerryBush);return;}
-        if(Held()==Clippers && (Forest.Crown(kind) || kind is GlowSoil or StarLeaves or Bellcap or GlowReed or Leaves or Aspen or Grass or Flower or Tuft)){
-            Award(kind);return;
-        }
-        foreach(var part in HarvestParts[kind])
-            if(part.Chance>=1 || Random.Shared.NextDouble()<part.Chance)
-                Award(part.Item,Random.Shared.Next(part.Min,part.Max+1));
-    }
     public readonly record struct Part(Tile Item,int Min=1,int Max=1,double Chance=1);
     // Native subset of harvest.js. No automatic full-cube fallback for new tiles.
     public static readonly IReadOnlyDictionary<Tile,Part[]> HarvestParts=new Dictionary<Tile,Part[]>{
         [Ward]=[new(Ward)],
+        [Litter]=[new(Litter)],
+        [Mud]=[new(Mud)],[BogTurf]=[new(BogTurf)],[MarshReed]=[new(Fibre,1,2)],[LilyPad]=[new(Litter)],
         [TimberBoards]=[],[TimberLog]=[],[LargeBricks]=[],[BuildingStairs]=[],[StoneWall]=[],
         [Fence]=[],[Gate]=[], // Only paid assemblies return the original fitted piece.
         [GlowingSeaCucumber]=[new(GlowingSeaCucumber)],

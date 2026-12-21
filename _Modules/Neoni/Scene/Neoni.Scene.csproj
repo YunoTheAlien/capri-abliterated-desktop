@@ -1,0 +1,98 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Product>Neoni</Product>
+    <Description>Shared scenes, characters and simulation for Neoni House and Neoni Town</Description>
+    <World>../../BlockPlacer/gameplay</World>
+    <Scenes>$(World)/desktop</Scenes>
+    <TownArt>../../../mods/neoni-art</TownArt>
+    <TownArt Condition="Exists('../../_Mainframe/mods/neoni-art')">../../_Mainframe/mods/neoni-art</TownArt>
+  </PropertyGroup>
+  <!-- Source reuse only. No game project, game launcher, web page or installed mod is loaded. -->
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Compile Include="$(World)/Commands.cs;$(World)/world/*.cs" />
+    <EmbeddedResource Include="$(World)/world/BoundaryStock.gz" LogicalName="BoundaryStock.gz" />
+    <Compile Include="$(World)/view/*.cs" Exclude="$(World)/view/WorkshopMeshes.cs" />
+    <EmbeddedResource Include="$(TownArt)/dive-walk-*.png" Exclude="$(TownArt)/dive-walk-*-*.png;$(TownArt)/dive-walk-capri.png" LogicalName="Town/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(World)/view/Portraits/*.jpg;$(World)/view/Portraits/*.alpha;$(World)/view/Portraits/*.png" LogicalName="Town/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(Scenes)/NeoniHouse.txt" LogicalName="NeoniHouse.txt" />
+    <Compile Include="$(Scenes)/AssemblyHall.cs" />
+    <Compile Include="$(Scenes)/CedarMill.cs" />
+    <Compile Include="$(Scenes)/ForestCottage.cs" />
+    <Compile Include="$(Scenes)/ForestDistrict.cs" />
+    <Compile Include="$(Scenes)/ForestOutings.cs" />
+    <Compile Include="$(Scenes)/ForestTravel.cs" />
+    <Compile Include="$(Scenes)/ForestWalk.cs" />
+    <Compile Include="$(Scenes)/GlowCaverns.cs" />
+    <Compile Include="$(Scenes)/GlowpoolCut.cs" />
+    <Compile Include="$(Scenes)/GlowpoolQuarry.cs" />
+    <Compile Include="$(Scenes)/HouseDetails.cs" />
+    <Compile Include="$(Scenes)/HouseExterior.cs" />
+    <Compile Include="$(Scenes)/HouseFurniture.cs" />
+    <Compile Include="$(Scenes)/HouseHallways.cs" />
+    <Compile Include="$(Scenes)/HouseJoinery.cs" />
+    <Compile Include="$(Scenes)/HouseLounge.cs" />
+    <Compile Include="$(Scenes)/HouseResident.cs" />
+    <Compile Include="$(Scenes)/HouseStairs.cs" />
+    <Compile Include="$(Scenes)/JoineryBenches.cs" />
+    <Compile Include="$(Scenes)/JoineryClocks.cs" />
+    <Compile Include="$(Scenes)/KyotoDining.cs" />
+    <Compile Include="$(Scenes)/KyotoFittings.cs" />
+    <Compile Include="$(Scenes)/KyotoKitchen.cs" />
+    <Compile Include="$(Scenes)/KyotoTrim.cs" />
+    <Compile Include="$(Scenes)/LaneClinic.cs" />
+    <Compile Include="$(Scenes)/LanternBrewery.cs" />
+    <Compile Include="$(Scenes)/LanternShop.cs" />
+    <Compile Include="$(Scenes)/MachiyaShop.cs" />
+    <Compile Include="$(Scenes)/MarketProduce.cs" />
+    <Compile Include="$(Scenes)/MarketReceiving.cs" />
+    <Compile Include="$(Scenes)/MillCarriage.cs" />
+    <Compile Include="$(Scenes)/MulberryJoinery.cs" />
+    <Compile Include="$(Scenes)/NeoniHouse.cs" />
+    <Compile Include="$(Scenes)/OrchardGlass.cs" />
+    <Compile Include="$(Scenes)/OrchardKitchen.cs" />
+    <Compile Include="$(Scenes)/PorchFoundation.cs" />
+    <Compile Include="$(Scenes)/QuarryPassage.cs" />
+    <Compile Include="$(Scenes)/QuarryTrades.cs" />
+    <Compile Include="$(Scenes)/ReelRepair.cs" />
+    <Compile Include="$(Scenes)/RiverCourt.cs" />
+    <Compile Include="$(Scenes)/RiverLanding.cs" />
+    <Compile Include="$(Scenes)/RiverTackle.cs" />
+    <Compile Include="$(Scenes)/RoomDetails.cs" />
+    <Compile Include="$(Scenes)/SmithFittings.cs" />
+    <Compile Include="$(Scenes)/SmithHearth.cs" />
+    <Compile Include="$(Scenes)/Smithy.cs" />
+    <Compile Include="$(Scenes)/TeaHouse.cs" />
+    <Compile Include="$(Scenes)/TeaSeats.cs" />
+    <Compile Include="$(Scenes)/Tidebell.cs" />
+    <Compile Include="$(Scenes)/TownCollection.cs" />
+    <Compile Include="$(Scenes)/TownCounter.cs" />
+    <Compile Include="$(Scenes)/TownFields.cs" />
+    <Compile Include="$(Scenes)/TownFile.cs" />
+    <Compile Include="$(Scenes)/TownFittings.cs" />
+    <Compile Include="$(Scenes)/TownHours.cs" />
+    <Compile Include="$(Scenes)/TownLandscape.cs" />
+    <Compile Include="$(Scenes)/TownLife.cs" />
+    <Compile Include="$(Scenes)/TownLink.cs" />
+    <Compile Include="$(Scenes)/TownMemories.cs" />
+    <Compile Include="$(Scenes)/TownNights.cs" />
+    <Compile Include="$(Scenes)/TownPaths.cs" />
+    <Compile Include="$(Scenes)/TownRooms.cs" />
+    <Compile Include="$(Scenes)/TownTalk.cs" />
+    <Compile Include="$(Scenes)/TownTerrain.cs" />
+    <Compile Include="$(Scenes)/TownWorks.cs" />
+    <Compile Include="$(Scenes)/WestFarm.cs" />
+    <Compile Include="$(Scenes)/ValleyRoutes.cs" />
+    <Compile Include="$(Scenes)/ExplorerModel.cs" />
+    <Compile Include="$(Scenes)/FinishTextures.cs" />
+    <Compile Include="$(Scenes)/DetailShapes.cs" />
+    <Compile Include="$(Scenes)/NeighbourModel.cs" />
+    <Compile Include="$(Scenes)/TownPaint.cs" />
+    <Compile Include="$(Scenes)/QuarryBluff.cs" />
+  </ItemGroup>
+</Project>

@@ -85,6 +85,9 @@ namespace CapriDesktop
         [STAThread]
         internal static int Main(string[] args)
         {
+#if GAME_TRIAL
+            if (args.Length == 0 || args[0] != "--offline-game") return 2;
+#endif
             if (ServicePointManager.DefaultConnectionLimit < 16) ServicePointManager.DefaultConnectionLimit = 16;
             Started = Stopwatch.GetTimestamp();
             // Started by an update: the Capri that staged it goes first, then this one starts as usual.
@@ -142,8 +145,11 @@ namespace CapriDesktop
             try { Native.SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { Native.SetProcessDPIAware(); }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if (args.Length > 0 && args[0] == "--offline-game") return OfflineGame.Run(args);
             bool smoke = args.Length >= 2 && args[0] == "--smoke-test";
             ModGuard.Args(args);
+            if (args.Length > 0 && args[0] == "--install-piper")
+                return args.Length != 2 ? 2 : ModelFile.InstallPiper(Packaged.Home(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)), args[1]);
 #if CHECKS
             if (smoke && !SmokeRun.Worker) return SmokeRun.Run(args);
 #endif
@@ -151,6 +157,7 @@ namespace CapriDesktop
             // --shots <folder> <out>: bench mode that saves pictures of her windows into <out>, checks their layout, and quits.
             bool shots = args.Length == 3 && args[0] == "--shots";
             bool bench = args.Length == 2 && args[0] == "--bench" || shots;
+            Companion.RapidSession = !bench && !smoke && Array.IndexOf(args, "--rapid-voice") >= 0;
             // A bench or shots run keeps its windows off the screen they are working on.
             Displays.Testing = bench;
             // A start a test makes on its own, such as the full run's fresh starts, stays silent on this PC's speakers.
@@ -210,6 +217,7 @@ namespace CapriDesktop
                         CapriSetup.Program.LayElevated = delegate(string folder) { throw new IOException("No administrator in a check run."); };
                         CapriSetup.Program.Elevate = delegate(string folder) { return false; };
                     }
+                    OwnFiles.Both.PrepareAssets(data, smoke || bench);
                     RunMark running = smoke || bench ? null : new RunMark(data);
                     ModGuard.ClosedBadly = running != null && File.Exists(Path.Combine(data, RunMark.Marker));
                     if (running != null) running.Recover(null);
@@ -1306,6 +1314,9 @@ namespace CapriDesktop
         [DataMember] public bool Quiet;
         [DataMember] public bool Silent;
         [DataMember] public bool Wander;
+        [DataMember(EmitDefaultValue = false)] public bool WanderOnCurrentMonitor;
+        [DataMember(EmitDefaultValue = false)] public string LockedMonitor;
+        [DataMember(EmitDefaultValue = false)] public int NetworkBlocks;
         [DataMember] public bool NoKeepAwake;
         [DataMember] public bool HideFullScreen;
         [DataMember] public bool PlayerFullScreen;
@@ -1404,12 +1415,16 @@ namespace CapriDesktop
         [DataMember] public int PushVk;
         // How much she says about a game they're playing: 0 off, 1 events only, 2 chatty. Off until they turn it on, since it shows her brain their screen.
         [DataMember] public int CommentPace;
+        [DataMember(EmitDefaultValue = false)] public int LastCommentPace;
+        [DataMember(EmitDefaultValue = false)] public int? GameSoundSensitivity;
         // An Off they picked, in Settings or by asking her, which Gaming Mode leaves off. An Off nobody picked is the
         // default, and Gaming Mode runs that at Events only.
         [DataMember] public bool NoComments;
         // Her live reactions over a game are on by default, so they're saved as switched off.
         [DataMember] public bool NoReactions;
         // GAMES > Game sounds is on by default too: off, a big burst of a game's sound stops counting as a moment.
+        [DataMember(EmitDefaultValue = false)] public string SmallJobModel;
+        [DataMember(EmitDefaultValue = false)] public bool RapidVoice;
         [DataMember] public bool NoGameSounds;
         // Gaming Mode's key, Ctrl + Alt + G, and where her HUD sits in each game (GameSpots).
         [DataMember] public int GameMods = 3;
@@ -1957,7 +1972,12 @@ namespace CapriDesktop
             // A split release past the one that carried the bridge: an install of one program gets the zip once, by hand.
             if (asset == null && !Split && Installer(release, true) != null) throw new BrainException(NewInstall);
             if (asset == null) throw new BrainException(Split ? "This release has no " + Core + "." : "This release has no Capri installer.");
-            return Take(release, asset, version.Revision == 0 ? version.ToString(3) : version.ToString(4), (Split ? "DesktopNeonCore-" : "DesktopNeon-Setup-"), Split ? ".dll" : ".exe");
+            UpdateFile ready = Take(release, asset, version.Revision == 0 ? version.ToString(3) : version.ToString(4), (Split ? "DesktopNeonCore-" : "DesktopNeon-Setup-"), Split ? ".dll" : ".exe");
+            if (Split)
+                foreach (ReleaseAsset part in release.Assets)
+                    if (part != null && OwnFiles.AssetName(part.Name))
+                        OwnFiles.Acquire(part.Name, Path.GetDirectoryName(app), folder, this, part.Url);
+            return ready;
         }
 
         // One file of a release into her updates folder, its size and its SHA256SUMS.txt line checked before it is kept.
@@ -2060,14 +2080,14 @@ namespace CapriDesktop
         // A check's own trace, before each request; null outside a check, so nothing is ever logged for a real update.
         internal static Action<string> Trace;
 
-        private void Copy(string address, Stream target, long limit, long expected)
+        internal void Copy(string address, Stream target, long limit, long expected)
         {
             Uri uri = Address(address);
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             Stopwatch elapsed = Stopwatch.StartNew();
             for (int redirect = 0; redirect < 6; redirect++)
             {
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(uri);
+                HttpWebRequest request = NetPolicy.Open(NetPolicy.Updates, uri);
                 request.UserAgent = CapriDesktop.Anon.Agent;
                 request.Timeout = 15000;
                 request.ReadWriteTimeout = 15000;
@@ -3302,7 +3322,82 @@ namespace CapriDesktop
         private IntPtr exploreWindow;
         private Point exploreFrom, exploreTo;
         private double exploreMoved;
-        private Point anchor;
+        // All movement, including drag and layered drawing, uses the same anchor.
+        // Cache the display between topology changes. A missing display keeps its
+        // saved name so plugging it back in restores the lock.
+        private Rectangle monitorBounds, monitorWork;
+        private bool monitorFallback;
+        private Point positionAnchor;
+        private Point anchor
+        {
+            get { return positionAnchor; }
+            set { positionAnchor = Confined(value); }
+        }
+
+        private Point Confined(Point point)
+        {
+            if (monitorBounds.IsEmpty) return point;
+            RectangleF body = dragging && dangle != null ? Reach(dangle)
+                : riding || (seat != null && !walking) ? PerchedBody : Body;
+            return Within(point, monitorBounds, body);
+        }
+
+        private void RefreshMonitor()
+        {
+            monitorBounds = monitorWork = Rectangle.Empty;
+            monitorFallback = false;
+            if (string.IsNullOrEmpty(preferences.LockedMonitor)) return;
+            Screen found = Array.Find(Screen.AllScreens, s => string.Equals(s.DeviceName, preferences.LockedMonitor, StringComparison.OrdinalIgnoreCase));
+            monitorFallback = found == null;
+            if (found == null) found = Screen.PrimaryScreen;
+            if (found == null) return;
+            monitorBounds = found.Bounds;
+            monitorWork = found.WorkingArea;
+        }
+
+        private string MonitorCommand(string choice)
+        {
+            if (choice == "unlock")
+            {
+                preferences.LockedMonitor = null;
+                RefreshMonitor();
+                SavePreferences();
+                return "Monitor unlocked.";
+            }
+            if (choice == "lock" || Regex.IsMatch(choice, @"^[1-9][0-9]?$"))
+            {
+                Screen from = Screen.FromPoint(new Point(Hip().X, Hip().Y - 1));
+                Screen target = from;
+                if (choice != "lock")
+                {
+                    Screen[] screens = Screen.AllScreens;
+                    int index = Array.FindIndex(screens, s => Regex.Match(s.DeviceName ?? "", @"[0-9]+$").Value == choice);
+                    if (index < 0 && choice.Length == 1 && Array.TrueForAll(screens, s => !Regex.IsMatch(s.DeviceName ?? "", @"[0-9]+$")))
+                        index = PickScreen(screens, from, choice);
+                    if (index < 0) return "No such monitor.";
+                    target = screens[index];
+                }
+                preferences.LockedMonitor = target.DeviceName;
+                RefreshMonitor();
+                if (monitorBounds != from.Bounds)
+                {
+                    Point there = Across(Hip(), from.WorkingArea, monitorWork);
+                    StopRide();
+                    LeavePanel(false);
+                    StandUp();
+                    anchor = Within(Seated(there.X, there.Y), monitorWork, Body);
+                }
+                else positionAnchor = Confined(anchor);
+                Location = anchor;
+                RenderFrame();
+                SavePreferences();
+            }
+            else if (choice != "" && choice != "status") return "/monitor lock, number, status or unlock";
+            if (monitorBounds.IsEmpty) return "Monitor unlocked.";
+            if (monitorFallback) return "Using the main screen until the locked monitor returns.";
+            string number = Regex.Match(preferences.LockedMonitor, @"[0-9]+$").Value;
+            return number.Length == 0 ? "Monitor locked." : "Locked to monitor " + number + ".";
+        }
         private Point pointerStart;
         private Point anchorStart;
         private bool pressed;
@@ -4387,6 +4482,7 @@ namespace CapriDesktop
             if (smoke) DesktopIcons.Target = delegate { return IntPtr.Zero; };
             iconTimer.Interval = 120;
             iconTimer.Tick += IconTick;
+            Computer.ShowPointer = delegate { return UsesCursor; };
             Computer.Track = herPointer.MoveTo;
             Computer.Tapped = delegate { Post(herPointer.Tap); };
             Computer.Lending = Lend;
@@ -4699,6 +4795,7 @@ namespace CapriDesktop
             FileKeeper.Hers = new[] { data, System.Windows.Forms.Application.StartupPath };
             Hands.Filing = delegate { return preferences.FileKeeper && !string.IsNullOrEmpty(FileKeeper.Keeps); };
             Brain.TranscriptPath = Path.Combine(data, "transcripts");
+            UsageMeter.Folder = smoke ? null : Path.Combine(data, "usage");
             // Her game notes live in personalSettings\games beside chess.md, where Sides puts games; data\games was the old place.
             GameNotes.Folder = Merged(data, Sides.Games);
             LoadFit.Folder = Path.Combine(data, "load");
@@ -4761,6 +4858,7 @@ namespace CapriDesktop
             // Her saved keys are sealed to this PC; one with no id of its own keeps hers beside her settings.
             MachineSeal.Folder = delegate { return data; };
             preferences = smoke ? new Preferences() : LoadPreferences();
+            NetPolicy.Apply(preferences.NetworkBlocks);
             Growth.Rows = delegate { return preferences.Growth ?? (preferences.Growth = new List<string>()); };
             // Save Mainframe position keeps her other windows where they were left too (WindowPlace).
             WindowPlace.Remember = delegate { return preferences != null && preferences.RememberPanel; };
@@ -5592,6 +5690,7 @@ namespace CapriDesktop
             };
             brain.OwnSteps = !testing;
             // A rate limit mentions glancing less often only while Watch my screen is on.
+            brain.SmallJobModel = preferences.SmallJobModel;
             Brain.Watching = delegate { return preferences.Watch; };
             Hands.Resume = ResumeJob;
             Hands.Rename = CallThem;
@@ -5685,7 +5784,7 @@ namespace CapriDesktop
             getWakePack = FetchWake;
             box.Dismissed += delegate { if (box.Leaving < 0) box.Leaving = clock.Elapsed.TotalSeconds; };
             typer.Submitted += SentChime;
-            typer.Submitted += Hear;
+            typer.Submitted += TypedLocally;
             callSession.Change(preferences.CallMode);
             mainframe.ShowCallApp();
             if (micMix != null) micMix.Call = CallModeOn;
@@ -5771,6 +5870,7 @@ namespace CapriDesktop
                 if (backdrop != null) { try { Native.SetWindowPos(backdrop.Handle, Handle, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
                 if (!testing && background) Timed("CheckHoliday", delegate { CheckHoliday(SimTime.Now, signalIdle); });
                 if (!testing && background) Timed("CheckNews", delegate { CheckNews(signalIdle); });
+                if (!testing && everyFive) { CheckEmail(signalNow); jobReplay.Expire(); }
                 if (!testing && background)
                 {
                     presence.Crowd = cloneWindow == null ? 0 : cloneWindow.Swarm.Bodies.Count + 1;
@@ -5789,16 +5889,18 @@ namespace CapriDesktop
                 if (!testing && earsInUse) Timed("CheckSoundNotice", delegate { CheckSoundNotice(); });
                 // One more look as they stop being in use, so her ears close what they had open.
                 if (earsInUse || earsWereInUse) Timed("CheckEars", delegate { CheckEars(clock.Elapsed.TotalSeconds); });
+                if (RapidSession || preferences.RapidVoice) CheckQuick();
                 earsWereInUse = earsInUse;
                 if (CallModeOn) Timed("CheckCallLines", delegate { CheckCallLines(); });
                 if (preferences.HeyCapri || everyFive) Timed("CheckWake", delegate { CheckWake(clock.Elapsed.TotalSeconds); });
                 if (background) Timed("CheckSlow", delegate { CheckSlow(clock.Elapsed.TotalSeconds); });
                 Timed("CheckVoiceInMic", delegate { CheckVoiceInMic(signalNow); });
                 Timed("UpdatePill", delegate { UpdatePill(clock.Elapsed.TotalSeconds); });
-                if (!testing && background && UpdateDue(preferences.UpdateCheckedAt, SimTime.UtcNow.Ticks, clock.Elapsed.TotalSeconds, updateStarted)) Timed("CheckForUpdates", delegate { CheckForUpdates(false); });
+                if (!testing && background && NetPolicy.Enabled(NetPolicy.Updates) && UpdateDue(preferences.UpdateCheckedAt, SimTime.UtcNow.Ticks, clock.Elapsed.TotalSeconds, updateStarted)) Timed("CheckForUpdates", delegate { CheckForUpdates(false); });
                 TimedReport();
             };
             Size = CanvasSize(preferences.Size);
+            RefreshMonitor();
             anchor = StartSpot();
             placed = true;
             if (!smoke && careNew && preferences.CareWritten) SavePreferences();
@@ -6612,7 +6714,7 @@ namespace CapriDesktop
         internal static Release FetchRelease(string which)
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + Updater.Repo + "/releases/" + which);
+            HttpWebRequest request = NetPolicy.Open(NetPolicy.Updates, "https://api.github.com/repos/" + Updater.Repo + "/releases/" + which);
             request.UserAgent = CapriDesktop.Anon.Agent;
             request.Accept = "application/vnd.github+json";
             request.Timeout = 10000;
@@ -7001,6 +7103,7 @@ namespace CapriDesktop
             }
             if (action == "other_screen")
             {
+                if (!monitorBounds.IsEmpty) return "Monitor locked.";
                 Screen[] screens = Screen.AllScreens;
                 Screen from = Screen.FromPoint(Hip());
                 int to = PickScreen(screens, from, screen);
@@ -7114,7 +7217,8 @@ namespace CapriDesktop
                 }
             }
             int room = Headroom();
-            spots.RemoveAll(ledge => !ledge.Icon.IsEmpty || ledge.Right - ledge.Left < 24 || ledge.Y - room < Screen.FromPoint(new Point(ledge.Left, ledge.Y)).Bounds.Top);
+            spots.RemoveAll(ledge => !WanderFits(monitorBounds, ledge.Left, ledge.Right, ledge.Y, room)
+                || !ledge.Icon.IsEmpty || ledge.Right - ledge.Left < 24 || ledge.Y - room < Screen.FromPoint(new Point(ledge.Left, ledge.Y)).Bounds.Top);
             if (spots.Count == 0) return why ?? "There's no room for me on top of " + shown + ".";
             Ledge spot = spots[0];
             foreach (Ledge each in spots) if (each.Right - each.Left > spot.Right - spot.Left) spot = each;
@@ -7568,8 +7672,7 @@ namespace CapriDesktop
             anchor = new Point(middleX - Width / 2, middleY - Height / 2 - Height / 2);
             // Her bottom edge stays on the screen whatever the size, so there is always something to look at.
             int lowest = screen.Bottom - Height, highest = screen.Top + (int)(screen.Height * 0.18) - Height;
-            if (anchor.Y > lowest) anchor.Y = lowest;
-            if (anchor.Y < highest) anchor.Y = highest;
+            anchor = new Point(anchor.X, Math.Max(highest, Math.Min(anchor.Y, lowest)));
             Location = anchor;
             RenderFrame();
         }
@@ -7698,6 +7801,8 @@ namespace CapriDesktop
         // stays lying or asleep (john_sandevistan); beside something full screen she gets down once it's gone.
         private void Rescreen()
         {
+            RefreshMonitor();
+            positionAnchor = Confined(anchor);
             RefreshWatchScreens();
             ViewerOff(null);
             if (cloneWindow != null || iconRampage != null) ClonesOff();
@@ -8860,7 +8965,7 @@ namespace CapriDesktop
         {
             try
             {
-                string near = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath) ?? "", "..", "CapriSourceFiles"));
+                string near = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath) ?? "", "..", "_Modules", "_Mainframe"));
                 return File.Exists(Path.Combine(near, "app", "Gui.cs")) ? Path.Combine(near, "languages") : null;
             }
             catch (Exception) { return null; }
@@ -9949,15 +10054,54 @@ namespace CapriDesktop
 
         private bool Solid(Point point, bool uncovered = false)
         {
+            Bitmap image = frame;
+            if (image == null) return false;
+            Native.Surface surface = bodySurface;
+            int width = image.Width, height = image.Height;
+            // Only the active top-down 32-bit body DIB has this layout. Other render targets use GDI+.
+            IntPtr pixels = surface != null && ReferenceEquals(image, surface.Image) ? surface.Pixels : IntPtr.Zero;
             for (int dx = -4; dx <= 4; dx += 4)
                 for (int dy = -4; dy <= 4; dy += 4)
                 {
                     int x = point.X + dx;
                     int y = point.Y + dy;
-                    if (x >= 0 && y >= 0 && x < frame.Width && y < frame.Height && frame.GetPixel(x, y).A >= 12 && (!uncovered || Uncovered(PointToScreen(new Point(x, y))))) return true;
+                    if (x < 0 || y < 0 || x >= width || y >= height) continue;
+                    int alpha = pixels == IntPtr.Zero ? image.GetPixel(x, y).A : Marshal.ReadByte(pixels, (y * width + x) * 4 + 3);
+                    if (alpha >= 12 && (!uncovered || Uncovered(PointToScreen(new Point(x, y))))) return true;
                 }
             return false;
         }
+
+#if CHECKS
+        private void CheckBodyHits(List<string> checks)
+        {
+            Bitmap prior = frame;
+            Native.Surface old = bodySurface;
+            using (Native.Surface surface = new Native.Surface(27, 23))
+            using (Bitmap other = new Bitmap(27, 23))
+            try
+            {
+                bodySurface = surface;
+                surface.ClearBody();
+                surface.Image.SetPixel(0, 0, Color.FromArgb(11, 0, 0, 0));
+                surface.Image.SetPixel(26, 22, Color.FromArgb(12, 0, 0, 0));
+                other.SetPixel(13, 11, Color.White);
+                foreach (Bitmap image in new[] { surface.Image, other })
+                {
+                    frame = image;
+                    for (int y = -5; y < 28; y++)
+                        for (int x = -5; x < 32; x++)
+                        {
+                            int dx = Math.Abs(x - (image == other ? 13 : 26)), dy = Math.Abs(y - (image == other ? 11 : 22));
+                            if (Solid(new Point(x, y)) != ((dx == 0 || dx == 4) && (dy == 0 || dy == 4)))
+                                throw new Exception("Body hit changed at " + x + "," + y);
+                        }
+                }
+                checks.Add("PASS body alpha 11/12, all nine offsets, edge clipping and a different bitmap");
+            }
+            finally { frame = prior; bodySurface = old; }
+        }
+#endif
 
         private void OnClickDelay()
         {
@@ -10032,7 +10176,7 @@ namespace CapriDesktop
         private void FollowCursor()
         {
             Point cursor = Cursor.Position;
-            Rectangle area = Screen.FromPoint(cursor).WorkingArea;
+            Rectangle area = monitorWork.IsEmpty ? Screen.FromPoint(cursor).WorkingArea : monitorWork;
             int seatX = PaddingSize + (int)(preferences.Size * 0.267f) - 12;
             int seatY = PaddingSize + (int)(preferences.Size * 0.73f) + 12;
             Point target = Within(new Point(cursor.X - seatX, cursor.Y - seatY), area, PerchedBody);
@@ -10538,7 +10682,7 @@ namespace CapriDesktop
 
         private void CheckCare(double now, long quiet)
         {
-            Timed("care: house", delegate { houseOpen = mainframe.ModPageUp("neoni") || ModsListen(host => ((ICapriDive)host).Visiting); Mood.Company(houseOpen); Mood.Save(false); });
+            Timed("care: house", delegate { houseOpen = mainframe.ModPageUp("neoni") || mainframe.ModPageUp("neoni-house") || ModsListen(host => ((ICapriDive)host).Visiting); Mood.Company(houseOpen); Mood.Save(false); });
             if (preferences.CheckIns && preferences.CareGame && quiet <= Care.Away && now >= careGameAt)
             {
                 careGameAt = now + 15;
@@ -10991,19 +11135,25 @@ namespace CapriDesktop
         }
 
         // Asked for quiet, or told to talk again, with a game in front: that game keeps it.
-        private void QuietGame(bool quiet)
+        private string timerGame;
+
+        private bool QuietGame(bool quiet, bool fromTimer = false)
         {
-            if (GameAhead() == null) return;
             Sight front = Computer.Glimpse();
-            string program = front == null ? null : (front.Program ?? "").Trim().ToLowerInvariant();
-            if (string.IsNullOrEmpty(program)) return;
+            string current = front == null ? "" : (front.Program ?? "").Trim().ToLowerInvariant();
+            // The settings window can have focus by the time the player clicks Off.
+            string program = fromTimer && timerGame != null ? timerGame : current;
+            if (quiet) timerGame = null;
+            if (program.Length == 0 || (quiet && GameAhead(front) == null)) return false;
+            if (quiet) timerGame = program;
             System.Collections.Generic.List<string> games = QuietGames();
-            if (quiet == games.Contains(program)) return;
-            if (quiet) games.Add(program); else games.Remove(program);
+            quietGameNow = program == current ? quiet : games.Contains(current);
+            if (quiet == games.Contains(program)) return false;
+            if (quiet) games.Add(program); else games.RemoveAll(delegate(string one) { return one == program; });
             preferences.QuietGames = games.Count == 0 ? null : string.Join("\n", games.ToArray());
             SavePreferences();
-            quietGameNow = quiet;
             Brain.Log("quiet", -1, quiet ? "Quiet in " + program + " from now on, until told she can talk in it." : "Talking again in " + program + ".");
+            return true;
         }
         private const int FocusCareMinutes = 20;
         private double focusUntil = -1, focusHopAt = -1;
@@ -11037,6 +11187,7 @@ namespace CapriDesktop
             if (!Focused) return;
             string words = focusWords;
             Brain.Log("modes", -1, "Focus time ended" + (ask ? ", its time was up." : "."));
+            timerGame = null;
             focusUntil = focusHopAt = -1;
             focusStays = false;
             FocusTimersReset();
@@ -11081,14 +11232,22 @@ namespace CapriDesktop
 
         // Her quiet key: she stops talking and only answers. Her settings tool flips it without her line. With mute it's
         // Mute her, no end, set in one step so the Quiet timer never flashes on.
-        internal void ToggleShush(bool say = true, bool mute = false)
+        internal void ToggleShush(bool say = true, bool mute = false, bool expired = false)
         {
             // Their quiet key during focus time ends it, the way the key brings her back from her own hush.
             if (Focused && !shushed)
             {
+                QuietGame(false);
                 EndFocus(false);
-                if (say) Say("I'm back, choom.");
+                if (say && !Hushed) Say("I'm back, choom.");
                 if (mainframe != null) mainframe.QuietTick();
+                return;
+            }
+            // The key can lift a remembered game hush on its own. Explicit Mute and Timer On still turn on.
+            if (say && !shushed && !mute && !string.IsNullOrEmpty(preferences.QuietGames) && QuietGame(false))
+            {
+                FocusTimersReset();
+                if (!Hushed) Say("I'm back, choom.");
                 return;
             }
             bool mutedWas = muted;
@@ -11101,7 +11260,8 @@ namespace CapriDesktop
             Brain.Log("modes", -1, !shushed ? (mutedWas ? "Mute her off." : "Quiet timer off.") : muted ? "Mute her on, until turned off." : "Quiet timer on, " + (lasts > 0 ? (int)Math.Round(lasts / 60) + " minutes." : "until turned off."));
             if (mainframe != null) mainframe.QuietTick();
             // Hushed with a game in front, that game keeps it; unhushed in it, it goes.
-            QuietGame(shushed);
+            if (!expired) QuietGame(shushed, !shushed && !say);
+            if (!shushed) timerGame = null;
             nextPopIn = -1;
             nudgeOut = -1;
             nudgeGap = NudgeGap;
@@ -12540,8 +12700,10 @@ namespace CapriDesktop
             walkCarry += preferences.Size * 0.42 * step;
             int move = (int)walkCarry;
             walkCarry -= move;
-            if (Math.Abs(gap) <= move) { anchor.X = walkTo; EndWalk(); return; }
-            anchor.X += Math.Sign(gap) * move;
+            if (Math.Abs(gap) <= move) { anchor = new Point(walkTo, anchor.Y); EndWalk(); return; }
+            int nextX = anchor.X + Math.Sign(gap) * move;
+            anchor = new Point(nextX, anchor.Y);
+            if (anchor.X != nextX) { EndWalk(); return; }
             leanAngle = leanAngle * 0.85 + Math.Sign(gap) * 2.5 * 0.15;
         }
 
@@ -13117,7 +13279,7 @@ namespace CapriDesktop
                     bool stopped = !walking && anchor.X == stoodAt;
                     if (!carriedOn || !stopped) throw new Exception("A walk under way didn't end at once when the music and pulse came on: carried on without the pulse " + carriedOn + ", stopped where she stood " + stopped);
                 }
-                finally { walking = walkingWas; walkTo = walkToWas; anchor.X = anchorWas; }
+                finally { walking = walkingWas; walkTo = walkToWas; anchor = new Point(anchorWas, anchor.Y); }
                 checks.Add("PASS with the beat pulse on and music heard she bops where she is instead of wandering, popping out or hopping onto the player, and a walk already under way ends on its next step where she stands; with the pulse off or the music stopped she wanders again, and her Wander setting is never changed");
 
                 Tune playing = new Tune { App = "Spotify.exe", Title = "Smoke song", Artist = "Smoke artist", Playing = true };
@@ -15054,7 +15216,9 @@ namespace CapriDesktop
 
         internal void SetCommentPace(int pace)
         {
+            if (CommentPace != Commentary.Off) preferences.LastCommentPace = CommentPace;
             preferences.CommentPace = Math.Max(0, Math.Min(2, pace));
+            if (CommentPace != Commentary.Off) preferences.LastCommentPace = CommentPace;
             // An Off they pick holds in Gaming Mode too. #234: she said her comments were off and kept going.
             preferences.NoComments = preferences.CommentPace == Commentary.Off;
             Commentary.Pace = GamePace;
@@ -15922,11 +16086,13 @@ namespace CapriDesktop
         {
             System.Collections.Generic.List<Ledge> spots = new System.Collections.Generic.List<Ledge>();
             int room = Headroom();
+            Rectangle home = WanderMonitor();
             foreach (Ledge ledge in Around())
             {
                 if (!ledge.Icon.IsEmpty || ledge.Right - ledge.Left < preferences.Size / 2) continue;
                 if (seat != null && ledge.Window == seat.Window && ledge.Floor == seat.Floor) continue;
                 if (ledge.Y - room < Screen.FromPoint(new Point(ledge.Left, ledge.Y)).Bounds.Top) continue;
+                if (!WanderFits(home, ledge.Left, ledge.Right, ledge.Y, room)) continue;
                 spots.Add(ledge);
             }
             return spots;
@@ -15954,7 +16120,24 @@ namespace CapriDesktop
         private Rectangle WanderArea()
         {
             Sight front = Computer.Glimpse();
-            return front == null || !FullScreen() ? Rectangle.Empty : Screen.FromRectangle(front.Bounds).Bounds;
+            if (front == null || !FullScreen()) return Rectangle.Empty;
+            Rectangle home = WanderMonitor();
+            Rectangle area = Screen.FromRectangle(front.Bounds).Bounds;
+            return home.IsEmpty || home == area ? area : Rectangle.Empty;
+        }
+
+        // Follow manual moves. At the bottom seam the hip itself can be on the monitor below.
+        private Rectangle WanderMonitor()
+        {
+            if (!monitorBounds.IsEmpty) return monitorBounds;
+            if (!preferences.WanderOnCurrentMonitor) return Rectangle.Empty;
+            Point hip = Hip();
+            return Screen.FromPoint(new Point(hip.X, hip.Y - 1)).Bounds;
+        }
+
+        private static bool WanderFits(Rectangle home, int left, int right, int feet, int height)
+        {
+            return home.IsEmpty || left >= home.Left && right <= home.Right && feet <= home.Bottom && feet - height >= home.Top;
         }
 
         // Longer ledges get more of her visits, so a short strip of window doesn't keep pulling her back.
@@ -16210,7 +16393,12 @@ namespace CapriDesktop
             fallSpeed += preferences.Size * 11 * step;
             int drop = (int)Math.Ceiling(fallSpeed * step);
             if (hip.Y + drop >= fallTo.Y) Land(fallTo);
-            else anchor.Y += drop;
+            else
+            {
+                int nextY = anchor.Y + drop;
+                anchor = new Point(anchor.X, nextY);
+                if (anchor.Y != nextY) { falling = false; fallTo = null; }
+            }
         }
 
         private void Land(Ledge ledge, bool arriving = false)
@@ -17157,7 +17345,7 @@ namespace CapriDesktop
         private void ApplyHidden(bool value)
         {
             if (quitting) return;
-            if (value) { StopExplore(); if (iconRampage != null) ClearIcons(); gifCard.Stop(); }
+            if (value) { squadTicket++; squad.Clear(); ForgetReplay(); ClearMark(); ClearResult(); StopExplore(); if (iconRampage != null) ClearIcons(); gifCard.Stop(); }
             if (docked && !value) { dockHid = true; gaming.Off(); }
             // In Tamagotchi mode she stays in its well, drawn: hidden or shown only says whether she comes back once it closes.
             if (petDocked) { petHidden = value; visibilityItem.Text = Brain.MenuHideShow(value, Gui.T); mainframe.Sync(); return; }
@@ -17178,7 +17366,7 @@ namespace CapriDesktop
             seat = null;
             falling = false;
             walking = false;
-            Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            Rectangle area = monitorWork.IsEmpty ? Screen.FromPoint(Cursor.Position).WorkingArea : monitorWork;
             anchor = new Point(area.Right - Width - 28, area.Bottom - Height - 12);
             // Brought here from Tamagotchi mode: it closes first, shown, so only one of her is out, and her line goes on.
             if (petDocked) { petHidden = fullScreenHidden; mainframe.ShowPetMode(false); }
@@ -17327,6 +17515,7 @@ namespace CapriDesktop
         internal void ToggleWatch()
         {
             preferences.Watch = !preferences.Watch;
+            if (!preferences.Watch) { scanRequest++; ForgetReplay(); ClearMark(); ClearResult(); }
             watchTicket++;
             nextGlance = -1;
             lastGlance = -1;
@@ -20226,7 +20415,7 @@ namespace CapriDesktop
         {
             if (named == "jealous_of_other_ais") ToggleJealousAIs();
             else if (named == "check_ins") { preferences.CheckIns = !preferences.CheckIns; SavePreferences(); }
-            else if (named == "watch_my_screen") { preferences.Watch = !preferences.Watch; SavePreferences(); }
+            else if (named == "watch_my_screen") { preferences.Watch = !preferences.Watch; if (!preferences.Watch) { scanRequest++; ForgetReplay(); ClearMark(); ClearResult(); } SavePreferences(); }
         }
 
         private void SetSpecialPace(int level)
@@ -21066,6 +21255,7 @@ namespace CapriDesktop
         // every message. One at a time: picking the mode already on stops it, picking another switches without leaving the channel.
         private void TwitchSwitch(bool aloud, bool all = false)
         {
+            if (!NetPolicy.Enabled(NetPolicy.Twitch)) { ShowResult("Twitch network disabled"); return; }
             all = aloud && all;
             if (twitchChat != null)
             {
@@ -21959,6 +22149,13 @@ namespace CapriDesktop
             Tune before = media ? Tunes.Current() : null;
             // A brain error ends the job with its reason in the task panel too, the way her bubble says it, instead of "stopped."
             string brainTrouble = null;
+            int replayTicket = remoteJobPhone == null && ReplayAllowed() && !Computer.Buys(running.Task)
+                && !CallSession.Joining(running.Task) ? jobReplay.Begin() : 0;
+            if (replayTicket != 0) running.ReplayFrame = delegate(Picture shot)
+            {
+                if (!ReplayAllowed()) { jobReplay.Clear(); return; }
+                jobReplay.Add(replayTicket, shot, delegate { return Computer.ReplayViewSafe(shot.Sight) && ReplayAllowed(); });
+            };
             try
             {
                 // Phones see the job start, and one a phone stopped while it waited for her hands never starts.
@@ -21971,6 +22168,8 @@ namespace CapriDesktop
             catch (BrainException error) { brainTrouble = error.Message; throw; }
             finally
             {
+                running.ReplayFrame = null;
+                jobReplay.End(replayTicket);
                 // However it ended, a held button is let go and their mouse handed back.
                 Computer.Finish();
                 jobEndedAt = Environment.TickCount;
@@ -22351,10 +22550,9 @@ namespace CapriDesktop
                 case "quiet":
                     // Asked for in words, it is focus time. Their quiet key is still the plain hush.
                     if (on) { string heard; lock (shortcutGate) heard = heardLast; return StartFocus(heard); }
-                    QuietGame(false);
-                    if (Focused) { EndFocus(false); return null; }
-                    // Only a hush to lift: with just a quiet game holding her, the toggle would hush her instead.
                     if (shushed) ToggleShush(false);
+                    else QuietGame(false);
+                    if (Focused) EndFocus(false);
                     return null;
                 case "mic": ToggleMic(); return null;
                 case "mute_her": SetMute(on); return null;
@@ -22367,7 +22565,7 @@ namespace CapriDesktop
                 case "gaming_mode": return GamingMode(on ? "on" : "off");
                 case "hologram": return HologramTool(on ? "on" : "off");
                 case "watch_my_screen": ToggleWatch(); return null;
-                case "game_comments": SetCommentPace(on ? Commentary.Events : Commentary.Off); mainframe.Sync(); return null;
+                case "game_comments": SetCommentPace(!on ? Commentary.Off : preferences.LastCommentPace == Commentary.Chatty ? Commentary.Chatty : Commentary.Events); mainframe.Sync(); return null;
                 case "dance_to_music": ToggleDance(); return null;
                 case "head_pats": ToggleHeadPats(); return null;
                 case "chaos_when_upset": ToggleUpsetChaos(); return null;
@@ -22991,6 +23189,8 @@ namespace CapriDesktop
             SavePreferences();
             if (on)
             {
+                squadTicket++;
+                squad.Clear();
                 brain.Cancel();
                 if (SettingUp) CancelSetup();
                 ++asking;
@@ -25935,6 +26135,7 @@ namespace CapriDesktop
             followUp.Drop();
             StopExplore();
             if (typer.Visible) { typer.Hide(); return; }
+            ClearResult();
             WakeRest(!SleepBusy);
             float s = TalkScale();
             if (docked) typer.Open(GameHud.Bounds.Location, GameHud.Bounds.Location, Screen.FromRectangle(GameHud.Bounds).WorkingArea, s, GameHud.Bounds);
@@ -26609,13 +26810,74 @@ namespace CapriDesktop
         // because she spoke since (Lachy). On a call, its lines get her answer beside the job.
         private bool EarsBesideJob { get { return MidJob(job); } }
 
+        internal static bool RapidSession;
+        private bool RapidLocal { get { return (RapidSession || preferences.RapidVoice) && local && chatting && !CallModeOn && !pushing && dictation == null && !resting && !EarsBesideJob && working == null; } }
+        private sealed class QuickLine
+        {
+            internal short[][] Audio;
+            internal double Wake;
+            internal int Ticket, Request, Generation, At;
+            internal IntPtr Window;
+        }
+        // Keep separate utterances only while the last one is being transcribed. Never carry commands across a change of window or listener.
+        private readonly Queue<QuickLine> quickLines = new Queue<QuickLine>();
+        private Func<IntPtr> quickFront = Native.GetForegroundWindow;
+
+        private void QueueQuick(short[][] audio, double wake, int ticket, int request)
+        {
+            if (quickLines.Count >= 4) { Interlocked.Increment(ref earsBusy); return; }
+            quickLines.Enqueue(new QuickLine { Audio = audio, Wake = wake, Ticket = ticket, Request = request,
+                Generation = callSession.Generation, At = Environment.TickCount, Window = quickFront() });
+        }
+
+        private QuickLine ReadyQuick(int now)
+        {
+            while (quickLines.Count > 0)
+            {
+                QuickLine next = quickLines.Peek();
+                if (!RapidLocal || !earsReady || ears.Muted || Security.Holding != null || !callSession.Current(next.Generation)
+                    || next.Window == IntPtr.Zero || next.Window != quickFront() || next.Ticket != chatTicket || next.Request != asking || unchecked(now - next.At) > 5000)
+                {
+                    quickLines.Dequeue();
+                    continue;
+                }
+                if (transcribing || earsShut || talkState == TalkState.Thinking || speaker.Busy || clock.Elapsed.TotalSeconds < voiceUntil) return null;
+                return quickLines.Dequeue();
+            }
+            return null;
+        }
+
+        private void CheckQuick()
+        {
+            QuickLine next;
+            lock (waking)
+            {
+                next = ReadyQuick(Environment.TickCount);
+                if (next == null) return;
+                transcribing = true;
+                transcribingAt = Environment.TickCount;
+            }
+            Transcribe(next.Audio, next.Ticket, next.Request, next.Wake, null, next.Generation, false, next);
+        }
+
+        private static int EndPause(bool rapid) { return rapid ? 3 : 9; }
+
+        private static short[][] TrimPause(short[][] audio, int quiet)
+        {
+            // Leave a trailing 100 ms so the recognizer still hears the end of the word.
+            if (quiet <= 1 || quiet >= audio.Length) return audio;
+            short[][] trimmed = new short[audio.Length - quiet + 1][];
+            Array.Copy(audio, trimmed, trimmed.Length);
+            return trimmed;
+        }
+
         private void CheckEars(double now, bool reaction = false)
         {
             // Her ears stay open through a job, and through a carried line's last piece turning into words, so nothing
             // said is lost. On a call what she hears waits for her next turn; her voice still shuts them.
             lock (waking)
             {
-                earsShut = local && (!earsReady || transcribing && !CallModeOn && !EarsBesideJob && !carrying || ears.Muted || (talkState == TalkState.Thinking && !CallModeOn && working == null && !PcEars.Active) || now < voiceUntil && !nameOver);
+                earsShut = local && (!earsReady || transcribing && !CallModeOn && !EarsBesideJob && !carrying && !RapidLocal || ears.Muted || (talkState == TalkState.Thinking && !CallModeOn && working == null && !PcEars.Active) || now < voiceUntil && !nameOver);
                 if (!earsShut) return;
                 if (utterance != null && earsReady && !ears.Muted && dictation == null)
                 {
@@ -26657,11 +26919,8 @@ namespace CapriDesktop
             }
             lock (waking)
             {
-                if (!local || !earsReady || dictation != null || ears.Muted || earsShut && !nameOver || transcribing && !CallModeOn && !EarsBesideJob && !carrying) { utterance = null; carrying = false; preroll.Clear(); loudRun = 0; quietRun = 0; return; }
-                // The room's level is its quietest moment: it drops straight to anything quieter and creeps up 2% a chunk between lines, never mid-line. It starts no higher than the old fixed level allows.
-                if (room < 0) room = Math.Min(Math.Max(level, 0.0003), WakeLevel / RoomMargin);
-                else if (level < room) room = Math.Max(level, 0.0003);
-                else if (utterance == null && !echo) room = Math.Min(level, room * 1.02);
+                if (!local || !earsReady || dictation != null || ears.Muted || earsShut && !nameOver || transcribing && !CallModeOn && !EarsBesideJob && !carrying && !RapidLocal) { utterance = null; carrying = false; preroll.Clear(); loudRun = 0; quietRun = 0; return; }
+                room = RoomLevel(room, level, utterance == null && !echo, chunk.Length);
                 double wake = RoomWake();
                 bool loud = level >= wake;
                 if (noiseHold)
@@ -26705,8 +26964,10 @@ namespace CapriDesktop
                     }
                     if (high < low * 1.2) { room = Math.Max(room, low); utterance = null; carrying = false; quietRun = 0; nameOver = false; return; }
                 }
-                if (quietRun < 9 && utterance.Count < 150) return;
-                bool capped = quietRun < 9;
+                bool rapid = RapidLocal && !carrying && !nameOver;
+                int pause = EndPause(rapid);
+                if (quietRun < pause && utterance.Count < 150) return;
+                bool capped = quietRun < pause;
                 // Sound that never pauses is cut at its quietest point after 15 s and carried on, so she isn't deaf
                 // through a game (Lachy). Each piece still needs her name; free voice chat off a call waits for a pause.
                 bool unbroken = capped || carrying;
@@ -26728,6 +26989,7 @@ namespace CapriDesktop
                 else
                 {
                     taken = utterance.ToArray();
+                    if (rapid && !capped) taken = TrimPause(taken, quietRun);
                     utterance = null;
                     carrying = false;
                 }
@@ -26739,7 +27001,7 @@ namespace CapriDesktop
                     // 15 seconds without a pause is the room, not a line: its quietest chunk after the lead-in becomes the room's level.
                     double quietest = 1;
                     for (int i = 4; i < taken.Length; i++) quietest = Math.Min(quietest, VoiceLevel(taken[i]));
-                    room = Math.Max(room, quietest);
+                    room = RoomAfterLine(room, quietest, split);
                     nameOver = false;
                     if (!split)
                     {
@@ -26756,6 +27018,11 @@ namespace CapriDesktop
                 {
                     nameOver = false;
                     Post(delegate { ModList.LogHearing("(a sound too short or quiet to count as speech)", false); });
+                    return;
+                }
+                if (rapid && !capped && (transcribing || quickLines.Count != 0))
+                {
+                    QueueQuick(taken, wake, ticket, request);
                     return;
                 }
                 if (transcribing)
@@ -26793,6 +27060,99 @@ namespace CapriDesktop
                 Post(delegate { Transcribe(taken, ticket, request, wake, callLine, callVersion, unbroken); });
             }
         }
+
+        // Auto follows quieter levels immediately. Raise the floor slowly between lines (0.5% per 100 ms at 16 kHz).
+        private static double RoomLevel(double floor, double level, bool idle, int samples)
+        {
+            if (floor < 0) return Math.Min(Math.Max(level, 0.0003), WakeLevel / RoomMargin);
+            if (level < floor) return Math.Max(level, 0.0003);
+            if (!idle) return floor;
+            return Math.Min(level, floor * (samples == 1600 ? 1.005 : Math.Pow(1.005, samples / 1600.0)));
+        }
+
+        private static double RoomAfterLine(double floor, double low, bool split)
+        {
+            // A forced cut during a name or call can still contain speech. Don't learn all of it as background.
+            return Math.Max(floor, split ? Math.Min(low, 0.025) : low);
+        }
+
+#if CHECKS
+        private void CheckRapid(List<string> checks)
+        {
+            bool wasRapid = RapidSession, wasLocal = local, wasChat = chatting, wasReady = earsReady, shut = earsShut;
+            bool muted = ears.Muted, busy = transcribing, push = pushing, rest = resting;
+            Func<IntPtr> front = quickFront;
+            int window = 17;
+            try
+            {
+                quickFront = delegate { return new IntPtr(window); };
+                RapidSession = local = chatting = earsReady = transcribing = true;
+                earsShut = ears.Muted = pushing = resting = false;
+                short[][] line = new short[7][];
+                for (int i = 0; i < line.Length; i++) line[i] = new short[1600];
+                if (!RapidLocal || EndPause(true) != 3 || EndPause(false) != 9 || TrimPause(line, 3).Length != 5 || Speech(line))
+                    throw new Exception("Local pause or speech gate changed.");
+                pushing = true;
+                if (RapidLocal) throw new Exception("Rapid affected push to talk.");
+                pushing = false;
+                for (int i = 0; i < 5; i++) QueueQuick(line, i, chatTicket, asking);
+                if (quickLines.Count != 4 || ReadyQuick(Environment.TickCount) != null) throw new Exception("Rapid queue exceeded its limit or interrupted a line.");
+                transcribing = false;
+                QuickLine first = ReadyQuick(Environment.TickCount), second = ReadyQuick(Environment.TickCount);
+                if (first == null || first.Wake != 0 || second == null || second.Wake != 1) throw new Exception("Rapid lost line order.");
+                window++;
+                if (ReadyQuick(Environment.TickCount) != null || quickLines.Count != 0) throw new Exception("Rapid crossed windows.");
+                QueueQuick(line, 1, chatTicket - 1, asking);
+                QueueQuick(line, 1, chatTicket, asking - 1);
+                if (ReadyQuick(Environment.TickCount) != null) throw new Exception("Rapid crossed turns.");
+                QueueQuick(line, 1, chatTicket, asking);
+                if (ReadyQuick(unchecked(Environment.TickCount + 5100)) != null) throw new Exception("Rapid kept old speech.");
+                QueueQuick(line, 1, chatTicket, asking);
+                ears.Muted = true;
+                if (ReadyQuick(Environment.TickCount) != null || quickLines.Count != 0) throw new Exception("Mute kept pending speech.");
+                checks.Add("PASS Rapid local pause, standard timing, PTT, silence, FIFO, cap, foreground, age, mute and session guards");
+            }
+            finally
+            {
+                quickLines.Clear();
+                quickFront = front;
+                RapidSession = wasRapid; local = wasLocal; chatting = wasChat; earsReady = wasReady; earsShut = shut;
+                ears.Muted = muted; transcribing = busy; pushing = push; resting = rest;
+            }
+        }
+
+        private void CheckRoomLevels(List<string> checks)
+        {
+            lock (waking)
+            {
+                int gate = preferences.MicGate;
+                double old = room;
+                try
+                {
+                    preferences.MicGate = 0;
+                    room = 0.002;
+                    short[] background = new short[1600];
+                    for (int i = 0; i < background.Length; i++) background[i] = 164;
+                    for (int i = 0; i < 100; i++)
+                    {
+                        double level = VoiceLevel(background);
+                        room = RoomLevel(room, level, true, background.Length);
+                        if (level >= RoomWake()) throw new Exception("Idle noise opened Auto.");
+                    }
+                    if (RoomWake() >= 0.011 || RoomWake() < 0.0098 || RoomLevel(room, 0.06, false, 1600) != room ||
+                        RoomLevel(room, 0.001, true, 1600) != 0.001 || Math.Abs(RoomLevel(room, 0.02, true, 3200) - room * 1.005 * 1.005) > 1e-9)
+                        throw new Exception("Quiet speech, echo hold, chunk length or recovery changed.");
+                    preferences.MicGate = 40;
+                    double manual = RoomWake();
+                    room = RoomAfterLine(room, 0.1, true);
+                    if (room != 0.025 || RoomWake() != manual || RoomAfterLine(room, 0.1, false) != 0.1 || RoomAfterLine(0.04, 0.08, true) != 0.04)
+                        throw new Exception("Manual gate or split noise limit changed.");
+                    checks.Add("PASS idle mic levels, quiet speech threshold, held and split audio, manual sensitivity and recovery");
+                }
+                finally { preferences.MicGate = gate; room = old; }
+            }
+        }
+#endif
 
         private double RoomWake()
         {
@@ -27027,7 +27387,7 @@ namespace CapriDesktop
             return voiced >= Ears.Rate * 3 / 10 && (voiced < Ears.Rate * 8 / 10 || high >= low * 1.2);
         }
 
-        private void Transcribe(short[][] taken, int ticket, int request, double wake = WakeLevel, CallChunk[] callLine = null, int callVersion = -1, bool unbroken = false)
+        private void Transcribe(short[][] taken, int ticket, int request, double wake = WakeLevel, CallChunk[] callLine = null, int callVersion = -1, bool unbroken = false, QuickLine queued = null)
         {
             if (callVersion >= 0 && !callSession.Current(callVersion)) { OldCallLine(ticket); return; }
             if (ticket != chatTicket || !local || !chatting) return;
@@ -27063,7 +27423,16 @@ namespace CapriDesktop
                     else { line = CallTranscript.Read(callLine); text = line.Text; }
                 }
                 catch (Exception error) { problem = Voice.Short(error.Message); }
-                Post(delegate { HeardLocally(ticket, request, text, problem, line, callVersion, unbroken); });
+                Post(delegate
+                {
+                    if (queued != null && (!RapidLocal || Security.Holding != null || request != asking || queued.Window != quickFront()
+                        || unchecked(Environment.TickCount - queued.At) > 5000))
+                    {
+                        OldCallLine(ticket);
+                        return;
+                    }
+                    HeardLocally(ticket, request, text, problem, line, callVersion, unbroken);
+                });
             });
         }
 
@@ -27164,6 +27533,11 @@ namespace CapriDesktop
             }
             mainframe.VoiceNote(LocalListening, false);
             Hear(text, text, "> you: ", 0, false, null, true);
+            // Only this accepted voice turn can carry its own queued followers forward.
+            if (RapidLocal && request + 1 == asking)
+                lock (waking)
+                    foreach (QuickLine queued in quickLines)
+                        if (queued.Ticket == ticket && queued.Request == request) queued.Request = asking;
         }
 
         private void OpenLink()
@@ -27890,6 +28264,451 @@ namespace CapriDesktop
         private void ToolSent(Agent told)
         {
             if (told != null && told == agent) Interlocked.Exchange(ref chatToolAt, clock.Elapsed.TotalSeconds);
+        }
+
+        // Type box only. No model, history, voice service, OS focus change or click.
+        private int scanRequest, scanNumber;
+        private IntPtr scanWindow;
+
+        private Overlay scanMark;
+        private int markedNumber;
+        private string markedId, markedProgram, markedTitle;
+        private Rectangle markedBounds;
+        private double markedUntil;
+
+        private void ClearMark()
+        {
+            if (scanMark != null) { scanMark.Dispose(); scanMark = null; }
+            markedNumber = 0;
+            markedId = markedProgram = markedTitle = null;
+        }
+
+        private void MarkScan(Sight view, int number)
+        {
+            ClearMark();
+            Target selected = view.Targets[number - 1];
+            Rectangle bounds = selected.Box;
+            if (selected.Secret || bounds.Width < 2 || bounds.Height < 2 || bounds.Width > 8192 || bounds.Height > 8192
+                || (long)bounds.Width * bounds.Height > 16777216) return;
+            int width = Math.Max(32, bounds.Width + 6), height = Math.Max(22, bounds.Height + 6);
+            Bitmap image = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
+            try
+            {
+                using (Graphics g = Graphics.FromImage(image))
+                using (Pen rim = new Pen(Neon.Hot, 2))
+                using (Font type = new Font(FontFamily.GenericSansSerif, 12, FontStyle.Bold, GraphicsUnit.Pixel))
+                {
+                    g.DrawRectangle(rim, 1, 1, width - 3, height - 3);
+                    g.FillRectangle(Brushes.Black, 2, 2, 28, 17);
+                    g.DrawString(number.ToString(), type, Brushes.White, 3, 2);
+                }
+                scanMark = new Overlay("Scan") { ClickThrough = true };
+                scanMark.Present(image, new Point(bounds.X - 3, bounds.Y - 3));
+                image = null;
+            }
+            finally { if (image != null) { image.Dispose(); ClearMark(); } }
+            markedNumber = number;
+            markedBounds = bounds;
+            markedProgram = view.Program;
+            markedTitle = view.Title;
+            markedId = selected.Id;
+            markedUntil = clock.Elapsed.TotalSeconds + 15;
+            Overlay current = scanMark;
+            Later(15000, delegate { if (scanMark == current) ClearMark(); });
+        }
+
+        private bool SameMark(Sight view, int number)
+        {
+            if (number < 1 || number != markedNumber || number > view.Targets.Count || string.IsNullOrEmpty(markedId)
+                || clock.Elapsed.TotalSeconds >= markedUntil || scanWindow != view.Window || view.Program != markedProgram
+                || view.Title != markedTitle || SysLines.Skipped(view.Program, view.Title)) return false;
+            Target target = view.Targets[number - 1];
+            return !target.Secret && target.Id == markedId && target.Box == markedBounds;
+        }
+
+        private void FocusScan(Sight view, int number, int serial, int ticket)
+        {
+            if (!SameMark(view, number)) { ClearMark(); ShowResult("Scan again"); return; }
+            ClearMark();
+            if (!Security.On(Security.Mouse) || InControl.On) { ShowResult("Focus unavailable"); return; }
+            double until = clock.Elapsed.TotalSeconds + 2;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool focused = Computer.FocusScanned(view, view.Targets[number - 1], delegate
+                {
+                    return clock.Elapsed.TotalSeconds < until && serial == scanRequest && ticket == asking && CanScan()
+                        && modSendDepth == 0 && !InControl.On && Security.On(Security.Mouse);
+                });
+                Post(delegate
+                {
+                    if (serial == scanRequest && ticket == asking && CanScan()) ShowResult(focused ? "Focused" : "Focus unavailable");
+                });
+            });
+        }
+
+        private bool CanScan()
+        {
+            return preferences.Watch && !RunSeal.On && !CallModeOn && !hidden && !quitting && modSendDepth == 0
+                && job == null && working == null && Security.Holding == null && talkState == TalkState.Off;
+        }
+
+        private InboxWatch inboxWatch;
+        private double emailChecked = -10;
+
+        private void StopEmail()
+        {
+            if (inboxWatch != null) inboxWatch.Stop();
+            inboxWatch = null;
+        }
+
+        private void CheckEmail(double now)
+        {
+            if (now - emailChecked < 2) return;
+            emailChecked = now;
+            MailAccount account = !quitting && !RunSeal.On && Plugins.EmailReadAllowed() ? MailTools.Account : null;
+            if (account == null || account.WatchMinutes == 0 || !MailTools.Ready || !NetPolicy.Allowed(NetPolicy.Mail, account.ImapHost)) { StopEmail(); return; }
+            if (inboxWatch == null || inboxWatch.Account != account || inboxWatch.Minutes != account.WatchMinutes || inboxWatch.State == "Stopped")
+            {
+                StopEmail();
+                inboxWatch = new InboxWatch(account);
+                inboxWatch.Start();
+            }
+            if (localResult != null || hidden || Hushed || InChat || job != null || working != null || CallModeOn || Security.Holding != null || !Quiet(now)) return;
+            int count = inboxWatch.Take();
+            if (count > 0) ShowResult(count == 1 ? "1 new email" : count + " new emails");
+        }
+
+        private string EmailCommand(string mode)
+        {
+            bool off = mode == "off";
+            if (!off && !Plugins.EmailReadAllowed()) return "Email reading unavailable";
+            MailAccount a = MailTools.Account;
+            if (a == null || !MailTools.Ready) return "Email not connected";
+            if (!off && !NetPolicy.Allowed(NetPolicy.Mail, a.ImapHost)) return "Mail network disabled";
+            if (mode == "" || mode == "status")
+                return a.WatchMinutes == 0 ? "Email watch off" : (inboxWatch == null ? "Starting" : inboxWatch.State) + " · " + a.WatchMinutes + " min";
+            int minutes = off ? 0 : 5;
+            if (!off && mode != "on" && (!int.TryParse(mode, out minutes) || minutes < 1 || minutes > 60)) return "1–60 min or off";
+            int before = a.WatchMinutes;
+            a.WatchMinutes = minutes;
+            try { a.Save(MailTools.Folder); }
+            catch (Exception) { a.WatchMinutes = before; return "Couldn’t save email watch"; }
+            StopEmail();
+            return off ? "Email watch off" : "Email watch · " + minutes + " min";
+        }
+
+        // Local commands never enter Begin, which forwards conversation replies to
+        // history, Remote and mods. Keep these results in a separate short-lived view.
+        private SpeechBox localResult;
+        private int resultSerial;
+
+        private void ClearResult()
+        {
+            if (localResult == null) return;
+            if (petDocked && talkState == TalkState.Off) mainframe.PetBubble(null, 0);
+            localResult.Dispose();
+            localResult = null;
+        }
+
+        private void ShowResult(string line)
+        {
+            ClearResult();
+            if (string.IsNullOrWhiteSpace(line) || quitting || CallModeOn || Security.Holding != null || talkState != TalkState.Off) return;
+            if (docked) { GameHud.Say(line); return; }
+            if (hidden) return;
+            localResult = new SpeechBox { Prompt = "", Heard = "", State = TalkState.Online, Reply = line,
+                Revealed = line.Length, Above = preferences.OnTop };
+            localResult.Dismissed += ClearResult;
+            int serial = ++resultSerial;
+            Later((int)Math.Max(5000, Math.Min(30000, 1000 * BubbleHold(line.Length))), delegate { if (serial == resultSerial) ClearResult(); });
+            DrawResult(clock.Elapsed.TotalSeconds);
+            if (localResult != null)
+            {
+                localResult.Announce(line, false);
+                if (typer.Visible && localResult.Visible) typer.Follow(localResult.PanelOnScreen, Screen.FromPoint(Head()).WorkingArea);
+            }
+        }
+
+        private void DrawResult(double now)
+        {
+            if (localResult == null) return;
+            if (hidden || docked || talkState != TalkState.Off || Security.Holding != null || CallModeOn) { ClearResult(); return; }
+            if (petDocked) { mainframe.PetBubble(localResult, now); return; }
+            Point head = Head(), feet = Feet();
+            float scale = TalkScale();
+            localResult.Update(now, scale, head, new Point(feet.X, feet.Y + (int)(44 * scale)), Screen.FromPoint(head).WorkingArea);
+        }
+
+        private readonly JobReplay jobReplay = new JobReplay();
+        private Overlay replayView;
+        private bool replaySaving;
+
+        private bool ReplayAllowed()
+        {
+            return preferences.Watch && !RunSeal.On && !Recorders.On && !quitting && !hidden && !docked && !petDocked
+                && !Computer.Streaming && !CallModeOn && modSendDepth == 0 && Security.On(Security.Mouse) && Security.Holding == null;
+        }
+
+        private void CloseReplay()
+        {
+            if (replayView == null) return;
+            replayView.Dispose();
+            replayView = null;
+        }
+
+        private void ForgetReplay()
+        {
+            CloseReplay();
+            jobReplay.Clear();
+        }
+
+        private void PlayReplay(Overlay view, Rectangle area, int index)
+        {
+            if (view != replayView) return;
+            List<byte[]> frames = jobReplay.Copy();
+            if (index >= frames.Count || job != null || !ReplayAllowed()) { CloseReplay(); return; }
+            using (MemoryStream input = new MemoryStream(frames[index], false))
+            using (Bitmap full = new Bitmap(input))
+            {
+                double scale = Math.Min(1, Math.Min(area.Width * .7 / full.Width, area.Height * .7 / full.Height));
+                Size size = new Size(Math.Max(1, (int)(scale * full.Width)), Math.Max(1, (int)(scale * full.Height)));
+                Bitmap image = new Bitmap(full, size);
+                try
+                {
+                    using (Graphics paint = Graphics.FromImage(image))
+                    using (Pen rim = new Pen(Neon.Hot, 3)) paint.DrawRectangle(rim, 1, 1, size.Width - 3, size.Height - 3);
+                    view.Present(image, new Point(area.Left + (area.Width - size.Width) / 2, area.Top + (area.Height - size.Height) / 2));
+                }
+                catch { image.Dispose(); CloseReplay(); throw; }
+            }
+            Later(750, delegate { PlayReplay(view, area, index + 1); });
+        }
+
+        private void ReplayCommand(string choice)
+        {
+            if (RunSeal.On || quitting || modSendDepth != 0 || CallModeOn) return;
+            if (choice == "off") { ForgetReplay(); ShowResult("Replay cleared"); return; }
+            if (talkState != TalkState.Off || job != null || working != null || Security.Holding != null) return;
+            if (choice == "" || choice == "status") { ShowResult(jobReplay.Status()); return; }
+            if (!ReplayAllowed()) { ShowResult("Replay unavailable"); return; }
+            CloseReplay();
+            if (choice == "next")
+            {
+                jobReplay.Arm();
+                ShowResult("Next visual job · 60s");
+                return;
+            }
+            if (choice != "save" && choice != "play") { ShowResult("/replay next, play, save or off"); return; }
+            List<byte[]> frames = jobReplay.Copy();
+            if (frames.Count == 0) { ShowResult("No replay"); return; }
+            if (choice == "play")
+            {
+                typer.Hide();
+                replayView = new Overlay("Task replay");
+                replayView.MouseDown += delegate { CloseReplay(); };
+                PlayReplay(replayView, Screen.FromPoint(Hip()).WorkingArea, 0);
+                return;
+            }
+            if (replaySaving) return;
+            string folder = Path.Combine(ClipOptions.Folder, "Tasks");
+            replaySaving = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string path = null;
+                try { path = JobReplay.Save(frames, folder); }
+                catch (Exception error) { Brain.Caught(error); }
+                Post(delegate
+                {
+                    replaySaving = false;
+                    if (quitting || !ReplayAllowed() || job != null) return;
+                    if (path == null) ShowResult("Replay save failed");
+                    else OpenClips(path);
+                });
+            });
+        }
+
+        private bool LocalTaskReady()
+        {
+            return !RunSeal.On && !CallModeOn && !quitting && modSendDepth == 0 && Security.Holding == null
+                && job == null && working == null && talkState == TalkState.Off && !hidden && !Computer.Streaming;
+        }
+
+        private void ErrandCommand(string input)
+        {
+            if (!LocalTaskReady()) return;
+            string[] parts = input.Split('|');
+            if (parts.Length == 2)
+            {
+                try { ShowResult(reminders.Schedule(parts[0], parts[1])); }
+                catch (IOException) { ShowResult("Schedule unavailable"); }
+                catch (UnauthorizedAccessException) { ShowResult("Schedule unavailable"); }
+                catch (ArgumentException) { ShowResult("Check the time"); }
+                catch (OverflowException) { ShowResult("Check the time"); }
+                return;
+            }
+            if (!input.StartsWith("run ", StringComparison.OrdinalIgnoreCase)) { ShowResult("/errand time | saved phrase"); return; }
+            string phrase = input.Substring(4).Trim();
+            string steps = reminders.Offered(phrase, reminders.Now(), false);
+            if (steps == null) { ShowResult("No matching errand due"); return; }
+            if (!Question.Ask(this, steps, "Run " + phrase + "?", "Run", "Cancel")) return;
+            if (!LocalTaskReady() || steps != reminders.Offered(phrase, reminders.Now(), true)) { ShowResult("Errand changed or expired"); return; }
+            Hear(phrase);
+        }
+
+        private readonly TextSquad squad = new TextSquad();
+        private int squadTicket;
+
+        private void SquadCommand(string input, bool combine = false)
+        {
+            if (RunSeal.On || CallModeOn || quitting || modSendDepth != 0 || Security.Holding != null
+                || job != null || working != null || talkState != TalkState.Off) return;
+            int number;
+            if (!combine && (input.Length == 0 || input.Equals("status", StringComparison.OrdinalIgnoreCase))) { ShowResult(squad.Read(0)); return; }
+            if (!combine && input.Equals("result", StringComparison.OrdinalIgnoreCase)) { ShowResult(squad.Result()); return; }
+            if (!combine && int.TryParse(input, out number)) { ShowResult(squad.Read(number)); return; }
+            if (!combine && input.Equals("clear", StringComparison.OrdinalIgnoreCase)) { squadTicket++; squad.Clear(); ShowResult("Squad cleared"); return; }
+            if (preferences.NoAi || brain.Model == null) { ShowResult("Choose a model"); return; }
+            if (!LocalTaskReady()) return;
+            int count = combine ? 3 : input.Split('|').Length;
+            if (count < 2 || count > 3) { ShowResult("/squad prompt | prompt"); return; }
+            if (!Question.Ask(this, count + " text requests. Provider charges may apply.", "Start squad?", "Start", "Cancel")
+                || !LocalTaskReady() || preferences.NoAi) return;
+            int ticket = squadTicket + 1;
+            if (!squad.Start(input, brain.TextWorker, delegate
+            {
+                Post(delegate { if (ticket == squadTicket && !RunSeal.On && !typer.Visible && job == null && working == null && !Computer.Streaming) ShowResult(squad.Result()); });
+            }, combine)) { ShowResult("Squad busy or invalid prompts"); return; }
+            squadTicket = ticket;
+            ShowResult(squad.Read(0));
+        }
+
+        private void NetworkCommand(string option)
+        {
+            if (RunSeal.On || CallModeOn || quitting || modSendDepth != 0 || Security.Holding != null
+                || job != null || working != null || talkState != TalkState.Off) return;
+            if (option == "" || option == "status") { ShowResult(NetPolicy.Report()); return; }
+            int next;
+            if (!NetPolicy.Change(option, NetPolicy.Mask, out next)) { ShowResult("/network offline, online, block or allow"); return; }
+            bool remoteWasOn = NetPolicy.Enabled(NetPolicy.Remote);
+            preferences.NetworkBlocks = next;
+            NetPolicy.Apply(next);
+            SavePreferences();
+            if (!NetPolicy.Enabled(NetPolicy.Mail)) StopEmail();
+            if (!NetPolicy.Enabled(NetPolicy.Remote)) RemoteDisconnect();
+            else if (!remoteWasOn && preferences.Remote != null && preferences.Remote.On && !testing) RemoteConnect();
+            if (!NetPolicy.Enabled(NetPolicy.Voice) && chatting && !local) StopChat();
+            if (!NetPolicy.Enabled(NetPolicy.Twitch) && twitchChat != null) TwitchStop();
+            ShowResult(NetPolicy.Report());
+        }
+
+        private void TypedLocally(string text)
+        {
+            ClearResult();
+            int serial = ++scanRequest;
+            Match errand = Regex.Match((text ?? "").Trim(), @"^/errand(?:\s+(.*))?$", RegexOptions.IgnoreCase);
+            if (errand.Success) { ErrandCommand(errand.Groups[1].Value.Trim()); return; }
+            string squadRequest = TextSquad.Request((text ?? "").Trim());
+            if (!string.IsNullOrEmpty(squadRequest)) { SquadCommand(squadRequest, true); return; }
+            Match team = Regex.Match((text ?? "").Trim(), @"^/squad(?:\s+(.*))?$", RegexOptions.IgnoreCase);
+            if (team.Success) { SquadCommand(team.Groups[1].Value.Trim()); return; }
+            Match network = Regex.Match((text ?? "").Trim(), @"^/network(?:\s+(.*))?$", RegexOptions.IgnoreCase);
+            if (network.Success) { NetworkCommand(network.Groups[1].Value.Trim().ToLowerInvariant()); return; }
+            Match shard = Regex.Match((text ?? "").Trim(), @"^/shard(?:\s+(.*))?$", RegexOptions.IgnoreCase);
+            if (shard.Success) { ShardCommand(shard.Groups[1].Value.Trim().ToLowerInvariant()); return; }
+            Match film = Regex.Match((text ?? "").Trim(), @"^/replay(?:\s+(.*))?$", RegexOptions.IgnoreCase);
+            if (film.Success) { ReplayCommand(film.Groups[1].Value.Trim().ToLowerInvariant()); return; }
+            Match monitor = Regex.Match((text ?? "").Trim(), @"^/monitor(?:\s+(.*))?$", RegexOptions.IgnoreCase);
+            if (monitor.Success)
+            {
+                if (!RunSeal.On && !CallModeOn && !quitting && modSendDepth == 0 && Security.Holding == null && job == null && working == null && talkState == TalkState.Off)
+                    ShowResult(MonitorCommand(monitor.Groups[1].Value.Trim().ToLowerInvariant()));
+                return;
+            }
+            Match usage = Regex.Match((text ?? "").Trim(), @"^/spend(?:\s+(today|month))?(?:\s+(\d+))?$", RegexOptions.IgnoreCase);
+            if (usage.Success)
+            {
+                if (!RunSeal.On && !CallModeOn && !quitting && modSendDepth == 0 && Security.Holding == null && talkState == TalkState.Off)
+                {
+                    int index;
+                    int.TryParse(usage.Groups[2].Value, out index);
+                    ShowResult(UsageMeter.Report(DateTime.Now, usage.Groups[1].Value.Equals("month", StringComparison.OrdinalIgnoreCase), index));
+                }
+                return;
+            }
+            if (Regex.IsMatch((text ?? "").Trim(), @"^what did you just do\??$", RegexOptions.IgnoreCase)) text = "/actions";
+            Match action = Regex.Match((text ?? "").Trim(), @"^/(actions|undo)(?:\s+#?([0-9]+))?$", RegexOptions.IgnoreCase);
+            if (action.Success)
+            {
+                if (RunSeal.On || CallModeOn || quitting || modSendDepth != 0 || Security.Holding != null || job != null || working != null || talkState != TalkState.Off) return;
+                int number;
+                int.TryParse(action.Groups[2].Value, out number);
+                if (action.Groups[1].Value.Equals("actions", StringComparison.OrdinalIgnoreCase)) ShowResult(ActionHistory.List(number));
+                else if (!ActionHistory.IsFile(number)) ShowResult(ActionHistory.Undo(number, Hands.Keeper));
+                else ThreadPool.QueueUserWorkItem(delegate
+                {
+                    string result = ActionHistory.Undo(number, Hands.Keeper);
+                    Post(delegate { if (!quitting && serial == scanRequest && talkState == TalkState.Off) ShowResult(result); });
+                });
+                return;
+            }
+            Match mail = Regex.Match((text ?? "").Trim(), @"^/email\s+watch(?:\s+(.*))?$", RegexOptions.IgnoreCase);
+            if (mail.Success)
+            {
+                if (!RunSeal.On && !CallModeOn && !quitting && Security.Holding == null && modSendDepth == 0 && talkState == TalkState.Off)
+                    ShowResult(EmailCommand(mail.Groups[1].Value.Trim().ToLowerInvariant()));
+                return;
+            }
+            Match scan = Regex.Match((text ?? "").Trim(), @"^/scan(?:\s+(.*))?$", RegexOptions.IgnoreCase);
+            if (!scan.Success) { ClearMark(); Hear(text); return; }
+            if (typer.Visible) typer.Hide();
+            if (!CanScan()) { if (talkState == TalkState.Off && !hidden && Security.Holding == null) ShowResult(preferences.Watch ? "Scan unavailable" : "Watch is off"); return; }
+            string step = scan.Groups[1].Value.Trim().ToLowerInvariant();
+            if (step == "clear") { ClearMark(); return; }
+            bool show = step == "show" || step.StartsWith("show ", StringComparison.Ordinal);
+            bool focus = step.StartsWith("focus ", StringComparison.Ordinal);
+            if (!focus) ClearMark();
+            if (show) step = step.Substring(4).Trim();
+            int ticket = asking;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Sight view = null;
+                try { view = Computer.Scan(); }
+                catch (Exception error) { Brain.Caught(error); }
+                Post(delegate
+                {
+                    if (serial != scanRequest || ticket != asking || !CanScan()) return;
+                    Sight front = Computer.Glimpse();
+                    if (view == null || front == null || view.Window != front.Window || view.Title != front.Title
+                        || view.Program != front.Program) { ShowResult("No scan"); return; }
+                    if (focus)
+                    {
+                        int number;
+                        int.TryParse(step.Substring(6), out number);
+                        FocusScan(view, number, serial, ticket);
+                        return;
+                    }
+                    string label = ScanLabel(view, step);
+                    if (show && label.StartsWith("[", StringComparison.Ordinal)) MarkScan(view, scanNumber);
+                    ShowResult(label);
+                });
+            });
+        }
+
+        private string ScanLabel(Sight view, string step)
+        {
+            int count = view.Targets.Count;
+            if (view.Window == IntPtr.Zero || count == 0 || SysLines.Skipped(view.Program, view.Title)) return "No scan";
+            int number = view.Window == scanWindow ? scanNumber : 0;
+            if (step == "") number = 1;
+            else if (step == "next") number = number >= count ? 1 : number + 1;
+            else if (step == "prev") number = number <= 1 || number > count ? count : number - 1;
+            else if (!int.TryParse(step, out number) || number < 1 || number > count) return "1–" + count;
+            scanNumber = number;
+            scanWindow = view.Window;
+            Target item = view.Targets[number - 1];
+            string label = item.Secret || item.Line || item.Role == "box"
+                ? item.Role : item.Role + " " + item.Name;
+            return "[" + number + "/" + count + "] " + label.Trim() + (item.Focused ? " (focused)" : "");
         }
 
         internal void Hear(string text) { CalledOn(text); QuietHeard(text); Hear(text, text, "> you: "); }
@@ -28839,6 +29658,7 @@ namespace CapriDesktop
             reply = null;
             replyDone = -1;
             box.Opened = -1;
+            box.ResetAnnouncement();
             remarkTicket = -1;
             box.Leaving = -1;
             if (box.Visible) box.Hide();
@@ -28854,6 +29674,8 @@ namespace CapriDesktop
         private void UpdateTalk(double now)
         {
             ChoiceLapsed();
+            if (scanMark != null && (!CanScan() || (!typer.Visible && Native.GetForegroundWindow() != scanWindow))) ClearMark();
+            DrawResult(now);
             if (talkState == TalkState.Off) { if (box.Visible) box.Hide(); return; }
             int revealed = reply == null ? 0 : (int)((now - replyStart) * pace);
             if (reply != null && revealed >= reply.Length && replyDone < 0)
@@ -28886,7 +29708,12 @@ namespace CapriDesktop
             Point feet = Feet();
             Rectangle area = Screen.FromPoint(head).WorkingArea;
             // A bubble that can't be drawn goes in errors.txt like any crash in a timer, and her body still gets its frame.
-            try { box.Update(now, s, head, new Point(feet.X, feet.Y + (int)(44 * s)), area); }
+            try
+            {
+                box.Update(now, s, head, new Point(feet.X, feet.Y + (int)(44 * s)), area);
+                if (talkState != TalkState.Thinking && reply != null && revealed >= reply.Length)
+                    box.Announce(box.Choosing ? reply + " Yes or no?" : reply, false);
+            }
             catch (Exception error) { if (testing) throw; Program.Crashed(error); }
             // On the bubble while there is one, and above her head while there is not, since the bubble's place is only
             // set when it lays out.
@@ -28944,6 +29771,11 @@ namespace CapriDesktop
             UpdateMuteMark();
             UpdateTestTag(now);
             RestOn(shown, cell, loopCell);
+            if (!monitorBounds.IsEmpty)
+            {
+                Point here = Confined(anchor);
+                if (here != anchor) { positionAnchor = here; Location = here; }
+            }
             if (!BodyChanged(now, shown, cell, talk) && under == drawnUnder && stoodIn == drawnUnderOf && closeZoom == drawnCloseZoom && Math.Abs(Pulse() - drawnPulse) < 0.001f && !CameraStale()) return;
             Bitmap tween = perchMix > 0 && slotted == null && following != loopCell ? Tween(shown, cell, following) : null;
             if (bodySurface == null || bodySurface.Image.Size != Size)
@@ -30048,6 +30880,7 @@ namespace CapriDesktop
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            StopEmail();
             // Her set's last change written before she goes.
             try { OwnSet.Flush(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
             try { Brain.FlushWrites(); Brain.FlushLog(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
@@ -30149,7 +30982,10 @@ namespace CapriDesktop
                 pill.Dispose();
                 muteMark.Dispose();
                 testTag.Dispose();
-                box.Dispose();
+                ForgetReplay();
+            ClearMark();
+            ClearResult();
+            box.Dispose();
                 gifCard.Dispose();
                 typer.Dispose();
                 CloseCallWindows();
@@ -32769,6 +33605,72 @@ namespace CapriDesktop
         // Quiet time in words: plain asks start it without her brain, its length is sys.md's, talking to her ends it
         // and asking again keeps it. Quiet asked for with a game in front stays with that game.
 #if CHECKS
+        private void SmokeGameQuiet(List<string> checks)
+        {
+            Func<Sight> glimpse = Computer.Glimpse;
+            Func<bool> full = FullScreen;
+            string games = preferences.QuietGames, priorAuto = autoQuiet;
+            bool held = quietGameNow, watched = preferences.Watch, focus = FocusOn;
+            int pace = preferences.CommentPace, live = Commentary.Pace, remembered = preferences.LastCommentPace;
+            bool off = preferences.NoComments;
+            try
+            {
+                FullScreen = delegate { return true; };
+                Computer.Glimpse = delegate { return new Sight { Window = new IntPtr(-123), Program = "GRB.exe", Title = "Ghost Recon Breakpoint" }; };
+                SetFocus(false);
+                preferences.Watch = true;
+                SetCommentPace(Commentary.Off);
+                if (GamePace != Commentary.Off) throw new Exception("Watch bypassed Comments Off.");
+                SetCommentPace(Commentary.Chatty);
+                if (GameAhead() == null || GamePace != Commentary.Chatty) throw new Exception("Lost full-screen game or Comments setting.");
+                SetSetting("game_comments", false);
+                if (GamePace != Commentary.Off || LoadPreferences().LastCommentPace != Commentary.Chatty) throw new Exception("Off lost the saved Chatty pace.");
+                SetSetting("game_comments", true);
+                if (GamePace != Commentary.Chatty) throw new Exception("Turning comments back on lost Chatty.");
+                SetCommentPace(Commentary.Events);
+                SetSetting("game_comments", false);
+                SetSetting("game_comments", true);
+                if (GamePace != Commentary.Events) throw new Exception("An older Chatty setting replaced Events.");
+                SetCommentPace(Commentary.Chatty);
+                checks.Add("PASS game comments remember Chatty and Events across explicit Off and On");
+                preferences.QuietGames = "other.exe";
+                StartFocus("quiet for five minutes");
+                if (!quietGameNow || !Hushed || CommentFree()) throw new Exception("Game quiet did not hold.");
+                ToggleShush(false);
+                if (QuietOn || quietGameNow || QuietGames().Contains("grb.exe")) throw new Exception("Quiet key ended the timer but left the game silent.");
+                StartFocus("quiet for five minutes");
+                Func<Sight> game = Computer.Glimpse;
+                Computer.Glimpse = delegate { return null; };
+                SetQuiet(false);
+                Computer.Glimpse = game;
+                if (QuietOn || quietGameNow || QuietGames().Contains("grb.exe")) throw new Exception("Ending the timer did not resume the game.");
+                StartFocus("quiet for five minutes");
+                EndFocus(false);
+                if (!quietGameNow) throw new Exception("Lost remembered game quiet without an explicit resume.");
+                autoQuiet = "a call";
+                ToggleShush();
+                if (QuietOn || quietGameNow || !Hushed || !QuietGames().Contains("other.exe")) throw new Exception("Resume changed a separate hold.");
+                autoQuiet = null;
+                if (Hushed) throw new Exception("Game stayed silent after the call.");
+                checks.Add("PASS game speech with Focus off and Watch on respects Comments, resumes saved quiet, and preserves other games and calls");
+            }
+            finally
+            {
+                Computer.Glimpse = glimpse;
+                FullScreen = full;
+                if (Focused) EndFocus(false);
+                autoQuiet = priorAuto;
+                preferences.QuietGames = games;
+                quietGameNow = held;
+                preferences.Watch = watched;
+                preferences.CommentPace = pace;
+                preferences.LastCommentPace = remembered;
+                preferences.NoComments = off;
+                Commentary.Pace = live;
+                SetFocus(focus);
+            }
+        }
+
         private void SmokeQuietTime(System.Collections.Generic.List<string> checks)
         {
             string gamesWas = preferences.QuietGames;
@@ -40793,6 +41695,15 @@ namespace CapriDesktop
                 string youtubeJob = CursorJob("play_music", new ToolArguments { Song = "Never Fade Away" }) ?? "";
                 if (!spotifyKept || !youtubeJob.StartsWith("Play \"Never Fade Away\" on YouTube:", StringComparison.Ordinal)) throw new Exception("Music app's default changed: Spotify kept " + spotifyKept + ", without Spotify " + youtubeJob);
                 checks.Add("PASS Music app: the default still plays on Spotify, or on YouTube with her cursor when Spotify isn't installed");
+                int savedMask = NetPolicy.Mask;
+                try
+                {
+                    NetPolicy.Apply(NetPolicy.Web);
+                    if (Hands.Do("play_music", new ToolArguments { Song = "offline fixture", App = "youtube" }) != "Web access disabled."
+                        || ran.Count != 0 || fetched.Count != 0) throw new Exception("Blocked lookup reached a music service or the browser.");
+                    checks.Add("PASS blocking web stops a music lookup before requesting results or opening a browser fallback");
+                }
+                finally { NetPolicy.Apply(savedMask); }
 
                 foreach (bool webFirst in new[] { true, false })
                 {
@@ -42373,6 +43284,18 @@ namespace CapriDesktop
             gameParents.Add(201, 200);
             System.Collections.Generic.HashSet<int> gameFamily = GameEars.Family(100, gameParents);
             if (gameFamily.Count != 4 || !gameFamily.Contains(100) || !gameFamily.Contains(103) || gameFamily.Contains(201)) throw new Exception("Game audio did not follow only its process family.");
+            foreach (int sensitivity in new[] { 0, 50, 100 })
+            using (GameEars test = new GameEars(1) { Sensitivity = sensitivity })
+            {
+                int bursts = 0;
+                test.Loud += delegate { bursts++; };
+                for (int sample = 0; sample < 65; sample++) test.Hear(0.01, sample / 30.0);
+                test.Hear(0.15, 3);
+                test.Hear(0.01, 3.1);
+                test.Hear(0.9, 4);
+                if (bursts != sensitivity / 50) throw new Exception("Game sound sensitivity " + sensitivity + " gave " + bursts);
+            }
+            checks.Add("PASS 0, 50 and 100 game sensitivity filter quiet and loud bursts separately");
             using (GameEars gameSpikes = new GameEars(int.MaxValue))
             {
                 int gameLoud = 0;
@@ -43856,6 +44779,67 @@ namespace CapriDesktop
 #endif
 
 #if CHECKS
+        private void SmokeChessReview(List<string> checks, string output)
+        {
+            MiniScore score = new MiniScore();
+            ChessGame game = new ChessGame(score, "normal", "white");
+            foreach (string[] fixture in new[] {
+                new[] { "7k/P7/6K1/8/8/8/8/8 w - - 0 1", "a7a8n" },
+                new[] { "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1g1", "e8c8" },
+                new[] { ChessPosition.Start, "e2e4", "a7a5", "e4e5", "d7d5", "e5d6" },
+                new[] { ChessPosition.Start, "f2f3", "e7e5", "g2g4", "d8h4" } })
+            {
+                game.Again(null, null);
+                game.Board = new ChessPosition(fixture[0]);
+                string initial = game.Board.Fen();
+                for (int i = 1; i < fixture.Length; i++)
+                {
+                    if (game.Replay() != null || !game.Move(game.Board.Find(fixture[i]), null))
+                        throw new Exception("Active game leaked review or rejected " + fixture[i]);
+                }
+                if (game.Result == 0) game.Resign();
+                string last = game.Board.Fen(), scores = score.Text;
+                ChessReplay replay = game.Replay();
+                replay.Seek(-1);
+                if (replay.Board.Fen() != initial || replay.Board.History.Count != 1 || replay.Analyse() != null) throw new Exception("Review lost starting position.");
+                replay.Seek(100);
+                if (replay.Board.Fen() != last || game.Board.Fen() != last || score.Text != scores || replay.Count != fixture.Length - 1)
+                    throw new Exception("Review changed score or failed round trip.");
+            }
+            ChessReplay mate = game.Replay();
+            ChessWork analysis = mate.Analyse();
+            if (!SpinWait.SpinUntil(delegate { return analysis.Done; }, 5000) || analysis.Error != null || ChessReplay.Verdict(analysis.Choice) != "Best move")
+                throw new Exception("Review missed mate.");
+            mate.Notes[mate.At] = ChessReplay.Verdict(analysis.Choice);
+            using (Bitmap picture = ChessBoard.Render(game, 1, -1, null, new ChessMove(-1, -1, 0), false, "", mate))
+                picture.Save(Path.Combine(output, "chess-review.png"), ImageFormat.Png);
+            using (ChessBoard window = new ChessBoard(game))
+            {
+                window.Open(Bounds);
+                Action<int> click = delegate(int part)
+                {
+                    RectangleF button = ChessBoard.Button(part);
+                    window.ClickAt(new Point((int)((button.Left + button.Width / 2) * window.ScaleShown), (int)((button.Top + button.Height / 2) * window.ScaleShown)));
+                };
+                click(131);
+                ChessWork first = window.Pending;
+                click(131);
+                if (first == null || !first.Cancelled || window.Review.At != 2) throw new Exception("Review left a stale search.");
+                click(130); click(129);
+                if (window.Review.At != 0 || window.Busy) throw new Exception("Review did not reach start.");
+                click(132);
+                if (window.Review != null || game.Result != 2 || game.Board.Ending() != "Checkmate") throw new Exception("Review changed the game.");
+                click(131);
+                ChessWork undoing = window.Pending;
+                window.Command("undo", null, null);
+                if (!undoing.Cancelled || window.Review != null || game.CanReview || game.Result != 0) throw new Exception("Undo retained review.");
+                window.Command("again", null, null);
+                window.Command("review", null, null);
+                if (window.Review != null || game.Board.Fen() != ChessPosition.Start) throw new Exception("New game retained review.");
+            }
+            checks.Add("PASS finished chess review, promotion, castling, en passant, mate, navigation, cancelled search, undo and reset");
+        }
+
         private void SmokeChessBoard(System.Collections.Generic.List<string> checks)
         {
             if (!Environment.UserInteractive) { checks.Add("LIMIT chess live board: no interactive desktop for mouse, promotion, commands, cancellation and close checks"); return; }
@@ -45410,6 +46394,26 @@ namespace CapriDesktop
                     if (softWords && peak >= 650 && peak < 800) return softSaid;
                     return loudWords && peak >= 19000 ? loudSaid : "";
                 };
+
+                bool normal = RapidSession;
+                try
+                {
+                    RapidSession = true;
+                    open(false, false);
+                    transcribing = true;
+                    CheckEars(clock.Elapsed.TotalSeconds);
+                    for (int turn = 0; turn < 2; turn++)
+                    {
+                        for (int at = 0; at < 5; at++) Gather(at % 2 == 0 ? hit : bang);
+                        Gather(hush); Gather(hush);
+                        if (quickLines.Count != turn) throw new Exception("Rapid cut a short pause early.");
+                        Gather(hush);
+                        if (quickLines.Count != turn + 1 || quickLines.Peek().Audio.Length != 6)
+                            throw new Exception("Rapid lost a separate utterance or its trailing audio.");
+                    }
+                    checks.Add("PASS two mic lines during recognition queue separately after three quiet chunks and retain one quiet chunk each");
+                }
+                finally { RapidSession = normal; quickLines.Clear(); transcribing = false; }
 
                 open(true, false);
                 int beforeNotice = earsNotice;
@@ -51126,7 +52130,7 @@ namespace CapriDesktop
 
 #if CHECKS
         // Fast hands on every service: each list's order, what a key tries and skips, and a turned-away model handing on.
-        private static void SmokeFastHands(System.Collections.Generic.List<string> checks)
+        private static void SmokeFastHands(System.Collections.Generic.List<string> checks, string output)
         {
             System.Collections.Generic.List<string> wrong = new System.Collections.Generic.List<string>();
             string[] listed = { "openai: gpt-6-luna gpt-6.1-terra gpt-5.4-mini", "google: gemini-3.5-flash-lite gemini-3.8-flash gemini-3.6-flash gemini-3.1-flash-lite gemini-2.5-flash-lite", "deepseek: deepseek-flash", "nvidia: nvidia/nemotron-3.5-super-vl-120b-a12b", "openrouter: google/gemini-3.5-flash-lite openai/gpt-6-luna nvidia/nemotron-3.5-super-vl:free google/gemma-4-26b-a4b-it:free" };
@@ -51158,12 +52162,45 @@ namespace CapriDesktop
                 string answer = "{\"choices\":[{\"message\":{\"content\":\"Done.\"},\"finish_reason\":\"stop\"}]}";
                 System.Collections.Generic.List<string> asked = new System.Collections.Generic.List<string>();
                 Brain.ReadCloudModels("google", "{\"data\":[{\"id\":\"models/gemini-9-pro\"},{\"id\":\"models/gemini-3.8-flash\"},{\"id\":\"models/gemini-3.5-flash-lite\"},{\"id\":\"models/gemini-3.6-flash\"}]}");
-                Brain.Google = FakeServer(new[] { "!404 {\"error\":{\"message\":\"model not found\"}}", answer, "!429 {\"error\":{\"message\":\"Too many requests\"}}", answer, answer }, asked, out fake);
+                Brain.Google = FakeServer(new[] { "!404 {\"error\":{\"message\":\"model not found\"}}", answer, "!429 {\"error\":{\"message\":\"Too many requests\"}}", answer, answer,
+                    answer, "!404 {\"error\":{\"message\":\"model not found\"}}", answer, answer }, asked, out fake);
                 Brain gemini = new Brain { Model = "gemini-9-pro", Remote = new Cloud("AIza-test", "gemini-9-pro") };
                 byte[] shot = { 1, 2, 3 };
                 string turns = gemini.SeeQuick(shot, "Play", "Next move?", 700) + " " + gemini.SeeQuick(shot, "Play", "Next move?", 700) + " " + gemini.SeeQuick(shot, "Play", "Next move?", 700);
                 Func<int, string> modelAt = delegate(int at) { return at < asked.Count ? Brain.Field(SentBody(asked[at]), "model") : "none"; };
                 string models = modelAt(0) + " " + modelAt(1) + " " + modelAt(2) + " " + modelAt(3) + " " + modelAt(4);
+                if (gemini.SmallPick(gemini.Remote) != null) wrong.Add("small jobs on by default");
+                foreach (string pick in new[] { "google|unknown", "openai|gemini-3.8-flash", "google|gemini-9-pro" })
+                {
+                    gemini.SmallJobModel = pick;
+                    if (gemini.SmallPick(gemini.Remote) != null) wrong.Add("small jobs accepted " + pick);
+                }
+                gemini.SmallJobModel = "google|gemini-3.8-flash";
+                for (int i = 0; i < 3; i++)
+                    if (gemini.Aside("Summarise", "Example", 50) != "Done.") wrong.Add("missing small reply");
+                if (modelAt(5) != "\"gemini-3.8-flash\"" || modelAt(6) != modelAt(5) || modelAt(7) != "\"gemini-9-pro\""
+                    || modelAt(8) != modelAt(7) || gemini.Remote.Model != "gemini-9-pro" || gemini.Model != gemini.Remote.Model)
+                    wrong.Add("small model routing " + modelAt(5) + modelAt(6) + modelAt(7) + modelAt(8));
+                checks.Add("PASS text asides use an opted-in listed model on the same account, restoring the chosen model after refusal");
+                fake.Stop();
+                asked.Clear();
+                string measured = "{\"usage\":{\"cost\":0.012,\"prompt_tokens\":42,\"completion_tokens\":15},\"choices\":[{\"message\":{\"content\":\"Done.\"},\"finish_reason\":\"stop\"}]}";
+                Brain.Google = FakeServer(new[] { measured, measured, measured }, asked, out fake);
+                Brain.ReadCloudModels("google", "{\"data\":[{\"id\":\"models/gemini-2.5-pro\"},{\"id\":\"models/gemini-2.5-flash-lite\"}]}");
+                Brain auto = new Brain { Model = "gemini-2.5-pro", Remote = new Cloud("AIza-test", "gemini-2.5-pro"), SmallJobModel = "auto" };
+                string prior = UsageMeter.Folder;
+                try
+                {
+                    UsageMeter.Folder = Path.Combine(output, "meter-" + Guid.NewGuid().ToString("N"));
+                    auto.Aside("Summarise", "Test", 80);
+                    auto.Quick("Think", "Test", 80);
+                    auto.QuickTools("Choose", "Test", 80, new List<KeyValuePair<string, ToolArguments>>(), Hands.KitFor());
+                    if (asked.Count != 3 || modelAt(0) != "\"gemini-2.5-flash-lite\"" || modelAt(1) != modelAt(0) || modelAt(2) != modelAt(0)
+                        || auto.Remote.Model != "gemini-2.5-pro" || !UsageMeter.Report(DateTime.Now, false, 0).Contains("~$0.036"))
+                        throw new Exception("Side route or spend " + modelAt(0) + modelAt(1) + modelAt(2) + UsageMeter.Report(DateTime.Now, false, 0));
+                    checks.Add("PASS automatic lower-cost routing across text, quick decisions and tool selection with three metered loopback requests and original chat model preserved");
+                }
+                finally { UsageMeter.Folder = prior; }
                 if (turns != "Done. Done. Done." || models != "\"gemini-3.5-flash-lite\" \"gemini-3.8-flash\" \"gemini-3.8-flash\" \"gemini-3.6-flash\" \"gemini-3.8-flash\"") wrong.Add("turns " + turns + " on " + models + " (" + asked.Count + " asks)");
             }
             finally
@@ -57354,6 +58391,7 @@ namespace CapriDesktop
             Section(checks, "SmokeJealous", delegate { SmokeJealous(checks); });
             Section(checks, "SmokeSounds", delegate { SmokeSounds(checks, output); });
             Section(checks, "SmokeCommentDelivery", delegate { SmokeCommentDelivery(checks); });
+            Section(checks, "SmokeDesktopActions", delegate { Computer.CheckDesktopActions(checks); });
             Section(checks, "SmokeTypingRepeats", delegate { SmokeTypingRepeats(checks); });
             Section(checks, "SmokeComments", delegate { SmokeComments(checks); });
             Section(checks, "SmokeOpening", delegate { SmokeOpening(checks); });
@@ -57864,6 +58902,7 @@ namespace CapriDesktop
             Section(checks, "SmokeModZones", delegate { string zonesOut = Path.Combine(output, "zones-test"); Directory.CreateDirectory(zonesOut); CheckModZones(checks, zonesOut); });
             Section(checks, "SmokeGuiTranslation", delegate { CheckGuiTranslation(checks); });
             Section(checks, "SmokeQuietTime", delegate { SmokeQuietTime(checks); });
+            Section(checks, "SmokeGameQuiet", delegate { SmokeGameQuiet(checks); });
             Section(checks, "SmokeOneWord", delegate { SmokeOneWord(checks); });
             Section(checks, "SmokePace", delegate { SmokePace(checks); });
             Section(checks, "SmokeLeftovers", delegate
@@ -58127,7 +59166,7 @@ namespace CapriDesktop
             Section(checks, "SmokeMedium", delegate { SmokeMedium(checks, Path.Combine(output, "medium")); });
             Section(checks, "SmokeThrows", delegate { SmokeThrows(checks); });
             Section(checks, "SmokeBrainBodies", delegate { SmokeBrainBodies(checks); });
-            Section(checks, "SmokeFastHands", delegate { SmokeFastHands(checks); });
+            Section(checks, "SmokeFastHands", delegate { SmokeFastHands(checks, output); });
             Section(checks, "SmokeCamera", delegate { SmokeCamera(checks); });
             Section(checks, "SmokeCapriCamera", delegate { SmokeCapriCamera(checks); });
             Section(checks, "SmokeRoomHost", delegate { SmokeRoomHost(checks); });
@@ -58199,6 +59238,8 @@ namespace CapriDesktop
             Section(checks, "SmokeLongJob", delegate { SmokeLongJob(checks); });
             Section(checks, "SmokePanelTeleport", delegate { SmokePanelTeleport(checks); });
             Section(checks, "SmokeLooseCalls", delegate { SmokeLooseCalls(checks); });
+            Section(checks, "SmokeScaling", delegate { FrameGrab.CheckScaling(); checks.Add("PASS resize worker budget, four rotations, negative stride and fine lines"); });
+            Section(checks, "SmokeBodyHits", delegate { CheckBodyHits(checks); });
             Section(checks, "SmokeFrames", delegate { SmokeFrames(checks); });
             Section(checks, "SmokeGameKeys", delegate { SmokeGameKeys(checks); });
             Section(checks, "SmokeReminders", delegate { SmokeReminders(checks); });
@@ -58401,6 +59442,157 @@ namespace CapriDesktop
             });
             Section(checks, "SmokeColoursOut", delegate { SmokeColoursOut(checks, output); });
             Section(checks, "SmokeColoursFollow", delegate { SmokeColoursFollow(checks, Path.Combine(output, "colours-follow")); });
+            Section(checks, "SmokeScheduledRoutine", delegate
+            {
+                string folder = Path.Combine(output, "scheduled-routine");
+                Directory.CreateDirectory(folder);
+                DateTime start = new DateTime(2026, 12, 21, 8, 0, 0);
+                var store = new Reminders(folder, start) { Now = delegate { return start; } };
+                store.Routine(new ToolArguments { Phrase = "movie time", Steps = "blink" });
+                store.Remind(new ToolArguments { Text = "Errand movie time", When = "in 5 minutes" });
+                if (store.Schedule("every day at 9am", "missing") != "Choose a saved routine"
+                    || store.Schedule("every day at 9am", "movie time") == "Choose a saved routine"
+                    || store.Schedule("in 10 minutes", "movie time") != "Already scheduled") throw new Exception("Errand validation failed.");
+                DateTime due = start.AddHours(1);
+                store = new Reminders(folder, start);
+                if (store.Take(start.AddMinutes(5)) != "Reminder: Errand movie time" || store.Offered("movie time", start.AddMinutes(5), false) != null
+                    || store.Take(due.AddSeconds(-1)) != null || store.Take(due) != "Errand · /errand run movie time"
+                    || store.Offered("movie time", due, false) != "blink" || store.Offered("movie time", due, true) != "blink"
+                    || store.Offered("movie time", due, true) != null) throw new Exception("Errand triggered early, twice or from ordinary text.");
+                store = new Reminders(folder, due);
+                if (store.Take(due.AddDays(1)) == null || store.Offered("movie time", due.AddDays(1).AddMinutes(10), true) != null)
+                    throw new Exception("Errand did not recur or expire.");
+                store.Remind(new ToolArguments { Action = "cancel", Text = "Errand movie time" });
+                if (store.Take(due.AddDays(2)) != null) throw new Exception("Cancelled errand returned.");
+                checks.Add("PASS scheduled routines persist, recur, require a local review, expire and cancel independently of matching ordinary text");
+            });
+            Section(checks, "SmokeTextSquad", delegate { TextSquad.Check(checks); });
+            Section(checks, "SmokeNetworkPolicy", delegate
+            {
+                if (Kept(typeof(Preferences).GetField("NetworkBlocks"))) throw new Exception("Local network rules transferred.");
+                NetPolicy.Check(checks);
+            });
+            Section(checks, "SmokePersonalShard", delegate { PersonalShard.Check(checks, output); });
+            Section(checks, "SmokeJobReplay", delegate { JobReplay.Check(checks, output); });
+            Section(checks, "SmokeScanMark", delegate
+            {
+                IntPtr wasWindow = scanWindow;
+                try
+                {
+                    Sight sample = new Sight { Window = new IntPtr(3), Program = "sample", Title = "Test" };
+                    Target target = new Target { Id = "1.2", Box = new Rectangle(50, 75, 100, 30) };
+                    sample.Targets.Add(target);
+                    scanWindow = sample.Window;
+                    MarkScan(sample, 1);
+                    if (!SameMark(sample, 1) || scanMark == null || !scanMark.Visible || !scanMark.ClickThrough
+                        || scanMark.Image.GetPixel(50, 22).A != 0 || SameMark(sample, 2)) throw new Exception("Scan mark geometry or selection failed.");
+                    target.Id = "1.3";
+                    if (SameMark(sample, 1)) throw new Exception("A different control took the mark.");
+                    target.Id = "1.2";
+                    target.Secret = true;
+                    if (SameMark(sample, 1)) throw new Exception("A password took the mark.");
+                    target.Secret = false;
+                    sample.Title = "changed";
+                    if (SameMark(sample, 1)) throw new Exception("A changed window took the mark.");
+                    sample.Title = "Test";
+                    markedUntil = -1;
+                    if (SameMark(sample, 1) || Computer.FocusScanned(sample, target, delegate { return false; }))
+                        throw new Exception("A stale control was accepted.");
+                    checks.Add("PASS numbered scan mark is transparent and click-through, rejects stale, replaced and password targets");
+                }
+                finally { ClearMark(); scanWindow = wasWindow; }
+            });
+            Section(checks, "SmokeLocalResult", delegate
+            {
+                bool wasHidden = hidden, wasDocked = docked;
+                int ticket = asking;
+                string before = reply;
+                try
+                {
+                    hidden = docked = false;
+                    foreach (string command in new[] { "/monitor status", "/actions", "/spend today", "/network status", "/squad status", "/errand", "what did you just do?" })
+                    {
+                        TypedLocally(command);
+                        if (localResult == null || !localResult.Visible || localResult.Image == null || string.IsNullOrWhiteSpace(localResult.Reply)
+                            || localResult.AccessibilityObject.Name != localResult.Reply || localResult.Announce(localResult.Reply, false)
+                            || ticket != asking || reply != before || talkState != TalkState.Off)
+                            throw new Exception("Local result failed " + command + " state=" + talkState + " result=" + (localResult != null) + " job=" + (job != null) + " busy=" + (working != null) + " call=" + CallModeOn + " held=" + (Security.Holding != null));
+                    }
+                    ClearResult();
+                    hidden = true;
+                    ShowResult("hidden");
+                    if (localResult != null) throw new Exception("Result appeared while hidden.");
+                    checks.Add("PASS local commands render accessible results once without changing the conversation or revealing a hidden window");
+                }
+                finally { ClearResult(); hidden = wasHidden; docked = wasDocked; }
+            });
+            Section(checks, "SmokeCoverage", delegate { ActionHistory.Check(checks); UsageMeter.Check(checks, output); });
+            Section(checks, "SmokeHybrids", delegate
+            {
+                Preferences saved = new Preferences { RapidVoice = true, WanderOnCurrentMonitor = true, LockedMonitor = "DISPLAY2", GameSoundSensitivity = 0, SmallJobModel = "google|example" };
+                DataContractJsonSerializer serializer = new DataContractJsonSerializer(typeof(Preferences));
+                using (MemoryStream json = new MemoryStream())
+                {
+                    serializer.WriteObject(json, saved);
+                    json.Position = 0;
+                    Preferences read = (Preferences)serializer.ReadObject(json);
+                    if (!read.RapidVoice || !read.WanderOnCurrentMonitor || read.LockedMonitor != saved.LockedMonitor || read.GameSoundSensitivity != 0 || read.SmallJobModel != saved.SmallJobModel)
+                        throw new Exception("Opt-in settings did not survive save and reload.");
+                }
+                if (new Preferences().GameSoundSensitivity != null || Preferences.Fresh().RapidVoice || Preferences.Fresh().WanderOnCurrentMonitor)
+                    throw new Exception("New settings changed existing defaults.");
+                checks.Add("PASS optional features preserve default settings and reload explicit choices including zero sensitivity");
+                Rectangle west = new Rectangle(-1600, 0, 1600, 900);
+                if (!WanderFits(west, -1600, 0, 900, 120) || WanderFits(west, -80, 80, 900, 120)
+                    || WanderFits(west, -600, -100, 901, 120) || WanderFits(west, -600, -100, 80, 120)
+                    || !WanderFits(Rectangle.Empty, -80, 80, 900, 120)) throw new Exception("Wander crossed screens.");
+                checks.Add("PASS single monitor wander checks the full ledge and headroom, including shared edges and negative coordinates");
+                Rectangle oldBounds = monitorBounds, oldWork = monitorWork;
+                Point oldAnchor = anchor;
+                string oldLock = preferences.LockedMonitor;
+                try
+                {
+                    preferences.LockedMonitor = "absent-test-device";
+                    if (MainframeSettings().Contains("absent-test-device") || Kept(typeof(Preferences).GetField("LockedMonitor")))
+                        throw new Exception("A device-specific monitor lock was included in settings transfer.");
+                    RefreshMonitor();
+                    if (!monitorFallback || monitorBounds != Screen.PrimaryScreen.Bounds) throw new Exception("Unplugged monitor did not fall back.");
+                    preferences.LockedMonitor = Screen.PrimaryScreen.DeviceName;
+                    RefreshMonitor();
+                    if (monitorFallback || monitorBounds != Screen.PrimaryScreen.Bounds) throw new Exception("Monitor did not reconnect.");
+                    monitorBounds = west;
+                    foreach (Point edge in new Point[] { new Point(1234, -100), new Point(-3000, 2000) })
+                    {
+                        anchor = edge;
+                        if (!west.Contains(BodyOnScreen(anchor, seat == null || walking ? Body : PerchedBody)) || WanderMonitor() != west)
+                            throw new Exception("Monitor lock crossed an edge.");
+                    }
+                    monitorBounds = Rectangle.Empty;
+                    anchor = new Point(2000, -1);
+                    if (anchor.X != 2000 || anchor.Y != -1) throw new Exception("Unlocked movement was restricted.");
+                }
+                finally
+                {
+                    preferences.LockedMonitor = oldLock;
+                    RefreshMonitor();
+                    monitorBounds = oldBounds;
+                    monitorWork = oldWork;
+                    anchor = oldAnchor;
+                }
+                checks.Add("PASS monitor lock contains movement, supports negative coordinates, falls back and releases");
+                CheckRapid(checks);
+                Sight sight = new Sight { Window = new IntPtr(15), Program = "sample", Title = "Sample" };
+                sight.Targets.Add(new Target { Role = "button", Name = "Save", Value = "private" });
+                sight.Targets.Add(new Target { Role = "box", Name = "password", Value = "secret", Secret = true });
+                if (ScanLabel(sight, "") != "[1/2] button Save" || ScanLabel(sight, "next") != "[2/2] box"
+                    || ScanLabel(sight, "next") != "[1/2] button Save" || ScanLabel(sight, "prev") != "[2/2] box"
+                    || ScanLabel(sight, "1") != "[1/2] button Save" || ScanLabel(sight, "3").Contains("Save"))
+                    throw new Exception("Control scan selection, wrapping or label privacy failed.");
+                checks.Add("PASS local scan selects by number, wraps in both directions and omits values and password labels");
+                ModelFile.CheckPiper(Path.Combine(output, "piper-test"));
+                checks.Add("PASS 21 pinned Piper entries, offline archive install, credit, repeat install, conflict and invalid code");
+            });
+            Section(checks, "SmokeRoomLevels", delegate { CheckRoomLevels(checks); });
             Section(checks, "SmokeMicMeter", delegate { SmokeMicMeter(checks, output); });
             Section(checks, "SmokeListenThrough", delegate { SmokeListenThrough(checks); });
             Section(checks, "SmokeVoiceLabel", delegate { SmokeVoiceLabel(checks); });
@@ -58412,6 +59604,7 @@ namespace CapriDesktop
             Section(checks, "SmokeTalkBrain", delegate { SmokeTalkBrain(checks, Path.Combine(output, "talk-checks")); });
             Section(checks, "SmokeClipToggle", delegate { SmokeClipToggle(checks); });
             Section(checks, "SmokeGameEars", delegate { SmokeGameEars(checks); });
+            Section(checks, "SmokeChessReview", delegate { SmokeChessReview(checks, output); });
             Section(checks, "SmokeMinis", delegate { SmokeMinis(checks); });
             Section(checks, "SmokeAppOrWeb", delegate { SmokeAppOrWeb(checks); });
             Section(checks, "SmokeReleaseTags", delegate { SmokeReleaseTags(checks); });
@@ -58542,6 +59735,25 @@ namespace CapriDesktop
             Section(checks, "SmokeRateLimits", delegate { SmokeRateLimits(checks); });
             Section(checks, "SmokeVoiceCredit", delegate { SmokeVoiceCredit(checks, output); });
             Section(checks, "SmokeOpenAiWalls", delegate { SmokeOpenAiWalls(checks); });
+            Section(checks, "SmokeGpuChoice", delegate
+            {
+                const long unit = 1L << 30;
+                const string busy = "Vulkan0: NVIDIA (16384 MiB, 256 MiB free)\n";
+                const string idle = "Vulkan1: AMD (12288 MiB, 11000 MiB free)\n";
+                const string shared = "Vulkan2: Intel UHD (16384 MiB, 15000 MiB free)\n";
+                Engine.Adapter selected = Engine.ChooseAdapter(busy + idle + shared, 4 * unit, unit, 0);
+                if (selected == null || selected.Id != "Vulkan1" || selected.Bytes != 12 * unit ||
+                    Engine.ChooseAdapter(busy + idle, 8 * unit, unit, 0) != null ||
+                    Engine.ChooseAdapter(busy + idle, 4 * unit, unit, 4) != null ||
+                    Engine.ChooseAdapter(busy + idle, unit, 0, -1) != null ||
+                    Engine.ChooseAdapter(idle, unit, 0, 0) != null ||
+                    Engine.ChooseAdapter(idle + idle, unit, 0, 0) != null ||
+                    Engine.ChooseAdapter(busy + idle.Replace("Vulkan1", "Vulkan1 --port 1"), unit, 0, 0) != null ||
+                    Engine.ChooseAdapter(busy + idle.Replace("Vulkan1", "ROCm1"), unit, 0, 0).Id != "ROCm1")
+                    throw new Exception("GPU choice lost memory, device or override safeguards.");
+                Engine.CheckAdapter(output, selected);
+                checks.Add("PASS local GPU fit, busy cards, shared memory, VRAM limit, vision, RAM only, device IDs and fallback");
+            });
             Section(checks, "SmokeEngineBarred", delegate { SmokeEngineBarred(checks); });
             Section(checks, "SmokeLauncherGames", delegate { SmokeLauncherGames(checks, output); });
             Section(checks, "SmokeKeepsAppsOpen", delegate { SmokeKeepsAppsOpen(checks); });

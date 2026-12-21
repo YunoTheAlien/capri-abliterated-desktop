@@ -14,9 +14,31 @@ namespace CapriDesktop
             new Rectangle(1,558,502,435),new Rectangle(506,576,479,418),new Rectangle(995,531,541,468)
         };
 
-        // A traveller is one tile tall. Measure the opening from
-        // the beam to the sill, excluding the porch, steps and curtains.
+        // Small props use the original design unit. A walking actor including
+        // ears is nearly 1.5 cells high. Give the opening that much clearance.
         private const int DoorHeight=Unit*7/8;
+        private const int Opening=Unit*3/2;
+        private const string Trades="kyoto-trades", Homes="kyoto-homes";
+        private static readonly int[] TradeBeams={301,294,291,802,804,800};
+        private static readonly int[] HouseBeams={300,295,298,789,788,795};
+
+        // Same opening, steps and centre line in the preview, terrain and
+        // foreground. Different lots absorb the remaining depth in the roof.
+        private bool KyotoFront(Graphics g,int index,int at,Rectangle face)
+        {
+            int room=index==6 ? World.CottageRoom(at) : -1;
+            if (ShopFacade(g,index,room,face)) return true;
+            bool trade=index<3 || room>=DiveWorld.TownHall;
+            int id=index<3 ? index+3 : index<6 ? index-3 :
+                trade ? room-DiveWorld.TownHall : 3+(room-12)%3;
+            if ((uint)id>=6) return false;
+            Bitmap sheet=SnowSheet(trade ? Trades : Homes);
+            if (sheet==null || sheet.Width!=1536 || sheet.Height!=1024) return false;
+            int sill=trade ? (id<3 ? 424 : 937) : (id<3 ? 437 : 943);
+            int beam=(trade ? TradeBeams : HouseBeams)[id];
+            DoorScale(g,sheet,CottagePanel(id),beam,sill,index==5 ? 42 : 32,face);
+            return true;
+        }
         private static readonly Rectangle[] Rooftops={
             Rectangle.FromLTRB(15,12,504,536), Rectangle.FromLTRB(519,0,1008,536),
             Rectangle.FromLTRB(1016,12,1521,536), Rectangle.FromLTRB(5,544,499,1018),
@@ -71,10 +93,10 @@ namespace CapriDesktop
         private static void DoorScale(Graphics g,Bitmap art,Rectangle src,int a,int b,int step,Rectangle face)
         {
             int sill=face.Bottom-step;
-            int lintel=sill-DoorHeight;
+            int lintel=sill-Opening;
             g.DrawImage(art,new Rectangle(face.X,face.Y,face.Width,lintel-face.Y),
                 new Rectangle(src.X,src.Y,src.Width,a-src.Y),GraphicsUnit.Pixel);
-            g.DrawImage(art,new Rectangle(face.X,lintel,face.Width,DoorHeight),
+            g.DrawImage(art,new Rectangle(face.X,lintel,face.Width,Opening),
                 new Rectangle(src.X,a,src.Width,b-a),GraphicsUnit.Pixel);
             g.DrawImage(art,new Rectangle(face.X,sill,face.Width,face.Bottom-sill),
                 new Rectangle(src.X,b,src.Width,src.Bottom-b),GraphicsUnit.Pixel);
@@ -86,7 +108,7 @@ namespace CapriDesktop
         {
             Bitmap sheet=Picture("trades");
             if (sheet==null) return;
-            int x=face.Left+5,y=face.Bottom-DoorHeight-(index==5 ? 43 : 33);
+            int x=face.Left+5,y=face.Bottom-Opening-(index==5 ? 43 : 33);
             int w=40,h=55;
             Box(g,Color.FromArgb(66,38,22),x-4,y-3,50,5);
             Box(g,Color.FromArgb(171,111,63),x-4,y-3,50,1);
@@ -181,7 +203,7 @@ namespace CapriDesktop
                 case DiveWorld.Greenhouse:
                     id=0;
                     w=((turn&1)==0 ? 3 : 2)*Unit+12;
-                    h=(turn&1)==0 ? DoorHeight*3 : Unit*3+12;
+                    h=(turn&1)==0 ? Unit*3 : Unit*3+12;
                     break;
                 case DiveWorld.TownBoard: id=1; w=2*Unit; h=DoorHeight*9/5; break;
                 case "guidepost": id=2; w=DoorHeight; h=DoorHeight*3/2; break;
@@ -338,6 +360,7 @@ namespace CapriDesktop
 
         internal bool StreetIcon(Graphics g,string kind,Rectangle box,int turn)
         {
+            if (KyotoPiece(g,kind,box,turn,0,0,0)) return true;
             if (kind==DiveWorld.TeaTable) return TeaGarden(g,0,box,turn);
             if (kind=="lantern")
             {
@@ -362,8 +385,9 @@ namespace CapriDesktop
 
         // Retain the original footprint under every prop. All height grows
         // upwards from the feet. The placement preview uses these same anchors.
-        internal bool StreetProp(Graphics g,int at,string kind,Rectangle plot,int turn)
+        internal bool StreetProp(Graphics g,int at,string kind,Rectangle plot,int turn,int moving=0)
         {
+            if (FurnitureRow(kind)>=0 && KyotoPiece(g,kind,plot,turn,at,moving,plot.Width/World.Foot(kind,turn).Width)) return true;
             if (at!=0 && kind=="lantern" && World.Covered(at)) return false;
             if (kind==DiveWorld.TeaTable) return TeaGarden(g,at,plot,turn);
             if (kind=="cart" && Handcart(g,plot,turn)) return true;
@@ -837,7 +861,7 @@ namespace CapriDesktop
         private int[] waterGrain;
         private int[] WaterGrain()
         {
-            return waterGrain ?? (waterGrain=WaterSample(Picture("shallow-water"),Color.SteelBlue));
+            return waterGrain ?? (waterGrain=WaterSample(KyotoGround(3) ?? Picture("shallow-water"),Color.SteelBlue));
         }
 
         private static int WaterColour(int x,int y,int depth,bool spring,int[] sample)
@@ -1082,23 +1106,29 @@ namespace CapriDesktop
             {
                 Oval(g,shade,-62,-8,36,34);
                 Oval(g,shade,26,-8,36,34);
-                g.DrawImage(art,new Rectangle(-63,-26,37,49),TeaPieces[2],GraphicsUnit.Pixel);
-                g.DrawImage(art,new Rectangle(26,-26,37,49),TeaPieces[3],GraphicsUnit.Pixel);
+                DiningChair(g,new Rectangle(-63,-26,37,49),1,false);
+                DiningChair(g,new Rectangle(26,-26,37,49),3,false);
             }
             else
             {
                 Oval(g,shade,-18,-54,36,34);
                 Oval(g,shade,-18,30,36,34);
-                g.DrawImage(art,new Rectangle(-19,-69,38,51),TeaPieces[4],GraphicsUnit.Pixel);
+                DiningChair(g,new Rectangle(-19,-69,38,51),2,false);
             }
             DrawTeaTop(g,art,turn,snow);
-            if (!across) g.DrawImage(art,new Rectangle(-19,22,38,40),TeaPieces[5],GraphicsUnit.Pixel);
+            if (!across) DiningChair(g,new Rectangle(-19,22,38,40),0,false);
             g.Restore(state);
             return true;
         }
 
-        private static void DrawTeaTop(Graphics g,Bitmap art,int turn,bool snow)
+        private void DrawTeaTop(Graphics g,Bitmap art,int turn,bool snow)
         {
+            Bitmap fresh=Picture("kyoto-living");
+            if (fresh!=null && !snow && fresh.Width==1254 && fresh.Height==1254)
+            {
+                g.DrawImage(fresh,new Rectangle(-30,-32,60,58),FurnitureViews[40,turn&3],GraphicsUnit.Pixel);
+                return;
+            }
             var top=g.Save();
             if (turn>=2) g.ScaleTransform(-1,1);
             g.DrawImage(art,new Rectangle(-30,-32,60,58),TeaPieces[snow ? 1 : 0],GraphicsUnit.Pixel);
@@ -1147,7 +1177,7 @@ namespace CapriDesktop
             float scale=TeaScale*cell/Unit;
             g.ScaleTransform(scale,scale);
             g.SetClip(new Rectangle(-19,34,38,28),CombineMode.Intersect);
-            g.DrawImage(TeaSheet(),new Rectangle(-19,22,38,40),TeaPieces[5],GraphicsUnit.Pixel);
+            DiningChair(g,new Rectangle(-19,22,38,40),0,false);
             g.Restore(state);
         }
 

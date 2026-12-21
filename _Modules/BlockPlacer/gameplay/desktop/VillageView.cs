@@ -9,31 +9,167 @@ namespace BlockPlacer.Workshop;
 sealed partial class LandView
 {
     readonly ModelVisual3D villagers=new();
+    ModelVisual3D? trout;
+    internal void ShowTrout(OutingCue? cue){
+        if(cue is not {Company.Watching:true,Stop:{} dock} || cue.Together%2500 is <350 or >1650){
+            if(trout!=null)trout.Content=null;
+            return;
+        }
+        trout??=new();
+        if(!fauna.Children.Contains(trout))fauna.Children.Add(trout);
+        trout.Content??=CarryModel(new(Trout));
+        // Jump inside one of the two verified water cells. The mesh has
+        // no collision, pickup or wildlife record.
+        double t=(cue.Together%2500-350)/1300d;
+        int side=cue.Together/2500==1?-1:1;
+        var centre=trout.Content.Bounds;
+        var pose=Matrix3D.Identity;
+        pose.Translate(new(-centre.X-centre.SizeX/2,-centre.Y-centre.SizeY/2,-centre.Z-centre.SizeZ/2));
+        double scale=.43/centre.SizeX;
+        pose.Scale(new(scale,scale,scale));
+        pose.Rotate(new Quaternion(new(0,0,1),60-120*t));
+        pose.Rotate(new Quaternion(new(0,1,0),90));
+        pose.Translate(new(dock.X-.65,dock.Y-.18+3.6*t*(1-t),dock.Z+.5+side*.78+.32*(.5-t)));
+        trout.Transform=new MatrixTransform3D(pose);
+    }
+    internal readonly record struct Neighbour(Tenant Person,System.Numerics.Vector3 Centre,VillageLot? Home,Settlement? Town);
+    readonly List<Neighbour> visibleNeighbours=[];
+    internal IReadOnlyList<Neighbour> VisibleNeighbours=>visibleNeighbours;
+    internal Neighbour? Speaker(ExplorerState player,float range,int seat){
+        var eye=player.Eye();var aim=player.Direction();
+        Neighbour? found=null;
+        float limit=Math.Min(4,range);
+        foreach(var peer in visibleNeighbours){
+            if(!peer.Person.Named || !Neighbourhood.Available(land,peer.Person,peer.Centre,peer.Home,peer.Town,seat))continue;
+            if(Neighbourhood.Aimed(eye,aim,peer.Centre,ref limit))found=peer;
+        }
+        return found;
+    }
     double nextResidents;
+    Neighbourhood? street;
     internal void ShowNeighbours(ExplorerState player,double time){
-        if(time<nextResidents)return;
+        foreach(var trainee in drills.Values)trainee.Drill(time);
+        if(practice!=null && !practice.Animate(land,player,time,time>=nextResidents)){
+            practice=null;nextResidents=0;
+        }
+        if(time<nextResidents){
+            // Move residents already on screen between crowd scans.
+            for(int i=0;i<visibleNeighbours.Count;i++){
+                var peer=visibleNeighbours[i];
+                if(land.VisitPose(peer.Home,peer.Person,peer.Town) is {} visit){
+                    visibleNeighbours[i]=peer with{Centre=visit.Centre};
+                    var walker=(ModelVisual3D)villagers.Children[i];
+                    PlaceNeighbour(i,walker.Content,visit.Centre,visit.Angle);
+                    continue;
+                }
+                if(!peer.Person.CarriesSupplies || peer.Home is not {} post ||
+                    land.CourierPose(post,peer.Person) is not {} stride)continue;
+                visibleNeighbours[i]=peer with{Centre=stride.Centre};
+                var model=(ModelVisual3D)villagers.Children[i];
+                PlaceNeighbour(i,model.Content,stride.Centre,stride.Angle);
+            }
+            return;
+        }
         nextResidents=time+.25;
         if(!fauna.Children.Contains(villagers))fauna.Children.Add(villagers);
-        villagers.Children.Clear();
-        void Draw(Tenant person,Cell cell,double angle){
-            if(villagers.Children.Count>=16 || System.Numerics.Vector3.DistanceSquared(player.Feet,cell.Centre)>32*32 ||
-               land.Warded(cell,2,person.Look+1) || Valley.Solid(land.Block(cell)) ||
-               Valley.Solid(land.Block(cell+new Cell(0,1,0))) || !Valley.Solid(land.Block(cell+new Cell(0,-1,0))))return;
-            var pose=Matrix3D.Identity;
-            pose.Rotate(new Quaternion(new Vector3D(0,1,0),angle));
-            pose.Translate(new Vector3D(cell.X+.5,cell.Y,cell.Z+.5));
-            villagers.Children.Add(new ModelVisual3D{Content=NeighbourModel.Mesh(person,true),Transform=new MatrixTransform3D(pose)});
-        }
-        foreach(var lot in land.Lots){
-            if(villagers.Children.Count>=16)break;
-            foreach(var person in lot.Staff){
-                double facing=person.Call!=null || lot.WorkTime<3000?0:180;
-                if(land.Visiting(lot,person) is {Together:>=0 and <=12} v)facing=v.West==person.Identity?90:-90;
-                Draw(person,land.WorkerAt(lot,person),facing);
+        var models=villagers.Children;
+        visibleNeighbours.Clear();
+        void Draw(Neighbourhood.Candidate candidate){
+            var (person,cell,angle,home,town,_,_,delivery)=candidate;
+            var feet=candidate.Centre;
+            Model3D mesh;
+            if(practice is {} drill && drill.Person==person){
+                mesh=drill.Body;
+                angle=Math.Atan2(drill.Direction.X,drill.Direction.Z)*180/Math.PI;
+            }else if(candidate.Fishing){
+                mesh=HoldingPose(person,null,casting:true);
+            }else if(home!=null && person.Job==12 && land.DrillAt(home,person) is {} order &&
+                !player.Touches(cell) && !player.Touches(cell+new Cell(0,0,-1))){
+                bool magic=order==DrillOrder.Magic;
+                if(!drills.TryGetValue(person.Identity,out var trainee) || !ReferenceEquals(trainee.Person,person) ||
+                    trainee.Gear!=NeighbourModel.Gear(person) || trainee.Magic!=magic){
+                    drills[person.Identity]=trainee=new(person,magic);
+                    trainee.Drill(time);
+                }
+                trainee.Seen=time;mesh=trainee.Body;angle=180;
+            }else if(person.Call is {Trip:{Returning:false} walk} call && call.Elapsed==call.Travel){
+                mesh=walk.Kind==OutingKind.Fishing && !land.CanHoldRod(home,person) ||
+                    walk.Kind==OutingKind.Tea && land.OutingTea(home,person)==null
+                    ?NeighbourModel.Mesh(person,true):HoldingPose(person,walk.Kind);
+                angle=land.OutingFacing(cell,walk.Kind,player);
+            }else if(delivery!=null && home!=null && land.CourierTime(home) is >=2000 and <4000 &&
+                home.Deliveries?.GetValueOrDefault(person.Identity) is {} parcel){
+                mesh=HoldingPose(person,null,parcel.Item);
+            }else if(home!=null && land.ShiftProduct(home,person) is not Air and var product){
+                mesh=HoldingPose(person,null,product);
+            }else if(home!=null && land.CounterParcelAt(home,person) is not Air and var orderItem){
+                mesh=HoldingPose(person,null,orderItem);
+            }else{
+                mesh=NeighbourModel.Mesh(person,true);
+                if(person.Call is {Trip:{} travel} move){
+                    feet=travel.CentreAt(move.Elapsed);
+                    angle=Valley.WalkFacing(move);
+                }
             }
+            visibleNeighbours.Add(new(person,feet,home,town));
+            PlaceNeighbour(visibleNeighbours.Count-1,mesh,feet,angle);
         }
-        foreach(var town in land.Villages)
-            if(town.Arrival is {} guest && town.Manager!=null && villagers.Children.Count<16)Draw(guest,town.Centre+new Cell(0,0,1),0);
+        street??=new(land);
+        foreach(var item in street.Scan(player))Draw(item);
+        while(models.Count>visibleNeighbours.Count)models.RemoveAt(models.Count-1);
+        if(drills.Count>0)foreach(var id in drills.Where(x=>x.Value.Seen!=time).Select(x=>x.Key).ToArray())drills.Remove(id);
+        int props=0;
+        if(land.DisplayShelf(player.Feet) is {} shelf)PlaceProp(props++,ColonyBlocks.Shape(DecorOakBookcase),shelf);
+        foreach(var town in land.Villages)if(land.LightsAt(town,player.Feet) is {} display)ShowLanterns(display,ref props);
+        FinishMarkets(props);
+    }
+    // Poses arrive in distance order and can change slots on every packet.
+    // Keep only the visible identities. A change of outfit refreshes the
+    // model, while carried goods and drill motion are still read each time.
+    Dictionary<Guid,Tenant> sharedResidents=[],nextResidentsById=[];
+    internal void ShowResidents(ResidentPose[] nearby,long tick,MarketLights[]? markets=null,Cell? shelf=null){
+        if(!fauna.Children.Contains(villagers))fauna.Children.Add(villagers);
+        for(int i=0;i<nearby.Length;i++){
+            var pose=nearby[i];
+            if(!sharedResidents.TryGetValue(pose.Id,out var person) || person.Look!=pose.Look ||
+                person.Job!=pose.Job || person.Dye!=pose.Dye || !person.Armour.AsSpan().SequenceEqual(pose.Armour))
+                person=pose.Model();
+            nextResidentsById[pose.Id]=person;
+            Model3D mesh;
+            if(pose.Motion is {Drill:{} order} motion){
+                bool magic=order==DrillOrder.Magic;
+                if(!drills.TryGetValue(pose.Id,out var trainee) || trainee.Magic!=magic ||
+                    trainee.Person.Look!=person.Look || trainee.Gear!=NeighbourModel.Gear(person))
+                    drills[pose.Id]=trainee=new(person,magic);
+                if(motion.Started is {} start)trainee.Pose(Math.Clamp((tick-start)/1650f,0,1));
+                else trainee.Drill(tick*.001);
+                trainee.Seen=tick;mesh=trainee.Body;
+            }else if(pose.Motion is {} task)mesh=HoldingPose(person,task.Trip,task.Product!=Air?task.Product:task.Parcel,task.Casting);
+            else mesh=NeighbourModel.Mesh(person,true);
+            PlaceNeighbour(i,mesh,new(pose.X,pose.Y,pose.Z),pose.Angle);
+        }
+        sharedResidents.Clear();
+        (sharedResidents,nextResidentsById)=(nextResidentsById,sharedResidents);
+        if(drills.Count>0)foreach(var id in drills.Where(x=>x.Value.Seen!=tick).Select(x=>x.Key).ToArray())drills.Remove(id);
+        var models=villagers.Children;
+        while(models.Count>nearby.Length)models.RemoveAt(models.Count-1);
+        int props=0;
+        if(shelf is {} at)PlaceProp(props++,ColonyBlocks.Shape(DecorOakBookcase),at);
+        if(markets!=null)foreach(var display in markets)ShowLanterns(display,ref props);
+        FinishMarkets(props);
+    }
+    void PlaceNeighbour(int slot,Model3D mesh,System.Numerics.Vector3 feet,double angle){
+        var models=villagers.Children;
+        var pose=Matrix3D.Identity;
+        pose.Rotate(new Quaternion(new Vector3D(0,1,0),angle));
+        pose.Translate(new Vector3D(feet.X,feet.Y-.5,feet.Z));
+        if(slot==models.Count)models.Add(new ModelVisual3D{Content=mesh,Transform=new MatrixTransform3D(pose)});
+        else{
+            var model=(ModelVisual3D)models[slot];
+            if(model.Content!=mesh)model.Content=mesh;
+            var transform=(MatrixTransform3D)model.Transform;
+            if(transform.Matrix!=pose)transform.Matrix=pose;
+        }
     }
     sealed partial class Batch
     {

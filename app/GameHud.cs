@@ -75,7 +75,7 @@ namespace CapriDesktop
         internal static void Say(string line) { Say(line, 0); }
 
         // Her line in the reply box at this many letters a second, or her usual pace for 0.
-        internal static void Say(string line, double pace) { Run(delegate { if (Showing) { life.Say(line, pace); window.Wake(); } }); }
+        internal static void Say(string line, double pace) { Run(delegate { if (Showing) { life.Say(line, pace); window.Wake(); window.Announce(line, false); } }); }
 
         internal static void Hear(string words, bool thinking) { Run(delegate { if (Showing) { life.Hear(words, thinking); window.Wake(); } }); }
 
@@ -85,7 +85,7 @@ namespace CapriDesktop
         // Keeps her line up this many seconds more, for as long as her voice goes on.
         internal static void Hold(double seconds) { Run(delegate { if (Showing) life.Hold(seconds); }); }
 
-        internal static void Clear() { Run(delegate { if (Showing) { life.Clear(); window.Wake(); } }); }
+        internal static void Clear() { Run(delegate { if (Showing) { life.Clear(); window.ResetAnnouncement(); window.Wake(); } }); }
 
         // Her mouth from her voice, 0 shut to 4 wide, or -1 for none.
         internal static void Mouth(int shape) { Run(delegate { if (Showing && life.Mouth(shape)) window.Wake(); }); }

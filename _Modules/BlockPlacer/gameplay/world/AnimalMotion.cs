@@ -56,7 +56,7 @@ public sealed partial class Wildlife
         }
         if(a.Falling && a.Drift!=default && land.Block(c)!=Water){
             var next=a.Feet+a.Drift*.1f;
-            if(ClearFlight(land,next,a.Form,p)){
+            if(CanRoam(land,a,c,Cell.At(next)) && ClearFlight(land,next,a.Form,p)){
                 a.Feet=next;
                 c=Cell.At(next);
             }else a.Drift=default;
@@ -129,6 +129,7 @@ public sealed partial class Wildlife
             if(p.Touches(to))return false;
             if(a.Form.Radius>.5f && from.X==to.X && from.Z==to.Z && !Fits(land,next,a.Form))return false;
             if(from.X!=to.X || from.Z!=to.Z){
+                if(!CanRoam(land,a,from,to))return false;
                 if(from.X!=to.X && from.Z!=to.Z &&
                     (!Free(land,to.X,to.Y,from.Z) || !Free(land,from.X,to.Y,to.Z)))return false;
                 if(!Walkable(land,next,a.Form,out float floor,swim:true)){

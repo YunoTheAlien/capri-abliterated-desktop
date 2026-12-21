@@ -224,7 +224,7 @@ namespace CapriDesktop
         {
             try
             {
-                HttpWebRequest asking = (HttpWebRequest)WebRequest.Create(Art + "plugged.gif");
+                HttpWebRequest asking = NetPolicy.Open(NetPolicy.Web, Art + "plugged.gif");
                 asking.Method = "HEAD";
                 asking.Timeout = Wait;
                 using (HttpWebResponse answer = (HttpWebResponse)asking.GetResponse()) return answer.StatusCode == HttpStatusCode.OK;

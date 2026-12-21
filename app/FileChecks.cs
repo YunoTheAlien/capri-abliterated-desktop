@@ -79,7 +79,17 @@ namespace CapriDesktop
             byte[] carried = Mods.CarriedHerPack();
             if (carried == null) throw new Exception("Her own pack isn't carried in the exe.");
             string packed = PackEntry(carried, Brain.PersonalityName);
-            if (packed == null || packed.Replace("\r\n", "\n") != Brain.PersonalityFile.Replace("\r\n", "\n")) wrong.Add("her pack's personality.md isn't her stock one");
+            // The pack adds two sections for growing lines. Check both and compare every other byte of the stock text.
+            string stock = Brain.PersonalityFile.Replace("\r\n", "\n");
+            string actual = (packed ?? "").Replace("\r\n", "\n");
+            bool found;
+            foreach (string heading in new[] { WornModel.BackgroundHeading, WornModel.TalkHeading })
+            {
+                string section = WornModel.Section(actual, heading, out found);
+                if (!found || string.IsNullOrWhiteSpace(section)) wrong.Add("her pack is missing " + heading);
+                else actual = actual.Replace("## " + heading + "\n\n" + section + "\n\n", "");
+            }
+            if (actual != stock) wrong.Add("her pack's personality.md isn't her stock one");
             string packLore = PackEntry(carried, "lore.md");
             if (string.IsNullOrEmpty(packLore)) wrong.Add("her pack carries no lore.md");
             if (Array.IndexOf(typeof(Mods).Assembly.GetManifestResourceNames(), "Capri.Lore.md.gz") >= 0) wrong.Add("the exe still carries a copy of her stories of its own");

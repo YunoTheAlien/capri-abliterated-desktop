@@ -84,7 +84,7 @@ namespace CapriDesktop
             List<string> places = new List<string> { folder };
             foreach (string type in TypeFolders) places.Add(Path.Combine(folder, type));
             string apps = Path.Combine(folder, PluginsApps);
-            if (Directory.Exists(apps)) foreach (string app in Directory.GetDirectories(apps)) if (!Templates(app)) places.Add(app);
+            if (Directory.Exists(apps)) foreach (string app in Directory.GetDirectories(apps)) if (!ReservedApp(app)) places.Add(app);
             foreach (string place in places)
             {
                 if (!Directory.Exists(place)) continue;
@@ -154,6 +154,19 @@ namespace CapriDesktop
         // A templates folder holds loose templates to copy, never mods.
         internal static bool Templates(string place) { return string.Equals(Path.GetFileName((place ?? "").TrimEnd(Path.DirectorySeparatorChar)), ModTemplates.FolderName, StringComparison.OrdinalIgnoreCase); }
 
+        // Decision 641: the shared library is a sibling of apps, never an app or a mod source.
+        internal const string SharedAppFolder = "_Shared";
+        internal static bool ReservedApp(string place)
+        {
+            return Templates(place) || string.Equals(Path.GetFileName(place), SharedAppFolder, StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static bool InSharedApp(string mods, string path)
+        {
+            string root = Path.GetFullPath(Path.Combine(mods, PluginsApps, SharedAppFolder)) + Path.DirectorySeparatorChar;
+            return Path.GetFullPath(path).StartsWith(root, StringComparison.OrdinalIgnoreCase);
+        }
+
         // The folder holding a mod's file or data by that id, or null when none does.
         internal static string Located(string modsFolder, string id)
         {
@@ -163,7 +176,7 @@ namespace CapriDesktop
                 if (Has(place, id)) return place;
             }
             string apps = Path.Combine(modsFolder, PluginsApps);
-            try { if (Directory.Exists(apps)) foreach (string app in Directory.GetDirectories(apps)) if (!Templates(app) && Has(app, id)) return app; }
+            try { if (Directory.Exists(apps)) foreach (string app in Directory.GetDirectories(apps)) if (!ReservedApp(app) && Has(app, id)) return app; }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             return Has(modsFolder, id) ? modsFolder : null;

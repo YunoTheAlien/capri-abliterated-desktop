@@ -30,27 +30,30 @@ public sealed partial class WorkshopWindow
             refresh();
         }));
     }
+    static ScrollViewer RoleMenu(int selected,Action<int> choose){
+        var jobs=new StackPanel();
+        for(int i=0;i<VillagePlan.Roles.Length;i++){
+            int job=i;
+            var option=VillageButton(VillagePlan.Roles[job],()=>choose(job),selected==job);
+            option.Height=32;
+            System.Windows.Automation.AutomationProperties.SetName(option,"Choose "+VillagePlan.Roles[job]+", role");
+            jobs.Children.Add(option);
+        }
+        var options=new ScrollViewer{Content=jobs,Height=246,CanContentScroll=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        options.ScrollToVerticalOffset(Math.Max(0,selected-3));return options;
+    }
     void ProfilePortrait(StackPanel centre,Tenant person,VillageLot? lot,bool manage,bool tenants,Action refresh,bool recruit=false){
         centre.Children.Add(SectionBand(person.Name.ToUpperInvariant()));
         if(choosingJob && manage && lot!=null){
-            var jobs=new StackPanel();
-            for(int i=0;i<VillagePlan.Roles.Length;i++){
-                int job=i;
-                var option=VillageButton(VillagePlan.Roles[job],()=>{
-                    if(recruit)hiring=job;
-                    else{
-                        int spot=lot.Staff.IndexOf(person);
-                        var assigned=person with{Job=job};lot.Staff[spot]=assigned;
-                        if(tenants)visiting=assigned;
-                    }
-                    choosingJob=false;refresh();
-                },person.Job==job);
-                option.Height=32;
-                System.Windows.Automation.AutomationProperties.SetName(option,"Choose "+VillagePlan.Roles[job]+", role");
-                jobs.Children.Add(option);
-            }
-            var options=new ScrollViewer{Content=jobs,Height=246,CanContentScroll=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-            options.ScrollToVerticalOffset(Math.Max(0,person.Job-3));centre.Children.Add(options);
+            centre.Children.Add(RoleMenu(person.Job,job=>{
+                if(recruit)hiring=job;
+                else{
+                    int spot=lot.Staff.IndexOf(person);
+                    var assigned=person with{Job=job};lot.Staff[spot]=assigned;
+                    if(tenants)visiting=assigned;
+                }
+                choosingJob=false;refresh();
+            }));
         }else{
             centre.Children.Add(ResidentPortrait(person));
         }
@@ -79,8 +82,11 @@ public sealed partial class WorkshopWindow
             return;
         }
         info.Children.Add(SectionBand("BUILDING",town.Name));
-        if(lot==null)info.Children.Add(Compact("Unassigned",14,muted));
-        else{
+        if(lot==null){
+            info.Children.Add(Compact("Unassigned",14,muted));
+            if(Land.BetweenJobs(town,person,Walker.Feet) is {} meet)
+                info.Children.Add(Compact($"Meet   {meet.X}, {meet.Y}, {meet.Z}",13,gold));
+        }else{
             var parcel=lot.Parcel;
             var overview=TableLine(103,0);
             At(overview,0,PlanThumbnail(parcel.Plan,parcel.Design,refresh,96,60));
@@ -107,26 +113,29 @@ public sealed partial class WorkshopWindow
         int n=person.Hearts[Seat];
         bool married=Walker.Spouse==person.Identity;
         info.Children.Add(SectionBand("RELATIONSHIP",married?"Married":person.Dates[Seat]>0?"Dating":n>=4?"Close friends":n>=2?"Friends":"Acquaintances"));
-        var relationship=TableLine(99,0);
-        At(relationship,0,Text(new string('♥',n)+new string('♡',5-n),18,gold,true));
-        if(married)At(relationship,1,ConfirmAction("Separate","Confirm",()=>{Walker.Separate();refresh();}));
-        else if(lot!=null){
-            bool propose=n==5 && Walker.Spouse==null && !journey!.Players.Any(p=>p.Spouse==person.Identity);
+        var relationship=TableLine(person.Named?136:99,0);
+        At(relationship,0,new Viewbox{StretchDirection=StretchDirection.DownOnly,
+            Child=Text(new string('♥',n)+new string('♡',person.HeartLimit-n),18,gold,true)});
+        if(married && person.Named)
+            At(relationship,1,VillageButton("Separate",()=>Talk(lot,person,refresh,"Separate")));
+        else if(married)At(relationship,1,ConfirmAction("Separate","Confirm",()=>{Walker.Separate();refresh();}));
+        else if(lot!=null || person.Named){
+            bool propose=n>=Tenant.ProposalHearts && Walker.Spouse==null && !journey!.Players.Any(p=>p.Spouse==person.Identity);
             int wait=person.NextVisit[Seat];
-            var visit=VillageButton(propose?"Propose":wait>0?$"Visit in {(wait+999)/1000}s":person.Named && n>=2?"Visit":"Say hello",()=>{
-                if(!propose && person.Named){Talk(lot,person,refresh);return;}
+            var visit=VillageButton(propose?"Propose":wait>0?person.Named?"Talk":$"Visit in {(wait+999)/1000}s":person.Named && n>=2?"Visit":"Say hello",()=>{
+                if(person.Named){Talk(lot,person,refresh,propose?"Propose":null);return;}
                 if(propose?Land.Marry(lot,person,journey!.Players,Seat):Land.VisitTenant(lot,person,Seat))refresh();
             },propose);
-            visit.IsEnabled=(propose || wait==0) && !Valley.Sheltering(lot);
+            visit.IsEnabled=(person.Named || propose || wait==0) && (lot==null || !Valley.Sheltering(lot));
             At(relationship,1,visit);
         }
         info.Children.Add(relationship);
-        if(person.Named && lot!=null && (married || n==5) && person.NextVisit[Seat]==0 && !Valley.Sheltering(lot))
+        if(person.Named && (married || n>=Tenant.ProposalHearts) && (lot==null || !Valley.Sheltering(lot)))
             info.Children.Add(VillageButton("Spend time",()=>Talk(lot,person,refresh)));
-        var call=VillageButton(person.Call==null?"Call":"Send back",()=>{
+        var call=VillageButton(person.Call is {Evening:null}?"Send back":"Call",()=>{
             if(!manage || lot==null)return;
             siteMessage="";
-            if(person.Call!=null)Land.EndCall(lot,person,Seat);
+            if(person.Call is {Evening:null})Land.EndCall(lot,person,Seat);
             else if(Land.CallVillagers(town,Seat,person)==0)siteMessage="Unable to reach the meeting point";
             refresh();
         });
@@ -137,7 +146,7 @@ public sealed partial class WorkshopWindow
         }
         if(person.Call is {} summons){
             var meeting=TableLine(116,0);
-            string state=summons.Elapsed>=summons.Travel?(summons.ToPlayer?"Arrived":"At meeting point"):"On the way";
+            string state=summons.HomeTask??(summons.Elapsed>=summons.Travel?(summons.ToPlayer?"Arrived":"At meeting point"):"On the way");
             At(meeting,0,Compact(state,13,gold));At(meeting,1,call);
             info.Children.Add(meeting);
         }else info.Children.Add(call);

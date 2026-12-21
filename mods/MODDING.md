@@ -616,4 +616,4 @@ starts, the keys it takes and any website it connects to.
 - [hello-code.capri-code](hello-code.capri-code) answers "mod check".
 - [hooks-tour.capri-code](hooks-tour.capri-code) grows or shrinks her when asked, counts head pats, draws a heart over her head, and adds a menu item and options.
 - [startup-intros.capri-code](startup-intros.capri-code) plays a startup intro.
-- [template](template/README.md) is a drop-in pack with every kind of part, and a code mod with a switch.
+- [template](templates/README.md) is a drop-in pack with every kind of part, and a code mod with a switch.

@@ -17,6 +17,9 @@ namespace CapriDesktop
         private readonly List<ChessUndo> played = new List<ChessUndo>();
         private int? expected;
 
+        internal bool CanReview { get { return Result != 0 && played.Count > 0; } }
+        internal ChessReplay Replay() { return CanReview ? new ChessReplay(Board.Copy(), played.ToArray()) : null; }
+
         internal ChessGame(MiniScore score, string level, string side)
         {
             Score = score;
@@ -123,6 +126,51 @@ namespace CapriDesktop
         }
     }
 
+    // Reverse the actual undo records on a private copy, including the starting FEN and repetition history.
+    internal sealed class ChessReplay
+    {
+        internal readonly ChessPosition Board;
+        private readonly ChessUndo[] moves;
+        internal readonly string[] Notes;
+        internal int At { get; private set; }
+        internal int Count { get { return moves.Length; } }
+        internal ChessMove Last { get { return At == 0 ? new ChessMove(-1, -1, 0) : moves[At - 1].Move; } }
+
+        internal ChessReplay(ChessPosition board, ChessUndo[] played)
+        {
+            Board = board;
+            moves = played;
+            At = Count;
+            Notes = new string[Count + 1];
+            Notes[0] = "Starting position";
+        }
+
+        internal void Seek(int index)
+        {
+            index = Math.Max(0, Math.Min(Count, index));
+            while (At > index) Board.Pop(moves[--At]);
+            while (At < index) Board.Push(moves[At++].Move, true);
+        }
+
+        internal ChessWork Analyse()
+        {
+            if (Notes[At] != null) return null;
+            ChessPosition before = Board.Copy();
+            before.Pop(moves[At - 1]);
+            return ChessWork.Start(before, "normal", 0, Last);
+        }
+
+        internal static string Verdict(ChessChoice choice)
+        {
+            if (choice == null || !choice.PlayedScore.HasValue || choice.Depth == 0) return "No evaluation";
+            int loss = choice.Score - choice.PlayedScore.Value;
+            if (loss <= 12) return "Best move";
+            string grade = choice.Score >= ChessSearch.Mate - 128 && choice.PlayedScore < ChessSearch.Mate - 128 ? "Missed mate" :
+                loss <= 70 ? "Good" : loss <= 150 ? "Inaccuracy" : loss <= 300 ? "Mistake" : "Blunder";
+            return grade + "   /   Best " + choice.Move.Text;
+        }
+    }
+
     internal static class ChessLines
     {
         internal static readonly string[][] Lines =
@@ -159,6 +207,22 @@ namespace CapriDesktop
         private readonly Random dice = new Random();
         private ChessWork work;
         private bool hintWork, hintAfter, placing, dragging;
+        internal ChessReplay Review { get; private set; }
+
+        private void ReviewAt(int at)
+        {
+            Cancel();
+            Review.Seek(at);
+            work = Review.Analyse();
+            Redraw();
+        }
+
+        private void LeaveReview()
+        {
+            Cancel();
+            Review = null;
+            Redraw();
+        }
         private int selected = -1, held = -1, promotionFrom = -1, promotionTo = -1;
         private float scale = 1;
         private Point down;
@@ -239,6 +303,11 @@ namespace CapriDesktop
         {
             PointF at = new PointF(point.X / scale, point.Y / scale);
             if (Button(128).Contains(at)) return 128;
+            if (Review != null)
+            {
+                for (int button = 129; button <= 132; button++) if (Button(button).Contains(at)) return button;
+                return -1;
+            }
             for (int button = 129; button <= 135; button++) if (Button(button).Contains(at)) return button;
             if (promotionFrom >= 0)
             {
@@ -252,6 +321,14 @@ namespace CapriDesktop
         internal void Command(string action, string level, string side)
         {
             if (action == "close") { Close(); return; }
+            if (action == "review")
+            {
+                if (!Game.CanReview) return;
+                Review = Game.Replay();
+                ReviewAt(1);
+                return;
+            }
+            if (Review != null) LeaveReview();
             if (action == "hint")
             {
                 if (Game.Result != 0) { note = Game.Status; Redraw(); return; }
@@ -292,6 +369,13 @@ namespace CapriDesktop
         private void FinishWork()
         {
             if (work == null || !work.Done) return;
+            if (Review != null)
+            {
+                Review.Notes[Review.At] = ChessReplay.Verdict(work.Choice);
+                work = null;
+                Redraw();
+                return;
+            }
             ChessWork finished = work;
             bool helping = hintWork, nextHint = hintAfter;
             work = null; hintAfter = false;
@@ -350,6 +434,15 @@ namespace CapriDesktop
         private void Press(int part)
         {
             if (part == 128) { Close(); return; }
+            if (Review != null)
+            {
+                if (part == 129) ReviewAt(0);
+                if (part == 130) ReviewAt(Review.At - 1);
+                if (part == 131) ReviewAt(Review.At + 1);
+                if (part == 132) LeaveReview();
+                return;
+            }
+            if (part == 131 && Game.CanReview) { Command("review", null, null); return; }
             if (part >= 129 && part <= 132) { Command(new[] { "undo", "again", "hint", "resign" }[part - 129], null, null); return; }
             if (part >= 133 && part <= 135) { Command("level", new[] { "easy", "normal", "hard" }[part - 133], null); return; }
             if (part >= 140 && part <= 143 && promotionFrom >= 0) { Play(promotionFrom, promotionTo, new[] { 5, 4, 3, 2 }[part - 140]); return; }
@@ -365,7 +458,7 @@ namespace CapriDesktop
             Activate(); down = e.Location; dragging = false;
             held = PartAt(e.Location);
             Capture = held >= 0;
-            if (held >= 0 && held < 128 && Game.Board.Cells[held] * Game.You > 0 && Game.Board.Turn == Game.You) { selected = held; Redraw(); }
+            if (Game.Result == 0 && held >= 0 && held < 128 && Game.Board.Cells[held] * Game.You > 0 && Game.Board.Turn == Game.You) { selected = held; Redraw(); }
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -386,16 +479,26 @@ namespace CapriDesktop
         }
 
         protected override void OnMouseCaptureChanged(EventArgs e) { if (!Capture) { held = -1; dragging = false; } base.OnMouseCaptureChanged(e); }
-        protected override bool ProcessCmdKey(ref Message message, Keys keyData) { if (keyData == Keys.Escape) { Close(); return true; } return base.ProcessCmdKey(ref message, keyData); }
+        protected override bool ProcessCmdKey(ref Message message, Keys keyData)
+        {
+            if (Review != null)
+            {
+                if (keyData == Keys.Escape) { LeaveReview(); return true; }
+                if (keyData == Keys.Left || keyData == Keys.Right) { ReviewAt(Review.At + (keyData == Keys.Left ? -1 : 1)); return true; }
+                if (keyData == Keys.Home || keyData == Keys.End) { ReviewAt(keyData == Keys.Home ? 0 : Review.Count); return true; }
+            }
+            if (keyData == Keys.Escape) { Close(); return true; }
+            return base.ProcessCmdKey(ref message, keyData);
+        }
         internal void ClickAt(Point point) { OnMouseDown(new MouseEventArgs(MouseButtons.Left, 1, point.X, point.Y, 0)); OnMouseUp(new MouseEventArgs(MouseButtons.Left, 1, point.X, point.Y, 0)); }
         internal void DragTo(Point from, Point to) { OnMouseDown(new MouseEventArgs(MouseButtons.Left, 1, from.X, from.Y, 0)); OnMouseMove(new MouseEventArgs(MouseButtons.Left, 0, to.X, to.Y, 0)); OnMouseUp(new MouseEventArgs(MouseButtons.Left, 1, to.X, to.Y, 0)); }
 
         private void Redraw()
         {
-            if (!IsDisposed) Present(Render(Game, scale, selected, legal, hint, promotionFrom >= 0, note), Location);
+            if (!IsDisposed) Present(Render(Game, scale, selected, legal, hint, promotionFrom >= 0, note, Review), Location);
         }
 
-        internal static Bitmap Render(ChessGame game, float scale, int selected, List<ChessMove> legal, ChessMove hint, bool promotion, string note)
+        internal static Bitmap Render(ChessGame game, float scale, int selected, List<ChessMove> legal, ChessMove hint, bool promotion, string note, ChessReplay review = null)
         {
             Bitmap bitmap = new Bitmap((int)Math.Round(Wide * scale), (int)Math.Round(Tall * scale));
             using (Graphics paint = Graphics.FromImage(bitmap))
@@ -408,29 +511,38 @@ namespace CapriDesktop
                 using (GraphicsPath clip = Neon.Cut(new RectangleF(0, 0, Wide - 1, Tall - 1), 20, 5, 20, 5)) paint.SetClip(clip);
                 CityLook.Backdrop(paint, new Size(Wide, Tall), 250);
                 CityLook.Frame(paint, new Size(Wide, Tall), 1, 20, 5, 55, 20);
-                Words(paint, "CHESS", title, CityLook.Rose, new RectangleF(24, 22, 300, 32), false);
+                Words(paint, review == null ? "CHESS" : "CHESS  /  REVIEW", title, CityLook.Rose, new RectangleF(24, 22, 300, 32), false);
                 Words(paint, "X", body, CityLook.Rose, Button(128), true);
                 Words(paint, "SESSION  /  " + game.Score.Text, small, CityLook.Cyan, new RectangleF(24, 65, 430, 24), false);
                 Words(paint, "YOU  /  " + (game.You == 1 ? "WHITE" : "BLACK"), small, CityLook.White, new RectangleF(24, 101, 180, 24), false);
-                for (int level = 0; level < 3; level++)
+                if (review != null)
+                {
+                    Words(paint, review.At + " / " + review.Count + (review.At == 0 ? "" : "    " + review.Last.Text), body, CityLook.Cyan, new RectangleF(208, 99, 248, 24), true);
+                    note = review.Notes[review.At] ?? "Analysing…";
+                    selected = -1;
+                    hint = new ChessMove(-1, -1, 0);
+                }
+                else for (int level = 0; level < 3; level++)
                 {
                     string name = new[] { "easy", "normal", "hard" }[level];
                     Panel(paint, Button(133 + level), name == game.Level);
                     Words(paint, name.ToUpperInvariant(), small, name == game.Level ? CityLook.Cyan : CityLook.Faint, Button(133 + level), true);
                 }
-                int checkedKing = game.Board.Check ? game.Board.Turn == 1 ? game.Board.WhiteKing : game.Board.BlackKing : -1;
+                ChessPosition board = review == null ? game.Board : review.Board;
+                ChessMove previous = review == null ? game.LastMove : review.Last;
+                int checkedKing = board.Check ? board.Turn == 1 ? board.WhiteKing : board.BlackKing : -1;
                 for (int square = 0; square < 128; square++)
                 {
                     if (!ChessPosition.On(square)) { square += 7; continue; }
                     RectangleF tile = Tile(square, game.You);
                     using (Brush fill = new SolidBrush(((square + square / 16) & 1) == 0 ? CityLook.Well : Neon.Tone(43, 38, 51))) paint.FillRectangle(fill, tile);
-                    if (game.LastMove.From == square || game.LastMove.To == square)
+                    if (previous.From == square || previous.To == square)
                         using (Brush last = new SolidBrush(Color.FromArgb(42, CityLook.Cyan))) paint.FillRectangle(last, tile);
                     if (checkedKing == square)
                         using (Brush danger = new SolidBrush(Color.FromArgb(110, CityLook.Hot))) paint.FillRectangle(danger, tile);
                     if (selected == square || hint.To == square)
                         using (Pen edge = new Pen(CityLook.Cyan, 2)) paint.DrawRectangle(edge, tile.X + 2, tile.Y + 2, tile.Width - 4, tile.Height - 4);
-                    int piece = game.Board.Cells[square];
+                    int piece = board.Cells[square];
                     if (piece != 0) Piece(paint, piece, tile);
                     bool target = false;
                     if (game.Result == 0 && game.Board.Turn == game.You)
@@ -447,7 +559,8 @@ namespace CapriDesktop
                     Words(paint, (game.You == 1 ? 8 - coordinate : coordinate + 1).ToString(), small, CityLook.Faint, new RectangleF(9, 132 + coordinate * 52, 20, 52), true);
                 }
                 Words(paint, string.IsNullOrEmpty(note) ? game.Status : note, body, game.Result == 2 ? CityLook.Rose : CityLook.White, new RectangleF(24, 563, 434, 24), false);
-                string[] buttons = { "UNDO", "NEW GAME", "HINT", "RESIGN" };
+                string[] buttons = review != null ? new[] { "START", "PREV", "NEXT", "DONE" } :
+                    new[] { "UNDO", "NEW GAME", game.CanReview ? "REVIEW" : "HINT", "RESIGN" };
                 for (int action = 0; action < buttons.Length; action++)
                 {
                     Panel(paint, Button(129 + action), false);

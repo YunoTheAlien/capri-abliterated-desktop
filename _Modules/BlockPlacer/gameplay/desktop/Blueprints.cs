@@ -6,12 +6,27 @@ namespace BlockPlacer.Workshop;
 
 public sealed partial class WorkshopWindow
 {
-    enum BuildBranch { Blocks,Structures,Rail }
+    enum BuildBranch { Blocks,Structures,Rail,Terrain }
     BuildBranch buildBranch;
     bool planTreeOpen=true;
     int planOwner;
     string blueprintQuery="",blueprintCategory="";
     Tile plan=Tile.Table;
+    // Home also opens this catalogue. Browsing must never equip or issue
+    // a tool. Bind the hammer only when a placement is actually selected.
+    Button Placement(Button button){
+        if(!CanBind(Tile.BuilderHammer)){
+            button.IsEnabled=false;
+            button.ToolTip="Carry a builder hammer to place a plan";
+            ToolTipService.SetShowOnDisabled(button,true);
+        }
+        return button;
+    }
+    void StartPlacement(bool structure=false){
+        placeStructure=structure;
+        Walker.Equip(Tile.BuilderHammer);
+        Changed();Navigate(ActionId.Resume);
+    }
     static Button TreeBranch(string label,FrameworkElement picture,bool selected,bool child,bool expanded,Action click){
         var line=TableLine(27,0,15);
         At(line,0,picture);At(line,1,Compact(label,14,bright,true));
@@ -26,6 +41,7 @@ public sealed partial class WorkshopWindow
         return button;
     }
     void Blueprints(){
+        if(!Walker.Creative && buildBranch==BuildBranch.Terrain)buildBranch=BuildBranch.Blocks;
         var body=new StackPanel{Width=792};
         var head=new DockPanel();
         var close=CloseScreen();DockPanel.SetDock(close,Dock.Right);head.Children.Add(close);
@@ -36,6 +52,8 @@ public sealed partial class WorkshopWindow
         hint.Children.Add(Sprite("build-directory",8,18));hint.Children.Add(Compact("Search plans",13,muted));
         find.Children.Add(hint);DockPanel.SetDock(find,Dock.Right);head.Children.Add(find);
         head.Children.Add(Heading("BUILD","Build"));body.Children.Add(head);
+        if(!CanBind(Tile.BuilderHammer))
+            body.Children.Add(Compact("Preview only   ·   Carry a builder hammer to place a plan",14,gold,true));
         var columns=TableLine(170,0,226);columns.Height=340;body.Children.Add(columns);
         var groups=new StackPanel();var items=new WrapPanel();var details=new DockPanel();
         var catalogue=new DockPanel();
@@ -48,20 +66,31 @@ public sealed partial class WorkshopWindow
             int id=i;
             var line=Line();line.Children.Add(Sprite("build-directory",i+3,23));
             line.Children.Add(Compact(labels[i],13,bright,true));
-            var owner=OptionButton(line,()=>{planOwner=id;Blueprints();},i==planOwner);
+            var owner=OptionButton(line,()=>{
+                planOwner=id;
+                if(id!=0 && buildBranch==BuildBranch.Structures)blueprintCategory="Saved";
+                Blueprints();
+            },i==planOwner);
             owners.Children.Add(owner);
         }
         var scroll=new ScrollViewer{Content=items,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         catalogue.Children.Add(scroll);
-        void Branch(string label,FrameworkElement picture,bool selected,bool child,bool expanded,Action click)=>
-            groups.Children.Add(TreeBranch(label,picture,selected,child,expanded,click));
+        void Branch(string label,FrameworkElement picture,bool selected,bool child,bool expanded,Action click){
+            var button=TreeBranch(label,picture,selected,child,expanded,click);
+            if(buildBranch==BuildBranch.Structures && planTreeOpen)button.Height=32;
+            groups.Children.Add(button);
+        }
         void Expand(BuildBranch branch){
             planTreeOpen=buildBranch!=branch || !planTreeOpen;
-            if(buildBranch!=branch){blueprintCategory="";blueprintQuery="";}
+            if(buildBranch!=branch){
+                blueprintCategory=branch==BuildBranch.Structures && planOwner!=0?"Saved":"";
+                blueprintQuery="";
+            }
             buildBranch=branch;Blueprints();
         }
         bool blocks=buildBranch==BuildBranch.Blocks,structures=buildBranch==BuildBranch.Structures;
+        bool saved=structures && blueprintCategory=="Saved";
         bool rail=buildBranch==BuildBranch.Rail;
         Branch("Multiblocks",Sprite("build-directory",1,24),blocks,false,blocks && planTreeOpen,()=>Expand(BuildBranch.Blocks));
         if(blocks && planTreeOpen){
@@ -77,14 +106,17 @@ public sealed partial class WorkshopWindow
         Branch("Structures",Sprite("build-directory",2,24),structures,false,structures && planTreeOpen,()=>Expand(BuildBranch.Structures));
         if(structures && planTreeOpen){
             void Group(string name,int first,Tile icon){
-                bool active=StructureFirst==first;
+                bool active=!saved && StructureFirst==first;
                 Branch(name,ItemArt(icon,26),active,true,false,()=>{
-                    structureDesign=first;blueprintQuery="";Blueprints();
+                    structureDesign=first;blueprintQuery=blueprintCategory="";planOwner=0;Blueprints();
                 });
             }
             Group("Village",0,Tile.Letterbox);
             Group("Colony",VillagePlan.Colony,Tile.VillageSign);
             Group("District",VillagePlan.District,Tile.DecorOakShingles);
+            Branch("Saved",ItemArt(Tile.BuilderHammer,24),saved,true,false,()=>{
+                blueprintCategory="Saved";blueprintQuery="";Blueprints();
+            });
         }
         Branch("Rail",ItemArt(Tile.FreightRail,24),rail,false,rail && planTreeOpen,()=>Expand(BuildBranch.Rail));
         if(rail && planTreeOpen){
@@ -96,10 +128,18 @@ public sealed partial class WorkshopWindow
             RailGroup("Tracks",ItemArt(Tile.FreightRail,26),"Tracks");
             RailGroup("Signals",LandView.RailPreview(RailPlan.Signal,26),"Signals");
         }
+        bool terrain=buildBranch==BuildBranch.Terrain;
+        if(Walker.Creative)Branch("Terrain",ItemArt(Tile.Grass,24),terrain,false,false,()=>{
+            planOwner=0;Expand(BuildBranch.Terrain);
+        });
+        if(terrain)owners.Visibility=Visibility.Collapsed;
         void Filter(){
             blueprintQuery=search.Text;
             hint.Visibility=blueprintQuery.Length==0?Visibility.Visible:Visibility.Collapsed;
             if(rail){RailChoices(items,details);return;}
+            if(terrain){BrushChoices(items,details);return;}
+            if(saved){PrintChoices(items,details);return;}
+            if(blocks){MultiblockChoices();return;}
             foreach(FrameworkElement b in items.Children)
                 b.Visibility=planOwner==0 && ((string)b.Tag).Contains(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)
                     ?Visibility.Visible:Visibility.Collapsed;
@@ -125,7 +165,7 @@ public sealed partial class WorkshopWindow
             tile.ToolTip=title;tile.Tag=title;items.Children.Add(tile);
             OfferBinding(tile,item);
         }
-        if(structures){
+        if(structures && !saved){
             StructureChoices(items,details);
             items.SizeChanged+=(_,_)=>{
                 var active=(FrameworkElement)items.Children[structureDesign-StructureFirst];
@@ -134,19 +174,23 @@ public sealed partial class WorkshopWindow
                 if(top<scroll.VerticalOffset || top+active.ActualHeight>scroll.VerticalOffset+scroll.ViewportHeight)
                     scroll.ScrollToVerticalOffset(Math.Max(0,top-active.ActualHeight));
             };
-        }else if(blocks){
+        }
+        void MultiblockChoices(){
+            items.Children.Clear();details.Children.Clear();
             var plans=ExplorerState.Plans.Where(t=>t is not (Tile.Watermill or Tile.Chest or Tile.Pedestal)).Where(kind=>blueprintCategory=="" ||
-                (blueprintCategory=="Stations")==Valley.Station(kind)).ToArray();
+                (blueprintCategory=="Stations")==Valley.Station(kind)).Where(kind=>planOwner==0 &&
+                Label(kind).Contains(blueprintQuery.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
+            if(plans.Length==0){items.Children.Add(Text("No matching plans",14,muted));return;}
             if(!plans.Contains(plan))plan=plans[0];
             foreach(var kind in plans)TileButton(kind,Label(kind),plan==kind,()=>{plan=kind;Blueprints();});
             var action=Line();
             action.Children.Add(ItemArt(Tile.BuilderHammer,23));
             action.Children.Add(Compact("Build",14,bright,true));
             var choose=OptionButton(action,()=>{
-                placeStructure=false;Walker.BuildChoice=plan;Changed();Navigate(ActionId.Resume);
+                Walker.BuildChoice=plan;StartPlacement();
             },true);
             System.Windows.Automation.AutomationProperties.SetName(choose,"Build");
-            DockPanel.SetDock(choose,Dock.Bottom);details.Children.Add(choose);
+            DockPanel.SetDock(choose,Dock.Bottom);details.Children.Add(Placement(choose));
             var summary=new StackPanel();details.Children.Add(summary);
             summary.Children.Add(SectionBand("SELECTED"));
             var row=Line();row.Children.Add(BuildArt(plan,52));row.Children.Add(Text(Label(plan),14,gold,true));

@@ -36,13 +36,14 @@ public sealed partial class WorkshopWindow
     static Image StatIcon(int i,int size=17)=>i<6?Sprite("stats-condition",i,size):Sprite("stats-secondary",i-6,size);
     internal static bool CoversTameChest(int item)=>item>=0 && item<coats.Length && coats[item].CoversChest;
     static Viewport3D CoatIcon(int i,int size)=>LandView.FittingIcon(Chest,i,size);
-    int[] Totals(int? change=null){
+    int[] Totals(int? change=null)=>OutfitTotals(hidden,zone==Chest?change??settings.Coat:settings.Coat,change==null?null:zone);
+    static int[] OutfitTotals(HashSet<string> hidden,int coat,string? preview=null){
         var result=(int[])baseline.Clone();
         foreach(var p in Explorer.Outfit){
-            if(hidden.Contains(p.Id) && !(p.Id==zone && change!=null))continue;
+            if(hidden.Contains(p.Id) && p.Id!=preview)continue;
             switch(p.Id){
                 case Chest:
-                    var c=coats[zone==Chest?change??settings.Coat:settings.Coat];
+                    var c=coats[coat];
                     result[0]+=c.Health;result[1]+=c.Armour;result[2]+=c.Warmth;result[3]+=c.Speed;
                     break;
                 case "trail_bracers":result[1]++;break;
@@ -68,11 +69,11 @@ public sealed partial class WorkshopWindow
     }
     static Brush ChangeColour(int n)=>n>0?Ink("A3E862"):n<0?Ink("FF8774"):muted;
     static string Signed(int n)=>n>0?"+"+n:n.ToString();
-    void Values(StackPanel right,GearSelection selection,int? worn,Func<int,string> name,Func<int,int,FrameworkElement> icon,Resident? resident){
+    static void Values(WorkshopWindow? player,StackPanel right,GearSelection selection,int? worn,Func<int,string> name,Func<int,int,FrameworkElement> icon,ResidentKit? resident){
         bool compare=selection.Page==GearPage.Compare;
         var candidate=selection.Candidate;
         int[] Scores(int? item){
-            if(resident==null)return Totals(item);
+            if(resident==null)return player!.Totals(item);
             var person=resident.Person;
             if(item.HasValue){
                 person=person with{Armour=[..person.Armour]};
@@ -89,8 +90,8 @@ public sealed partial class WorkshopWindow
         }
         right.Children.Add(heading);
         GearTable(right,compare,worn,candidate,name,icon,now,after,baseline,resident==null?(compare?stats.Length:6):2,"equipment",resident==null?0:1);
-        if(resident==null)right.Children.Add(ProgressLine());
-        if(!compare)right.Children.Add(Condition(now,resident));
+        if(resident==null)right.Children.Add(player!.ProgressLine());
+        if(!compare)right.Children.Add(resident==null?player!.Condition(now):ResidentCondition(now[1],resident.Hearts,resident.Person.HeartLimit));
     }
 
 
@@ -145,38 +146,41 @@ public sealed partial class WorkshopWindow
         var header=Text(title,12,gold,true);header.Background=Ink("634E381D");
         header.Margin=new Thickness(3,1,0,1);list.Children.Add(header);
     }
-    void GearTarget(FrameworkElement target,bool stow=false)=>
-        DropOn(target,value=>value is GearDrag move && move.Worn==stow?move.Apply:null);
-    void GearAction(Button button,bool worn,Action apply){
-        DoubleAction(button,apply);
-        DragFrom(button,new GearDrag(worn,apply));
-    }
-    Button ZoneButton(FrameworkElement icon,string name,int count,bool selected,bool covered,Action choose){
-        var row=new DockPanel();
-        var n=Text(count.ToString(),12,gold,true);
-        n.Margin=new Thickness(0);n.HorizontalAlignment=HorizontalAlignment.Center;
-        var badge=new Border{Child=n,Background=selected?chosen:sectionLeather,Width=26,Height=18,
-            BorderBrush=selected?gold:wornEdge,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(4)};
-        DockPanel.SetDock(badge,Dock.Right);row.Children.Add(badge);row.Children.Add(icon);
-        var txt=Text(name,14,covered?muted:bright);
-        txt.Margin=new Thickness(4,0,0,0);row.Children.Add(txt);
-        var select=Small("",choose,selected);
-        select.Padding=new Thickness(4,0,4,0);select.MinHeight=23;
-        select.Margin=new Thickness(0,0,0,1);
-        select.Content=row;select.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-        select.ToolTip=name+" · "+count+" available";
-        if(selected)GearTarget(select);
-        return select;
-    }
-    // The current slot owns the worn item. Only alternatives belong in the list
-    // so switching tabs cannot move a row between the two clicks of a double-click.
-    Button WornChoice(FrameworkElement icon,string full,Action choose,Action stow){
-        var button=Pick(icon,choose);
-        button.Padding=new Thickness(0);button.Margin=new Thickness(0);
-        button.ToolTip=full+" · Worn · Double-click to stow";
-        AutomationProperties.SetName(button,full+", worn");
-        GearAction(button,true,stow);
-        return button;
+    sealed partial class SlotDrag
+    {
+        internal void GearTarget(FrameworkElement target,bool stow=false)=>
+            DropOn(target,value=>value is GearDrag move && move.Worn==stow?move.Apply:null);
+        internal void GearAction(Button button,bool worn,Action apply){
+            DoubleAction(button,apply);
+            DragFrom(button,new GearDrag(worn,apply));
+        }
+        internal Button ZoneButton(FrameworkElement icon,string name,int count,bool selected,bool covered,Action choose){
+            var row=new DockPanel();
+            var n=Text(count.ToString(),12,gold,true);
+            n.Margin=new Thickness(0);n.HorizontalAlignment=HorizontalAlignment.Center;
+            var badge=new Border{Child=n,Background=selected?chosen:sectionLeather,Width=26,Height=18,
+                BorderBrush=selected?gold:wornEdge,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(4)};
+            DockPanel.SetDock(badge,Dock.Right);row.Children.Add(badge);row.Children.Add(icon);
+            var txt=Text(name,14,covered?muted:bright);
+            txt.Margin=new Thickness(4,0,0,0);row.Children.Add(txt);
+            var select=Small("",choose,selected);
+            select.Padding=new Thickness(4,0,4,0);select.MinHeight=23;
+            select.Margin=new Thickness(0,0,0,1);
+            select.Content=row;select.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            select.ToolTip=name+" · "+count+" available";
+            if(selected)GearTarget(select);
+            return select;
+        }
+        // The current slot owns the worn item. Only alternatives belong in the list
+        // so switching tabs cannot move a row between the two clicks of a double-click.
+        internal Button WornChoice(FrameworkElement icon,string full,Action choose,Action stow){
+            var button=Pick(icon,choose);
+            button.Padding=new Thickness(0);button.Margin=new Thickness(0);
+            button.ToolTip=full+" · Worn · Double-click to stow";
+            AutomationProperties.SetName(button,full+", worn");
+            GearAction(button,true,stow);
+            return button;
+        }
     }
     static Button GearChoice(FrameworkElement icon,string name,string full,bool selected,Action choose){
         var choice=new DockPanel();
@@ -221,23 +225,27 @@ public sealed partial class WorkshopWindow
 
     sealed record SavedOutfit(string[] Off,string[] Muted,int Coat,int Dye,TailStyle Tail);
     string SetFile=>NeonSeat?"Neon.outfit.json":"Explorer.outfit.json";
+    static void ResidentOutfits(DockPanel title,string directory,Gameplay.Tenant person,Action<bool> saved,Action<int[],int> wear){
+        string key=$"resident-{person.Identity:N}.outfit.json";
+        var savedSet=LoadLocal<int[]>(directory,key);
+        int tint=0;
+        if(savedSet?.Length==residentSlots.Length+1){
+            tint=Math.Clamp(savedSet[^1],0,3);savedSet=savedSet[..^1];
+        }
+        if(savedSet?.Length!=residentSlots.Length || savedSet.Where((item,slot)=>!person.AllowsFitting(slot,item)).Any())savedSet=null;
+        var saveSet=PictureButton(Sprite("common-actions",6,23),"Save current",()=>
+            saved(SaveLocal(directory,key,(int[])[..person.Armour,person.Dye])));
+        OutfitControls(title,saveSet,Enumerable.Repeat(-1,residentSlots.Length).ToArray(),savedSet,"Saved",
+            set=>wear(set,set==savedSet?tint:0));
+    }
     void SetActions(DockPanel title,Resident? resident){
         if(resident!=null){
             if(!resident.Town.ManagedBy(Seat))return;
-            string key=$"resident-{resident.Person.Identity:N}.outfit.json";
-            var savedSet=LoadLocal<int[]>(key);
-            int tint=0;
-            if(savedSet?.Length==residentSlots.Length+1){
-                tint=Math.Clamp(savedSet[^1],0,3);savedSet=savedSet[..^1];
-            }
-            if(savedSet?.Length!=residentSlots.Length || savedSet.Where((item,slot)=>!resident.Person.AllowsFitting(slot,item)).Any())savedSet=null;
-            var saveSet=PictureButton(Sprite("common-actions",6,23),"Save current",()=>{
-                if(SaveLocal(key,(int[])[..resident.Person.Armour,resident.Person.Dye])){Rebuild();Notice("Outfit saved");}
-            });
-            OutfitControls(title,saveSet,Enumerable.Repeat(-1,residentSlots.Length).ToArray(),savedSet,"Saved",set=>{
-                for(int slot=0;slot<set.Length;slot++)
-                    if(!Land.FitArmour(resident.Town,resident.Person,slot,set[slot],Seat))return;
-                resident.Person.Dye=set==savedSet?tint:0;
+            ResidentOutfits(title,saveDirectory,resident.Person,ok=>{
+                if(ok)Rebuild();
+                Notice(ok?"Outfit saved":"Could not save changes");
+            },(set,tint)=>{
+                if(!Land.FitOutfit(resident.Town,resident.Person,set,tint,Seat))return;
                 residentGear=new();Changed();Rebuild();
             });
             return;

@@ -171,6 +171,7 @@ public sealed partial class ColonyLayout
     }
     void DistrictPlot(int id){
         switch(id){
+            case 30:TrainingCourt();return;
             case 0:case 2:case 4:Dwelling(id);return;
             case 6:PowerForge();return;
             case 8:

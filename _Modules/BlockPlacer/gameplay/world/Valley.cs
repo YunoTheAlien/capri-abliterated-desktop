@@ -1,4 +1,5 @@
 using System.Numerics;
+using Region=(int X,int Y,int Z);
 using static BlockPlacer.Gameplay.Tile;
 
 namespace BlockPlacer.Gameplay;
@@ -99,6 +100,19 @@ public enum Tile:ushort {
     DecorOakLattice,DecorBirchLattice,DecorStarLattice,
     DecorOakShingles,DecorBirchShingles,DecorStarShingles,
     DecorOakRunner,DecorBirchRunner,DecorStarRunner,
+    Hoe,FlintHoeHead,CopperHoeHead,IronHoeHead,WateringCan,
+    Spear,FlintPoint,CopperPoint,IronPoint,
+    Mud,BogTurf,MarshReed,LilyPad,
+    VegetableSoup,MeatStew,
+    SteelPoint,RunedPoint,
+    FishingHook,
+    PressedMint,StripedShell,PeachRibbon,SunflowerPacket,HandwrittenChorus,SailorKnot,KiteBolt,FoldedBlossom,
+    Dedication,BrassFeather,OakPlectrum,InitialledJar,SeaGlass,WatchPendant,PaperStars,PaintedCup,
+    BarkPaper,PaperBird,RiverKite,CupGame,LanternShade,LanternFrame,
+    PaperCutting,PaperBookmark,
+    AnnaNote,CherryNote,ChesaNote,CloverNote,FionaNote,JustinNote,KiraNote,KoraNote,
+    LauraNote,LeeNote,LexNote,LucyNote,LunaNote,RenNote,SophieNote,VasNote,
+    BreedingBook,
 }
 public readonly record struct Cell(int X,int Y,int Z){
     public static Cell At(Vector3 p)=>new((int)MathF.Floor(p.X),(int)MathF.Floor(p.Y),(int)MathF.Floor(p.Z));
@@ -107,33 +121,38 @@ public readonly record struct Cell(int X,int Y,int Z){
     public (int X,int Z) Chunk=>(X>>4,Z>>4);
     public Vector3 Centre=>new(X+.5f,Y+.5f,Z+.5f);
 }
-public sealed partial class Valley(int seed,bool crystal=false)
+public sealed partial class Valley(int seed,bool crystal=false,bool relief=false)
 {
     // Reserve arithmetic headroom for neighbour reads. No gameplay floor or sky cap.
     public const int Limit=int.MaxValue-512,Bottom=-Limit,Ceiling=Limit;
-    public readonly RiverProfile Profile=new(seed);
+    public readonly RiverProfile Profile=new(seed,relief && !crystal);
+    public bool Relief=>Profile.Relief && !Flat;
     public int Seed=>seed;
     public bool Flat {get;init;}
     public bool VariedForest {get;init;}=true;
+    public bool ForestEdges {get;init;}=true;
+    public bool Wetlands {get;init;}=true;
+    public bool JungleGrowth {get;init;}=true;
     public const int FlatGround=15;
     public static bool Inside(Cell p)=>p.X is >=-Limit and <Limit && p.Z is >=-Limit and <Limit && p.Y is >Bottom and <Ceiling;
     public static bool CastingProp(Tile b)=>b is SandMould or GearMould or PouredGear or MillCasting or Crucible or HotCrucible;
     public static bool Pool(Tile b)=>b is Water or Lava;
     public static bool Solid(Tile b)=>!CastingProp(b) && b is not (Air or Spot) && !Pool(b) && !Loose(b);
-    public static bool Loose(Tile b)=>CosmicPlant(b) || b is CarrotTop or PotatoEye or RipeCarrots or RipePotatoes or Flint or Rock or Branch or Tuft or Flower or Sprout or GreenWheat or RipeWheat
-        or BerryBush or RipeBush or Mushrooms or Cactus or Bellcap or GlowReed or StarQuartz or GlowingSeaCucumber || Forest.Seedling(b);
+    public static bool Loose(Tile b)=>CosmicPlant(b) || b is MarshReed or LilyPad or CarrotTop or PotatoEye or RipeCarrots or RipePotatoes or Flint or Rock or Branch or Tuft or Flower or Sprout or GreenWheat or RipeWheat
+        or Litter or BerryBush or RipeBush or Mushrooms or Cactus or Bellcap or GlowReed or StarQuartz or GlowingSeaCucumber || Forest.Seedling(b);
     public static bool Station(Tile b)=>b is JoinerBench or Stonecutter or Spot or Table or Oven or Forge or MatterForge or Anvil or SolderBench or HandStone or EtchingTank or TripHammer;
     public static bool Device(Tile b)=>b is >=Funnel and <=ProgramBlock;
     public static bool Detail(Tile b)=>b is >=Letterbox and <=Ward;
     public static bool Model(Tile b)=>BoundaryParts.Supports(b) || ColonyBlocks.Decor(b) || Detail(b) || Device(b) || CastingProp(b) || b==PrismTip || Loose(b) || Station(b) || IsShaft(b) || Wheel(b) || b is >=RainBarrel and <=StandingBucket or Chest or Pedestal or CustomBlock or BuildSite or DoubleBellows;
-    public static bool CanPlace(Tile b)=>Forest.Trunk(b) || Forest.Crown(b) || BoundaryParts.Supports(b) || ColonyBlocks.Decor(b) || b is JoinerBench or Stonecutter or Ward || Device(b) || Wheel(b) || b is TripHammer or Axle or SandMould or Crucible or DoubleBellows || b is >=GrottoStone and <=GlowRim or GlowFern or PrismCluster or PrismBase or PrismTip || CosmicStarter(b) || CosmicFood(b) || b>Air && b<Water || b is CustomBlock or Table or Chest or Flagstone or Tuft or Flower
+    public static bool CanPlace(Tile b)=>b is Mud or BogTurf || Forest.Trunk(b) || Forest.Crown(b) || BoundaryParts.Supports(b) || ColonyBlocks.Decor(b) || b is JoinerBench or Stonecutter or Ward || Device(b) || Wheel(b) || b is TripHammer or Axle or SandMould or Crucible or DoubleBellows || b is >=GrottoStone and <=GlowRim or GlowFern or PrismCluster or PrismBase or PrismTip || CosmicStarter(b) || CosmicFood(b) || b>Air && b<Water || b is CustomBlock or Table or Chest or Flagstone or Tuft or Flower
         or CarrotTop or PotatoEye or BerryBush or Seeds or Cactus or Oven or Forge or MatterForge or Anvil or SolderBench or EtchingTank or HandStone or CopperRoof or Pedestal or Bellcap or GlowReed or StarQuartz
         or >=DirtPath and <=StandingBucket || Forest.Seedling(b);
-    public static bool CreativeItem(Tile t)=>CanPlace(t) || t is BuilderHammer or Pick or Hatchet or IronPick or Shovel or Clippers or DriveBelt or CoveredRun or FreightRail || Wildlife.Crystals.ContainsKey(t);
+    public static bool CreativeItem(Tile t)=>CanPlace(t) || t is BreedingBook or BuilderHammer or Pick or Hatchet or IronPick or Shovel or Hoe or Spear or WateringCan or Clippers or DriveBelt or CoveredRun or FreightRail || Wildlife.Crystals.ContainsKey(t);
     public bool CrystalZone {get;}=crystal;
     public Wildlife Animals {get;}=new(crystal);
     public static bool WorldTile(Tile b)=>b==Lava || Detail(b) || IsShaft(b) || CastingProp(b) || b==BuildSite || b<Floor || b==ClayBank || b is not (Seeds or GlowingSeaCucumber) && (CanPlace(b) || Loose(b));
     public static float PropHeight(Tile b)=>b switch{
+        MarshReed=>1f,LilyPad=>.13f,Litter=>.1f,
         StarPip or StarCutting or StarEye or StarTop or StarSpores=>.32f,
         StarAppleBush or StarBerryBush or StarCluster=>1f,StarPotatoes or StarCarrots or Starcap=>.84f,
         CrystalApple or CrystalBerries or CrystalCarrot or CosmicMushroom=>.86f,CrystalPotato=>.5f,
@@ -169,7 +188,8 @@ public sealed partial class Valley(int seed,bool crystal=false)
             if(y<y0 || y>=y0+16)return;
             if(t==Snow)MayHaveSnow=true;
             int i=Index(x,y,z);
-            owners?.Remove(i);
+            // Stripping a vine records bare bark without moving the trunk to a new mesh.
+            if(t!=JungleTrunk || this[i]!=JungleTrunk)owners?.Remove(i);
             low[i]=(byte)((int)t&255);
             if(high!=null || (int)t>255)(high??=new byte[low.Length])[i]=(byte)((int)t>>8);
             if(y>Top && t!=Air)Top=y;
@@ -191,15 +211,27 @@ public sealed partial class Valley(int seed,bool crystal=false)
         player.Give(item,count);
         Collected?.Invoke(at,item);
     }
-    public bool EmptySky(int x,int y,int z)=>y>=3 && !changes.ContainsKey((x,y,z));
-    public void Trim(int cx,int cz,int keep,int cy=0,int? vertical=null){
+    public bool EmptySky(int x,int y,int z)=>y>=3 && (y>=11 || y>=SurfaceCap(x<<4,z<<4)>>4) && !changes.ContainsKey((x,y,z));
+    public int CachedRegions=>terrain.Count;
+    public void Trim(int cx,int cz,int keep,int cy=0,int? vertical=null)=>
+        TrimAround((cx,cy,cz),null,keep,vertical??keep);
+    // Keep each traveller's neighbourhood independently, including their
+    // surface columns for sky and weather queries at depth.
+    internal void TrimAround(Region first,Region? second,int keep,int vertical){
+        bool Near(int x,int z,Region c)=>Math.Abs(x-c.X)<=keep && Math.Abs(z-c.Z)<=keep;
+        bool Keep(int x,int z)=>Near(x,z,first) || second is {} b && Near(x,z,b);
+        bool Spring(int x,int z,Region c)=>Math.Abs(x-(c.X>>2))<=1+(keep>>2) && Math.Abs(z-(c.Z>>2))<=1+(keep>>2);
+        bool Volume(Region k,Region c)=>Near(k.X,k.Z,c) && (k.Y is >=0 and <=2 || Math.Abs(k.Y-c.Y)<=vertical);
+        foreach(var k in shoreSprings.Keys)
+            if(!Spring(k.X,k.Z,first) && !(second is {} b && Spring(k.X,k.Z,b)))shoreSprings.Remove(k);
+        foreach(var k in landforms.Keys)
+            if(!Keep(k.X,k.Z))landforms.Remove(k);
         foreach(var c in weatherStops.Keys)
-            if(Math.Abs((c.X>>4)-cx)>keep || Math.Abs((c.Z>>4)-cz)>keep)weatherStops.Remove(c);
+            if(!Keep(c.X>>4,c.Z>>4))weatherStops.Remove(c);
         foreach(var c in climate.Keys)
-            if(Math.Abs((c.X>>4)-cx)>keep || Math.Abs((c.Z>>4)-cz)>keep)climate.Remove(c);
+            if(!Keep(c.X>>4,c.Z>>4))climate.Remove(c);
         foreach(var k in terrain.Keys)
-            if(Math.Abs(k.X-cx)>keep || Math.Abs(k.Z-cz)>keep || Math.Abs(k.Y-cy)>(vertical??keep) && (k.Y is <0 or >2))
-                terrain.Remove(k);
+            if(!Volume(k,first) && !(second is {} other && Volume(k,other)))terrain.Remove(k);
     }
     public ChunkData Get(int cx,int cy,int cz){
         var key=(cx,cy,cz);
@@ -216,7 +248,7 @@ public sealed partial class Valley(int seed,bool crystal=false)
     }
     Tile RawBlock(int x,int y,int z){
         if(!Inside(new(x,y,z)))return Floor;
-        if(y>=48 && !changes.ContainsKey((x>>4,y>>4,z>>4)))return Air;
+        if(y>=48 && EmptySky(x>>4,y>>4,z>>4))return Air;
         return Get(x>>4,y>>4,z>>4)[ChunkData.Index(x,y,z)];
     }
     public Tile Block(Cell p)=>Block(p.X,p.Y,p.Z);
@@ -241,6 +273,8 @@ public sealed partial class Valley(int seed,bool crystal=false)
         return true;
     }
     public Dictionary<Tile,int>? Contents(Cell at)=>chests.TryGetValue(at,out var bin) && !ConstructionAt(at)?bin:null;
+    internal bool NearStorage(Vector3 eye,Cell at)=>chests.ContainsKey(at) &&
+        Vector3.DistanceSquared(at.Centre,eye)<=ChestRange*ChestRange && !ConstructionAt(at);
     public IEnumerable<Cell> Nearby(Vector3 eye)=>chests.Keys
         .Where(c=>Vector3.DistanceSquared(c.Centre,eye)<=ChestRange*ChestRange && !ConstructionAt(c))
         .OrderBy(c=>Vector3.DistanceSquared(c.Centre,eye)).ThenBy(c=>c.X).ThenBy(c=>c.Y).ThenBy(c=>c.Z);
@@ -262,7 +296,7 @@ public sealed partial class Valley(int seed,bool crystal=false)
         if(value==CustomBlock && !designs.ContainsKey(p))throw new ArgumentException("Missing block design");
         if(value!=Pedestal && Animals.Displayed(p)!=null)throw new InvalidOperationException("Take the crystal first");
         if(TransportBusy(p) && Block(p)!=value)throw new InvalidOperationException("Empty or disconnect transport first");
-        if(value==Chest)chests.TryAdd(p,[]);
+        if(StorageBlock(value))chests.TryAdd(p,[]);
         else{
             if(chests.GetValueOrDefault(p)?.Count>0)throw new InvalidOperationException("Empty the chest first");
             chests.Remove(p);labels.Remove(p);
@@ -291,7 +325,7 @@ public sealed partial class Valley(int seed,bool crystal=false)
         overrides[p]=value;
         TrackReceiver(p,value);
         weatherStops.Remove((p.X,p.Z));
-        if(p.Y>=48){
+        if(p.Y>=48 && p.Y>=SurfaceCap(p.X,p.Z)){
             var column=(p.X,p.Z);
             if(Solid(value) || Pool(value)){
                 if(!raised.TryGetValue(column,out var heights))raised[column]=heights=[];
@@ -300,13 +334,28 @@ public sealed partial class Valley(int seed,bool crystal=false)
                 heights.Remove(p.Y);if(heights.Count==0)raised.Remove(column);
             }
         }
-        if(terrain.TryGetValue(p.Region,out var data))data.Put(p.X,p.Y,p.Z,value);
+        if(terrain.TryGetValue(p.Region,out var data)){
+            data.Put(p.X,p.Y,p.Z,value);
+            // Bank plants and their support share the lowland chunk. An edited
+            // support suppresses the wild plant both now and on regeneration.
+            if(Wetlands && p.Y is >=RiverProfile.Sea and <=RiverProfile.Sea+3 &&
+                data[ChunkData.Index(p.X,p.Y+1,p.Z)] is LilyPad or MarshReed)
+                data.Put(p.X,p.Y+1,p.Z,Air);
+        }
+        if(JungleGrowth && p.Y is >RiverProfile.Sea and <RiverProfile.Snow){
+            var above=p+new Cell(0,1,0);
+            if(terrain.TryGetValue(above.Region,out var cover) &&
+                cover[ChunkData.Index(above.X,above.Y,above.Z)]==Litter && !Touched(above)){
+                cover.Put(above.X,above.Y,above.Z,Air);
+                Changed?.Invoke(above);
+            }
+        }
         Changed?.Invoke(p);
         if(!BoundaryParts.Supports(value))RefreshNeighbours(p);
     }
     public int Top(int x,int z){
         if(raised.TryGetValue((x,z),out var heights))return heights.Max;
-        for(int cy=2;cy>=Bottom>>4;cy--){
+        for(int cy=(SurfaceCap(x,z)>>4)-1;cy>=Bottom>>4;cy--){
             // Skip the open throat above the first landing, but
             // never skip a bridge or platform placed in the well.
             if(CrystalZone && cy<0 && cy>(LandingPool>>4) && WellDistance(x,z)<8 &&
@@ -352,7 +401,7 @@ public sealed partial class Valley(int seed,bool crystal=false)
                     data.Put(x,y,z,y==FlatGround?Grass:y>FlatGround-4?Dirt:Stone);
             return data;
         }
-        if(y0>=48)return data;
+        if(y0>=48 && (y0>=176 || y0>=SurfaceCap(x0,z0)))return data;
         if(y0<0){
             for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++){
                 int surface=Profile.Surface(x,z);
@@ -373,28 +422,67 @@ public sealed partial class Valley(int seed,bool crystal=false)
         bool Own(int x,int z)=>x>=x0 && x<x0+16 && z>=z0 && z<z0+16;
         // Include trees rooted on the neighbouring edges. Recreating one
         // column never grows back blocks that were removed on the other side.
+        var terrainMap=Relief?MapAt(x0,z0):null;
+        bool scatter=JungleGrowth && VariedForest && ForestEdges && !CrystalZone && y0<=RiverProfile.Snow;
+        Span<byte> grass=scatter?stackalloc byte[256]:default;
+        grass.Clear();
         var trees=new List<(int X,int Z,int Top,int Height,bool Birch,Tile Trunk)>();
         for(int z=z0-2;z<z0+18;z++)
         for(int x=x0-2;x<x0+18;x++){
-            int top=Profile.Surface(x,z);
+            var rock=terrainMap?.At(x,z)??default;
+            int top=terrainMap==null?Profile.Surface(x,z):rock.Top;
             if(CrystalZone)top=OceanBed(x,z,top);
             double hot=Profile.Heat(x,z),r=Profile.Hash(x,0,z,23);
-            var biome=Profile.SurfaceBiome(x,z,top,hot);
+            var biome=Profile.SurfaceBiome(x,z,top,hot,out double moisture);
             bool dry=biome.Kind==TerrainKind.Desert;
             Tile skin=top<=RiverProfile.Sea || dry?Sand:biome.Kind==TerrainKind.Snow?Snow:Grass;
-            bool tree=skin==Grass && r<(top>=RiverProfile.Snow-8?.03:.012);
             bool varied=VariedForest && !CrystalZone;
+            bool blend=varied && ForestEdges && skin==Grass && r<.28;
+            var stand=blend?Forest.Fringe(Profile,x,z,hot,moisture):default;
+            bool tree=skin==Grass && r<Math.Max(top>=RiverProfile.Snow-8?.03:.012,.012+stand.ExtraTrees);
             if(varied && top>RiverProfile.Sea && (dry && r<.0025 || skin==Snow && r<.009))tree=true;
+            if(rock.Bare){skin=Stone;tree=false;}
+            if(Relief && top>85+11*Profile.GroveNoise(x/97d,z/97d,6259))tree=false;
+            var cap=terrainMap?.Shelf(x,z)??default;
+            if(cap.Turf>0){
+                if(cap.Pillar || cap.Foot>0 || cap.Roof-top<10)tree=false;
+                else if(skin==Grass && r<.04)tree=true;
+                bool crown=Profile.Hash(x,cap.Turf,z,6260)<.034;
+                if(crown)trees.Add((x,z,cap.Turf,5,hot<-.1,hot<-.1?BirchTrunk:OakTrunk));
+                if(Own(x,z)){
+                    int start=cap.Pillar?top+1:Math.Max(top+1,cap.Roof);
+                    for(int y=start;y<cap.Turf;y++)data.Put(x,y,z,y==cap.Turf-1?Dirt:Stone);
+                    data.Put(x,cap.Turf,z,crown?Dirt:Grass);
+                    if(!crown && r<.18)data.Put(x,cap.Turf+1,z,Tuft);
+                    for(int y=top+1;y<=top+cap.Foot && y<start;y++)data.Put(x,y,z,Stone);
+                    if(!tree && !cap.Pillar)for(int n=1;n<=cap.Vines && cap.Roof-n>top+cap.Foot+2;n++)
+                        data.Put(x,cap.Roof-n,z,Lightvine);
+                }
+            }
+            int naturalTop=top;
+            Tile marshPlant=Air;
+            if(Wetlands && varied && ForestEdges && cap.Turf==0 && skin is Grass or Sand && !dry)
+                marshPlant=Marsh(x,z,moisture,hot,ref top,ref skin,ref tree);
             if(tree)trees.Add((x,z,top,4+(int)(Profile.Hash(x,0,z,31)*2),hot<-.1,
-                varied?Forest.Species(Profile,x,z,biome.Kind,hot):Air));
+                skin is Mud or BogTurf?DeadTrunk:varied?Forest.Species(Profile,x,z,blend?stand.Kind:biome.Kind,hot,blend?stand.Tropical:null):Air));
             if(!Own(x,z))continue;
             for(int y=y0;y<top && y<y0+16;y++)
-                data.Put(x,y,z,top-y<=3?(dry?Sand:Dirt):Deep(x,y,z,top-y));
+                data.Put(x,y,z,top-y<=3?(rock.Bare?Stone:dry?Sand:Dirt):Deep(x,y,z,naturalTop-y));
             bool bank=!dry && skin==Sand && top==RiverProfile.Sea;
             if(bank && Profile.Hash(x,top,z,3434)<.28)skin=ClayBank;
             data.Put(x,top,z,tree && skin==Grass?Dirt:skin);
-            for(int y=top+1;y<=RiverProfile.Sea;y++)data.Put(x,y,z,Water);
-            if(tree || top<RiverProfile.Sea)continue;
+            if(rock.Bare){
+                for(int y=top+1;y<=rock.Lava;y++)data.Put(x,y,z,Lava);
+                continue;
+            }
+            if(cap.Pillar)continue;
+            for(int y=top+cap.Foot+1;y<=RiverProfile.Sea && (cap.Turf==0 || y<cap.Roof);y++)data.Put(x,y,z,Water);
+            if(skin is Mud or BogTurf){
+                int support=Math.Max(top,RiverProfile.Sea);
+                if(marshPlant!=Air && !Touched(new(x,support,z)))data.Put(x,support+1,z,marshPlant);
+                continue;
+            }
+            if(tree || top<RiverProfile.Sea || cap.Foot>0 || cap.Turf>0 && cap.Roof<=top+1)continue;
             var loose=Profile.Hash(x,0,z,117);
             var prop=loose<.048?Rock:loose>.957?Branch:skin==Grass && r<.115?(r<.033?Flower:Tuft):Air;
             // Keep all existing trees, rocks and branches on the same seed.
@@ -415,7 +503,10 @@ public sealed partial class Valley(int seed,bool crystal=false)
                 if(prop!=Air && changes.TryGetValue((x>>4,top>>4,z>>4),out var prior) && prior.TryGetValue(new(x,top,z),out var baseTile) && !Soil(baseTile))
                     prop=Air;
             }
+            if(prop==Air && r<.115+stand.Understory && stand.Understory>0 && !Touched(new(x,top,z)))prop=Tuft;
             if(prop!=Air)data.Put(x,top+1,z,prop);
+            if(scatter && skin==Grass && prop==Air && (uint)(top+1-y0)<16)
+                grass[(z-z0)*16+x-x0]=(byte)top;
             if(prop==Cactus){
                 int height=1+(int)(Profile.Hash(x,top,z,9683)*3);
                 // Check the whole column even when its tip is in another chunk.
@@ -427,7 +518,7 @@ public sealed partial class Valley(int seed,bool crystal=false)
         }
         foreach(var (x,z,top,h,birch,trunk) in trees){
             if(trunk!=Air){
-                Forest.Grow(data,Profile,new(x0,y0,z0),new(x,top,z),trunk,h);
+                Forest.Grow(data,Profile,new(x0,y0,z0),new(x,top,z),trunk,h,ForestEdges);
                 continue;
             }
             if(Own(x,z))for(int y=1;y<=h;y++)data.Put(x,top+y,z,birch?Birch:Log);
@@ -435,6 +526,20 @@ public sealed partial class Valley(int seed,bool crystal=false)
                 int a=x+dx,b=z+dz,t=top+h+y;
                 if(t<y0 || t>=y0+16 || !Own(a,b) || dx*dx+dz*dz>(y>=0?2:6))continue;
                 if(data[ChunkData.Index(a,t,b)]==Air)data.Put(a,t,b,birch?Aspen:Leaves);
+            }
+        }
+        // Use the same two-cell halo as the crown. Give existing wild plants and
+        // hanging vines first choice of the space directly above the soil.
+        if(scatter){
+            foreach(var (x,z,_,_,_,trunk) in trees){
+                if(trunk!=JungleTrunk)continue;
+                for(int dz=-2;dz<=2;dz++)for(int dx=-2;dx<=2;dx++){
+                    int a=x+dx,b=z+dz,r2=dx*dx+dz*dz;
+                    if(r2 is 0 or >5 || !Own(a,b) || Profile.Hash(a,0,b,5483)>.58-.064*r2)continue;
+                    int ground=grass[(b-z0)*16+a-x0];
+                    if(ground==0 || Touched(new(a,ground,b)) || data[ChunkData.Index(a,ground+1,b)]!=Air)continue;
+                    data.Put(a,ground+1,b,Litter);
+                }
             }
         }
         if(CrystalZone)OceanWell(data,x0,y0,z0);

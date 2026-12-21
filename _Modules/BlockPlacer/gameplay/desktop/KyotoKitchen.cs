@@ -23,7 +23,7 @@ internal sealed partial class KyotoKitchen
     internal static void Look(ExplorerState p,int index){
         var v=Views[index];
         // Enter above the weave and edging, then let normal gravity settle.
-        p.Feet=new(v.X,Floor+(House?ViewRise(index):0)+.02f,v.Z);p.Yaw=v.Yaw;p.Pitch=v.Pitch;
+        p.Feet=new(v.X,(House?RaisedFloor+ViewRise(index):Floor)+.02f,v.Z);p.Yaw=v.Yaw;p.Pitch=v.Pitch;
     }
     internal static void Seed(Expedition save){
         var room=House?Home():Smith?Smithy():Quarry?StoneYard():Joinery?WoodShop():new KyotoKitchen();
@@ -70,7 +70,8 @@ internal sealed partial class KyotoKitchen
     internal Dictionary<Cell,BlockDesign> Blocks(Func<Part,bool>? include=null){
         Dictionary<Cell,List<DesignPart>> cells=[];
         static int Grid(int i)=>(int)Math.Floor(i/1000d);
-        foreach(var p in Parts){
+        foreach(var local in Parts){
+            var p=local with{Y=local.Y+Lift};
             if(include!=null && !include(p))continue;
             for(int x=Grid(p.X);x<=Grid(p.X+p.W-1);x++)
             for(int y=Grid(p.Y);y<=Grid(p.Y+p.H-1);y++)

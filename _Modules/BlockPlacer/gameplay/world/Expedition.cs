@@ -10,8 +10,8 @@ public sealed class Expedition
     public Valley Land {get;}
     public ExplorerState[] Players {get;}
     public bool Recovered {get;private set;}
-    public Expedition(int seed,bool crystal=false,bool flat=false){
-        Land=new(seed,crystal){Flat=flat};
+    public Expedition(int seed,bool crystal=false,bool flat=false,bool relief=false){
+        Land=new(seed,crystal,relief && !flat){Flat=flat};
         var start=Land.Start();
         Players=[new(){Feet=start},new(){Feet=start}];
     }
@@ -39,20 +39,25 @@ public sealed class Expedition
         Dictionary<Tile,PartRun[]>?[]? Packs=null,Valley.Belt[]? Belts=null,Valley.BeltLoad[]? Cargo=null,Valley.FactorySave? Factory=null,
         VillageLot[]? Lots=null,WardZone[]? Wards=null,Settlement[]? Villages=null,ushort Travellers=0,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-        bool Flat=false,Boundary[]? Boundaries=null,bool VariedForest=false,Valley.RainStore[]? Rain=null);
+        bool Flat=false,Boundary[]? Boundaries=null,bool VariedForest=false,Valley.RainStore[]? Rain=null,bool Relief=false,
+        GroundDrop[]? Drops=null,bool ForestEdges=false,bool Wetlands=false,bool JungleGrowth=false);
     static readonly JsonSerializerOptions options=new(){IncludeFields=true};
     static string FileName(bool crystal)=>crystal?"CrystalBasin.v1.json":"Riverside.v1.json";
     Expedition(Snapshot s,bool crystal){
-        Land=new(s.Seed,crystal){Growth=s.Growth??new(),Flat=s.Flat,VariedForest=s.VariedForest};
+        Land=new(s.Seed,crystal,s.Relief && !s.Flat){Growth=s.Growth??new(),Flat=s.Flat,VariedForest=s.VariedForest,
+            ForestEdges=s.ForestEdges,Wetlands=s.Wetlands,JungleGrowth=s.JungleGrowth};
         Players=s.Players;
         if(s.Version!=1 || Players is not {Length:2} || s.Changes==null)throw new InvalidDataException();
         foreach(var p in Players){
             if(p==null || !float.IsFinite(p.Yaw+p.Pitch) || Math.Abs(p.Pitch)>1.57 ||
                !Valley.Inside(Cell.At(p.Feet)) || p.Selected is <0 or >9 || p.Food is not (>=0 and <=ExplorerState.Full) || p.Bag==null ||
-               p.HorizontalRegions is <1 or >ExplorerState.MaxHorizontal || p.VerticalRegions is <1 or >ExplorerState.MaxVertical ||
-               !p.ValidHotbars() || !Valley.ValidLabel(p.InventoryName) || p.Yard?.Valid!=true ||
+               p.Survival?.Valid()!=true || p.HorizontalRegions is <1 or >ExplorerState.MaxHorizontal || p.VerticalRegions is <1 or >ExplorerState.MaxVertical ||
+               p.FestivalCoins is <0 or >FestivalBoard.MaxCoins ||
+               p.Outing is {} plan && (plan.Who==Guid.Empty || plan.Day<1 || !Enum.IsDefined(plan.Kind)) ||
+               !p.ValidPrints() || !p.ValidHotbars() || !Valley.ValidLabel(p.InventoryName) || p.Yard?.Valid!=true ||
                p.Bag.Any(b=>b.Key<=Air || !Enum.IsDefined(b.Key) || b.Key==Floor || b.Value is <=0 or >100000000))throw new InvalidDataException();
         }
+        if(Players.Any(p=>p.Construction is {} guide && guide.Resolve(Players)==null))throw new InvalidDataException("Invalid construction guide");
         if(s.Packs!=null){
             if(s.Packs.Length!=Players.Length)throw new InvalidDataException("Invalid pack count");
             for(int i=0;i<Players.Length;i++)FittedStock.Load(Players[i].Bag,s.Packs[i]);
@@ -72,16 +77,19 @@ public sealed class Expedition
                 if(edit.Site==null || edit.Order!=null || edit.Part!=null || edit.Items!=null)throw new InvalidDataException("Missing plan");
                 Land.BeginBuild(edit.At,edit.Site,edit.ShaftX);continue;
             }
-            if(edit.Fittings!=null && (edit.Value!=Chest || edit.Items==null))
+            if(edit.Fittings!=null && (!Valley.StorageBlock(edit.Value) || edit.Items==null))
                 throw new InvalidDataException("Missing fitted stock");
             if(ColonyBlocks.Shaped(edit.Value)){
                 if(edit.Design is not int id || (uint)id>=designs.Length || edit.Original!=Air ||
-                    edit.Items!=null || edit.Name!=null || edit.Part!=null || Land.Contents(edit.At)?.Count>0)
+                    !Valley.Cabinet(edit.Value) && (edit.Items!=null || edit.Name!=null) ||
+                    edit.Part!=null || Land.Contents(edit.At)?.Count>0)
                     throw new InvalidDataException("Missing custom block");
-                Land.SetDesign(edit.At,designs[id],edit.Value);continue;
+                Land.SetDesign(edit.At,designs[id],edit.Value);
             }
-            try{Land.Set(edit.At,edit.Value,edit.Original,edit.ShaftX);}
-            catch(ArgumentOutOfRangeException){throw new InvalidDataException("Invalid wear stage");}
+            else{
+                try{Land.Set(edit.At,edit.Value,edit.Original,edit.ShaftX);}
+                catch(ArgumentOutOfRangeException){throw new InvalidDataException("Invalid wear stage");}
+            }
             if(edit.Drive!=null)Land.DriveAt(edit.At)!.Restore(edit.Drive);
             if(edit.Heat!=0)Land.RestoreHeat(edit.At,edit.Heat);
             if(edit.Order is {} job){
@@ -105,11 +113,15 @@ public sealed class Expedition
         Land.RestoreLots(s.Lots);
         Land.RestoreVillages(s.Villages);
         Land.Travellers=s.Travellers;
-        foreach(var village in Land.Villages.Where(v=>!v.ReceivedVisitor && v.Manager!=null))Land.Welcome(village);
         Land.RestoreWards(s.Wards);
         Land.RestorePlants(s.Crops,s.GrowingTime);
         Land.RestoreRain(s.Rain);
+        Land.RestoreDrops(s.Drops);
         Land.Animals.Restore(Land,s.Animals);
+        if(Land.Villages.Any(v=>v.Pot is {} pot && !pot.Valid(Land.Animals.ActiveTicks)))
+            throw new InvalidDataException("Invalid village brew");
+        Land.RestoreArrivals(Players);
+        Land.RestoreVisits();
         for(int seat=0;seat<Players.Length;seat++){
             var owned=Land.Animals.Tames(seat).Where(a=>a.Stand==null).Select(a=>a.Id).ToHashSet();
             foreach(long id in Players[seat].SoulSlots.Values.Where(id=>!owned.Contains(id)).ToArray())Players[seat].UnbindSoul(id);
@@ -129,7 +141,7 @@ public sealed class Expedition
             }catch(Exception ex) when(ex is InvalidDataException or JsonException){failure=ex;}
         }
         if(failure!=null)throw new InvalidDataException("World save unreadable. Both files were left intact.",failure);
-        return crystal?new(81725,true):new(48213);
+        return crystal?new(Valley.BasinSeed,true):new(48213,relief:true);
     }
     public void Save(string folder){
         Directory.CreateDirectory(folder);
@@ -149,7 +161,7 @@ public sealed class Expedition
             Land.Growing.ToArray(),Land.GrowingTime,Land.Growth,Land.Animals.Save(),
             designs.OrderBy(pair=>pair.Value).Select(pair=>pair.Key.Parts.ToArray()).ToArray(),Players.Select(p=>FittedStock.Save(p.Bag)).ToArray(),
             Land.Belts.ToArray(),Land.SaveCargo(),Land.SaveFactory(),Land.Lots.ToArray(),Land.Wards.ToArray(),Land.Villages.ToArray(),Land.Travellers,Land.Flat,
-            Land.Boundaries.ToArray(),Land.VariedForest,Land.SaveRain());
+            Land.Boundaries.ToArray(),Land.VariedForest,Land.SaveRain(),Land.Relief,Land.GroundDrops.ToArray(),Land.ForestEdges,Land.Wetlands,Land.JungleGrowth);
         using(var stream=File.Create(path+".tmp"))JsonSerializer.Serialize(stream,data,options);
         if(File.Exists(path))File.Replace(path+".tmp",path,Recovered?path+".damaged":path+".bak");
         else File.Move(path+".tmp",path);

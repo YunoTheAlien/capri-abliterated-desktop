@@ -15,10 +15,11 @@ public sealed partial class WorkshopWindow
     void DrawVideo(DockPanel page){
         var body=new StackPanel();
         page.Children.Add(body);
+        DisplayRows(body);
         var group=new StackPanel();
         group.Children.Add(SectionBand("DRAW DISTANCE","BLOCKS"));
         void Radius(string label,int value,int max,Action<int> change){
-            var row=TableLine(105,0,54);row.Height=36;
+            var row=TableLine(105,0,54);row.Height=31;
             At(row,0,Text(label,14,bright,true));
             var readout=Text($"{value*16}",14,gold,true);
             readout.HorizontalAlignment=HorizontalAlignment.Right;
@@ -33,19 +34,17 @@ public sealed partial class WorkshopWindow
         }
         Radius("Horizontal",Walker.HorizontalRegions,ExplorerState.MaxHorizontal,n=>Walker.HorizontalRegions=n);
         Radius("Vertical",Walker.VerticalRegions,ExplorerState.MaxVertical,n=>Walker.VerticalRegions=n);
-        body.Children.Add(WornPanel(group,4));
+        body.Children.Add(WornPanel(group,2));
 
         var camera=new StackPanel();
-        camera.Children.Add(SectionBand("CAMERA"));
         foreach(bool third in new[]{false,true})
             camera.Children.Add(ChoiceRow(third?Showcase(Appearance(),44,48,22):ItemArt(Tile.Pick,44),
                 third?"Third person":"First person","",
                 Walker.ThirdPerson==third,()=>{
                     Walker.ThirdPerson=third;Changed();DrawSettings();
-                }));
-        body.Children.Add(WornPanel(camera,4));
+                },compact:true));
+        body.Children.Add(WornPanel(camera,2));
         var effects=new StackPanel();
-        effects.Children.Add(SectionBand("EFFECTS"));
         var row=TableLine(0,74,16,0,74);row.Height=36;
         At(row,0,Text("Particles",14,bright,true));
         var toggle=OptionButton(Walker.Particles?"On":"Off",()=>{Walker.Particles=!Walker.Particles;Changed();DrawSettings();},Walker.Particles);
@@ -56,6 +55,6 @@ public sealed partial class WorkshopWindow
         contact.ToolTip="Fold wings near obstacles in flight";
         AutomationProperties.SetName(contact,"Wing collision, "+(WingCollision?"on":"off"));
         At(row,4,contact);
-        effects.Children.Add(row);body.Children.Add(WornPanel(effects,4));
+        effects.Children.Add(row);body.Children.Add(WornPanel(effects,2));
     }
 }

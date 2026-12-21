@@ -122,6 +122,8 @@ public sealed partial class WorkshopWindow
             },returning==null && castChoice<0,Glyph("Residents")));
             lower.Children.Add(VillageButton("Back",()=>Browse(false)));
         }else{
+            if(lot.Parcel.Design==Valley.MarketDesign)
+                entries.Children.Add(VillageButton("Lantern night",()=>MarketPanel(lot),Land.EventAt(lot)!=null,ItemArt(Tile.DecorLantern,18)));
             foreach(var resident in lot.Staff){
                 var row=ChoiceRow(VillagerIcon(resident,44,0),resident.Name,
                     $"{VillageDistance(Land.WorkerAt(lot,resident)):0} blocks · {VillagePlan.Roles[resident.Job]}",resident==person,()=>{
@@ -164,7 +166,7 @@ public sealed partial class WorkshopWindow
                     int n=person.Hearts[Seat];
                     var label=Walker.Spouse==person.Identity?"Married":n>=4?"Close friends":n>=2?"Friends":"Acquaintances";
                     right.Children.Add(SectionBand("RELATIONSHIP",returning==null?"Visitor":label));
-                    right.Children.Add(Text(new string('♥',n)+new string('♡',5-n),18,gold,true));
+                    right.Children.Add(Text(new string('♥',n)+new string('♡',person.HeartLimit-n),18,gold,true));
                 }
                 right.Children.Add(SectionBand("VILLAGE",Land.VillageOf(lot).Name));
                 if(!manage)right.Children.Add(VillageButton("All villages",OpenVillages));

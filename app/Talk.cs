@@ -8,6 +8,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Windows.Forms.Automation;
 
 namespace CapriDesktop
 {
@@ -809,6 +810,25 @@ namespace CapriDesktop
         internal Action<IntPtr, Bitmap, Point> Layer;
         // How see-through the whole window draws, 255 for not at all.
         private byte alpha = 255;
+
+        // Layered windows draw words into bitmaps. Give assistive software a
+        // completed line once, without taking focus or reading input fields.
+        private string announced;
+        internal void ResetAnnouncement() { announced = null; AccessibleName = null; }
+        internal bool Announce(string line, bool status)
+        {
+            if (!Visible || !IsHandleCreated || IsDisposed || string.IsNullOrWhiteSpace(line) || line == announced) return false;
+            announced = line;
+            AccessibleName = line;
+            try
+            {
+                if (!AccessibilityObject.RaiseAutomationNotification(AutomationNotificationKind.Other,
+                    status ? AutomationNotificationProcessing.CurrentThenMostRecent : AutomationNotificationProcessing.All, line))
+                    AccessibilityNotifyClients(AccessibleEvents.NameChange, -1);
+            }
+            catch (COMException) { AccessibilityNotifyClients(AccessibleEvents.NameChange, -1); }
+            return true;
+        }
 
         internal Overlay(string name)
         {
@@ -3317,7 +3337,7 @@ namespace CapriDesktop
 
         internal void Begin(object job, string task, Rectangle screen)
         {
-            if (job != owner) { steps.Clear(); words = task ?? ""; }
+            if (job != owner) { ResetAnnouncement(); steps.Clear(); words = task ?? ""; }
             owner = job;
             outcome = null;
             ending = "";
@@ -3380,6 +3400,9 @@ namespace CapriDesktop
             Bitmap image = Frame(words, steps, busy, outcome, ending, caret, fade, scale);
             Point was = Location;
             Present(image, Spot(image.Size));
+            if (outcome != null) Announce(outcome, true);
+            else if (steps.Count > 0 && steps[steps.Count - 1].Finished) Announce(steps[steps.Count - 1].Label, true);
+            else if (steps.Count == 0) Announce("Working", true);
             if (Location != was && Moved != null) Moved();
         }
 
