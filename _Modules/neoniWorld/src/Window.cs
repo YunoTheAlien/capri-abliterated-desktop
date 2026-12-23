@@ -58,6 +58,8 @@ sealed partial class Window:Form {
         previewUse=false;Redraw();
     }
     int place;
+    Stance stance;
+    bool ViewingKora=>Cam.Town&&place==District.KoraView;
     void ToggleTown(){
         EndPreview();
         FinishEdit();
@@ -76,23 +78,25 @@ sealed partial class Window:Form {
         if(Cam.Town)FocusPlace(Math.Max(0,place));else Redraw();
     }
     void FocusPlace(int i){
-        bool portrait=place==District.CherryView;
+        int old=place;
         dirty|=yard!=null;yard=null;moving=null;
         if(i==1)currentPlot=District.Homes.First(h=>h.Owner=="Neoni");
         FinishEdit();
         if(i==District.CherryView&&!Scene.HasCherry)i=0;
+        if(i==District.KoraView&&!KoraRig.Available)i=0;
         place=i;
         Arrange();
         District.Focus(Cam,i,canvas.Width/(float)Math.Max(1,canvas.Height));
         if(EditingFace)PortraitView(0);
-        Cam.Set(canvas.Width,canvas.Height);Redraw(portrait!=(i==District.CherryView));
+        Cam.Set(canvas.Width,canvas.Height);Redraw(old!=i&&
+            (old is District.CherryView or District.KoraView||EditingFace||ViewingKora));
     }
     bool dirty=true,drawer=true,drag,newClick,full;
     int group,page,shown,viewBefore;
     Point prev,origin;
     readonly string? testDir;
     bool CloseLights=>s.View==1||s.View==4;
-    public Window(string? capture){
+    public Window(string? capture,bool kora=false){
         testDir=capture;
         Text="neoniWorld   /   Home studio";
         AutoScaleMode=AutoScaleMode.None;
@@ -124,6 +128,7 @@ sealed partial class Window:Form {
             try{
                 gpu=new Gpu(canvas.Handle);
                 Arrange();Preset(0);
+                if(kora&&KoraRig.Available){place=District.KoraView;ToggleTown();}
                 if(capture==null&&File.Exists(Path.Combine(folder,"layout.json")))s.Message="Saved layout available   ·   F9 to load";
                 if(capture!=null)BeginInvoke(CaptureTest);
             }catch(Exception e){Fail(e);}
@@ -155,7 +160,7 @@ sealed partial class Window:Form {
         if(gpu==null||canvas.Width<3||canvas.Height<3||WindowState==FormWindowState.Minimized)return;
         Cam.Set(canvas.Width,canvas.Height);
         if(dirty){
-            if(Cam.Town)gpu.Upload(new Scene(scratch,EditingFace,fins,look,plots,yard));
+            if(Cam.Town)gpu.Upload(new Scene(scratch,EditingFace||ViewingKora,fins,look,plots,yard,ViewingKora?stance:null));
             else gpu.Upload(new Scene(Home,Cam.Direction,s.Walls,s.Grid,s.Held,s.Okay,s.Line,0,CloseLights,s.Routes||previewUse,scratch,previewUse));
             dirty=false;
         }
@@ -221,7 +226,7 @@ sealed partial class Window:Form {
         Redraw();
     }
     void Zoom(float step,Point mouse){
-        if(EditingFace){Cam.Span=Math.Clamp(Cam.Span*step,.22f,3.8f);Redraw(false);return;}
+        if(EditingFace||ViewingKora){Cam.Span=Math.Clamp(Cam.Span*step,.22f,3.8f);Redraw(false);return;}
         float anchor=Cam.Town?Cam.At.Y:0;
         P before=Cam.Plane(mouse,anchor);Cam.Span=Math.Clamp(Cam.Span*step,Cam.Town?.61f:1.9f,Cam.Town?490f:25f);Cam.Set(canvas.Width,canvas.Height);
         P diff=before-Cam.Plane(mouse,anchor);Cam.At+=new V(diff.X,0,diff.Y);
@@ -253,13 +258,13 @@ sealed partial class Window:Form {
         if(EditingFace&&e.Button==MouseButtons.Left){Sculpt(e.Location);return;}
         if(e.Button==MouseButtons.Right){
             var d=Cam.Direction;
-            Cam.Angle-=x*.007f;Cam.Elevation=Math.Clamp(Cam.Elevation+y*.005f,EditingFace?-.56f:.135f,1.5706f);
+            Cam.Angle-=x*.007f;Cam.Elevation=Math.Clamp(Cam.Elevation+y*.005f,EditingFace||ViewingKora?-.56f:.135f,1.5706f);
             var n=Cam.Direction;
             bool rebuild=(d.X<-.03f)!=(n.X<-.03f)||(d.Z<0)!=(n.Z<0);
             Cam.Set(canvas.Width,canvas.Height);Redraw(!Cam.Town&&rebuild);return;
         }
         if(e.Button==MouseButtons.Middle){
-            if(EditingFace){
+            if(EditingFace||ViewingKora){
                 Cam.At+=new V(-x*Cos(Cam.Angle),y,x*Sin(Cam.Angle))*(Cam.Span/Cam.Height);
                 Redraw(false);return;
             }
@@ -283,7 +288,7 @@ sealed partial class Window:Form {
                 else if(!drag&&e.Button==MouseButtons.Right)CancelMove();
                 return;
             }
-            if(!drag&&e.Button==MouseButtons.Left&&place!=District.CherryView){
+            if(!drag&&e.Button==MouseButtons.Left&&place!=District.CherryView&&!ViewingKora){
                 var ground=Cam.Plane(e.Location,0);
                 var garden=District.Homes.FirstOrDefault(l=>ground.X>=l.YardX&&ground.X<l.YardX+12&&ground.Y>=l.YardZ&&ground.Y<l.YardZ+8);
                 if(garden!=null){currentPlot=garden;EditGarden();return;}
@@ -315,10 +320,11 @@ sealed partial class Window:Form {
         if(!e.Control&&e.KeyCode==Keys.T){ToggleTown();return;}
         if(Cam.Town){
             if(EditingFace&&ShapeKey(e))return;
-            if(!EditingFace&&YardKey(e))return;
+            if(e.KeyCode==Keys.K&&KoraRig.Available){FocusPlace(District.KoraView);return;}
+            if(!EditingFace&&!ViewingKora&&YardKey(e))return;
             if(e.KeyCode==Keys.Escape){ToggleTown();return;}
             if(e.KeyCode is >=Keys.D0 and <=Keys.D9){FocusPlace((e.KeyCode-Keys.D0+9)%10);return;}
-            if(e.KeyCode==Keys.F){fins=!fins;Redraw();return;}
+            if(!ViewingKora&&e.KeyCode==Keys.F){fins=!fins;Redraw();return;}
             if(e.KeyCode is not (Keys.Q or Keys.E or Keys.N or Keys.Oemplus or Keys.OemMinus or Keys.Add or Keys.Subtract or Keys.F11))return;
         }
         if(e.Control){

@@ -311,8 +311,10 @@ public sealed partial class ExplorerState
         if(!Creative && stream && Attack(out _)==0)return false;
         if(!Creative && !stream && (WoodTarget(source) || RockTarget(source) || Digging(source)) && !UseEdge())return false;
         void Award(Cell at,FittedPart part,int count){
-            var drop=new GroundDrop(at,part,count);
-            if(!(stream || gathering) || !ReceiveDrop(drop))land.Leave(drop);
+            // What the player gathers by hand lands on the ground as its spinning drop, to pick up; the matter stream, and
+            // gathering done for Neon or a resident, still pull it straight in.
+            var drop=new GroundDrop(gathering && HandToGround?LandingCell(land,at)??at:at,part,count);
+            if(!(stream || gathering && !HandToGround) || !ReceiveDrop(drop))land.Leave(drop);
         }
         if(!Creative && land.DriveAt(hit.Target) is {} drive){
             machine=new FittedPart(source){Drive=drive.Save() with {Braked=true}};

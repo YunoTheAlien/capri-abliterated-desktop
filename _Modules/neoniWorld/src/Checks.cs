@@ -5,6 +5,7 @@ static class Checks {
         if(!success)throw new InvalidOperationException(task);
     }
     static void CheckTown(){
+        if(KoraRig.Available)KoraRig.Shared.Value.Check();
         Check(District.Homes.Length==17&&District.Homes.DistinctBy(h=>h.Owner).Count()==17,"Households");
         var plots=Yards.Start();
         Check(plots.Valid(),"Invalid starter plots");

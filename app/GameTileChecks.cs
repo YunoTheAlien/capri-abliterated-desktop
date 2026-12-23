@@ -31,7 +31,7 @@ namespace CapriDesktop
 
     internal sealed partial class Companion
     {
-        // Neoni, Neoni Town and BlockPlacer each opened from their own tile in TOOLS, as a click would. BlockPlacer comes from
+        // Neoni House and BlockPlacer each opened from their own tile in TOOLS, as a click would. BlockPlacer comes from
         // the store's pair laid beside the run (block-placer-package.zip); its game is closed by the id it started with.
         private void SmokeGameTiles(List<string> checks, string output)
         {
@@ -54,22 +54,13 @@ namespace CapriDesktop
                 {
                     if (!mainframe.ImportMod(town)) throw new Exception("Neoni was refused: " + mainframe.ModStatusText);
                     for (int i = 0; i < 200 && mods.PetId != "neoni"; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
-                    if (!mainframe.OpenModTile("neoni", "Neoni")) throw new Exception("Neoni has no Neoni tile in TOOLS");
+                    if (!mainframe.OpenModTile("neoni", "Neoni House")) throw new Exception("Neoni has no Neoni House tile in TOOLS");
                     Form house = null;
                     for (int i = 0; i < 200 && house == null; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); house = mainframe.ModPageShown; }
                     if (house == null) throw new Exception("Neoni's tile opened no window");
                     house.Close();
-                    if (!mainframe.OpenModTile("neoni", "Neoni Dive")) throw new Exception("Neoni has no Neoni Dive tile in TOOLS");
-                    DiveWindow dive = null;
-                    for (int i = 0; i < 400 && dive == null; i++)
-                    {
-                        Application.DoEvents();
-                        System.Threading.Thread.Sleep(25);
-                        foreach (Form open in Application.OpenForms) if (open is DiveWindow && open.Visible) dive = (DiveWindow)open;
-                    }
-                    if (dive == null) throw new Exception("The Neoni Dive tile opened no town window");
-                    dive.Close();
-                    checks.Add("PASS Neoni's house and Neoni Town open from their tiles in TOOLS");
+                    if (mainframe.OpenModTile("neoni", "Neoni Dive")) throw new Exception("Neoni House still has a Neoni Dive tile in TOOLS");
+                    checks.Add("PASS Neoni House opens from its tile in TOOLS, with no Dive tile beside it");
                 }
                 mods.Clear();
                 string seed = Path.Combine(output, "block-placer-package.zip");

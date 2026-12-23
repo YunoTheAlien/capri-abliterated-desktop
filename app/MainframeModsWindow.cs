@@ -163,6 +163,8 @@ namespace CapriDesktop
                 ModSays("Updating " + listing.Title + "...", false);
                 string ready = listing.Fetched != null && File.Exists(listing.Fetched) ? listing.Fetched : null;
                 listing.Fetched = null;
+                Mods mods = capri.ModList;
+                List<Mod> listed = new List<Mod>(mods.All);
                 ModRun(delegate
                 {
                     string file = ready, problem = null;
@@ -171,6 +173,8 @@ namespace CapriDesktop
                         try { file = ModDirectory.Download(listing, ModDownloads); }
                         catch (Exception error) { problem = DirectoryProblem(error, "couldn't download it: "); }
                     }
+                    // Its files laid here, off her window; the update there checks them again and starts it.
+                    if (file != null) mods.Ahead(file, listed);
                     try
                     {
                         ModBack(delegate
@@ -732,6 +736,8 @@ namespace CapriDesktop
                 Says((update ? "Updating " : "Downloading ") + listing.Title + "...", false);
                 Fill();
                 string under = ModDownloads;
+                Mods mods = Frame.capri.ModList;
+                List<Mod> listed = new List<Mod>(mods.All);
                 Run(delegate
                 {
                     string file = ready, problem = null;
@@ -740,6 +746,8 @@ namespace CapriDesktop
                         try { file = ModDirectory.Download(listing, under); }
                         catch (Exception error) { problem = DirectoryProblem(error, "Couldn't download that mod: "); }
                     }
+                    // Its files laid here, off her window; the import there checks them again and starts it.
+                    if (file != null) mods.Ahead(file, listed);
                     try { Back(delegate { Finish(listing, file, problem, update); }); }
                     finally { if (IsDisposed && file != null) ModDirectory.Clean(file); }
                 });

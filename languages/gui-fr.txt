@@ -429,7 +429,7 @@ BRAIN PROVIDER	FOURNISSEUR DU CERVEAU
 Browse	Parcourir
 Capri only	Capri seulement
 DesktopNeon Remote	DesktopNeon Remote
-Capri resources	Ressources de Capri
+DesktopNeon resources	Ressources de DesktopNeon
 Clear	Effacer
 Deny	Refuser
 Edit as text	Modifier en texte

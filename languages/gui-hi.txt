@@ -427,7 +427,7 @@ BRAIN PROVIDER	मस्तिष्क प्रदाता
 Browse	ब्राउज़ करें
 Capri only	केवल Capri
 DesktopNeon Remote	DesktopNeon Remote
-Capri resources	Capri संसाधन
+DesktopNeon resources	DesktopNeon संसाधन
 Clear	साफ़ करें
 Deny	अस्वीकार करें
 Edit as text	टेक्स्ट के रूप में संपादित करें

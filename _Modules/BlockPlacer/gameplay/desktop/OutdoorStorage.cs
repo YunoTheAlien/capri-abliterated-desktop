@@ -226,10 +226,20 @@ public sealed partial class WorkshopWindow
     bool catalogue;
     string storageQuery="";
     bool RetrieveStock(SlotItem source)=>source.From switch{
-        SlotOrigin.Chest when storageChest is Cell at=>Walker.MoveStock(Land,at,source.Kind,true,Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)),
+        SlotOrigin.Chest when storageChest is Cell at=>Walker.MoveStock(Land,at,source.Kind,true,Held),
         SlotOrigin.Belt when storageBelt is {} hit=>Walker.TakeBelt(Land,hit,source.Index),
         _=>false
     };
+    // A click moves one, ctrl+click half the stack (a split), shift+click the stack.
+    static int ClickShare(int have)=>Keyboard.Modifiers.HasFlag(ModifierKeys.Control)?Math.Max(1,(have+1)/2):
+        Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)?int.MaxValue:1;
+    // How many a dragged bag or chest stack holds on the cursor: what it holds there, else the whole stack.
+    int StackOf(object value)=>value switch{
+        SlotItem {Carried:true} item when !Walker.Creative=>Walker.Bag.GetValueOrDefault(item.Kind),
+        SlotItem {From:SlotOrigin.Chest} item when storageChest is Cell at=>Land.Contents(at)?.GetValueOrDefault(item.Kind)??0,
+        _=>0
+    };
+    int Held=>Slots.Amount>0?Slots.Amount:int.MaxValue;
     void DropStock(bool moved,int? bind=null,Tile kind=Tile.Air){
         if(!moved){Notice("No room");return;}
         if(bind is int slot)Walker.Assign(slot,kind);
@@ -246,7 +256,7 @@ public sealed partial class WorkshopWindow
     void ChestDrop(FrameworkElement target,Cell at){
         DropOn(target,value=>!Walker.Creative && value is SlotItem {Carried:true} source && Land.Contents(at) is {} contents &&
             (contents.Count<Valley.ChestSlots || contents.ContainsKey(source.Kind))
-            ?()=>DropStock(Walker.MoveStock(Land,at,source.Kind,false,Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))):null);
+            ?()=>DropStock(Walker.MoveStock(Land,at,source.Kind,false,Held)):null);
     }
     void OutdoorStorage(){
         if(panel==PanelId.Build){Blueprints();return;}
@@ -368,9 +378,9 @@ public sealed partial class WorkshopWindow
                 var amount=Compact(chest[kind].ToString(),13,bright,true);
                 amount.VerticalAlignment=VerticalAlignment.Bottom;amount.HorizontalAlignment=HorizontalAlignment.Right;
                 amount.Background=earth;cell.Children.Add(amount);
-                var take=Pick(cell,()=>MoveOne(kind,true,Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)));
+                var take=Pick(cell,()=>MoveOne(kind,true,ClickShare(chest.GetValueOrDefault(kind))));
                 take.Tag=titleText;take.ToolTip=titleText+"  /  Take"+FittingNote(stored);take.Padding=new Thickness(1);
-                take.MouseRightButtonUp+=(_,_)=>MoveOne(kind,true,true);
+                take.MouseRightButtonUp+=(_,_)=>MoveOne(kind,true,int.MaxValue);
                 DragFrom(take,new SlotItem(kind,SlotOrigin.Chest));
                 System.Windows.Automation.AutomationProperties.SetName(take,titleText+", take");upper.Children.Add(take);
             }
@@ -378,11 +388,11 @@ public sealed partial class WorkshopWindow
             var scroll=ListOf(upper);scroll.Height=113;scroll.Background=Brushes.Transparent;
             ChestDrop(scroll,atChest);Top(pack,scroll);
         }
-        void MoveOne(Tile kind,bool take,bool stack){
+        void MoveOne(Tile kind,bool take,int count){
             if(storageBelt is {} port){
                 if(!Walker.LoadBelt(Land,port,kind))Notice("Input unavailable");
                 else{pending=null;Changed();OutdoorStorage();}
-            }else if(storageChest is Cell at && Walker.MoveStock(Land,at,kind,take,stack)){
+            }else if(storageChest is Cell at && Walker.MoveStock(Land,at,kind,take,count)){
                 pending=null;Changed();OutdoorStorage();
             }else Notice("No room");
         }
@@ -398,7 +408,7 @@ public sealed partial class WorkshopWindow
                 n.Background=Ink("BF150E0A");n.HorizontalAlignment=HorizontalAlignment.Right;box.Children.Add(n);
             }
             var button=Pick(box,()=>{
-                if(storageChest!=null || storageBelt!=null)MoveOne(t,false,Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+                if(storageChest!=null || storageBelt!=null)MoveOne(t,false,ClickShare(Walker.Bag.GetValueOrDefault(t)));
                 else if(pending==t){Walker.Equip(t);pending=null;Changed();OutdoorStorage();}
                 else{pending=t;OutdoorStorage();}
             },pending==t);
@@ -418,7 +428,7 @@ public sealed partial class WorkshopWindow
                 if(!Walker.Creative && (!line.Closed || contact.Port==line.Intake) && line.At(line.Input)==null)tip+="  /  Load one";
             }else if(storageChest!=null){
                 tip+="  /  Store";
-                button.MouseRightButtonUp+=(_,_)=>MoveOne(t,false,true);
+                button.MouseRightButtonUp+=(_,_)=>MoveOne(t,false,int.MaxValue);
             }
             button.ToolTip=tip;button.Padding=new Thickness(1);
             System.Windows.Automation.AutomationProperties.SetName(button,CarriedName(t)+", storage");

@@ -216,7 +216,7 @@ namespace CapriDesktop
             + "--Game break [switch] (command: care game break)\n---Game break time [buttonSmall] (command: care time game break)\n"
 
             + "--Edit check-in lines [buttonLarge] y335 h20 (command: edit check-ins)\n";
-        internal const string CapriPatsTree = "settings\n-CAPRI\n--Head pats [switch] y138 (command: head pats)\n--Pat stroke [sliderRow] (setting: pat stroke)\n"
+        internal const string CapriPatsTree = "settings\n-CAPRI\n--Interaction stroke [sliderRow] y138 (setting: pat stroke)\n"
             + "--Chaos when upset [switch] (command: chaos)\n--Legacy stand [switch] (command: legacy stand)\n--Jealous of other AIs [switch] (command: jealous)\n"
             + "--Close other AIs for me [switch] (command: close ais)\n--Apps she may close [dropdown] Choose apps (command: choose apps)\n";
 
@@ -288,7 +288,7 @@ namespace CapriDesktop
                 { "local first", delegate { if (!localPriority.Dimmed) capri.SetLocalFirst(true); } },
                 { "cognition engine", delegate { capri.SetBetterConversations(betterTalk.Checked); Sync(); } },
                 { "hologram", delegate { capri.ToggleHologram(); } }, { "toggles", delegate { OpenToggles(); } }, { "check ins", delegate { capri.ToggleCheckIns(); } },
-                { "edit check-ins", delegate { capri.OpenCare(); } }, { "head pats", delegate { capri.ToggleHeadPats(); } }, { "chaos", delegate { capri.ToggleUpsetChaos(); } },
+                { "edit check-ins", delegate { capri.OpenCare(); } }, { "chaos", delegate { capri.ToggleUpsetChaos(); } },
                 { "legacy stand", delegate { capri.ToggleLegacyStand(); } }, { "jealous", delegate { capri.ToggleJealousAIs(); } }, { "close ais", delegate { capri.ToggleCloseAIs(); } },
                 { "choose apps", delegate { jealousMenu.Show(jealousApps, new Point(0, jealousApps.Height)); } },
                 { "vault", delegate { ShowMemoryVault(); } }, { "memories", delegate { OpenMemory(); } }, { "gifs", delegate { OpenGifs(); } },

@@ -14,7 +14,10 @@ namespace CapriDesktop
     {
         private readonly Dictionary<string, Color> palette = new Dictionary<string, Color>();
         private string resource, reason, previousAxis;
-        private int lastDistance, blocked, walks;
+        private int lastDistance, blocked, walks, exploring, zoomedOut, pans;
+        // Where each deposit last showed on the map, so a patch that slid out
+        // of view is walked toward again instead of ending the run, senpai.
+        private readonly Dictionary<string, Point> seen = new Dictionary<string, Point>();
         private double speed = 0.06;
         private bool walking, checking, triedMap;
 
@@ -125,7 +128,7 @@ namespace CapriDesktop
             {
                 walking = false;
                 if (!ConfirmMap(false)) throw new InvalidOperationException("Lost world view before walking");
-                MapKey(previousAxis, stride, "Approach " + resource);
+                foreach (var leg in legs) MapKey(leg.Key, leg.Value, "Route leg toward " + resource);
                 checking = true;
                 return true;
             }
@@ -139,7 +142,8 @@ namespace CapriDesktop
             }
             var targets = Deposits(frame);
             Log("survey", targets.ToDictionary(p => p.Key, p => new[] { p.Value.X, p.Value.Y }));
-            if (targets.Count == 0) throw new InvalidOperationException("No reliable resource patch or player marker");
+            if (zoomedOut == 0) foreach (var spot in targets) seen[spot.Key] = spot.Value;
+            if (targets.Count == 0 && (resource == null || zoomedOut >= 3 && pans >= 4)) throw new InvalidOperationException("No reliable resource patch or player marker");
             if (resource == null) NextResource(targets);
             if (resource == null)
             {
@@ -149,29 +153,78 @@ namespace CapriDesktop
                 return true;
             }
             Point offset;
-            if (!targets.TryGetValue(resource, out offset)) throw new InvalidOperationException("Resource left reliable view");
-            int distance = (int)Math.Round(Math.Sqrt(offset.X * offset.X + offset.Y * offset.Y));
-            if (lastDistance > 0)
+            bool stale = !targets.TryGetValue(resource, out offset) || zoomedOut > 0;
+            if (!targets.ContainsKey(resource))
             {
-                int delta = lastDistance - distance;
-                Log("distance", new { resource, lastDistance, distance, delta, previousAxis, stride });
-                if (delta > 10)
+                // Out of sight: scroll the map out first, then pan it each way
+                // and back, and only then trust where it was last seen, senpai.
+                if (zoomedOut < 3)
+                {
+                    MapWheel(-1, "Scroll the map out to find " + resource);
+                    zoomedOut++;
+                    return true;
+                }
+                string way = pans < 4 ? new[] { "d", "s", "a", "w" }[pans] : null;
+                if (way != null)
+                {
+                    pans++;
+                    MapKey(way, 700, "Pan the map to look for " + resource);
+                    bool there;
+                    using (var panned = Frame()) there = DepositShown(panned, resource);
+                    MapKey(Opposite(way), 700, "Pan the map back");
+                    Log("map-pan", new { resource, way, there });
+                    if (!there) return true;
+                    offset = new Point(way == "d" ? 600 : way == "a" ? -600 : 0, way == "s" ? 600 : way == "w" ? -600 : 0);
+                }
+                else if (!seen.TryGetValue(resource, out offset) || ++exploring > 6) throw new InvalidOperationException("Resource left reliable view");
+                Log("explore", new { resource, toward = new[] { offset.X, offset.Y }, exploring, zoomedOut });
+                lastDistance = 0;
+            }
+            else { exploring = 0; pans = 0; }
+            if (zoomedOut > 0)
+            {
+                MapWheel(zoomedOut, "Scroll the map back in");
+                zoomedOut = 0;
+            }
+            int distance = (int)Math.Round(Math.Sqrt(offset.X * offset.X + offset.Y * offset.Y));
+            // Speed comes from how far the target moved on the map over the
+            // whole last route, so long legs can be timed in one go, senpai.
+            if (lastDistance > 0 && !stale && stride > 0)
+            {
+                int moved = Math.Abs(lastOffset.X - offset.X) + Math.Abs(lastOffset.Y - offset.Y);
+                Log("distance", new { resource, lastDistance, distance, moved, stride });
+                if (moved > 10)
                 {
                     blocked = 0;
-                    speed = Math.Min(0.35, Math.Max(0.025, delta * 1.0 / stride));
+                    speed = Math.Min(0.35, Math.Max(0.025, moved * 1.0 / stride));
                 }
                 else if (++blocked >= 3) throw new InvalidOperationException("Route blocked or map scale changed");
             }
-            lastDistance = distance;
-            bool horizontal = Math.Abs(offset.X) > Math.Abs(offset.Y);
-            if (blocked == 1) horizontal = !horizontal;
-            previousAxis = horizontal ? (offset.X > 0 ? "d" : "a") : (offset.Y > 0 ? "s" : "w");
-            int length = Math.Abs(horizontal ? offset.X : offset.Y);
-            stride = Math.Max(140, Math.Min(walks == 0 ? 900 : 1800, (int)(length * 0.8 / speed)));
+            lastDistance = stale ? 0 : distance;
+            lastOffset = offset;
+            legs.Clear();
+            if (stale)
+            {
+                bool wide = Math.Abs(offset.X) > Math.Abs(offset.Y);
+                legs.Add(new KeyValuePair<string, int>(wide ? (offset.X > 0 ? "d" : "a") : (offset.Y > 0 ? "s" : "w"), 4000));
+            }
+            else
+            {
+                var sides = new List<KeyValuePair<string, int>>();
+                int cap = walks == 0 ? 2500 : 9000;
+                if (Math.Abs(offset.X) > 20) sides.Add(new KeyValuePair<string, int>(offset.X > 0 ? "d" : "a", Math.Max(140, Math.Min(cap, (int)(Math.Abs(offset.X) * 0.9 / speed)))));
+                if (Math.Abs(offset.Y) > 20) sides.Add(new KeyValuePair<string, int>(offset.Y > 0 ? "s" : "w", Math.Max(140, Math.Min(cap, (int)(Math.Abs(offset.Y) * 0.9 / speed)))));
+                sides.Sort((a, b) => b.Value.CompareTo(a.Value));
+                if (blocked == 1) sides.Reverse();
+                legs.AddRange(sides);
+            }
+            stride = legs.Sum(l => l.Value);
+            previousAxis = legs.Count > 0 ? legs[0].Key : previousAxis;
+            Log("route", new { resource, toward = new[] { offset.X, offset.Y }, legs = legs.Select(l => l.Key + " " + l.Value + "ms"), speed });
             if (!ConfirmMap(true)) throw new InvalidOperationException("Lost remote map");
             MapKey("tab", 100, "Return to character for " + resource);
             if (!ConfirmMap(false)) throw new InvalidOperationException("Could not verify world after closing map");
-            if (distance <= 65)
+            if (!stale && distance <= 65)
             {
                 Log("arrived", new { resource, distance });
                 prospect = true;
@@ -181,7 +234,52 @@ namespace CapriDesktop
             return true;
         }
 
+        private static string Opposite(string way)
+        {
+            return way == "d" ? "a" : way == "a" ? "d" : way == "s" ? "w" : "s";
+        }
+
+        // Whether a dense patch of this deposit shows anywhere on the map.
+        private bool DepositShown(Bitmap frame, string resource)
+        {
+            Color v;
+            if (!palette.TryGetValue(resource, out v)) return false;
+            var cells = new Dictionary<Point, int>();
+            for (int y = frame.Height / 12; y < frame.Height * 11 / 12; y += 4)
+            for (int x = frame.Width / 12; x < frame.Width * 5 / 6; x += 4)
+            {
+                Color c = frame.GetPixel(x, y);
+                if (Math.Abs(c.R - v.R) + Math.Abs(c.G - v.G) + Math.Abs(c.B - v.B) >= 16) continue;
+                var cell = new Point(x / 56, y / 56);
+                int n;
+                cells.TryGetValue(cell, out n);
+                cells[cell] = n + 1;
+            }
+            return cells.Values.Any(n => n >= 26);
+        }
+
+        // Mouse wheel over the middle of the game, out (negative) or in.
+        private void MapWheel(int notches, string purpose)
+        {
+            Guard(true);
+            foreach (int vk in new[] { 1, 2, 16, 17, 18, 91, 92 })
+                if (GetAsyncKeyState(vk) < 0) throw new InvalidOperationException("User input active");
+            var r = Computer.ClientArea(window);
+            var centre = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+            Log("attempt", new { action = "scroll", notches, objective = purpose });
+            using (InControl.Hold())
+            {
+                System.Windows.Forms.Cursor.Position = centre;
+                Thread.Sleep(60);
+                if (Computer.WindowAt(centre) != window) throw new InvalidOperationException("Game not under the cursor");
+                for (int i = 0; i < Math.Abs(notches); i++) { Computer.SendMouse(0x0800, Math.Sign(notches) * 120); Thread.Sleep(90); }
+            }
+            Thread.Sleep(400);
+        }
+
         private int stride;
+        private Point lastOffset;
+        private readonly List<KeyValuePair<string, int>> legs = new List<KeyValuePair<string, int>>();
         private bool prospect;
 
         private sealed class Gather
@@ -241,7 +339,7 @@ namespace CapriDesktop
                             mined[parts[0]] = Total(parts[0]) + delta;
                     }
             }
-            var next = route.FirstOrDefault(s => Total(s.resource) < s.quantity);
+            var next = route.Where(s => Total(s.resource) < s.quantity).OrderBy(s => targets.ContainsKey(s.resource) ? 0 : 1).FirstOrDefault();
             resource = next == null ? null : next.resource;
             reason = next == null ? "" : Short(next.purpose, 160);
             Log("objective", new { resource, reason, mined });

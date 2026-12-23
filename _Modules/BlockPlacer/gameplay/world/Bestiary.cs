@@ -39,23 +39,45 @@ public sealed partial class Wildlife
         new(Beaver,1,2,Habitat.Riverbank),new(Puffin,2,4,Habitat.Riverbank),
         new(Flamingo,2,4,Habitat.Riverbank),new(Alligator,1,1,Habitat.Riverbank)
     ];
+    // How often a kind turns up on the surface, as a share of a common kind's chance (owner, row 119: common 100,
+    // uncommon 75, rare 50, epic 25, unique 10, legendary 5). Dinosaurs live by the underworld's lava; on the surface
+    // the small ones near a player's height are rare, the rest epic and the tyrant legendary.
+    public enum Rarity { Common, Uncommon, Rare, Epic, Unique, Legendary }
+    static readonly int[] rarityWeight=[100,75,50,25,10,5];
+    public static Rarity RarityOf(Species kind)=>kind switch{
+        Wolf or Badger or Moose or Panda or Lynx or Species.Monitor or Alligator or Elephant or Leopard=>Rarity.Uncommon,
+        Grizzly or Cinderbell or Ribbonkite or Compy or CrestRunner=>Rarity.Rare,
+        // Owner (question 975): "mammoth is more dino like move that more so to epic, larger dino era species are rarer."
+        Mammoth or Raptor or Pachy or ThreeHorn or PlateBack or ClubTail or CrestGrazer or SkyBeak or LongNeck or SailBack or Drake=>Rarity.Epic,
+        Centaur or Harpy or Wolfkin or Siren or Lamia or Arachne or Cerbear or Golem or Prowler or GiantCrab=>Rarity.Unique,
+        Tyrannosaur=>Rarity.Legendary,
+        _=>Rarity.Common
+    };
+    public static int RarityWeight(Species kind)=>rarityWeight[(int)RarityOf(kind)];
     public static string HabitatHint(Species kind){
         if(ShoreKind(kind))return "Riverbank";
         foreach(var rule in landKinds)if(rule.Kind==kind)return "Favours "+rule.Home.ToString().ToLowerInvariant();
         return "Open ground";
     }
+    // The everyday families: small meadow animals, the fox and the shore's ducks and crabs, all common.
+    static readonly FamilyRule[] everyday=[
+        new(Rabbit,2,3,Habitat.Meadow),new(Chicken,2,3,Habitat.Meadow),new(Squirrel,2,3,Habitat.Woodland),
+        new(Ferret,2,3,Habitat.Meadow),new(Fox,1,1,Habitat.Woodland)];
+    static readonly FamilyRule[] everydayShore=[new(Duck,2,3,Habitat.Riverbank),new(Crab,2,3,Habitat.Riverbank)];
+    // A site's family, every kind that can live there weighted by its rarity and three times over where it favours the
+    // ground.
     static FamilyRule Encounter(Valley land,int cx,int cz,double bankRoll,double choice){
-        if(bankRoll<.65 && NearBank(land,cx,cz))return riverKinds[(int)(choice*riverKinds.Length)];
         int x=cx*16+8,z=cz*16+8;
         var profile=land.Profile;
         var site=profile.Surface(x,z)>=RiverProfile.Snow-7?Habitat.Highland:
             profile.Wet(x,z)>.28?Habitat.Wetland:profile.Heat(x,z)<-.1?Habitat.Woodland:Habitat.Meadow;
+        var pool=bankRoll<.5 && NearBank(land,cx,cz)?everydayShore.Concat(riverKinds).ToArray():everyday.Concat(landKinds).ToArray();
         const int preference=3;
-        int total=0;
-        foreach(var rule in landKinds)total+=rule.Home==site?preference:1;
+        int Weight(FamilyRule rule)=>RarityWeight(rule.Kind)*(rule.Home==site || rule.Home==Habitat.Riverbank?preference:1);
+        int total=pool.Sum(Weight);
         int ticket=(int)(choice*total);
-        foreach(var rule in landKinds){
-            ticket-=rule.Home==site?preference:1;
+        foreach(var rule in pool){
+            ticket-=Weight(rule);
             if(ticket<0)return rule;
         }
         throw new InvalidOperationException("Invalid site roll");

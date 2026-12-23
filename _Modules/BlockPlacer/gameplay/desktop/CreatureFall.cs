@@ -33,13 +33,26 @@ internal static class CreatureFall
         bool front=bone is "Front L" or "Front R",rear=bone is "Hind L" or "Hind R";
         // Forelegs fail first. The hocks trail the hip and the neck arrives
         // last. A short-legged animal can settle on its belly without rolling.
-        bool crouch=k is Fox or Rabbit or Ferret or Cerbear or Squirrel or MothMouse
-            or Stag or Goat or Panda or Lynx or Otter or Cinderbell or Ribbonkite
-            or Drake or ClubTail or PlateBack or ThreeHorn or Prowler or Chicken or Duck or SkyBeak
-            or >=Raccoon and <=Mammoth;
+        // A new animal defaults to buckling at the legs. Only specialised
+        // bodies need to opt out. A lateral spin is never the fallback.
+        bool biped=k is Raptor or Tyrannosaur or SailBack or Compy or CrestRunner or Pachy or CrestGrazer;
+        bool crouch=!biped && k is not (Crab or GiantCrab or Harpy or Golem or Siren or Lamia or Arachne or Wolfkin);
         bool bird=k is Chicken or Duck or SkyBeak || Wildlife.HasPrimaries(k);
         if(crouch){
             double kneel=Drop((u-.01)*2.1),haunch=Drop((u-.11)*1.75);
+            if(k==Centaur){
+                if(bone=="Spine")return (14*kneel-8*haunch,-4*lag,3*hip);
+                if(bone=="Head")return (26*lag,-15*lag,8*lag);
+                if(bone.StartsWith("Arm",StringComparison.Ordinal))return (-37*limb,0,s*13*limb);
+                if(bone.StartsWith("Elbow",StringComparison.Ordinal))return (-26*lag,0,0);
+                if(bone.StartsWith("Fold ",StringComparison.Ordinal))return ((bone.Contains("Front")?-1:1)*44*lag,0,0);
+            }
+            if(k==LongNeck){
+                if(bone=="Neck")return (44*lag,19*hip,0);
+                if(bone=="Head")return (-36*lag,-8*lag,5*lag);
+                if(bone.StartsWith("Neck ",StringComparison.Ordinal))
+                    return (2*Drop((u-.14-.015*i)*1.64),-3*lag,0);
+            }
             if(bone=="Spine")return (10*(kneel-haunch)+(bird?10:1)*lag,0,(bird?-8:3)*hip);
             if(front || rear || bone.StartsWith("Mid",StringComparison.Ordinal)){
                 double bend=rear?-82:bird?86:80;
@@ -57,17 +70,19 @@ internal static class CreatureFall
             if(bone.StartsWith("Tail",StringComparison.Ordinal) || bone.StartsWith("Plume",StringComparison.Ordinal))
                 return (bone=="Tail" && k==Squirrel?-49*lag:0,5*lag,0);
         }
-        if(k is Raptor or Tyrannosaur or SailBack or Compy or CrestRunner or Pachy){
-            // A heavy biped sinks on its legs before its weight carries the
-            // shoulder over. Keep the tail in line as a counterbalance.
-            double sink=Drop((u-.015)*2.1),tip=Drop((u-.22)*1.33);
-            if(bone=="Spine")return (9*(sink-tip),0,-82*tip);
-            if(rear)return ((-70+12*s)*sink+37*tip,0,-7*tip);
-            if(bone.StartsWith("Knee",StringComparison.Ordinal))return (55*sink-18*tip,0,0);
-            if(bone.StartsWith("Hock",StringComparison.Ordinal))return (-56*sink+29*tip,0,0);
-            if(front)return ((32+s*15)*limb,0,-8*tip);
-            if(bone=="Neck")return (17*lag,-5*tip,0);
-            if(bone=="Head")return (13*Drop((u-.29)*1.54),0,0);
+        if(biped){
+            // Thighs fold forward and shins tuck back. The chest settles
+            // between the arms before the head comes to rest.
+            double sink=Drop((u-.015)*2.1),settle=Drop((u-.18)*1.5);
+            if(bone=="Spine")return (14*settle-4*sink,0,-5*hip);
+            if(rear)return ((-62+4*s)*sink,0,s*14*limb);
+            if(bone.StartsWith("Knee",StringComparison.Ordinal))return (116*sink,0,0);
+            if(bone.StartsWith("Hock",StringComparison.Ordinal))return (-58*settle,0,0);
+            if(front || bone.StartsWith("Arm ",StringComparison.Ordinal))return ((38+s*9)*limb,0,s*22*hip);
+            if(bone=="Neck")return (21*lag,-14*settle,0);
+            if(bone=="Head")return (6*Drop((u-.29)*1.54),-16*lag,-9*lag);
+            if(bone.StartsWith("Plume",StringComparison.Ordinal) || bone.StartsWith("Tail",StringComparison.Ordinal))
+                return (0,4*lag,0);
         }
         if(k is Crab or GiantCrab){
             if(bone.StartsWith("Claw",StringComparison.Ordinal))return (-10*lag,-12*s*lag,0);
@@ -76,6 +91,8 @@ internal static class CreatureFall
         // The waist gives way while the spider abdomen or serpent coils stay planted.
         if(k==Lamia && bone=="Coil 0")return (-142*hip,0,0);
         if(k==Siren && front)return ((-26+s*9)*limb,0,s*19*limb);
+        if(k==Siren && bone.StartsWith("Plume ",StringComparison.Ordinal))
+            return (bone=="Plume 0"?-83*hip:0,s*6*lag,0);
         if(k==Siren && bone=="Head")return (12*lag,-21*lag,-27*lag);
         if(k==Arachne){
             if(bone=="Carapace")return (-94*hip,0,0);
@@ -87,8 +104,9 @@ internal static class CreatureFall
             Arachne=>(94*hip,0,0),Lamia=>(142*hip,0,0),
             Harpy=>(87*hip,9*lag,4*hip),
             Golem=>(-86*hip,0,0),
-            Wolfkin=>(-12*hip,0,-86*hip),
-            _=>(0,0,90*hip)
+            Wolfkin=>(84*hip,7*lag,-6*hip),
+            Siren=>(84*hip,-9*lag,4*hip),
+            _=>default
         };
         if(k==Harpy && bone=="Tail")return (26*lag,0,0);
         if(k==Harpy){
@@ -99,7 +117,7 @@ internal static class CreatureFall
         if(k==Golem && (front || rear))return ((front?-27:18)*limb,0,s*12*limb);
         if(bone=="Head")return (15*lag,(k is Arachne or Lamia?54:0)*lag,0);
         if(bone is "Antler L" or "Antler R" or "Ear L" or "Fin L")return (0,0,-26*lag);
-        if(bone=="Neck")return ((k==LongNeck?25:9)*lag,0,0);
+        if(bone=="Neck")return (9*lag,0,0);
         if(bone=="Jaw")return (9*lag,0,0);
         if(bone.StartsWith("Arm",StringComparison.Ordinal))return ((-34+23*s)*limb,0,s<0?9*limb:0);
         if(bone.StartsWith("Elbow",StringComparison.Ordinal))return (-42*lag,0,0);

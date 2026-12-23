@@ -90,6 +90,9 @@ namespace CapriDesktop
         // Window work once after a wait; the same name again moves it (a debounce is just this, called on each change).
         internal static void After(string name, TimeSpan wait, Action run) { Put(name, Now + Span(wait.TotalMilliseconds), 0, run, true, false); }
 
+        // Work once after a wait on a pool thread, never through her window's queue.
+        internal static void AfterOff(string name, TimeSpan wait, Action run) { Put(name, Now + Span(wait.TotalMilliseconds), 0, run, false, false); }
+
         // Moves a waiting entry to a new due time from now, keeping its run and repeat.
         internal static bool Move(string name, TimeSpan wait)
         {
@@ -206,7 +209,11 @@ namespace CapriDesktop
                 {
                     try
                     {
-                        if (job.Window) job.To.Post(RunOne, job);
+                        if (job.Window)
+                        {
+                            if (TimerWatch.Counting) TimerWatch.Posted("clock " + (job.Name.IndexOf('#') > 0 ? job.Name.Substring(0, job.Name.IndexOf('#')) : job.Name));
+                            job.To.Post(RunOne, job);
+                        }
                         else ThreadPool.QueueUserWorkItem(RunOne, job);
                     }
                     catch (Exception) { lock (gate) job.Queued = false; }

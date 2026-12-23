@@ -25,11 +25,14 @@ namespace CapriDesktop
                 int down = rows ? 112 : 0;
                 dialog.ClientSize = new Size(480, 172 + down);
                 Label label = new Label { Text = "Game name", Bounds = new Rectangle(16, 16, 448, 20) };
-                TextBox game = new TextBox { Text = name, Bounds = new Rectangle(16, 42, 448, 24), BackColor = Field, ForeColor = White, BorderStyle = BorderStyle.FixedSingle };
+                ComboBox game = new ComboBox { Bounds = new Rectangle(16, 42, 448, 24), DropDownStyle = ComboBoxStyle.DropDown, FlatStyle = FlatStyle.Flat, BackColor = Field, ForeColor = White };
+                game.Items.AddRange(GameNotes.Trained().ToArray());
+                game.Text = name;
                 Label note = new Label { Text = "She reads these controls before each game job.", Bounds = new Rectangle(16, 78, 448, 30), ForeColor = Faint };
                 Button edit = DialogButton("Edit controls", 16, 122 + down, 128, Cyan);
+                Button add = DialogButton("Add app", 152, 122 + down, 100, Cyan);
                 Button close = DialogButton("Close", 364, 122 + down, 100, Edge);
-                dialog.Controls.AddRange(new Control[] { label, game, note, edit, close });
+                dialog.Controls.AddRange(new Control[] { label, game, note, edit, add, close });
                 if (rows)
                 {
                     Func<string, int, Label> named = (text, y) => new Label { Text = text, Bounds = new Rectangle(16, y + 3, 128, 20) };

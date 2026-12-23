@@ -649,6 +649,41 @@ namespace CapriDesktop
             return true;
         }
 
+        // How much two screenshots differ, 0 to 255, from small grey copies, so a game's idle
+        // flicker or a hover glow reads as almost nothing. -1 when either cannot be read.
+        internal static double Moved(byte[] a, byte[] b)
+        {
+            byte[] one = Thumb(a), two = Thumb(b);
+            if (one == null || two == null) return -1;
+            double sum = 0;
+            for (int i = 0; i < one.Length; i++) sum += Math.Abs(one[i] - two[i]);
+            return sum / one.Length;
+        }
+
+        private static byte[] Thumb(byte[] jpeg)
+        {
+            if (jpeg == null || jpeg.Length == 0) return null;
+            try
+            {
+                using (var stream = new System.IO.MemoryStream(jpeg))
+                using (var full = new Bitmap(stream))
+                using (var small = new Bitmap(32, 18))
+                {
+                    using (Graphics g = Graphics.FromImage(small)) g.DrawImage(full, 0, 0, 32, 18);
+                    var grey = new byte[32 * 18];
+                    for (int y = 0; y < 18; y++)
+                        for (int x = 0; x < 32; x++)
+                        {
+                            Color c = small.GetPixel(x, y);
+                            grey[y * 32 + x] = (byte)((c.R * 3 + c.G * 6 + c.B) / 10);
+                        }
+                    return grey;
+                }
+            }
+            catch (ArgumentException) { return null; }
+            catch (ExternalException) { return null; }
+        }
+
         private static Rectangle Shrunk(Rectangle box, double across, double down)
         {
             return Rectangle.FromLTRB((int)Math.Floor(box.Left * across), (int)Math.Floor(box.Top * down), (int)Math.Ceiling(box.Right * across), (int)Math.Ceiling(box.Bottom * down));

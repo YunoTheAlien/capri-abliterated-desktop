@@ -8,9 +8,9 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("DesktopNeon desktop companion")]
 #endif
 [assembly: AssemblyDescription("An unofficial desktop companion")]
-[assembly: AssemblyCompany("Capri fan project")]
+[assembly: AssemblyCompany("DesktopNeon fan project")]
 [assembly: AssemblyProduct("DesktopNeon")]
 [assembly: AssemblyCopyright("Copyright 2026 Lachy; fork by Yuno")]
 [assembly: AssemblyVersion("0.9.1")]
-[assembly: AssemblyFileVersion("0.10.551")]
+[assembly: AssemblyFileVersion("0.10.592")]
 [assembly: ComVisible(false)]

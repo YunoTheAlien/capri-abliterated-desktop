@@ -177,7 +177,9 @@ namespace CapriDesktop
             if (code == 0) return "refused: no key called " + name;
             int plain = code & 0xFF;
             foreach (KeyValuePair<string, short[]> entry in RefusedKeys)
-                if (Array.IndexOf(entry.Value, (short)plain) >= 0) return "refused: " + entry.Key + " is never pressed by a reflex";
+                if (Array.IndexOf(entry.Value, (short)plain) >= 0 && !(entry.Key == "esc" && Computer.StopKey != 0x1B)) return "refused: " + entry.Key + " is never pressed by a reflex";
+            // Esc is free once a game has moved the stop key off it; the stop key never is.
+            if (plain == (Computer.StopKey & 0xFF)) return "refused: " + Computer.StopName.ToLowerInvariant() + " is the stop key";
             return null;
         }
 

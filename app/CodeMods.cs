@@ -965,7 +965,25 @@ namespace CapriDesktop
         }
 #endif
 
-        internal static ModFile ReadCode(string text) { return ReadCode(text, true); }
+        // A large mod's read kept by its text's SHA-256, handed out as a copy: her mods are read again after every import,
+        // and each scan of the 1 MB House code held her window about 0.6 s. Only a read that passed is kept.
+        internal static ModFile ReadCode(string text)
+        {
+            if (text == null || text.Length < ScanKeptFrom) return ReadCode(text, true);
+            string key = HashOf(Encoding.UTF8.GetBytes(text));
+            ModFile kept;
+            lock (scansKept) if (scansKept.TryGetValue(key, out kept)) return kept.Copy();
+            ModFile read = ReadCode(text, true);
+            lock (scansKept)
+            {
+                if (scansKept.Count >= ScansKeptMost) scansKept.Clear();
+                scansKept[key] = read.Copy();
+            }
+            return read;
+        }
+
+        private const int ScanKeptFrom = 32 * 1024, ScansKeptMost = 32;
+        private static readonly Dictionary<string, ModFile> scansKept = new Dictionary<string, ModFile>(StringComparer.Ordinal);
 
         // Its header alone, for finding a carried mod by its id or version. The read with its scans is for loading and
         // importing: run on every carried mod at each start, it held her first frame back over half a second once a
@@ -1216,7 +1234,7 @@ namespace CapriDesktop
 #if !CROSS
             // Built before anyone is asked, so what the compiled code calls is in the question, and code that won't build
             // is refused first. Nothing of it runs until Make, after the yes.
-            Type built = Build(text);
+            Type built = BuiltAhead(hash) ?? Build(text);
             Compiled(read, built);
             if (!listed && !ask(read, hash)) return null;
             ICapriMod made = Make(built);
@@ -1898,11 +1916,8 @@ namespace CapriDesktop
 
         private static Exception Inner(Exception error) { return error is TargetInvocationException && error.InnerException != null ? error.InnerException : error; }
 
-        // A mod that replaces another starts, the first time, with that one's store (Neoni with Tamagotchi's points and
-        // gifts), so taking its place loses nothing.
-        // The household store refers to personal writing and practice files.
-        // Only the verified replacement inherits those, never Town or World.
-        // Copy store.json last so an interrupted copy can be retried.
+        // A verified House upgrade brings across personal writing and practice.
+        // Leave store.json until last so an interrupted copy can be retried.
         private static void CarryHouseFiles(string source, string destination, int depth)
         {
             if (depth > 8) throw new IOException("House data is nested too deeply.");
@@ -1927,6 +1942,7 @@ namespace CapriDesktop
             }
         }
 
+        // A replacement starts with the original store, including points and gifts.
         private void CarryStore(string id)
         {
             Mod self = All.Find(one => one.File.Id == id);
@@ -1957,10 +1973,12 @@ namespace CapriDesktop
             }
         }
 
-        // The mod that is on and replaces this one, or null.
+        // The mod that is on and replaces this one, or null. The retired native House replaced Neoni, which now replaces it in
+        // turn as Neoni House: it never holds hers off.
         private string ReplacedBy(string id)
         {
-            Mod by = All.Find(one => one.Code && one.On && one.File.Replaces != null && Array.IndexOf(one.File.Replaces, id) >= 0);
+            Mod by = All.Find(one => one.Code && one.On && one.File.Replaces != null && Array.IndexOf(one.File.Replaces, id) >= 0
+                && (id != "neoni" || one.File.Id != "neoni-house"));
             return by == null ? null : by.File.Name ?? by.File.Id;
         }
 
@@ -3009,6 +3027,14 @@ namespace CapriDesktop
                     throw new Exception("A replacing mod didn't take the other's place: small on " + (smallOne != null && smallOne.On) + ", bigger on " + (biggerOne != null && biggerOne.On) + ", running " + mods.Running);
                 mods.Clear();
                 checks.Add("PASS code mods: one that replaces another switches it off as it comes on, saying why, and only it runs");
+                if (!mainframe.ImportMod(sample("old-house" + Mods.CodeExtension, code("neoni-house", body).Replace("// description: A test.\n", "// description: A test.\n// replaces: neoni\n")))
+                    || !mainframe.ImportMod(sample("new-house" + Mods.CodeExtension, code("neoni", body).Replace("// description: A test.\n", "// description: A test.\n// replaces: neoni-house\n"))))
+                    throw new Exception("A House pair was refused: " + mainframe.ModStatusText);
+                Mod oldHouse = mods.All.Find(one => one.File.Id == "neoni-house"), newHouse = mods.All.Find(one => one.File.Id == "neoni");
+                if (oldHouse == null || newHouse == null || oldHouse.On || !newHouse.On || mods.Running != 1)
+                    throw new Exception("Neoni House didn't take the retired House's place: old on " + (oldHouse != null && oldHouse.On) + ", new on " + (newHouse != null && newHouse.On) + ", running " + mods.Running);
+                mods.Clear();
+                checks.Add("PASS code mods: Neoni House takes the retired native House's place, though that one replaced Neoni");
                 string[,] bad =
                 {
                     { "broken", "public class M : ICapriMod { nope }", "compile" },

@@ -86,6 +86,8 @@ namespace CapriDesktop
         private const int ResourcesAt = 181, ResourcesRow = 32;
         // While her free voice or ears download, a row with the brain setup's dotted bar opens here and pushes the rest down.
         private const int InstallAt = 535;
+        // The talk key's line, under the mute key's and over the free voice's note.
+        private const int TalkKeyAt = 521;
         private const int InstallRow = 40;
         // CLOUD VOICE's row: its service, then ElevenLabs' key or the other service's panel. Unless ElevenLabs is picked with a
         // key saved, one row under it folds away and the rest moves up; under the other rows, this one folds away instead.
@@ -146,7 +148,6 @@ namespace CapriDesktop
         private readonly Readout sizeName;
         private readonly Toggle checkIns;
         private readonly Toggle onTop;
-        private readonly Toggle headPats;
         private readonly Slider patStroke;
         private readonly Toggle upsetChaos;
         private readonly Toggle hologram;
@@ -353,6 +354,9 @@ namespace CapriDesktop
         // Settings' own key on the page bar, lit while Settings shows.
         private Key settingsPageKey;
         private int PageNow { get { return Math.Max(PageTall, pageTall); } }
+        // How far the page scrolls: a Settings group runs only as far as its own rows or the pick list, so a short
+        // group does not scroll on into empty page.
+        private int ScrollNow { get { return GroupsOn && paged ? Math.Min(PageNow, Math.Max(pageTall, PicksPinned ? 0 : PicksBottom + 24)) : PageNow; } }
         // How far the page actually runs, measured off what was built. It was a number by hand, so a row added past
         // the old bottom could not be scrolled to at all. Never shorter than the number it replaces.
         private int pageTall;
@@ -496,19 +500,23 @@ namespace CapriDesktop
             DoubleBuffered = true;
             ClientSize = new Size(Wide, Tall + SetupHeight + KeyRow);
             Font small = Look.Mono(8.5f, FontStyle.Regular, GraphicsUnit.Point);
-            Caption("MAINFRAME", 24, 15, Display(16f), Rose);
-            minimize = Make("", 300, 20, 26, 22, delegate { WindowState = FormWindowState.Minimized; });
+            // Inside the title plate's face, clear of its bevelled ends.
+            Caption("MAINFRAME", 39, 15, Display(16f), Rose);
+            minimize = Make("", 284, 20, 26, 22, delegate { WindowState = FormWindowState.Minimized; });
             minimize.Glyph = 1;
             minimize.AccessibleName = "Minimize";
-            close = Make("", 330, 20, 26, 22, delegate { Close(); });
+            close = Make("", 314, 20, 26, 22, delegate { Close(); });
             close.Glyph = 2;
             close.AccessibleName = "Close";
-            more = Make("Settings", 146, 20, 84, 22, delegate { if (modded) ShowMods(false); else if (setuped) ShowSettings(true); else ShowSettings(!paged); });
+            more = Make("Settings", 152, 20, 62, 22, delegate { if (modded) ShowMods(false); else if (setuped) ShowSettings(true); else ShowSettings(!paged); });
             more.Accent = Cyan;
             more.Loud = true;
             // Mods sits right beside Settings in her title bar (Lachy).
-            modsKey = Make("Mods", 234, 20, 56, 22, delegate { ShowMods(!modded); });
-            lockKey = Make("", 270, 20, 26, 22, delegate { TogglePanelLock(); }, "Panel lock");
+            modsKey = Make("Mods", 218, 20, 62, 22, delegate { ShowMods(!modded); });
+            // Cyan as the title bar's other page keys.
+            modsKey.Accent = Cyan;
+            modsKey.Loud = true;
+            lockKey = Make("", 254, 20, 26, 22, delegate { TogglePanelLock(); }, "Panel lock");
             lockKey.Glyph = 3;
             lockKey.AccessibleName = "Panels locked. Open the lock to drag Settings' panels to other places";
             lockKey.Visible = false;
@@ -611,10 +619,8 @@ namespace CapriDesktop
             textEntry.Box.TextChanged += delegate { RelabelText(); };
             textEntry.Box.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ConnectText(); } };
             voiceHead = Lower(Section("VOICE >", 0, 184));
-            shortcut = Caption("Ctrl + Alt + V to talk", 156, 181, small, Faint);
-            shortcut.AutoSize = false;
-            shortcut.TextAlign = ContentAlignment.MiddleRight;
-            shortcut.Bounds = new Rectangle(156, 181, 200, 20);
+            // Under the mute key's line, not on VOICE's band: the band's end stays clear.
+            shortcut = Caption("Ctrl + Alt + V to talk", 28, TalkKeyAt, small, Faint);
             shortcut.Cursor = Cursors.Hand;
             // Keys are picked in Settings, where Confirm and Cancel sit beside them.
             shortcut.Click += delegate { ShowSettings(true); PickKeys(0); };
@@ -707,7 +713,7 @@ namespace CapriDesktop
                 hearingFixes[i].AccessibleName = "Hearing help";
                 hearingFixes[i].Visible = false;
             }
-            muteShortcut = Lower(Caption("Ctrl + Alt + N mutes mic", 28, 509, small, Faint));
+            muteShortcut = Lower(Caption("Ctrl + Alt + N mutes mic", 28, TalkKeyAt - 15, small, Faint));
             muteShortcut.Cursor = Cursors.Hand;
             muteShortcut.Click += delegate { ShowSettings(true); PickKeys(1); };
             Deactivate += delegate { CancelKeys(); };
@@ -781,10 +787,10 @@ namespace CapriDesktop
             const int c = Column;
             // Up by Back and named for what it does, since a small All settings key in the CAPRI band was easy to miss (Lachy).
             // Settings' brain key, in the slot Simple Settings had: it opens SETUP, and on SETUP brings Settings back.
-            advancedKey = Make("Brain", 294, 20, 64, 22, delegate { ShowSetupPage(true); });
+            advancedKey = Make("Brain", 284, 20, 62, 22, delegate { ShowSetupPage(true); });
             advancedKey.Accent = Cyan;
             advancedKey.Loud = true;
-            settingsPageKey = Make("Settings", 214, 20, 76, 22, delegate { ShowSettings(true); });
+            settingsPageKey = Make("Settings", 218, 20, 62, 22, delegate { ShowSettings(true); });
             settingsPageKey.Accent = Cyan;
             settingsPageKey.Loud = true;
             // YOU, from its trees (YouTree, YouRowsTree).
@@ -1083,10 +1089,8 @@ namespace CapriDesktop
             careEdit.AccessibleName = "Check in on me: edit her check-in lines in check-ins.md; remove lines to silence a check-in";
             int afterCare = Controls.Count;
             Dictionary<string, Control> patRows = HerPanel(CapriPatsTree, c, 58, small, false);
-            headPats = (Toggle)patRows["Head pats"];
-            headPats.AccessibleName = "Head pats. Rubbing the cursor over her gets a grin and a line";
-            // A longer Pat stroke keeps the cursor brushing past her from counting as a pat.
-            patStroke = (Slider)patRows["Pat stroke"];
+            // A longer Interaction stroke keeps the cursor brushing past her from counting as a pat. Head pats are always on.
+            patStroke = (Slider)patRows["Interaction stroke"];
             patStroke.AccessibleName = "How long a stroke over her a head pat needs";
             upsetChaos = (Toggle)patRows["Chaos when upset"];
             upsetChaos.AccessibleName = "Chaos when upset. Insulting her can set her clones off until you hold Esc";
@@ -1278,7 +1282,7 @@ namespace CapriDesktop
             gameNotes.AccessibleName = "Game controls: teach her the keys before she plays";
             // What she says about a game they're playing, from what happens in it rather than on a timer.
             comments = (Slider)games["Comments"];
-            comments.AccessibleName = "Game comments run separately from Watch my screen. Off stops them, in Gaming Mode too; Events only and Chatty let her watch your game";
+            comments.AccessibleName = "How chatty she is. Off stops game comments, in Gaming Mode too; Events only waits for game events. Chatty talks every 0 to 3 minutes and Annoying every minute, outside games too, through Watch my screen or Check in on me";
             commentsName = new Readout(comments);
             // Her live reactions, on by default, under Comments since they only run while her comments do.
             liveReactions = (Toggle)games["Live reactions"];
@@ -1288,7 +1292,7 @@ namespace CapriDesktop
             gameSounds = (Toggle)games["Game sounds"];
             gameSounds.AccessibleName = "Game sounds. Big bursts of your game's sound count as moments for her reactions and comments. Off, she ignores them and still reacts to hits, deaths and kills";
             gamingMode = (Toggle)games["Gaming Mode"];
-            gamingMode.AccessibleName = "Gaming Mode. She reacts to your game until you close it. \"Hey " + Brain.HerName + ", activate gaming mode\" turns it on. Works best on MAX INTELLIGENCE.";
+            gamingMode.AccessibleName = "Gaming Mode. She reacts to your game until you close it. Asking her to activate gaming mode turns it on. Works best on MAX INTELLIGENCE.";
             fastHands = (Toggle)games["Fast hands in games"];
             instantReflex = (Toggle)games["Instant reflex"];
             instantReflex.AccessibleName = "Uses object recognition with client side blueprints to react within 50ms";
@@ -1326,15 +1330,16 @@ namespace CapriDesktop
             // DANGER ZONE, built below everything else on the left, out of every shift above; its stock place is last.
             BuildDangerZone(2400);
             BuildMdSettings(2470);
+            BuildChatRows(2470 + 24 + Row * 8);
             for (int talkSettingAt = afterWatchMemory; talkSettingAt < Controls.Count; talkSettingAt++)
                 Controls[talkSettingAt].Top += (talkSettingAt >= afterFollowUps ? 56 : 28) + (Controls[talkSettingAt].Left >= c ? Row : 0);
             for (int huskRow = afterHusk; huskRow < Controls.Count; huskRow++)
                 if (Controls[huskRow].Left >= c) Controls[huskRow].Top += Row * 3;
             for (int belowVerbosity = afterVerbosity; belowVerbosity < Controls.Count; belowVerbosity++)
                 if (Controls[belowVerbosity].Left >= c) Controls[belowVerbosity].Top += Row;
-            // Head pats, Pat stroke, Chaos when upset, Legacy stand and the five jealousy rows each take a row under the check-ins.
+            // Interaction stroke, Chaos when upset, Legacy stand and the three jealousy rows each take a row under the check-ins.
             for (int belowPats = afterPats; belowPats < Controls.Count; belowPats++)
-                if (Controls[belowPats].Left >= c) Controls[belowPats].Top += Row * 7;
+                if (Controls[belowPats].Left >= c) Controls[belowPats].Top += Row * 6;
             for (int belowCare = afterCare; belowCare < Controls.Count; belowCare++)
                 if (Controls[belowCare].Left >= c) Controls[belowCare].Top += Row * 8;
             for (int belowHologram = afterHologram; belowHologram < Controls.Count; belowHologram++)
@@ -1384,7 +1389,10 @@ namespace CapriDesktop
             // Her CAPRI panel reads CHARACTER; its id stays, so saved orders still find it.
             Panel character = FindPanel("CAPRI");
             if (character != null) character.Head.Text = "CHARACTER >";
+            Panel chat = FindPanel("WATCH");
+            if (chat != null) chat.Head.Text = ChatPanelName + " >";
             ApplyFolds();
+            BuildGroups();
             pageTall = PageReachOf();
             BuildMods();
             BuildSetup();
@@ -1451,10 +1459,29 @@ namespace CapriDesktop
                 dialog.Font = Look.Mono(10f, FontStyle.Regular, GraphicsUnit.Point);
                 dialog.ClientSize = new Size(480, 172);
                 Label label = new Label { Text = "Game name", Bounds = new Rectangle(16, 16, 448, 20) };
-                TextBox game = new TextBox { Text = GameNotes.Name(Hands.GameOpen()), Bounds = new Rectangle(16, 42, 448, 24), BackColor = Field, ForeColor = White, BorderStyle = BorderStyle.FixedSingle, AccessibleName = "Game name for controls" };
+                // Her trained games to pick from; any other game is typed in.
+                ComboBox game = new ComboBox { Bounds = new Rectangle(16, 42, 448, 24), DropDownStyle = ComboBoxStyle.DropDown, FlatStyle = FlatStyle.Flat, BackColor = Field, ForeColor = White, AccessibleName = "Game name for controls" };
+                game.Items.AddRange(GameNotes.Trained().ToArray());
+                game.Text = GameNotes.Name(Hands.GameOpen());
                 Label note = new Label { Text = "She reads these controls before each game job.", Bounds = new Rectangle(16, 78, 448, 30), ForeColor = Faint };
                 Button edit = DialogButton("Edit controls", 16, 122, 128, Cyan);
+                Button add = DialogButton("Add app", 152, 122, 100, Cyan);
                 Button close = DialogButton("Close", 364, 122, 100, Edge);
+                add.Click += delegate
+                {
+                    if (GameNotes.Name(game.Text).Length == 0) { note.Text = "Enter the game's name first."; return; }
+                    try
+                    {
+                        string named = GameNotes.Add(game.Text);
+                        bool listed = false;
+                        foreach (object one in game.Items) listed |= string.Equals(one as string, named, StringComparison.OrdinalIgnoreCase);
+                        if (!listed) game.Items.Add(named);
+                        game.Text = named;
+                        note.Text = named + " is on her list.";
+                    }
+                    catch (System.IO.IOException) { note.Text = "Couldn't add this game. Check its name and folder."; }
+                    catch (UnauthorizedAccessException) { note.Text = "Couldn't add this game. Check access to its folder."; }
+                };
                 edit.Click += delegate
                 {
                     if (GameNotes.Name(game.Text).Length == 0) { note.Text = "Enter the game's name first."; return; }
@@ -1471,7 +1498,7 @@ namespace CapriDesktop
                 close.Click += delegate { dialog.Close(); };
                 dialog.AcceptButton = edit;
                 dialog.CancelButton = close;
-                dialog.Controls.AddRange(new Control[] { label, game, note, edit, close });
+                dialog.Controls.AddRange(new Control[] { label, game, note, edit, add, close });
                 dialog.ShowDialog(this);
             }
         }
@@ -2344,18 +2371,22 @@ namespace CapriDesktop
             mixOutputsWaiting = cables == null;
             mixOutputMenu.Items.Clear();
             mixOutputMenu.Items.Add(Choice("Automatic: VB-CABLE, else Steam's", cables == null ? string.IsNullOrEmpty(chosen) : cables.Find(delegate(Companion.MixChoice each) { return each.Cable.Id == chosen; }) == null, delegate { mixOutputsWaiting = false; capri.ChooseMixOutput(null); }));
+            mixOutputMenu.Items[0].ToolTipText = Brain.ProgramTip("VB-CABLE");
             if (cables == null) { mixOutputMenu.Items.Add(new ToolStripSeparator()); mixOutputMenu.Items.Add(Checking(CheckingCables)); return; }
             if (cables.Count > 0) mixOutputMenu.Items.Add(new ToolStripSeparator());
             foreach (Companion.MixChoice cable in cables)
             {
                 string id = cable.Cable.Id;
                 vb |= MicMix.IsVb(cable.Cable.Name);
-                mixOutputMenu.Items.Add(Choice(cable.Name, id == chosen, delegate { mixOutputsWaiting = false; capri.ChooseMixOutput(id); }));
+                ToolStripMenuItem row = Choice(cable.Name, id == chosen, delegate { mixOutputsWaiting = false; capri.ChooseMixOutput(id); });
+                if (MicMix.IsVb(cable.Cable.Name)) row.ToolTipText = Brain.ProgramTip("VB-CABLE");
+                mixOutputMenu.Items.Add(row);
             }
             if (!vb)
             {
                 mixOutputMenu.Items.Add(new ToolStripSeparator());
                 mixOutputMenu.Items.Add(Choice("Get VB-CABLE (free)...", false, delegate { mixOutputsWaiting = false; capri.SetUpCable(); }));
+                mixOutputMenu.Items[mixOutputMenu.Items.Count - 1].ToolTipText = Brain.ProgramTip("VB-CABLE");
             }
         }
 
@@ -2462,7 +2493,6 @@ namespace CapriDesktop
 
         internal bool DiscordShown { get { return discord.Checked; } }
 
-        internal bool HeadPatsShown { get { return headPats.Checked; } }
         internal bool UpsetChaosShown { get { return upsetChaos.Checked; } }
         internal bool LegacyStandShown { get { return legacyStand.Checked; } }
         internal bool JealousShown { get { return jealousAIs.Checked; } }
@@ -2514,7 +2544,7 @@ namespace CapriDesktop
             Retitle();
             Place();
             ReachMain();
-            foreach (KeyValuePair<Control, int> entry in pageLeft) Reachable(entry.Key, on);
+            foreach (KeyValuePair<Control, int> entry in pageLeft) Reachable(entry.Key, on && ShowsInGroup(entry.Key));
             Reachable(modsKey, true);
             if (Hidden(ActiveControl)) more.Focus();
             if (on) Sync();
@@ -2543,7 +2573,8 @@ namespace CapriDesktop
             foreach (KeyValuePair<Control, int> entry in toolLeft) entry.Key.Left = Scaled(entry.Value) + (main && !petShown ? 0 : Far);
             foreach (KeyValuePair<Control, int> entry in petLeft) entry.Key.Left = Scaled(entry.Value) + (main && petShown ? 0 : Far);
             PlaceRingStrip(main);
-            foreach (KeyValuePair<Control, int> entry in pageLeft) entry.Key.Left = Scaled(entry.Value) + (paged ? 0 : Far);
+            foreach (KeyValuePair<Control, int> entry in pageLeft) entry.Key.Left = Scaled(GroupsOn ? GroupLeft(entry.Key, entry.Value) : entry.Value) + (paged && ShowsInGroup(entry.Key) ? 0 : Far);
+            if (GroupsOn) PlaceGroups();
             foreach (KeyValuePair<Control, int> entry in modLeft) entry.Key.Left = Scaled(entry.Value) + (modded ? 0 : Far);
             PlaceModRows();
             // The bar never changes on the front page: MAINFRAME, Settings, Mods, minimise, close. Settings and SETUP: Back, then
@@ -2551,22 +2582,24 @@ namespace CapriDesktop
             // Back. Minimise and close end every page's bar.
             int edge = modded || main ? 0 : Column;
             bool pageKeys = paged || setuped;
-            more.Left = Scaled(146);
-            more.Width = Scaled(pageKeys ? 64 : 84);
+            // The title's page keys are one width, 4 apart, on every page.
+            more.Left = Scaled(152);
+            more.Width = Scaled(62);
             // Off its pages it is hidden, not only moved aside, so it never sits on the Mods page's own keys out there.
-            settingsPageKey.Left = Scaled(214) + (pageKeys ? 0 : Far);
+            settingsPageKey.Left = Scaled(218) + (pageKeys ? 0 : Far);
             settingsPageKey.Visible = pageKeys;
-            advancedKey.Left = Scaled(294) + (pageKeys ? 0 : Far);
-            modsKey.Left = Scaled(pageKeys ? 362 : 234) + (modded ? Far : 0);
+            advancedKey.Left = Scaled(284) + (pageKeys ? 0 : Far);
+            modsKey.Left = Scaled(pageKeys ? 350 : 218) + (modded ? Far : 0);
             Reachable(advancedKey, pageKeys);
             Reachable(settingsPageKey, pageKeys);
             // How to ends on the column's edge at every scale: its left and width rounded apart could put it a px past.
             mixHow.Width = Scaled(356) - Scaled(280);
-            minimize.Left = Scaled(300 + edge);
-            lockKey.Left = Scaled(270 + edge);
+            // Minimise, close and the lock end inside the title plate's face, clear of its bevelled right end.
+            minimize.Left = Scaled(284 + edge);
+            lockKey.Left = Scaled(254 + edge);
             lockKey.Visible = paged;
             PlaceSearch();
-            close.Left = Scaled(330 + edge);
+            close.Left = Scaled(314 + edge);
             Repaint();
         }
 
@@ -2578,6 +2611,7 @@ namespace CapriDesktop
             foreach (KeyValuePair<Control, int> entry in pageLeft)
             {
                 if (!built.ContainsKey(entry.Key) || dropped.Contains(entry.Key)) continue;
+                if (GroupsOn && !groupTops.ContainsKey(entry.Key)) continue;
                 entry.Key.Top = PlacedTop(entry.Key);
             }
         }
@@ -2593,7 +2627,7 @@ namespace CapriDesktop
         // Scrolls just far enough to show all of a control Tab reached. A click leaves the page where it is.
         private void Reveal(Control control)
         {
-            if (!paged || pageView >= PageNow || Control.MouseButtons != MouseButtons.None) return;
+            if (!paged || pageView >= ScrollNow || Control.MouseButtons != MouseButtons.None) return;
             EndSlide();
             float s = Unit();
             int edge = Scaled(8), top = Scaled(TitleTall + 8);
@@ -2602,7 +2636,11 @@ namespace CapriDesktop
             if (titleBand.Visible) top = Math.Max(top, titleBand.Bottom + edge);
             int up = pageScroll - (int)Math.Ceiling((top - control.Top) / s);
             if (control.Top < top) ScrollPage(up < 2 * ScrollRow ? 0 : up);
-            else if (control.Bottom > ClientSize.Height - edge) ScrollPage(pageScroll + (int)Math.Ceiling((control.Bottom - ClientSize.Height + edge) / s));
+            else
+            {
+                int foot = edge + (bottomRim.Visible ? bottomRim.Height : 0);
+                if (control.Bottom > ClientSize.Height - foot) ScrollPage(pageScroll + (int)Math.Ceiling((control.Bottom - ClientSize.Height + foot) / s));
+            }
         }
 
         // Her title band over the page, and her title's keys over it.
@@ -2610,6 +2648,8 @@ namespace CapriDesktop
         {
             titleBand.BringToFront();
             foreach (Control control in titleRow) control.BringToFront();
+            if (PicksPinned) foreach (Group group in pickGroups) group.Pick.BringToFront();
+            if (bottomRim.Visible) bottomRim.BringToFront();
             if (searchList != null && searchList.Visible) searchList.BringToFront();
         }
 
@@ -2628,7 +2668,7 @@ namespace CapriDesktop
         private void MovePage(int to)
         {
             DismissHint();
-            int next = paged ? Math.Max(0, Math.Min(PageNow - pageView, to)) : 0;
+            int next = paged ? Math.Max(0, Math.Min(ScrollNow - pageView, to)) : 0;
             if (next == pageScroll) return;
             MoveControls(next);
             pictureQuiet = true;
@@ -2655,10 +2695,10 @@ namespace CapriDesktop
                 foreach (Control control in batched)
                 {
                     if (batch == IntPtr.Zero) break;
-                    batch = DeferWindowPos(batch, control.Handle, IntPtr.Zero, control.Left, tops[control] - shift, 0, 0, 0x0001 | 0x0004 | 0x0008 | 0x0010);
+                    batch = DeferWindowPos(batch, control.Handle, IntPtr.Zero, control.Left, tops[control] - Shift(control, shift), 0, 0, 0x0001 | 0x0004 | 0x0008 | 0x0010);
                 }
                 bool moved = batch != IntPtr.Zero && EndDeferWindowPos(batch);
-                foreach (Control control in scrolled) if (!moved || !batched.Contains(control)) control.Top = tops[control] - shift;
+                foreach (Control control in scrolled) if (!moved || !batched.Contains(control)) control.Top = tops[control] - Shift(control, shift);
             }
             finally { ResumeLayout(false); pictureQuiet = false; }
         }
@@ -2756,7 +2796,7 @@ namespace CapriDesktop
         {
             Settle();
             int start = pageScroll;
-            int step = start + ScrollRow <= PageNow - pageView ? ScrollRow : -ScrollRow;
+            int step = start + ScrollRow <= ScrollNow - pageView ? ScrollRow : -ScrollRow;
             System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
             for (int frame = 1; frame <= 20; frame++) MovePage(frame % 2 == 1 ? start + step : start);
             return took.Elapsed.TotalMilliseconds / 20;
@@ -2779,19 +2819,19 @@ namespace CapriDesktop
         private void ScrollWheel(int delta)
         {
             DismissHint();
-            if (!paged || pageView >= PageNow) return;
+            if (!paged || pageView >= ScrollNow) return;
             // A notch is a row, and a touchpad's small turns move the page by as much as they turn, so it follows the finger.
             wheel += delta * ScrollRow;
             int by = wheel / 120;
             wheel -= by * 120;
             if (by == 0) return;
             int from = glide.Enabled ? glideTo : ShownScroll;
-            int to = Math.Max(0, Math.Min(PageNow - pageView, from - by));
+            int to = Math.Max(0, Math.Min(ScrollNow - pageView, from - by));
             bool turned = sliding && glide.Enabled && (to - from) * (glideTo - slideExact) < 0;
             if (turned)
             {
                 from = (int)Math.Round(slideExact);
-                to = Math.Max(0, Math.Min(PageNow - pageView, from - by));
+                to = Math.Max(0, Math.Min(ScrollNow - pageView, from - by));
                 slideMiddle = slideExact;
             }
             if (to == from) return;
@@ -2825,7 +2865,7 @@ namespace CapriDesktop
         {
             bool main = !paged && !modded && !setuped;
             foreach (KeyValuePair<Control, int> entry in mainLeft) if (entry.Key == control) return capriPart.Contains(control) ? !main : !setuped;
-            foreach (KeyValuePair<Control, int> entry in pageLeft) if (entry.Key == control) return !paged;
+            foreach (KeyValuePair<Control, int> entry in pageLeft) if (entry.Key == control) return !paged || !ShowsInGroup(control);
             foreach (KeyValuePair<Control, int> entry in modLeft) if (entry.Key == control) return !modded;
             foreach (KeyValuePair<Control, int> entry in setupLeft) if (entry.Key == control) return !setuped || !control.Visible;
             foreach (KeyValuePair<Control, int> entry in toolLeft) if (entry.Key == control) return !main || petShown || !control.Visible;
@@ -3432,7 +3472,7 @@ namespace CapriDesktop
         private void HandleMessage(ref Message message)
         {
             int panDelta;
-            if ((message.Msg == 0x119 || message.Msg == 0x11a) && loaded && paged && pageView < PageNow
+            if ((message.Msg == 0x119 || message.Msg == 0x11a) && loaded && paged && pageView < ScrollNow
                 && pagePan.Read(ref message, Unit(), out panDelta))
             {
                 ScrollPage(ShownScroll + panDelta);
@@ -3833,6 +3873,9 @@ namespace CapriDesktop
             private Font scaledFont, scaledHint, scaledFlag;
 
             internal Control Control { get { return control; } }
+
+            // Its width as built, before any scaling.
+            internal int DesignWidth { get { return bounds.Width; } }
 
             internal LayoutItem(Control control)
             {
@@ -4253,14 +4296,15 @@ namespace CapriDesktop
             Edging(graphics, this, s);
             if (paged)
             {
-                if (pageView >= PageNow) return;
+                if (pageView >= ScrollNow) return;
                 // A thin thumb on her right edge shows how much of the page is on screen, and where. It stops above the hot
                 // stroke over her bottom right corner (Edging), so the two never run side by side.
-                float rail = Height - (18 + 16 + 34 + 4) * s;
-                float thumb = rail * pageView / PageNow;
-                float at = 18 * s + (rail - thumb) * pageScroll / (PageNow - pageView);
-                using (Brush track = new SolidBrush(Dash)) graphics.FillRectangle(track, Width - 8 * s, 18 * s, 2 * s, rail);
-                using (Brush lit = new SolidBrush(Cyan)) graphics.FillRectangle(lit, Width - 8 * s, at, 2 * s, thumb);
+                RectangleF way = ThumbWay(s, new RectangleF(Width - 8 * s, 18 * s, 2 * s, Height - (18 + 16 + 34 + 4) * s));
+                float rail = way.Height;
+                float thumb = rail * pageView / ScrollNow;
+                float at = way.Top + (rail - thumb) * pageScroll / (ScrollNow - pageView);
+                using (Brush track = new SolidBrush(Dash)) graphics.FillRectangle(track, way.X, way.Top, way.Width, rail);
+                using (Brush lit = new SolidBrush(Cyan)) graphics.FillRectangle(lit, way.X, at, way.Width, thumb);
                 return;
             }
             if (!setuped) return;
@@ -4280,9 +4324,24 @@ namespace CapriDesktop
                 for (int i = 0; i < count; i++) graphics.FillRectangle(i < lit ? on : off, x * s + i * pitch, y * s, pitch - 2 * s, 5 * s);
         }
 
+        // Whether something of the page sits over a band's right end, as "Ctrl + Alt + V is taken" does on VOICE: the
+        // armour's screw there would show through it, so that band goes without.
+        private static bool NoteOnEnd(Head head, float s)
+        {
+            Control window = head == null ? null : head.Parent;
+            if (window == null) return false;
+            float right = Math.Min(head.Band(s).Right, window.ClientSize.Width - Armour.Inside * s);
+            RectangleF end = new RectangleF(right - 24 * s, head.Top - 8 * s, 24 * s, 27 * s);
+            foreach (Control other in window.Controls)
+                if (!(other is Head) && other.Visible && other.Left < window.ClientSize.Width && end.IntersectsWith(other.Bounds)) return true;
+            return false;
+        }
+
         private static void DrawBand(Graphics graphics, RectangleF band, float s, Head head = null)
         {
             bool ruled = head == null || !head.Unruled, banded = head == null || !head.RuleOnly, titled = head != null && head.Titled;
+            // The armour's band: one metal plate with its notch, fastener and cyan line in place of the flat band and rule.
+            if (Armour.On && banded) { Armour.Band(graphics, band, s, titled, (head == null || !head.Foldable) && !NoteOnEnd(head, s)); return; }
             if (banded) using (Brush fill = new SolidBrush(Band)) graphics.FillRectangle(fill, band);
             float line = Math.Max(1, (int)s);
             if (ruled) using (Brush rule = new SolidBrush(Rule)) graphics.FillRectangle(rule, band.Left, titled ? band.Bottom - line : band.Top, band.Width, line);
@@ -4311,12 +4370,18 @@ namespace CapriDesktop
                 }
             // A section's band scrolled up under her title band is covered there: her title's own parts never draw it.
             Mainframe frame = window as Mainframe;
+            // The armour's title plate (3452) behind her title bar's words and keys.
+            if (Armour.On && frame != null && y < Armour.HeaderTall * s) Armour.Header(graphics, window.ClientSize.Width, s);
+            // Settings' plates and wells (2651) behind the pick list and the rows.
+            if (Armour.On && frame != null && frame.paged && frame.GroupsOn) frame.SettingsArmour(graphics, s);
             float covered = frame != null && frame.titleBand.Visible ? frame.titleBand.Bottom : float.MinValue;
             foreach (Control child in bands ? (System.Collections.IEnumerable)window.Controls : new Control[0])
             {
                 Head head = child as Head;
                 if (head == null || head.Span <= 0 || !head.Visible || head.Left >= window.ClientSize.Width) continue;
                 RectangleF band = head.Band(s);
+                // The armour's bands stop inside the frame's rails, never under them.
+                if (Armour.On && frame != null) band = RectangleF.FromLTRB(Math.Max(band.Left, Armour.Inside * s), band.Top, Math.Min(band.Right, window.ClientSize.Width - Armour.Inside * s), band.Bottom);
                 if (band.Bottom <= y || band.Top >= y + control.Height || band.Right <= x || band.Left >= x + control.Width || band.Bottom <= covered) continue;
                 if (band.Top >= covered) { DrawBand(graphics, band, s, head); continue; }
                 GraphicsState under = graphics.Save();
@@ -4333,10 +4398,20 @@ namespace CapriDesktop
 
         // A window's edge: corners clipped big at the top left and bottom right and small at the others, a dark red line round
         // it, and hot red strokes over the two big corners. The rims draw it again over settings scrolled under her edges.
-        private static void Edging(Graphics graphics, Control window, float s) { Neon.Frame(graphics, window.Size, s, 16 * s, 6 * s, 64 * s, 34 * s); }
+        private static void Edging(Graphics graphics, Control window, float s)
+        {
+            // The armour's rails (3452) on a window with room for them; a small window keeps the plain edge.
+            if (Armour.On && window.Width >= 300 * s && window.Height >= 300 * s) Armour.Frame(graphics, window.Size, s);
+            else Neon.Frame(graphics, window.Size, s, 16 * s, 6 * s, 64 * s, 34 * s);
+        }
 
         // Cuts a window to its clipped corners.
-        private static void Clip(Form window, float s) { Neon.Clip(window, 16 * s, 6 * s); }
+        // With the armour's rails (Edging), every corner is cut along its corner piece's outer slope, so nothing shows past it.
+        private static void Clip(Form window, float s)
+        {
+            if (Armour.On && window.Width >= 300 * s && window.Height >= 300 * s) Neon.Clip(window, Armour.CornerCut * s, Armour.CornerCut * s);
+            else Neon.Clip(window, 16 * s, 6 * s);
+        }
 
         private void Shape() { Clip(this, Unit()); }
 
@@ -4427,7 +4502,7 @@ namespace CapriDesktop
             if (at == 0) { place(); return; }
             MoveControls(0);
             place();
-            MoveControls(Math.Max(0, Math.Min(PageNow - pageView, at)));
+            MoveControls(Math.Max(0, Math.Min(ScrollNow - pageView, at)));
         }
 
         private void ArrangeNow(bool setupShown)
@@ -4510,14 +4585,15 @@ namespace CapriDesktop
             if (paged) pageView = Fit();
             ClientSize = new Size(Scaled(modded || !paged && !setuped ? Wide : Wide + Column), Scaled(paged ? pageView : setuped ? SetupTall(setupShown) : modded ? MainTall(setupShown) : CapriTall()));
             ScrollPage(ShownScroll);
-            bool scrolls = paged && pageView < PageNow;
-            titleBand.Bounds = new Rectangle(0, 0, ClientSize.Width, Scaled(TitleTall));
+            bool scrolls = paged && pageView < ScrollNow;
+            titleBand.Bounds = new Rectangle(0, 0, ClientSize.Width, Scaled(SettingsTop));
             titleBand.Visible = paged && pageScroll > 0;
             topRim.Visible = bottomRim.Visible = scrolls;
             if (scrolls)
             {
                 topRim.Bounds = new Rectangle(Scaled(14), 0, ClientSize.Width - Scaled(28), Scaled(3));
-                bottomRim.Bounds = new Rectangle(Scaled(14), ClientSize.Height - Scaled(3), ClientSize.Width - Scaled(28), Scaled(3));
+                int foot = (int)Math.Ceiling(Unit() * (Armour.On ? Armour.Inside : 3));
+                bottomRim.Bounds = new Rectangle(Scaled(14), ClientSize.Height - foot, ClientSize.Width - Scaled(28), foot);
             }
             Invalidate(true);
         }
@@ -4768,7 +4844,7 @@ namespace CapriDesktop
             pops.Value = Math.Max(0, Math.Min(PopNames.Length - 1, capri.PopPace));
             popsName.Text = capri.PopRange ? capri.PopMin + " to " + capri.PopMax + " min" : PopNames[pops.Value];
             dance.Checked = capri.Dancing;
-            headPats.Checked = capri.HeadPats;
+            moodPranks.Checked = capri.MoodPranksAllowed;
             patStroke.Value = capri.PatStroke;
             upsetChaos.Checked = capri.UpsetChaos;
             legacyStand.Checked = capri.LegacyStand;
@@ -4897,13 +4973,14 @@ namespace CapriDesktop
         {
             if (!paged) return null;
             Control above = null;
-            foreach (Control row in new Control[] { huskMode, thinkingLevel, thinkingExtra, huskVerbosity, stayOnModel, replies, recall, memorySize, replyLength, bubble, followUps })
+            // Replies, Bubble and Follow-up messages are in Chat & Reactions.
+            foreach (Control row in new Control[] { huskMode, thinkingLevel, thinkingExtra, huskVerbosity, stayOnModel, recall, memorySize, replyLength })
             {
                 if (Hidden(row) || !row.TabStop) return "a BRAIN row is hidden";
                 if (above != null && Math.Abs(row.Top - above.Top - Scaled(Row)) > 1) return "a BRAIN row is out of place";
                 above = row;
             }
-            if (Hidden(watchMemory) || Hidden(frameColours) || Hidden(headPats) || Hidden(patStroke)) return "Settings folds the wrong rows above BRAIN";
+            if (Hidden(watchMemory) || Hidden(frameColours) || Hidden(patStroke)) return "Settings folds the wrong rows above BRAIN";
             return null;
         }
 
@@ -4911,7 +4988,8 @@ namespace CapriDesktop
         {
             if (!paged) return null;
             if (Hidden(checkIns) || !checkIns.TabStop) return "Check in on me is hidden";
-            Control above = checkIns;
+            // Pop-ins and Pop-in times sit between Check in on me and the first check-in.
+            Control above = popTimes;
             for (int row = 0; row < careToggles.Length; row++)
             {
                 Toggle toggle = careToggles[row];
@@ -4924,8 +5002,8 @@ namespace CapriDesktop
             }
             if (Hidden(careEdit) || !careEdit.TabStop || !careEdit.Enabled || careEdit.Dimmed != !capri.CheckIns) return "Edit check-in lines has the wrong view or dimming";
             if (!(careEdit.AccessibleName ?? "").StartsWith("Check in on me: ", StringComparison.Ordinal)) return "Edit check-in lines has lost its parent name";
-            // Head pats is the row under the check-ins.
-            if ((careEdit.Top < above.Bottom || careEdit.Bottom > headPats.Top || careEdit.Left != checkIns.Left)) return "Edit check-in lines is out of place";
+            // Mood & Actions' subtitle is the row under the check-ins.
+            if ((careEdit.Top < above.Bottom || careEdit.Bottom > moodTitle.Top || careEdit.Left != checkIns.Left)) return "Edit check-in lines is out of place";
             string tip = checkIns.AccessibleDescription ?? "";
             foreach (string kind in new[] { "visits", "attention", "cheers", "busy-PC", "water", "stretch", "look away", "sleep", "meals", "game breaks", "boredom" })
                 if (!tip.Contains(kind)) return "Check in on me's tip missed " + kind;
@@ -5059,7 +5137,7 @@ namespace CapriDesktop
             switch (list)
             {
                 case 0: return capriPart.Contains(control) ? !main : !setuped;
-                case 1: return !paged;
+                case 1: return !paged || !ShowsInGroup(control);
                 case 2: return !modded;
                 case 3: return !setuped || !control.Visible;
                 case 4: return !main || petShown || !control.Visible;
@@ -5255,13 +5333,13 @@ namespace CapriDesktop
         internal bool PageClamped { get { return ClientSize.Width < Scaled(paged ? Wide + Column : Wide); } }
 
         // Settings on a short screen: how much shows (or whole) and whether the rims hold her frame together.
-        internal string ScrollStatus { get { return (paged && pageView < PageNow ? pageView + " tall" : "whole") + " | " + (topRim.Visible && bottomRim.Visible ? "rims" : "-"); } }
+        internal string ScrollStatus { get { return (paged && pageView < ScrollNow ? pageView + " tall" : "whole") + " | " + (topRim.Visible && bottomRim.Visible ? "rims" : "-"); } }
 
         internal int Scrolled { get { return pageScroll; } }
 
         internal bool Gliding { get { return glide.Enabled; } }
 
-        internal int ScrollMost { get { return Math.Max(0, PageNow - pageView); } }
+        internal int ScrollMost { get { return Math.Max(0, ScrollNow - pageView); } }
 
         internal int BackTop { get { return more.Top; } }
 
@@ -5375,6 +5453,7 @@ namespace CapriDesktop
                 string pick = name;
                 ToolStripMenuItem item = new ToolStripMenuItem("Ollama · " + name, null, delegate { capri.ChooseLocalBrain(null, pick, null); ShowOllama(lastInstalled, pick); });
                 item.Checked = remote == null && name == chosen;
+                item.ToolTipText = Brain.ProgramTip("Ollama");
                 modelMenu.Items.Add(item);
             }
             if (lastLocal != null) modelMenu.Items.Add(Choice("Built-in · " + lastLocal.Name, remote == null && chosen == lastLocal.Name, delegate { capri.ChooseLocalBrain(null, lastLocal.Name, lastLocal); ShowLocal(lastLocal); }));
@@ -5383,7 +5462,9 @@ namespace CapriDesktop
             foreach (Cloud server in listed)
             {
                 Cloud pick = new Cloud(server.Port, server.Model, server.Host);
-                modelMenu.Items.Add(Choice(pick.Name + " · " + pick.Model, remote != null && remote.Source == pick.Source, delegate { capri.ChooseLocalBrain(pick, pick.Model, null); ShowCloud(pick, null); }));
+                ToolStripMenuItem served = Choice(pick.Name + " · " + pick.Model, remote != null && remote.Source == pick.Source, delegate { capri.ChooseLocalBrain(pick, pick.Model, null); ShowCloud(pick, null); });
+                served.ToolTipText = Brain.ProgramTip(pick.Name);
+                modelMenu.Items.Add(served);
             }
         }
 
@@ -7373,6 +7454,8 @@ namespace CapriDesktop
         {
             // A note that takes the mouse, like the Mods status line, shows the rest of a line cut short with "..." on hover.
             internal bool Hovers;
+            // A subtitle in a panel: it moves with the row under it.
+            internal bool Leads;
             // A name on one line, cut with "..." and its whole words in a tip when it is too long for its place (CutWords).
             internal bool Cuts;
             // A row's name: drawn from its left edge with no padding, as a switch draws its own, so every name starts at one x.
@@ -7449,10 +7532,9 @@ namespace CapriDesktop
                 AutoSize = true;
             }
 
-            // The band starts 8 above the title rather than 5, and is 27 tall rather than 24. A section's own key
-            // sits in this band, three above the title, and at 24 its top edge landed one pixel under the rule and
-            // read as hanging off it.
-            internal RectangleF Band(float s) { return Titled ? new RectangleF(Left, Top - 8 * s, (Span - 14) * s, 27 * s) : new RectangleF(Left - 14 * s, Top - 8 * s, Span * s, 27 * s); }
+            // The band starts 8 above the title and is 27 tall: a section's key sits in it three above the title, and at 24
+            // tall its top edge hung one pixel under the rule. The armour's plate sits 2 lower, its words mid face.
+            internal RectangleF Band(float s) { float up = (Armour.On ? 3 : 8) * s; return Titled ? new RectangleF(Left, Top - up, (Span - 14) * s, 27 * s) : new RectangleF(Left - 14 * s, Top - up, Span * s, 27 * s); }
 
             internal string Shown { get { return Text.EndsWith(" >", StringComparison.Ordinal) ? Text.Substring(0, Text.Length - 2) : Text; } }
 
@@ -7528,7 +7610,7 @@ namespace CapriDesktop
                 Mainframe owner = (Mainframe)Parent;
                 if (Width <= 0 || Height <= 0) return;
                 float s = owner.Unit();
-                string drawnFor = Bounds + "|" + owner.Size + "|" + s + "|" + Neon.PaletteStamp + "|" + picturing;
+                string drawnFor = Bounds + "|" + owner.Size + "|" + s + "|" + Neon.PaletteStamp + "|" + picturing + "|" + owner.ArmourKey;
                 if (still == null || stillFor != drawnFor)
                 {
                     Bitmap made = new Bitmap(Width, Height);
@@ -7584,6 +7666,8 @@ namespace CapriDesktop
             internal Image Mark, Picture;
             internal string Note, Line;
             internal Color NoteColour = Color.Empty;
+            // Done with but kept: its words dim with a line through them.
+            internal bool Struck;
             internal event EventHandler Tick, Only;
             private bool hot, onTab;
 
@@ -7641,6 +7725,7 @@ namespace CapriDesktop
                 using (GraphicsPath plate = Cut(box, 0, 0, 5 * s, 0))
                 {
                     using (Brush brush = new SolidBrush(face)) graphics.FillPath(brush, plate);
+                    if (Armour.On) Armour.Surface(graphics, plate, face, false, s);
                     using (Pen pen = new Pen(rim, line)) graphics.DrawPath(pen, plate);
                 }
                 // The tab, which is the part that ticks it.
@@ -7689,7 +7774,14 @@ namespace CapriDesktop
                     using (Font small = new Font(Font.FontFamily, Math.Max(6f, Font.Size - 1), Font.Style & ~FontStyle.Bold, Font.Unit))
                         TextRenderer.DrawText(graphics, Line, small, under, Ticked ? OnInk : Faint, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
                 }
+                if (Struck && !Ticked) ink = Faint;
                 CutWords.Draw(graphics, this, Text, Font, area, ink, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                if (Struck)
+                {
+                    int wide = Math.Min(area.Width, TextRenderer.MeasureText(graphics, Text, Font, area.Size, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width);
+                    float mid = string.IsNullOrEmpty(Line) ? Height / 2f : area.Y + area.Height / 2f;
+                    using (Pen pen = new Pen(ink, Math.Max(1f, s))) graphics.DrawLine(pen, area.X, mid, area.X + wide, mid);
+                }
                 if (Focused && ShowFocusCues) FocusMark(graphics, new RectangleF(0, 0, Width, Height), s, 0, 5 * s, 0);
             }
         }
@@ -7722,6 +7814,8 @@ namespace CapriDesktop
                 }
             }
             internal bool Chevron;
+            // A key of Settings' pick list: the armour's key with this icon, its words and an arrow.
+            internal string Icon;
             internal int Glyph;
             internal double Meter = -1;
             // Heart puts a beating heart before its text, like Support's; Swell is the heart's size and Beat how lit its rim is.
@@ -7770,6 +7864,21 @@ namespace CapriDesktop
 
             protected override void OnMouseUp(MouseEventArgs e) { down = false; Invalidate(); base.OnMouseUp(e); }
 
+            private void PaintPick(Graphics graphics, float s)
+            {
+                // Words and icons centred on the key's face, which sits above its shadow.
+                RectangleF all = new RectangleF(0, 0, Width, Height);
+                Armour.PickKey(graphics, all, Picked || down, s);
+                Color ink = Picked ? Cyan : hot ? White : Rose;
+                float icon = 14 * s;
+                float face = Height - 3 * s;
+                Armour.Symbol(graphics, Icon, 9 * s, (face - icon) / 2, ink, icon);
+                Armour.Symbol(graphics, "right", Width - 17 * s, (face - 10 * s) / 2, Picked ? Cyan : Faint, 10 * s);
+                TextRenderer.DrawText(graphics, Text, Font, Rectangle.Round(RectangleF.FromLTRB(28 * s, 0, Width - 17 * s, face)), ink,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                if (Marked) FocusMark(graphics, all, s, 0, 4 * s, 0);
+            }
+
             protected override void OnPaint(PaintEventArgs e)
             {
                 float s = ScaleOf(this);
@@ -7780,6 +7889,7 @@ namespace CapriDesktop
                 RectangleF box = new RectangleF(line / 2, line / 2, Width - line, Height - line);
                 float x = Width / 2f;
                 float y = Height / 2f;
+                if (Icon != null && Armour.On) { PaintPick(graphics, s); return; }
                 if (Glyph >= 6 && Glyph <= 8)
                 {
                     // A plug-in setting's cell: a slash follows SECURITY, a tick allows, a cross denies.
@@ -7850,13 +7960,27 @@ namespace CapriDesktop
                 else if (Accent == Hot) { face = down ? Neon.Tone(72, 18, 30) : hot ? Neon.Tone(54, 16, 28) : Neon.Tone(34, 12, 22); rim = lit ? Neon.Tone(255, 124, 122) : Hot; ink = Neon.Tone(255, 166, 162); }
                 else if (Heart) { face = down ? Pressed : hot ? Neon.Tone(46, 18, 34) : Toward(Neon.Tone(32, 14, 24), Neon.Tone(54, 18, 32), Beat); rim = lit ? Rose : Toward(Neon.Tone(156, 40, 56), Rose, Beat); ink = hot ? Neon.Tone(255, 194, 197) : Neon.Tone(255, 138, 144); }
                 else { face = down ? Pressed : hot ? Hover : Field; rim = lit ? Hot : Edge; ink = Chevron ? Cyan : Accent; }
-                using (GraphicsPath plate = Cut(box, 0, 0, 5 * s, 0))
+                if (Armour.On && Armour.HasParts)
                 {
-                    using (Brush brush = new SolidBrush(face)) graphics.FillPath(brush, plate);
-                    using (Pen pen = new Pen(rim, line)) graphics.DrawPath(pen, plate);
+                    // The 2352 key (2651): steel; a red key keeps its red trim, a cyan one a deep cyan; lit in its colour
+                    // under the pointer or while picked, its words then in that colour on the steel.
+                    Color edge = Accent == Cyan ? Cyan : Hot;
+                    Color? trim = !Enabled || Dimmed ? (Color?)null : Picked ? Cyan : hot || down ? edge : Accent == Hot ? Hot : Accent == Cyan ? Toward(Ground, Cyan, 0.5f) : (Color?)null;
+                    Armour.Key(graphics, new RectangleF(0, 0, Width, Height), trim);
+                    if (!Enabled || Dimmed) using (Brush shade = new SolidBrush(Color.FromArgb(120, Ground))) graphics.FillRectangle(shade, 0, 0, Width, Height);
+                    if (Picked && Enabled && !Dimmed) ink = Lamp ? White : Cyan;
                 }
+                else
+                    using (GraphicsPath plate = Cut(box, 0, 0, 5 * s, 0))
+                    {
+                        using (Brush brush = new SolidBrush(face)) graphics.FillPath(brush, plate);
+                        if (Armour.On) Armour.Surface(graphics, plate, face, false, s);
+                        using (Pen pen = new Pen(rim, line)) graphics.DrawPath(pen, plate);
+                    }
                 if (Chevron) Drop(graphics, Width - 19 * s, y, s, Enabled && !Dimmed ? Cyan : ink, hot);
-                Rectangle area = Chevron ? new Rectangle((int)(10 * s), 0, Width - (int)(32 * s), Height) : ClientRectangle;
+                // On the 2352 key the words sit on its face, above its shadow.
+                int faceTall = Armour.On && Armour.HasParts ? Height - (int)(2 * s) : Height;
+                Rectangle area = Chevron ? new Rectangle((int)(10 * s), 0, Width - (int)(32 * s), faceTall) : new Rectangle(0, 0, Width, faceTall);
                 TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | (Chevron ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter);
                 // In the language picked for her, read as it is drawn, so every key follows it without being told.
                 string shown = Gui.T(Text);
@@ -8725,7 +8849,7 @@ namespace CapriDesktop
                 List<ToolStripItem> rows = new List<ToolStripItem>();
                 string[] models = owner.OllamaModelsShown;
                 if (owner.capri.OllamaRunning && models != null && models.Length > 0 && !entries.Exists(one => one.Name == "Ollama"))
-                    rows.Add(new ToolStripMenuItem("Ollama · running · " + models.Length + " model" + (models.Length == 1 ? "" : "s"), null, delegate { UseOllama(); }));
+                    rows.Add(new ToolStripMenuItem("Ollama · running · " + models.Length + " model" + (models.Length == 1 ? "" : "s"), null, delegate { UseOllama(); }) { ToolTipText = Brain.ProgramTip("Ollama") });
                 foreach (Cloud server in owner.capri.FoundServers)
                 {
                     Cloud found = server;
@@ -8738,6 +8862,7 @@ namespace CapriDesktop
                         address.Box.Text = at;
                         Connect();
                     }));
+                    rows[rows.Count - 1].ToolTipText = Brain.ProgramTip(found.Name);
                 }
                 if (rows.Count == 0) return;
                 bookMenu.Items.Add(new ToolStripSeparator());
@@ -8770,6 +8895,7 @@ namespace CapriDesktop
                         address.Box.Text = chosen.Address;
                         Say("Its usual address. Change the port if you moved it, then Connect.");
                     }));
+                    bookMenu.Items[bookMenu.Items.Count - 1].ToolTipText = Brain.ProgramTip(chosen.Name);
                 }
             }
 

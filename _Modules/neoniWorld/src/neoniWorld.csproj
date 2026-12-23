@@ -12,6 +12,13 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup><EmbeddedResource Include="*.glsl" /></ItemGroup>
+  <PropertyGroup>
+    <KoraRigPath>../../_Shared/NeoniTown/NPCs3D/_Mesh/Kora/Kora-Mesh-Rig.glb</KoraRigPath>
+    <KoraRigPath Condition="!Exists('$(KoraRigPath)')">../../_Shared/NeoniTown/NPCs3D/_Mesh/Kora/high/Kora-Mesh-Rig.glb</KoraRigPath>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(KoraRigPath)')">
+    <EmbeddedResource Include="$(KoraRigPath)" LogicalName="Kora.glb" />
+  </ItemGroup>
   <ItemGroup Condition="Exists('../../../appBuildOutput/neoniWorld/Cherry.mesh.gz')">
     <EmbeddedResource Include="../../../appBuildOutput/neoniWorld/Cherry.mesh.gz" LogicalName="Cherry.mesh.gz" />
   </ItemGroup>

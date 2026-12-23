@@ -97,7 +97,7 @@ namespace CapriDesktop
     internal static class McpSignIn
     {
         private const int Quick = 20000, ForUser = 300000, Skew = 30;
-        private const string Page = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Capri</title></head><body style=\"font-family:sans-serif;text-align:center;margin-top:20vh\"><h2>{0}</h2></body></html>";
+        private const string Page = "<!doctype html><html><head><meta charset=\"utf-8\"><title>DesktopNeon</title></head><body style=\"font-family:sans-serif;text-align:center;margin-top:20vh\"><h2>{0}</h2></body></html>";
 
         // A sign-in's tokens stay sealed in memory as on disk (Voice.Protect, this Windows user), and are opened only for
         // the one request that sends them.
@@ -512,13 +512,13 @@ namespace CapriDesktop
                         string given;
                         if (!query.TryGetValue("state", out given) || given != state)
                         {
-                            McpTiny.Write(stream, 400, "text/html; charset=utf-8", string.Format(Page, "That wasn't from the sign-in Capri started."));
+                            McpTiny.Write(stream, 400, "text/html; charset=utf-8", string.Format(Page, "That wasn't from the sign-in DesktopNeon started."));
                             continue;
                         }
                         string error, code;
                         if (query.TryGetValue("error", out error))
                         {
-                            McpTiny.Write(stream, 200, "text/html; charset=utf-8", string.Format(Page, "Capri wasn't signed in. You can close this tab."));
+                            McpTiny.Write(stream, 200, "text/html; charset=utf-8", string.Format(Page, "DesktopNeon wasn't signed in. You can close this tab."));
                             throw new McpException("The sign-in was turned down" + (error.Length == 0 ? "." : " (" + McpHttp.Line(error, 60) + ")."));
                         }
                         if (!query.TryGetValue("code", out code) || code.Length == 0)

@@ -1027,7 +1027,12 @@ namespace CapriDesktop
             return false;
         }
 
-        internal static int Heard(string said)
+        internal static int Heard(string said) { return Weigh(said, true); }
+
+        // What their words are worth to her, without counting them as said.
+        internal static int Weighed(string said) { return Weigh(said, false); }
+
+        private static int Weigh(string said, bool count)
         {
             if (string.IsNullOrEmpty(said)) return 0;
             string plain = said.ToLowerInvariant();
@@ -1045,7 +1050,7 @@ namespace CapriDesktop
                 }
                 foreach (string added in WordsAdded())
                     if (added.Length > 0 && !heard.Contains(added) && plain.IndexOf(added.ToLowerInvariant(), StringComparison.Ordinal) >= 0) { much += 1; heard.Add(added); any = true; }
-                foreach (string one in heard) WordSaid(one);
+                if (count) foreach (string one in heard) WordSaid(one);
                 if (any) return Math.Max(-5, Math.Min(5, much));
             }
             for (int word = 0; word < OwnWords.GetLength(0); word++)

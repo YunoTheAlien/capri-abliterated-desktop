@@ -165,7 +165,22 @@ namespace CapriDesktop
         }
 
         private readonly HashSet<string> transferred = new HashSet<string>(), rechecked = new HashSet<string>();
-        private bool produced;
+        private bool produced, pickedUp;
+        private int handFails;
+
+        // A fixed hand step that fails is logged and counted, not fatal: after two the goal
+        // goes to the model to work out from the screen, so a run never loops on one failure.
+        private bool HandProduction(Screen view, Size size)
+        {
+            try { return Production(view, size); }
+            catch (InvalidOperationException e)
+            {
+                if (e.Message.StartsWith("Stopped")) throw;
+                handFails++;
+                Log("hand-failed", new { step = "production", why = e.Message, fails = handFails });
+                return true;
+            }
+        }
 
         private bool Production(Screen view, Size size)
         {
@@ -207,7 +222,15 @@ namespace CapriDesktop
                 stage = FurnacePanel(view) ? "feed" : holding || Machine(view) ? "place" : "select";
             }
             if (Unsafe(view) || Defeat(view)) throw new InvalidOperationException("Production view unclear");
-            if (stage == "select")
+            // Taking stock empties her hand, so a world view does not mean she holds the furnace:
+            // with no green preview she opens the inventory once and picks it up herself.
+            if (stage == "open")
+            {
+                if (!Character(view)) MapKey("e", 100, "Open the inventory to pick up the furnace");
+                if (!Character(ReadNow())) throw new InvalidOperationException("Inventory did not open");
+                stage = "select";
+            }
+            else if (stage == "select")
             {
                 var slot = FindSlot(view, "stone furnace");
                 if (!Character(ReadNow()) || !SlotMatches(slot, "stone furnace")) throw new InvalidOperationException("Furnace moved");
@@ -223,9 +246,12 @@ namespace CapriDesktop
             else if (stage == "place")
             {
                 if (!World(view) && !Machine(view)) throw new InvalidOperationException("Ground no longer visible");
+                // The cursor shows the held item's preview, not its name, so green alone picks the spot;
+                // the inspect stage then confirms a furnace really stands there.
+                foreach (int ring in new[] { 6, 4 })
                 foreach (var direction in new[] { new Point(1, 0), new Point(0, 1), new Point(-1, 0), new Point(0, -1) })
                 {
-                    var p = new Point(size.Width / 2 + direction.X * size.Height / 6, size.Height / 2 + direction.Y * size.Height / 6);
+                    var p = new Point(size.Width / 2 + direction.X * size.Height / ring, size.Height / 2 + direction.Y * size.Height / ring);
                     bool green;
                     var hint = Hover(p, 430, out green);
                     if (!green && Machine(hint))
@@ -234,12 +260,13 @@ namespace CapriDesktop
                         stage = "inspect";
                         return true;
                     }
-                    if (!green || !World(hint) || !Has(hint, @"\bstone furnace\b")) continue;
+                    if (!green || Has(hint, @"\b(amount|mined by)\b") && !Has(hint, @"\bstone furnace\b")) continue;
                     worksite = p;
                     ClickAt(p, "green placement preview", false);
                     stage = "inspect";
                     return true;
                 }
+                if (!pickedUp) { pickedUp = true; stage = "open"; Log("hand", "No furnace in hand, so she picks it up from the inventory"); return true; }
                 throw new InvalidOperationException("No green furnace preview");
             }
             else if (stage == "inspect")

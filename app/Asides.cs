@@ -60,6 +60,8 @@ namespace CapriDesktop
             if (direct && tool == "power") return AsideKind.Tool;
             if (direct && tool == "watch_for") return AsideKind.Tool;
             if (Stops.IsMatch(text) || Regex.IsMatch(text, @"^end (?:the )?task$", RegexOptions.IgnoreCase)) return AsideKind.Stop;
+            // Move on, try something else: the job keeps going, with what she was repeating blocked.
+            if (Job.MoveOnAsk.IsMatch(text)) return AsideKind.Add;
             if (direct && tool == "look_at_screen") return AsideKind.Screen;
             string asked = AfterName(said);
             if (Looks.IsMatch(text) || asked != null && Looks.IsMatch(asked)) { tool = "look_at_screen"; args.Focus = text; return AsideKind.Screen; }
@@ -333,6 +335,7 @@ namespace CapriDesktop
             if (plain == AsideKind.Status) { AsideStatus(text, running); return; }
             if (plain == AsideKind.Screen) { AsideScreen(text, args, running); return; }
             if (plain == AsideKind.Tool) { AsideTool(text, tool, args, running); return; }
+            if (plain == AsideKind.Add) { Brain.Transcribe(local ? "You (voice)" : "You", text); running.Tell(text); AsideSay(Lines.Pick(Lines.GotIt), running, text); return; }
             AsideHead(text, running);
         }
 
@@ -587,6 +590,7 @@ namespace CapriDesktop
             ToolArguments args;
             AsideKind? plain = Asides.Plain(text, out tool, out args);
             if (plain == AsideKind.Stop) { StopJob(Lines.Pick(Lines.Stopped)); return; }
+            if (plain == AsideKind.Add) running.Tell(text);
             Agent told = agent;
             if (plain == AsideKind.Status && told != null) { agentToldAt = Environment.TickCount; told.Tell(Asides.Brief(running.Report())); }
         }

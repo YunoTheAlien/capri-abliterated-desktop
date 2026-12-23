@@ -96,12 +96,14 @@ public sealed partial class ExplorerState
         if(Trace(land)?.Target!=at)return false;
         return MoveStock(land,at,item,take,stack);
     }
-    public bool MoveStock(Valley land,Cell at,Tile item,bool take,bool stack){
-        if(Creative || !land.NearStorage(Eye(),at) || land.Contents(at) is not { } store)return false;
+    public bool MoveStock(Valley land,Cell at,Tile item,bool take,bool stack)=>MoveStock(land,at,item,take,stack?int.MaxValue:1);
+    // So many of a stack moved, at most what the side it leaves holds: a split or a wheel-set amount on the cursor.
+    public bool MoveStock(Valley land,Cell at,Tile item,bool take,int count){
+        if(count<1 || Creative || !land.NearStorage(Eye(),at) || land.Contents(at) is not { } store)return false;
         var from=take?store:Bag;var to=take?Bag:store;
         if(!take && store.Count>=Valley.ChestSlots && !store.ContainsKey(item))return false;
         if(!from.TryGetValue(item,out int n))return false;
-        if(!stack)n=1;
+        n=Math.Min(n,count);
         if(to.GetValueOrDefault(item)+n>100000000)return false;
         List<PartRun>? moved=FittedPart.Track(item)?[]:null;
         if(take){

@@ -557,7 +557,7 @@ namespace CapriDesktop
                     mainframe.PressToggle("Size: Normal");
                     mainframe.CloseToggles();
                 }
-                // Toggles > Pranks: a switch per prank, off to start; twitch.md's old list carried in once and taken out.
+                // The Pranks window: a Stream switch per prank, off to start; twitch.md's old list carried in once and taken out.
                 string twitchWas = twitchPath, pranksWas = preferences.PranksOn;
                 string twitch = Path.Combine(Path.GetTempPath(), "capri-twitch-" + Guid.NewGuid().ToString("N") + ".md");
                 try
@@ -568,15 +568,14 @@ namespace CapriDesktop
                     CarryBully();
                     string kept = File.ReadAllText(twitch);
                     bool carried = PrankOn("crash") && PrankOn("alert") && !PrankOn("dance") && !kept.Contains("Streamer bully") && !kept.Contains("crash, alert") && kept.Contains("## Connection") && TwitchRules.TakeBully(twitch) == null;
-                    mainframe.OpenToggles();
-                    mainframe.UnfoldToggles("Pranks");
-                    string shown = mainframe.TogglesText ?? "";
-                    mainframe.PressToggle("Dance");
-                    bool pressed = PrankOn("dance") && (mainframe.TogglesText ?? "").Contains("Dance on");
-                    mainframe.CloseToggles();
+                    mainframe.OpenPranks();
+                    string shown = mainframe.PranksText ?? "";
+                    mainframe.PressPrank("Dance", false);
+                    bool pressed = PrankOn("dance") && (mainframe.PranksText ?? "").Contains("Dance S1");
+                    mainframe.ClosePranks();
                     preferences.PranksOn = "";
                     bool fresh = !PrankOn("crash") && TwitchRules.Default.IndexOf("Streamer bully", StringComparison.OrdinalIgnoreCase) < 0;
-                    if (!carried || !pressed || !fresh || !shown.Contains("[PRANKS]") || !shown.Contains("Crash on") || !shown.Contains("Metal pipe off"))
+                    if (!carried || !pressed || !fresh || !shown.Contains("Fake blue screen S1") || !shown.Contains("Metal pipe S0"))
                         wrong.Add("pranks: carried " + carried + ", pressed " + pressed + ", fresh " + fresh + ", shown " + shown);
                 }
                 finally
@@ -597,7 +596,7 @@ namespace CapriDesktop
                     if (alarmAsked == null || !File.Exists(alarmAsked) || new FileInfo(alarmAsked).Length != 1713308) wrong.Add("her red alert's own alarm wasn't there to play: " + alarmAsked);
                 }
                 if (wrong.Count > 0) throw new Exception("A mod's switches and sliders went wrong: " + string.Join(" | ", wrong.ToArray()));
-                checks.Add("PASS a mod's settings in Toggles, kept in her settings: one for the whole group sits behind the group's own >, one for an item only in that item's side area behind its >; the screensaver's group is After and See through then its looks, Rain with Size, Speed and Density, Hexes with Flashing; an old sys.md's size and speed go to every look, flashing to Hexes, see through to the group, to the nearest step, and the sys.md she writes has none; each intro switched on counts once in the start's pick; her red alert draws its own hexes and plays its own alarm, needing nothing of the screensaver mod or sys.md; Toggles > Pranks has a switch per prank, off to start, deciding what her mood and Twitch chat may set off, with twitch.md's old list carried in once and taken out of the file");
+                checks.Add("PASS a mod's settings in Toggles, kept in her settings: one for the whole group sits behind the group's own >, one for an item only in that item's side area behind its >; the screensaver's group is After and See through then its looks, Rain with Size, Speed and Density, Hexes with Flashing; an old sys.md's size and speed go to every look, flashing to Hexes, see through to the group, to the nearest step, and the sys.md she writes has none; each intro switched on counts once in the start's pick; her red alert draws its own hexes and plays its own alarm, needing nothing of the screensaver mod or sys.md; the Pranks window has a Stream switch per prank, off to start, deciding what Twitch chat may set off, with twitch.md's old list carried in once and taken out of the file");
             }
             finally
             {

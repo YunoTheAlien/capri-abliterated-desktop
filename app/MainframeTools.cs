@@ -210,15 +210,22 @@ namespace CapriDesktop
         }
 
         // Where a tool sits in the order dragging saved; one not in it goes last, except the project planner, new beside an
-        // order saved before it, which goes after the game planner.
+        // order saved before it, which goes after the game planner, and Neoni House, which takes the place of her old tile.
         internal static long OrderAt(List<string> order, string id)
         {
             int at = order.IndexOf(id);
             if (at < 0 && id == "project_planner" && order.IndexOf("planner") >= 0) return order.IndexOf("planner") * 2L + 1;
             if (at < 0 && id == "tile:neoni:neoni dive" && order.Contains("tile:neoni:neoni"))
                 return order.IndexOf("tile:neoni:neoni") * 2L + 1;
-            return at < 0 ? long.MaxValue : at * 2L;
+            if (at < 0 && id == "tile:neoni:neoni house")
+                foreach (string was in new[] { "tile:neoni:neoni", "tile:neoni-house:house desk" })
+                    if (order.Contains(was)) return order.IndexOf(was) * 2L;
+            if (at >= 0) return at * 2L;
+            return Array.IndexOf(Boards, id) >= 0 ? long.MaxValue : long.MaxValue - 1;
         }
+
+        // Her four boards sit after every mod's tile in Fun until dragged.
+        private static readonly string[] Boards = { "chess", "connect_four", "tic_tac_toe", "rock_paper_scissors" };
 
         // The section showing, by id: the one picked last, else their first.
         private string Showing()
@@ -502,6 +509,7 @@ namespace CapriDesktop
                 using (Pen rim = new Pen(lit ? Neon.Cyan : Neon.Edge, line))
                 {
                     g.FillPath(fill, edge);
+                    if (Armour.On) Armour.Surface(g, edge, under, true, s);
                     g.DrawPath(rim, edge);
                 }
                 // A TOOLS tile: its picture and name first, so a wide name box takes the cut corner, then the corners and SOON.
@@ -678,6 +686,9 @@ namespace CapriDesktop
                     || !toolTiles[1].Visible || toolTiles[1].Shown.Id != "project_planner" || toolTiles[1].Text != "Project planner")
                     wrong.Add("Productivity doesn't start with the Game planner and the Project planner");
                 if (OrderAt(new List<string> { "budget", "planner", "workspace" }, "project_planner") != 3) wrong.Add("the Project planner doesn't follow the Game planner in an order saved before it");
+                if (OrderAt(new List<string> { "budget", "tile:neoni:neoni", "workspace" }, "tile:neoni:neoni house") != 2
+                    || OrderAt(new List<string> { "tile:neoni-house:house desk", "budget" }, "tile:neoni:neoni house") != 0)
+                    wrong.Add("Neoni House doesn't take the saved place of her old Neoni or House desk tile");
                 using (Bitmap picture = new Bitmap(Width, Height))
                 {
                     DrawToBitmap(picture, new Rectangle(Point.Empty, picture.Size));

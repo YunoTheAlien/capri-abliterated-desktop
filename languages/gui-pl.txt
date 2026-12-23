@@ -424,7 +424,7 @@ BRAIN PROVIDER	DOSTAWCA MÓZGU
 Browse	Przeglądaj
 Capri only	Tylko Capri
 DesktopNeon Remote	DesktopNeon Remote
-Capri resources	Zasoby Capri
+DesktopNeon resources	Zasoby DesktopNeon
 Clear	Wyczyść
 Deny	Odmów
 Edit as text	Edytuj jako tekst

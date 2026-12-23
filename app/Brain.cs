@@ -51,14 +51,14 @@ namespace CapriDesktop
             + "Thinking and tool calls: she keeps a brain's thinking and written-out tool calls out of her chat, her voice and the saved chat.\n"
             + "Her glitch: she glitches under her new stand, and her old standing art only shows with Legacy stand on.\n"
             + "Teleports in games: her teleport and glitch finish while a game job keeps her busy.\n"
-            + "Jealous of other AIs: Mainframe > Settings > CHARACTER > Jealous of other AIs, off unless you turn it on. She can offer to close the other AI, and Choose apps sets which ones she may close.\n"
+            + "Jealous of other AIs: Mainframe > Settings > CHAT & REACTIONS > Jealous of other AIs, off unless you turn it on. She can offer to close the other AI, and Choose apps sets which ones she may close.\n"
             + "Music app: Mainframe > Settings > GENERAL SETTINGS > Music app picks Spotify, YouTube or Apple Music for when you don't name an app. From nathanZW.\n"
             + "Stopwatch: start one, ask how long it's been and stop it.\n"
-            + "Pat stroke: Mainframe > Settings > CHARACTER > Pat stroke sets how long a stroke over her a head pat needs.\n"
+            + "Interaction stroke: Mainframe > Settings > CHAT & REACTIONS > Interaction stroke sets how long a stroke over her a head pat needs.\n"
             + "Mod READMEs: View on a mod shows the first lines of its README, with Learn more for the rest.\n"
             + "Sitting: she faces the middle of the screen when she sits on a window, and lands already facing that way. From nathanZW.\n"
             + "Lighter: she uses less of your PC while she holds still, starts with about 100 MB less memory, and her local brain answers faster.\n"
-            + "Games and calls: Comments Off stops game comments in Gaming Mode too, GAMES > Game sounds lets her ignore loud bursts, and on a call she keeps what's said while she thinks or talks.\n"
+            + "Games and calls: Comments Off stops game comments in Gaming Mode too, CHAT & REACTIONS > Game sounds lets her ignore loud bursts, and on a call she keeps what's said while she thinks or talks.\n"
             + "Her voice: it cuts out less, she talks through her own echo and hears you talk over her from her first word.";
         internal const string Line = "I just updated to " + Version + ": I've got a Workspace beta for your Claude Code chats, soft chimes when I've heard you, and I'm lighter on your PC. Ask me what's new.";
 #endif
@@ -1672,7 +1672,6 @@ namespace CapriDesktop
         internal static readonly int[] GpuLimits = { 0, 8, 6, 4, 3, 2, -1 };
         internal static readonly string[] GpuLimitNames = { "Auto", "8 GB", "6 GB", "4 GB", "3 GB", "2 GB", "RAM only" };
         private static readonly int[] Budgets = { 90, 180, 360 };
-        private static readonly int[] Caps = { 220, 420, 820 };
 
         // How many of a model's layers fit under the Brain VRAM cap, for Ollama, which takes a layer count
         // rather than a margin. Null leaves Ollama to fit it itself, which is what Auto does.
@@ -2514,6 +2513,9 @@ namespace CapriDesktop
         // A transcript row of hers: written under the name she wore then, the stock Capri before model packs.
         private static bool Hers(string row) { return row.IndexOf(" " + HerName, StringComparison.Ordinal) > 0 || row.IndexOf(" Capri", StringComparison.Ordinal) > 0; }
 
+        private static string lastRow;
+        private static DateTime lastRowAt;
+
         internal static void Transcribe(string who, string text, bool folded = true)
         {
             string folder = TranscriptPath;
@@ -2530,8 +2532,14 @@ namespace CapriDesktop
                 {
                     Directory.CreateDirectory(folder);
                     string day = Path.Combine(folder, now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".md");
-                    if (!File.Exists(day)) File.WriteAllText(day, "# Capri and you, " + now.ToString("dddd d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture) + "\n>! Kept on this PC only, never uploaded. Delete a line or the whole file whenever you like.\n\n");
+                    if (!File.Exists(day)) File.WriteAllText(day, "# " + HerName + " and you, " + now.ToString("dddd d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture) + "\n>! Kept on this PC only, never uploaded. Delete a line or the whole file whenever you like.\n\n");
                     string kept = Written(text);
+                    // Her line reached here twice for one remark (her glance and her chat both write it): the second is
+                    // the same row within the minute, and is left out.
+                    string row = (who ?? "") + "|" + kept;
+                    if (who != null && row == lastRow && now - lastRowAt < TimeSpan.FromMinutes(1)) return;
+                    lastRow = row;
+                    lastRowAt = now;
                     File.AppendAllText(day, (who == null ? "*" + clock + " " + kept + "*" : "**" + clock + " " + who + ":** " + kept) + "\n");
                     if (folded) File.AppendAllText(QueuePath, now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " " + (who == null ? kept : who + ": " + kept) + "\n");
                     // The folder only grows when she writes, so the size limit is looked at on her first line and then
@@ -3279,6 +3287,21 @@ namespace CapriDesktop
         internal static string ServerName(int port)
         {
             return port == 1234 ? "LM Studio" : port == 1337 ? "Jan" : port == 5001 ? "KoboldCpp" : port == 8080 ? "llama.cpp" : "Local server :" + port;
+        }
+
+        // Hover tips: what each named program on this PC is, for someone who has never heard of it.
+        internal static string ProgramTip(string name)
+        {
+            switch (name)
+            {
+                case "Ollama": return "Ollama is a free program that runs AI brains on this PC, offline";
+                case "LM Studio": return "LM Studio is a free program that runs AI brains on this PC, offline";
+                case "Jan": return "Jan is a free program that runs AI brains on this PC, offline";
+                case "KoboldCpp": return "KoboldCpp is a free program that runs AI brains on this PC, offline";
+                case "llama.cpp": return "llama.cpp is a free program that runs AI brains on this PC, offline";
+                case "VB-CABLE": return "VB-CABLE is a free virtual microphone: what plays into it reaches calls and games as a mic";
+                default: return null;
+            }
         }
 
         private static readonly Dictionary<string, bool> serverEyes = new Dictionary<string, bool>();
@@ -4089,7 +4112,7 @@ namespace CapriDesktop
                     }
                 }
             }
-            bool upset = act != null && !fileChat && unable == null && (Hands.Hurt(Thoughtless(raw)) || Hands.Hurt(Thoughtless(planText)) || Hands.Insulted(request));
+            bool upset = act != null && !fileChat && unable == null && (Hands.Hurt(Thoughtless(raw)) || Hands.Hurt(Thoughtless(planText)) || Hands.Stung(request));
             if (calls.Count == 0 && !fileChat && unable == null)
             {
                 // A brain that hedges on "what time is it?" gets her clock's answer, before anything below takes the hedge for a search to run.
@@ -6502,21 +6525,43 @@ namespace CapriDesktop
             return first.Length > 0 && Regex.Matches(first, @"[A-Za-z']+").Count <= 10 && ReadClock.IsMatch(first);
         }
 
+        // Her sentences: a run of dots or an ellipsis mid reply is a pause inside one, never its end, so "just... waiting"
+        // stays one sentence; a dot inside a word ("3.5") or before a small letter ("e.g. a fan") is part of it.
+        private static readonly Regex SentenceOf = new Regex(@"(?:\.{2,}|\u2026|[.!?](?=[^\s.!?])|[.!?]+(?=\s+\p{Ll})|[^.!?\u2026])+(?:[.!?]+(?=\s|$)|$)\s*|\S+\s*", RegexOptions.CultureInvariant);
+
+        internal static List<string> Sentences(string said)
+        {
+            List<string> found = new List<string>();
+            foreach (Match one in SentenceOf.Matches((said ?? "").Trim()))
+                if (one.Value.Trim().Length > 0) found.Add(one.Value.Trim());
+            return found;
+        }
+
+        // A reply in parts of whole sentences of up to so many words, in order; a longer sentence is a part of its own.
+        // Nothing is dropped: the parts are said one after another.
+        internal static List<string> ReplyParts(string said, int words)
+        {
+            List<string> parts = new List<string>();
+            StringBuilder part = new StringBuilder();
+            int count = 0;
+            foreach (string sentence in Sentences(said))
+            {
+                int these = Regex.Matches(sentence, @"\S+").Count;
+                if (part.Length > 0 && count + these > words) { parts.Add(part.ToString()); part.Clear(); count = 0; }
+                part.Append(part.Length > 0 ? " " : "").Append(sentence);
+                count += these;
+            }
+            if (part.Length > 0) parts.Add(part.ToString());
+            return parts;
+        }
+
         // A reply held to whole sentences within so many words; a first sentence longer than that is cut at a word.
         internal static string Within(string said, int words)
         {
             string text = (said ?? "").Trim();
             if (Regex.Matches(text, @"\S+").Count <= words) return text;
-            StringBuilder kept = new StringBuilder();
-            int count = 0;
-            foreach (Match sentence in Regex.Matches(text, @"[^.!?]+[.!?]*\s*"))
-            {
-                int these = Regex.Matches(sentence.Value, @"\S+").Count;
-                if (count + these > words) break;
-                kept.Append(sentence.Value);
-                count += these;
-            }
-            if (kept.Length > 0) return kept.ToString().Trim();
+            List<string> parts = ReplyParts(text, words);
+            if (parts.Count > 0 && Regex.Matches(parts[0], @"\S+").Count <= words) return parts[0];
             MatchCollection all = Regex.Matches(text, @"\S+");
             StringBuilder cut = new StringBuilder();
             for (int i = 0; i < words && i < all.Count; i++) cut.Append(i == 0 ? "" : " ").Append(all[i].Value);
@@ -7179,14 +7224,8 @@ namespace CapriDesktop
             text = Regex.Replace(text, @"\s+", " ").Trim();
             text = Regex.Replace(text, @"^(capri|capricorn|" + Regex.Escape(HerName ?? "capri") + @")\s*(:|>)\s*", "", RegexOptions.IgnoreCase);
             text = Unquoted(text);
-            int chosen = ReplySizes[Math.Max(0, Math.Min(ReplySizes.Length - 1, ReplyLength))];
-            if (chosen > 0) return text;
-            int most = Caps[Math.Max(0, Math.Min(2, Wordiness))];
-            if (text.Length <= most) return text;
-            int cut = text.LastIndexOfAny(new[] { '.', '!', '?' }, most - 1);
-            if (cut >= 60) return text.Substring(0, cut + 1);
-            cut = text.LastIndexOf(' ', most - 2);
-            return text.Substring(0, cut > 60 ? cut : most - 2) + "...";
+            // Never cut for length: a long reply goes out in parts, one after another (her reply queue).
+            return text;
         }
 
         internal static byte[] Json(object body)

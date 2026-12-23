@@ -42,7 +42,7 @@ static class Program {
             }
             string? testDir=args.Length==2&&args[0]=="--ui-check"?args[1]:null;
             if(testDir!=null)Directory.CreateDirectory(testDir);
-            Application.Run(new Window(testDir));
+            Application.Run(new Window(testDir,args.Contains("--kora")));
             return testDir!=null&&!File.Exists(Path.Combine(testDir,"ui-check.txt"))?1:0;
         }catch(Exception e){
             Console.Error.WriteLine(e);

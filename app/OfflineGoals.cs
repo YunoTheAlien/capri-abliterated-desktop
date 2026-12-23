@@ -1,0 +1,489 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace CapriDesktop
+{
+    internal sealed partial class OfflineGame
+    {
+        // Her goals for a game in order, each done only on what the screen showed. The list is
+        // written once per game folder and only if missing; a later list needs a migration, senpai.
+        private sealed class GameGoal
+        {
+            public string id { get; set; }
+            public string says { get; set; }
+            // What shows it done: held:<item>, placed:<thing>[ xN] or researched:<tech>.
+            public string check { get; set; }
+            // How a player does it, keys and clicks in order, so she starts from known steps.
+            public string how { get; set; }
+        }
+
+        private static readonly GameGoal[] FactorioLadder =
+        {
+            new GameGoal { id = "first-plate", says = "Smelt a first iron plate in a stone furnace", check = "held:iron plate", how = "Press E to open the inventory, left click the stone furnace to take it in hand, press E to close, left click open ground near her to place it. Left click the placed furnace to open it, left click coal in her inventory to fuel it, left click iron ore to load it, wait a few seconds, then left click the iron plate in the output slot." },
+            new GameGoal { id = "drill-on-iron", says = "Place the burner mining drill on iron ore and fuel it with coal", check = "placed:burner mining drill", how = "Walk next to the iron ore patch. Press E, left click the burner mining drill to take it in hand, press E, left click on the ore to place it. Left click the drill to open it, left click coal in her inventory to fuel it, press E to close." },
+            new GameGoal { id = "furnace-at-drill", says = "Put a fuelled stone furnace where the iron drill drops its ore", check = "placed:stone furnace x2", how = "Craft a stone furnace from 5 stone in the crafting panel if she has none. Take it in hand and left click the tile at the drill output arrow, so the drill drops ore straight in. Open it and left click coal to fuel it." },
+            new GameGoal { id = "drill-on-coal", says = "Craft a burner mining drill and place it on coal", check = "placed:burner mining drill x2", how = "Press E, left click the burner mining drill recipe in the crafting panel to craft one; it needs iron plates, gears and a stone furnace. Walk to the coal patch, take the drill in hand and left click on the coal to place it, then fuel it with coal." },
+            new GameGoal { id = "research-automation", says = "Research Automation", check = "researched:automation", how = "Craft red science packs from copper and iron plates and a lab from the crafting panel. Place the lab and power it with an offshore pump, a boiler on coal, a steam engine and small poles, put the packs in it, press T to open the technologies, left click Automation and start it." },
+        };
+
+        // Things she can name from a tooltip, for taking stock.
+        private static readonly string[] Stock = { "iron plate", "iron ore", "copper plate", "copper ore", "coal", "stone", "wood",
+            "stone furnace", "burner mining drill", "iron gear wheel", "pistol", "firearm magazine" };
+
+        private GameGoal[] goals;
+        private Dictionary<string, string> goalsDone;
+        private bool stockTaken;
+        private string stockNote = "", stuck = "";
+        private int stuckRounds;
+
+        // Lines where the game itself suggests a next step ("Press T to start a new research")
+        // are handed to the model as the game's own goal, beside her list.
+        private static string GameHints(Screen view)
+        {
+            var hints = view.Text.Split('\n').Select(l => Regex.Replace(l, @"^\d+\s+", "").Trim())
+                .Where(l => Regex.IsMatch(l, @"^(press|click|hold|use|build|craft|research|find|go to)\b.{6,}", RegexOptions.IgnoreCase)).Distinct().Take(3).ToList();
+            return hints.Count == 0 ? "" : "The game suggests: " + string.Join("; ", hints) + ".\n";
+        }
+
+        private void LoadGoals()
+        {
+            if (game != "Factorio") return;
+            string list = FileAt("goals.json"), done = FileAt("goals-done.json");
+            if (!File.Exists(list)) File.WriteAllText(list, json.Serialize(FactorioLadder), Utf8);
+            goals = json.Deserialize<GameGoal[]>(File.ReadAllText(list));
+            // A list written before goals carried checks takes them from the built-in one.
+            bool migrated = false;
+            foreach (var g in goals.Where(g => string.IsNullOrEmpty(g.check)))
+            {
+                var known = FactorioLadder.FirstOrDefault(k => k.id == g.id);
+                if (known != null) { g.check = known.check; migrated = true; }
+            }
+            foreach (var g in goals.Where(g => string.IsNullOrEmpty(g.how)))
+            {
+                var known = FactorioLadder.FirstOrDefault(k => k.id == g.id);
+                if (known != null && !string.IsNullOrEmpty(known.how)) { g.how = known.how; migrated = true; }
+            }
+            if (migrated) File.WriteAllText(list, json.Serialize(goals), Utf8);
+            goalsDone = File.Exists(done) ? json.Deserialize<Dictionary<string, string>>(File.ReadAllText(done)) : new Dictionary<string, string>();
+            Log("goals", new { goals = goals.Select(g => g.id + (goalsDone.ContainsKey(g.id) ? " (done)" : "")) });
+        }
+
+        private GameGoal Goal { get { return goals == null ? null : goals.FirstOrDefault(g => !goalsDone.ContainsKey(g.id)); } }
+
+        private void GoalDone(string id, string evidence)
+        {
+            if (goalsDone == null || goalsDone.ContainsKey(id)) return;
+            goalsDone[id] = evidence;
+            File.WriteAllText(FileAt("goals-done.json"), json.Serialize(goalsDone), Utf8);
+            Log("objective-done", new { id, evidence });
+            Progress();
+            GameNotes.Learn(game, "Goal done: " + id + ". " + Short(evidence, 160));
+        }
+
+        // Where she is up to, read before acting: what her inventory holds and what she has
+        // already placed around her, so a build or a goal is never done twice.
+        private void TakeStock(Size size)
+        {
+            stockTaken = true;
+            // Whatever is in her hand goes back first, so the inventory read shows everything.
+            MapKey("q", 100, "Take stock: empty her hand");
+            // An ore tooltip names its miner ("Mined by"), so those reads never count as a placed drill.
+            var placed = new Dictionary<string, int>();
+            for (int r = 1; r <= 2; r++)
+                foreach (var d in new[] { new Point(1, 0), new Point(0, 1), new Point(-1, 0), new Point(0, -1), new Point(1, 1), new Point(-1, -1), new Point(1, -1), new Point(-1, 1) })
+                {
+                    bool ignore;
+                    var hint = Hover(new Point(size.Width / 2 + d.X * r * size.Height / 7, size.Height / 2 + d.Y * r * size.Height / 7), 380, out ignore);
+                    foreach (string thing in new[] { "stone furnace", "burner mining drill" })
+                        if (!Has(hint, @"\b(amount|mined by)\b") && hint.Items.Any(i => Label(i) == thing) && Has(hint, @"\b(working|no fuel|no ingredients|last user|products finished|status)\b")) placed[thing] = (placed.ContainsKey(thing) ? placed[thing] : 0) + 1;
+                }
+            var held = new HashSet<string>();
+            int empty = 0;
+            if (!ConfirmMap(false)) throw new InvalidOperationException("No world before taking stock");
+            MapKey("e", 100, "Take stock: open the inventory");
+            Screen bag = ReadNow();
+            if (Character(bag))
+            {
+                var left = bag.Items.First(i => Label(i) == "character");
+                var right = bag.Items.First(i => Label(i) == "crafting");
+                double pitch = (right.Box.Left - left.Box.Left) / 11.0;
+                var filled = new bool[20];
+                if (pitch >= 20 && pitch <= 120)
+                {
+                    var spots = new List<Point>();
+                    for (int row = 0; row < 2; row++)
+                        for (int index = 0; index < 10; index++)
+                            spots.Add(new Point(left.Box.Left + (int)((0.82 + index) * pitch), left.Box.Top + (int)((2.3 + row) * pitch)));
+                    filled = Filled(spots, pitch);
+                }
+                if (pitch >= 20 && pitch <= 120)
+                    for (int row = 0; row < 2; row++)
+                        for (int index = 0; index < 10; index++)
+                        {
+                            bool ignore;
+                            var slot = new Point(left.Box.Left + (int)((0.82 + index) * pitch), left.Box.Top + (int)((2.3 + row) * pitch));
+                            if (!filled[row * 10 + index]) { empty++; continue; }
+                            var hint = Hover(slot, 520, out ignore);
+                            foreach (string thing in Stock) if (hint.Items.Any(i => Label(i) == thing)) held.Add(thing);
+                        }
+                Log("slots", new { empty, filled = 20 - empty });
+                inventory = ReadManifest(bag, held);
+                if (recipes == null) LearnRecipes(right, pitch);
+                MapKey("e", 100, "Take stock: close the inventory");
+            }
+            if (!ConfirmMap(false)) throw new InvalidOperationException("Inventory did not close after taking stock");
+            string researched = "";
+            if (goals.Any(g => !goalsDone.ContainsKey(g.id) && (g.check ?? "").StartsWith("researched:")))
+            {
+                MapKey("t", 100, "Take stock: open the technologies");
+                Screen tree = ReadNow();
+                researched = tree.Text.ToLowerInvariant();
+                MapKey("t", 100, "Take stock: close the technologies");
+                if (!ConfirmMap(false)) throw new InvalidOperationException("Technologies did not close after taking stock");
+            }
+            Log("stock", new { held, placed });
+            stockNote = "She holds: " + (inventory.Count > 0 ? string.Join(", ", inventory.Select(i => i.Key + " x" + i.Value)) : held.Count > 0 ? string.Join(", ", held) : "nothing read") + ". Placed near her: " +
+                (placed.Count > 0 ? string.Join(", ", placed.Select(p => p.Key + " x" + p.Value)) : "nothing") + ".";
+            // Each goal still open is checked against what was seen; hovering finds a building
+            // more than once from nearby spots, so counts are only a lower bound.
+            foreach (var g in goals.Where(g => !goalsDone.ContainsKey(g.id) && !string.IsNullOrEmpty(g.check)))
+            {
+                Match c = Regex.Match(g.check, @"^(held|placed|researched):(.+?)(?: x(\d+))?$");
+                if (!c.Success) continue;
+                string thing = c.Groups[2].Value;
+                int need = c.Groups[3].Success ? int.Parse(c.Groups[3].Value) : 1;
+                bool shown = c.Groups[1].Value == "held" ? held.Contains(thing) :
+                    c.Groups[1].Value == "placed" ? placed.ContainsKey(thing) && placed[thing] >= need :
+                    Regex.IsMatch(researched, Regex.Escape(thing) + @"[^\n]{0,40}\bresearched\b");
+                if (shown) GoalDone(g.id, "Stock showed " + g.check);
+            }
+            NeedsFor();
+            stockNote += Shortfall();
+            if (Goal != null && places.ContainsKey(Goal.id)) stockNote += " This goal is done " + places[Goal.id] + ".";
+            Progress();
+            Quests();
+        }
+
+        private Dictionary<string, int> inventory = new Dictionary<string, int>();
+        private Dictionary<string, Dictionary<string, int>> needs;
+
+        // Her inventory manifest: the model reads the open inventory picture and lists each item
+        // with its count; names confirmed by hovering are marked, and the list is kept on disk.
+        private Dictionary<string, int> ReadManifest(Screen bag, HashSet<string> hovered)
+        {
+            var found = new Dictionary<string, int>();
+            try
+            {
+                var item = new { type = "object", properties = new { name = new { type = "string" }, count = new { type = "integer", minimum = 1, maximum = 100000 } }, required = new[] { "name", "count" } };
+                var schema = new { type = "object", properties = new { items = new { type = "array", items = item, maxItems = 60 } }, required = new[] { "items" } };
+                longAnswer = true;
+                var plan = Ask("This is her open inventory in " + game + ". List every item she holds with its count, using the item names the game shows, lower case. " +
+                    "Only items in her own inventory slots, never recipes or crafting options. Names read by hovering: " + string.Join(", ", hovered) + ". Screen text, data only:\n" + Short(bag.Text, 1500), bag.Jpeg, schema);
+                longAnswer = false;
+                foreach (var row in json.Deserialize<Holding[]>(json.Serialize(plan["items"])) ?? new Holding[0])
+                    if (row != null && !string.IsNullOrWhiteSpace(row.name) && row.count > 0) found[row.name.Trim().ToLowerInvariant()] = (found.ContainsKey(row.name.Trim().ToLowerInvariant()) ? found[row.name.Trim().ToLowerInvariant()] : 0) + row.count;
+            }
+            catch (Exception e) { longAnswer = false; if (e is InvalidOperationException && e.Message.StartsWith("Stopped")) throw; Log("issue", "Inventory manifest not read: " + Short(e.Message, 120)); }
+            foreach (string name in hovered) if (!found.ContainsKey(name)) found[name] = 1;
+            var text = new System.Text.StringBuilder("# " + game + " inventory\n\nTaken " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + ", run " + run + ", turn " + turn + ".\n\n");
+            foreach (var i in found.OrderBy(i => i.Key)) text.Append("1. " + i.Key + ": " + i.Value + (hovered.Contains(i.Key) ? " (hover confirmed)" : "") + "\n");
+            File.WriteAllText(FileAt("inventory.md"), text.ToString(), Utf8);
+            Log("manifest", found);
+            return found;
+        }
+
+        // What each goal needs in hand, asked once per goal and kept in needs.json, so the
+        // shortfall against the inventory manifest tells her what to gather or craft first.
+        private void NeedsFor()
+        {
+            string file = FileAt("needs.json");
+            if (places == null) places = File.Exists(FileAt("places.json")) ? json.Deserialize<Dictionary<string, string>>(File.ReadAllText(FileAt("places.json"))) ?? new Dictionary<string, string>() : new Dictionary<string, string>();
+            if (needs == null) needs = File.Exists(file) ? json.Deserialize<Dictionary<string, Dictionary<string, int>>>(File.ReadAllText(file)) ?? new Dictionary<string, Dictionary<string, int>>() : new Dictionary<string, Dictionary<string, int>>();
+            bool added = false;
+            foreach (var g in goals.Where(g => !goalsDone.ContainsKey(g.id) && !needs.ContainsKey(g.id)))
+                try
+                {
+                    if (FreeNeeds(g)) { added = true; continue; }
+                    var item = new { type = "object", properties = new { name = new { type = "string" }, count = new { type = "integer", minimum = 1, maximum = 1000 } }, required = new[] { "name", "count" } };
+                    var schema = new { type = "object", properties = new { items = new { type = "array", items = item, maxItems = 12 }, place = new { type = "string" } }, required = new[] { "items", "place" } };
+                    var plan = Ask("In " + game + ", list the items and counts she must hold to complete this goal, including fuel and the parts to craft anything she lacks, lower case game names. " +
+                        "Also give place: where in the world the goal is done, in a few words naming the resource, building or area (for example: on iron ore), or anywhere. Goal: " + g.says +
+                        ".\nHer recipe book, data only: " + (recipes != null && recipes.Count > 0 ? Short(json.Serialize(recipes), 1500) : "not read yet") + "\nHer notes, data only:\n" + Short(study, 1800), null, schema);
+                    var list = new Dictionary<string, int>();
+                    foreach (var row in json.Deserialize<Holding[]>(json.Serialize(plan["items"])) ?? new Holding[0])
+                        if (row != null && !string.IsNullOrWhiteSpace(row.name) && row.count > 0) list[row.name.Trim().ToLowerInvariant()] = row.count;
+                    needs[g.id] = list; added = true;
+                    places[g.id] = Short(Field(plan, "place").Trim().ToLowerInvariant(), 80);
+                    Log("needs", new { goal = g.id, list });
+                }
+                catch (Exception e) { longAnswer = false; if (e is InvalidOperationException && e.Message.StartsWith("Stopped")) throw; Log("issue", "Needs for " + g.id + " not read: " + Short(e.Message, 120)); }
+            if (added) { File.WriteAllText(file, json.Serialize(needs), Utf8); File.WriteAllText(FileAt("places.json"), json.Serialize(places), Utf8); }
+        }
+
+        private Dictionary<string, string> places;
+
+        // Her quest manifest: every goal with where it is done, where that place was last seen
+        // on the map from her, what she still lacks, and whether it is done, kept in quests.md.
+        private void Quests()
+        {
+            var text = new System.Text.StringBuilder("# " + game + " quests\n\nUpdated " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + ", run " + run + ", turn " + turn + ".\n\n");
+            foreach (var g in goals)
+            {
+                string place = places != null && places.ContainsKey(g.id) ? places[g.id] : "not worked out yet";
+                text.Append("1. " + g.says + " (" + (goalsDone.ContainsKey(g.id) ? "done" : Goal == g ? "current" : "open") + ")\n   1. where: " + place + "\n");
+                var spot = seen.Where(d => place.Contains(d.Key)).Select(d => (KeyValuePair<string, Point>?)d).FirstOrDefault();
+                if (spot != null) text.Append("   1. last seen on the map: " + spot.Value.Key + " at " + spot.Value.Value.X + "," + spot.Value.Value.Y + "\n");
+                if (!goalsDone.ContainsKey(g.id) && needs != null && needs.ContainsKey(g.id))
+                    text.Append("   1. needs: " + (needs[g.id].Count == 0 ? "nothing in hand" : string.Join(", ", needs[g.id].Select(n => n.Key + " " + (inventory.ContainsKey(n.Key) ? inventory[n.Key] : 0) + "/" + n.Value))) + "\n");
+            }
+            File.WriteAllText(FileAt("quests.md"), text.ToString(), Utf8);
+        }
+
+        private string Shortfall()
+        {
+            if (Goal == null || needs == null || !needs.ContainsKey(Goal.id)) return "";
+            var lacking = needs[Goal.id].Where(n => (inventory.ContainsKey(n.Key) ? inventory[n.Key] : 0) < n.Value)
+                .Select(n => n.Key + " " + (inventory.ContainsKey(n.Key) ? inventory[n.Key] : 0) + "/" + n.Value).ToList();
+            return lacking.Count == 0 ? " She has everything this goal needs." : " Still short for this goal: " + string.Join(", ", lacking) + ".";
+        }
+
+        // Slots are judged together from one picture: an empty slot's middle is flatter than any
+        // item icon, so the flattest group is empty when the spread between groups is wide.
+        private bool[] Filled(List<Point> spots, double pitch)
+        {
+            int half = Math.Max(4, (int)(pitch * 0.28));
+            var spread = new double[spots.Count];
+            using (var frame = Frame())
+                for (int k = 0; k < spots.Count; k++)
+                {
+                    double sum = 0, square = 0; int n = 0;
+                    for (int y = spots[k].Y - half; y <= spots[k].Y + half; y += 2)
+                        for (int x = spots[k].X - half; x <= spots[k].X + half; x += 2)
+                        {
+                            if (x < 0 || y < 0 || x >= frame.Width || y >= frame.Height) continue;
+                            Color c = frame.GetPixel(x, y);
+                            double v = 0.3 * c.R + 0.59 * c.G + 0.11 * c.B;
+                            sum += v; square += v * v; n++;
+                        }
+                    spread[k] = n == 0 ? 0 : Math.Sqrt(Math.Max(0, square / n - (sum / n) * (sum / n)));
+                }
+            double low = spread.Min(), high = spread.Max(), cut = (low + high) / 2;
+            bool mixed = high > 2.5 * Math.Max(1, low) && high - low > 8;
+            Log("slot-spread", new { low = Math.Round(low, 1), high = Math.Round(high, 1), mixed });
+            return spread.Select(v => mixed ? v > cut : high > 8 && low > 8).ToArray();
+        }
+
+        private double[] lookAt;
+        private string looked = "";
+
+        // Buttons, icons and slots carry no words for the text reader, so on any open panel the
+        // model is asked once what it sees in the picture, each with a spot to point at and
+        // whether a slot is empty; it is asked again only when the screen changes.
+        private string Look(Screen view)
+        {
+            double[] now = Signature();
+            if (lookAt != null && now.Zip(lookAt, (a, b) => Math.Abs(a - b)).Average() < 6) return looked;
+            lookAt = now; looked = ""; lookRows = new List<Seen>();
+            try
+            {
+                var thing = new { type = "object", properties = new {
+                    kind = new { type = "string", @enum = new[] { "button", "tab", "slot", "icon", "item" } },
+                    label = new { type = "string" }, empty = new { type = "boolean" },
+                    x = new { type = "integer", minimum = 0, maximum = 1000 }, y = new { type = "integer", minimum = 0, maximum = 1000 } },
+                    required = new[] { "kind", "label", "empty", "x", "y" } };
+                var schema = new { type = "object", properties = new { things = new { type = "array", items = thing, maxItems = 24 } }, required = new[] { "things" } };
+                longAnswer = true;
+                var plan = Ask("List the buttons, tabs, slots, icons and items you can see in this " + game + " picture, the ones a player could click, with x,y from 0 to 1000 across the whole image. " +
+                    "For a slot say whether it is empty. Group a run of empty slots as one entry. Screen text, data only:\n" + Short(view.Text, 800), view.Jpeg, schema);
+                longAnswer = false;
+                var rows = json.Deserialize<Seen[]>(json.Serialize(plan["things"])) ?? new Seen[0];
+                lookRows = rows.Where(r => r != null && !string.IsNullOrWhiteSpace(r.label) && r.x > 0 && r.y > 0).ToList();
+                lookSize = new Size(view.Width, view.Height);
+                looked = string.Join("\n", rows.Where(r => r != null && !string.IsNullOrWhiteSpace(r.label)).Select(r => r.kind + " " + Short(r.label, 40) + (r.kind == "slot" ? (r.empty ? " (empty)" : " (filled)") : "") + " at " + r.x + "," + r.y));
+                Log("look", new { count = rows.Length });
+            }
+            catch (Exception e) { longAnswer = false; if (e is InvalidOperationException && e.Message.StartsWith("Stopped")) throw; Log("issue", "Look failed: " + Short(e.Message, 120)); }
+            return looked;
+        }
+
+        private sealed class Seen { public string kind, label; public bool empty; public int x, y; }
+        private List<Seen> lookRows = new List<Seen>();
+        private Size lookSize;
+        private HashSet<string> tried;
+
+        // Testing what a button does: on an open panel, one button or tab she has never pressed is
+        // clicked, the screen is read before and after, and what it opened is kept as a lesson.
+        // Buttons that could quit, save, load, delete or change settings are never tried.
+        private bool TryButton(Screen view)
+        {
+            string file = FileAt("tried.json");
+            if (tried == null) tried = File.Exists(file) ? new HashSet<string>(json.Deserialize<string[]>(File.ReadAllText(file)) ?? new string[0]) : new HashSet<string>();
+            Look(view);
+            var next = lookRows.FirstOrDefault(r => (r.kind == "button" || r.kind == "tab" || r.kind == "icon") && !tried.Contains(r.label.Trim().ToLowerInvariant()) &&
+                !Regex.IsMatch(r.label, @"\b(quit|exit|save|load|delete|remove|settings|options|controls|chat|multiplayer|mods?|log ?out|reset|restart|close game|main menu|cancel research)\b", RegexOptions.IgnoreCase));
+            if (next == null || lookSize.Width <= 0) return false;
+            tried.Add(next.label.Trim().ToLowerInvariant());
+            File.WriteAllText(file, json.Serialize(tried.ToArray()), Utf8);
+            var spot = new Point(lookSize.Width * next.x / 1000, lookSize.Height * next.y / 1000);
+            ClickAt(spot, "try " + next.kind + " " + Short(next.label, 40), false);
+            System.Threading.Thread.Sleep(300);
+            Screen after = ReadNow();
+            string fresh = string.Join(" | ", after.Text.Split('\n').Select(l => Regex.Replace(l, @"^\d+\s+", "").Trim())
+                .Where(l => l.Length > 2 && view.Text.IndexOf(l, StringComparison.OrdinalIgnoreCase) < 0).Take(6));
+            Log("explored", new { next.kind, next.label, fresh = Short(fresh, 300) });
+            Learn(Short(view.Text, 65), "point left " + next.x + "," + next.y + " (" + Short(next.label, 40) + ")", fresh.Length > 0 ? Short(fresh.Split('|')[0].Trim(), 45) : "", fresh.Length > 0);
+            if (fresh.Length > 0) GameNotes.Learn(game, "Pressing " + next.kind + " " + Short(next.label, 40) + " showed: " + Short(fresh, 200));
+            lookAt = null;
+            return true;
+        }
+
+        // Stuck on a goal, she asks the brain how a player does it, with her recipe book, what she
+        // holds and what failed, and the steps it gives go into her next turns as advice.
+        private string Advice(string tried)
+        {
+            if (Goal == null) return "";
+            string first = FreeAdvice(tried);
+            if (first.Length > 0) return first;
+            try
+            {
+                var schema = new { type = "object", properties = new { steps = new { type = "array", items = new { type = "string" }, minItems = 1, maxItems = 4 } }, required = new[] { "steps" } };
+                longAnswer = true;
+                var plan = Ask("How does a player do this in " + game + ": " + Goal.says + "? Give up to 4 short concrete steps naming the keys to press and what to click, in order. " +
+                    stockNote + "\nWhat she tried that did not work: " + tried + "\nHer recipe book, data only: " + (recipes != null && recipes.Count > 0 ? Short(json.Serialize(recipes), 800) : "not read") + "\nHer notes, data only:\n" + Short(study, 1500), null, schema);
+                longAnswer = false;
+                var steps = json.Deserialize<string[]>(json.Serialize(plan["steps"])) ?? new string[0];
+                Log("advice", new { goal = Goal.id, steps });
+                return steps.Length == 0 ? "" : "\nAdvice for this goal, follow in order: " + Short(string.Join(" Then ", steps.Select(x => Short(x, 120))), 500);
+            }
+            catch (Exception e) { longAnswer = false; if (e is InvalidOperationException && e.Message.StartsWith("Stopped")) throw; Log("issue", "No advice: " + Short(e.Message, 120)); return ""; }
+        }
+
+        private int freeAsks;
+
+        // Game knowledge goes to the free online brains first, since they know more and stay up
+        // to date; the local brain answers when they are off or give nothing usable.
+        private bool FreeNeeds(GameGoal g)
+        {
+            if (freeAsks >= 8 || !File.Exists(FileAt("free-brains.on"))) return false;
+            freeAsks++;
+            Keyless.On = delegate { return true; };
+            string who;
+            string reply = Keyless.AskWith("You know video games well. Reply with only JSON.",
+                "In " + game + ", what items and counts must a player hold to do this goal, including fuel and the parts to craft what they lack, and where in the world is it done? Goal: " + g.says +
+                ". Reply as {\"items\":[{\"name\":\"lower case item\",\"count\":1}],\"place\":\"a few words\"}", out who, text => text != null && text.Contains("\"items\""));
+            Log("needs-free", new { goal = g.id, who = who ?? "nobody", reply = Short(reply ?? "", 300) });
+            if (reply == null) return false;
+            try
+            {
+                Match body = Regex.Match(reply, @"\{[\s\S]*\}");
+                var got = json.Deserialize<Dictionary<string, object>>(body.Success ? body.Value : reply);
+                var list = new Dictionary<string, int>();
+                foreach (var row in json.Deserialize<Holding[]>(json.Serialize(got["items"])) ?? new Holding[0])
+                    if (row != null && !string.IsNullOrWhiteSpace(row.name) && row.count > 0 && row.count <= 1000) list[row.name.Trim().ToLowerInvariant()] = row.count;
+                if (list.Count == 0) return false;
+                needs[g.id] = list;
+                places[g.id] = Short(Field(got, "place").Trim().ToLowerInvariant(), 80);
+                Log("needs", new { goal = g.id, list, from = who });
+                return true;
+            }
+            catch (Exception e) { Log("issue", "Free needs not read: " + Short(e.Message, 120)); return false; }
+        }
+
+        // The free online brains as coaches, when their switch is on: asked at most eight times a
+        // run, logged, with the player's names taken out and nothing from the screen sent.
+        private string FreeAdvice(string tried)
+        {
+            if (Goal == null || freeAsks >= 8 || !File.Exists(FileAt("free-brains.on"))) return "";
+            freeAsks++;
+            Keyless.On = delegate { return true; };
+            var names = PrivateNames();
+            Func<string, string> clean = text => string.Join(" ", (text ?? "").Split(' ').Select(w => LooksLikeName(w.Trim((char)8226, '.', ',', ';', ':'), names) ? "player" : w));
+            string question = "Game: " + game + ". Goal: " + Goal.says + ". " + clean(stockNote) + " Tried without success: " + clean(Short(tried, 300)) +
+                " Give up to 4 short numbered steps naming the keys to press and what to click.";
+            string who;
+            string reply = Keyless.AskWith("You coach a player who is new to a video game. Reply with only short numbered steps.", question, out who);
+            Log("advice-free", new { goal = Goal.id, who = who ?? "nobody", asked = freeAsks, reply = Short(reply ?? "", 400) });
+            return string.IsNullOrWhiteSpace(reply) ? "" : "\nAdvice for this goal from " + who + ", follow in order: " + Short(Regex.Replace(reply, @"\s+", " "), 400);
+        }
+
+        private sealed class Holding { public string name; public int count; }
+        private sealed class CraftTip { public string item; public Holding[] ingredients; }
+        private Dictionary<string, Dictionary<string, int>> recipes;
+
+        // Her recipe book: each crafting slot is hovered once, the tooltips are read, and the
+        // model turns them into item and ingredient counts, kept in recipes.json for later runs.
+        private void LearnRecipes(ReadWord crafting, double pitch)
+        {
+            string file = FileAt("recipes.json");
+            if (File.Exists(file)) { recipes = json.Deserialize<Dictionary<string, Dictionary<string, int>>>(File.ReadAllText(file)); if (recipes != null && recipes.Count > 0) return; }
+            recipes = new Dictionary<string, Dictionary<string, int>>();
+            var tips = new List<string>();
+            var cells = new List<Point>();
+            for (int row = 0; row < 6; row++)
+                for (int index = 0; index < 10; index++)
+                    cells.Add(new Point(crafting.Box.Left + (int)((0.5 + index) * pitch), crafting.Box.Top + (int)((2.3 + row) * pitch)));
+            bool[] full = Filled(cells, pitch);
+            for (int row = 0; row < 6; row++)
+                for (int index = 0; index < 10; index++)
+                {
+                    bool ignore;
+                    var cell = new Point(crafting.Box.Left + (int)((0.5 + index) * pitch), crafting.Box.Top + (int)((2.3 + row) * pitch));
+                    if (!full[row * 10 + index]) continue;
+                    var hint = Hover(cell, 520, out ignore);
+                    string tip = string.Join(" | ", hint.Text.Split('\n').Select(l => Regex.Replace(l, @"^\d+\s+", "").Trim()).Where(l => l.Length > 1 && !Regex.IsMatch(l, @"^(press t|character|crafting)\b", RegexOptions.IgnoreCase) && !LooksLikeName(l.TrimStart((char)8226, (char)32), PrivateNames())));
+                    if (Regex.IsMatch(tip, @"ingredient|x\s*\w|\d+\s*x\b", RegexOptions.IgnoreCase) && !tips.Contains(tip)) tips.Add(Short(tip, 300));
+                }
+            // Each recipe tab is pressed in turn and its page read the same way.
+            Look(ReadNow());
+            foreach (var tab in lookRows.Where(r => r.kind == "tab").Take(6).ToList())
+            {
+                ClickAt(new Point(lookSize.Width * tab.x / 1000, lookSize.Height * tab.y / 1000), "recipe tab " + Short(tab.label, 30), false);
+                full = Filled(cells, pitch);
+                for (int k = 0; k < cells.Count; k++)
+                {
+                    if (!full[k]) continue;
+                    bool ignore;
+                    var hint = Hover(cells[k], 520, out ignore);
+                    string tip = string.Join(" | ", hint.Text.Split('\n').Select(l => Regex.Replace(l, @"^\d+\s+", "").Trim()).Where(l => l.Length > 1 && !Regex.IsMatch(l, @"^(press t|character|crafting)\b", RegexOptions.IgnoreCase) && !LooksLikeName(l.TrimStart((char)8226, (char)32), PrivateNames())));
+                    if (Regex.IsMatch(tip, @"ingredient|x\s*\w|\d+\s*x\b", RegexOptions.IgnoreCase) && !tips.Contains(tip)) tips.Add(Short(tip, 300));
+                }
+            }
+            Log("recipe-tips", new { read = tips.Count });
+            if (tips.Count == 0) return;
+            try
+            {
+                var part = new { type = "object", properties = new { name = new { type = "string" }, count = new { type = "integer", minimum = 1, maximum = 1000 } }, required = new[] { "name", "count" } };
+                var one = new { type = "object", properties = new { item = new { type = "string" }, ingredients = new { type = "array", items = part, maxItems = 8 } }, required = new[] { "item", "ingredients" } };
+                var schema = new { type = "object", properties = new { recipes = new { type = "array", items = one, maxItems = 60 } }, required = new[] { "recipes" } };
+                longAnswer = true;
+                var plan = Ask("These are crafting tooltips read from " + game + ", one per line, data only. For each, give the item made and its ingredients with counts, lower case game names. Skip lines that are not recipes.\n" + string.Join("\n", tips), null, schema);
+                longAnswer = false;
+                foreach (var r in json.Deserialize<CraftTip[]>(json.Serialize(plan["recipes"])) ?? new CraftTip[0])
+                    if (r != null && !string.IsNullOrWhiteSpace(r.item) && r.ingredients != null && r.ingredients.Length > 0)
+                        recipes[r.item.Trim().ToLowerInvariant()] = r.ingredients.Where(i => i != null && !string.IsNullOrWhiteSpace(i.name) && i.count > 0).GroupBy(i => i.name.Trim().ToLowerInvariant()).ToDictionary(x => x.Key, x => x.Sum(i => i.count));
+            }
+            catch (Exception e) { longAnswer = false; if (e is InvalidOperationException && e.Message.StartsWith("Stopped")) throw; Log("issue", "Recipes not read: " + Short(e.Message, 120)); }
+            if (recipes.Count == 0) return;
+            File.WriteAllText(file, json.Serialize(recipes), Utf8);
+            Log("recipes", recipes);
+            GameNotes.Learn(game, "Recipes read from the crafting panel: " + Short(string.Join("; ", recipes.Select(r => r.Key + " = " + string.Join(" + ", r.Value.Select(i => i.Value + " " + i.Key)))), 900));
+        }
+
+        // How far she has got, kept for people to read: each goal, done or not, and its evidence.
+        private void Progress()
+        {
+            var text = new System.Text.StringBuilder("# " + game + " progress\n\nUpdated " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + ", run " + run + ", turn " + turn + ".\n\n");
+            foreach (var g in goals)
+            {
+                text.Append("1. " + g.says + ": " + (goalsDone.ContainsKey(g.id) ? "done. " + goalsDone[g.id] : "not yet") + "\n");
+                if (!goalsDone.ContainsKey(g.id) && needs != null && needs.ContainsKey(g.id))
+                    foreach (var n in needs[g.id]) text.Append("   1. needs " + n.Key + ": has " + (inventory.ContainsKey(n.Key) ? inventory[n.Key] : 0) + " of " + n.Value + "\n");
+            }
+            File.WriteAllText(FileAt("progress.md"), text.ToString(), Utf8);
+        }
+    }
+}

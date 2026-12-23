@@ -179,7 +179,8 @@ namespace CapriDesktop
             foreach (List<Panel> list in columns)
                 foreach (Panel panel in list)
                 {
-                    bool can = capri.FoldOn(panel.Key), folded = can && capri.FoldedNow(panel.Key);
+                    // The pick list shows one group at a time, its sections never folded.
+                    bool can = !GroupsOn && capri.FoldOn(panel.Key), folded = can && capri.FoldedNow(panel.Key);
                     if (panel.Head.Foldable != can || panel.Head.Folded != folded)
                     {
                         panel.Head.Foldable = can;
@@ -250,6 +251,18 @@ namespace CapriDesktop
             ShowSettings(true);
             Shot(path);
         }
+
+#if CHECKS
+        // For the checks: the Settings page scrolled to a panel's heading and down past it by `down` design px, as a picture.
+        internal void PicturePanel(string id, int down, string path)
+        {
+            PictureSettings(path);
+            Panel panel = FindPanel(id);
+            if (panel == null) return;
+            ScrollPage(pageScroll + down + (int)Math.Floor((panel.Head.Top - Scaled(TitleTall + 8)) / Unit()));
+            Shot(path);
+        }
+#endif
 
         internal bool PanelFoldable(string id) { Panel panel = FindPanel(id); return panel != null && panel.Head.Foldable; }
 

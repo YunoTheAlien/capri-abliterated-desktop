@@ -30,6 +30,7 @@ namespace CapriDesktop
 
     // Her load fitted to the PC while a game is in front and Power saver works: steps taken lightest first when the PC
     // runs short, undone last first as it clears. Its numbers are in <data>\load\numbers.txt, a profile per game beside it.
+    // No step quiets her.
     internal static class LoadFit
     {
         internal const string Light = "light", Card = "card", Processor = "processor", Both = "both";
@@ -49,7 +50,7 @@ namespace CapriDesktop
                 case Frames: return "her frames to 15 a second";
                 case Eyes: return "a skills job's eyes at half rate";
                 case Watching: return "game watching at 5 a second";
-                case Paused: return "game watching and clips paused";
+                case Paused: return "game clips paused";
                 case BrainStep: return "her local brain let go once unused";
                 default: return step;
             }

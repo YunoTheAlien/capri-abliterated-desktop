@@ -142,6 +142,8 @@ namespace CapriDesktop
         // (the page's own keys above the first heading) stays where it was built.
         private int StackTop(Control control)
         {
+            int grouped;
+            if (groupTops.TryGetValue(control, out grouped)) return grouped;
             Panel panel;
             if (!panelOf.TryGetValue(control, out panel)) return built[control];
             int inside = panel.Offsets[control];
@@ -153,6 +155,8 @@ namespace CapriDesktop
         // flush stay flush wherever the panel goes.
         private int PlacedTop(Control control)
         {
+            int grouped;
+            if (groupTops.TryGetValue(control, out grouped)) return Scaled(grouped);
             Panel panel;
             if (!panelOf.TryGetValue(control, out panel)) return Scaled(built[control]);
             int inside = panel.Offsets[control];
@@ -163,6 +167,7 @@ namespace CapriDesktop
         // How far the page runs, measured off where everything in it sits.
         private int PageReachOf()
         {
+            if (GroupsOn) { LayGroup(); return groupReach; }
             int reach = 0;
             foreach (KeyValuePair<Control, int> entry in pageLeft)
             {
@@ -172,25 +177,25 @@ namespace CapriDesktop
             return reach;
         }
 
-        // Moves the rows of one panel in [from, to) (offsets from its heading) into another at "at", in the order they sit:
-        // rows under them in their own panel close up, and rows from "at" down in the other make room. The heading stays.
+        // Moves a panel's rows [from, to) (from its heading) to another panel at "at", in order: the rows left close up and
+        // the rows from "at" make room; the heading stays. Within one panel the rows come out first, so "at" moves up too.
         private void Graft(Panel source, int from, int to, Panel target, int at)
         {
             int tall = to - from;
             if (tall <= 0) return;
-            List<Control> moving = new List<Control>();
-            foreach (KeyValuePair<Control, int> row in source.Offsets) if (row.Key != source.Head && row.Value >= from && row.Value < to) moving.Add(row.Key);
+            Dictionary<Control, int> moving = new Dictionary<Control, int>();
+            foreach (KeyValuePair<Control, int> row in source.Offsets) if (row.Key != source.Head && row.Value >= from && row.Value < to) moving[row.Key] = row.Value;
+            foreach (Control row in moving.Keys) source.Offsets.Remove(row);
             foreach (Control row in new List<Control>(source.Offsets.Keys))
                 if (source.Offsets[row] >= to) source.Offsets[row] -= tall;
+            if (source == target && at >= to) at -= tall;
             foreach (Control row in new List<Control>(target.Offsets.Keys))
                 if (target.Offsets[row] >= at && row != target.Head) target.Offsets[row] += tall;
-            foreach (Control row in moving)
+            foreach (KeyValuePair<Control, int> row in moving)
             {
-                int offset = source.Offsets[row] - from + at;
-                source.Offsets.Remove(row);
-                target.Offsets[row] = offset;
-                panelOf[row] = target;
-                if (target.Column != source.Column) ShiftColumn(row, target.Column - source.Column);
+                target.Offsets[row.Key] = row.Value - from + at;
+                panelOf[row.Key] = target;
+                if (target.Column != source.Column) ShiftColumn(row.Key, target.Column - source.Column);
             }
             source.Span -= tall;
             target.Span += tall;
@@ -247,8 +252,8 @@ namespace CapriDesktop
         private int RowAt(Control control) { return panelOf[control].Offsets[control] - 3; }
 
         // The regroup: SETTINGS is GENERAL SETTINGS and takes HABITS' rows; Mute her goes over the Quiet timer, with Mini
-        // player over full screen and the Explore rows under it; SOUNDS goes under VOICE, KEYS under BRAIN, DOOMSCROLL
-        // under CAPRI.
+        // player over full screen and the Explore rows under it; SOUNDS goes under VOICE, KEYS under BRAIN; then
+        // Chat & Reactions takes its rows (ChatPanel).
         private void Regroup()
         {
             Panel habits = FindPanel("HABITS"), capri = FindPanel("CAPRI"), general = FindPanel("GENERAL SETTINGS"), games = FindPanel("GAMES");
@@ -267,6 +272,7 @@ namespace CapriDesktop
                 last = Math.Max(last, row.Value + row.Key.Height);
             }
             if (first < last) Graft(habits, first, last + 6, general, RowAt(customColours) + Row);
+            ChatPanel();
             // The three keys that sat on HABITS' heading share their own row now, across the column.
             if (panelOf.ContainsKey(vaultKey) && panelOf.ContainsKey(memoriesKey) && panelOf.ContainsKey(gifsKey))
             {
@@ -284,8 +290,112 @@ namespace CapriDesktop
             SavedOrder();
         }
 
+        // Chat & Reactions is WATCH: its id stays, as CAPRI's does under CHARACTER, so saved orders still find it. Its rows
+        // come from CHARACTER, GAMES, BRAIN, MOVES, CALENDAR and DOOMSCROLL in the 3784 order, under three subtitles;
+        // DOOMSCROLL, left empty, goes.
+        internal const string ChatPanelName = "CHAT & REACTIONS";
+
+        private void ChatPanel()
+        {
+            Panel chat = FindPanel("WATCH");
+            if (chat == null || !panelOf.ContainsKey(watch)) return;
+            int at = RowAt(watch);
+            Action<Control> take = delegate(Control row)
+            {
+                if (row == null || !panelOf.ContainsKey(row)) return;
+                Graft(panelOf[row], RowAt(row), RowAt(row) + Row, chat, at);
+                at += Row;
+            };
+            foreach (Control row in new Control[] { betterTalk, patStroke, comments, replies, followUps, bubble, linesBack, caughtUp, gameMute, quietSwitch, focusSwitch, focusKey, sleepAfter, liveReactions }) take(row);
+            // Watch my screen, Screens, Every and Watch-along memory stay as they were; Never watch joins them before Screens.
+            at = RowAt(watchMemory) + Row;
+            foreach (Control row in new Control[] { checkInsTitle, remindMe, checkIns, pops, popTimes }) take(row);
+            foreach (Control row in careToggles) take(row);
+            foreach (Control row in new Control[] { careEdit, moodTitle, doomSites, doomLimit, pranksKey, moodPranks, upsetChaos, jealousAIs, closeAIs, jealousApps, gamesTitle, gamingMode, gameSounds, fastHands, instantReflex }) take(row);
+            CloseUp(FindPanel("CAPRI"));
+        }
+
+        // A panel's rows closed up, with no empty row between them or under the last: what CHARACTER keeps once Chat &
+        // Reactions has taken its rows, and Head pats and the old Bored row, gone, have left their places.
+        private void CloseUp(Panel panel)
+        {
+            if (panel == null) return;
+            List<KeyValuePair<Control, int>> parts = new List<KeyValuePair<Control, int>>();
+            foreach (KeyValuePair<Control, int> part in panel.Offsets) if (part.Key != panel.Head && part.Value >= 20) parts.Add(part);
+            parts.Sort(delegate(KeyValuePair<Control, int> a, KeyValuePair<Control, int> b) { return a.Value.CompareTo(b.Value); });
+            int shift = 0, lineTop = int.MinValue;
+            foreach (KeyValuePair<Control, int> part in parts)
+            {
+                if (part.Value > lineTop + 8)
+                {
+                    if (lineTop != int.MinValue && part.Value - lineTop > Row + 8) shift += part.Value - lineTop - Row;
+                    lineTop = part.Value;
+                }
+                panel.Offsets[part.Key] = part.Value - shift;
+            }
+            panel.Span = Content(panel) + panelGap;
+        }
+
+        // Chat & Reactions' own rows, built under CALENDAR out of every shift above and grafted in by ChatPanel: its three
+        // subtitles, Pranks (the Pranks window) and Mood pranks.
+        private Label checkInsTitle, moodTitle, gamesTitle;
+        private Key pranksKey;
+        private Toggle moodPranks;
+
+        private void BuildChatRows(int y)
+        {
+            checkInsTitle = Subtitle("Check-ins", y);
+            moodTitle = Subtitle("Mood & Actions", y + Row);
+            gamesTitle = Subtitle("Games", y + Row * 2);
+            Named("Pranks", 0, y + Row * 3);
+            pranksKey = Make("Choose pranks", ValueAt, y + Row * 3 + 3, ValueWide, 22, delegate { OpenPranks(); }, "Pranks");
+            pranksKey.AccessibleName = "Pranks: " + Companion.PranksTip;
+            moodPranks = Switch("Mood pranks", 0, y + Row * 4, delegate { if (!syncing) capri.SetMoodPranks(moodPranks.Checked); });
+            moodPranks.AccessibleName = "Mood pranks. A mischievous mood sets off a prank on its own now and then";
+        }
+
+#if CHECKS
+        // Every part a panel holds, by its offset, shown or not: what a gap in a panel is made of.
+        internal string PanelParts(string id)
+        {
+            Panel panel = FindPanel(id);
+            if (panel == null) return id + " missing";
+            List<KeyValuePair<Control, int>> parts = new List<KeyValuePair<Control, int>>(panel.Offsets);
+            parts.Sort(delegate(KeyValuePair<Control, int> a, KeyValuePair<Control, int> b) { return a.Value.CompareTo(b.Value); });
+            List<string> lines = new List<string>();
+            foreach (KeyValuePair<Control, int> part in parts) lines.Add(part.Value + " " + part.Key.GetType().Name + " \"" + part.Key.Text + "\" h" + part.Key.Height + (part.Key.Visible ? "" : " hidden"));
+            return "[" + id + "] span " + panel.Span + "\r\n  " + string.Join("\r\n  ", lines.ToArray());
+        }
+
+        // Each subtitle shows in Chat & Reactions right over the row it leads.
+        internal string ChatTitlesWrong()
+        {
+            Control[,] leads = { { checkInsTitle, remindMe }, { moodTitle, doomSites }, { gamesTitle, gamingMode } };
+            for (int i = 0; i < leads.GetLength(0); i++)
+            {
+                Control title = leads[i, 0], row = leads[i, 1];
+                if (!panelOf.ContainsKey(title) || !panelOf.ContainsKey(row) || panelOf[title].Id != "WATCH" || panelOf[row] != panelOf[title] || Hidden(title))
+                    return title.Text + " isn't in " + ChatPanelName;
+                int gap = StackTop(row) - StackTop(title);
+                if (gap < Row - 4 || gap > Row + 4) return title.Text + " isn't right over " + row.Text + ": " + gap;
+            }
+            return null;
+        }
+#endif
+
+        // In the sub-heading look of a panel mods share.
+        private Label Subtitle(string text, int y)
+        {
+            Label sub = Flushed(Caption(text, 28, y + 2, Type(12f, true), White));
+            // "Mood & Actions" keeps its "&".
+            sub.UseMnemonic = false;
+            sub.AccessibleName = text + ", in " + ChatPanelName;
+            ((Note)sub).Leads = true;
+            return sub;
+        }
+
         private static readonly string[] StockLeft = { "YOU", "VOICE", "SOUNDS", "CLIPS", "MOVES", "GAMES", "WEATHER" };
-        private static readonly string[] StockRight = { "GENERAL SETTINGS", "CAPRI", "DOOMSCROLL", "WATCH", "CALENDAR", "BRAIN", "KEYS", "DANGER ZONE" };
+        private static readonly string[] StockRight = { "GENERAL SETTINGS", "CAPRI", "WATCH", "CALENDAR", "BRAIN", "KEYS", "DANGER ZONE" };
 
         // Her panels in the order saved in her settings (settings.json carries it), mods' panels left for when they come.
         // A panel of hers the saved order doesn't name keeps its stock place, so one a new version adds still shows.
@@ -690,7 +800,7 @@ namespace CapriDesktop
             pageTall = PageReachOf();
             Place();
             CloseGaps();
-            foreach (KeyValuePair<Control, int> entry in pageLeft) Reachable(entry.Key, paged);
+            foreach (KeyValuePair<Control, int> entry in pageLeft) Reachable(entry.Key, paged && ShowsInGroup(entry.Key));
             if (paged) Arrange(expanded);
             // Nothing kept from before the move outlives it: each row's place at the top of the page, which the scroll
             // moves rows from, is taken again from where it stands now, and the page's picture for sliding is thrown
@@ -859,7 +969,7 @@ namespace CapriDesktop
         }
 #endif
 
-        internal const string PanelsShipped = "YOU VOICE SOUNDS CLIPS MOVES GAMES WEATHER | GENERAL SETTINGS CAPRI DOOMSCROLL WATCH CALENDAR BRAIN KEYS DANGER ZONE";
+        internal const string PanelsShipped = "YOU VOICE SOUNDS CLIPS MOVES GAMES WEATHER | GENERAL SETTINGS CAPRI WATCH CALENDAR BRAIN KEYS DANGER ZONE";
 
 #if CHECKS
         internal void CheckPanels(List<string> checks)
@@ -869,16 +979,16 @@ namespace CapriDesktop
             if (stockOrder != PanelsShipped) throw new Exception("Settings' panels aren't in the order it ships: " + PanelOrder);
             string sound = PanelsSound();
             if (sound != null) throw new Exception(sound);
-            if (panelOf[playerFullScreen] != panelOf[quietSwitch] || StackTop(playerFullScreen) != StackTop(focusKey) + Row
-                || StackTop(exploreAway) != StackTop(playerFullScreen) + Row || StackTop(exploreAfter) != StackTop(exploreAway) + Row)
-                throw new Exception("Mini player over full screen and the Explore rows aren't the rows under " + FocusLabel + ": " + StackTop(focusKey) + ", " + StackTop(playerFullScreen) + ", " + StackTop(exploreAway) + ", " + StackTop(exploreAfter));
-            if (FindPanel("FOCUS") != null || panelOf[gameMute] != panelOf[quietSwitch] || panelOf[gameMute].Id != "CAPRI" || StackTop(quietSwitch) != StackTop(gameMute) + Row
-                || !panelOf.ContainsKey(focusKey) || panelOf[focusKey].Id != "CAPRI" || panelOf[focusSwitch].Id != "CAPRI" || StackTop(focusSwitch) != StackTop(quietSwitch) + Row || StackTop(focusKey) != StackTop(focusSwitch) + Row)
-                throw new Exception("CAPRI isn't Mute her, the Quiet timer, Focus mode, then " + FocusLabel + ", or FOCUS is still a panel: " + StackTop(gameMute) + ", " + StackTop(quietSwitch) + ", " + StackTop(focusSwitch) + ", " + StackTop(focusKey));
+            if (panelOf[playerFullScreen].Id != "CAPRI" || StackTop(exploreAway) != StackTop(playerFullScreen) + Row || StackTop(exploreAfter) != StackTop(exploreAway) + Row)
+                throw new Exception("Mini player over full screen and the Explore rows aren't together in CHARACTER: " + StackTop(playerFullScreen) + ", " + StackTop(exploreAway) + ", " + StackTop(exploreAfter));
+            if (FindPanel("FOCUS") != null || FindPanel("DOOMSCROLL") != null || panelOf[gameMute] != panelOf[quietSwitch] || panelOf[gameMute].Id != "WATCH" || StackTop(quietSwitch) != StackTop(gameMute) + Row
+                || !panelOf.ContainsKey(focusKey) || panelOf[focusKey].Id != "WATCH" || panelOf[focusSwitch].Id != "WATCH" || StackTop(focusSwitch) != StackTop(quietSwitch) + Row || StackTop(focusKey) != StackTop(focusSwitch) + Row
+                || panelOf[sleepAfter].Id != "WATCH" || StackTop(sleepAfter) != StackTop(focusKey) + Row)
+                throw new Exception(ChatPanelName + " isn't Mute her, the Quiet timer, Focus mode, " + FocusLabel + ", then Sleep, or FOCUS or DOOMSCROLL is still a panel: " + StackTop(gameMute) + ", " + StackTop(quietSwitch) + ", " + StackTop(focusSwitch) + ", " + StackTop(focusKey) + ", " + StackTop(sleepAfter));
             foreach (Control row in new Control[] { memoriesKey, startup, discord, cursor, remembering, security, powerSaver, musicApp, perchFps, keepAwake, hideFullScreen })
                 if (!panelOf.ContainsKey(row) || panelOf[row].Id != "GENERAL SETTINGS") throw new Exception(Name(row) + " isn't under GENERAL SETTINGS");
             if (FindPanel("HABITS") != null || settingsHead.Text != "GENERAL SETTINGS >") throw new Exception("HABITS is still a panel, or SETTINGS isn't GENERAL SETTINGS: " + settingsHead.Text);
-            checks.Add("PASS Settings' panels stack " + PanelsShipped + ", every row inside its own panel and column; CAPRI has Mute her, the Quiet timer, Focus mode and " + FocusLabel + " in that order, with Mini player over full screen, Explore while I'm away and Explore after under them with no gap, and no FOCUS panel; HABITS' other rows are under GENERAL SETTINGS");
+            checks.Add("PASS Settings' panels stack " + PanelsShipped + ", every row inside its own panel and column; CHAT & REACTIONS has Mute her, the Quiet timer, Focus mode, " + FocusLabel + " and Sleep in that order; Mini player over full screen, Explore while I'm away and Explore after stay together in CHARACTER; no FOCUS or DOOMSCROLL panel; HABITS' other rows are under GENERAL SETTINGS");
             CheckPanelOrders(checks);
         }
 #endif

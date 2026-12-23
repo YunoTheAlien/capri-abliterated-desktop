@@ -252,6 +252,11 @@ public sealed partial class WorkshopWindow
                 Changed();DrawBelt();OutdoorAim();return true;
             }
             if(Walker.Trace(Land) is Contact h && Valley.Loose(h.Kind))OutdoorPress(MouseButton.Right,true);
+        }else if(code==keys["drop"]){
+            // One of the held item, or the whole stack with sneak held, onto the ground in front as its spinning drop.
+            if(Walker.Creative || Walker.Held()==Tile.Air)return true;
+            if(!Walker.DropHeld(Land,down.Contains(keys["sneak"]))){Notice("No room to drop it");return true;}
+            EndMining();Changed();DrawBelt();OutdoorAim();
         }else if(code==keys["empty"])OutdoorSlot(9);
         else if(code==keys["previewJump"] || code==keys["run"] || code==keys["sneak"] ||
             code==keys["forward"] || code==keys["back"] || code==keys["right"] || code==keys["left"]){
@@ -343,7 +348,9 @@ public sealed partial class WorkshopWindow
         if(button==MouseButton.Right && contact is Contact station && Valley.Station(station.Kind)){
             if(practice)BackToPractice();else OpenCraft();return;
         }
-        if(button==MouseButton.Right && !collect && !(Valley.CosmicFood(Walker.Held()) && down.Contains(keys["run"])) && Walker.Eat()){
+        // Food in hand still picks up a flower, rock or branch it's aimed at; elsewhere a right-click eats it.
+        if(button==MouseButton.Right && !collect && !(contact is Contact aimed && Valley.Loose(aimed.Kind)) &&
+            !(Valley.CosmicFood(Walker.Held()) && down.Contains(keys["run"])) && Walker.Eat()){
             DrawBelt();Changed();return;
         }
         if(hold && button==MouseButton.Left)Hold(WorkAction.Break,0);

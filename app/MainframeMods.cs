@@ -205,7 +205,7 @@ namespace CapriDesktop
         private void CheckModsKey()
         {
             ShowSetupPage(false);
-            if (advancedKey.Left < Far || more.Left != Scaled(146) || more.Text != "Settings" || modsKey.Left != Scaled(234) || modsKey.Top != more.Top || modsKey.Left < more.Right || modsKey.Right > minimize.Left || close.Right > ClientSize.Width)
+            if (advancedKey.Left < Far || more.Left != Scaled(152) || more.Text != "Settings" || modsKey.Left != Scaled(218) || modsKey.Top != more.Top || modsKey.Left < more.Right || modsKey.Right > minimize.Left || close.Right > ClientSize.Width)
                 throw new Exception("The front page's bar isn't MAINFRAME, Settings, Mods, minimise and close.");
             try
             {
@@ -365,7 +365,7 @@ namespace CapriDesktop
             }
             bool plugins = capri.ModsPlugins;
             ShowPick(plugins);
-            List<Mod> installed = Installed().FindAll(mod => Software(mod) == plugins);
+            List<Mod> installed = Installed(false).FindAll(mod => Software(mod) == plugins);
             List<Mod> mods = ShownMods(installed, modSearch.Box.Text);
             modEmpty.Text = plugins ? "No plug-ins yet. Import one with Import mod." : "No mods yet. Import a " + Mods.Extension + " file.";
             modUpdate.Visible = !plugins;

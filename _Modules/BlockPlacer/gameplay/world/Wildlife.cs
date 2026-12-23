@@ -117,8 +117,10 @@ public sealed partial class Wildlife(bool crystal=false)
         [RadiantCrystal]=new("Radiant soul crystal",12,"80FFFF",28)
     };
     public static Tile Required(Breed breed)=>Crystals.First(p=>p.Value.Power>=breed.Mass+breed.Resistance).Key;
-    public sealed record Archive(long[] Removed,Animal[] Kept,double Time=0,long ActiveTicks=0);
+    // KilledIds and KilledDays: each wild kill and the in-game day of it, so its spot is filled again on a later day.
+    public sealed record Archive(long[] Removed,Animal[] Kept,double Time=0,long ActiveTicks=0,long[]? KilledIds=null,long[]? KilledDays=null);
     readonly HashSet<long> removed=[];
+    readonly Dictionary<long,long> killedOn=[];
     readonly Dictionary<long,Animal> kept=[];
     readonly Dictionary<(int X,int Z,Band Band),List<Animal>> groups=[];
     readonly List<Animal> active=[];
@@ -128,7 +130,7 @@ public sealed partial class Wildlife(bool crystal=false)
     public bool Occupied(Cell cell)=>active.Any(a=>a.Out &&
         cell.Y<a.Feet.Y+a.Form.Height && cell.Y+1>a.Feet.Y &&
         Math.Abs(cell.X+.5f-a.Feet.X)<a.Form.Radius+.5f && Math.Abs(cell.Z+.5f-a.Feet.Z)<a.Form.Radius+.5f);
-    public Archive Save()=>new(removed.ToArray(),kept.Values.ToArray(),Time,activeTicks);
+    public Archive Save()=>new(removed.ToArray(),kept.Values.ToArray(),Time,activeTicks,killedOn.Keys.ToArray(),killedOn.Values.ToArray());
     internal void Restore(Valley land,Archive? archive){
         if(archive==null)return;
         if(archive.Removed==null || archive.Kept==null)throw new InvalidDataException("Invalid wildlife");
@@ -137,6 +139,9 @@ public sealed partial class Wildlife(bool crystal=false)
         activeTicks=archive.ActiveTicks;
         Time=archive.Time;
         removed.UnionWith(archive.Removed);
+        if(archive.KilledIds!=null && archive.KilledDays?.Length==archive.KilledIds.Length)
+            for(int i=0;i<archive.KilledIds.Length;i++)
+                if(removed.Contains(archive.KilledIds[i]) && archive.KilledDays[i]>=0)killedOn[archive.KilledIds[i]]=archive.KilledDays[i];
         var stands=new HashSet<Cell>();
         foreach(var a in archive.Kept){
             if(a!=null)a.Mutated=a.NativeCrystal??crystal;
@@ -183,20 +188,30 @@ public sealed partial class Wildlife(bool crystal=false)
     }
     List<Animal> Populate(Valley land,int cx,int cz){
         List<Animal> animals=[];
-        double Roll(int n)=>land.Profile.Hash(cx,n,cz,90311);
+        bool start=(cx,cz)==firstChunk;
+        bool beyondStart=firstChunk is { } spawn && (Math.Abs(cx-spawn.X)>1 || Math.Abs(cz-spawn.Z)>1);
+        // Owner (row 119): a wild animal not tamed lasts one in-game day. Beyond the start area each day rolls its own
+        // families, so an area left and come back to on a later day has new ones; a wild kill's spot is free again then.
+        long day=beyondStart?land.MarketDay:0;
+        int daySalt=(int)(day%100000)*7919;
+        double Roll(int n)=>land.Profile.Hash(cx,n,cz,90311+daySalt);
         // Independent site rolls keep some meadows and banks quiet. Retain each
         // family's old ID range so reduced density cannot duplicate a saved catch.
-        void Family(int group,Species kind,int count,int startIndex=0){
+        // core: the leader stands in the chunk's 4 by 4 corner nearest its 32-block patch's centre, so families of
+        // neighbouring patches stand about 25 to 40 blocks apart.
+        void Family(int group,Species kind,int count,int startIndex=0,bool core=false){
             int firstX=0,firstZ=0;
+            var form=FormOf(kind,crystal);
             for(int member=0;member<count;member++){
                 int n=10000*group+(startIndex+member)*200;
                 long id=((((long)cx&0xfffffff)<<28)|((long)cz&0xfffffff))*32+group*8+startIndex+member+1;
                 for(int i=0;i<40;i++){
-                    int x=member==0?cx*16+(int)(Roll(n+i*2)*16):firstX+(int)(Roll(n+i*2)*7)-3;
-                    int z=member==0?cz*16+(int)(Roll(n+i*2+1)*16):firstZ+(int)(Roll(n+i*2+1)*7)-3;
-                    if((x>>4)!=cx || (z>>4)!=cz || !Nest(land,x,z,kind,out var pos) ||
-                       !Fits(land,pos,FormOf(kind,crystal)) ||
-                       animals.Any(a=>Vector3.DistanceSquared(a.Feet,pos)<(FormOf(kind,crystal).Radius>.5?8:2)))continue;
+                    int x=member==0?cx*16+(core?((cx&1)==0?12:0)+(int)(Roll(n+i*2)*4):(int)(Roll(n+i*2)*16)):firstX+(int)(Roll(n+i*2)*7)-3;
+                    int z=member==0?cz*16+(core?((cz&1)==0?12:0)+(int)(Roll(n+i*2+1)*4):(int)(Roll(n+i*2+1)*16)):firstZ+(int)(Roll(n+i*2+1)*7)-3;
+                    // A big one never lands inside another: bodies a block apart at least.
+                    if((x>>4)!=cx || (z>>4)!=cz || !Nest(land,x,z,kind,out var pos) || !Fits(land,pos,form) ||
+                       animals.Any(a=>Vector3.DistanceSquared(a.Feet,pos)<MathF.Max(a.Form.Radius>.5 || form.Radius>.5?8:2,
+                           MathF.Pow(a.Form.Radius+form.Radius+1,2))))continue;
                     if(member==0){firstX=x;firstZ=z;}
                     animals.Add(new(){Id=id,Kind=kind,Feet=pos,Home=pos,Mutated=crystal,Health=FormOf(kind,crystal).Health,Name=FormOf(kind,crystal).Name,
                         Palette=CoatFor(land,cx,group*8+startIndex+member,cz),Heading=(float)Roll(n+89)*MathF.Tau,Decision=(float)Roll(n+94)*3});
@@ -205,19 +220,27 @@ public sealed partial class Wildlife(bool crystal=false)
                 if(member==0 && !animals.Any(a=>a.Id==id))break;
             }
         }
-        bool start=(cx,cz)==firstChunk;
-        bool beyondStart=firstChunk is { } spawn && (Math.Abs(cx-spawn.X)>1 || Math.Abs(cz-spawn.Z)>1);
-        // The last six IDs per sector were never used by the original eight families.
-        // Use a share of meadow sites for uncommon encounters rather than stacking more groups.
-        bool unusual=beyondStart && Roll(726)<.135;
-        if(unusual){
-            var group=Encounter(land,cx,cz,Roll(802),Roll(803));
-            Family(3,group.Kind,group.Low+(int)(Roll(804)*(group.High-group.Low+1)),2);
-        }else if(Roll(726)<.36)Family(0,meadow[(int)(Roll(710)*meadow.Length)],2+(Roll(712)<.22?1:0));
-        if(start || beyondStart && Roll(713)<.09)Family(1,Fox,1);
-        if(Roll(743)<.35)Family(2,Roll(715)<.5?Duck:Crab,2+(Roll(716)<.4?1:0));
-        if(crystal && (start || beyondStart && Roll(901)<.08))Family(3,CrestRunner,2);
-        animals.RemoveAll(a=>removed.Contains(a.Id));
+        // Owner (row 119): families 25 to 50 blocks or more apart, small groups, rarer kinds rarer. One family at most per
+        // 32-block patch, in one of its four chunks chosen by the patch's seed, and three patches in ten left empty. Each
+        // kind keeps its old ID group (the everyday ones 0, 1 and 2, the rest 3), so a saved catch is never duplicated.
+        int px=cx>>1,pz=cz>>1;
+        double Patch(int n)=>land.Profile.Hash(px,n,pz,57719+daySalt);
+        int host=(int)(Patch(1)*4);
+        if(beyondStart && (cx&1)==(host&1) && (cz&1)==(host>>1) && Patch(2)<.7){
+            var family=Encounter(land,cx,cz,Patch(3),Patch(4));
+            int size=family.Low+(int)(Patch(5)*(family.High-family.Low+1));
+            int group=family.Kind switch{Fox=>1,Duck or Crab=>2,Rabbit or Chicken or Squirrel or Ferret=>0,_=>3};
+            Family(group,family.Kind,size,group==3?2:0,true);
+        }
+        // The start area (its chunk and the eight round it) keeps its everyday animals as before: the lone fox, a few small
+        // meadow groups and the shore's ducks and crabs.
+        if(!beyondStart){
+            if(Roll(726)<.36)Family(0,meadow[(int)(Roll(710)*meadow.Length)],2+(Roll(712)<.22?1:0));
+            if(start)Family(1,Fox,1);
+            if(Roll(743)<.35)Family(2,Roll(715)<.5?Duck:Crab,2+(Roll(716)<.4?1:0));
+            if(crystal && start)Family(3,CrestRunner,2);
+        }
+        animals.RemoveAll(a=>removed.Contains(a.Id) && !(killedOn.TryGetValue(a.Id,out long killed) && killed<day && !kept.ContainsKey(a.Id)));
         return animals;
     }
     (int X,int Z)? firstChunk;
@@ -420,6 +443,7 @@ public sealed partial class Wildlife(bool crystal=false)
         Startle(land,p,a);
         if(a.Health>0)return $"{a.Name}   {a.Health} / {a.Form.Health}";
         kept.Remove(a.Id);active.Remove(a);
+        killedOn[a.Id]=land.MarketDay;
         if(!p.Creative){
             foreach(var drop in Drops(a.Kind,a.Young))land.Collect(p,a.Feet,drop.Item,drop.Count);
             p.Gathered++;

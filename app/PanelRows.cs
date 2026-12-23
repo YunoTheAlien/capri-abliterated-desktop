@@ -140,6 +140,55 @@ namespace CapriDesktop
         }
 #endif
 
+#if CHECKS
+        // Chat & Reactions holds her chatty rows in the 3784 order under its three subtitles, and nothing on the page
+        // overlaps; it, CHARACTER and the panels it took from are pictured in chat-panel/.
+        internal const string ChatRowsShipped = "Cognition engine | Interaction stroke | Comments | Replies | Follow-up messages | Bubble | Lines come back"
+            + " | Remember what she sees | Mute her | Quiet timer | Focus mode | Sleep | Live reactions | Watch my screen | Never watch | Screens | Every"
+            + " | Watch-along memory | Remind me | Check in on me | Pop-ins | Water | Stretch | Look away | Sleep nudge | Meals | Game break"
+            + " | Doomscroll sites | Scroll limit | Pranks | Mood pranks | Chaos when upset | Jealous of other AIs | Close other AIs for me | Apps she may close"
+            + " | Gaming Mode | Game sounds | Fast hands in games | Instant reflex";
+
+        private void SmokeChatPanel(List<string> checks, string output)
+        {
+            string folder = Path.Combine(output, "chat-panel");
+            Directory.CreateDirectory(folder);
+            List<string> ordersWas = preferences.RowOrders == null ? null : new List<string>(preferences.RowOrders), hiddenWas = preferences.RowsHidden == null ? null : new List<string>(preferences.RowsHidden), ownWas = preferences.OwnPanels == null ? null : new List<string>(preferences.OwnPanels);
+            bool shownWas = mainframe.Visible;
+            System.Windows.Forms.FormWindowState stateWas = mainframe.WindowState;
+            string rows = "", chat = null, wrong = null;
+            try
+            {
+                SaveArrangement(null, null, null);
+                mainframe.ArrangeRows();
+                foreach (Mainframe.PanelRowsInfo panel in mainframe.PanelRowsNow())
+                {
+                    List<string> names = new List<string>();
+                    foreach (Mainframe.RowInfo row in panel.Rows) names.Add(row.Name);
+                    rows += "[" + panel.Id + "] " + string.Join(" | ", names.ToArray()) + "\r\n";
+                    if (panel.Id == "WATCH") chat = string.Join(" | ", names.ToArray());
+                }
+                File.WriteAllText(Path.Combine(folder, "rows.txt"), rows);
+                mainframe.ShowSettings(true);
+                File.WriteAllText(Path.Combine(folder, "parts.txt"), mainframe.PanelParts("CAPRI") + "\r\n" + mainframe.PanelParts("WATCH"));
+                wrong = mainframe.ChatTitlesWrong() ?? mainframe.PageOverlap();
+                foreach (string id in new[] { "CAPRI", "WATCH", "GAMES", "MOVES" })
+                    for (int part = 0; part < 3; part++) mainframe.PicturePanel(id, part * 600, Path.Combine(folder, id.ToLowerInvariant() + "-" + part + ".png"));
+            }
+            finally
+            {
+                SaveArrangement(ordersWas, hiddenWas, ownWas);
+                mainframe.ArrangeRows();
+                mainframe.ShowSettings(false);
+                if (mainframe.WindowState != stateWas) mainframe.WindowState = stateWas;
+                if (!shownWas && mainframe.Visible) mainframe.Hide();
+            }
+            if (chat != ChatRowsShipped) throw new Exception("Chat & Reactions' rows aren't the owner's order: " + chat);
+            if (wrong != null) throw new Exception("Chat & Reactions' subtitles or rows are out of place: " + wrong);
+            checks.Add("PASS Chat & Reactions holds " + ChatRowsShipped.Split('|').Length + " rows in the owner's order under Check-ins, Mood & Actions and Games, with nothing overlapping; pictured in chat-panel/");
+        }
+#endif
+
         // Their arrangement as a layout mod in her mods folder, so it can be shared. Null when written; else why not.
         internal string SaveLayoutMod(string name)
         {
@@ -210,12 +259,14 @@ namespace CapriDesktop
         private readonly HashSet<Control> rowHidden = new HashSet<Control>();
         private readonly Dictionary<Panel, int> rowsStart = new Dictionary<Panel, int>(), tailGap = new Dictionary<Panel, int>();
 
-        private static string RowName(IEnumerable<Control> parts)
+        // A subtitle names its row only when nothing else there has words.
+        private static string RowName(IEnumerable<Control> parts, bool pastSubtitle = false)
         {
             Control first = null;
             foreach (Control one in parts)
             {
                 if (one is Key || one is Slider || string.IsNullOrWhiteSpace(one.Text)) continue;
+                if (pastSubtitle && one is Note && ((Note)one).Leads) continue;
                 if (first == null || one.Left < first.Left) first = one;
             }
             return first == null ? null : first.Text.Replace(" >", "").Trim();
@@ -224,6 +275,13 @@ namespace CapriDesktop
         private static bool OnlyWords(IEnumerable<Control> parts)
         {
             foreach (Control one in parts) if (!(one is Label)) return false;
+            return true;
+        }
+
+        // A subtitle in a panel (Chat & Reactions' Check-ins): it goes with the row under it.
+        private static bool Leads(IEnumerable<Control> parts)
+        {
+            foreach (Control one in parts) { Note note = one as Note; if (note == null || !note.Leads) return false; }
             return true;
         }
 
@@ -257,7 +315,7 @@ namespace CapriDesktop
                     for (int i = rows.Count - 1; i >= 0 && rows.Count > 1; i--)
                     {
                         if (!OnlyWords(rows[i].Parts.Keys)) continue;
-                        int into = i > 0 ? i - 1 : 1;
+                        int into = i > 0 && !(Leads(rows[i].Parts.Keys) && i + 1 < rows.Count) ? i - 1 : i + 1;
                         int top = Math.Min(rows[into].Top, rows[i].Top);
                         Dictionary<Control, int> joined = new Dictionary<Control, int>();
                         foreach (KeyValuePair<Control, int> part in rows[into].Parts) joined[part.Key] = rows[into].Top + part.Value - top;
@@ -272,7 +330,7 @@ namespace CapriDesktop
                     for (int i = 0; i < rows.Count; i++)
                     {
                         rows[i].Band = (i + 1 < rows.Count ? rows[i + 1].Top : end + 6) - rows[i].Top;
-                        string name = RowName(rows[i].Parts.Keys);
+                        string name = RowName(rows[i].Parts.Keys, true) ?? RowName(rows[i].Parts.Keys);
                         if (name != null) { string unique = name; for (int n = 2; !named.Add(unique); n++) unique = name + " (" + n + ")"; rows[i].Name = unique; rows[i].Key = panel.Id + "/" + unique; }
                     }
                     rowsStart[panel] = rows.Count > 0 ? rows[0].Top : 30;
@@ -390,7 +448,8 @@ namespace CapriDesktop
         }
 
         // Rows built in CALENDAR's tree that live in other panels: their row, its panel, and the row it goes before (null: last).
-        private static readonly string[,] RowHomes = { { "Never watch", "WATCH", "Screens" }, { "Doomscroll sites", "DOOMSCROLL", null }, { "Her prompt", "GENERAL SETTINGS", null }, { "Your prompt", "GENERAL SETTINGS", null }, { "Lines come back", "CAPRI", null } };
+        // Remind me, Doomscroll sites and Lines come back go to Chat & Reactions as the page is regrouped (ChatPanel).
+        private static readonly string[,] RowHomes = { { "Never watch", "WATCH", "Screens" }, { "Her prompt", "GENERAL SETTINGS", null }, { "Your prompt", "GENERAL SETTINGS", null } };
 
         private void HomeRows()
         {

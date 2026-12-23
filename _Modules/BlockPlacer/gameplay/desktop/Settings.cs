@@ -73,7 +73,7 @@ public sealed partial class WorkshopWindow
         scroll.ScrollChanged+=(_,_)=>{if(panel==PanelId.Keys && scroll.IsVisible)bindingOffset=scroll.VerticalOffset;};
         static int Group(string id)=>id switch{
             "forward" or "back" or "left" or "right" or "previewJump" or "run" or "sneak"=>0,
-            "map" or "blocks" or "inventory" or "collect" or "save"=>1,
+            "map" or "blocks" or "inventory" or "collect" or "drop" or "save"=>1,
             _=>2
         };
         foreach(var group in bindings.GroupBy(b=>Group(b.Id)).OrderBy(g=>g.Key)){

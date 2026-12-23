@@ -84,4 +84,35 @@ public sealed partial class ExplorerState
         return best;
     }
     public bool TakeDrops(Valley land,Cell at)=>!Creative && ReachDrop(land,at) && land.TakePile(this,at);
+
+    // Set only while a player's own right-click or held use runs: what that gathers lands on the ground, not in the bag.
+    public bool HandToGround {get;set;}
+
+    // Where a dropped or gathered item lands: the open cell in front of the eye, else the feet's own, settled down onto
+    // the first solid block below, never inside one.
+    internal Cell? DropCell(Valley land){
+        var aim=Direction();
+        var flat=new Vector3(aim.X,0,aim.Z);
+        var ahead=flat.LengthSquared()>1e-6f?Cell.At(Feet+Vector3.Normalize(flat)*2.2f+Vector3.UnitY*.5f):Cell.At(Feet);
+        return LandingCell(land,Open(land,ahead)?ahead:Cell.At(Feet+Vector3.UnitY*.5f));
+    }
+    static bool Open(Valley land,Cell at)=>Valley.Inside(at) && !Valley.Solid(land.Block(at)) && land.Block(at) is not (Water or Lava);
+    internal static Cell? LandingCell(Valley land,Cell at){
+        if(!Open(land,at))return null;
+        for(int i=0;i<16 && at.Y>0 && Open(land,at+new Cell(0,-1,0));i++)at+=new Cell(0,-1,0);
+        return at;
+    }
+
+    // Puts count of an item from the bag on the ground in front: its recorded parts (a fitted tool, a plan) as they are.
+    public bool DropOut(Valley land,Tile item,int count){
+        if(Creative || item==Air || count<=0 || Bag.GetValueOrDefault(item)<count || DropCell(land) is not Cell at)return false;
+        var taken=new List<PartRun>();
+        Spend(item,count,taken);
+        foreach(var run in taken)land.Leave(new GroundDrop(at,run.Part,run.Count));
+        int plain=count-taken.Sum(run=>run.Count);
+        if(plain>0)land.Leave(new GroundDrop(at,new(item),plain));
+        return true;
+    }
+    // Q: one of the held item, or with stack its whole stack.
+    public bool DropHeld(Valley land,bool stack)=>DropOut(land,Held(),stack?Bag.GetValueOrDefault(Held()):1);
 }

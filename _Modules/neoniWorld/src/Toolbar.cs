@@ -41,10 +41,11 @@ sealed partial class Window {
         if(Cam.Town){
             Label(g,"Neoni Town",new(65,32,148,23),12,Sub,false,true);
             Button(b,g,204,14,112,"Home studio",ToggleTown,true,36);
-            for(int j=0;j<District.Views.Length;j++){
+            int views=KoraRig.Available?District.Views.Length:District.KoraView;
+            for(int j=0;j<views;j++){
                 int idx=j;
                 if(idx==District.CherryView&&!Scene.HasCherry)continue;
-                float step=(w-336)/10;
+                float step=(w-336)/views;
                 Button(b,g,327+step*j,14,step-1,District.Views[j],()=>FocusPlace(idx),place==j,36,true);
             }
             return;
@@ -61,10 +62,41 @@ sealed partial class Window {
         Button(b,g,x+426,15,70,"Save",()=>Persist(true),true);
         Button(b,g,x+502,15,36,"?",Help);
     }
+    void PoseKora(Stance pose){
+        if(pose!=Stance.T&&Cam.Span<1.45f){
+            var angle=Cam.Angle;
+            FrameKora(0);
+            Cam.Angle=angle;
+        }
+        stance=pose;
+        Redraw();
+    }
+    void FrameKora(int view){
+        District.Focus(Cam,District.KoraView,canvas.Width/(float)Math.Max(1,canvas.Height));
+        Cam.Angle=view switch{1=>PI/2,2=>PI,_=>0};
+        if(view==3){
+            stance=Stance.T;
+            Cam.At=Scene.AtMarket(new(0,1.66f,.05f));
+            Cam.Span=.64f;
+        }
+        Redraw(view==3);
+    }
     void Shelf(Strip b,Graphics g,float w){
         g.Clear(Paper);
         if(Cam.Town){
             if(EditingFace){ShapeBar(b,g,w);return;}
+            if(ViewingKora){
+                Label(g,"Kora",new(18,12,66,40),17,Pine,true,true);
+                foreach(var pose in Enum.GetValues<Stance>())
+                    Button(b,g,88+82*(int)pose,15,76,pose==Stance.T?"T-pose":pose.ToString(),()=>PoseKora(pose),stance==pose);
+                if(w>1150)Label(g,"Right drag to orbit    ·    Wheel to zoom",new(500,12,w-906,40),13,Sub);
+                string[] cameras=["Front","Side","Back","Face"];
+                for(int i=0;i<cameras.Length;i++){
+                    int view=i;
+                    Button(b,g,w-387+i*93,15,86,cameras[i],()=>FrameKora(view));
+                }
+                return;
+            }
             if(yard!=null){YardBar(b,g,w);return;}
             Label(g,place<0?s.Message:District.Views[place],new(20,12,164,40),16,Pine,true,true);
             Label(g,"Click a plot to edit    ·    Right drag to orbit    ·    Middle drag to pan    ·    Wheel to zoom",new(179,12,w-657,40),13,Sub);
@@ -188,6 +220,18 @@ sealed partial class Window {
                 KeysDown(this,new KeyEventArgs(Keys.F));Render();
                 if(scratch.Count>=withTail)throw new InvalidOperationException("Attachments");
                 KeysDown(this,new KeyEventArgs(Keys.F));
+            }
+            if(KoraRig.Available){
+                KeysDown(this,new KeyEventArgs(Keys.K));
+                if(!ViewingKora)throw new InvalidOperationException("Kora studio");
+                for(int i=0;i<4;i++){FrameKora(i);SaveView("kora-"+i);}
+                PoseKora(Stance.Bend);
+                if(Cam.Span<2)throw new InvalidOperationException("Pose outside face frame");
+                FrameKora(0);
+                foreach(var pose in Enum.GetValues<Stance>().Skip(1)){
+                    PoseKora(pose);Cam.Angle=pose==Stance.Stand?0:.81f;SaveView("kora-"+pose);
+                }
+                FocusPlace(0);Render();
             }
             ToggleTown();
             if(original!=Home.Encode()||s.Undo.Count!=0)throw new InvalidOperationException("Preview changed layout");

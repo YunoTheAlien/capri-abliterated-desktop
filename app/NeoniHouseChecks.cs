@@ -1143,21 +1143,31 @@ namespace CapriDesktop
             }
         }
 
+        // Neoni's Dive opened as its old tile did, with her walking sheet: Neoni House gives it no tile.
+        private void OpenDive()
+        {
+            object pet = ModList.Pet;
+            ModHost host = Array.Find(LiveHosts(), one => one.Id == "neoni");
+            if (pet == null || host == null) throw new Exception("Neoni isn't running for the Dive");
+            System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            System.Reflection.MethodInfo art = pet.GetType().GetMethod("HouseArt", hidden);
+            System.Reflection.PropertyInfo sheet = pet.GetType().GetProperty("HerSheet", hidden);
+            host.OpenDiveChecked(delegate { art.Invoke(pet, null); return (Bitmap)sheet.GetValue(pet, null); });
+        }
+
         private void CheckDive(List<string> checks, string output, string data)
         {
             List<Mainframe.Tool> tools = mainframe.Tools();
-            int house = tools.FindIndex(t => t.Id == "tile:neoni:neoni");
-            if (house < 0 || tools.Count <= house + 1 || tools[house + 1].Short != "Neoni Dive" ||
-                tools[house + 1].Section != "fun" || tools[house + 1].Icon != "neoni_dive")
-                throw new Exception("Dive isn't beside Neoni in Fun");
-            tools[house + 1].Open();
+            if (tools.FindIndex(t => t.Id == "tile:neoni:neoni house") < 0 || tools.Exists(t => t.Short == "Neoni Dive"))
+                throw new Exception("Neoni House isn't in TOOLS alone, without a Dive tile");
+            OpenDive();
             Application.DoEvents();
             DiveWindow form = null;
             foreach (Form f in Application.OpenForms) if (f is DiveWindow) form = (DiveWindow)f;
             if (form == null) throw new Exception("No native Dive window");
             try
             {
-                tools[house + 1].Open();
+                OpenDive();
                 int count = 0;
                 foreach (Form f in Application.OpenForms) if (f is DiveWindow) count++;
                 if (count != 1 || form.Owner != null) throw new Exception("Duplicate or dependent Dive window");
@@ -1169,7 +1179,7 @@ namespace CapriDesktop
                 if (form.WindowState != FormWindowState.Normal || form.Size != normal) throw new Exception("Restore Dive");
                 caption("Minimize");
                 if (form.WindowState != FormWindowState.Minimized) throw new Exception("Minimize Dive");
-                tools[house + 1].Open();
+                OpenDive();
                 Application.DoEvents();
                 if (form.WindowState != FormWindowState.Normal) throw new Exception("Reopen Dive");
                 form.CheckTown(output);
@@ -1205,7 +1215,7 @@ namespace CapriDesktop
             checks.Add("PASS Neighbours share lunch, remember the visit, fish and supply the tea house");
             checks.Add("PASS Slime, bat and crystal crab warnings, impact timing and recovery");
             checks.Add("PASS House follows between squares at two zooms and keeps one household decision per second");
-            checks.Add("PASS Neoni Dive fishing and saved meal, launch from Fun, one independent window, house and camera, crops, three workshops, building, shop, stair travel, cave and bed return, save reload");
+            checks.Add("PASS Neoni Dive fishing and saved meal, no tile beside Neoni House, one independent window, house and camera, crops, three workshops, building, shop, stair travel, cave and bed return, save reload");
             checks.Add("PASS Neoni Dive anime walking frames, wardrobe, watered crops and household fridge transfers including full-stack refusal");
             checks.Add("PASS Lantern Lane projects, invitations, journal, resident requests and stocked specials");
             checks.Add("PASS Neoni Dive recipe pages, slicing and stirring, cutting sticks, assembling a chest, blocked placement, stack transfer and saved lighting");

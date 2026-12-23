@@ -23,7 +23,7 @@ public sealed partial class WorkshopWindow
         new("left","Move left",Key.A),new("right","Move right",Key.D),
         new("previewJump","Jump",Key.Space),new("empty","Empty hand",Key.D0),
         new("run","Run",Key.LeftShift),new("sneak","Sneak",Key.LeftCtrl),
-        new("collect","Pick up",Key.F),new("save","Save",Key.F5),new("talk","Talk to resident",Key.T),
+        new("collect","Pick up",Key.F),new("drop","Drop item",Key.Q),new("save","Save",Key.F5),new("talk","Talk to resident",Key.T),
         ..Enumerable.Range(1,9).Select(n=>new Binding("slot"+n,"Slot "+n,Key.D1+n-1))];
     string? waitingFor;
     const string keysFile="Workshop.keys.json";

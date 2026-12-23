@@ -207,7 +207,7 @@ namespace CapriDesktop
             "When the job is done, stop calling tools and say what you did in one plain sentence. If you're stuck, say what went wrong in one plain sentence.";
 
         // What a game job's brain gets after her hands' prompt (Lachy).
-        private const string PlayingChat = "\nIf a chat is on screen, like the game's or a stream's, read it but keep playing quietly. Only answer a message worth answering, like a question for Capri, a dare or a donation, in one short line as Capri herself, and answer each message once: old messages stay on screen after you answer, so skip any you already did. To answer in the game's own chat, open it first, like / in Roblox or t in Minecraft. Never comment on the game to chat between messages.";
+        private const string PlayingChat = "\nIf a chat is on screen, like the game's or a stream's, read it but keep playing quietly. Only answer a message worth answering, like a question for Capri, a dare or a donation, in one short line as Capri herself, and answer each message once: old messages stay on screen after you answer, so skip any you already did. To answer in the game's own chat, open it first, like / in Roblox or t in Minecraft. Never comment on the game to chat between messages. A single-player game's own messages, hints and tips are not chat, even where chat would show: never answer them or type into the game for them, since typed letters there press its keys.";
         internal static string PlayingNow { get { return Streaming ? Playing.Replace(PlayingChat, "") : Playing; } }
 
         internal const string Playing =
@@ -1375,7 +1375,20 @@ namespace CapriDesktop
         internal static void FrontOver(Bitmap shot, Rectangle area, Rectangle[] hers)
         {
             OpenWindow picked = Pick();
-            if (picked != null) WindowOver(shot, area, picked.Handle, hers);
+            if (picked != null && !WindowOver(shot, area, picked.Handle, hers)) Blank(shot, area, hers);
+        }
+
+        // When the game can't be copied for the parts that are hers, those parts are painted flat
+        // instead, so she never sees herself on a game and never aims a click at her own window.
+        private static void Blank(Bitmap shot, Rectangle area, Rectangle[] hers)
+        {
+            using (Graphics graphics = Graphics.FromImage(shot))
+            using (Brush flat = new SolidBrush(Color.FromArgb(24, 24, 24)))
+                foreach (Rectangle spot in hers)
+                {
+                    Rectangle over = Rectangle.Intersect(spot, area);
+                    if (!over.IsEmpty) graphics.FillRectangle(flat, over.X - area.X, over.Y - area.Y, over.Width, over.Height);
+                }
         }
 
         // One copy at a time: a game that's stopped answering holds it for ever.
@@ -1887,7 +1900,7 @@ namespace CapriDesktop
                     Modifiers(chord, out held);
                     ready = KeysReady(sight, GameWindow(sight), Movement(chord));
                     if (ready != null) return ready;
-                    bool esc = Array.IndexOf(held, (short)0x1B) >= 0;
+                    bool esc = Array.IndexOf(held, StopKey) >= 0;
                     if (esc) escaping = true;
                     try { Hold(held, true); Pause((int)Math.Min(int.MaxValue, Math.Max(0.1, args.Duration ?? 1) * 1000)); }
                     finally { Hold(held, false); Thread.Sleep(60); if (esc) escaping = false; }
@@ -2022,7 +2035,7 @@ namespace CapriDesktop
                 why = null;
             }
             Flinched = false;
-            GetAsyncKeyState(0x1B);
+            GetAsyncKeyState(StopKey);
             if (watcher != null && watcher.IsAlive) return;
             watcher = new Thread(delegate()
             {
@@ -2075,14 +2088,18 @@ namespace CapriDesktop
 
         internal static string Why { get { return why ?? "I stopped."; } }
 
-        internal const string Escaped = "You pressed Esc, so I stopped.";
+        // The key that stops her. A game that uses Esc for its own menus gets Backspace or Enter
+        // instead, chosen when its keys are surveyed, so she can still press Esc there.
+        internal static short StopKey = 0x1B;
+        internal static string StopName = "Esc";
+        internal static string Escaped { get { return "You pressed " + StopName + ", so I stopped."; } }
         internal const string TypeAgain = "That text is already in the field, so I didn't type it again.";
 
         // Whether this is what a job stopped on, by Esc or by their word: either ends the whole ask.
         internal static bool Stopped(string said) { return said == Escaped || (interrupted && said == why); }
 
         // Whether Esc is down right now. The smoke test presses it without a keyboard.
-        internal static Func<bool> Escape = delegate { return (GetAsyncKeyState(0x1B) & 0x8000) != 0; };
+        internal static Func<bool> Escape = delegate { return (GetAsyncKeyState(StopKey) & 0x8000) != 0; };
 
         // Her right-click or tray menu is open, and bringing the game forward would close it (Mika). Her hands wait up
         // to a minute for it to close, unless they're on her UI thread, which the menu needs.
@@ -2296,7 +2313,7 @@ namespace CapriDesktop
             short[] codes, taps;
             Modifiers(chord, out codes);
             Modifiers(tap, out taps);
-            bool esc = Array.IndexOf(codes, (short)0x1B) >= 0 || Array.IndexOf(taps, (short)0x1B) >= 0;
+            bool esc = Array.IndexOf(codes, StopKey) >= 0 || Array.IndexOf(taps, StopKey) >= 0;
             bool tapped = false, missed = false, away = false;
             Rectangle area = sight == null ? Rectangle.Empty : GameArea(sight);
             bool probing = sight != null && heldMs >= 500 && !KeysLanded(sight);
@@ -2465,12 +2482,16 @@ namespace CapriDesktop
             Thread.Sleep(10);
         }
 
+        // While she plays a game the pointer stays where she put it between moves, since hover
+        // tooltips and placement previews follow it; it goes back when the job ends.
+        internal static volatile bool InGame;
+
         // Their mouse goes back where it was, unless they've moved it themselves since she borrowed it.
         internal static void GiveBack()
         {
             if (!lent || holding) return;
             lent = false;
-            if (!Streaming && Near(CursorAt(), leftAt)) PutCursor(lentFrom);
+            if (!Streaming && !InGame && Near(CursorAt(), leftAt)) PutCursor(lentFrom);
             Lending(false);
             InControl.End();
         }
@@ -2715,7 +2736,7 @@ namespace CapriDesktop
                 codes[i] = Code(names[i]);
                 if (codes[i] == 0) return false;
             }
-            bool esc = Array.IndexOf(codes, (short)0x1B) >= 0;
+            bool esc = Array.IndexOf(codes, StopKey) >= 0;
             if (esc) escaping = true;
             try
             {
@@ -3074,8 +3095,10 @@ namespace CapriDesktop
             lock (heard)
             {
                 if (heard.Count == 0) return null;
+                bool moveOn = Playing && heard.Exists(line => MoveOnAsk.IsMatch(line));
                 string said = string.Join(", then ", heard.ConvertAll(line => Voice.Quote(line)).ToArray());
                 heard.Clear();
+                if (moveOn) said += MoveOn();
                 return said;
             }
         }
@@ -3114,6 +3137,7 @@ namespace CapriDesktop
             if (Ink.ScreenRequest(Task)) return null;
             bool inGame = Computer.PlayingWindow(sight, Task);
             if (inGame) Playing = true;
+            Computer.InGame = Playing;
             string refusal = GameGuard(sight);
             if (refusal != null) { StopReflex(); return refusal; }
             if (!inGame || Computer.Browsers.IsMatch(sight.Program ?? "") ||
@@ -3162,10 +3186,110 @@ namespace CapriDesktop
             if (game == null && Playing)
             {
                 string open = Computer.PlayingGame(Task);
-                if (open != null) game = open;
+                if (open != null)
+                {
+                    game = open;
+                    // A game she starts playing or learning joins her games list, once, for the dropdown.
+                    try { if (GameNotes.Folder != null) GameNotes.Add(open); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
             }
             return game;
         }
+
+        // In a game, a click or key that left the screen as it was counts against that spot, and
+        // so does a spot clicked over and over to little effect, so she moves on to something else.
+        private readonly Dictionary<string, int> dead = new Dictionary<string, int>();
+        private readonly List<string> lastTried = new List<string>(), clicked = new List<string>();
+
+        // After a look, the moves tried since the screenshot before it are weighed: no change counts
+        // against each, a small change counts as a quiet repeat, and a clear change clears both, so
+        // a craft per click or a walk that moves the view is never held against her.
+        private void Settle(byte[] before)
+        {
+            if (Playing && workshopTitle == null && before != null && shown != null && lastTried.Count > 0)
+            {
+                double moved = Computer.Moved(before, shown.Jpeg);
+                if (moved >= 0 && moved < NothingMoved) foreach (string spot in lastTried) { int n; dead.TryGetValue(spot, out n); dead[spot] = n + 1; }
+                else if (moved >= NothingMoved) dead.Clear();
+                if (moved >= 0 && moved < SmallChange)
+                    foreach (string spot in lastTried)
+                    {
+                        if (!spot.StartsWith("key ", StringComparison.Ordinal)) { clicked.Add(spot); if (clicked.Count > 12) clicked.RemoveAt(0); }
+                        recent.Add(spot);
+                        if (recent.Count > 8) recent.RemoveAt(0);
+                    }
+                else if (moved >= SmallChange) { clicked.Clear(); recent.Clear(); }
+                // Going round the same few spots, each doing next to nothing, is a loop even when a
+                // cursor nudge or a highlight moves the screen a little: those spots rest for 8 turns.
+                var distinct = new HashSet<string>(recent);
+                if (recent.Count >= 8 && distinct.Count <= 3)
+                {
+                    foreach (string one in distinct) banned[one] = turns + 8;
+                    recent.Clear();
+                }
+            }
+            lastTried.Clear();
+        }
+
+        // Why a move is not done again, or null to go ahead; a move that goes ahead is noted.
+        private string Refused(string tool, ToolArguments args)
+        {
+            string spot = Playing && workshopTitle == null ? TriedSpot(tool, args) : null;
+            if (spot == null) return null;
+            int none, until;
+            dead.TryGetValue(spot, out none);
+            banned.TryGetValue(spot, out until);
+            int again = clicked.FindAll(k => k == spot).Count;
+            const string Else = ". Doing it again won't help, so try something else: another button, another key, close this screen with Esc, or go do the next thing in the game.";
+            if (until > turns) return "Not done: that was part of a loop you were stuck in" + Else;
+            if (none >= 2 || again >= 4) return "Not done: " + (none >= 2 ? "you did that twice and nothing happened" : "you did that " + again + " times and it barely changed anything") + Else;
+            lastTried.Add(spot);
+            return null;
+        }
+
+        private readonly Dictionary<string, int> banned = new Dictionary<string, int>();
+        private readonly List<string> recent = new List<string>();
+        // Clicks and pointer moves within this many pixels of an earlier one count as the same spot.
+        private const double SameSpot = 70;
+        private readonly List<PointF> triedAt = new List<PointF>();
+
+        // The spot a click, pointer move, key press or typing used, to tell one tried before; null
+        // for moves meant to repeat, like walking, looking or holding.
+        private string TriedSpot(string tool, ToolArguments args)
+        {
+            if (tool == "key" || tool == "type") return "key " + tool + " " + (args.Text ?? "").Trim().ToLowerInvariant();
+            if (tool != "left_click" && tool != "right_click" && tool != "double_click" && tool != "middle_click" && tool != "mouse_move") return null;
+            string kind = tool == "mouse_move" ? "point" : tool;
+            if (args.Coordinate != null && args.Coordinate.Length >= 2)
+            {
+                var at = new PointF((float)args.Coordinate[0], (float)args.Coordinate[1]);
+                int near = triedAt.FindIndex(p => Math.Abs(p.X - at.X) <= SameSpot && Math.Abs(p.Y - at.Y) <= SameSpot);
+                if (near < 0) { if (triedAt.Count >= 64) triedAt.Clear(); triedAt.Add(at); near = triedAt.Count - 1; }
+                return kind + " @" + near;
+            }
+            string text = (args.Text ?? "").Trim().ToLowerInvariant();
+            return text.Length > 0 ? kind + " " + text : null;
+        }
+
+        // Told mid-game to move on: the moves she has been repeating are blocked for this stretch.
+        internal static readonly Regex MoveOnAsk = new Regex(@"\b(move on|try (something|anything) (else|different)|do something (else|different)|stuck in a (loop|cycle)|you'?re (stuck|looping|going in circles)|stop (clicking|looping|repeating)|that'?s not working|skip (it|that|this))\b", RegexOptions.IgnoreCase);
+
+        private string MoveOn()
+        {
+            foreach (string spot in lastTried) dead[spot] = 2;
+            foreach (string spot in clicked) dead[spot] = 2;
+            clicked.Clear();
+            return " (they want you to stop what you've been repeating: those moves are blocked now, so do something different)";
+        }
+
+        private int playDones;
+        private static readonly Regex Ending = new Regex(@"\b(once|one (round|game|match|run|level)|until|for \d+|win|finish|beat|then stop)\b", RegexOptions.IgnoreCase);
+
+        // Below this much change in a small grey copy of the screen, a move did nothing; below the
+        // second it did little, like a highlight or a nudged pointer.
+        private const double NothingMoved = 2.5, SmallChange = 5;
 
         // A game job gets her game lines, what kind of game this is and what she's learned about it before.
         private string Briefed()
@@ -3654,6 +3778,7 @@ namespace CapriDesktop
                 if (playRefusal != null) return End("stopped", playRefusal);
                 // Nothing on screen moved at all, or it's about to make the same moves again: small brains need telling.
                 if (lastLook != null && results.Length > 0 && !sentBack && Computer.Same(lastLook, shown.Jpeg)) results += "\nThe screen didn't change at all after that, so it didn't work. Try something different.";
+                Settle(lastLook);
                 sentBack = false;
                 string words;
                 List<ReadWord> spots;
@@ -3723,6 +3848,8 @@ namespace CapriDesktop
                             break;
                         }
                         if (move.Key == "done" && Hitched(said)) { sentBack = results.Length == 0; results += "\n" + Computer.Hitch; break; }
+                        // A game with no end in their ask goes on until they stop her.
+                        if (move.Key == "done" && Playing && !Ending.IsMatch(Task ?? "") && ++playDones <= 3) { results += "\nNot done: they didn't give this game an end, so keep playing until they stop you. Do the next thing in the game."; break; }
                         return End(move.Key == "ask" ? "asked" : "done", Regex.IsMatch(args.Text ?? "", @"^\W*(done)?\W*$", RegexOptions.IgnoreCase) && move.Key == "done" ? Summary() : said);
                     }
                     bool member;
@@ -3744,6 +3871,8 @@ namespace CapriDesktop
                         risk = danger;
                         return End("waiting", question);
                     }
+                    string refused = Refused(tool, args);
+                    if (refused != null) { results += "\n" + move.Key + ": " + refused; break; }
                     string result = Step(tool, args, member, target);
                     if (tool == "type" && args.Enter == "yes" && !Computer.Failed(result) && !Computer.Interrupted)
                     {
@@ -3763,9 +3892,13 @@ namespace CapriDesktop
         }
 
         // Runs Claude's calls in order. Returns why the job stopped, or null once every call has its answer in the talk.
+        private byte[] triedOn;
+
         private string Batch(bool resumed)
         {
             bool broken = false, hit = false;
+            Settle(triedOn);
+            triedOn = shown == null ? null : shown.Jpeg;
             bool acts = Array.Exists(batch, call => call.Name != "read_skill" && call.Name != SkillsTool.Name && call.Name != TreeEyes.Tool && call.Name != TreeEyes.PageTool && (call.Toolset != "computer" || (call.Name != "screenshot" && call.Name != "zoom")));
             // The window in front changed while it thought, so its coordinates are stale. Keys needing no spot still
             // go, bringing the window back first; keys next to anything else don't, since a skipped click may be what
@@ -3823,8 +3956,10 @@ namespace CapriDesktop
                         risk = danger;
                         return End("waiting", question);
                     }
-                    answer.Text = Step(call.Name, args, member, target);
-                    byte[] around = Computer.TakeAround();
+                    string refused = Refused(call.Name, args);
+                    answer.Text = refused ?? Step(call.Name, args, member, target);
+                    if (refused != null) broken = true;
+                    byte[] around = refused != null ? null : Computer.TakeAround();
                     if (around != null)
                     {
                         pictures.Add(around);
@@ -4137,6 +4272,7 @@ namespace CapriDesktop
         {
             Outcome = outcome;
             StopReflex();
+            Computer.InGame = false;
             Computer.Finish();
             Show(null);
             Reflect(outcome, said);

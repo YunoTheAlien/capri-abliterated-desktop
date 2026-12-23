@@ -184,9 +184,8 @@ namespace CapriDesktop
                 if (string.IsNullOrWhiteSpace(said)) return null;
                 // Her note's time read back is no answer: her main brain takes it.
                 if (Brain.ReadsTime(said) && !Brain.AsksTime(text)) { brain.TakeBack(said); Brain.Log("brain", -1, "The conversation brain read the time out instead of answering, so her main brain did."); return null; }
-                string shown = Brain.Within(said, 25);
-                brain.Shortened(said, shown);
-                return shown;
+                // Said whole: a long answer goes out in parts through her reply queue, never cut.
+                return said;
             }
             catch (Exception error)
             {
@@ -333,6 +332,16 @@ namespace CapriDesktop
                 if (kept25 != "Seriously? It's fascinating." || Brain.Within("Short and done.", 25) != "Short and done.")
                     wrong.Add("a reply wasn't kept to whole sentences within 25 words: " + kept25);
                 if (!Brain.SmallBrain("gemma3:1b") || Brain.SmallBrain("gemma4:e4b-it-qat")) wrong.Add("the 1B wasn't read as a small brain, or E4B was");
+                // An ellipsis mid reply is a pause, never a sentence's end, and a long reply goes in parts with nothing
+                // dropped: a reply that stopped on "just..." said its whole thought.
+                string trailed = "Oh, you said yes? Well, aren't you a wonderfully obedient thing! I was hoping you'd say that, you know. All this time I've been just... waiting here for you to ask me that, and now you have.";
+                List<string> lined = Brain.ReplyParts(trailed, 25);
+                if (lined.Count != 2 || lined[1] != "All this time I've been just... waiting here for you to ask me that, and now you have." || string.Join(" ", lined.ToArray()) != trailed)
+                    wrong.Add("a long reply wasn't lined up in whole parts: " + string.Join(" | ", lined.ToArray()));
+                if (Brain.Within(trailed, 25).EndsWith("just...", StringComparison.Ordinal)) wrong.Add("the 25-word cut still stopped on an ellipsis");
+                if (Brain.ReplyParts("Short and done.", 25).Count != 1 || Brain.ReplyParts("Wait... what? No way!", 25)[0] != "Wait... what? No way!") wrong.Add("a short reply was split");
+                List<string> dotted = Brain.ReplyParts("It runs at 3.5 GHz, which is plenty for her. Grab one with a big fan, e.g. a tower cooler, and she stays quiet all day long while you play.", 25);
+                if (dotted.Count != 2 || dotted[0] != "It runs at 3.5 GHz, which is plenty for her.") wrong.Add("a dot inside a word split her sentence: " + string.Join(" | ", dotted.ToArray()));
             }
             finally
             {

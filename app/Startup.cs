@@ -33,7 +33,7 @@ namespace CapriDesktop
                 else if (args[i] == "--package" && package == null && i + 1 < args.Length)
                 {
                     package = args[++i];
-                    if (Array.IndexOf(Managers, package) < 0) throw new ArgumentException("Capri doesn't know the package manager " + package + ". Use winget, scoop, chocolatey or pacman.");
+                    if (Array.IndexOf(Managers, package) < 0) throw new ArgumentException("DesktopNeon doesn't know the package manager " + package + ". Use winget, scoop, chocolatey or pacman.");
                 }
                 else throw new ArgumentException("That silent setup command is invalid.");
             }
@@ -120,7 +120,7 @@ namespace CapriDesktop
             try { File.GetAttributes(file); }
             catch (FileNotFoundException) { return; }
             catch (DirectoryNotFoundException) { return; }
-            throw new IOException("The uninstaller is still open. Close it and try removing Capri again.");
+            throw new IOException("The uninstaller is still open. Close it and try removing DesktopNeon again.");
         }
 
         [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(int access, bool inherit, int id);
@@ -177,17 +177,20 @@ namespace CapriDesktop
         internal static string ApprovedKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
         internal static string FolderApprovedKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder";
         internal static Func<string> Folder = RealFolder;
-        internal const string Name = "Capri", LinkName = "Capri.lnk";
+        // Name is the Run entry of the oldest installs, read only to move it; OldLinkName the shortcut before the rename.
+        internal const string Name = "Capri", LinkName = "DesktopNeon.lnk", OldLinkName = "Capri.lnk";
 
         private static string RealFolder() { return Environment.GetFolderPath(Environment.SpecialFolder.Startup, Environment.SpecialFolderOption.Create); }
 
         private static string Link { get { return Path.Combine(Folder(), LinkName); } }
+        private static string OldLink { get { return Path.Combine(Folder(), OldLinkName); } }
 
         internal static bool On(string exe)
         {
             try
             {
                 if (LinkStarts(exe)) return Approved(FolderApprovedKey, LinkName);
+                if (LinkStarts(OldLink, exe)) return Approved(FolderApprovedKey, OldLinkName);
                 using (RegistryKey run = Registry.CurrentUser.OpenSubKey(RunKey))
                     if (run == null || !Starts(run.GetValue(Name) as string, exe)) return false;
                 return Approved(ApprovedKey, Name);
@@ -207,9 +210,10 @@ namespace CapriDesktop
             }
         }
 
-        private static bool LinkStarts(string exe)
+        private static bool LinkStarts(string exe) { return LinkStarts(Link, exe); }
+
+        private static bool LinkStarts(string link, string exe)
         {
-            string link = Link;
             if (!File.Exists(link)) return false;
             try { return Starts(CapriSetup.Program.LinkTarget(link), exe); }
             catch (Exception) { return false; }
@@ -221,6 +225,7 @@ namespace CapriDesktop
             {
                 // Only ever one way in: a Run entry goes whichever way the switch turns.
                 DropRun();
+                DropOldLink();
                 using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(FolderApprovedKey, true))
                     if (approved != null) approved.DeleteValue(LinkName, false);
                 string link = Link;
@@ -241,11 +246,28 @@ namespace CapriDesktop
                 if (approved != null) approved.DeleteValue(Name, false);
         }
 
-        // A Run entry of this copy's becomes the shortcut, kept off if Task Manager had it off. Once, at her start.
+        private static void DropOldLink()
+        {
+            if (File.Exists(OldLink)) File.Delete(OldLink);
+            using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(FolderApprovedKey, true))
+                if (approved != null) approved.DeleteValue(OldLinkName, false);
+        }
+
+        // A Run entry or old-named shortcut of this copy's becomes the shortcut, kept off if Task Manager had it off. Once,
+        // at her start.
         internal static void Moved(string exe)
         {
             try
             {
+                if (LinkStarts(OldLink, exe))
+                {
+                    bool linkOn = Approved(FolderApprovedKey, OldLinkName);
+                    if (CapriSetup.Program.Shortcut(Link, Path.GetFullPath(exe)) != null) return;
+                    DropOldLink();
+                    if (!linkOn)
+                        using (RegistryKey approved = Registry.CurrentUser.CreateSubKey(FolderApprovedKey))
+                            approved.SetValue(LinkName, new byte[] { 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RegistryValueKind.Binary);
+                }
                 string command;
                 using (RegistryKey run = Registry.CurrentUser.OpenSubKey(RunKey))
                     command = run == null ? null : run.GetValue(Name) as string;
@@ -273,6 +295,7 @@ namespace CapriDesktop
                     using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(FolderApprovedKey, true))
                         if (approved != null) approved.DeleteValue(LinkName, false);
                 }
+                if (LinkStarts(OldLink, exe)) DropOldLink();
                 string command;
                 using (RegistryKey run = Registry.CurrentUser.OpenSubKey(RunKey))
                     command = run == null ? null : run.GetValue(Name) as string;

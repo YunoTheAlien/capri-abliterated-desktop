@@ -36,13 +36,15 @@ namespace CapriDesktop
     }
 
     // Her live comments on a game: a moment noticed (sound, a flash, a health bar, the game's log), the frames around
-    // it read by her fastest eyes, and one line or nothing. Only Chatty's look around runs on a timer.
+    // it read by her fastest eyes, and one line or nothing. Only Chatty's and Annoying's look around runs on a timer.
     internal static class Commentary
     {
         internal const int Off = 0;
         internal const int Events = 1;
         internal const int Chatty = 2;
-        internal static readonly string[] PaceNames = { "Off", "Events only", "Chatty" };
+        // Many more lines than Chatty, in games and out of them.
+        internal const int Annoying = 3;
+        internal static readonly string[] PaceNames = { "Off", "Events only", "Chatty", "Annoying" };
         internal static volatile int Pace;
         internal static IGameStage Stage = new NoStage();
         // Her side of it: the game in front, or null; whether she's free to talk; her fastest eyes; her voice; a look at the screen.
@@ -154,7 +156,7 @@ namespace CapriDesktop
         private static bool Due(string kind, int pace, int now)
         {
             bool small = Array.IndexOf(Small, kind) >= 0;
-            int gap = pace == Chatty ? (small ? 8000 : 5000) : small ? 20000 : 8000;
+            int gap = pace >= Annoying ? (small ? 4000 : 2500) : pace == Chatty ? (small ? 8000 : 5000) : small ? 20000 : 8000;
             int seen;
             if (spoke && unchecked(now - spokeAt) < gap) return false;
             return !noticed.TryGetValue(kind, out seen) || unchecked(now - seen) >= gap;
@@ -253,7 +255,7 @@ namespace CapriDesktop
             if (died > 1) ask.Append(" That's " + died + " deaths since you started watching.");
             if (frames == 2) ask.Append(" The first picture is the screen just before it, the second just after.");
             else if (frames == 1) ask.Append(" The picture is the screen right now.");
-            ask.Append(pace == Chatty ? " You're in a chatty mood, so say something unless there's really nothing there." : " Only say something if something really happened; otherwise SKIP.");
+            ask.Append(pace >= Chatty ? " You're in a chatty mood, so say something unless there's really nothing there." : " Only say something if something really happened; otherwise SKIP.");
             // The same steer her glances get, for the same reason: one fixed instruction gives one shape of line.
             string angle = null;
             try { angle = Glances.Steer(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
@@ -367,20 +369,22 @@ namespace CapriDesktop
                     byte[] screen = Shot();
                     foreach (GameEvent one in happened) Moment(one.Kind, one.Detail, null, screen);
                 }
-                if (Pace == Chatty && LookDue(Clock()) && Game() != null && Free()) Trigger("scene", null, null, Shot());
+                if (Pace >= Chatty && LookDue(Clock()) && Game() != null && Free()) Trigger("scene", null, null, Shot());
             }
             catch (Exception error) { Brain.Log("comment", -1, error.GetType().Name + ": " + error.Message); }
             finally { Interlocked.Exchange(ref ticking, 0); }
         }
 
-        // Chatty looks around now and then, not right after talking, and nothing it finds or doesn't find brings the next look closer.
+        // Chatty looks around now and then, Annoying twice as often, not right after talking, and nothing it finds or
+        // doesn't find brings the next look closer.
         private static bool LookDue(int now)
         {
+            int around = Pace >= Annoying ? LookAround / 2 : LookAround;
             lock (gate)
             {
                 int looked;
-                if (thinking || (spoke && unchecked(now - spokeAt) < LookAround / 2)) return false;
-                return !noticed.TryGetValue("scene", out looked) || unchecked(now - looked) >= LookAround;
+                if (thinking || (spoke && unchecked(now - spokeAt) < around / 2)) return false;
+                return !noticed.TryGetValue("scene", out looked) || unchecked(now - looked) >= around;
             }
         }
 

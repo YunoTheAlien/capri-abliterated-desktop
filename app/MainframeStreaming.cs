@@ -85,7 +85,7 @@ namespace CapriDesktop
             internal const int Wide = 480, Tall = 370, Column = 200, FirstRow = 64;
             internal const string Capture = "Capture", Live = "Going live", Twitch = "Twitch";
             // Rows that open something rather than switch it.
-            private static readonly string[] Actions = { "Room", "Who's live now", "Edit twitch.md", "Forget viewers" };
+            private static readonly string[] Actions = { "Room", "Who's live now", "Pranks", "Edit twitch.md", "Forget viewers" };
             // Her capture window; null only for a check that looks at the side alone.
             internal readonly Form CaptureBox;
             private readonly ToolStripMenuItem source;
@@ -432,7 +432,7 @@ namespace CapriDesktop
                 if (box == null || box.IsDisposed || side == null || !side.Visible || side.Owner != box)
                     throw new Exception("Her right-click Streaming didn't open the capture window with its side: box " + (box != null && !box.IsDisposed) + ", side " + (side != null && side.Visible) + ", owned by the box " + (side != null && side.Owner == box));
                 string shown = mainframe.StreamingText ?? "";
-                foreach (string want in new[] { "[CAPTURE]", "[GOING LIVE]", "[TWITCH]", "Capture window on", "Transparent", "Green screen", "Streaming mode", "Capri only", "Room key", "Lock her in place", "Read chat", "Read chat aloud", "Read all chat aloud", "Remember viewers", "Who's live now key", "Edit twitch.md key", "Forget viewers key" })
+                foreach (string want in new[] { "[CAPTURE]", "[GOING LIVE]", "[TWITCH]", "Capture window on", "Transparent", "Green screen", "Streaming mode", "Capri only", "Room key", "Lock her in place", "Read chat", "Read chat aloud", "Read all chat aloud", "Remember viewers", "Who's live now key", "Pranks key", "Edit twitch.md key", "Forget viewers key" })
                     if (shown.IndexOf(want, StringComparison.Ordinal) < 0) throw new Exception("The Streaming window is missing " + want + ": " + shown);
                 if (shown.Contains("[") && (shown.Contains(", open") || shown.Contains(", folded"))) throw new Exception("The Streaming window still folds: " + shown);
                 foreach (Control part in side.Controls)

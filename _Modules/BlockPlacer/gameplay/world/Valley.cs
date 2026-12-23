@@ -207,7 +207,13 @@ public sealed partial class Valley(int seed,bool crystal=false,bool relief=false
     internal void FinishedTool(Cell station,Tile item,ToolStats? tool){
         if(tool is {} stats)ToolAssembled?.Invoke(station,item,stats);
     }
+    // Berries or fibre a player's own right-click gathers land on the ground as their spinning drop, to pick up: where they
+    // came from, else at the player's feet. Anything else collected, and with nowhere open, goes straight to the bag.
     internal void Collect(ExplorerState player,Vector3 at,Tile item,int count=1){
+        if(player.HandToGround && !player.Creative && (ExplorerState.LandingCell(this,Cell.At(at))??ExplorerState.LandingCell(this,Cell.At(player.Feet+Vector3.UnitY*.5f))) is Cell ground){
+            Leave(new GroundDrop(ground,new(item),count));
+            return;
+        }
         player.Give(item,count);
         Collected?.Invoke(at,item);
     }

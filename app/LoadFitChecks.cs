@@ -53,7 +53,7 @@ namespace CapriDesktop
                 LoadProfile back = LoadFit.Load("TestGame"), other = LoadFit.Load("OtherGame");
                 if (back.Kind != LoadFit.Both || back.PeakVram != profile.PeakVram || back.Reads != 4 || other.Reads != 0 || other.Kind != LoadFit.Light) wrong.Add("a profile saved and read back: " + back.Kind + " " + back.Reads + ", the other " + other.Reads);
                 // One step on her: a short read trims her frames to 15 a second with its line on the Resources sheet, a clear one
-                // puts them back; the eyes and the pause go in and out too.
+                // puts them back; the eyes and the pause go in and out too, and the pause stops clips but never her comments.
                 double now = clock.Elapsed.TotalSeconds;
                 string gameWas = loadGame;
                 LoadProfile profileWas = loadProfile;
@@ -65,13 +65,14 @@ namespace CapriDesktop
                     bool cut = LoadStepped(LoadFit.Frames) && FitFrames(33) == 61 && LoadTrimmed == LoadFit.Frames && LoadFit.SheetLine(LoadTrimmed, new string[0]) == "Trimmed: frames" && loadDueAt == now + 30;
                     LoadStep(LoadFit.Eyes, true, "check");
                     bool halved = SkillsEyes.Halved;
+                    int paceWas = GamePace;
                     LoadStep(LoadFit.Paused, true, "check");
-                    bool paused = GamePace == Commentary.Off;
+                    bool paused = !clips.Enabled && GamePace == paceWas;
                     LoadStep(LoadFit.Paused, false, "check");
                     LoadStep(LoadFit.Eyes, false, "check");
                     LoadDecide("TestGame", clear, now + 30);
                     bool restored = !LoadStepped(LoadFit.Frames) && FitFrames(33) == 33 && LoadTrimmed.Length == 0 && !SkillsEyes.Halved && LoadFit.SheetLine(LoadTrimmed, new string[0]).Length == 0;
-                    if (!cut || !halved || !paused || !restored) wrong.Add("a step on her: frames trimmed " + cut + ", eyes halved " + halved + ", watching paused " + paused + ", all back " + restored);
+                    if (!cut || !halved || !paused || !restored) wrong.Add("a step on her: frames trimmed " + cut + ", eyes halved " + halved + ", clips paused with her comments kept " + paused + ", all back " + restored);
                 }
                 finally
                 {

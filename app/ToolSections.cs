@@ -215,7 +215,7 @@ namespace CapriDesktop
             SectionsChanged();
         }
 
-        // One of her own folds by its title, for a mod joining it: Intros, Screensaver, Pranks.
+        // One of her own folds by its title, for a mod joining it: Intros, Screensaver.
         internal ToolStripMenuItem FoldTitled(string title)
         {
             if (togglesMenu == null || string.IsNullOrWhiteSpace(title)) return null;
@@ -397,7 +397,7 @@ namespace CapriDesktop
                 int panAt = folds.IndexOf(PanPrefix + "Mainframe settings");
                 bool secFirst = panAt > 0 && panAt == intros - 1 && folds.GetRange(0, panAt).TrueForAll(one => one.StartsWith(SecPrefix, StringComparison.Ordinal));
                 // Homelab shows as a fold once the brain hub is in it.
-                if (!order.Replace(" | Sec: Homelab", "").StartsWith("Sec: Main | Sec: Fun | Sec: Learning | Sec: Productivity | Sec: Utility", StringComparison.Ordinal) || !secFirst || folds.IndexOf("Screensaver") != intros + 1 || folds.IndexOf("Pranks") != intros + 2)
+                if (!order.Replace(" | Sec: Homelab", "").StartsWith("Sec: Main | Sec: Fun | Sec: Learning | Sec: Productivity | Sec: Utility", StringComparison.Ordinal) || !secFirst || folds.IndexOf("Screensaver") != intros + 1 || folds.Contains("Pranks"))
                     wrong.Add("the left side's order: " + order);
                 if (sectionsRow == null || togglesMenu.DropDownItems.IndexOf(sectionsRow) < 0 || sectionsRow.HasDropDownItems) wrong.Add("no Sections row in General");
                 // A mod names its section by id; other words by the alias table; an unknown one is Uncategorised.
@@ -406,8 +406,8 @@ namespace CapriDesktop
                 mainframe.OpenSections();
                 Application.DoEvents();
                 string side = mainframe.SectionsText ?? "";
-                // A running mod's own tile (Neoni, on by default) may follow her four boards in Fun.
-                string sideBare = side.Replace(" Rock, paper, scissors Neoni [Homelab]", " Rock, paper, scissors [Homelab]").Replace(" [Homelab] Brain hub [Learning]", " [Homelab] [Learning]");
+                // A running mod's own tile (Neoni, on by default) comes before her four boards in Fun.
+                string sideBare = side.Replace(" Music Neoni Chess", " Music Chess").Replace(" [Homelab] Brain hub [Learning]", " [Homelab] [Learning]");
                 if (!sideBare.StartsWith("[Main] Toggles Colours Personality Security MD editor Memory Growth [Fun] ", StringComparison.Ordinal) || sideBare.IndexOf("Music Chess Connect four Tic-tac-toe Rock, paper, scissors [Homelab] [Learning] Languages Circuit designer Coding teacher [Productivity] Game planner Project planner Budget Workspace [Utility] Modding Streaming", StringComparison.Ordinal) < 0 || sideBare.IndexOf("[Uncategorised]", StringComparison.Ordinal) < 0)
                     wrong.Add("the Sections side: " + side);
                 using (System.Drawing.Bitmap shot = mainframe.PictureToggles()) shot.Save(System.IO.Path.Combine(output, "toggles-sections.png"), System.Drawing.Imaging.ImageFormat.Png);
@@ -463,7 +463,7 @@ namespace CapriDesktop
                 mainframe.CloseToggles();
             }
             if (wrong.Count > 0) throw new Exception("Sections went wrong: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS Sections: a mod's section by id or alias (games, play, work, office), an unknown one Uncategorised; Toggles reads General with its Sections row, then a Sec: fold per section (an empty one has none), then Intros, Screensaver and Pranks; the Sections side lists each section and its apps with Uncategorised last; a drag, or Ctrl and an arrow, moves an app within or across sections and onto an empty one, and moves a section; a rename keeps its id; a removed section's apps go to Uncategorised; Add makes a new one; TOOLS follows (toggles-sections.png)");
+            checks.Add("PASS Sections: a mod's section by id or alias (games, play, work, office), an unknown one Uncategorised; Toggles reads General with its Sections row, then a Sec: fold per section (an empty one has none), then Intros and Screensaver; the Sections side lists each section and its apps with Uncategorised last; a drag, or Ctrl and an arrow, moves an app within or across sections and onto an empty one, and moves a section; a rename keeps its id; a removed section's apps go to Uncategorised; Add makes a new one; TOOLS follows (toggles-sections.png)");
         }
 
         // Kinds: an app mod gets a tile and a row; one plugging into an app sits in that app's row and waits while it is off;

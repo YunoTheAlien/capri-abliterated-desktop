@@ -67,6 +67,7 @@ $resources += ('/resource:' + (Join-Path $root 'assets\cursor.png') + ',Capri.Cu
 $resources += ('/resource:' + (Join-Path $root 'assets\words\common-words.txt') + ',Capri.CommonWords.txt')
 $resources += ('/resource:' + (Join-Path $root 'assets\mod-fixes.json') + ',Capri.ModFixes.json')
 $resources += Get-ChildItem -LiteralPath (Join-Path $root 'assets\tool-icons') -Filter '*.png' | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.ToolIcon.' + $_.Name }
+$resources += Get-ChildItem -LiteralPath (Join-Path $root 'assets\armour') -Filter '*.png' | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Capri.Armour.' + $_.Name }
 # Her own art's anchors for wearables, once they are made.
 $ownAnchors = Join-Path $root 'assets\anchors.json'
 if (Test-Path -LiteralPath $ownAnchors) { $resources += ('/resource:' + $ownAnchors + ',Capri.Anchors.json') }
@@ -334,6 +335,7 @@ $sources = @(
     'Fits',
     'FolderHold',
     'FollowUps',
+    'ReplyQueue',
     'Fonts',
     'Frames',
     'FreeKeyChecks',
@@ -437,6 +439,8 @@ $sources = @(
     'MainframeToggles',
     'MainframeModOptions',
     'MainframeTools',
+    'Armour',
+    'SettingsGroups',
     'MainframeBudget',
     'MainframeBorder',
     'MainframeWearables',
@@ -467,6 +471,10 @@ $sources = @(
     'SkillsTool',
     'SkillsLessons',
     'OfflineGame',
+    'OfflineSurvey',
+    'OfflineGoals',
+    'OfflineWatch',
+    'LearnFromMe',
     'OfflineMap',
     'OfflineProduction',
     'OfflineMissions',

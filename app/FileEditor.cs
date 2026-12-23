@@ -119,7 +119,7 @@ namespace CapriDesktop
         {
             forcedScale = scale;
             forcedArt = art;
-            Text = personalities ? "Capri personality editor" : "Capri file editor";
+            Text = personalities ? "DesktopNeon personality editor" : "DesktopNeon file editor";
             FormBorderStyle = FormBorderStyle.None;
             Neon.NeverFullScreen(this);
             ShowInTaskbar = false;
@@ -1797,7 +1797,7 @@ namespace CapriDesktop
                 box.Select(0, 0);
                 loading = false;
                 shown = doc;
-                Text = doc.Name + " - Capri";
+                Text = doc.Name + " - DesktopNeon";
                 box.AccessibleName = doc.Name;
                 Tell(doc);
                 if (panel.Resting) box.Focus();
@@ -2362,7 +2362,7 @@ namespace CapriDesktop
 
             internal Frost()
             {
-                Text = "Capri file editor blur";
+                Text = "DesktopNeon file editor blur";
                 FormBorderStyle = FormBorderStyle.None;
                 ShowInTaskbar = false;
                 StartPosition = FormStartPosition.Manual;

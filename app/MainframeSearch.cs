@@ -20,7 +20,7 @@ namespace CapriDesktop
 
         private void BuildSearch()
         {
-            settingsSearch = Input(446, 20, 200, 22);
+            settingsSearch = Input(446, 20, 184, 22);
             settingsSearch.Cue = "Search settings";
             settingsSearch.Box.AccessibleName = "Search settings";
             settingsSearch.Box.AccessibleDescription = "Type part of a setting's name; Enter goes to the first";
@@ -154,6 +154,8 @@ namespace CapriDesktop
             if (control == null || !panelOf.ContainsKey(control)) return;
             HideSearch();
             if (!paged) ShowSettings(true);
+            Group holder = GroupsOn ? GroupOf(control) : null;
+            if (holder != null && holder != pickedGroup) PickGroup(holder);
             if (panelOf[control].Folded) ToggleFold(panelOf[control]);
             int top = StackTop(control);
             ScrollPage(Math.Max(0, top - pageView / 3));
@@ -167,7 +169,7 @@ namespace CapriDesktop
             }
             Panel panel = panelOf[control];
             searchMark.BackColor = Cyan;
-            searchMark.Bounds = new Rectangle(Scaled(28 + panel.Column * Column), control.Bottom + Scaled(2), Scaled(328), Math.Max(2, Scaled(2)));
+            searchMark.Bounds = GroupsOn ? new Rectangle(Scaled(28 + NamesRight), control.Bottom + Scaled(2), Scaled(328 + Column - NamesRight), Math.Max(2, Scaled(2))) : new Rectangle(Scaled(28 + panel.Column * Column), control.Bottom + Scaled(2), Scaled(328), Math.Max(2, Scaled(2)));
             searchMark.Visible = true;
             searchMark.BringToFront();
             searchFade.Stop();

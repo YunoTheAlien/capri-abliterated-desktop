@@ -17,8 +17,8 @@ namespace CapriDesktop
         internal const string Store = "the Microsoft Store";
         // The TaskId of the startup task in her package manifest.
         internal const string StartupId = "CapriStartup";
-        internal const string StartupRefused = "Windows has Capri turned off under Startup apps. Turn her on in Settings > Apps > Startup.";
-        internal const string StartupStuck = "Windows wouldn't change Capri's startup task.";
+        internal const string StartupRefused = "Windows has DesktopNeon turned off under Startup apps. Turn her on in Settings > Apps > Startup.";
+        internal const string StartupStuck = "Windows wouldn't change DesktopNeon's startup task.";
         private const int TooSmall = 122;
         // A call into Windows gets this long, so a stuck one can't hold her window up.
         private const int Patience = 2000;

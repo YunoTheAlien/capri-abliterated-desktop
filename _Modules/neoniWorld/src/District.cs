@@ -18,8 +18,8 @@ record Lot(string Name,int X,int Z,int W,int D,bool North=false,int Tint=0,strin
     public bool Near(float x,float z,float r=2)=>Abs(MidX-x)<W*.5f+r&&Abs(MidZ-z)<D*.5f+r;
 }
 static class District {
-    internal const int CherryView=8;
-    public static readonly string[] Views=["Market","Neoni House","Mill","River","East Green","Pine lane","Willow lane","Town map","Cherry","Mines"];
+    internal const int CherryView=8,KoraView=10;
+    public static readonly string[] Views=["Market","Neoni House","Mill","River","East Green","Pine lane","Willow lane","Town map","Cherry","Mines","Kora"];
     // The test map preserves the native household order. Each address has its own rear garden.
     public static readonly Lot[] Lots=[
         new("Cedar mill",0,0,18,10),new("Mulberry joinery",30,3,9,7,false,2),new("Lee’s smithy",-33,1,9,7,false,1),
@@ -89,6 +89,7 @@ static class District {
             5=>(-27,2,-68,57,.16f,.84f),6=>(-27,2,116,57,3.35f,.83f),
             7=>(-18,0,22,337,0,1.315f),8=>(13,1.09f,37.7f,2.7f,.28f,.13f),
             9=>(-132,8,-8,51,1.34f,.53f),
+            KoraView=>(13,1.147f,37.7f,2.52f,0,.015f),
             _=>(13,2.14f,33.6f,13.7f,.4f,.48f)
         };
         c.Span=size*Max(1,1.48f/ratio);c.At=new(x,y,z);c.Elevation=tilt;c.Angle=spin;

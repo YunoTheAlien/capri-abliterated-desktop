@@ -145,7 +145,7 @@ namespace CapriDesktop
         void AddSlider(string name, string[] steps, int at, Action<int> changed);
         void Add(string item, string name, bool on, Action<bool> changed);
         void AddSlider(string item, string name, string[] steps, int at, Action<int> changed);
-        // Called before the first switch: they go in her group of that title (Intros, Screensaver, Pranks) instead of one
+        // Called before the first switch: they go in her group of that title (Intros, Screensaver) instead of one
         // of their own, or, with a section's name, the mod sits in that section. API 10.
         void Join(string title);
     }
@@ -308,6 +308,8 @@ namespace CapriDesktop
         public string Tip;
         public Image Picture, Mark;
         public Color NoteColour = Color.Empty;
+        // Struck: its words dim with a line through them, for one done with but kept. API 37.
+        public bool Struck;
     }
 #endif
 
@@ -843,7 +845,8 @@ namespace CapriDesktop
     {
         // API 35 adds signed BlockPlacer artwork to the API 34 native package.
         // API 36 installs separately signed native House, Town and World games.
-        internal const int Api = 36;
+        // API 37 adds CapriRow.Struck: a row dimmed with a line through it, kept once done with.
+        internal const int Api = 37;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =
@@ -865,7 +868,7 @@ namespace CapriDesktop
             { "lines", "have her brains grow more lines for this mod's own moments, kept apart from hers" },
             { "slots", "take over parts of her files, the same as a drop-in pack" },
             { "pet", "charge for her food, add to her Tamagotchi menu, and see when she was fed" },
-            { "models", "fetch OpenSCAD (22 MB, from its own site) and make 3D models with it on this PC" },
+            { "models", "fetch OpenSCAD, a free program that builds 3D models from written shapes (22 MB, from its own site), and make 3D models with it on this PC" },
             { "books", "read the words of PDF books you pick for it, on this PC" },
             { "web", "show a page of its own in a window, made only of its own files, with no way to the internet" }
         };

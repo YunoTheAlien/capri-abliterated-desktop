@@ -911,8 +911,8 @@ namespace CapriDesktop
             more.Focus();
             string modPage = TabWalk(1, 12);
             Strike(Keys.H);
-            if (main != "TOOLS MAIN" || mainBack != "MAIN TOOLS" || setupWalk != "BRAIN FALLBACK CONVERSATION BRAIN VOICE" || fromTitle != "MAIN" || page != "YOU VOICE SOUNDS CLIPS MOVES GAMES WEATHER GENERAL SETTINGS CHARACTER " + saverSection + "DOOMSCROLL WATCH CALENDAR BRAIN KEYS DANGER ZONE"
-                || pageBack != "DANGER ZONE KEYS BRAIN CALENDAR WATCH DOOMSCROLL " + saverSection + "CHARACTER GENERAL SETTINGS WEATHER GAMES MOVES CLIPS SOUNDS VOICE YOU" || fromMiddle != "GAMES" || !first || modPage != "MODS INSTALLED COLORS")
+            if (main != "TOOLS MAIN" || mainBack != "MAIN TOOLS" || setupWalk != "BRAIN FALLBACK CONVERSATION BRAIN VOICE" || fromTitle != "MAIN" || page != "YOU VOICE SOUNDS CLIPS MOVES GAMES WEATHER GENERAL SETTINGS CHARACTER " + saverSection + ChatPanelName + " CALENDAR BRAIN KEYS DANGER ZONE"
+                || pageBack != "DANGER ZONE KEYS BRAIN CALENDAR " + ChatPanelName + " " + saverSection + "CHARACTER GENERAL SETTINGS WEATHER GAMES MOVES CLIPS SOUNDS VOICE YOU" || fromMiddle != "GAMES" || !first || modPage != "MODS INSTALLED COLORS")
                 throw new Exception("Tab between her Mainframe's sections went wrong: main " + main + " / back " + mainBack + " / SETUP " + setupWalk + " / from the title " + fromTitle + " / Settings " + page + " / back " + pageBack + " / from Dance to music " + fromMiddle + ", first " + first + " / Mods " + modPage);
             checks.Add("PASS Mainframe Tab and Shift+Tab: Tab jumps to the first option of the next section and Shift+Tab to the one before, TOOLS and MAIN on her main page, BRAIN, FALLBACK, CONVERSATION BRAIN and VOICE on SETUP, YOU, VOICE, SOUNDS, CLIPS and on through both columns of Settings, and MODS, INSTALLED, COLORS on Mods, wrapping at either end");
         }
@@ -1014,7 +1014,7 @@ namespace CapriDesktop
             Press(bubble, -toward);
             bool movedBack = bubble.Value == was && capri.BubbleTime == was;
             Strike(Keys.Down);
-            bool leaves = Held() != bubble && HeldSection() == "BRAIN";
+            bool leaves = Held() != bubble && HeldSection() == ChatPanelName;
             if (!left || !moved || !movedBack || !leaves)
                 throw new Exception("Her Mainframe's slider keys went wrong: left to the slider " + left + ", moved " + moved + ", moved back " + movedBack + ", Down leaves it " + leaves);
             checks.Add("PASS Mainframe slider keys: Left and Right are left to the slider with the keyboard, which moves a step each way and saves, and Up and Down still move on to the next option");

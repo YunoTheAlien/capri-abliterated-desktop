@@ -889,7 +889,35 @@ namespace CapriDesktop
 
         // Every plug-in installed, each read from its kept zip; one whose zip no longer matches the hash it was approved
         // by is marked Changed, so nothing of it runs until they say yes again.
-        internal List<PluginInfo> InstalledPlugins() { lock (pluginGate) return PluginsRead(); }
+        internal List<PluginInfo> InstalledPlugins()
+        {
+            lock (pluginGate)
+            {
+                int writes = pluginWrites;
+                List<PluginInfo> read = PluginsRead();
+                pluginsKept = new PluginsKept { All = new List<PluginInfo>(read), Writes = writes };
+                return read;
+            }
+        }
+
+        // The last whole read and the write it was read after, so her window can list her plug-ins without opening every
+        // package: that read held it 2.3 s on a slow disk.
+        private sealed class PluginsKept { internal List<PluginInfo> All; internal int Writes; }
+        private volatile PluginsKept pluginsKept;
+
+        // The last read while no plug-in was written since it, else null.
+        internal List<PluginInfo> PluginsKeptNow()
+        {
+            PluginsKept kept = pluginsKept;
+            return kept != null && kept.Writes == PluginWrites ? new List<PluginInfo>(kept.All) : null;
+        }
+
+        // The last read, a write since or not; null before the first.
+        internal List<PluginInfo> PluginsLastRead()
+        {
+            PluginsKept kept = pluginsKept;
+            return kept == null ? null : new List<PluginInfo>(kept.All);
+        }
 
         private List<PluginInfo> PluginsRead()
         {

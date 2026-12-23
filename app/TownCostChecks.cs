@@ -52,9 +52,7 @@ namespace CapriDesktop
                 if (!mainframe.ImportMod(town)) throw new Exception("Neoni was refused: " + mainframe.ModStatusText);
                 for (int i = 0; i < 200 && mods.PetId != "neoni"; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                 if (mods.Pet == null) throw new Exception("Neoni didn't start");
-                Mainframe.Tool dive = mainframe.Tools().Find(t => t.Short == "Neoni Dive");
-                if (dive == null) throw new Exception("Dive isn't in her tools");
-                dive.Open();
+                OpenDive();
                 Application.DoEvents();
                 DiveWindow form = null;
                 foreach (Form f in Application.OpenForms) if (f is DiveWindow) form = (DiveWindow)f;

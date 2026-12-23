@@ -53,7 +53,7 @@ namespace CapriDesktop
             // re-enable external services or change security as a side effect of undo.
             bool reversible = slider
                 ? Regex.IsMatch(name, @"^(size|wander|pop_ins|volume|voice_speed|replies|bubble|voice_pitch|sounds|reply_limit|game_comments|chime_volume|mic_sensitivity)$")
-                : Regex.IsMatch(name, @"^(head_pats|sit_on_windows|always_on_top|legacy_stand|dance_to_music|follow_ups|glitch_in|chimes|chime_sent|chime_heard|chime_listening)$");
+                : Regex.IsMatch(name, @"^(sit_on_windows|always_on_top|legacy_stand|dance_to_music|follow_ups|glitch_in|chimes|chime_sent|chime_heard|chime_listening)$");
             return Add(new Entry { Label = name.Replace('_', ' ') + (slider ? " " + before + " → " + after : after == 1 ? " on" : " off"),
                 Setting = reversible ? name : null, Slider = slider, Before = before, After = after });
         }
@@ -135,12 +135,12 @@ namespace CapriDesktop
                 Hands.SetSetting = delegate(string name, bool value) { pats = value; return null; };
                 Hands.LevelOf = delegate { return size; };
                 Hands.SetLevel = delegate(string name, int value) { size = value; return null; };
-                Hands.Do("capri_settings", new ToolArguments { Name = "head_pats", Action = "on" });
+                Hands.Do("capri_settings", new ToolArguments { Name = "legacy_stand", Action = "on" });
                 int id = sequence;
-                if (!pats || !List(0).Contains("head pats on")) throw new Exception("Missing action");
+                if (!pats || !List(0).Contains("legacy stand on")) throw new Exception("Missing action");
                 Hands.Do("capri_settings", new ToolArguments { Name = "size", Action = "set", Level = "up" });
                 int second = sequence;
-                if (size != 3 || second == id || !List(second).Contains("head pats")) throw new Exception("History order");
+                if (size != 3 || second == id || !List(second).Contains("legacy stand")) throw new Exception("History order");
                 if (!Undo(id, null).StartsWith("Undid") || pats || size != 3 || Undo(id, null) != "Undo unavailable") throw new Exception("Selective switch undo");
                 size = 4;
                 if (Undo(second, null) != "Setting changed since" || size != 4) throw new Exception("Newer choice overwritten");

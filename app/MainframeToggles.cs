@@ -25,6 +25,101 @@ namespace CapriDesktop
 
         internal void CloseToggles() { if (toggleSheet != null && !toggleSheet.IsDisposed) toggleSheet.Close(); }
 
+        private PrankSheet prankSheet;
+
+        // Her prank picks, from Toggles' Pranks and Streaming's: one window for both lists.
+        internal void OpenPranks()
+        {
+            if (prankSheet != null && !prankSheet.IsDisposed && prankSheet.Zoom != zoom) prankSheet.Close();
+            if (prankSheet == null || prankSheet.IsDisposed) prankSheet = new PrankSheet(this, SheetZoom(PrankSheet.Wide, PrankSheet.Tall));
+            prankSheet.Sync();
+            if (!prankSheet.Visible) prankSheet.Show(this);
+            prankSheet.Activate();
+        }
+
+        internal void ClosePranks() { if (prankSheet != null && !prankSheet.IsDisposed) prankSheet.Close(); }
+
+        // For the checks: each prank's name with its switches as S1 M0, one pressed, and what crowds the window.
+        internal string PranksText { get { return prankSheet != null && !prankSheet.IsDisposed && prankSheet.Visible ? prankSheet.Shown : null; } }
+
+        internal void PressPrank(string name, bool mood) { if (prankSheet != null && !prankSheet.IsDisposed) prankSheet.Press(name, mood); }
+
+        internal string PranksCrowded() { return prankSheet != null && !prankSheet.IsDisposed ? prankSheet.Crowded() : "no Pranks window"; }
+
+        internal void PicturePranks(string path) { if (prankSheet != null && !prankSheet.IsDisposed) prankSheet.Picture(path); }
+
+        // Every prank with two switches: Stream, what Twitch chat may set off, and Mood, what her mood may.
+        private sealed class PrankSheet : ModSheet
+        {
+            internal const int Wide = 420, Tall = 430, FirstRow = 80, Step = 28, StreamAt = Wide - 180, MoodAt = Wide - 96;
+            private readonly List<KeyValuePair<string, Toggle[]>> rows = new List<KeyValuePair<string, Toggle[]>>();
+            private readonly List<string> names = new List<string>();
+            private bool syncing;
+
+            internal PrankSheet(Mainframe owner, float zoom) : base(owner, zoom, "Pranks", "PRANKS >", Wide, Tall)
+            {
+                Font head = Type(9f * zoom, true);
+                Label stream = Words("Stream", StreamAt, 56, Toggle.Narrow, 18, head, White), mood = Words("Mood", MoodAt, 56, Toggle.Narrow, 18, head, White);
+                stream.TextAlign = mood.TextAlign = ContentAlignment.MiddleCenter;
+                int y = FirstRow;
+                foreach (KeyValuePair<string, string> prank in Companion.PrankList())
+                {
+                    string word = prank.Key, named = prank.Value;
+                    Words(named, 28, y + 3, StreamAt - 36, 18, Font, Rose);
+                    Toggle[] pair = { Pair(named + ", Stream", StreamAt, y, delegate(bool on) { Frame.capri.SetPrank(word, on); }), Pair(named + ", Mood", MoodAt, y, delegate(bool on) { Frame.capri.SetMoodPrank(word, on); }) };
+                    rows.Add(new KeyValuePair<string, Toggle[]>(word, pair));
+                    names.Add(named);
+                    y += Step;
+                }
+                Frame.Fit(this);
+                Sync();
+            }
+
+            private Toggle Pair(string name, int x, int y, Action<bool> set)
+            {
+                Toggle pair = new Toggle { Text = "", Font = Font, Bounds = Box(x, y, Toggle.Narrow, 22), Switch = Toggle.Narrow, AccessibleName = name };
+                pair.CheckedChanged += delegate { if (syncing) return; set(pair.Checked); Sync(); };
+                Controls.Add(pair);
+                return pair;
+            }
+
+            internal void Sync()
+            {
+                if (IsDisposed) return;
+                syncing = true;
+                try
+                {
+                    foreach (KeyValuePair<string, Toggle[]> row in rows)
+                    {
+                        row.Value[0].Checked = Frame.capri.PrankOn(row.Key);
+                        row.Value[1].Checked = Frame.capri.MoodPrankOn(row.Key);
+                    }
+                }
+                finally { syncing = false; }
+            }
+
+            // A prank switched elsewhere (Chaos takes warning signs off) shows when the window comes back up.
+            protected override void OnActivated(EventArgs e) { base.OnActivated(e); Sync(); }
+
+            internal string Shown
+            {
+                get
+                {
+                    List<string> said = new List<string>();
+                    for (int i = 0; i < rows.Count; i++) said.Add(names[i] + " S" + (rows[i].Value[0].Checked ? 1 : 0) + " M" + (rows[i].Value[1].Checked ? 1 : 0));
+                    return string.Join(" | ", said.ToArray());
+                }
+            }
+
+            internal void Press(string name, bool mood)
+            {
+                int at = names.IndexOf(name);
+                if (at < 0) return;
+                Toggle pair = rows[at].Value[mood ? 1 : 0];
+                pair.Checked = !pair.Checked;
+            }
+        }
+
         // For the checks: what the open window shows, a row pressed, a fold opened.
         internal string TogglesText { get { return toggleSheet != null && !toggleSheet.IsDisposed && toggleSheet.Visible ? toggleSheet.Shown : null; } }
 
@@ -161,6 +256,7 @@ namespace CapriDesktop
                 { "Workspace", "Her workspace window. Off hides its tile in TOOLS" },
                 { "Modding", "Make and sort mods. Off hides its tile in TOOLS" },
                 { "Streaming", "Streaming mode and Twitch chat. Off hides its tile in TOOLS" },
+                { "OpenSCAD", "OpenSCAD is a free program that builds 3D models from written shapes. On: she models her 3D prints in it; gets it, 22 MB" },
                 { "Shatter", "The Shatter intro as she starts" },
                 { "Hijack", "The Hijack intro as she starts" },
                 { "Wake", "The Wake intro as she starts" },

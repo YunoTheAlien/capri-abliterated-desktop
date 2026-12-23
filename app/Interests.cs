@@ -224,8 +224,35 @@ namespace CapriDesktop
         }
 
 
-        // Their word from the file, or Gentle. Read fresh so an edit takes without a restart.
+        // Their word as last read, or Gentle until the first read lands. An ask starts a worker read once the last is a
+        // second old, so an edit takes without a restart and her window never waits on the file (2.3 and 3.1 s once).
+        private static volatile string handlingRead;
+        private static int handlingReading;
+        private static long handlingReadAt;
+
         internal static string Handling()
+        {
+            string kept = handlingRead;
+            if (kept == null || System.Diagnostics.Stopwatch.GetTimestamp() - System.Threading.Interlocked.Read(ref handlingReadAt) > System.Diagnostics.Stopwatch.Frequency) ReadHandlingSoon();
+            return kept ?? "Gentle";
+        }
+
+        // One read at a time; also started when the file is laid at her start, so it is there before she is touched.
+        internal static void ReadHandlingSoon()
+        {
+            if (System.Threading.Interlocked.CompareExchange(ref handlingReading, 1, 0) != 0) return;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { handlingRead = HandlingNow(); }
+                finally
+                {
+                    System.Threading.Interlocked.Exchange(ref handlingReadAt, System.Diagnostics.Stopwatch.GetTimestamp());
+                    System.Threading.Interlocked.Exchange(ref handlingReading, 0);
+                }
+            });
+        }
+
+        private static string HandlingNow()
         {
             try
             {

@@ -99,6 +99,9 @@ namespace CapriDesktop
         // Pools of hers this mod says instead, by zone name. Read apart from the rest, since a JSON object
         // with names of its own does not fit a contract with fixed fields.
         internal Dictionary<string, string[]> Zones;
+
+        // A copy for a read kept by its text: its lists are replaced, never changed in place, so they are shared.
+        internal ModFile Copy() { return (ModFile)MemberwiseClone(); }
     }
 
     [DataContract]
@@ -661,7 +664,7 @@ namespace CapriDesktop
                 if (gameId == "neoni-house" && string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase))
                 {
                     var pin = Regex.Match(File.ReadAllText(fixedUp.File), @"(?m)^// house-art: ([a-f0-9]{64})\r?$");
-                    if (!pin.Success || !pictures || !IntactAsset(art, pin.Groups[1].Value))
+                    if (!pin.Success || !pictures || !IntactArt(art, pin.Groups[1].Value))
                         throw new ModException("Missing or changed House interface. Refresh Mods and download again.");
                 }
                 if (ModListing.GameApp(gameId) != null && string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase))
@@ -683,12 +686,17 @@ namespace CapriDesktop
                     // web folder (MapMaker's library).
                     LayData(zip, web);
                 }
-                if (made != null && pictures) LayArt(art, Path.Combine(HomeOf(made.File.Id), made.File.Id + "-data", "art"), made.File.Id);
+                if (made != null && pictures)
+                {
+                    string to = Path.Combine(HomeOf(made.File.Id), made.File.Id + "-data", "art");
+                    if (!TookArtAhead(art, to, made.File.Id)) LayArt(art, to, made.File.Id);
+                }
                 return made;
             }
             finally
             {
                 ModFixes.Done(fixedUp);
+                DropArtAhead(art);
             }
         }
 
@@ -700,17 +708,207 @@ namespace CapriDesktop
         {
             byte[] code = File.ReadAllBytes(launcher);
             string text = Words(code);
+            Dictionary<string, string> art;
+            string digest = GameChecks(id, code, text, archive, out art);
+            string home = Path.Combine(PlaceFor(id, launcher, text), id + "-data");
+            if (TookAhead(archive, code, digest, home)) return;
+            using (FileStream stream = File.OpenRead(archive))
+                LayGame(stream, home, digest, art, id);
+        }
+
+        // The launcher pins its archive, names its game and is on the signed list; the archive is there and in size. The
+        // archive's digest back, its pictures in art.
+        private static string GameChecks(string id, byte[] code, string text, string archive, out Dictionary<string, string> art)
+        {
             Match pin = Regex.Match(text, @"(?m)^// game: ([a-f0-9]{64})\r?$");
             if (!pin.Success || ReadHeader(text).Id != id) throw new ModException("Matching native launcher and game.zip required.");
             if (!OnTrustedList(id, code))
                 throw new ModException("Refresh the official Mods directory to verify " + id + ".");
-            var art = BlockPlacerArt(text);
+            art = BlockPlacerArt(text);
             long limit = art.Count == 0 ? ModDirectory.LargestWeb : ModDirectory.LargestGame;
             if (!File.Exists(archive) || new FileInfo(archive).Length > limit)
                 throw new ModException("The native game archive is missing or too large.");
-            string home = Path.Combine(PlaceFor(id, launcher, text), id + "-data");
-            using (FileStream stream = File.OpenRead(archive))
-                LayGame(stream, home, pin.Groups[1].Value, art, id);
+            return pin.Groups[1].Value;
+        }
+
+        // A native game laid by the worker that downloaded it, by the archive's path (each download has its own folder):
+        // the launcher's hash, the archive's digest and where it was laid.
+        private sealed class LaidAhead { internal string Launcher, Digest, Home; }
+        private readonly Dictionary<string, LaidAhead> laidAhead = new Dictionary<string, LaidAhead>(StringComparer.OrdinalIgnoreCase);
+
+        // The slow part of an import, laid by the worker that downloaded it (a native game held her window 6.6 s). The
+        // import there checks it all again and lays the game unless this laid it from that archive. Listed: her mods then.
+        internal void Ahead(string file, List<Mod> listed)
+        {
+            try
+            {
+                if (!string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase)) return;
+                byte[] code = File.ReadAllBytes(file);
+                string text = Words(code);
+                try { ReadCode(text); }
+                catch (ModException) { return; }
+                BuildAhead(code, text);
+                string id = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
+                string beside = Path.GetDirectoryName(Path.GetFullPath(file));
+                ArtAhead(id, file, text, Path.Combine(beside, ArtZip), listed);
+                string archive = Path.Combine(beside, GameZip);
+                if (ModListing.GameApp(id) == null || !File.Exists(archive) || File.Exists(Path.Combine(beside, WebZip))) return;
+                Dictionary<string, string> art;
+                string digest = GameChecks(id, code, text, archive, out art);
+                string home = Path.Combine(PlaceFor(id, file, text, listed), id + "-data");
+                using (FileStream stream = File.OpenRead(archive))
+                    LayGame(stream, home, digest, art, id);
+                lock (laidAhead)
+                {
+                    if (laidAhead.Count >= 16) laidAhead.Clear();
+                    laidAhead[Path.GetFullPath(archive)] = new LaidAhead { Launcher = HashOf(code), Digest = digest, Home = Path.GetFullPath(home) };
+                }
+            }
+            catch (Exception error)
+            {
+                // Said by the import on her window, which tries again.
+                if (!(error is ModException || error is IOException || error is UnauthorizedAccessException || error is InvalidDataException)) throw;
+            }
+        }
+
+        // A code mod compiled by the download worker (Neoni's took her window about 270 ms), by the file's hash: the import
+        // takes it only for those exact bytes and runs nothing of it sooner. A few at most are kept.
+        private readonly Dictionary<string, Type> builtAhead = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+        private void BuildAhead(byte[] code, string text)
+        {
+#if !CROSS
+            try
+            {
+                CheckPlatform(text);
+                Type built = Build(text);
+                lock (builtAhead)
+                {
+                    if (builtAhead.Count >= 4) builtAhead.Clear();
+                    builtAhead[HashOf(code)] = built;
+                }
+            }
+            catch (ModException) { }
+#endif
+        }
+
+        private Type BuiltAhead(string hash)
+        {
+            Type built;
+            lock (builtAhead)
+            {
+                if (!builtAhead.TryGetValue(hash, out built)) return null;
+                builtAhead.Remove(hash);
+            }
+            return built;
+        }
+
+        // Pictures read and copied by the download worker (Neoni's 623 MB art.zip held her window about 1.4 s), with the
+        // zip's digest then: the import takes the copy only while the file is unchanged and goes to the same place.
+        private sealed class ArtStaged { internal long Length; internal DateTime Written; internal string Digest, To, Staged; }
+        private readonly Dictionary<string, ArtStaged> artAhead = new Dictionary<string, ArtStaged>(StringComparer.OrdinalIgnoreCase);
+        private const string StagedEnd = ".ahead";
+
+        private void ArtAhead(string id, string file, string text, string art, List<Mod> listed)
+        {
+            if (!(id == "neoni" || id == "neoni-house") || !File.Exists(art)) return;
+            try
+            {
+                CheckArt(art);
+                if ((File.GetAttributes(art) & FileAttributes.ReparsePoint) != 0) return;
+                FileInfo seen = new FileInfo(art);
+                string digest;
+                using (var stream = File.OpenRead(art))
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                    digest = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+                string to = Path.GetFullPath(Path.Combine(PlaceFor(id, file, text, listed), id + "-data", "art"));
+                Directory.CreateDirectory(to);
+                string staged = ModWeb.ZipOf(to) + StagedEnd;
+                File.Copy(art, staged, true);
+                ArtStaged had = null;
+                lock (artAhead)
+                {
+                    artAhead.TryGetValue(Path.GetFullPath(art), out had);
+                    artAhead[Path.GetFullPath(art)] = new ArtStaged { Length = seen.Length, Written = seen.LastWriteTimeUtc, Digest = digest, To = to, Staged = staged };
+                }
+                if (had != null && !string.Equals(had.Staged, staged, StringComparison.OrdinalIgnoreCase)) DeleteStaged(had.Staged);
+            }
+            catch (Exception error)
+            {
+                // The import on her window does it all itself.
+                if (!(error is ModException || error is IOException || error is UnauthorizedAccessException || error is InvalidDataException)) throw;
+            }
+        }
+
+        // The staged record, only while the art.zip is the same size and time as when it was read.
+        private ArtStaged StagedFor(string art)
+        {
+            ArtStaged ahead;
+            lock (artAhead)
+                if (!artAhead.TryGetValue(Path.GetFullPath(art), out ahead)) return null;
+            try
+            {
+                FileInfo now = new FileInfo(art);
+                if (!now.Exists || now.Length != ahead.Length || now.LastWriteTimeUtc != ahead.Written ||
+                    (now.Attributes & FileAttributes.ReparsePoint) != 0) return null;
+            }
+            catch (IOException) { return null; }
+            return ahead;
+        }
+
+        private bool IntactArt(string art, string digest)
+        {
+            ArtStaged ahead = StagedFor(art);
+            return ahead != null ? ahead.Digest == digest : IntactAsset(art, digest);
+        }
+
+        private bool TookArtAhead(string art, string to, string id)
+        {
+            if (!(id == "neoni" || id == "neoni-house")) return false;
+            ArtStaged ahead = StagedFor(art);
+            if (ahead == null || !string.Equals(ahead.To, Path.GetFullPath(to), StringComparison.OrdinalIgnoreCase) || !File.Exists(ahead.Staged)) return false;
+            string laid = ModWeb.ZipOf(to);
+            try
+            {
+                if (File.Exists(laid)) File.Delete(laid);
+                File.Move(ahead.Staged, laid);
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            ModWeb.Forget(to);
+            return true;
+        }
+
+        // A staged copy not taken (the import refused, asked no, or laid it itself) goes, so 600 MB is never left behind.
+        private void DropArtAhead(string art)
+        {
+            ArtStaged ahead;
+            lock (artAhead)
+            {
+                string key = Path.GetFullPath(art);
+                if (!artAhead.TryGetValue(key, out ahead)) return;
+                artAhead.Remove(key);
+            }
+            DeleteStaged(ahead.Staged);
+        }
+
+        private static void DeleteStaged(string file)
+        {
+            try { if (File.Exists(file)) File.Delete(file); }
+            catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+            catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+        }
+
+        private bool TookAhead(string archive, byte[] code, string digest, string home)
+        {
+            LaidAhead ahead;
+            lock (laidAhead)
+            {
+                string key = Path.GetFullPath(archive);
+                if (!laidAhead.TryGetValue(key, out ahead)) return false;
+                laidAhead.Remove(key);
+            }
+            return ahead.Launcher == HashOf(code) && ahead.Digest == digest && string.Equals(ahead.Home, Path.GetFullPath(home), StringComparison.OrdinalIgnoreCase);
         }
 
         // Only the trusted launcher may extend the fixed runtime list. Paths in the zip grant no permissions.

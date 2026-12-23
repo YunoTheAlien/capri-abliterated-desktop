@@ -52,6 +52,9 @@ sealed partial class LandView
 
             for(int i=1;i<rig.Length;i++){
                 var j=rig[i];
+                // The rider's head rests against the chest. Only the barrel
+                // and folded legs can reach the ground from this stance.
+                if(kind==Species.Centaur && j.Name=="Head")continue;
                 if(j.Parent!=0 || j.Name is "Barrel" or "Carapace" or "Pelvis" ||
                     j.Name.StartsWith("Coil",StringComparison.Ordinal) || j.Name.StartsWith("Chest",StringComparison.Ordinal))continue;
                 var branch=new List<int>{i};

@@ -21,20 +21,56 @@ namespace CapriDesktop
         // Her screensaver's id as a mod item, the same as its colours' folder name under ADD-ONS.
         internal const string ScreensaverItem = AddonColours.Screensaver;
 
-        private List<Mod> Installed()
+        private List<Mod> Installed() { return Installed(true); }
+
+        // Fresh: the plug-in list read now. Else, on her window: the last read while no plug-in was written since, or the
+        // last read with a fresh one started on a worker and the list filled again once it lands.
+        private List<Mod> Installed(bool fresh)
         {
             Func<List<Mod>> listed = ModsListed;
             List<Mod> rows = new List<Mod>(listed != null ? listed() : capri.ModList.All);
-            foreach (PluginInfo plugin in PluginsNow())
+            foreach (PluginInfo plugin in PluginsNow(fresh))
                 rows.Add(new Mod { File = new ModFile { Id = plugin.Id, Name = plugin.Name ?? plugin.Id, Version = plugin.Version, Author = plugin.Author, Description = plugin.Description }, Path = plugin.Root, Plugin = plugin, On = !plugin.Off, Changed = plugin.Changed || plugin.Stopped });
             return rows;
         }
 
-        private List<PluginInfo> PluginsNow()
+        private List<PluginInfo> PluginsNow(bool fresh)
         {
             Func<List<PluginInfo>> listed = PluginsListed;
-            try { return listed != null ? listed() : capri.ModList.InstalledPlugins(); }
+            try
+            {
+                if (listed != null) return listed();
+                Mods mods = capri.ModList;
+                if (fresh || ModInline || InvokeRequired) return mods.InstalledPlugins();
+                List<PluginInfo> kept = mods.PluginsKeptNow();
+                if (kept != null) return kept;
+                PluginsReadSoon(mods);
+                return mods.PluginsLastRead() ?? new List<PluginInfo>();
+            }
             catch (IOException error) { ModSays("Couldn't read your plug-ins: " + error.Message, true); return new List<PluginInfo>(); }
+        }
+
+        // One worker read of the plug-in list at a time. The list is filled again only when that read is still current, so
+        // a read that is behind again at once never fills it in a loop.
+        private int pluginsReading;
+
+        private void PluginsReadSoon(Mods mods)
+        {
+            if (System.Threading.Interlocked.CompareExchange(ref pluginsReading, 1, 0) != 0) return;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                string problem = null;
+                try { mods.InstalledPlugins(); }
+                catch (IOException error) { problem = error.Message; }
+                catch (UnauthorizedAccessException error) { problem = error.Message; }
+                finally { System.Threading.Interlocked.Exchange(ref pluginsReading, 0); }
+                Clock.PostTo(this, "the plug-in list read", delegate
+                {
+                    if (IsDisposed || mods != capri.ModList) return;
+                    if (problem != null) ModSays("Couldn't read your plug-ins: " + problem, true);
+                    else if (mods.PluginsKeptNow() != null) FillMods();
+                });
+            });
         }
 
         // What a plug-in's row says under its name: that it is a plug-in, where it runs, its tools, who made it and what for.

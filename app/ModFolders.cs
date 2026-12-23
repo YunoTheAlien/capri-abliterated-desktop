@@ -199,10 +199,13 @@ namespace CapriDesktop
 
         // Where an imported mod goes: one dropped at the top stays there until her next start; else beside the installed one of
         // that id, so an update replaces it, else its type's folder.
-        internal string PlaceFor(string id, string file, string text)
+        internal string PlaceFor(string id, string file, string text) { return PlaceFor(id, file, text, All); }
+
+        // The same from her mods as listed earlier, for a worker, which never reads her live list.
+        internal string PlaceFor(string id, string file, string text, List<Mod> listed)
         {
             if (string.Equals(Path.GetFullPath(Path.GetDirectoryName(file)).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)) return folder;
-            Mod had = All == null ? null : All.Find(one => string.Equals(one.File.Id, id, StringComparison.OrdinalIgnoreCase));
+            Mod had = listed == null ? null : listed.Find(one => string.Equals(one.File.Id, id, StringComparison.OrdinalIgnoreCase));
             if (had != null && !string.IsNullOrEmpty(had.Path) && File.Exists(had.Path)) return Path.GetDirectoryName(had.Path);
             return HomeFor(file, text);
         }

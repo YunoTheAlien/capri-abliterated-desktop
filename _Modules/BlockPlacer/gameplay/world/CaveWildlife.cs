@@ -44,7 +44,7 @@ public sealed partial class Wildlife
 
     static readonly Species[] crystalFamilies=[MothMouse,Drake,Prowler,Golem,Cerbear,Harpy,Arachne,
         Cinderbell,Ribbonkite,Otter,Siren,Drake,MothMouse];
-    static readonly Species[] lavaFamilies=[Compy,CrestRunner,Raptor,ThreeHorn,ClubTail,PlateBack,
+    public static readonly Species[] lavaFamilies=[Compy,CrestRunner,Raptor,ThreeHorn,ClubTail,PlateBack,
         CrestGrazer,Tyrannosaur,Pachy,LongNeck,SailBack,Raptor];
     // Check only a wild cavern animal crossing a column boundary. Darkness
     // is a shared corridor. A captured companion can follow through any zone.
@@ -87,6 +87,11 @@ public sealed partial class Wildlife
     }
 
     static readonly Species[] lakeFamilies=[Crab,GiantCrab,Alligator];
+    public static Species WeightedPick(Species[] pool,double roll){
+        int total=pool.Sum(RarityWeight),mark=(int)(roll*total);
+        foreach(var kind in pool){mark-=RarityWeight(kind);if(mark<0)return kind;}
+        return pool[^1];
+    }
     List<Animal> CaveFamily(Valley land,int cx,int cz,bool slope){
         List<Animal> family=[];
         int salt=slope?281071:386951;
@@ -142,7 +147,8 @@ public sealed partial class Wildlife
                     patch=site;
                     variant=bank || site==CaveHabitat.Crystal || site==CaveHabitat.Dark && Roll(2)<.5;
                     var pool=bank?lakeFamilies:site==CaveHabitat.Forest?meadow:variant?crystalFamilies:lavaFamilies;
-                    kind=pool[(int)(Roll(bank?569:3)*pool.Length)];
+                    // Owner (row 119): rarer kinds turn up less often underground too, by the same tier weights.
+                    kind=bank?pool[(int)(Roll(569)*pool.Length)]:WeightedPick(pool,Roll(3));
                 }
                 var form=FormOf(kind,variant);
                 var pos=new Vector3(x+.5f,y+1,z+.5f);

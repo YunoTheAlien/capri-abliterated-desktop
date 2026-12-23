@@ -225,14 +225,15 @@ namespace CapriDesktop
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
             try
             {
-                string menu = Path.Combine(Path.Combine(CapriSetup.Program.StartFolder(), CapriSetup.Program.MenuFolder), "Capri.lnk");
-                if (File.Exists(menu) && Same(CapriSetup.Program.LinkTarget(menu) ?? menu, oldExe)) CapriSetup.Program.StartMenu(home);
+                foreach (string menu in new[] { Path.Combine(CapriSetup.Program.StartFolder(), CapriSetup.Program.MenuFolder, CapriSetup.Program.AppLink), Path.Combine(CapriSetup.Program.StartFolder(), CapriSetup.Program.OldMenuFolder, CapriSetup.Program.OldAppLink) })
+                    if (File.Exists(menu) && Same(CapriSetup.Program.LinkTarget(menu) ?? menu, oldExe)) { CapriSetup.Program.StartMenu(home); break; }
             }
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
             try
             {
-                string desk = Path.Combine(CapriSetup.Program.Desktop(), "Capri.lnk");
+                string desk = Path.Combine(CapriSetup.Program.Desktop(), CapriSetup.Program.AppLink), oldDesk = Path.Combine(CapriSetup.Program.Desktop(), CapriSetup.Program.OldAppLink);
                 if (File.Exists(desk) && Same(CapriSetup.Program.LinkTarget(desk) ?? desk, oldExe)) CapriSetup.Program.Shortcut(desk, exe);
+                else if (File.Exists(oldDesk) && Same(CapriSetup.Program.LinkTarget(oldDesk) ?? oldDesk, oldExe) && CapriSetup.Program.Shortcut(desk, exe) == null) File.Delete(oldDesk);
             }
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
             try

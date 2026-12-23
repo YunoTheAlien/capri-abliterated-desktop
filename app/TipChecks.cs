@@ -35,6 +35,14 @@ namespace CapriDesktop
                 LayoutScale(96, 100);
                 SizeMainframe(100);
                 onScreen("Sizing it");
+                // Todo 121: every local brain program named in a menu says what it is on hover.
+                foreach (Companion.BookEntry usual in Companion.UsualProviders)
+                {
+                    string said = Brain.ProgramTip(usual.Name);
+                    if (said == null || !said.StartsWith(usual.Name + " is a free program")) throw new Exception("No hover tip says what " + usual.Name + " is");
+                }
+                if (Brain.ProgramTip("VB-CABLE") == null) throw new Exception("No hover tip says what VB-CABLE is");
+                checks.Add("PASS local brain programs and VB-CABLE explained on hover: " + Companion.UsualProviders.Length + " and 1");
                 int covered = 0;
                 List<string> missing = new List<string>();
                 {

@@ -110,7 +110,9 @@ namespace CapriDesktop
                 if (aimHidden && GameAt(front, now) == 0) aimHidden = false;
             }
             catch (Exception) { aimHidden = false; }
-            Aim(aimHidden);
+            // While she plays a game, her windows let every click through and take no focus the
+            // whole time, so neither her clicks nor theirs land on her and pull the game's focus.
+            Aim(aimHidden || PlayingGame || LearnFromMe.Running);
         }
 
         // The program of the game in front, or 0 when what's in front isn't a game. It's looked at again once a second.

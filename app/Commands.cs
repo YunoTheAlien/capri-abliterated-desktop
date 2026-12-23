@@ -131,7 +131,7 @@ namespace CapriDesktop
             {
                 string[] lines =
                 {
-                    "# Capri commands",
+                    "# DesktopNeon commands",
                     "",
                     Note("Read straight from your words, no AI. Works every time, brain or not."),
                     Note("Rewritten each start. Editing this does nothing."),

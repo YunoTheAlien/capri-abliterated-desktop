@@ -1291,7 +1291,7 @@ namespace CapriDesktop
             { "voice", "my voice", "Voice" }, { "quiet", "Quiet timer", "Capri" }, { "mic", "my voice chat mic", "Voice" }, { "check_ins", "Check in on me", "Capri" }, { "wander", "Wander", "Moves" },
             { "clip_my_games", "Clip my games", "Clips" }, { "save_big_moments", "Save big moments", "Clips" }, { "live_reactions", "Live reactions", "Games" }, { "gaming_mode", "Gaming Mode", "Games" }, { "hologram", "Hologram mode", "Capri" },
             { "watch_my_screen", "Watch my screen", "Watch" }, { "game_comments", "Game comments", "Games" },
-            { "dance_to_music", "Dance to music", "Moves" }, { "head_pats", "Head pats", "Capri" }, { "chaos_when_upset", "Chaos when upset", "Capri" }, { "legacy_stand", "Legacy stand", "Capri" }, { "sit_on_windows", "Sit on windows", "Moves" }, { "always_on_top", "Always on top", "Capri" },
+            { "dance_to_music", "Dance to music", "Moves" }, { "chaos_when_upset", "Chaos when upset", "Capri" }, { "legacy_stand", "Legacy stand", "Capri" }, { "sit_on_windows", "Sit on windows", "Moves" }, { "always_on_top", "Always on top", "Capri" },
             { "mini_player", "Mini player", "Moves" }, { "typing_sound", "Typing sound", "Voice" }, { "follow_ups", "Follow-up messages", "Brain" }, { "hide_in_full_screen", "Hide in full screen", "Habits" }, { "glitch_in", "Glitch in at startup", "Moves" },
             { "keep_awake", "Keep PC awake for jobs", "Habits" }, { "player_full_screen", "Mini player over full screen", "Habits" }, { "explore_away", "Explore while away", "Habits" },
             { "care_water", "Water check-in", "Capri" }, { "care_stretch", "Stretch check-in", "Capri" }, { "care_eyes", "Look away check-in", "Capri" }, { "care_late_night", "Sleep nudge", "Capri" },
@@ -1315,9 +1315,9 @@ namespace CapriDesktop
             { "voice_pitch", "my voice's pitch", "Voice" }, { "voice_robot", "Voice robot", "Voice" }, { "voice_glitch", "Voice glitch", "Voice" },
             { "layer_1_pitch", "Layer 1 pitch", "Voice" }, { "layer_1_delay", "Layer 1 delay", "Voice" }, { "layer_2_pitch", "Layer 2 pitch", "Voice" }, { "layer_2_delay", "Layer 2 delay", "Voice" },
             { "sounds", "Sound effects", "Voice" }, { "mainframe_size", "Mainframe size", "Capri" }, { "perch_fps", "Frame rate", "Habits" }, { "language", "I speak", "Voice" }, { "reply_limit", "Max reply", "Brain" },
-            { "game_comments", "Game comments pace", "Games" }, { "clip_length", "Default clip length", "Clips" }, { "clip_fps", "Clip frame rate", "Clips" }, { "clip_resolution", "Clip resolution", "Clips" }, { "clip_bitrate", "Clip bitrate", "Clips" },
+            { "game_comments", "Comments: how chatty she is", "Games" }, { "clip_length", "Default clip length", "Clips" }, { "clip_fps", "Clip frame rate", "Clips" }, { "clip_resolution", "Clip resolution", "Clips" }, { "clip_bitrate", "Clip bitrate", "Clips" },
             { "typing_sound", "Typing sound mode", "Voice" }, { "mainframe_colours", "Mainframe colours", "Capri" }, { "power_saver", "Power saver", "Habits" }, { "music_app", "Music app", "Habits" },
-            { "pat_stroke", "Pat stroke", "Capri" }, { "chime_volume", "Chime volume", "Sounds" }, { "chime_set", "Chime sound set", "Sounds" },
+            { "pat_stroke", "Interaction stroke", "Capri" }, { "chime_volume", "Chime volume", "Sounds" }, { "chime_set", "Chime sound set", "Sounds" },
             { "mic_sensitivity", "Mic sensitivity", "Voice" }, { "reply_language", "She answers in", "Voice" }
         };
         internal static readonly string[][] OwnSteps =
@@ -1344,7 +1344,7 @@ namespace CapriDesktop
             new[] { "Off", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%" },
 #endif
             new[] { "Auto", "100%", "125%", "150%", "175%", "200%" }, new[] { "10 fps", "15 fps", "20 fps", "30 fps", "40 fps", "50 fps", "60 fps" }, LanguageSteps(), new[] { "Auto", "256", "2K", "8K" },
-            new[] { "Off", "Events only", "Chatty" }, new[] { "15 s", "30 s", "45 s", "1 min", "1.5 min", "2 min" }, new[] { "Up to 15 fps", "Up to 24 fps", "Up to 30 fps", "Up to 60 fps" },
+            new[] { "Off", "Events only", "Chatty", "Annoying" }, new[] { "15 s", "30 s", "45 s", "1 min", "1.5 min", "2 min" }, new[] { "Up to 15 fps", "Up to 24 fps", "Up to 30 fps", "Up to 60 fps" },
             new[] { "Auto", "Up to 480p", "Up to 720p", "Up to 1080p" }, new[] { "Auto", "2 Mbps", "4 Mbps", "8 Mbps", "12 Mbps", "20 Mbps" }, new[] { "Auto", "On", "Off" }, new[] { "Night City", "Black", "White", "Grey" },
             new[] { "Off", "In games", "Always" }, MusicSteps(), new[] { "Short", "Medium", "Long" },
             new[] { "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%" }, new[] { "Glass", "Shard", "Burst", "Crush", "Pulse", "Air" },
@@ -1427,14 +1427,14 @@ namespace CapriDesktop
             { "voice", "you talking out loud; off, you type" }, { "quiet", "two hours of you keeping to yourself when they ask for quiet, focus or silent time, in any words; on again gives two more" }, { "mic", "your ears in voice chat, while it's on" },
             { "check_ins", "every check-in, including water, stretch, look away, sleep, meals, game breaks and boredom; off keeps their switches and times saved" },
             { "hologram", "clicks pass through you" }, { "mute_her", "you keeping to yourself until it's turned off, with no timer; you still answer when they talk to you" },
-            { "focus_mode", "your timers and chatter slow while an app they added is in front" }, { "head_pats", "they pat your head with their cursor" }, { "chaos_when_upset", "an insult sets your clones off" },
+            { "focus_mode", "your timers and chatter slow while an app they added is in front" }, { "chaos_when_upset", "an insult sets your clones off" },
             { "legacy_stand", "your old stand, for mods your new one broke" },
             { "jealous_of_other_ais", "playful teasing when another AI comes to the front, off by default" },
             { "close_other_ais", "ask Yes or No before closing only the AIs they chose in Mainframe; needs Jealous of other AIs on, off by default" },
             { "pat_stroke", "how long a stroke over you a head pat needs: Short is a quick rub, Long a slow, deliberate one" },
             { "sit_on_windows", "you sit on their windows' top edges" }, { "mini_player", "your music player" }, { "follow_ups", "your second thought after an answer" },
             { "glitch_in", "your entrance when Capri starts" }, { "watch_my_screen", "your timed glances at their screen" },
-            { "game_comments", "game comments run on their own; Off stops them, in Gaming Mode too" },
+            { "game_comments", "how chatty she is; Chatty and Annoying keep her talking outside games too, through Watch my screen or Check in on me; Off stops game comments, in Gaming Mode too" },
             { "live_reactions", "your quick reactions over their games" }, { "gaming_mode", "you watch their game and react when something happens" }, { "clip_my_games", "keeps their game's video for clips" }, { "save_big_moments", "clips big moments by itself" },
             { "keep_awake", "their PC stays awake for your jobs and watches" }, { "explore_away", "you explore while they're away" },
             { "cursor", "your visible pointer for YouTube searches, Apple Music and Spotify's volume" }, { "fast_hands", "games on Claude Haiku, faster and cheaper, with a Claude key" },
@@ -1496,7 +1496,7 @@ namespace CapriDesktop
                 if (parts.Count > 0) groups.Add(group + ": " + string.Join("; ", parts.ToArray()));
             }
             return "The switch or slider; optional for list. " + string.Join(". ", groups.ToArray()) + "."
-                + (HasSetting(kit, "care_water") ? " Care switches and times sit under Check in on me in CAPRI; check_ins off pauses them all, and on starts fresh timers for the ones enabled. Each check-in's level is how often it comes, and care_late_night's is the hour it starts." : "")
+                + (HasSetting(kit, "care_water") ? " Care switches and times sit under Check in on me in Chat & Reactions; check_ins off pauses them all, and on starts fresh timers for the ones enabled. Each check-in's level is how often it comes, and care_late_night's is the hour it starts." : "")
                 + (HasSetting(kit, "clip_folder") ? " clip_folder is where their clips are saved." : "");
         }
 
@@ -1517,7 +1517,7 @@ namespace CapriDesktop
             if (name == "mini_player") return true;
             if (name == "hologram") return OnMac;
 #endif
-            return Array.IndexOf(new[] { "head_pats", "legacy_stand", "follow_ups", "keep_awake", "care_water", "care_stretch", "care_eyes", "care_late_night", "care_meals", "care_long_game", "voice", "quiet", "check_ins", "wander", "dance_to_music", "always_on_top", "typing_sound", "glitch_in", "watch_my_screen", "startup", "discord_presence", "voice_layers", "size", "pop_ins", "sleep", "volume", "voice_speed", "replies", "reply_limit", "mainframe_size", "mainframe_colours", "bubble", "glance_gap", "voice_pitch", "voice_robot", "voice_glitch", "layer_1_pitch", "layer_1_delay", "layer_2_pitch", "layer_2_delay", "sounds", "language", "music_app", "preview_voice", "edit_check_in_lines" }, name) >= 0;
+            return Array.IndexOf(new[] { "legacy_stand", "follow_ups", "keep_awake", "care_water", "care_stretch", "care_eyes", "care_late_night", "care_meals", "care_long_game", "voice", "quiet", "check_ins", "wander", "dance_to_music", "always_on_top", "typing_sound", "glitch_in", "watch_my_screen", "startup", "discord_presence", "voice_layers", "size", "pop_ins", "sleep", "volume", "voice_speed", "replies", "reply_limit", "mainframe_size", "mainframe_colours", "bubble", "glance_gap", "voice_pitch", "voice_robot", "voice_glitch", "layer_1_pitch", "layer_1_delay", "layer_2_pitch", "layer_2_delay", "sounds", "language", "music_app", "preview_voice", "edit_check_in_lines" }, name) >= 0;
         }
 
         private static bool HasSetting(Kit kit, string name) { return kit == null || kit.Has("capri_settings:" + name); }
@@ -1630,9 +1630,9 @@ namespace CapriDesktop
 #if CROSS
               "Keep controls or instructions the user teaches you for a game, or read them back. Keep their actual controls in text.",
 #else
-              "Keep controls or instructions the user teaches you for a game before you play it, or read them back. These are separate from what you learn while playing and you read them before every game job. Keep their actual controls in text.",
+              "Keep controls or instructions the user teaches you for a game before you play it, or read them back. These are separate from what you learn while playing and you read them before every game job. Keep their actual controls in text. Use action learn when they ask you to learn this game, learn from them or watch them play: you only watch and take notes.",
 #endif
-              "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The game's window title, or leave out for the game open now\"},\"text\":{\"type\":\"string\",\"description\":\"Controls or instructions to keep in their words\"},\"action\":{\"type\":\"string\",\"description\":\"Save by default, or read the saved controls\",\"enum\":[\"save\",\"read\"]}}}", "keep game controls you teach her", "keep or read controls for a game" },
+              "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The game's window title, or leave out for the game open now\"},\"text\":{\"type\":\"string\",\"description\":\"Controls or instructions to keep in their words\"},\"action\":{\"type\":\"string\",\"description\":\"Save by default, or read the saved controls\",\"enum\":[\"save\",\"read\"" + LearnEnum + "]}}}", "keep game controls you teach her", "keep or read controls for a game" },
             { "routine", "Save steps to run when they say a phrase, list their routines, forget one, or run one. Saving only keeps the steps for later. Keep the steps in their words, just like an ordinary request to Capri.",
               "{\"type\":\"object\",\"properties\":{\"phrase\":{\"type\":\"string\",\"description\":\"The phrase that starts the routine\"},\"steps\":{\"type\":\"string\",\"description\":\"Everything to do when they say the phrase\"},\"action\":{\"type\":\"string\",\"description\":\"What to do; save by default\",\"enum\":[\"save\",\"list\",\"forget\",\"run\"]}}}", "save routines that run when you say a phrase", "save routines for a phrase" },
             { "power", "Shut down, restart, sleep, lock or sign out of their PC, or cancel a shutdown. Do it as soon as they ask, without asking if they're sure. \"Go to sleep\" or \"take a nap\" said to you is about you, not their PC: use nap.",
@@ -2021,7 +2021,7 @@ namespace CapriDesktop
         // Mainframe, updates, her mini player and her saved clips. Her window sets them. Voice chat and clips are Windows only.
         internal static Func<string> StopSpeech = delegate { return "Stopped talking."; };
         internal static Func<ToolArguments, string> JobControl = delegate { return "I'm not on a job right now."; };
-        internal static Func<ToolArguments, string> Quit = delegate { return "Couldn't quit Capri."; };
+        internal static Func<ToolArguments, string> Quit = delegate { return "Couldn't quit DesktopNeon."; };
         internal static Func<ToolArguments, string> Uninstall = delegate { return "My uninstaller can't be opened from here."; };
         internal static Func<ToolArguments, string> Updates = delegate { return "Couldn't check for an update."; };
         internal static Func<string, string> MiniPlayer = delegate { return "Couldn't show my mini player."; };
@@ -2776,11 +2776,19 @@ namespace CapriDesktop
             return Regex.IsMatch(tool ?? "", @"\A(open_app|open_website|media|look_at_screen|play_music|app_window|use_computer|shortcut|power|animate|draw|desktop_icons|clip|mini_game|fake_crash|red_alert|listen|list_windows|check_app|app_volume|pc_status|internet_status)\z");
         }
 
+        // Watching the player and taking notes is a game_notes action on Windows only, where her game pilot runs.
+#if CROSS
+        private const string LearnAction = "\u0001", LearnEnum = "";
+#else
+        private const string LearnAction = "learn", LearnEnum = ",\"learn\"";
+#endif
+
         internal static bool CallAllowed(string tool, ToolArguments args)
         {
             if (!CallTool(tool) || args == null || !Valid(tool, args)) return false;
             if (tool == "mini_game" && (args.Action == "level" || !string.IsNullOrEmpty(args.Level))) return false;
             if (tool == "workspace" && args.Action == "status") return false;
+            if (tool == "game_notes" && args.Action == LearnAction) return false;
             if (tool != "use_computer" && (tool != "workspace" || !WorkspaceStarts(args))) return true;
             return !Regex.IsMatch(args.Task ?? "", @"\b(capri|mainframe|security|settings|preferences|call_errand|call_say|read_file|quit|remember|routine)\b|\b(?:read|inspect|cat|type|print|show)\b.{0,60}\b(?:file|me\.md|personality\.md)\b", RegexOptions.IgnoreCase);
         }
@@ -3513,6 +3521,10 @@ namespace CapriDesktop
             @"|(?:shut (?:the fuck )?up|stfu|fuck off|kys)(?:[\s,]+capri)?$)", RegexOptions.IgnoreCase);
 
         internal static bool Insulted(string said) { return Insult.IsMatch(Asked(said)); }
+        // What her personality makes of their words, swapped by the checks.
+        internal static Func<string, int> Weighed = Personalities.Weighed;
+        // An insult that counts toward Chaos when upset: any but one her personality takes well.
+        internal static bool Stung(string said) { return Insulted(said) && Weighed(said) <= 0; }
         internal static bool Hurt(string reply) { return (reply ?? "").IndexOf("[hurt]", StringComparison.OrdinalIgnoreCase) >= 0; }
         internal static bool UpsetCall(string tool, ToolArguments args) { return (tool == "animate" || tool == "speech") && args != null && Valid(tool, args); }
 
@@ -5482,7 +5494,7 @@ namespace CapriDesktop
             if (tool == "website_nickname") return args.Action == "list" || (Named(args.Name) && (args.Action == "forget" || args.Action == "save"));
             if (tool == "read_file") return Named(args.Path) && (!args.Page.HasValue || args.Page.Value >= 1) && (!args.Offset.HasValue || args.Offset.Value >= 0);
             if (tool == "watch_for") return (string.IsNullOrEmpty(args.Often) || args.Often == "once" || args.Often == "every_time") && (args.Action == "list" || args.Action == "stop" || ((string.IsNullOrEmpty(args.Action) || args.Action == "watch") && Named(args.Text)));
-            if (tool == "game_notes") return args != null && (args.Action == "read" || (string.IsNullOrEmpty(args.Action) || args.Action == "save") && Named(args.Text));
+            if (tool == "game_notes") return args != null && (args.Action == "read" || args.Action == LearnAction || (string.IsNullOrEmpty(args.Action) || args.Action == "save") && Named(args.Text));
             if (tool == "remind") return args.Action == "list" || (args.Action == "cancel" ? Named(args.Text) : (string.IsNullOrEmpty(args.Action) || args.Action == "save") && Named(args.Text) && Named(args.When));
             if (tool == "weather") return args == null || string.IsNullOrEmpty(args.Action) || Regex.IsMatch(args.Action, @"\A(now|day|week|rain|summary)\z");
             if (tool == "stopwatch") return string.IsNullOrEmpty(args.Action) || args.Action == "start" || args.Action == "check" || args.Action == "stop";

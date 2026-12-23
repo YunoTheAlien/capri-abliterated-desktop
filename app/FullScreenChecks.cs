@@ -27,6 +27,7 @@ namespace CapriDesktop
                 new KeyValuePair<string, Func<Form>>("Mix", delegate { return new MixSheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("Custom colours", delegate { return new ColourSheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("Toggles", delegate { return new ToggleSheet(this, 1f, capri.TogglesMenu); }),
+                new KeyValuePair<string, Func<Form>>("Pranks", delegate { return new PrankSheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("Make a mod", delegate { return new ModHelperSheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("Streaming", delegate { return new StreamingSheet(this, 1f, capri.StreamMenu, null); }),
                 new KeyValuePair<string, Func<Form>>("Her GIFs", delegate { return new GifSheet(this, 1f); }),

@@ -52,7 +52,7 @@ namespace CapriDesktop
         }
 
 #if CHECKS
-        // Every switch, key and slider in Toggles pressed and put back: none opens a window (a plug-in's options aside),
+        // Every switch, key and slider in Toggles pressed and put back: none opens a window (a plug-in's options and Pranks aside),
         // enters a mode or starts anything. The Tamagotchi's key shows a slider per need.
         private void SmokeTogglesInert(System.Collections.Generic.List<string> checks)
         {
@@ -63,8 +63,8 @@ namespace CapriDesktop
             {
                 System.Collections.Generic.List<string> windows = new System.Collections.Generic.List<string>();
                 foreach (Form one in Application.OpenForms)
-                    // A plug-in's options (its cog's window) are what its key is for.
-                    if (one.Visible && !before.Contains(one) && !(one is Overlay) && !(one is ToolStripDropDown) && one.GetType().Name != "OverridesSheet") windows.Add(one.GetType().Name + " " + one.Text);
+                    // A plug-in's options (its cog's window) and the prank picks are what their keys are for.
+                    if (one.Visible && !before.Contains(one) && !(one is Overlay) && !(one is ToolStripDropDown) && one.GetType().Name != "OverridesSheet" && one.GetType().Name != "PrankSheet") windows.Add(one.GetType().Name + " " + one.Text);
                 windows.Sort();
                 return "Tamagotchi mode " + mainframe.PetShown + ", docked " + petDocked + ", capture window " + (streamWindow != null && !streamWindow.IsDisposed) + ", new windows [" + string.Join(", ", windows.ToArray()) + "]";
             };
@@ -87,7 +87,7 @@ namespace CapriDesktop
             }
             tidy();
             if (wrong.Count > 0) throw new Exception("Toggles did more than set: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS every switch, key and slider in Toggles, pressed and put back, opens no window, enters no mode and starts nothing; only a plug-in's key opens its options");
+            checks.Add("PASS every switch, key and slider in Toggles, pressed and put back, opens no window, enters no mode and starts nothing; only a plug-in's key opens its options, and Pranks its picks");
             checks.Add(running ? "PASS the Tamagotchi's row: its key shows " + pet + ", and never Tamagotchi mode" : "LIMIT the Tamagotchi's row: no pet game on in this folder, so no row to press");
         }
 #endif

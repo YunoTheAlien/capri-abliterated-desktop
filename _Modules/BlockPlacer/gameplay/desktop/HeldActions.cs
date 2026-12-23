@@ -74,7 +74,11 @@ public sealed partial class WorkshopWindow
     string? UseAt(Contact h,bool build){
         var item=Walker.Held();
         int duration=UseDelay();
-        var message=Walker.Place(Land,build,journey!.Players[NeonSeat?0:1],SavedDesign);
+        // What this right-click gathers lands on the ground as its drop, to pick up with Pick up.
+        string? message;
+        Walker.HandToGround=true;
+        try{message=Walker.Place(Land,build,journey!.Players[NeonSeat?0:1],SavedDesign);}
+        finally{Walker.HandToGround=false;}
         if(message!=null)return message;
         if(item is Hoe or WateringCan or BuilderHammer || item==Clippers && (Valley.Loose(h.Kind) || h.Kind==JungleTrunk)){
             toolHand.Start(duration);Animate();

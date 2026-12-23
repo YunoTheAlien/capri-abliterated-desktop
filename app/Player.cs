@@ -129,12 +129,22 @@ namespace CapriDesktop
         // The app's name to show: Spotify, Chrome, Media Player, or the program's own name.
         internal static string AppName(string app)
         {
+            if (Ours(app)) return "Music";
             string id = app ?? "";
             for (int i = 0; i < Apps.GetLength(0); i++) if (Regex.IsMatch(id, Apps[i, 0], RegexOptions.IgnoreCase)) return Apps[i, 1];
             Match store = Regex.Match(id, @"^[^!_]*?\.([^.!_]+)_[^!]*!");
             if (store.Success) return store.Groups[1].Value;
             Match file = Regex.Match(id, @"([^\\/]+?)(?:\.exe)?$", RegexOptions.IgnoreCase);
             return file.Success && file.Groups[1].Value.Length > 0 ? file.Groups[1].Value : "your player";
+        }
+
+        // Her own music player plays as this program, an older install's name included: shown as Music, never the file.
+        internal static bool Ours(string app)
+        {
+            Match file = Regex.Match(app ?? "", @"([^\\/!]+?)(?:\.exe)?$", RegexOptions.IgnoreCase);
+            if (!file.Success) return false;
+            if (Regex.IsMatch(file.Groups[1].Value, "^(?:Capri|DesktopNeon)$", RegexOptions.IgnoreCase)) return true;
+            using (Process me = Process.GetCurrentProcess()) return string.Equals(file.Groups[1].Value, me.ProcessName, StringComparison.OrdinalIgnoreCase);
         }
 
         internal static string Program(string app)

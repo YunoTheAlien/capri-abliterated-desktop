@@ -1,7 +1,7 @@
 namespace NeoniWorld;
 partial class Scene {
     const int Cedar=0x663c2d,Plum=0xae4237,Slate=0x46576a,Indigo=0x2d475b,Leaf=0x799d52;
-    public Scene(List<Vertex> vertices,bool portrait,bool fins=true,Looks? look=null,Yards? yards=null,Lot? selected=null){
+    public Scene(List<Vertex> vertices,bool portrait,bool fins=true,Looks? look=null,Yards? yards=null,Lot? selected=null,Stance? kora=null){
         Triangles=vertices;Triangles.Clear();
         plan=new Plan();
         if(portrait){
@@ -15,7 +15,8 @@ partial class Scene {
             yards??=Yards.Start();
             foreach(var h in District.Homes)Property(h,yards,h==selected);
         }
-        Cherry(fins,look??new Looks());
+        if(kora is Stance pose)KoraRig.Shared.Value.Draw(Triangles,pose);
+        else Cherry(fins,look??new Looks());
     }
     void Landscape(){
         Box(5,-1.7f,25,1100,2.4f,650,0x65b7b6,0,11);

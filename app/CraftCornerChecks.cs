@@ -8,8 +8,8 @@ namespace CapriDesktop
 {
     internal sealed partial class Companion
     {
-        // Neoni's Craft Corner: Dive beside the house follow pin, Dive staying open once the house closes, and no
-        // block placer tile while no block placer runs.
+        // Neoni's Craft Corner: her crafts beside the house follow pin, no Dive tile, and no block placer tile while no
+        // block placer runs.
         private void SmokeCraftCorner(List<string> checks, string output)
         {
             List<string> wrong = new List<string>();
@@ -57,20 +57,11 @@ namespace CapriDesktop
                 };
                 if (corner == null) wrong.Add("her Craft Corner didn't open");
                 if (namedTile(corner, "Block placer") != null) wrong.Add("with no block placer, her Craft Corner still had its tile");
-                Control diveTile = namedTile(corner, "Neoni Dive");
-                if (diveTile == null || namedTile(mainframe.ModPageShown, "Follow her") == null) wrong.Add("missing Dive or the house follow pin");
-                else
-                {
-                    typeof(Control).GetMethod("OnClick", hidden).Invoke(diveTile, new object[] { EventArgs.Empty });
-                    mainframe.ModPageShown.Close();
-                    Application.DoEvents();
-                    DiveWindow open = null;
-                    foreach (Form f in Application.OpenForms) if (f is DiveWindow) open = (DiveWindow)f;
-                    if (open == null || !open.Visible) wrong.Add("Dive did not stay open after leaving the house");
-                    else open.Close();
-                }
+                if (namedTile(corner, "Her crafts") == null) wrong.Add("her crafts tile missing");
+                if (namedTile(corner, "Neoni Dive") != null) wrong.Add("her Craft Corner still has a Dive tile");
+                if (namedTile(mainframe.ModPageShown, "Follow her") == null) wrong.Add("the house follow pin missing");
                 if (mainframe.ModPageShown != null) mainframe.ModPageShown.Close();
-                checks.Add((wrong.Count == 0 ? "PASS" : "FAIL") + " craft corner: Dive and the house follow pin there, Dive open after the house closes, no block placer tile without one running" + (wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.ToArray())));
+                checks.Add((wrong.Count == 0 ? "PASS" : "FAIL") + " craft corner: her crafts and the house follow pin there, no Dive tile, no block placer tile without one running" + (wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.ToArray())));
             }
             finally
             {

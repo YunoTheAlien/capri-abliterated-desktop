@@ -1,12 +1,12 @@
 // capri-mod: 1
 // id: neoni
-// name: Neoni (beta)
-// version: 2.113.1
+// name: Neoni House
+// version: 2.117.0
 // author: Yuno
-// description: Her pet game grown into her home: Tamagotchi as it is, and Neoni, her house, where she orders her groceries online, keeps a fridge, cooks, keeps hens and her books, and saves her own pocket money for things she wants.
+// description: Her pet game grown into her home: Tamagotchi as it is, and Neoni House, her home, where she orders her groceries online, keeps a fridge, cooks, keeps hens and her books, and saves her own pocket money for things she wants.
 // permissions: pet, mood, personality, brain, system, models, lines
-// requires: api 33
-// replaces: tamagotchi, neon-town
+// requires: api 37
+// replaces: neoni-house, tamagotchi, neon-town
 // kind: app
 // section: fun
 
@@ -88,11 +88,9 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         // Her free brains: her jobs, prices, judging and lessons come through them, so she asks for them when they're off.
         NeedFree();
         // Her house as one tile beside Tamagotchi's: everything else is a place in it.
-        host.Mainframe.AddTile("Neoni", "house", delegate { if (NeedFree()) ShowHouse(); });
+        host.Mainframe.AddTile("Neoni House", "house", delegate { if (NeedFree()) ShowHouse(); });
         dive = (ICapriDive)host;
         dive.Household(DiveFridge, Icon);
-        dive.Prepare(delegate { HouseArt(); return HerSheet; });
-        host.Mainframe.AddTile("Neoni Dive", "neoni_dive", dive.OpenDive);
         followHer = capri.Store.Flag("follow her", false);
     }
 
@@ -357,9 +355,11 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         while (day.Count > 40) day.RemoveAt(0);
         capri.Store.Set("day", string.Join("|", day.ToArray()));
         if (dayNote != null) capri.Personality.Remove(dayNote);
-        // Her brain hears the latest six; the day list keeps the whole day for her journal.
-        dayNote = "Your day at home in Neoni so far: " + string.Join("; ", day.GetRange(Math.Max(0, day.Count - 6), Math.Min(6, day.Count)).ToArray()) + ". Talk about it only if they ask how you are or how home is going.";
-        capri.Personality.Add(dayNote);
+        // Her brain hears the latest six; the day list keeps the whole day for her journal. A thing that would name the
+        // app, this mod or anything of theirs stays in her day but out of the note.
+        List<string> told = day.FindAll(Tellable);
+        dayNote = told.Count == 0 ? null : "Your day at home so far: " + string.Join("; ", told.GetRange(Math.Max(0, told.Count - 6), Math.Min(6, told.Count)).ToArray()) + ". Talk about it only if they ask how you are or how home is going.";
+        if (dayNote != null) capri.Personality.Add(dayNote);
     }
 
     // Each week ended by the clock is settled in turn, however many went by while Capri was closed.
@@ -991,6 +991,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
             Dictionary<string, KeyValuePair<double, string>> needs1 = Needs(ReadWork());
             Dictionary<string, double> day1 = WeighDay();
             if (day0.Count == 0 || day1.Count == 0) wrong.Add("her day wasn't weighed: " + day0.Count + " and " + day1.Count + " choices");
+            PlacedChoices(day1, wrong);
             foreach (KeyValuePair<string, KeyValuePair<double, string>> one in needs0)
             {
                 KeyValuePair<double, string> now;
@@ -1618,9 +1619,40 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         return string.Join(";", rows.ToArray());
     }
 
+    // Read-only town view. No catalogue rows, private names, balances,
+    // prices or effect values leave Neoni. Do not call Hens(): it can name
+    // new birds and write the store. Her existing day still owns all changes.
+    private string TownFittings()
+    {
+        int birds = capri.Store.Get("hens", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Length;
+        birds = Math.Max(birds, Level("coop") + 1 + (int)capri.Store.Number("hatched", 0));
+        int jobs = AddedThings().Contains("a soldering station") || Owns("Soldering station") ? 1 << 16 : 0;
+        foreach (Helper helper in Helpers)
+        {
+            int job = Array.IndexOf(HelperJobs, helper.Job);
+            if (job >= 0 && OwnsHelper(helper.Name)) jobs |= 1 << job;
+        }
+        int today = DayNumber(DateTime.Now);
+        var plots = new List<string>();
+        foreach (string[] plant in Bed())
+        {
+            if (plots.Count == GardenSlots) break;
+            int sown;
+            GardenCrop crop = CropOf(plant[0]);
+            if (crop == null || !int.TryParse(plant[1], out sown)) continue;
+            int age = today - sown, days = GrowDays(crop);
+            int phase = age >= days ? 3 : age * 2 >= days ? 2 : 1;
+            plots.Add((Array.IndexOf(Crops, crop) * 3 + phase).ToString(CultureInfo.InvariantCulture));
+        }
+        return string.Format(CultureInfo.InvariantCulture, "1:{0}:{1}:{2}:{3}:{4}:{5}:{6}:{7}:{8}",
+            Level("fridge"), Level("stove"), Level("bed"), Level("craft room"), Level("garden"),
+            Level("coop"), Math.Min(CoopRoom, birds), jobs, string.Join(",", plots.ToArray()));
+    }
+
     // A preview only. The host commits the new rows and the basket receipt together.
     private string DiveFridge(string name, int direction)
     {
+        if (name == "@home-fittings" && direction == 0) return TownFittings();
         List<string[]> fridge = Fridge();
         long now = DateTime.UtcNow.Ticks;
         if (name == "meal")
@@ -2381,7 +2413,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         notebookRead = null;
     }
 
-    private static bool NotebookTitle(string title) { return title == "Ink & Ember > Her journal" || title == "Ink & Ember > Her desires"; }
+    private static bool NotebookTitle(string title) { return title == "Ink & Ember > Her journal" || title == "Ink & Ember > Her desires" || title == "Ink & Ember > Her dreams"; }
 
     private static bool NotebookStale(Control page, bool shownSide, bool sideNow) { return page != null && !page.IsDisposed && page.FindForm() != null && shownSide != sideNow; }
 
@@ -2562,15 +2594,78 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     // her own words for who she is, after its instructions and cut to what fits.
     private string Me { get { return string.IsNullOrWhiteSpace(capri.Name) ? "Capri" : capri.Name; } }
 
-    private string AsHerself(string system)
+    private string AsHerself(string system) { return AsHerself(system, capri.Api >= 25 ? capri.Personality.Who : null); }
+
+    private string AsHerself(string system, string who)
     {
         if (system == null || system.IndexOf(Me, StringComparison.Ordinal) < 0) return system;
-        string who = capri.Api >= 25 ? capri.Personality.Who : null;
         if (string.IsNullOrWhiteSpace(who)) return system;
         // An ask that has her be "you" hears who she is in the same person.
         string about = (system.StartsWith("You are " + Me, StringComparison.Ordinal) ? " Who you are, in your own words: " : " Who " + Me + " is, in her own words: ") + Regex.Replace(who, @"\s+", " ").Trim();
         int room = 3990 - system.Length;
         return room < 200 ? system : system + (about.Length > room ? about.Substring(0, room) : about);
+    }
+
+    // What an ask or a note to an outside brain must never carry, or null: the app's name, its owner online (in the repo's
+    // address), this mod's name or file, a path on their PC or an email address. A news headline naming GitHub is fine.
+    private static string Announces(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return null;
+        foreach (string one in new[] { "DesktopNeon", "Desktop Neon", "YunoTheAlien", "neon-code", "neon-skin" })
+            if (text.IndexOf(one, StringComparison.OrdinalIgnoreCase) >= 0) return "\"" + one + "\"";
+        if (Regex.IsMatch(text, @"(?<![\p{L}\p{N}])Neoni(?![\p{L}\p{N}])", RegexOptions.IgnoreCase)) return "\"Neoni\"";
+        if (Regex.IsMatch(text, @"\b[A-Za-z]:[\\/]|\\\\[A-Za-z]|/users/|/home/", RegexOptions.IgnoreCase)) return "a path";
+        if (Regex.IsMatch(text, @"[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+")) return "an email address";
+        return null;
+    }
+
+    // Their account's and PC's names, read once; checks set their own. A one-letter name can't be told from a word.
+    private static string accountName = Environment.UserName ?? "", pcName = Environment.MachineName ?? "";
+
+    // Their account's or PC's name as a word in one of her own things (a day entry), or null. Only her own things are
+    // read this way: an everyday name ("Will", "Art") is a word in any brain's prose.
+    private static string NamesThem(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return null;
+        if (accountName.Length >= 2 && Regex.IsMatch(text, @"(?<![\p{L}\p{N}])" + Regex.Escape(accountName) + @"(?![\p{L}\p{N}])", RegexOptions.IgnoreCase)) return "their account's name";
+        if (pcName.Length >= 2 && Regex.IsMatch(text, @"(?<![\p{L}\p{N}])" + Regex.Escape(pcName) + @"(?![\p{L}\p{N}])", RegexOptions.IgnoreCase)) return "their PC's name";
+        return null;
+    }
+
+    // One of her own things that may go to a brain: it names nothing of the app's or theirs.
+    private static bool Tellable(string item) { return Announces(item) == null && NamesThem(item) == null; }
+
+    // Her day as it may go to a brain: an entry naming the app or theirs stays in her day, out of every ask and note.
+    private string[] DayTold() { return Array.FindAll(DayDone(), Tellable); }
+
+    // An ask as it goes out: each sentence naming the app or theirs is left out and the rest sent, each reason logged
+    // once a day. Nothing changes when nothing is named.
+    private string Screened(string text)
+    {
+        if (Announces(text) == null) return text;
+        List<string> lines = new List<string>();
+        foreach (string line in text.Split('\n'))
+        {
+            List<string> kept = new List<string>();
+            foreach (string sentence in Regex.Split(line, @"(?<=[.!?])\s+"))
+            {
+                string named = Announces(sentence);
+                if (named == null) kept.Add(sentence); else LeftOut(named);
+            }
+            if (kept.Count > 0) lines.Add(string.Join(" ", kept.ToArray()));
+        }
+        return string.Join("\n", lines.ToArray());
+    }
+
+    // An ask as it goes out: who she is added first, so her own words are screened with the rest.
+    private string[] Outgoing(string system, string question, string who) { return new[] { Screened(AsHerself(system, who)), Screened(question) }; }
+
+    private void LeftOut(string named)
+    {
+        string[] kept = capri.Store.Get("left out", "").Split('~');
+        if (kept[0] == Today && Array.IndexOf(kept, named, 1) >= 0) return;
+        capri.Store.Set("left out", (kept[0] == Today ? string.Join("~", kept) : Today) + "~" + named);
+        capri.Log("Neoni: part of an ask was left out: it named " + named + ".");
     }
 
     private void AskFreely(string system, string question, Action<string> answered, [System.Runtime.CompilerServices.CallerMemberName] string member = "")
@@ -2587,10 +2682,14 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         string what = WhatFor(member);
         // Nothing to ask isn't an ask: no answer comes, so it isn't counted, and what asked carries on.
         if (string.IsNullOrWhiteSpace(question)) { if (answered != null) answered(null, null); return; }
+        // An ask left with nothing to ask once what names the app or theirs is out isn't sent.
+        string[] going = Outgoing(system, question, capri.Api >= 25 ? capri.Personality.Who : null);
+        string told = going[0], asked = going[1];
+        if (string.IsNullOrWhiteSpace(asked)) { if (answered != null) answered(null, null); return; }
         asksOut++;
         // Only her brain map draws her asks as they go.
         if (brainMap) Rethink();
-        capri.Brain.AskFreeBesides(AsHerself(system), question, besides, delegate(string said, string who, long ms)
+        capri.Brain.AskFreeBesides(told, asked, besides, delegate(string said, string who, long ms)
         {
             asksOut = Math.Max(0, asksOut - 1);
             AskLine line = new AskLine { At = DateTime.Now, Who = ShortWho(who), For = what, Ms = ms, Kept = string.IsNullOrWhiteSpace(said) ? "thrown: no answer" : "kept" };
@@ -2859,6 +2958,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
             case "music": return "Music and a dance";
             case "game": return "A game";
             case "desires": return "Her desires";
+            case "dreams": return "Her dreams";
             case "draw": return "Drawing practice";
             case "workshop": return "Her workshop";
             default: return name.Substring(0, 1).ToUpperInvariant() + name.Substring(1);
@@ -3660,7 +3760,6 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     private sealed class PlanView : PictureBox
     {
         internal Neoni Home;
-        private System.Windows.Forms.Timer townFrames;
         private float zoom = 1;
         private PointF offset;
         private Point grabbed;
@@ -3690,18 +3789,6 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
 
         internal PointF Offset { get { return offset; } }
 
-        protected override void OnVisibleChanged(EventArgs e)
-        {
-            base.OnVisibleChanged(e);
-            if (townFrames!=null) townFrames.Enabled=Visible;
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing && townFrames!=null) { townFrames.Dispose(); townFrames=null; }
-            base.Dispose(disposing);
-        }
-
         private void Clamp()
         {
             if (Image == null) return;
@@ -3713,22 +3800,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.Clear(BackColor);
-            if (Home != null && Home.dive.HasTown)
-            {
-                if (townFrames==null)
-                {
-                    townFrames=new System.Windows.Forms.Timer { Interval=32 };
-                    townFrames.Tick+=delegate
-                    {
-                        Form window=FindForm();
-                        if (window!=null && window.WindowState!=FormWindowState.Minimized && window==Form.ActiveForm)
-                            Invalidate();
-                    };
-                    townFrames.Enabled=Visible;
-                }
-                Home.dive.DrawTown(e.Graphics, ClientSize, zoom, ref offset, Home.followHer);
-                return;
-            }
+            // Only this compact interface keeps the painted plan.
             if (Image == null) return;
             if (Home != null && Home.followHer)
                 offset = new PointF(Width / 2f - Home.herAt.X * Shown, Height / 2f - Home.herAt.Y * Shown);
@@ -3756,7 +3828,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
             float now = Shown;
             offset.X = at.X - (at.X - offset.X) * now / was;
             offset.Y = at.Y - (at.Y - offset.Y) * now / was;
-            if (Home == null || !Home.dive.HasTown) Clamp();
+            Clamp();
             Invalidate();
         }
 
@@ -3765,7 +3837,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         {
             offset.X += byX;
             offset.Y += byY;
-            if (Home == null || !Home.dive.HasTown) Clamp();
+            Clamp();
             Invalidate();
         }
 
@@ -3851,28 +3923,28 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
             if (at == 2)
             {
                 List<Project> books = Books();
-                Project journal = Journal(), desires = Desires();
-                return Tiles(font, new[] { "Cookbooks", "Her writing", "Her journal", "Her desires" }, new Image[] {
+                Project journal = Journal(), desires = Desires(), dreams = Dreams();
+                int dreamt = dreams == null ? 0 : dreams.Parts.Count;
+                return Tiles(font, new[] { "Cookbooks", "Her writing", "Her journal", "Her desires", "Her dreams" }, new Image[] {
                         PaneIcon("ink-cookbooks") ?? Bigger(Crop(plan, new Rectangle(3, 57, 22, 9)), 2),
                         PaneIcon("ink-writing") ?? Pixels(PrinterRows, Ink), PaneIcon("ink-journal") ?? Pixels(JournalRows, Ink),
-                        PaneIcon("ink-dreams") ?? Pixels(NoteRows, Ink) },
-                    new[] { recipes.Count + " recipes", OnTheGo(books), (journal == null ? 0 : journal.Parts.Count) + " days", (desires == null ? 0 : desires.Parts.Count) + " requests" },
+                        PaneIcon("wants") ?? Pixels(NoteRows, Ink), PaneIcon("ink-dreams") ?? Pixels(DreamRows, Ink) },
+                    new[] { recipes.Count + " recipes", OnTheGo(books), (journal == null ? 0 : journal.Parts.Count) + " days", (desires == null ? 0 : desires.Parts.Count) + " requests", dreamt + (dreamt == 1 ? " dream" : " dreams") },
                     new Action[] { delegate { Open("Ink & Ember > Cookbooks", delegate { return CookbooksPage(font, -1); }); },
                         delegate { Open("Ink & Ember > Her writing", delegate { return Shelved(font); }); },
                         delegate { Open("Ink & Ember > Her journal", delegate { return JournalPage(font); }); },
-                        delegate { Open("Ink & Ember > Her desires", delegate { return DesiresPage(font); }); } });
+                        delegate { Open("Ink & Ember > Her desires", delegate { return DesiresPage(font); }); },
+                        delegate { Open("Ink & Ember > Her dreams", delegate { return DreamsPage(font); }); } });
             }
             if (at == 3)
             {
                 List<string[]> store = ReadWork()["Store"];
                 int forSale = Crafts().FindAll(one => store.Exists(row => Cell(row, 6) == Path.GetFileName(one.File ?? ""))).Count;
                 Action crafts = delegate { Open("Craft Corner", delegate { return CraftCorner(font, 0); }); };
-                Image town = PaneIcon("craft-dive") ?? PaneIcon("house-craft-corner");
-                string visit = dive.Visiting ? "open" : "visit";
                 if (!capri.Mods.IsRunning(BlockPlacer))
-                    return Tiles(font, new[] { "Her crafts", "Neoni Dive" }, new Image[] { PaneIcon("craft-crafts") ?? Pixels(PrinterRows, Ink), town }, new[] { forSale + " for sale", visit }, new Action[] { crafts, dive.OpenDive });
-                return Tiles(font, new[] { "Her crafts", "Block placer", "Neoni Dive" }, new Image[] { PaneIcon("craft-crafts") ?? Pixels(PrinterRows, Ink), PaneIcon("craft-block-placer") ?? FoxPicture(), town },
-                    new[] { forSale + " for sale", blocksIn ? "she's in" : nativeOpen || blocksOpen ? "open" : "closed", visit }, new Action[] { crafts, delegate { GoInBlocks(false); }, dive.OpenDive });
+                    return Tiles(font, new[] { "Her crafts" }, new Image[] { PaneIcon("craft-crafts") ?? Pixels(PrinterRows, Ink) }, new[] { forSale + " for sale" }, new Action[] { crafts });
+                return Tiles(font, new[] { "Her crafts", "Block placer" }, new Image[] { PaneIcon("craft-crafts") ?? Pixels(PrinterRows, Ink), PaneIcon("craft-block-placer") ?? FoxPicture() },
+                    new[] { forSale + " for sale", blocksIn ? "she's in" : nativeOpen || blocksOpen ? "open" : "closed" }, new Action[] { crafts, delegate { GoInBlocks(false); } });
             }
             if (at == 4)
             {
@@ -3940,7 +4012,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     {
         capri.Mods.SendTo(BlockPlacer, "blockplacer open", hers ? "{\"her\":true,\"ifOpen\":true}" : "{\"her\":true}");
         practiceDue = hers;
-        if (hers) { capri.Log("Neoni: she went into the block placer to build beside them."); AddToDay("built in the block placer"); }
+        if (hers) { capri.Log("Neoni: she went into the block placer to build beside them."); AddToDay("built something out of blocks"); }
     }
 
     // Each round: out again once her time there is up, else asked where she is, so she knows whether its page is up.
@@ -4421,9 +4493,9 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         return all;
     }
 
-    // Her journal and her desires are notebooks of hers, not pieces: off her shelf, Craft Corner and what she counts as on
-    // the go.
-    private static bool Notebook(Project one) { return one.Kind == "journal" || one.Kind == "desires"; }
+    // Her journal, desires and dreams are notebooks of hers, not pieces: off her shelf, Craft Corner and what she counts
+    // as on the go.
+    private static bool Notebook(Project one) { return one.Kind == "journal" || one.Kind == "desires" || one.Kind == "dreams"; }
 
     // The one she is writing now, or null.
     private Project Writing() { return Projects().Find(one => one.State != "finished" && one.Kind != DrawingKind && one.Kind != PrintKind && one.Kind != "article"); }
@@ -5033,7 +5105,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     private static void NotebookSteps(Project one)
     {
         if (one.Kind == "journal") JournalSteps(one);
-        else if (one.Kind == "desires") DesireSteps(one);
+        else if (one.Kind == "desires" || one.Kind == "dreams") DesireSteps(one);
     }
 
     // A notebook unreadable three starts running is set aside as .unreadable in her other side's folder, kept, never on
@@ -5106,7 +5178,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
                 if (had) continue;
                 into.Written.Add(from.Written[k]);
                 into.WrittenIn.Add(at);
-                if (shared && into.Kind == "desires") into.Areas[at].Steps.Add(DesireNote(from.Written[k]));
+                if (shared && (into.Kind == "desires" || into.Kind == "dreams")) into.Areas[at].Steps.Add(DesireNote(from.Written[k]));
             }
             if (shared && into.Kind == "journal") JournalJoined(into.Areas[at], into.WrittenIn.FindAll(one => one == at).Count, closed);
         }
@@ -5268,7 +5340,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         if (!earlier && lived.Count == 0) return;
         if (earlier && wrote.Length == 0) { journal.Areas[at].Steps.ForEach(step => step.Done = true); SaveProject(journal); return; }
         // What this step of the day covers: what she has done since her last passage.
-        string[] dayDone = DayDone();
+        string[] dayDone = DayTold();
         int fromThing = capri.Store.Get("journal lived day", "") == Today ? Math.Min(dayDone.Length, (int)capri.Store.Number("journal lived", 0)) : 0;
         string covers = string.Join("; ", dayDone, fromThing, dayDone.Length - fromThing);
         string stepText = closing ? JournalClose : covers.Length > 0 ? "my day: " + (covers.Length > 120 ? covers.Substring(0, 120) : covers) : JournalStep;
@@ -5278,7 +5350,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
                 : "Write the next passage of today's journal entry, about 80 words, in the first person: what you did and your moments with them since your last passage, and how it felt. ")
             + "Only from the notes given and what you wrote: never add events. " + JournalFrankness(senpai) + "Put the notes in your own words and write no clock times. Reply with the passage only, carrying on from what you wrote.";
         string question = (lived.Count > 0 ? string.Join("\n", lived.ToArray()) + "\n" : "") + (wrote.Length > 0 ? "What you wrote in it so far: " + wrote : "Nothing written in it yet.") + "\nThis passage is the step of the entry: " + stepText + ".";
-        JournalAsk asked = new JournalAsk { Senpai = senpai, Earlier = earlier, Closing = closing, NeedsNow = needsNow, LivedNow = DayDone().Length, Date = journal.Parts[at], StepText = stepText, Lived = lived, Journal = journal };
+        JournalAsk asked = new JournalAsk { Senpai = senpai, Earlier = earlier, Closing = closing, NeedsNow = needsNow, LivedNow = DayTold().Length, Date = journal.Parts[at], StepText = stepText, Lived = lived, Journal = journal };
         asking = true;
         AskFreely(system, question, delegate(string reply) { asking = false; JournalWritten(asked, reply); });
     }
@@ -5384,7 +5456,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     private List<string> JournalNotes()
     {
         List<string> lived = new List<string>();
-        string[] day = DayDone();
+        string[] day = DayTold();
         if (day.Length == 0) return lived;
         int warmth = capri.Mood.Warmth, upset = capri.Mood.Upset, fed = capri.Pet.Stat("fullness"), social = capri.Pet.Stat("social");
         lived.Add("What I did today: " + string.Join("; ", day) + ".");
@@ -5567,10 +5639,212 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
                 wrong.Add("her asks' limits by side: plain journal " + JournalFrankness(false) + "| other journal " + JournalFrankness(true) + "| plain desires " + DesireLimit(false) + " | other desires " + DesireLimit(true));
             wrong.AddRange(NotebookSideChecks());
             wrong.AddRange(NotebookMoveChecks());
+            wrong.AddRange(DesireChecks());
         }
         catch (Exception error) { wrong.Add("threw: " + error.GetType().Name + ": " + error.Message); }
         finally
         {
+            foreach (KeyValuePair<string, string> one in was) if (one.Value == null) capri.Store.Remove(one.Key); else capri.Store.Set(one.Key, one.Value);
+        }
+        return wrong;
+    }
+#endif
+
+#if NEONI_CHECKS
+    // Her desires from what she wanted and didn't get, met requests closed, tries kept past a bad reply, each wait logged
+    // once a day; her dreams a book of its own on each side.
+    private List<string> DesireChecks()
+    {
+        List<string> wrong = new List<string>();
+        string[] keys = { "saving for", "saving seen", "low day", "low seen", "low noted", "low social", "low comfort", "low stimulation", "low cleanliness", "with them on",
+            "cause met want:Check lamp", "cause met need:comfort", "cause met alone:them", "done desires", "done dreams", "desires next try", "dreams next try", "desires whys",
+            "desires written", "desires offered", "bought wants", "notebooks split", "notebooks waiting", "day", "day of", "left out" };
+        Dictionary<string, string> was = new Dictionary<string, string>();
+        foreach (string key in keys) was[key] = capri.Store.Get(key, null);
+        string desires = Path.Combine(WritingFolder, "desires.md"), otherDesires = Path.Combine(OtherNotebooks, "desires.md");
+        string dreams = Path.Combine(WritingFolder, "dreams.md"), otherDreams = Path.Combine(OtherNotebooks, "dreams.md");
+        Dictionary<string, string> files = new Dictionary<string, string>();
+        foreach (string one in new[] { desires, otherDesires, dreams, otherDreams }) files[one] = File.Exists(one) ? File.ReadAllText(one) : null;
+        Func<bool> standWas = sideStandIn;
+        Want lamp = new Want { Name = "Check lamp", Topic = "Home", Price = 100000, Room = "living room" };
+        try
+        {
+            foreach (string one in new[] { desires, otherDesires, dreams, otherDreams }) if (File.Exists(one)) File.Delete(one);
+            foreach (string key in keys) capri.Store.Remove(key);
+            capri.Store.Set("notebooks split", true);
+            sideStandIn = () => false;
+            wants.Add(lamp);
+            DateTime now = DateTime.Today.AddHours(8);
+            string today = Day(now);
+            Func<string, int> fine = need => 80;
+            // No cause, no request.
+            NoteForDesires(fine, false, now);
+            string none;
+            bool quiet = DesireCauses(fine, now).Count == 0 && DesireQuestion(null, DesireCauses(fine, now), now, out none) == null;
+            // The want she saves for out of reach three days is a cause; two days isn't.
+            capri.Store.Set("saving for", "Check lamp");
+            capri.Store.Set("saving seen", "Check lamp|" + Day(now.AddDays(-2)));
+            bool twoDays = DesireCauses(fine, now).Contains("want:Check lamp");
+            capri.Store.Set("saving seen", "Check lamp|" + Day(now.AddDays(-3)));
+            bool threeDays = DesireCauses(fine, now).Contains("want:Check lamp");
+            NoteForDesires(fine, false, now);
+            bool seenKept = capri.Store.Get("saving seen", "") == "Check lamp|" + Day(now.AddDays(-3));
+            if (!quiet || twoDays || !threeDays || !seenKept) wrong.Add("the want she saves for as a cause went wrong: none with no cause " + quiet + ", two days " + twoDays + ", three days " + threeDays + ", its first day kept " + seenKept);
+            capri.Store.Set("saving for", "");
+            NoteForDesires(fine, false, now);
+            // A need low two hours of a day is a cause, an hour and a half isn't; a gap counts no more than ten minutes.
+            Func<string, int> uncomfy = need => need == "comfort" ? 10 : 80;
+            for (int i = 1; i <= 9; i++) NoteForDesires(uncomfy, false, now.AddMinutes(i * 10));
+            bool ninety = DesireCauses(uncomfy, now).Contains("need:comfort");
+            NoteForDesires(uncomfy, false, now.AddMinutes(9 * 10 + 300));
+            bool gap = DesireCauses(uncomfy, now).Contains("need:comfort");
+            for (int i = 1; i <= 2; i++) NoteForDesires(uncomfy, false, now.AddMinutes(390 + i * 10));
+            bool twoHours = DesireCauses(uncomfy, now).Contains("need:comfort");
+            if (ninety || gap || !twoHours) wrong.Add("a low need as a cause went wrong: at 90 minutes " + ninety + ", after a gap " + gap + ", at two hours " + twoHours);
+            // Lonely two days with no time with them is a cause; lonely with them yesterday, or not lonely, isn't.
+            Func<string, int> lonely = need => need == "social" ? 20 : 80;
+            capri.Store.Set("with them on", Day(now.AddDays(-2)));
+            bool alone = DesireCauses(lonely, now).Contains("alone:them") && !DesireCauses(fine, now).Contains("alone:them");
+            capri.Store.Set("with them on", Day(now.AddDays(-1)));
+            bool yesterday = DesireCauses(lonely, now).Contains("alone:them");
+            if (!alone || yesterday) wrong.Add("left alone as a cause went wrong: two days lonely " + alone + ", with them yesterday " + yesterday);
+            capri.Store.Set("with them on", Day(now.AddDays(-2)));
+            // A first write waits for nothing; a cause with no request asks for a new one, with one open adds to it.
+            List<string> causes = DesireCauses(lonely, now);
+            bool firstNoWait = DaysSinceOr("desires", 99) >= 2 && capri.Store.Get("done desires", "") == "";
+            string cause;
+            string asked = DesireQuestion(Desires(), causes, now, out cause);
+            bool newAsk = asked != null && cause == "need:comfort" && asked.Contains("I was uncomfortable for hours today.") && asked.Contains("Make it a new request.");
+            DesireWritten(false, "NEW: A softer chair | My old chair digs into my back, and a soft one would make my evenings so much nicer.", cause);
+            Project book = File.Exists(desires) ? ReadProject(desires) : null;
+            bool keptCause = book != null && book.Areas.Count == 1 && RequestCause(book.Areas[0]) == "need:comfort" && RequestAsked(book.Areas[0]) == Today && !RequestMet(book.Areas[0]);
+            string second = DesireQuestion(Desires(), causes, now, out cause);
+            bool nextCause = second != null && cause == "alone:them" && second.Contains("1. A softer chair") && second.Contains("Make it a new request.");
+            DesireWritten(false, "NEW: Time with them | I would love an evening with them, a film and a blanket, just us two.", cause);
+            string third = DesireQuestion(Desires(), causes, now, out cause);
+            bool adding = third != null && cause == "need:comfort" && third.Contains("Add a note to request 1.");
+            if (!firstNoWait || !newAsk || !keptCause || !nextCause || !adding)
+                wrong.Add("her requests from her causes went wrong: first with no wait " + firstNoWait + ", a new one asked " + newAsk + ", its cause kept " + keptCause + ", the next cause next " + nextCause + ", then a note on the oldest " + adding);
+            // A reply that can't be kept spends no try and no day: she tries again 10 to 30 minutes on, as often as it takes.
+            capri.Store.Remove("done desires");
+            capri.Store.Remove("desires next try");
+            capri.Store.Set("saving for", "");
+            string waitBefore = DesiresWait();
+            DesireWritten(false, "Sure! Here is something.", "need:comfort");
+            bool badKeeps = DaysSinceOr("desires", 99) >= 2;
+            string waitRested = DesiresWait();
+            long until;
+            double restMinutes = long.TryParse(capri.Store.Get("desires next try", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out until) ? (new DateTime(until, DateTimeKind.Utc) - DateTime.UtcNow).TotalMinutes : 0;
+            for (int thrown = 0; thrown < 5; thrown++) { capri.Store.Remove("desires next try"); DesireWritten(false, "No.", "need:comfort"); }
+            capri.Store.Remove("desires next try");
+            string waitAfterFive = DesiresWait();
+            if (waitBefore != null || !badKeeps || waitRested != "her last try came back unusable, so she tries again a little later" || restMinutes < 9.9 || restMinutes > 30.1 || waitAfterFive != null)
+                wrong.Add("a bad reply spent her desires' day: before " + (waitBefore ?? "no wait") + ", day kept " + badKeeps + ", after " + (waitRested ?? "no wait") + " (" + restMinutes.ToString("0.0", CultureInfo.InvariantCulture) + " min), after five thrown and rested " + (waitAfterFive ?? "no wait"));
+            // Her asks name nothing of the app's or theirs: a sentence or day entry that would is left out, each reason
+            // logged once a day, and an ask left empty isn't sent; an everyday word that is their account's name goes.
+            string desireCause;
+            string desireAsk = AsHerself(DesireSystem(false)) + "\n" + (DesireQuestion(Desires(), causes, now, out desireCause) ?? "") + "\n" + AsHerself(DesireSystem(true));
+            string dreamAsk = AsHerself(DreamSystem(false)) + "\n" + DreamNotes(Dreams()) + "\n" + AsHerself(DreamSystem(true));
+            string accountWas = accountName, pcWas = pcName, sentOut, plainOut, dayOut, journalOut, dreamOut;
+            string[] ownWords;
+            int outBefore = asksOut;
+            try
+            {
+                accountName = "Will";
+                pcName = "STUDIO";
+                capri.Store.Remove("left out");
+                sentOut = Screened("You live on DesktopNeon. Write a short note.\nYour notes are in d:/notes/today.txt. Saved to /users/sam/notes too. Mail me at sam@example.com. What would you like?");
+                plainOut = Screened("Will you write about art for the studio today? I will do it. A GitHub repo made the news.");
+                ownWords = Outgoing("You are " + Me + ". Say hello.", "Hello?", "I'm " + Me + ". I live in DesktopNeon. I like tea.");
+                capri.Store.Set("day of", Today);
+                capri.Store.Set("day", "fed my hens|played Will's old guitar|exercised");
+                dayOut = string.Join("; ", DayTold());
+                journalOut = string.Join("\n", JournalNotes().ToArray());
+                dreamOut = DreamNotes(null);
+                AskTold("Say hello.", "Mail me at sam@example.com.", null, null);
+                AskTold("You live on DesktopNeon.", "What would you like?", null, null);
+            }
+            finally { accountName = accountWas; pcName = pcWas; }
+            bool wentOut = asksOut == outBefore + 1, onceEach = capri.Store.Get("left out", "") == Today + "~\"DesktopNeon\"~a path~an email address";
+            asksOut = outBefore;
+            bool herOwn = ownWords[0].IndexOf("DesktopNeon", StringComparison.Ordinal) < 0 && ownWords[0].IndexOf("I like tea.", StringComparison.Ordinal) >= 0;
+            bool dayKept = dayOut == "fed my hens; exercised" && journalOut.Contains("What I did today: fed my hens; exercised.") && dreamOut.Contains("What I did today: fed my hens; exercised.");
+            if (Announces(desireAsk) != null || Announces(dreamAsk) != null || sentOut != "Write a short note.\nWhat would you like?" || !onceEach || !wentOut || !herOwn || !dayKept
+                || plainOut != "Will you write about art for the studio today? I will do it. A GitHub repo made the news." || Announces("Your day at home in Neoni so far.") == null)
+                wrong.Add("an ask to an outside brain named the app or theirs, or lost more than that: desires " + (Announces(desireAsk) ?? "clean") + ", dreams " + (Announces(dreamAsk) ?? "clean") + ", sent \"" + sentOut
+                    + "\", logged " + capri.Store.Get("left out", "") + ", the rest went out " + wentOut + ", who she is screened " + herOwn + ", her day \"" + dayOut + "\" in her journal and dreams " + dayKept + ", everyday words \"" + plainOut + "\"");
+            // Each reason once a day in her store's record, a new one added.
+            capri.Store.Remove("desires whys");
+            DesiresNotWritten("nothing she wanted and didn't get");
+            DesiresNotWritten("nothing she wanted and didn't get");
+            DesiresNotWritten("she wrote in them under two days ago");
+            bool whys = capri.Store.Get("desires whys", "") == Today + "~nothing she wanted and didn't get~she wrote in them under two days ago";
+            if (!whys) wrong.Add("her desires' reasons not kept once a day each: " + capri.Store.Get("desires whys", ""));
+            // Met: time with them closes the request for it, its note added, kept and shown met; the other stays open.
+            NoteForDesires(lonely, true, now.AddMinutes(500));
+            book = ReadProject(desires);
+            int alonePart = book.Areas.FindIndex(area => RequestCause(area) == "alone:them"), chairPart = book.Areas.FindIndex(area => RequestCause(area) == "need:comfort");
+            bool aloneMet = alonePart >= 0 && RequestMet(book.Areas[alonePart]) && RequestCause(book.Areas[alonePart]) == "alone:them" && book.Written.Exists(one => one.StartsWith("We had time together again", StringComparison.Ordinal));
+            bool chairOpen = chairPart >= 0 && !RequestMet(book.Areas[chairPart]);
+            // A need up all day the day after meets its request; one met before it was asked doesn't.
+            capri.Store.Set("cause met need:comfort", Day(now.AddDays(-5)));
+            NoteForDesires(fine, false, now.AddMinutes(510));
+            bool earlyNotMet = !RequestMet(ReadProject(desires).Areas[chairPart]);
+            capri.Store.Set("low day", Day(now.AddDays(-1)));
+            capri.Store.Set("low seen", 90);
+            capri.Store.Set("low comfort", 0);
+            NoteForDesires(fine, false, now.AddMinutes(520));
+            book = ReadProject(desires);
+            bool chairMet = RequestMet(book.Areas[chairPart]) && book.Written.Exists(one => one.StartsWith("I was comfortable again", StringComparison.Ordinal)) && book.Parts.Count == 2;
+            if (!aloneMet || !chairOpen || !earlyNotMet || !chairMet) wrong.Add("a met request not closed and kept: time together " + aloneMet + ", the other open " + chairOpen + ", met before asked left open " + earlyNotMet + ", a need up all day " + chairMet);
+            // The want she saved for bought meets its request.
+            capri.Store.Set("saving for", "Check lamp");
+            capri.Store.Set("saving seen", "Check lamp|" + Day(now.AddDays(-4)));
+            DesireWritten(false, "NEW: The lamp | I have saved and saved for that lamp, and a little help would get me there.", "want:Check lamp");
+            capri.Store.Set("bought wants", "Check lamp|" + Today);
+            NoteForDesires(fine, false, now.AddMinutes(530));
+            book = ReadProject(desires);
+            int lampPart = book.Areas.FindIndex(area => RequestCause(area) == "want:Check lamp");
+            if (lampPart < 0 || !RequestMet(book.Areas[lampPart]) || !book.Written.Exists(one => one.StartsWith("I got Check lamp in the end", StringComparison.Ordinal))) wrong.Add("the want bought didn't meet its request");
+            // Her dreams: a book of its own, on her plain side here and her other side's own there, let go after a side
+            // change, none written or read while held.
+            DreamWritten(false, "NEW: A cottage by the sea | One day I want a little cottage with a garden that runs down to the water.");
+            Project dreamt = File.Exists(dreams) ? ReadProject(dreams) : null;
+            bool plainDream = dreamt != null && dreamt.Kind == "dreams" && dreamt.Parts.Count == 1 && dreamt.Areas.Count == 1 && !File.Exists(otherDreams) && Dreams() != null;
+            DreamWritten(false, "ADD 1: I would paint the door yellow so I could always find my way home.");
+            bool added = ReadProject(dreams).Written.Count == 2;
+            sideStandIn = () => true;
+            DreamWritten(false, "NEW: Learn to bake bread | I would love to bake my own bread, warm and crusty, every Sunday morning.");
+            bool letGo = ReadProject(dreams).Written.Count == 2 && (!File.Exists(otherDreams) || !ReadProject(otherDreams).Parts.Contains("Learn to bake bread"));
+            DreamWritten(true, "NEW: Learn to bake bread | I would love to bake my own bread, warm and crusty, every Sunday morning.");
+            Project otherDreamt = File.Exists(otherDreams) ? ReadProject(otherDreams) : null;
+            bool ownSide = otherDreamt != null && otherDreamt.Parts.Contains("Learn to bake bread") && otherDreamt.Parts.Contains("A cottage by the sea") && !ReadProject(dreams).Parts.Contains("Learn to bake bread");
+            sideStandIn = () => false;
+            capri.Store.Set("notebooks split", false);
+            capri.Store.Set("notebooks waiting", true);
+            string dreamsBefore = File.ReadAllText(dreams);
+            DreamWritten(false, "NEW: A trip north | I want to see the snow up north at least once, wrapped up warm.");
+            bool held = Dreams() == null && File.ReadAllText(dreams) == dreamsBefore && DesiresWait() == "her notebooks from before haven't left her plain side yet";
+            capri.Store.Set("notebooks split", true);
+            capri.Store.Set("notebooks waiting", false);
+            // A dream that can't be kept rests her dreams a little, not for the day.
+            capri.Store.Remove("dreams next try");
+            DreamWritten(false, "Sure! Here is a dream.");
+            if (!Resting("dreams")) wrong.Add("a dream that couldn't be kept didn't rest her dreams a little");
+            bool notebook = Notebook(dreamt) && NotebookTitle("Ink & Ember > Her dreams") && Array.IndexOf(Unsold, "dreams") >= 0;
+            if (!plainDream || !added || !letGo || !ownSide || !held || !notebook)
+                wrong.Add("her dreams as their own book went wrong: plain side " + plainDream + ", a note added " + added + ", let go after a side change " + letGo + ", her other side's own " + ownSide + ", held " + held + ", a notebook " + notebook);
+        }
+        catch (Exception error) { wrong.Add("her desires and dreams checks stopped: " + error.Message); }
+        finally
+        {
+            wants.Remove(lamp);
+            sideStandIn = standWas;
+            foreach (KeyValuePair<string, string> one in files)
+            {
+                try { if (one.Value == null) { if (File.Exists(one.Key)) File.Delete(one.Key); } else File.WriteAllText(one.Key, one.Value); }
+                catch (IOException error) { wrong.Add("a notebook not put back: " + error.Message); }
+            }
             foreach (KeyValuePair<string, string> one in was) if (one.Value == null) capri.Store.Remove(one.Key); else capri.Store.Set(one.Key, one.Value);
         }
         return wrong;
@@ -5956,98 +6230,408 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     // each step with its location, moved only by a transition step; written one step at a time, expanded when
     // a step comes back thin.
     //
-    // A new request, or a note added to one she has, by a free brain from what she went through. Only here, never said to
-    // them, so it can't become a stream of asks. Never their words.
+    // A request from what she wanted and didn't get, by a free brain: a new one for a cause with none open, else a note on
+    // the oldest open one. Only here, never said to them, so it can't become a stream of asks. Never their words.
     private void WriteDesire()
     {
-        string[] day = DayDone();
-        if (day.Length == 0 || NotebooksHeld) return;
+        if (NotebooksHeld) return;
         bool senpai = SenpaiSide;
-        Project desires = Desires();
-        int warmth = capri.Mood.Warmth, social = capri.Pet.Stat("social");
-        List<string> lived = new List<string>();
-        lived.Add("What I did today: " + string.Join("; ", day) + ".");
-        lived.Add("How they treat me: " + (warmth >= 60 ? "warmly" : warmth >= 30 ? "kindly enough" : "coldly") + "; I " + (social < 30 ? "feel lonely" : "have company") + ".");
-        lived.Add("My money: " + (Pocket < BillsDue ? "short " + (BillsDue - Pocket) + " for my bills" : "my bills are covered") + ".");
-        List<string> asked = new List<string>();
-        if (desires != null) for (int i = 0; i < desires.Parts.Count; i++) asked.Add((i + 1) + ". " + desires.Parts[i]);
-        lived.Add("My requests so far: " + (asked.Count == 0 ? "none" : string.Join("; ", asked.ToArray())) + ".");
-        string system = "You are " + Me + ". You live in your own little house on their PC. Write down one thing you would "
+        string cause;
+        string question = DesireQuestion(Desires(), DesireCauses(), DateTime.Now, out cause);
+        if (question == null) return;
+        asking = true;
+        AskFreely(DesireSystem(senpai), question, delegate(string reply) { asking = false; DesireWritten(senpai, reply, cause); });
+    }
+
+    private string DesireSystem(bool senpai)
+    {
+        return "You are " + Me + ". You live in your own little house on their PC. Write down one thing you would "
             + "like from them, from the notes only" + DesireLimit(senpai) + ". Either a new request, replying \"NEW: <a short title> | <one or two "
             + "sentences on why>\", or a note added to one of your requests so far, replying \"ADD <its number>: <one or two sentences>\". "
             + "Reply with that one line only.";
-        asking = true;
-        AskFreely(system, string.Join("\n", lived.ToArray()), delegate(string reply) { asking = false; DesireWritten(senpai, reply); });
     }
 
-    // A desire back from a free brain: a new request or a note on one, in the side's own notebook it was asked for.
-    private void DesireWritten(bool senpai, string reply)
+    // The notes for a request: the first cause with no request open for it, else the one the oldest open request is
+    // for, to add to; null with no cause.
+    private string DesireQuestion(Project desires, List<string> causes, DateTime now, out string cause)
     {
+        cause = null;
+        int adding = -1;
+        List<string> open = new List<string>();
+        if (desires != null) foreach (Area area in desires.Areas) if (!RequestMet(area)) open.Add(RequestCause(area));
+        foreach (string one in causes) if (!open.Contains(one)) { cause = one; break; }
+        if (cause == null && desires != null)
+            for (int i = 0; i < desires.Areas.Count && cause == null; i++)
+                if (!RequestMet(desires.Areas[i]) && causes.Contains(RequestCause(desires.Areas[i]))) { cause = RequestCause(desires.Areas[i]); adding = i; }
+        if (cause == null) return null;
+        List<string> notes = new List<string>();
+        notes.Add("What I wanted and didn't get: " + CauseWords(cause, now));
+        List<string> asked = new List<string>();
+        if (desires != null) for (int i = 0; i < desires.Areas.Count; i++) asked.Add((i + 1) + ". " + desires.Areas[i].Name + (RequestMet(desires.Areas[i]) ? " (met)" : ""));
+        notes.Add("My requests so far: " + (asked.Count == 0 ? "none" : string.Join("; ", asked.ToArray())) + ".");
+        notes.Add(adding >= 0 ? "Add a note to request " + (adding + 1) + "." : "Make it a new request.");
+        return string.Join("\n", notes.ToArray());
+    }
+
+    // A desire back from a free brain: a new request or a note on one, in the side's own notebook it was asked for; a new
+    // one keeps its cause and the day.
+    private void DesireWritten(bool senpai, string reply) { DesireWritten(senpai, reply, null); }
+
+    private void DesireWritten(bool senpai, string reply, string cause)
+    {
+        string line = NotebookLine(reply);
+        if (SideMoved(senpai, "a desire") || NotebooksHeld) return;
+        Project kept = Desires();
+        if (kept == null)
         {
-            // The one line that starts NEW or ADD, however it was dressed: bold, a bullet, quotes.
-            string line = "";
-            foreach (string raw in (reply ?? "").Replace("\r\n", "\n").Split('\n'))
-            {
-                string one = Plain(raw).Replace("**", "").Trim().TrimStart('-', '*', '>', ' ').Trim('"', ' ');
-                if (one.StartsWith("NEW", StringComparison.OrdinalIgnoreCase) || one.StartsWith("ADD", StringComparison.OrdinalIgnoreCase)) { line = one; break; }
-            }
-            // NEW without its bar: the title up to the first dash or full stop.
-            if (line.StartsWith("NEW", StringComparison.OrdinalIgnoreCase) && line.IndexOf('|') < 0)
-            {
-                string rest = line.Substring(3).TrimStart(':', ' ');
-                int cut = rest.IndexOf(" - ", StringComparison.Ordinal);
-                if (cut < 0) cut = rest.IndexOf(". ", StringComparison.Ordinal);
-                if (cut > 0) line = "NEW: " + rest.Substring(0, cut) + " | " + rest.Substring(cut + 2).Trim();
-            }
-            if (SideMoved(senpai, "a desire") || NotebooksHeld) return;
-            Project kept = Desires();
-            if (kept == null)
-            {
-                kept = new Project { File = DesiresFile, Title = "Her desires", Kind = "desires", Topic = "what she would like from them", State = "writing", Blurb = "What I would like from them, in my own words." };
-                kept.Facts.Add("Written by me, added to over time");
-            }
-            int bar = line.IndexOf('|'), colon = line.IndexOf(':'), at = -1;
-            string note = null;
-            if (line.StartsWith("NEW:", StringComparison.OrdinalIgnoreCase) && bar > 4)
-            {
-                string title = line.Substring(4, bar - 4).Trim().Trim('"');
-                note = line.Substring(bar + 1).Trim();
-                if (title.Length > 0 && title.Length <= 60) { kept.Areas.Add(DesireArea(title)); Sync(kept); at = kept.Parts.Count - 1; }
-            }
-            else if (line.StartsWith("ADD", StringComparison.OrdinalIgnoreCase) && colon > 3)
-            {
-                int number;
-                if (int.TryParse(line.Substring(3, colon - 3).Trim(), out number) && number >= 1 && number <= kept.Parts.Count) at = number - 1;
-                note = line.Substring(colon + 1).Trim();
-            }
-            if (at < 0 || note == null || note.Length < 20) { capri.Log("Neoni: no brain helped with her desires this time" + (line.Length == 0 ? "." : " (" + (line.Length > 80 ? line.Substring(0, 80) : line) + ").")); return; }
-            Done("desires");
-            kept.Areas[at].Steps.Add(DesireNote(note));
-            kept.Written.Add(capri.Brain.Proofread(note));
-            kept.WrittenIn.Add(at);
-            SaveProject(kept);
-            capri.Log("Neoni: she wrote in her desires (" + kept.Parts[at] + ").");
-            AddToDay("wrote down something I'd like");
+            kept = new Project { File = DesiresFile, Title = "Her desires", Kind = "desires", Topic = "what she would like from them", State = "writing", Blurb = "What I would like from them, in my own words." };
+            kept.Facts.Add("Written by me, added to over time");
+        }
+        int before = kept.Areas.Count, at;
+        string note;
+        if (!NotebookEntry(kept, line, DesireArea, out at, out note)) { Rest("desires"); capri.Log("Neoni: no brain helped with her desires this time" + (line.Length == 0 ? "." : " (" + (line.Length > 80 ? line.Substring(0, 80) : line) + ").")); return; }
+        if (cause != null && kept.Areas.Count > before) kept.Areas[at].End = Wanted(cause, Today);
+        Done("desires");
+        capri.Store.Set("desires written", Today);
+        kept.Areas[at].Steps.Add(DesireNote(note));
+        kept.Written.Add(capri.Brain.Proofread(note));
+        kept.WrittenIn.Add(at);
+        SaveProject(kept);
+        capri.Log("Neoni: she wrote in her desires (" + kept.Parts[at] + ").");
+        AddToDay("wrote down something I'd like");
+    }
+
+    // The one line that starts NEW or ADD, however it was dressed: bold, a bullet, quotes; NEW without its bar has its
+    // title up to the first dash or full stop.
+    private static string NotebookLine(string reply)
+    {
+        string line = "";
+        foreach (string raw in (reply ?? "").Replace("\r\n", "\n").Split('\n'))
+        {
+            string one = Plain(raw).Replace("**", "").Trim().TrimStart('-', '*', '>', ' ').Trim('"', ' ');
+            if (one.StartsWith("NEW", StringComparison.OrdinalIgnoreCase) || one.StartsWith("ADD", StringComparison.OrdinalIgnoreCase)) { line = one; break; }
+        }
+        if (line.StartsWith("NEW", StringComparison.OrdinalIgnoreCase) && line.IndexOf('|') < 0)
+        {
+            string rest = line.Substring(3).TrimStart(':', ' ');
+            int cut = rest.IndexOf(" - ", StringComparison.Ordinal);
+            if (cut < 0) cut = rest.IndexOf(". ", StringComparison.Ordinal);
+            if (cut > 0) line = "NEW: " + rest.Substring(0, cut) + " | " + rest.Substring(cut + 2).Trim();
+        }
+        return line;
+    }
+
+    // A NEW line adds an area of its title, an ADD line names one of hers; false when neither, or its note is too thin.
+    private static bool NotebookEntry(Project kept, string line, Func<string, Area> made, out int at, out string note)
+    {
+        int bar = line.IndexOf('|'), colon = line.IndexOf(':');
+        at = -1;
+        note = null;
+        if (line.StartsWith("NEW:", StringComparison.OrdinalIgnoreCase) && bar > 4)
+        {
+            string title = line.Substring(4, bar - 4).Trim().Trim('"');
+            note = line.Substring(bar + 1).Trim();
+            if (title.Length > 0 && title.Length <= 60 && note.Length >= 20) { kept.Areas.Add(made(title)); Sync(kept); at = kept.Parts.Count - 1; }
+        }
+        else if (line.StartsWith("ADD", StringComparison.OrdinalIgnoreCase) && colon > 3)
+        {
+            int number;
+            if (int.TryParse(line.Substring(3, colon - 3).Trim(), out number) && number >= 1 && number <= kept.Parts.Count) at = number - 1;
+            note = line.Substring(colon + 1).Trim();
+        }
+        return at >= 0 && note != null && note.Length >= 20;
+    }
+
+    // ---------- What she wanted and didn't get: the causes of her requests, and when they are met ----------
+
+    // A need this low two hours of a day is one she went without.
+    private const int LowNeed = 30, LowMinutes = 120;
+    private static readonly string[] DesireNeeds = { "social", "comfort", "stimulation", "cleanliness" };
+
+    // A request's cause and the day it was asked, kept in its END ("wanted want:Desk lamp on <the day>"), "met on <day>, "
+    // before it once met; a request from before causes has none.
+    private static readonly Regex WantedPattern = new Regex(@"^(?:met on (\d{8}), )?wanted (\w+:.+) on (\d{8})$");
+
+    private static string Wanted(string cause, string day) { return "wanted " + cause + " on " + day; }
+
+    private static string RequestCause(Area area) { Match m = WantedPattern.Match(area.End); return m.Success ? m.Groups[2].Value : ""; }
+
+    private static string RequestAsked(Area area) { Match m = WantedPattern.Match(area.End); return m.Success ? m.Groups[3].Value : ""; }
+
+    private static bool RequestMet(Area area) { return area.End.StartsWith("met on ", StringComparison.Ordinal); }
+
+    private static string Day(DateTime when) { return when.ToString("yyyyMMdd", CultureInfo.InvariantCulture); }
+
+    // Whole days from a kept day to now; none when there is no day.
+    private static int DaysBetween(string day, DateTime now)
+    {
+        DateTime at;
+        return DateTime.TryParseExact(day, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out at) ? (int)(now.Date - at.Date).TotalDays : 0;
+    }
+
+    // Days since a chore of hers, or never when it hasn't been: a first time waits for nothing.
+    private double DaysSinceOr(string chore, double never)
+    {
+        long at;
+        return long.TryParse(capri.Store.Get("done " + chore, ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out at) && at > 0 ? (DateTime.UtcNow - new DateTime(at, DateTimeKind.Utc)).TotalDays : never;
+    }
+
+    // Her free brains are asked as often as it takes: a reply that can't be kept spends no try, and the next waits a
+    // person's spread of 10 to 30 minutes, so a free brain isn't asked again on her next pick.
+    private bool Resting(string what)
+    {
+        long until;
+        return long.TryParse(capri.Store.Get(what + " next try", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out until) && until > DateTime.UtcNow.Ticks;
+    }
+
+    private void Rest(string what)
+    {
+        int minutes;
+        lock (chance) minutes = 10 + chance.Next(11) + chance.Next(11);
+        capri.Store.Set(what + " next try", DateTime.UtcNow.AddMinutes(minutes).Ticks.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private List<string> DesireCauses() { return DesireCauses(need => capri.Pet.Stat(need), DateTime.Now); }
+
+    // Her causes now: the want she saves for out of her reach three days, a need low two hours today, lonely two days
+    // with no time with them.
+    private List<string> DesireCauses(Func<string, int> stat, DateTime now)
+    {
+        List<string> causes = new List<string>();
+        string saving = capri.Store.Get("saving for", "");
+        string[] seen = capri.Store.Get("saving seen", "").Split('|');
+        Want aim = saving.Length == 0 ? null : AllWants().Find(one => one.Name == saving);
+        if (aim != null && seen.Length == 2 && seen[0] == saving && DaysBetween(seen[1], now) >= 3 && OwnPocket < aim.Price && !Had(aim)) causes.Add("want:" + aim.Name);
+        if (capri.Store.Get("low day", "") == Day(now))
+            foreach (string need in DesireNeeds) if (capri.Store.Number("low " + need, 0) >= LowMinutes) causes.Add("need:" + need);
+        if (stat("social") < 40 && DaysBetween(capri.Store.Get("with them on", ""), now) >= 2) causes.Add("alone:them");
+        return causes;
+    }
+
+    // A cause as she would put it.
+    private string CauseWords(string cause, DateTime now)
+    {
+        string what = cause.Substring(cause.IndexOf(':') + 1);
+        if (cause.StartsWith("want:", StringComparison.Ordinal))
+        {
+            string[] seen = capri.Store.Get("saving seen", "").Split('|');
+            return "I have been saving for " + what + " for " + (seen.Length == 2 ? DaysBetween(seen[1], now) : 3) + " days and still can't reach it.";
+        }
+        if (cause.StartsWith("alone:", StringComparison.Ordinal)) return "I have had no time with them for " + DaysBetween(capri.Store.Get("with them on", ""), now) + " days.";
+        switch (what)
+        {
+            case "social": return "I felt lonely for hours today.";
+            case "comfort": return "I was uncomfortable for hours today.";
+            case "stimulation": return "I was bored for hours today.";
+            default: return "I felt grubby for hours today.";
         }
     }
 
-    // Ink & Ember > Her desires: her requests down the left, newest first, the picked one's notes on the card, Open book for
-    // all of them.
-    private Control DesiresPage(Font font)
+    // A met request's closing note, in her words.
+    private static string MetWords(string cause)
     {
+        string what = cause.Substring(cause.IndexOf(':') + 1);
+        if (cause.StartsWith("want:", StringComparison.Ordinal)) return "I got " + what + " in the end, and it was worth the wait.";
+        if (cause.StartsWith("alone:", StringComparison.Ordinal)) return "We had time together again, and that was all I wanted.";
+        switch (what)
+        {
+            case "social": return "I had company again, and the lonely feeling stayed away all day.";
+            case "comfort": return "I was comfortable again, the whole day through.";
+            case "stimulation": return "I had plenty to keep me busy again, the whole day through.";
+            default: return "I felt clean and fresh again, the whole day through.";
+        }
+    }
+
+    private void NoteForDesires() { NoteForDesires(need => capri.Pet.Stat(need), capri.Mood.Moments.Length > 0, DateTime.Now); }
+
+    // Every look: the minutes each need was low today, the want she saves for and since when, her last day with them;
+    // a cause that came is met, and requests asked for it before are closed.
+    private void NoteForDesires(Func<string, int> stat, bool together, DateTime now)
+    {
+        string today = Day(now), was = capri.Store.Get("low day", "");
+        if (was != today)
+        {
+            // A day seen an hour or more with a need never low for long meets a request for that need.
+            if (was.Length > 0 && capri.Store.Number("low seen", 0) >= 60)
+                foreach (string need in DesireNeeds) if (capri.Store.Number("low " + need, 0) < 10) CauseMet("need:" + need, today);
+            if (was.Length > 0 && capri.Store.Get("desires offered", "") == was && capri.Store.Get("desires written", "") != was)
+                capri.Log("Neoni: her desires were weighed on " + was + " and not written: she chose other things.");
+            capri.Store.Set("low day", today);
+            capri.Store.Set("low seen", 0);
+            foreach (string need in DesireNeeds) capri.Store.Set("low " + need, 0);
+        }
+        long last;
+        double minutes = long.TryParse(capri.Store.Get("low noted", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out last) && last > 0 && now.Ticks > last
+            ? Math.Min(10, (now.Ticks - last) / (double)TimeSpan.TicksPerMinute) : 0;
+        capri.Store.Set("low noted", now.Ticks.ToString(CultureInfo.InvariantCulture));
+        capri.Store.Set("low seen", capri.Store.Number("low seen", 0) + minutes);
+        foreach (string need in DesireNeeds) if (stat(need) < LowNeed) capri.Store.Set("low " + need, capri.Store.Number("low " + need, 0) + minutes);
+        string saving = capri.Store.Get("saving for", ""), seen = capri.Store.Get("saving seen", "");
+        if (saving.Length == 0) { if (seen.Length > 0) capri.Store.Set("saving seen", ""); }
+        else if (!seen.StartsWith(saving + "|", StringComparison.Ordinal)) capri.Store.Set("saving seen", saving + "|" + today);
+        if (together || capri.Store.Get("with them on", "").Length == 0) capri.Store.Set("with them on", today);
+        if (together) CauseMet("alone:them", today);
         Project desires = Desires();
+        if (desires == null) return;
+        foreach (Area area in desires.Areas)
+        {
+            string cause = RequestCause(area);
+            if (RequestMet(area) || !cause.StartsWith("want:", StringComparison.Ordinal)) continue;
+            string name = cause.Substring(5);
+            Want want = AllWants().Find(one => one.Name == name);
+            if (want != null ? Had(want) : Owns(name)) CauseMet(cause, today);
+        }
+        MeetRequests(desires, today);
+    }
+
+    // The latest day a cause was met, kept for her requests on either side.
+    private void CauseMet(string cause, string day)
+    {
+        if (string.CompareOrdinal(capri.Store.Get("cause met " + cause, ""), day) < 0) capri.Store.Set("cause met " + cause, day);
+    }
+
+    // Open requests whose cause was met on or after the day they were asked: closed with a note in her words, shown as
+    // met, kept in her book.
+    private void MeetRequests(Project desires, string today)
+    {
+        bool closed = false;
+        for (int i = 0; i < desires.Areas.Count; i++)
+        {
+            Area area = desires.Areas[i];
+            string cause = RequestCause(area), met = cause.Length == 0 ? "" : capri.Store.Get("cause met " + cause, "");
+            if (RequestMet(area) || met.Length == 0 || string.CompareOrdinal(met, RequestAsked(area)) < 0) continue;
+            string note = MetWords(cause);
+            area.End = "met on " + today + ", " + area.End;
+            area.Steps.Add(DesireNote(note));
+            desires.Written.Add(note);
+            desires.WrittenIn.Add(i);
+            closed = true;
+        }
+        if (!closed) return;
+        Sync(desires);
+        SaveProject(desires);
+        capri.Log("Neoni: a request in her desires was met.");
+    }
+
+    // Why her desires wait, or null when she may write in them.
+    private string DesiresWait()
+    {
+        if (NotebooksHeld) return "her notebooks from before haven't left her plain side yet";
+        if (DaysSinceOr("desires", 99) < 2) return "she wrote in them under two days ago";
+        if (Resting("desires")) return "her last try came back unusable, so she tries again a little later";
+        if (DesireCauses().Count == 0) return "nothing she wanted and didn't get";
+        return null;
+    }
+
+    // Each reason once a day in her log, so a look at it names why her desires stayed unwritten.
+    private void DesiresNotWritten(string why)
+    {
+        string[] kept = capri.Store.Get("desires whys", "").Split('~');
+        if (kept[0] == Today && Array.IndexOf(kept, why, 1) >= 0) return;
+        capri.Store.Set("desires whys", (kept[0] == Today ? string.Join("~", kept) : Today) + "~" + why);
+        capri.Log("Neoni: her desires weren't written: " + why + ".");
+    }
+
+    // ---------- Her dreams: what she dreams of for her own future, a book of its own ----------
+
+    private string DreamsFile { get { return NotebookFile("dreams.md", SenpaiSide); } }
+
+    private Project Dreams()
+    {
+        if (NotebooksHeld) return null;
+        Project kept = File.Exists(DreamsFile) ? ReadProject(DreamsFile) : null;
+        if (kept != null) DesireSteps(kept);
+        return kept;
+    }
+
+    private static Area DreamArea(string title) { return new Area { Name = title, Start = "my house | me", End = "what I dream of: " + title }; }
+
+    // The topics of her life a dream can grow from, her drive for each read when she writes one.
+    private static readonly string[] DreamTopics = { "Cooking", "Gardening", "Creative writing", "Journalism", "Drawing", "Art", "3D printing", "Craft Corner", "Gaming", "Streaming", "Learning", "Reading", "Hens", "Music", "Exercise" };
+
+    // A dream for her own future (a home, a skill, a trip, a thing to make) from what she loves doing, her day and what
+    // she has saved up for; a new one, or a note on one she has. Only here, never said to them.
+    private void WriteDream()
+    {
+        if (NotebooksHeld) return;
+        bool senpai = SenpaiSide;
+        asking = true;
+        AskFreely(DreamSystem(senpai), DreamNotes(Dreams()), delegate(string reply) { asking = false; DreamWritten(senpai, reply); });
+    }
+
+    // What her dreams are asked from: what she loves doing, her day, what she saved up for and her dreams so far.
+    private string DreamNotes(Project dreams)
+    {
+        List<string> loves = new List<string>(Array.FindAll(DreamTopics, topic => Drive(topic) > 0));
+        loves.Sort((a, b) => Drive(b).CompareTo(Drive(a)));
+        if (loves.Count > 3) loves.RemoveRange(3, loves.Count - 3);
+        List<string> notes = new List<string>();
+        notes.Add("What I love doing: " + (loves.Count == 0 ? "I'm still finding out" : string.Join(", ", loves.ToArray()).ToLowerInvariant()) + ".");
+        string[] day = DayTold();
+        if (day.Length > 0) notes.Add("What I did today: " + string.Join("; ", day) + ".");
+        List<string[]> bought = Bought();
+        if (bought.Count > 0) notes.Add("Things I saved up for: " + string.Join(", ", bought.GetRange(Math.Max(0, bought.Count - 5), Math.Min(5, bought.Count)).ConvertAll(one => one[0]).ToArray()) + ".");
+        List<string> had = new List<string>();
+        if (dreams != null) for (int i = 0; i < dreams.Parts.Count; i++) had.Add((i + 1) + ". " + dreams.Parts[i]);
+        notes.Add("My dreams so far: " + (had.Count == 0 ? "none" : string.Join("; ", had.ToArray())) + ".");
+        return string.Join("\n", notes.ToArray());
+    }
+
+    private string DreamSystem(bool senpai)
+    {
+        return "You are " + Me + ". You live in your own little house on their PC. Write down a dream for your own future, "
+            + "from the notes only" + DesireLimit(senpai) + ": a home, a skill, a trip or a thing to make. Either a new dream, replying \"NEW: <a short "
+            + "title> | <one or two sentences on why>\", or a note added to one of your dreams so far, replying \"ADD <its number>: <one or two "
+            + "sentences>\". Reply with that one line only.";
+    }
+
+    // A dream back from a free brain, in the side's own book it was asked for.
+    private void DreamWritten(bool senpai, string reply)
+    {
+        string line = NotebookLine(reply);
+        if (SideMoved(senpai, "a dream") || NotebooksHeld) return;
+        Project kept = Dreams();
+        if (kept == null)
+        {
+            kept = new Project { File = DreamsFile, Title = "Her dreams", Kind = "dreams", Topic = "what she dreams of for her future", State = "writing", Blurb = "My dreams for my own future, in my own words." };
+            kept.Facts.Add("Written by me, added to over time");
+        }
+        int at;
+        string note;
+        if (!NotebookEntry(kept, line, DreamArea, out at, out note)) { Rest("dreams"); capri.Log("Neoni: no brain helped with her dreams this time" + (line.Length == 0 ? "." : " (" + (line.Length > 80 ? line.Substring(0, 80) : line) + ").")); return; }
+        Done("dreams");
+        kept.Areas[at].Steps.Add(DesireNote(note));
+        kept.Written.Add(capri.Brain.Proofread(note));
+        kept.WrittenIn.Add(at);
+        SaveProject(kept);
+        capri.Log("Neoni: she wrote in her dreams (" + kept.Parts[at] + ").");
+        AddToDay("wrote down a dream of mine");
+    }
+
+    // Ink & Ember > Her desires: her requests down the left, newest first, a met one dim and struck with MET, the picked
+    // one's notes on the card, Open book for it.
+    private Control DesiresPage(Font font) { return NotesPage(font, false); }
+
+    // Ink & Ember > Her dreams: the same, her dreams down the left.
+    private Control DreamsPage(Font font) { return NotesPage(font, true); }
+
+    private Control NotesPage(Font font, bool dreams)
+    {
+        Project book = dreams ? Dreams() : Desires();
+        string title = dreams ? "Ink & Ember > Her dreams" : "Ink & Ember > Her desires";
         List<int> asks = new List<int>();
-        if (desires != null) for (int i = desires.Parts.Count - 1; i >= 0; i--) asks.Add(i);
+        if (book != null) for (int i = book.Parts.Count - 1; i >= 0; i--) asks.Add(i);
+        Func<int, bool> met = at => !dreams && asks[at] < book.Areas.Count && RequestMet(book.Areas[asks[at]]);
         Func<int, string> notes = delegate(int part)
         {
             List<string> said = new List<string>();
-            for (int i = 0; i < desires.Written.Count; i++) if (desires.WrittenIn[i] == part) said.Add(desires.Written[i]);
+            for (int i = 0; i < book.Written.Count; i++) if (book.WrittenIn[i] == part) said.Add(book.Written[i]);
             return string.Join("\n\n", said.ToArray());
         };
-        return ShelfPage(font, "Search her desires", asks.Count, at => desires.Parts[asks[at]], at => null, at => null,
+        return ShelfPage(font, dreams ? "Search her dreams" : "Search her desires", asks.Count, at => book.Parts[asks[at]], at => null, at => null,
             delegate(ShelfCard card, int at)
             {
-                card.Title = desires.Parts[asks[at]];
+                card.Title = book.Parts[asks[at]];
                 string words = notes(asks[at]);
                 card.Body = delegate(Graphics g, RectangleF area)
                 {
@@ -6064,17 +6648,17 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
                     }
                 };
                 int part = asks[at], noted = 0;
-                for (int i = 0; i < desires.WrittenIn.Count; i++) if (desires.WrittenIn[i] == part) noted++;
+                for (int i = 0; i < book.WrittenIn.Count; i++) if (book.WrittenIn[i] == part) noted++;
                 card.Foot = noted + (noted == 1 ? " PART   " : " PARTS   ") + SessionWords() + "   " + capri.Pet.Stat("energy") + "% ENERGY";
-                double asked = Math.Min(1, noted / (double)DesireNotes), next = Math.Min(1, DaysSince("desires") / 2);
+                double asked = met(at) ? 1 : Math.Min(1, noted / (double)DesireNotes), next = dreams ? Math.Min(1, DaysSinceOr("dreams", 7) / 7) : Math.Min(1, DaysSinceOr("desires", 2) / 2);
                 card.Circles = new List<FootMark>
                 {
-                    new FootMark { Share = asked, Colour = Rose, Words = About(asked) + " REQUEST COMPLETION" },
+                    new FootMark { Share = asked, Colour = Rose, Words = About(asked) + (dreams ? " DREAM COMPLETION" : " REQUEST COMPLETION") },
                     new FootMark { Share = next, Colour = Yellow, Words = About(next) + " PART COMPLETION" },
                 };
             },
-            "Open book", delegate(int at) { Project ask = NotebookBook(Desires() ?? desires, desires.Parts[asks[at]]); Open("Ink & Ember > Her desires", delegate { return PieceBook(font, new List<Project> { ask }, 0, "Ink & Ember > Her desires"); }); },
-            -1, null, null);
+            "Open book", delegate(int at) { Project one = NotebookBook((dreams ? Dreams() : Desires()) ?? book, book.Parts[asks[at]]); Open(title, delegate { return PieceBook(font, new List<Project> { one }, 0, title); }); },
+            -1, null, null, at => met(at) ? "MET" : null);
     }
 
     // ---------- Her drawing practice: a course's order, drawn by her own hand as she learns ----------
@@ -6436,8 +7020,8 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
 
 // Checks for a stand-in host only (compiled with NEONI_CHECKS); her app compiles mods with no symbols, so they never run.
 #if NEONI_CHECKS
-    // Her day and notes in her own words: older third-person entries read as hers, new ones kept as hers, and the day and
-    // worry notes her brain hears never call her she or her. A spoken line about someone else's things is left alone.
+    // Her day and notes in her own words: older third-person entries read as hers, new ones kept so, and her day and
+    // worry notes never call her she or her, nor name the app, this mod or anything of theirs.
     private List<string> ThirdPersonChecks()
     {
         List<string> wrong = new List<string>();
@@ -6458,6 +7042,11 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
             if (journal.Count == 0 || slip.IsMatch(journal[0])) wrong.Add("her journal's day: " + (journal.Count == 0 ? "none" : journal[0]));
             Worry(0.9);
             if (worryNote == null || slip.IsMatch(worryNote)) wrong.Add("her worry note: " + worryNote);
+            // A day entry that names the app stays in her day, out of the note her brain hears.
+            AddToDay("showed them DesktopNeon");
+            bool inDay = capri.Store.Get("day", "").Contains("showed them DesktopNeon"), inNote = dayNote == null || dayNote.Contains("DesktopNeon");
+            if (Announces(dayNote) != null || Announces(worryNote) != null || !inDay || inNote)
+                wrong.Add("a note her brain hears named the app or theirs: day " + (Announces(dayNote) ?? "clean") + ", worry " + (Announces(worryNote) ?? "clean") + ", a planted entry kept in her day " + inDay + ", in the note " + inNote);
             string other = "Clucky laid her first egg today.";
             if (InMyWords(other) != other) wrong.Add("someone else's line changed: " + InMyWords(other));
             wrong.AddRange(DayListChecks());
@@ -7409,7 +7998,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         string editor = one.Kind == "article" && one.File != null ? capri.Store.Get("editor " + Path.GetFileName(one.File), "") : "";
         if (editor.Length > 0) { book.Flow.Add(new KeyValuePair<char, string>('h', "EDITOR'S NOTE")); book.Flow.Add(new KeyValuePair<char, string>('p', editor)); }
         bool journaled = Notebook(one);
-        string counted = one.Kind == PrintKind ? " PRINTS" : one.Kind == "journal" ? " ENTRIES" : one.Kind == "desires" ? " REQUESTS" : one.Kind == DrawingKind ? " LESSONS" : " PARTS";
+        string counted = one.Kind == PrintKind ? " PRINTS" : one.Kind == "journal" ? " ENTRIES" : one.Kind == "desires" ? " REQUESTS" : one.Kind == "dreams" ? " DREAMS" : one.Kind == DrawingKind ? " LESSONS" : " PARTS";
         if (one.Parts.Count == 1) counted = counted.Substring(0, counted.Length - (counted.EndsWith("IES") ? 3 : 1)) + (counted.EndsWith("IES") ? "Y" : "");
         book.Foot = one.Parts.Count + counted + "   " + (one.Kind == PrintKind ? "OPENSCAD " + ScadState.ToUpperInvariant() : (one.Topic ?? "").ToUpperInvariant() + "   " + (one.Kind ?? "").ToUpperInvariant());
         // One day or request: its own date or name and its parts, as its card counts them.
@@ -7432,6 +8021,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
             else if (backTo == "Ink & Ember > Her writing") Open(backTo, delegate { return Shelved(font, at); });
             else if (backTo == "Ink & Ember > Her journal") Open(backTo, delegate { return JournalPage(font); });
             else if (backTo == "Ink & Ember > Her desires") Open(backTo, delegate { return DesiresPage(font); });
+            else if (backTo == "Ink & Ember > Her dreams") Open(backTo, delegate { return DreamsPage(font); });
             else Open(backTo, delegate { return Shelved(font); });
         }, 0);
         listen.BringToFront();
@@ -8112,7 +8702,8 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         for (int i = 0; i < cells.Count; )
         {
             int far = i;
-            for (int j = cells.Count - 1; j > i; j--) if (FloorLine(anchor, cells[j])) { far = j; break; }
+            // A shortcut keeps to her floor both as a straight line and in the rounded steps she takes.
+            for (int j = cells.Count - 1; j > i; j--) if (FloorLine(anchor, cells[j]) && CanWalkTo(anchor, cells[j])) { far = j; break; }
             path.Add(cells[far]);
             anchor = cells[far];
             i = far + 1;
@@ -8125,6 +8716,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
 
     private Point herAt = Spots["living room"];
     private string herSpot = "living room";
+    private string taskRoom;
     // Which way she faces: her turnaround's rows, front, back, left, right.
     private int herFacing, herStep;
     // What she is using, to face it once there; Point.Empty for none.
@@ -8135,17 +8727,12 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     {
         if (spot == null) return;
         string name = spot.ToLowerInvariant();
-        if (dive != null && dive.HasTown)
-        {
-            herSpot = name;
-            dive.HeadFor(name);
-            return;
-        }
+        if (dive != null && dive.HasTown) dive.HeadFor(name);
         Point target;
         if (Usables.ContainsKey(name)) { target = NearestFloor(Usables[name]); herLooks = Usables[name]; }
         else if (Spots.ContainsKey(name)) { target = NearestFloor(Spots[name]); herLooks = Point.Empty; }
         else return;
-        herSpot = name;
+        herSpot = taskRoom = name;
         herTarget = target;
         route.Clear();
         route.AddRange(FloorRoute(herAt, target));
@@ -8166,6 +8753,27 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     // How far she walks a quarter second: her old plan's pixel a step, about 8 of this one's.
     private const int Pace = 8;
 
+    private static Point NextFootstep(Point from, Point to)
+    {
+        int dx = to.X - from.X, dy = to.Y - from.Y;
+        double far = Math.Sqrt(dx * dx + dy * dy);
+        if (far <= Pace) return to;
+        return new Point(from.X + (int)Math.Round(dx * Pace / far), from.Y + (int)Math.Round(dy * Pace / far));
+    }
+
+    // A long shortcut can skim a corner. Check the rounded steps she will
+    // actually take; each step aims from the previous one, not the start.
+    private bool CanWalkTo(Point from, Point to)
+    {
+        while (from != to)
+        {
+            Point step = NextFootstep(from, to);
+            if (!FloorLine(from, step)) return false;
+            from = step;
+        }
+        return true;
+    }
+
     private static int Facing(int dx, int dy) { return Math.Abs(dx) > Math.Abs(dy) ? (dx < 0 ? 2 : 3) : (dy < 0 ? 1 : 0); }
 
     private void Walk()
@@ -8184,9 +8792,8 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         }
         Point to = route[0];
         int gx = to.X - herAt.X, gy = to.Y - herAt.Y;
-        double far = Math.Sqrt(gx * gx + gy * gy);
-        if (far <= Pace) { herAt = to; route.RemoveAt(0); }
-        else herAt = new Point(herAt.X + (int)Math.Round(gx * Pace / far), herAt.Y + (int)Math.Round(gy * Pace / far));
+        herAt = NextFootstep(herAt, to);
+        if (herAt == to) route.RemoveAt(0);
         if (gx != 0 || gy != 0) herFacing = Facing(gx, gy);
         herStep++;
     }
@@ -8534,8 +9141,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         {
             if (box.IsDisposed) { if (timer != null) timer.Cancel(); return; }
             if (!box.Visible || box.FindForm() == null) return;
-            if (box is PlanView && (dive.HasTown || followHer)) box.Invalidate();
-            if (box is PlanView && dive.HasTown) return;
+            if (box is PlanView && followHer) box.Invalidate();
             ticks++;
             Step();
             Walk();
@@ -8973,7 +9579,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     // The shelf layout, her default for a list of things that each open as a book: a search over her list, each row with
     // its circles; the picked one as the card; the page's key under it; Back at the top right.
     private Control ShelfPage(Font font, string searchWord, int count, Func<int, string> named, Func<int, Image> marked, Func<int, string> tipped, Action<ShelfCard, int> show,
-        string keyWord, Action<int> pressed, int picked, string tabWord, Func<int, bool> tabbed)
+        string keyWord, Action<int> pressed, int picked, string tabWord, Func<int, bool> tabbed, Func<int, string> struck = null)
     {
         Panel page = new Panel { Size = new Size(634, 470), BackColor = Color.Transparent };
         string search = "";
@@ -8998,7 +9604,11 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
                 if (tabbed != null && tabbed(i) != other) continue;
                 shown.Add(i);
             }
-            return shown.ConvertAll(i => new CapriRow { Text = named(i), Mark = marked(i), Tip = tipped == null ? null : tipped(i) }).ToArray();
+            return shown.ConvertAll(i =>
+            {
+                string done = struck == null ? null : struck(i);
+                return new CapriRow { Text = named(i), Mark = marked(i), Tip = tipped == null ? null : tipped(i), Struck = done != null, Note = done, NoteColour = done == null ? Color.Empty : DimText };
+            }).ToArray();
         };
         Control list = capri.Ui.List(rows, false, at => at < shown.Count && shown[at] == card.Picked, delegate(int at) { if (at < shown.Count) showAt(shown[at]); }, capri.Ui.RowOne);
         list.Bounds = new Rectangle(0, 30, 242, 400);
@@ -9407,7 +10017,9 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     private static readonly string[] CartRows = { "", "", " d", "  dmmmmmmmmmmm", "  dmwwwwwwwwwm", "   mwmmwmmwmmm", "   mwwwwwwwwm", "    mmmmmmmmm", "    d       d", "    dddddddddd", "", "     ll    ll", "     ll    ll" };
     private static readonly string[] ChipRows = { "", "   l l l l l", "  dddddddddddd", " ldcccccccccdl", "  dcddddddddcd", " ldcdggggggdcdl", "  dcdgddddgdcd", " ldcdgdyydgdcdl", "  dcdgddddgdcd", " ldcdggggggdcdl", "  dcddddddddcd", " ldcccccccccdl", "  dddddddddddd", "   l l l l l" };
     private static readonly string[] ChartRows = { "", "  d", "  d          y", "  d        y y", "  d   g    y y", "  d   g  m y y", "  d c g  m y y", "  d c g  m y y", "  d c g  m y y", "  dddddddddddd" };
-    // A notepad with a heart, for her desires' tile.
+    // A night page with a star and a moon, for her dreams' tile while its painted icon is missing.
+    private static readonly string[] DreamRows = { "", "  dddddddddddd", "  d     y    d", "  d    yyy w d", "  d     y    d", "  d w     cc d", "  d      c   d", "  d     c    d", "  d     c    d", "  d      c   d", "  d  w    cc d", "  d          d", "  d llllllll d", "  dddddddddddd" };
+    // A notepad with a heart, for her desires' tile while its painted icon is missing.
     private static readonly string[] NoteRows = { "", "  dddddddddddd", "  d          d", "  d llllllll d", "  d          d", "  d llllll   d", "  d          d", "  d  mm mm   d", "  d mmmmmmm  d", "  d  mmmmm   d", "  d   mmm    d", "  d    m     d", "  d          d", "  dddddddddddd" };
 
     // Her Workbook: a page of her work writing, its lines and a pen across it.
@@ -10094,7 +10706,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         { "thing", new[] { 20, 45 } }, { "look for work", new[] { 15, 30 } }, { "apply", new[] { 10, 20 } }, { "gig", new[] { 45, 120 } },
         { "adoptables", new[] { 30, 60 } }, { "blog post", new[] { 30, 60 } }, { "stream", new[] { 60, 120 } }, { "patron post", new[] { 15, 30 } },
         { "study", new[] { 20, 40 } }, { "print", new[] { 60, 120 } }, { "house hunt", new[] { 20, 40 } },
-        { "groceries", new[] { 15, 30 } }, { "exercise", new[] { 20, 40 } }, { "music", new[] { 15, 40 } }, { "game", new[] { 20, 45 } }, { "desires", new[] { 10, 20 } },
+        { "groceries", new[] { 15, 30 } }, { "exercise", new[] { 20, 40 } }, { "music", new[] { 15, 40 } }, { "game", new[] { 20, 45 } }, { "desires", new[] { 10, 20 } }, { "dreams", new[] { 10, 20 } },
         { "block placer", new[] { 15, 40 } }
     };
 
@@ -10110,7 +10722,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         { "apply", "applied for a job" }, { "gig", "worked on a gig" }, { "adoptables", "drew adoptables" }, { "blog post", "wrote a blog post" },
         { "stream", "streamed" }, { "patron post", "posted for my patrons" }, { "study", "studied" }, { "print", "printed something" },
         { "house hunt", "looked at houses" }, { "groceries", "got groceries" }, { "exercise", "exercised" }, { "music", "listened to music" },
-        { "game", "played a game" }, { "desires", "wrote in my desires" }, { "block placer", "built in the block placer" }, { "journal", "wrote in my journal" },
+        { "game", "played a game" }, { "desires", "wrote in my desires" }, { "block placer", "built something out of blocks" }, { "journal", "wrote in my journal" },
         { "tidy workshop", "tidied my workshop" }
     };
 
@@ -10281,7 +10893,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
             case "exercise": return by(Exercises());
             case "music": return by(Musical());
             case "game": return by(Playful());
-            case "desires": return 0.3;
+            case "desires": case "dreams": return 0.3;
             case "draw": return by(Math.Max(Drive("Drawing"), Drive("Art")));
             case "workshop": { Upgrade shop = upgrades.Find(u => u.Name == Yard); return by(shop == null ? 0 : Drive(shop.Topic)); }
         }
@@ -10624,6 +11236,21 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     // For the checks: her day weighed as it stands, nothing done and nothing picked.
     private Dictionary<string, double> weighOnly;
     private bool WeighingOnly { get { return weighOnly != null; } }
+    // Where each choice in the last weighing takes her; a break, meals, a shower and tidying choose their own way.
+    private Dictionary<string, string> weighPlaces;
+    private static readonly string[] OwnWay = { "nothing", "cook", "shower", "tidy" };
+
+    // Every choice weighed takes her somewhere in her house that exists, so a job never shows where she last stood.
+    private void PlacedChoices(Dictionary<string, double> day, List<string> wrong)
+    {
+        foreach (string name in day.Keys)
+        {
+            string place;
+            if (Array.IndexOf(OwnWay, name) >= 0) continue;
+            if (weighPlaces == null || !weighPlaces.TryGetValue(name, out place) || place == null) wrong.Add("a choice with no place in her house: " + name);
+            else if (!Spots.ContainsKey(place) && !Usables.ContainsKey(place)) wrong.Add("a choice whose place isn't in her house: " + name + " at " + place);
+        }
+    }
 
     private Dictionary<string, double> WeighDay()
     {
@@ -10660,6 +11287,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
             MaybeUpgrade();
             Blocks();
             GrowHelpers();
+            NoteForDesires();
         }
         string[] aims = DayPlan();
         int energy = capri.Pet.Stat("energy");
@@ -10678,7 +11306,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         Dictionary<string, double> weights = new Dictionary<string, double>();
         Dictionary<string, Action> acts = new Dictionary<string, Action>();
         Dictionary<string, string[]> leads = new Dictionary<string, string[]>();
-        Dictionary<string, string> places = new Dictionary<string, string> { { "tidy", "living room" }, { "shower", "bath" }, { "article", "desk" }, { "find recipe", "desk" }, { "hatch", "coop" }, { "garden ideas", "desk" }, { "work", "desk" }, { "browse", "desk" }, { "cook", "stove" }, { "dinner ideas", "fridge" }, { "garden", "garden bed" }, { "hens", "coop" }, { "story", "craft room" }, { "budget", "desk" }, { "journal", "bed" } };
+        Dictionary<string, string> places = TaskRooms();
         Action<string, double, Action, string[]> offer = delegate(string name, double weight, Action act, string[] next)
         {
             weight = Leaned(name, weight);
@@ -10701,10 +11329,21 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         int lived = DayDone().Length;
         double journalPull = asking ? 0 : JournalPull(lived, energy);
         if (journalPull > 0) offer("journal", journalPull + (bored ? 0.4 : 0) + BusyMinutes / 60, delegate { WriteJournal(); }, null);
-        // Her desires: something she'd like from them written down, every two days at most, more when lonely.
-        if (!asking && DayDone().Length >= 3 && DaysSince("desires") >= 2 && capri.Store.Get("desires tried", "") != Today)
-            offer("desires", 0.3 + (lonely ? 0.4 : 0), delegate { capri.Store.Set("desires tried", Today); WriteDesire(); }, null);
+        // Her desires: a request from what she wanted and didn't get, two days apart at least, tried again a little after a
+        // reply that can't be kept; once a day for each reason it waits, the reason in her log.
+        string desiresWait = DesiresWait();
+        if (desiresWait == null && !asking)
+        {
+            if (!WeighingOnly) capri.Store.Set("desires offered", Today);
+            offer("desires", 1.0 + (lonely ? 0.4 : 0), delegate { WriteDesire(); }, null);
+        }
+        else if (desiresWait != null && !WeighingOnly) DesiresNotWritten(desiresWait);
         places["desires"] = "bed";
+        // Her dreams: one for her own future, or a note on one, a week apart at least, tried again a little after a reply
+        // that can't be kept.
+        if (!asking && !NotebooksHeld && DaysSinceOr("dreams", 99) >= 7 && !Resting("dreams") && DayDone().Length >= 2)
+            offer("dreams", 0.8, delegate { WriteDream(); }, null);
+        places["dreams"] = "bed";
         // Tidying her house, sooner the neater she is and the bigger the mess.
         if (Mess >= 2) offer("tidy", Mess * 0.3 * Neatness * RoutineLean("tidy"), delegate { Tidy(); }, null);
         Chores(offer, places, energy);
@@ -10733,6 +11372,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         // The block placer, its page up and her out of it: in beside them for a while, an hour's rest between visits.
         if (BlocksCall(energy))
             offer("block placer", (0.2 + Playful() * (bored ? 1.5 : 1)) * (1 - stress / 2), delegate { GoInBlocks(true); }, null);
+        places["block placer"] = "desk";
         places["music"] = "living room";
         places["game"] = "couch";
         if (Fridge().Count > 0 || Bed().Count > 0)
@@ -10747,7 +11387,8 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
             bool makes = want.Topic == "Reading" || want.Topic == "Drawing" || want.Topic == "Painting" || want.Topic == "Music";
             if (makes) creative.Add(want.Name);
             offer(want.Name, (drive(want.Topic) > 0 ? drive(want.Topic) : 0.3) * (bored ? 2 : 0.6) * (1 - stress / 2), delegate { say(line, "use her " + thing); }, makes ? new[] { "story" } : null);
-            places[want.Name] = want.Room;
+            string room = (want.Room ?? "").Trim().ToLowerInvariant();
+            places[want.Name] = Spots.ContainsKey(room) || Usables.ContainsKey(room) ? room : "living room";
         }
         // Things of their own she added to her house (an easel, a soldering station), used as her wants are.
         foreach (string thing in AddedThings())
@@ -10795,6 +11436,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
             offer("work", 0.3 + stress * 5 + pull * 2, delegate { Work(); }, null);
         // Offering odd jobs to them, more when money is tight or she has little to do.
         offer("offer help", 0.1 + stress * 2 + pull + (bored ? 0.3 : 0), delegate { capri.Log("Neoni: she chose to offer odd jobs."); Tell(Varied("offer", OfferLines), false); }, null);
+        places["offer help"] = "desk";
         // Browsing for things for what she's into, less when money is tight or she has plenty already on her list.
         int unbought = wants.FindAll(one => !Owns(one.Name)).Count;
         if (!asking && unbought < 40) offer("browse", 0.3 * (1 - stress) * (bored ? 1.5 : 1) / Thrift, delegate { Browse(); }, null);
@@ -10835,7 +11477,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         double most = AddUrgency(weights, urgent);
         if (weights.ContainsKey("nothing") && energy >= 25) weights["nothing"] *= Math.Max(0.1, 1 - most / 2);
 #if NEONI_CHECKS
-        if (WeighingOnly) { foreach (KeyValuePair<string, double> one in weights) weighOnly[one.Key] = one.Value; return; }
+        if (WeighingOnly) { foreach (KeyValuePair<string, double> one in weights) weighOnly[one.Key] = one.Value; weighPlaces = places; return; }
 #endif
         capri.Store.Set("urgency", UrgencyRow(urgent));
         // What the last thing brought to mind comes first, now and then.
@@ -10858,12 +11500,8 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         CountThing(picked);
         if (!OwnMemory(picked)) TaskRecall(picked);
         Doing(picked);
-        acts[picked]();
+        string place = TaskTrip(picked, acts[picked], places);
         Did(picked);
-        string place;
-        // Mealtime has already chosen the fridge for a kept serving or the stove for cooking.
-        if (picked == "cook") place = herSpot == "fridge" ? "fridge" : "stove";
-        else if (places.TryGetValue(picked, out place)) GoTo(place);
         if (place == "craft room" && picked != "tidy workshop") capri.Store.Set("workshop mess", Math.Min(12, capri.Store.Number("workshop mess", 0) + 1));
         // A want of hers takes a thing's time, its passion for its own topic setting how long she stays.
         int took = Occupied(picked);
@@ -10881,6 +11519,23 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         if (picked == "story" && InSession) BusyUntil = SessionEnds;
         capri.Store.Set("led to", string.Join(",", leads[picked]));
         Rethink();
+    }
+
+    // Tidying, showering and meals choose their own destination, including
+    // no trip at all when there is nothing to eat.
+    private Dictionary<string, string> TaskRooms()
+    {
+        return new Dictionary<string, string> { { "article", "desk" }, { "find recipe", "desk" }, { "hatch", "coop" }, { "garden ideas", "desk" }, { "work", "desk" }, { "browse", "desk" }, { "dinner ideas", "fridge" }, { "garden", "garden bed" }, { "hens", "coop" }, { "story", "craft room" }, { "budget", "desk" }, { "journal", "bed" } };
+    }
+
+    private string TaskTrip(string picked, Action action, Dictionary<string, string> places)
+    {
+        // herSpot persists between jobs. Only record a trip made by this one.
+        taskRoom = null;
+        action();
+        string place;
+        if (taskRoom == null && places.TryGetValue(picked, out place)) GoTo(place);
+        return taskRoom;
     }
 
     // How many things she did today and how many were rests; the day before's said in her log when a new one begins.
@@ -12238,7 +12893,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     }
 
     // Pieces that are hers to keep, not to sell.
-    private static readonly string[] Unsold = { "article", "journal", "desires", "blog post", DrawingKind, PrintKind };
+    private static readonly string[] Unsold = { "article", "journal", "desires", "dreams", "blog post", DrawingKind, PrintKind };
 
     // A finished book or design put up in her store: a brain sets its price and the share she keeps at that price, as
     // Kindle in Australia does for an ebook, or an art market for an adoptable.
@@ -13237,7 +13892,7 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
     private void ScadEntry(Panel page, Book book, Action reopen)
     {
         Color dim = Color.FromArgb(Rose.R / 2, Rose.G / 2, Rose.B / 2), text = PageText, gold = Yellow;
-        string[] paras = { ScadState, "Makes her prints real models: a .stl to print and its picture.", "OpenSCAD 2021.01, 22 MB, from files.openscad.org, its hash checked.", "Its own program, GPL v2. Nothing of yours is sent." };
+        string[] paras = { ScadState, "A free program that builds 3D models from written shapes. It makes her prints real models: a .stl to print and its picture.", "OpenSCAD 2021.01, 22 MB, from files.openscad.org, its hash checked.", "Its own program, GPL v2. Nothing of yours is sent." };
         Color[] colours = { dim, text, text, text };
         book.First = delegate(Graphics g, RectangleF left) { book.Entry(g, true, left, "OPENSCAD", gold, paras, colours); };
         float under;
@@ -13246,6 +13901,8 @@ public class Neoni : ICapriMod, ICapriPet, ICapriPetDishes
         Control key = capri.Ui.Button(ScadOn ? "Switch off" : "Switch on", delegate { capri.Toggles.Set("OpenSCAD", !ScadOn); reopen(); });
         key.Bounds = new Rectangle((int)book.LeftPage.Left + 14, (int)under + 8, 110, 22);
         key.AccessibleName = "OpenSCAD";
+        // What the key does, on a hover: what OpenSCAD is, what she does with it and what it fetches.
+        tips.SetToolTip(key, ScadOn ? "Switch OpenSCAD off: she stops modelling her prints in it" : "OpenSCAD is a free program that builds 3D models from written shapes. On: she models her 3D prints in it; gets it, 22 MB");
         book.Turned = delegate { key.Visible = book.Spread == 0; };
         page.Controls.Add(key);
         key.BringToFront();

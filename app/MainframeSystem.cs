@@ -19,7 +19,7 @@ namespace CapriDesktop
         {
             resourcesKey = Lower(Make("Resources", 28, y, 112, 22, delegate { ToggleResources(); }));
             resourcesKey.Chevron = true;
-            resourcesKey.AccessibleName = "Resources: what's using your CPU, RAM and GPU, Capri's parts apart from other programs";
+            resourcesKey.AccessibleName = "Resources: what's using your CPU, RAM and GPU, DesktopNeon's parts apart from other programs";
             resourcesLine = Lower(Caption("", 148, y, Look.Mono(8.5f, FontStyle.Regular, GraphicsUnit.Point), Faint));
             resourcesLine.AutoSize = false;
             resourcesLine.AutoEllipsis = true;
@@ -174,7 +174,7 @@ namespace CapriDesktop
             private int sampling;
             private UseView shown;
 
-            internal ResourcesSheet(Mainframe owner, float zoom, bool live) : base(owner, zoom, "Capri resources", "RESOURCES >", Wide, Tall)
+            internal ResourcesSheet(Mainframe owner, float zoom, bool live) : base(owner, zoom, "DesktopNeon resources", "RESOURCES >", Wide, Tall)
             {
                 this.live = live;
                 Words("What's using your PC right now", 28, 52, 328, 16, Small(), Faint);
@@ -284,7 +284,7 @@ namespace CapriDesktop
                     bars[2].Show(0, 0);
                     amounts[2].Text = "-";
                 }
-                gpuNote.Text = view.Gpu >= 0 ? "Cyan is Capri, red is everything else" + (string.IsNullOrEmpty(view.GpuName) ? "" : " · " + Shorter(view.GpuName)) : "Cyan is Capri, red is everything else · Windows didn't share GPU use";
+                gpuNote.Text = view.Gpu >= 0 ? "Cyan is DesktopNeon, red is everything else" + (string.IsNullOrEmpty(view.GpuName) ? "" : " · " + Shorter(view.GpuName)) : "Cyan is DesktopNeon, red is everything else · Windows didn't share GPU use";
                 capriTotal.Text = Totals(view.CapriTotal);
                 othersTotal.Text = Totals(view.OthersTotal);
                 Put(mine, view.Capri);
@@ -330,7 +330,7 @@ namespace CapriDesktop
                 if (view.RamTotal <= 0) return "";
                 double ram = 100.0 * view.CapriTotal.Ram / view.RamTotal;
                 string most = view.Others.Count > 0 ? view.Others[0].Name : null;
-                return "Capri uses " + UseView.Percent(view.CapriCpu) + " of your CPU and " + UseView.Percent(ram) + " of your RAM." + (most == null ? "" : " Using the most: " + most + ".");
+                return "DesktopNeon uses " + UseView.Percent(view.CapriCpu) + " of your CPU and " + UseView.Percent(ram) + " of your RAM." + (most == null ? "" : " Using the most: " + most + ".");
             }
 
             internal string Shows(UseView view)

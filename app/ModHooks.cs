@@ -1228,6 +1228,9 @@ namespace CapriDesktop
             private void Fire()
             {
                 if (over || host.Closed) return;
+#if CHECKS
+                if (host.TimersHeld) { Again(1); return; }
+#endif
                 // A wait longer than a timer holds, about 24 days, is waited out in steps.
                 if (when != DateTime.MinValue && DateTime.Now < when) { Again((when - DateTime.Now).TotalSeconds); return; }
                 if (when == DateTime.MinValue)
@@ -1238,6 +1241,9 @@ namespace CapriDesktop
                 host.Capri.Post(delegate
                 {
                     if (over || host.Closed) return;
+#if CHECKS
+                    if (host.TimersHeld) { Again(1); return; }
+#endif
                     if (every <= 0) over = true;
                     try { run(); }
                     catch (Exception error) { host.Failed(error); }
@@ -1304,6 +1310,12 @@ namespace CapriDesktop
             internal string Id { get { return id; } }
             internal string Name { get { return name; } }
             internal bool Closed { get { return over; } }
+
+#if CHECKS
+            // For a check: while set, the mod's timers wait, each looking again a second later, so a step of the check's
+            // own runs without her picks landing in it.
+            internal volatile bool TimersHeld;
+#endif
 
             internal void Failed(Exception error)
             {

@@ -71,10 +71,13 @@ public sealed partial class WorkshopWindow
         var column=new StackPanel();column.Children.Add(Compact("CONDITION",11,muted,true));
         column.Children.Add(rings);return Plate(column,3);
     }
+    // The open screen's plate: a stack dragged out past it drops to the ground.
+    FrameworkElement? panelFrame;
     void FitPanel(UIElement content,bool enlarge=false,double reserveHeight=0){
         if(content is FrameworkElement panelBody)
             panelBody.Resources[typeof(ScrollBar)]=FindResource("FieldScroll");
         var framed=Plate(content,8);
+        panelFrame=framed;
         if(reserveHeight>0)framed.Margin=new Thickness(3,3,3,3+reserveHeight);
         var view=new Viewbox{Child=framed,Stretch=Stretch.Uniform,StretchDirection=enlarge?StretchDirection.Both:StretchDirection.DownOnly,MaxWidth=enlarge?875:944,
             HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};

@@ -690,6 +690,8 @@ namespace CapriDesktop
             words.Append("How much they want the player's attention: ").Append(band * 2).Append(" out of 10.\n\n");
             words.Append("For the situation below, write ").Append(many).Append(" new short lines this character would say, in their own voice coloured by this mood. ");
             words.Append("Keep any word in percent signs, like %petname%, exactly as it is, and use only the ones shown. One or two sentences each, no quotes, no emoji, no stage directions").Append(Brain.SenpaiLive ? ".\n" : ", all of it wholesome.\n");
+            // Each line is picked alone, so none may lean on another or run on.
+            words.Append("Each line stands alone: never open one with And, Or or But, end it with . ! or ?, and keep a word in percent signs apart from the words around it with a space or a comma.\n");
             // A talk style of their own decides how they speak of themselves; without one, first person.
             words.Append(who != null && who.Talk != null
                 ? "%herName% is the character's own name: speak of themselves as their way of talking above does, in first person unless it has them call themselves by name, and never as she or he.\n"
@@ -982,6 +984,26 @@ namespace CapriDesktop
                 string[] cased = Expansion.Lines("Sassy", "Playful", 3, "petted");
                 if (Expansion.Add("Sassy", "Playful", 3, "petted", new[] { "hi. i'll stay", "Hi. I'll stay." }) != 1 || Array.IndexOf(Expansion.Lines("Sassy", "Playful", 3, "petted"), "Hi. I'll stay.") < 0 || Array.IndexOf(cased, "Well, I'd say so. You did it.") < 0)
                     throw new Exception("Grown lines weren't cased when kept or read: " + string.Join("|", cased));
+                // A grown line that reads broken alone is mended or left out, kept or read: a cut-off row, their name glued on, a
+                // question without its mark, a line leaning on one before; the same line under another cue is one line.
+                string[,] mended = {
+                    { "Hello%petname% though I'm tired", "Hello, %petname%, though I'm tired." }, { "More%petname% please", "More, %petname%, please." },
+                    { "Am I being bad again%petname%?", "Am I being bad again, %petname%?" }, { "My heart is racing.%petname%", "My heart is racing, %petname%." },
+                    { "Did I make you sad%petname%", "Did I make you sad, %petname%?" }, { "[happy] are we almost there now %petname%", "[happy] Are we almost there now %petname%?" },
+                    { "How do I look", "How do I look?" }, { "What more could I want", "What more could I want." },
+                    { "m glad you're here... Don't leave, please?", "" }, { "Hands off, I'm already fra{", "" }, { ": [", "" },
+                    { "[teasing] But only if you promise to stay.", "" }, { "Or will you just ignore me?", "" }, { "And when you look, will my eyes shine?", "" },
+                    { "And so the day began.", "And so the day began." }, { "[excited] And now, the main event!", "[excited] And now, the main event!" },
+                    { "So tired... but you're here.", "So tired... but you're here." },
+                };
+                List<string> unmended = new List<string>();
+                for (int i = 0; i < mended.GetLength(0); i++) { string got = Expansion.Reaction(mended[i, 0]); if (got != mended[i, 1]) unmended.Add(mended[i, 0] + " -> " + got); }
+                File.WriteAllText(Path.Combine(root, "Sassy Bored wanting 2.txt"), "# Sassy Bored wanting 2\n\n## petted\n\n[deadpan] Same old line.\n[softly] Same old line.\nNew one.\n");
+                string[] oneOf = Expansion.Lines("Sassy", "Bored", 2, "petted");
+                if (oneOf.Length != 2) unmended.Add("the same line under another cue read twice: " + string.Join(" | ", oneOf));
+                if (Expansion.Add("Sassy", "Bored", 2, "petted", new[] { "[happy] Same old line." }) != 0) unmended.Add("the same line under another cue kept again");
+                if (words.IndexOf("never open one with And, Or or But", StringComparison.Ordinal) < 0) unmended.Add("the grow ask doesn't ask for lines that stand alone");
+                if (unmended.Count > 0) throw new Exception("A grown line that reads broken alone wasn't mended or left out: " + string.Join("; ", unmended.ToArray()));
                 string first = Path.Combine(root, "Sassy Playful wanting 3.txt");
                 File.AppendAllText(first, new string('x', Expansion.Roll));
                 Expansion.Add("Sassy", "Playful", 3, "petted", new[] { "Five." });
@@ -1021,7 +1043,7 @@ namespace CapriDesktop
                     if (Grown("Sassy", "Focused", "petted", hers).Length != 5) throw new Exception("Grown lines didn't join hers from the start.");
                 }
                 finally { Blends.Feeling = feelingWas; }
-                checks.Add("PASS Cognition engine with stand-in services: asked in turn, the next on a refusal, a drop or a limit, a failed one resting 1 then 2 minutes and the status saying so, her own brain last; the ask holds only the names, the band and her tokens; grown lines kept once, read back, rolled into _1 at the size, repeats cleaned out of the newer file, and joining hers from the start with the switch on; a retired section (dodging, written the wrong way round) moved into retired once; the ask says what its moment means");
+                checks.Add("PASS Cognition engine with stand-in services: asked in turn, the next on a refusal, a drop or a limit, a failed one resting 1 then 2 minutes and the status saying so, her own brain last; the ask holds only the names, the band and her tokens; grown lines kept once, read back, a line broken alone mended or left out (a cut-off row, a name glued on, a question without its mark, one leaning on a line before, the same line under another cue), rolled into _1 at the size, repeats cleaned out of the newer file, and joining hers from the start with the switch on; a retired section (dodging, written the wrong way round) moved into retired once; the ask says what its moment means");
                 // The weekly meme search: one ask a week, its lines filtered, joining her funny lines after hers have gone round.
                 Send = delegate(Engine one, string system, string asked) { return "{\"funny\": [\"Touch grass, choom.\", \"see https://x.com/meme\", \"ok\", \"Skill issue, honestly.\"]}"; };
                 foreach (Engine one in Engines) { one.Fails = 0; one.WaitUntil = DateTime.MinValue; one.Sent.Clear(); }
@@ -1421,10 +1443,17 @@ namespace CapriDesktop
 
         // A reaction is picked on its own. Named files also hold facts, memes
         // and other non-sentence text, so retain their existing casing rules.
-        private static string Reaction(string raw)
+        internal static string Reaction(string raw)
         {
             string line = (raw ?? "").Trim();
             if (line.Length == 0 || line[0] == '#' || line[0] == '>') return "";
+            // A cut-off row: a word missing its start ("m glad"), or a brace or bracket left open.
+            if (Regex.IsMatch(Regex.Replace(line, @"^(?:\[[^\]]+\]\s*)+", ""), @"^(?:m|s|t|d|ll|re|ve)\s") || line.IndexOfAny(new[] { '{', '}' }) >= 0 || Regex.IsMatch(line, @"[\[(]\s*$")) return "";
+            // Their name glued on: moved inside the end mark it followed, set apart by commas from a word it touched.
+            line = Regex.Replace(line, @"([.!?…]+)(" + Called + @")\s*$", ", $2$1");
+            line = Regex.Replace(line, @"(?<=[\p{L}\p{N}])(" + Called + @")(?=\s+[\p{L}])", ", $1,");
+            line = Regex.Replace(line, @"(?<=[\p{L}\p{N}])(" + Called + ")", ", $1");
+            line = Regex.Replace(line, "(" + Called + @")(?=[\p{L}\p{N}])", "$1, ");
             if (line.IndexOf('*') >= 0)
             {
                 line = Regex.Replace(line, @"\*{1,2}([^*\r\n]{1,80})\*{1,2}", delegate(Match mark)
@@ -1438,16 +1467,30 @@ namespace CapriDesktop
             line = Cased(line);
             string words = Regex.Replace(line, @"^(?:\[[^\]]+\]\s*)+", "");
             if (!Regex.IsMatch(words, @"[\p{L}\p{N}]") || SheOfHerself(line)) return "";
-            // Drop dangling continuations, keeping complete questions and
-            // story openings such as "And so the day began."
-            if (Regex.IsMatch(words, @"^(?:And|Or|But|Mostly)\s+[\p{L}]+ing[.!…]*$", RegexOptions.IgnoreCase)) return "";
+            // A line leaning on one before it ("But only if...", "Or will you...") goes, questions too; story and stock
+            // openings stand alone ("And so the day began.", "And now, the main event!"), as does a "Mostly" that isn't a tail.
+            if (Regex.IsMatch(words, @"^(?:Or|But)\b|^And\b(?!\s+(?:so|lo|now|here|we're|for my next|the crowd)\b)|^Mostly\s+[\p{L}]+ing[.!…]*$", RegexOptions.IgnoreCase)) return "";
             int end = line.TrimEnd('"', '\u201d', '\u2019', '\'', ')').Length;
             if (end == 0) return "";
             char last = line[end - 1];
             if (last == ',' || last == ';' || last == ':') return "";
-            if (char.IsLetterOrDigit(last) || last == '%') line = line.Insert(end, ".");
+            if (char.IsLetterOrDigit(last) || last == '%') line = line.Insert(end, Asked(line.Substring(0, end)) ? "?" : ".");
             return line;
         }
+
+        // The words they're called by, which a grown line sometimes glued to the word before or after it.
+        private const string Called = "%(?:petname|userPetName|mate|name)%";
+
+        // Whether a line's last sentence asks: a helper verb before who it asks about, or a question word and then one.
+        private static bool Asked(string line)
+        {
+            string[] said = Regex.Split(line, @"(?<=[.!?…])\s+");
+            string last = Regex.Replace(said[said.Length - 1], @"^(?:\[[^\]]+\]\s*)+", "");
+            return Regex.IsMatch(last, @"^(?:(?:do|does|did|is|are|am|was|were|can|could|will|would|should|shall|have|has|may|might|don't|doesn't|didn't|isn't|aren't|won't|can't)\s+(?:I|you|we|they|he|she|it|this|that|there|my|your)\b|(?:who|what|where|when|why|how|which)\s+(?:do|does|did|is|are|am|was|were|can|could|will|would|should|have|has)\b)", RegexOptions.IgnoreCase);
+        }
+
+        // A reaction's words without its cues, so the same line under another cue counts as a repeat.
+        private static string Said(string line) { return Regex.Replace(Regex.Replace(Regex.Replace(line ?? "", @"\[[^\]]*\]", " "), @"[^\p{L}\p{N} ]", ""), @"\s+", " ").Trim().ToLowerInvariant(); }
 
         private static string[] Section(string text, string section, bool reactions)
         {
@@ -1461,7 +1504,7 @@ namespace CapriDesktop
                 if (!under || row.Length == 0 || row[0] == '>' || row[0] == '#') continue;
                 if (!reactions) { if (!SheOfHerself(row)) lines.Add(Cased(row)); continue; }
                 string one = Reaction(row);
-                if (one.Length > 0 && seen.Add(one)) lines.Add(one);
+                if (one.Length > 0 && seen.Add(Said(one))) lines.Add(one);
             }
             return lines.ToArray();
         }
@@ -1673,12 +1716,12 @@ namespace CapriDesktop
                 HashSet<string> had = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (string file in files)
                     foreach (string row in File.ReadAllText(file, Encoding.UTF8).Replace("\r\n", "\n").Split('\n'))
-                        if (row.Trim().Length > 0) had.Add(reactions ? Reaction(row) : row.Trim());
+                        if (row.Trim().Length > 0) had.Add(reactions ? Said(Reaction(row)) : row.Trim());
                 List<string> fresh = new List<string>();
                 foreach (string line in lines)
                 {
                     string one = reactions ? Reaction(line) : Cased((line ?? "").Trim());
-                    if (one.Length > 0 && !one.StartsWith("#", StringComparison.Ordinal) && !SheOfHerself(one) && had.Add(one)) fresh.Add(one);
+                    if (one.Length > 0 && !one.StartsWith("#", StringComparison.Ordinal) && !SheOfHerself(one) && had.Add(reactions ? Said(one) : one)) fresh.Add(one);
                 }
                 if (fresh.Count == 0) return 0;
                 string path = files.Count == 0 ? stem + ".txt" : files[files.Count - 1];

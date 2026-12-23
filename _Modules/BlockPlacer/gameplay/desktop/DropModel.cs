@@ -35,6 +35,9 @@ sealed partial class LandView
     }
     readonly List<Pickup> pickups=[];
     readonly List<ModelVisual3D> groundModels=[];
+    // Where each ground drop sits and faces: it turns slowly about its spot and bobs, as the drops of 3D block games do.
+    readonly List<(Point3D At,double Yaw)> groundPlaces=[];
+    double groundSpin;
     int groundRevision=-1;
     Cell groundEye;
     internal int GroundModelCount=>groundModels.Count;
@@ -46,7 +49,7 @@ sealed partial class LandView
         groundRevision=land.DropRevision;
         groundEye=eye;
         foreach(var model in groundModels)drops.Children.Remove(model);
-        groundModels.Clear();
+        groundModels.Clear();groundPlaces.Clear();
         foreach(var pile in land.NearbyDrops(eye,24).GroupBy(d=>d.At)){
             var pos=pile.Key.Centre;
             var delta=CameraEye-pos;
@@ -57,12 +60,24 @@ sealed partial class LandView
                 double offset=(n%2==0?-1:1)*((n+1)/2)*.34;
                 var at=new Point3D(pos.X+Math.Cos(angle)*offset,pos.Y-.43,pos.Z-Math.Sin(angle)*offset);
                 var model=ShowDrop(d.Part.Item,Air,at,angle*180/Math.PI+12,finish:d.Part.Finish);
-                groundModels.Add(model);
+                groundModels.Add(model);groundPlaces.Add((at,angle*180/Math.PI+12));
                 if(++n==3)break;
             }
         }
     }
-    internal bool ShowingDrops=>pickups.Count!=0 || chips.Count!=0 || StreamingMatter;
+    internal bool ShowingDrops=>pickups.Count!=0 || chips.Count!=0 || groundModels.Count!=0 || StreamingMatter;
+    void SpinGroundDrops(int ms){
+        if(groundModels.Count==0)return;
+        groundSpin=(groundSpin+ms*.09)%360;
+        double bob=.05+.05*Math.Sin(groundSpin*Math.PI/90);
+        for(int i=0;i<groundModels.Count;i++){
+            var (at,yaw)=groundPlaces[i];
+            var m=Matrix3D.Identity;
+            m.Rotate(new Quaternion(new Vector3D(0,1,0),yaw+groundSpin));
+            m.Translate(new(at.X,at.Y+bob,at.Z));
+            ((MatrixTransform3D)groundModels[i].Transform).Matrix=m;
+        }
+    }
     readonly List<ModelVisual3D> chips=[];
     Cell broken;
     int elapsed;
@@ -126,6 +141,7 @@ sealed partial class LandView
     }
     internal void AdvanceDrops(int ms){
         MoveChips(ms);
+        SpinGroundDrops(ms);
         for(int i=pickups.Count-1;i>=0;i--){
             var pop=pickups[i];
             pop.Age+=ms;

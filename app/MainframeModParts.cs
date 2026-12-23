@@ -339,7 +339,7 @@ namespace CapriDesktop
                     int at = i;
                     // An empty item is a small break between groups.
                     if (shown[i] == null || string.IsNullOrEmpty(shown[i].Text)) { y += (int)(10 * s); continue; }
-                    WhoRow row = new WhoRow { Text = shown[i].Text, Font = Font, NoTick = !ticks, Tag = at, Mark = shown[i].Mark, Picture = shown[i].Picture, Note = shown[i].Note, NoteColour = shown[i].NoteColour, Line = shown[i].Line,
+                    WhoRow row = new WhoRow { Text = shown[i].Text, Font = Font, NoTick = !ticks, Tag = at, Mark = shown[i].Mark, Picture = shown[i].Picture, Note = shown[i].Note, NoteColour = shown[i].NoteColour, Line = shown[i].Line, Struck = shown[i].Struck,
                         Bounds = new Rectangle(0, y, Math.Max(1, box.ClientSize.Width), (int)(high * s)) };
                     y += (int)((high + 2) * s);
                     row.AccessibleName = shown[i].Text + (string.IsNullOrEmpty(shown[i].Note) ? "" : ", " + shown[i].Note);

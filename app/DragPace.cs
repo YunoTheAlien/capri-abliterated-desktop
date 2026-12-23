@@ -194,6 +194,7 @@ namespace CapriDesktop
                 new KeyValuePair<string, Func<Form>>("Server", delegate { return new ServerSheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("SECURITY", delegate { return new SecuritySheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("Extras", delegate { return new ExtrasSheet(this, 1f); }),
+                new KeyValuePair<string, Func<Form>>("Pranks", delegate { return new PrankSheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("Voice settings", delegate { return new LayersSheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("Mix", delegate { return new MixSheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("Personality settings", delegate { return new PersonalitySheet(this, 1f); }),

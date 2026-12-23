@@ -366,7 +366,7 @@ namespace CapriDesktop
                 int wide = ClientSize.Width, shift = Scaled(pageScroll), signature = wide * 31 + PageNow;
                 foreach (Control control in scrolled)
                 {
-                    if (control.Parent != this) continue;
+                    if (control.Parent != this || PicksPinned && pickKeys.Contains(control)) continue;
                     bool shown = control.Visible && control.Left < wide;
                     signature = signature * 31 + (shown ? 1 : 0);
                     if (!shown) continue;
@@ -450,7 +450,7 @@ namespace CapriDesktop
             DrawGlowColumn(s);
             DrawFrameStrips(s);
             foreach (Control control in scrolled)
-                if (control.Parent == this && pieceQueued.Add(control)) piecesWaiting.Enqueue(control);
+                if (control.Parent == this && !(PicksPinned && pickKeys.Contains(control)) && pieceQueued.Add(control)) piecesWaiting.Enqueue(control);
             pictureSignature = PictureSignature();
         }
 
@@ -672,13 +672,14 @@ namespace CapriDesktop
             AlphaBlend(canvas, 0, inset, inset, tall - inset * 2, frameColumns.Dc, 0, inset, inset, tall - inset * 2, BlendWithAlpha);
             AlphaBlend(canvas, wide - inset, inset, inset, tall - inset * 2, frameColumns.Dc, inset, inset, inset, tall - inset * 2, BlendWithAlpha);
             GdiFlush();
-            float rail = Height - 36 * s, thumb = rail * pageView / PageNow, at = 18 * s + (rail - thumb) * (float)slideExact / (PageNow - pageView);
+            RectangleF way = ThumbWay(s, new RectangleF(Width - 8 * s, 18 * s, 2 * s, Height - 36 * s));
+            float rail = way.Height, thumb = rail * pageView / ScrollNow, at = way.Top + (rail - thumb) * (float)slideExact / Math.Max(1, ScrollNow - pageView);
             using (Graphics marks = Graphics.FromImage(slideCanvas.Picture))
             using (Brush track = new SolidBrush(Dash))
             using (Brush lit = new SolidBrush(Cyan))
             {
-                marks.FillRectangle(track, Width - 8 * s, 18 * s, 2 * s, rail);
-                marks.FillRectangle(lit, Width - 8 * s, at, 2 * s, thumb);
+                marks.FillRectangle(track, way.X, way.Top, way.Width, rail);
+                marks.FillRectangle(lit, way.X, at, way.Width, thumb);
             }
             IntPtr dc = graphics.GetHdc();
             BitBlt(dc, 0, 0, wide, tall, canvas, 0, 0, CopyPixels);

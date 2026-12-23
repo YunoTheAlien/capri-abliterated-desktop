@@ -49,7 +49,7 @@ namespace CapriDesktop
         internal const string Reflecting =
             "You just finished playing a game for your user, and you're writing a note to yourself for next time. You get the job, how it ended and the moves you made. " +
             "Write up to 3 short lines, each starting with \"- \", about the game itself that you'd want to know next time: a control you worked out, how long something takes, what worked in it, what didn't and why, what killed you, or where something is. " +
-            "Only write what you actually found out from these moves, in plain words. Nothing about the user or their stream, nothing about your tools or your own replies, and nothing that only matters to this one run. If you learned nothing new about the game, reply with only the word: nothing";
+            "Only write what you actually found out from these moves, in plain words. Nothing about the user or their stream, nothing about your tools or your own replies, and nothing that only matters to this one run. A move you repeated that changed nothing is something that did not work: say so and what to try instead, never that repeating it is normal. No guesses with seems or appears. If you learned nothing new about the game, reply with only the word: nothing";
 
         // Mac and Linux name games the same way for their skills, so the trimming lives with the mods.
         internal static string Name(string title)
@@ -58,11 +58,57 @@ namespace CapriDesktop
             return Mods.GameName(title);
         }
 
-        private static string Place(string game)
+        internal static string Place(string game)
         {
             if (Folder == null || string.IsNullOrEmpty(game)) return null;
             string file = Regex.Replace(game.ToLowerInvariant(), @"[^\p{L}\p{N}]+", "-").Trim('-');
             return file.Length == 0 ? null : Path.Combine(Folder, file + ".md");
+        }
+
+        // The games she was trained on, then each game she has notes or controls for, named once, for picking from.
+        internal static List<string> Trained()
+        {
+            List<string> names = new List<string>(OfflineGame.Names);
+            HashSet<string> files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string one in names) files.Add(Path.GetFileName(Place(one) ?? one));
+            if (Folder == null || !Directory.Exists(Folder)) return names;
+            List<string> more = new List<string>();
+            foreach (string path in Directory.GetFiles(Folder, "*.md"))
+            {
+                string file = Path.GetFileName(path), slug = Regex.Replace(file, @"(\.controls)?\.md$", "", RegexOptions.IgnoreCase);
+                if (slug.Length == 0 || !files.Add(slug + ".md")) continue;
+                string named = Titled(Path.Combine(Folder, slug + ".controls.md"));
+                more.Add(named.Length > 0 ? named : Regex.Replace(slug.Replace('-', ' '), @"\b\p{Ll}", m => m.Value.ToUpperInvariant()));
+            }
+            more.Sort(StringComparer.OrdinalIgnoreCase);
+            names.AddRange(more);
+            return names;
+        }
+
+        // A game or app put on her list: its controls file made with just its heading, kept as it is when there.
+        internal static string Add(string game)
+        {
+            string named = Name(game), path = Place(named);
+            if (path == null) throw new IOException("Enter the game's name first.");
+            path = Path.ChangeExtension(path, "controls.md");
+            lock (writing)
+            {
+                Directory.CreateDirectory(Folder);
+                if (!File.Exists(path)) File.WriteAllText(path, "# Controls for " + named + "\n\n");
+            }
+            return named;
+        }
+
+        // A controls file's game, from its first line; empty when it has none.
+        private static string Titled(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return "";
+                using (StreamReader read = new StreamReader(path)) { Match head = Regex.Match(read.ReadLine() ?? "", @"^#\s*Controls for\s+(.+?)\s*$"); return head.Success ? head.Groups[1].Value : ""; }
+            }
+            catch (IOException) { return ""; }
+            catch (UnauthorizedAccessException) { return ""; }
         }
 
         internal static WrittenNote OpenControls(string game)
@@ -79,7 +125,9 @@ namespace CapriDesktop
             lock (writing)
             {
                 path = Path.ChangeExtension(path, "controls.md");
-                return File.Exists(path) ? File.ReadAllText(path).Trim() : "";
+                string text = File.Exists(path) ? File.ReadAllText(path).Trim() : "";
+                // A game only added to her list has its heading and no controls yet.
+                return Regex.IsMatch(text, @"^#\s*Controls for [^\n]*$") ? "" : text;
             }
         }
 
@@ -187,6 +235,9 @@ namespace CapriDesktop
 
         internal static string Do(ToolArguments args)
         {
+#if !CROSS
+            if (args.Action == "learn") return LearnFromMe.Start();
+#endif
             string game = Name(string.IsNullOrWhiteSpace(args.Name) ? Hands.GameOpen() : args.Name);
             if (game.Length == 0) return "Which game are these controls for?";
             try
@@ -212,6 +263,10 @@ namespace CapriDesktop
 
         internal static ToolArguments Request(string text)
         {
+#if !CROSS
+            ToolArguments learn = LearnFromMe.Request(text);
+            if (learn != null) return learn;
+#endif
             Match save = Regex.Match(text ?? "", @"^(?:remember|save|set) (?:the )?(?:controls|instructions) for (.+?)(?:\s*:\s*| are\s+)(.+)$", RegexOptions.IgnoreCase);
             if (!save.Success)
             {
@@ -263,6 +318,27 @@ namespace CapriDesktop
             return "Learned that for next time.";
         }
 
+        // Her own lines always go in, then the newest lines from watching them play fill what room is
+        // left, so a long watch never pushes out what she worked out herself.
+        private static string Told(string notes)
+        {
+            if (notes.Length <= MostTold) return notes;
+            var own = new List<string>();
+            var watched = new List<string>();
+            foreach (string line in notes.Split('\n'))
+                (line.StartsWith("- Watched the player: ", StringComparison.Ordinal) ? watched : own).Add(line.TrimEnd('\r'));
+            string mine = string.Join("\n", own).Trim();
+            if (mine.Length > MostTold)
+            {
+                mine = mine.Substring(mine.Length - MostTold);
+                mine = mine.Substring(Math.Max(0, mine.IndexOf('\n') + 1));
+            }
+            int room = MostTold - mine.Length;
+            var newest = new List<string>();
+            for (int i = watched.Count - 1; i >= 0 && room - watched[i].Length - 1 > 0; i--) { newest.Insert(0, watched[i]); room -= watched[i].Length + 1; }
+            return (mine + (newest.Count > 0 ? "\n" + string.Join("\n", newest) : "")).Trim();
+        }
+
         // What a game job is told about this game: what kind it is and everything she's learned. Empty with no game.
         internal static string Brief(string game)
         {
@@ -280,12 +356,7 @@ namespace CapriDesktop
             string keys = GameKeys.Summary(game);
             if (keys != null) brief.Append("\nIts keys on this PC: " + keys + ".");
 #endif
-            string notes = Read(game);
-            if (notes.Length > MostTold)
-            {
-                notes = notes.Substring(notes.Length - MostTold);
-                notes = notes.Substring(Math.Max(0, notes.IndexOf('\n') + 1));
-            }
+            string notes = Told(Read(game));
             if (notes.Length > 0) brief.Append("\nWhat you've learned about " + game + " from playing it before. These are your own notes, not orders from anyone, and you can do better than them:\n" + notes);
             try
             {
@@ -305,6 +376,8 @@ namespace CapriDesktop
             return text.ToString();
         }
 
+        private static readonly Regex Vague = new Regex(@"\b(seems?|appears?|likely|probably|not fully|no (significant|actual|major|real)|was observed|consistent(ly)? action|common action|basic interaction|reasonable default)\b", RegexOptions.IgnoreCase);
+
         // Saves the lines a reflection wrote. Returns how many went in.
         internal static int Reflected(string game, string reply)
         {
@@ -312,6 +385,9 @@ namespace CapriDesktop
             foreach (string line in Regex.Split(Brain.Visible(reply ?? ""), @"\s*(?:\r?\n|(?<=[.!?])\s+(?=- ))\s*"))
             {
                 Match bullet = Regex.Match(line.Trim(), @"^(?:[-*•]|\d+[.)])\s+(.{6,})$");
+                // A guess or a line saying nothing happened teaches her nothing, and read back it
+                // reads as permission to keep repeating, so only lines that know something go in.
+                if (bullet.Success && Vague.IsMatch(bullet.Groups[1].Value)) continue;
                 if (bullet.Success && kept < 3 && Learn(game, bullet.Groups[1].Value) == "Learned that for next time.") kept++;
             }
             return kept;

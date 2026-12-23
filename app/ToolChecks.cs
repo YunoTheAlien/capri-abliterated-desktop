@@ -1624,7 +1624,7 @@ namespace CapriDesktop
             TcpListener fake = null;
             try
             {
-                Dictionary<string, bool?> switches = new Dictionary<string, bool?> { { "wander", true }, { "head_pats", true }, { "sit_on_windows", true }, { "typing_sound", false } };
+                Dictionary<string, bool?> switches = new Dictionary<string, bool?> { { "wander", true }, { "legacy_stand", true }, { "sit_on_windows", true }, { "typing_sound", false } };
                 Dictionary<string, int> levels = new Dictionary<string, int> { { "size", 3 }, { "wander", 1 }, { "pop_ins", 1 }, { "sleep", 3 }, { "volume", 8 }, { "voice_speed", 5 }, { "replies", 1 }, { "bubble", 1 } };
                 List<string> moved = new List<string>();
                 Hands.SettingOn = delegate(string name) { return switches.ContainsKey(name) ? switches[name] : null; };
@@ -1661,13 +1661,13 @@ namespace CapriDesktop
                 levels["size"] = -1;
                 string unread = set("size", "bigger");
                 levels["size"] = 3;
-                switches["head_pats"] = true;
-                string pats = Hands.Do("capri_settings", new ToolArguments { Action = "off", Name = "head_pats" }), typing = Hands.Do("capri_settings", new ToolArguments { Action = "on", Name = "typing_sound" });
-                if (unread != "Couldn't read my size just now." || pats != "Turned Head pats off." || typing != "Turned Typing sound on.")
+                switches["legacy_stand"] = true;
+                string pats = Hands.Do("capri_settings", new ToolArguments { Action = "off", Name = "legacy_stand" }), typing = Hands.Do("capri_settings", new ToolArguments { Action = "on", Name = "typing_sound" });
+                if (unread != "Couldn't read my size just now." || pats != "Turned Legacy stand off." || typing != "Turned Typing sound on.")
                     throw new Exception("Her settings tool didn't read her new switches back: " + unread + " / " + pats + " / " + typing);
                 // Only a slider takes set, only a switch takes on or off, and set needs a level; none of it asks first or counts as a check.
                 ToolArguments bigger = new ToolArguments { Action = "set", Name = "size", Level = "bigger" };
-                if (!Hands.Valid("capri_settings", bigger) || Hands.Valid("capri_settings", new ToolArguments { Action = "set", Name = "size" }) || Hands.Valid("capri_settings", new ToolArguments { Action = "set", Name = "head_pats", Level = "up" })
+                if (!Hands.Valid("capri_settings", bigger) || Hands.Valid("capri_settings", new ToolArguments { Action = "set", Name = "size" }) || Hands.Valid("capri_settings", new ToolArguments { Action = "set", Name = "legacy_stand", Level = "up" })
                     || Hands.Valid("capri_settings", new ToolArguments { Action = "on", Name = "size" }) || !Hands.Valid("capri_settings", new ToolArguments { Action = "off", Name = "sit_on_windows" }) || Hands.Valid("capri_settings", new ToolArguments { Action = "set", Name = "watch_my_screen", Level = "on" })
                     || Hands.Checking("capri_settings", bigger) || Security.Needs("capri_settings", bigger) != -1)
                     throw new Exception("Her settings tool's calls weren't checked.");
@@ -1685,7 +1685,7 @@ namespace CapriDesktop
                 // OpenAI refuses every tool when one's description runs past 1024 characters, so none of hers may.
                 for (int i = 0; i < Hands.Count; i++)
                     if (Hands.Description(i).Length > 1024) throw new Exception("OpenAI would refuse " + Hands.Name(i) + "'s description: " + Hands.Description(i).Length + " characters.");
-                foreach (string name in new[] { "voice", "quiet", "mic", "check_ins", "wander", "dance_to_music", "head_pats", "chaos_when_upset", "legacy_stand", "sit_on_windows", "always_on_top", "mini_player", "typing_sound", "follow_ups", "hide_in_full_screen", "glitch_in", "clip_my_games", "save_big_moments", "live_reactions", "gaming_mode", "hologram", "watch_my_screen", "game_comments" })
+                foreach (string name in new[] { "voice", "quiet", "mic", "check_ins", "wander", "dance_to_music", "chaos_when_upset", "legacy_stand", "sit_on_windows", "always_on_top", "mini_player", "typing_sound", "follow_ups", "hide_in_full_screen", "glitch_in", "clip_my_games", "save_big_moments", "live_reactions", "gaming_mode", "hologram", "watch_my_screen", "game_comments" })
                     if (!Hands.Valid("capri_settings", new ToolArguments { Action = "on", Name = name })) throw new Exception("Her settings tool's switch " + name + " wasn't taken.");
                 foreach (string name in new[] { "size", "wander", "pop_ins", "sleep", "volume", "voice_speed", "replies", "bubble" })
                     if (!Hands.Valid("capri_settings", new ToolArguments { Action = "set", Name = name, Level = "up" })) throw new Exception("Her settings tool's slider " + name + " wasn't taken.");
@@ -1771,7 +1771,7 @@ namespace CapriDesktop
         // and each slider moved and read back from the setting itself, with nothing of her own said over her brain's reply.
         private void SmokeOwnSliders(List<string> checks)
         {
-            bool danceWas = preferences.NoDance, patsWas = preferences.NoHeadPats, chaosWas = preferences.UpsetChaos, legacyWas = preferences.LegacyStand, sitWas = preferences.NoSitting, topWas = preferences.OnTop, playerWas = preferences.NoPlayer;
+            bool danceWas = preferences.NoDance, chaosWas = preferences.UpsetChaos, legacyWas = preferences.LegacyStand, sitWas = preferences.NoSitting, topWas = preferences.OnTop, playerWas = preferences.NoPlayer;
             bool followWas = preferences.FollowUps, fullWas = preferences.HideFullScreen, introWas = preferences.NoIntro;
             int typingWas = preferences.Typing, sizeWas = preferences.Size, wanderWas = WanderLevel, popWas = preferences.PopPace, sleepWas = preferences.SleepAfter, volumeWas = Voice.Loudness, speedWas = VoiceFx.Speed, wordsWas = Brain.Wordiness, bubbleWas = preferences.BubbleTime;
             Action<short[]> typeOutWas = Sfx.TypeOut;
@@ -1783,7 +1783,7 @@ namespace CapriDesktop
                 List<string> wrong = new List<string>();
                 string[,] switches =
                 {
-                    { "dance_to_music", "Dance to music" }, { "head_pats", "Head pats" }, { "chaos_when_upset", "Chaos when upset" }, { "legacy_stand", "Legacy stand" }, { "sit_on_windows", "Sit on windows" }, { "always_on_top", "Always on top" },
+                    { "dance_to_music", "Dance to music" }, { "chaos_when_upset", "Chaos when upset" }, { "legacy_stand", "Legacy stand" }, { "sit_on_windows", "Sit on windows" }, { "always_on_top", "Always on top" },
                     { "mini_player", "Mini player" }, { "typing_sound", "Typing sound" }, { "follow_ups", "Follow-up messages" }, { "hide_in_full_screen", "Hide in full screen" }, { "glitch_in", "Glitch in at startup" }
                 };
                 Func<string, bool> real = delegate(string name)
@@ -1791,7 +1791,6 @@ namespace CapriDesktop
                     switch (name)
                     {
                         case "dance_to_music": return !preferences.NoDance;
-                        case "head_pats": return !preferences.NoHeadPats;
                         case "chaos_when_upset": return preferences.UpsetChaos;
                         case "legacy_stand": return preferences.LegacyStand;
                         case "sit_on_windows": return !preferences.NoSitting;
@@ -1837,13 +1836,12 @@ namespace CapriDesktop
                         + " / size " + preferences.Size + " canvas " + Size + ", wander " + preferences.Wander + " " + WanderLevel + " " + preferences.WanderPace
                         + ", pops " + preferences.PopPace + ", sleep " + preferences.SleepAfter + ", loud " + Voice.Loudness + " " + preferences.Volume + ", speed " + VoiceFx.Speed
                         + ", words " + Brain.Wordiness + ", bubble " + preferences.BubbleTime);
-                checks.Add("PASS her settings tool flips Dance to music, Head pats, Chaos when upset, Legacy stand, Sit on windows, Always on top, Mini player, Typing sound, Follow-up messages, Hide in full screen and Glitch in at startup the way their own switches do, moves her size, wander, pop-ins, sleep, voice volume and speed, replies and bubble the way her Mainframe's sliders do, reads each one back from the setting itself, and never talks over her brain's reply");
+                checks.Add("PASS her settings tool flips Dance to music, Chaos when upset, Legacy stand, Sit on windows, Always on top, Mini player, Typing sound, Follow-up messages, Hide in full screen and Glitch in at startup the way their own switches do, moves her size, wander, pop-ins, sleep, voice volume and speed, replies and bubble the way her Mainframe's sliders do, reads each one back from the setting itself, and never talks over her brain's reply");
             }
             finally
             {
                 Sfx.TypeOut = typeOutWas;
                 if (preferences.NoDance != danceWas) ToggleDance();
-                if (preferences.NoHeadPats != patsWas) ToggleHeadPats();
                 if (preferences.UpsetChaos != chaosWas) ToggleUpsetChaos();
                 if (preferences.LegacyStand != legacyWas) ToggleLegacyStand();
                 if (preferences.NoSitting != sitWas) ToggleSitting();

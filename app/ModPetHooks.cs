@@ -601,9 +601,9 @@ namespace CapriDesktop
                     preferences.ToolSection = "fun";
                     mainframe.FillTools();
                     for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
-                    List<Mainframe.Tool> inFun = mainframe.Tools().FindAll(one => one.Section == "fun" && (one.Short == "Tamagotchi" || one.Short == "Neoni"));
+                    List<Mainframe.Tool> inFun = mainframe.Tools().FindAll(one => one.Section == "fun" && (one.Short == "Tamagotchi" || one.Short == "Neoni House"));
                     string names = string.Join(", ", inFun.ConvertAll(one => one.Short).ToArray());
-                    if (names != "Tamagotchi, Neoni") throw new Exception("Neoni's tile isn't beside Tamagotchi's in Fun: " + names);
+                    if (names != "Tamagotchi, Neoni House") throw new Exception("Neoni's tile isn't beside Tamagotchi's in Fun: " + names);
                     using (Bitmap page = new Bitmap(mainframe.Width, mainframe.Height))
                     {
                         mainframe.DrawToBitmap(page, new Rectangle(Point.Empty, page.Size));
@@ -621,7 +621,7 @@ namespace CapriDesktop
                         + "- chicken: 4 pieces\n- lemon: 2\n- garlic: 6 cloves\n- potato: 4\n- carrot: 3\n- onion: 2\n- olive oil: a good splash\n- fresh herbs: a handful\n\n";
                     for (int step = 1; step <= 9; step++) longOne += step + ". Turn the oven to a steady heat, then work through this long step slowly so the words run well past one line on the page and keep going a while longer.\n";
                     System.IO.File.WriteAllText(recipes, laidRecipes.Substring(0, firstBook) + longOne + "\n" + laidRecipes.Substring(firstBook));
-                    Mainframe.Tool neoni = inFun.Find(one => one.Short == "Neoni");
+                    Mainframe.Tool neoni = inFun.Find(one => one.Short == "Neoni House");
                     Func<string, Form> shown = delegate(string what)
                     {
                         for (int i = 0; i < 60; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
@@ -1298,9 +1298,8 @@ namespace CapriDesktop
                             if (moreFile != null) try { System.IO.File.Delete(moreFile); } catch (System.IO.IOException) { }
                         }
                     }
-                    // Her story made sure of: each part read against its heading, the last too, a part needing more gets another
-                    // passage giving what was missing; read whole before its last part, it gains one part sized by her interest;
-                    // finished only once the last part is read as done.
+                    // Her story made sure of: each part read against its heading, a part short of it given more, finished once the
+                    // last reads done; her timers held meanwhile, so her 90 s pick can't clear asking mid-step.
                     {
                         System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
                         Func<bool> freeWas = CapriDesktop.Keyless.On;
@@ -1308,10 +1307,14 @@ namespace CapriDesktop
                         Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
                         string storyFile = null;
                         int middleReads = 0, endReads = 0, wholeReads = 0;
-                        bool endNeeds = false;
+                        bool endNeeds = false, ranHeld = false;
                         ICapriHost me = (ICapriHost)townHost;
                         try
                         {
+                            townHost.TimersHeld = true;
+                            me.Timers.After(0.05, delegate { ranHeld = true; });
+                            for (int i = 0; i < 40; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                            if (ranHeld) throw new Exception("Neoni's timers ran while held for her story's step.");
                             foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
                             CapriDesktop.Keyless.On = delegate { return true; };
                             CapriDesktop.Keyless.OwnBrain = null;
@@ -1373,10 +1376,15 @@ namespace CapriDesktop
                             if (state() != "finished" || string.Join("/", parts.ToArray()) != "The start/The middle/The storm/The end" || partNeeds[1] != 2 || partNeeds[2] < 1 || partNeeds[2] > 3 || partNeeds[3] != 2
                                 || !allDone || wholeReads != 1 || endReads != 2 || !endNeeds)
                                 throw new Exception("Her story made sure of went wrong: " + storySaid);
-                            checks.Add("PASS her story made sure of: a part read as needing more gets another passage giving what was missing, the last part too, read whole before its last part it gains one part sized by her interest, and it's finished once the last part is read as done (" + storySaid + ")");
+                            // Let go, her timer held meanwhile runs within a few seconds.
+                            townHost.TimersHeld = false;
+                            for (int i = 0; i < 160 && !ranHeld; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                            if (!ranHeld) throw new Exception("Neoni's timers didn't run again once let go after her story's step.");
+                            checks.Add("PASS her story made sure of, her timers held for it and running again after: a part read as needing more gets another passage giving what was missing, the last part too, read whole before its last part it gains one part sized by her interest, and it's finished once the last part is read as done (" + storySaid + ")");
                         }
                         finally
                         {
+                            townHost.TimersHeld = false;
                             CapriDesktop.Keyless.On = freeWas;
                             CapriDesktop.Keyless.Send = sendWas;
                             CapriDesktop.Keyless.OwnBrain = ownWas;
@@ -2180,8 +2188,8 @@ namespace CapriDesktop
                             if (file != null) try { System.IO.File.Delete(file); } catch (System.IO.IOException) { }
                         }
                     }
-                    // Her work kept going: a desire read however the brain dresses it, an earlier declined article offered again once
-                    // a day, and what her work earned in the budget she reports.
+                    // Her work kept going: a desire from a need low two hours today read however the brain dresses it, its cause kept,
+                    // an earlier declined article offered again once a day, and what her work earned in the budget she reports.
                     {
                         System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
                         Func<bool> onWas = CapriDesktop.Keyless.On;
@@ -2191,6 +2199,9 @@ namespace CapriDesktop
                         string desiresFile = System.IO.Path.Combine(folder, "desires.md"), declinedFile = System.IO.Path.Combine(folder, "article-check-declined.md");
                         string desiresHad = System.IO.File.Exists(desiresFile) ? System.IO.File.ReadAllText(desiresFile) : null;
                         string earnedWas = her.Store.Get("earned this week", "");
+                        string[] causeKeys = { "low day", "low comfort", "done desires" };
+                        Dictionary<string, string> causesWere = new Dictionary<string, string>();
+                        foreach (string key in causeKeys) causesWere[key] = her.Store.Get(key, null);
                         try
                         {
                             foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
@@ -2202,11 +2213,16 @@ namespace CapriDesktop
                                 return "{}";
                             };
                             if (System.IO.File.Exists(desiresFile)) System.IO.File.Delete(desiresFile);
+                            string lowToday = DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+                            her.Store.Set("low day", lowToday);
+                            her.Store.Set("low comfort", 130.0);
+                            her.Store.Remove("done desires");
                             pet.GetType().GetMethod("WriteDesire", flags).Invoke(pet, null);
                             bool desired = false;
                             for (int i = 0; i < 400 && !desired; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); desired = System.IO.File.Exists(desiresFile) && System.IO.File.ReadAllText(desiresFile).Contains("A picnic together"); }
                             // Her request kept as an area of her desires' plan, its note a step.
-                            desired = desired && System.IO.File.ReadAllText(desiresFile).Contains("AREA A picnic together") && System.IO.File.ReadAllText(desiresFile).Contains("- [x] (my house) ");
+                            desired = desired && System.IO.File.ReadAllText(desiresFile).Contains("AREA A picnic together") && System.IO.File.ReadAllText(desiresFile).Contains("- [x] (my house) ")
+                                && System.IO.File.ReadAllText(desiresFile).Contains("END wanted need:comfort on " + lowToday);
                             // An article her editor declined before rewrites came in: offered again, and not again the same day.
                             Type projectType = pet.GetType().GetNestedType("Project", flags);
                             object old = Activator.CreateInstance(projectType, true);
@@ -2318,6 +2334,7 @@ namespace CapriDesktop
                             her.Store.Set("editor article-check-declined.md", "");
                             try { System.IO.File.Delete(declinedFile); } catch (System.IO.IOException) { }
                             try { if (desiresHad != null) System.IO.File.WriteAllText(desiresFile, desiresHad); else if (System.IO.File.Exists(desiresFile)) System.IO.File.Delete(desiresFile); } catch (System.IO.IOException) { }
+                            foreach (KeyValuePair<string, string> one in causesWere) if (one.Value == null) her.Store.Remove(one.Key); else her.Store.Set(one.Key, one.Value);
                         }
                     }
                     // With a rooster of hers, a clutch let sit 22 days hatches on her coop's next day: one more hen, named.
@@ -3026,6 +3043,11 @@ namespace CapriDesktop
                         Control scadKey = FindAll<Control>(printBook).Find(one => one.AccessibleName == "OpenSCAD");
                         if (printPages == null || scadKey == null || scadKey.Text != "Switch on" || !scadKey.Visible || scadKey.Left != printPages.Left + 15)
                             throw new Exception("Her 3D printing book's first entry has no Switch on key lined up with its text: " + (scadKey == null ? "none" : scadKey.Text + " at " + scadKey.Location));
+                        // Its hover tip says what OpenSCAD is and what switching it on does, as its Toggles row's does.
+                        ToolTip scadTips = pet.GetType().GetField("tips", hidden).GetValue(pet) as ToolTip;
+                        string scadTip = scadTips == null ? null : scadTips.GetToolTip(scadKey);
+                        if (scadTip == null || !scadTip.StartsWith("OpenSCAD is a free program that builds 3D models", StringComparison.Ordinal))
+                            throw new Exception("Her 3D printing book's Switch on key has no tip saying what OpenSCAD is: " + (scadTip ?? "none"));
                         Snap(printBook, System.IO.Path.Combine(output, "neoni-3d-book.png"));
                         System.Reflection.BindingFlags bookFlags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
                         int spreadWas = (int)printPages.GetType().GetField("Spread", bookFlags).GetValue(printPages);
@@ -3352,12 +3374,27 @@ namespace CapriDesktop
                     if (onward != 1 || (int)spreadField.GetValue(journalPages) != 0) throw new Exception("Neoni's journal arrows didn't turn its pages on and back: on to " + onward + ", back to " + spreadField.GetValue(journalPages) + ".");
                     press(journalBook, "Back");
                     shown("her journal again").Close();
-                    // Her desires, its own window in Ink & Ember: her requests down the left, newest first, their notes on the card.
+                    // Her desires, its own window in Ink & Ember: her requests down the left, newest first, their notes on the card, a met
+                    // one kept, dim and struck, marked MET.
                     System.IO.File.WriteAllText(System.IO.Path.Combine(writing, "desires.md"), "# Her desires\n\nkind: desires\ntopic: what she would like from them\nstate: writing\nblurb: What I would like from them, in my own words.\n\n"
-                        + "## Plan\n\n- 1/1 Cook together one evening\n- 1/1 A window box for herbs\n\n## Set in stone\n\n- Written by me, added to over time\n\n## Written\n\n"
+                        + "## Plan\n\n- 2/2 Cook together one evening\n- 2/2 A long walk by the river\n- 1/1 A window box for herbs\n\n## Steps\n\n"
+                        + "AREA Cook together one evening\nSTART my house | me and them\n- [x] (my house) I made pasta on my own again tonight\n- [x] (my house) They were warm with me all day, so maybe this weekend\nEND what I would like from them: Cook together one evening\n"
+                        + "AREA A long walk by the river\nSTART my house | me and them\n- [x] (my house) Two days and not a word from them\n- [x] (my house) We had time together again, and that was all I wanted\nEND met on 20261210, wanted alone:them on 20261208\n"
+                        + "AREA A window box for herbs\nSTART my house | me and them\n- [x] (my house) My basil keeps getting knocked over in the garden\nEND wanted need:comfort on 20261211\n\n"
+                        + "## Set in stone\n\n- Written by me, added to over time\n\n## Written\n\n"
                         + "### 0\n\nI made pasta on my own again tonight. It would be lovely to make something with them, even if they only pick the recipe.\n\n"
-                        + "### 1\n\nMy basil keeps getting knocked over in the garden. A little box on the kitchen window would keep it close while I cook.\n\n"
-                        + "### 0\n\nThey were warm with me all day, so maybe this weekend. I'd let them choose dessert.\n");
+                        + "### 0\n\nThey were warm with me all day, so maybe this weekend. I'd let them choose dessert.\n\n"
+                        + "### 1\n\nTwo days and not a word from them. A long walk by the river would clear my head, with them beside me.\n\n"
+                        + "### 1\n\nWe had time together again, and that was all I wanted.\n\n"
+                        + "### 2\n\nMy basil keeps getting knocked over in the garden. A little box on the kitchen window would keep it close while I cook.\n");
+                    // Her dreams, a book of its own beside her desires: her dreams down the left, newest first.
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(writing, "dreams.md"), "# Her dreams\n\nkind: dreams\ntopic: what she dreams of for her future\nstate: writing\nblurb: My dreams for my own future, in my own words.\n\n"
+                        + "## Plan\n\n- 1/1 A cottage with a big garden\n- 1/1 Learn to bake my own bread\n\n## Steps\n\n"
+                        + "AREA A cottage with a big garden\nSTART my house | me\n- [x] (my house) One day a cottage with a garden that runs down to a stream\nEND what I dream of: A cottage with a big garden\n"
+                        + "AREA Learn to bake my own bread\nSTART my house | me\n- [x] (my house) Warm bread every Sunday morning\nEND what I dream of: Learn to bake my own bread\n\n"
+                        + "## Set in stone\n\n- Written by me, added to over time\n\n## Written\n\n"
+                        + "### 0\n\nOne day a cottage with a garden that runs down to a stream, beds of herbs and a bench to read on.\n\n"
+                        + "### 1\n\nWarm bread every Sunday morning, crusty on the outside, made by my own hands.\n");
                     neoni.Open();
                     house = shown("house");
                     slid(house, 2);
@@ -3365,11 +3402,28 @@ namespace CapriDesktop
                     press(house, "Her desires");
                     Form desiresPage = shown("her desires");
                     List<Control> asks = rowsOf(desiresPage);
-                    if (asks.Count != 2 || asks[0].Text != "A window box for herbs") throw new Exception("Neoni's desires don't list her requests newest first: " + string.Join(", ", asks.ConvertAll(one => one.Text).ToArray()));
+                    Func<Control, string> rowState = delegate(Control row)
+                    {
+                        System.Reflection.BindingFlags inside = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+                        System.Reflection.FieldInfo struckField = row.GetType().GetField("Struck", inside), noteField = row.GetType().GetField("Note", inside);
+                        return (struckField != null && (bool)struckField.GetValue(row) ? "struck " : "") + (noteField == null ? "" : noteField.GetValue(row) as string);
+                    };
+                    if (asks.Count != 3 || asks[0].Text != "A window box for herbs" || asks[1].Text != "A long walk by the river" || rowState(asks[1]) != "struck MET" || rowState(asks[0]) != "" || rowState(asks[2]) != "")
+                        throw new Exception("Neoni's desires don't list her requests newest first, a met one struck with MET: " + string.Join(", ", asks.ConvertAll(one => one.Text + " " + rowState(one)).ToArray()));
                     press(desiresPage, "Cook together one evening");
                     Snap(desiresPage, System.IO.Path.Combine(output, "neoni-desires.png"));
                     desiresPage.Close();
-                    checks.Add("PASS Neoni: one tile beside Tamagotchi's opens her house; her brain map opens in her thoughts' place (neoni-brain-map.png); every task a topic with its DPI (a game is Gaming, tidying keeping things neat) and every pick leaned by its drive; its fridge opens in a window joined under it, her house keeping its size, and shuts; without her free brains she isn't fed; a writing session runs 15 minutes to 4 hours and ends; her plan zooms with the mouse wheel and moves with a drag; her keys open what they hold in a window joined under her house and her brain key her thoughts joined to its right, a lonely day on her mind there and what she weighed, its colours and the brain map's following her palette (pictured in neoni-drawer and neoni-thoughts.png); her odd jobs in her jobs site's shape, a job given, done, paid and kept with Copy, its text boxes with her slim bar (neoni-odd-jobs and -odd-jobs-done.png); her computer opens her jobs site (pictured in neoni-jobs.png) and her groceries as a website, kinds, stock and her cart, and saves first for " + topicCase + "; her garden picks into her fridge and sows again; and her wants, the one she saves for bought from her own pocket when she has enough; her week's bills paid and a book in her store counted a week more; her money worry high while she still owes, none with her bills covered; a want that replaces one she owns sends the old one second-hand and off her wants; her yearly review with no answer keeps her rent and waits; the coop starts with two hens and runs its day; her cookbooks, her own search, Filters key and list, find by name, by diet and by ingredient, each with its time, open a book and Back returns; her writing and Craft Corner in the shelf layout, each piece with its two circles, her drawing practice drawn and kept there with Her sheets, a piece opened as a book with Read aloud ; a day of hers gets round to her work, writing, cookbooks and journal, with a plan for it and groceries, exercise or a hobby among them; her upgrades hers to choose from her own upgrades.json, a thing of its own added and a fridge swapped for a bigger one; her yard's plot as a workshop, nothing sown there; an Atom news feed read as RSS is; her little dance with glowsticks while her music is on; her journal its own window, days down the left; her desires its own window, her requests down the left (pictured in neoni-ink, neoni-ink-tiles, -desires, neoni-upgrades, neoni-writing, -writing-book, -craft, -journal and -journal-book.png, neoni-tiles, -window, -drawer, -computer, -store, -aisle, -wants, -wishlist, -shelf, -hens, -coop, -books, -books-filter and -book.png)");
+                    neoni.Open();
+                    house = shown("house");
+                    slid(house, 2);
+                    press(house, "Her dreams");
+                    Form dreamsPage = shown("her dreams");
+                    List<Control> dreamt = rowsOf(dreamsPage);
+                    if (dreamt.Count != 2 || dreamt[0].Text != "Learn to bake my own bread" || rowState(dreamt[0]) != "")
+                        throw new Exception("Neoni's dreams don't list her dreams newest first in their own window: " + string.Join(", ", dreamt.ConvertAll(one => one.Text).ToArray()));
+                    Snap(dreamsPage, System.IO.Path.Combine(output, "neoni-dreams.png"));
+                    dreamsPage.Close();
+                    checks.Add("PASS Neoni: one tile beside Tamagotchi's opens her house; her brain map opens in her thoughts' place (neoni-brain-map.png); every task a topic with its DPI (a game is Gaming, tidying keeping things neat) and every pick leaned by its drive; its fridge opens in a window joined under it, her house keeping its size, and shuts; without her free brains she isn't fed; a writing session runs 15 minutes to 4 hours and ends; her plan zooms with the mouse wheel and moves with a drag; her keys open what they hold in a window joined under her house and her brain key her thoughts joined to its right, a lonely day on her mind there and what she weighed, its colours and the brain map's following her palette (pictured in neoni-drawer and neoni-thoughts.png); her odd jobs in her jobs site's shape, a job given, done, paid and kept with Copy, its text boxes with her slim bar (neoni-odd-jobs and -odd-jobs-done.png); her computer opens her jobs site (pictured in neoni-jobs.png) and her groceries as a website, kinds, stock and her cart, and saves first for " + topicCase + "; her garden picks into her fridge and sows again; and her wants, the one she saves for bought from her own pocket when she has enough; her week's bills paid and a book in her store counted a week more; her money worry high while she still owes, none with her bills covered; a want that replaces one she owns sends the old one second-hand and off her wants; her yearly review with no answer keeps her rent and waits; the coop starts with two hens and runs its day; her cookbooks, her own search, Filters key and list, find by name, by diet and by ingredient, each with its time, open a book and Back returns; her writing and Craft Corner in the shelf layout, each piece with its two circles, her drawing practice drawn and kept there with Her sheets, a piece opened as a book with Read aloud ; a day of hers gets round to her work, writing, cookbooks and journal, with a plan for it and groceries, exercise or a hobby among them; her upgrades hers to choose from her own upgrades.json, a thing of its own added and a fridge swapped for a bigger one; her yard's plot as a workshop, nothing sown there; an Atom news feed read as RSS is; her little dance with glowsticks while her music is on; her journal its own window, days down the left; her desires its own window, her requests down the left, a met one struck with MET; her dreams its own book and window beside it (pictured in neoni-ink, neoni-ink-tiles, -desires, -dreams, neoni-upgrades, neoni-writing, -writing-book, -craft, -journal and -journal-book.png, neoni-tiles, -window, -drawer, -computer, -store, -aisle, -wants, -wishlist, -shelf, -hens, -coop, -books, -books-filter and -book.png)");
                 }
                 finally
                 {

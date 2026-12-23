@@ -1105,7 +1105,7 @@ namespace CapriDesktop
                     if (said != plain[i] || !File.ReadAllText(log).Contains(raw[i].GetType().Name)) throw new Exception("Windows' own words reached a line or left errors.txt: " + raw[i].Message + " became " + said);
                 }
                 string vault = SetVault("C:\\notes\u0000here"), update = UpdateProblem(new IOException("The handle is invalid."));
-                if (vault != "Couldn't use that: it isn't a folder path Windows can use." || update != "Couldn't start the update: Windows couldn't read or write a file it needs. Capri is still running." || !File.ReadAllText(log).Contains("The handle is invalid."))
+                if (vault != "Couldn't use that: it isn't a folder path Windows can use." || update != "Couldn't start the update: Windows couldn't read or write a file it needs. DesktopNeon is still running." || !File.ReadAllText(log).Contains("The handle is invalid."))
                     throw new Exception("A vault or update failure showed Windows' own words: " + vault + " / " + update);
                 checks.Add("PASS wording: brain lines say \"the service\" instead of \"their\", download lines start with a capital and drop \"Try again.\" when she retries herself, and Windows' own words for clips, the vault, updates and voice set-up become plain lines with the original in errors.txt");
             }

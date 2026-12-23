@@ -933,8 +933,18 @@ namespace CapriDesktop
             catch (InvalidOperationException) { return false; }
         }
 
-        // An insult sets her clones off 1 time in 3, then 2 in 3, then always; never over a job, game or stream, and a
-        // note says how to stop it. One she sat out counts toward the next for ten minutes.
+        // How upset her mood is, swapped by the checks.
+        internal Func<int> SoreNow = delegate { return Mood.Upset; };
+
+        // Her mood's own chances for an insult, out of 3: as upset as Mood pranks needs, always; half that, 2 in 3.
+        private int MoodChaos()
+        {
+            int enough = Math.Max(4, Personalities.Reacts("sulks at upset", 6) * 2), sore = SoreNow();
+            return sore >= enough ? 3 : sore * 2 >= enough ? 2 : 0;
+        }
+
+        // An insult sets her clones off 1 time in 3, then 2 in 3, then always, sooner when her mood is already upset;
+        // never over a job, game or stream, and a note says how to stop it. One she sat out counts for ten minutes.
         internal bool Upset(int roll, string held = null)
         {
             if (!preferences.UpsetChaos) return false;
@@ -945,9 +955,10 @@ namespace CapriDesktop
             upsets = Math.Min(3, upsets + 1);
             if (held == null) held = working != null ? "job" : hidden ? "hidden" : InChat ? "voice chat" : Computer.Streaming ? "stream" : Computer.GameOpen() != null ? "game" : null;
             if (held != null) return UpsetHeld(held);
-            if (roll >= upsets)
+            int mood = MoodChaos();
+            if (roll >= Math.Max(upsets, mood))
             {
-                Brain.Log("chaos when upset", -1, "No clones this time: chance. Tally " + upsets + "/3.");
+                Brain.Log("chaos when upset", -1, "No clones this time: chance. Tally " + upsets + "/3" + (mood > 0 ? ", mood " + mood + "/3." : "."));
                 return false;
             }
             upsets = 0;

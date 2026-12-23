@@ -927,12 +927,16 @@ namespace CapriSetup
             string version = Companion.Built;
             string target = Path.Combine(destination, AppFile);
             string unsaved = StartMenu(destination);
-            string onDesktop = desktop ? Shortcut(Path.Combine(Desktop(), "Capri.lnk"), target) : null;
+            string oldDesk = Path.Combine(Desktop(), OldAppLink);
+            bool hadOld = false;
+            try { hadOld = File.Exists(oldDesk) && Inside(LinkTarget(oldDesk) ?? "", destination); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            string onDesktop = desktop || hadOld ? Shortcut(Path.Combine(Desktop(), AppLink), target) : null;
+            if (onDesktop == null && hadOld) DeleteShortcut(oldDesk, destination);
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(EntryPath))
             {
-                key.SetValue("DisplayName", "Capri");
+                key.SetValue("DisplayName", "DesktopNeon");
                 key.SetValue("DisplayVersion", version);
-                key.SetValue("Publisher", "Capri fan project");
+                key.SetValue("Publisher", "DesktopNeon fan project");
                 key.SetValue("InstallLocation", destination);
                 key.SetValue("DisplayIcon", Path.Combine(destination, AppFile));
                 key.SetValue("UninstallString", "\"" + Path.Combine(destination, "Uninstall.exe") + "\" --uninstall");
@@ -1384,7 +1388,7 @@ namespace CapriSetup
                 if (!same(Path.Combine(home, CapriDesktop.Updater.Core), core)) wrong.Add(CapriDesktop.Updater.Core + " isn't her code");
                 if (!same(Path.Combine(home, "Uninstall.exe"), starter)) wrong.Add("Uninstall.exe isn't her starter");
                 if (!Marked(home)) wrong.Add("no install marker");
-                if (!File.Exists(Path.Combine(desk, "Capri.lnk"))) wrong.Add("no desktop shortcut in the stand-in");
+                if (!File.Exists(Path.Combine(desk, AppLink))) wrong.Add("no desktop shortcut in the stand-in");
                 using (RegistryKey key = Registry.CurrentUser.OpenSubKey(EntryPath))
                 {
                     string listed = key == null ? null : key.GetValue("InstallLocation") as string, remove = key == null ? null : key.GetValue("UninstallString") as string;
@@ -1442,13 +1446,15 @@ namespace CapriSetup
                 // Her Start menu folder replaces the loose shortcut, and every shortcut of hers goes by either path.
                 StartFolder = delegate { return start; };
                 Desktop = delegate { return desk; };
-                Shortcut(Path.Combine(start, "Capri.lnk"), Path.Combine(real, AppFile));
+                Shortcut(Path.Combine(start, OldAppLink), Path.Combine(real, AppFile));
+                Directory.CreateDirectory(Path.Combine(start, OldMenuFolder));
+                Shortcut(Path.Combine(start, OldMenuFolder, OldAppLink), Path.Combine(real, AppFile));
                 Shortcut(Path.Combine(desk, "Capri (2).lnk"), Path.Combine(link, AppFile));
                 Shortcut(Path.Combine(desk, "Other.lnk"), Path.Combine(Environment.SystemDirectory, "notepad.exe"));
                 string menuMade = StartMenu(link);
                 string menu = Path.Combine(start, MenuFolder);
-                if (menuMade != null || !File.Exists(Path.Combine(menu, "Capri.lnk")) || !File.Exists(Path.Combine(menu, UninstallLink)) || File.Exists(Path.Combine(start, "Capri.lnk")))
-                    wrong.Add("her Start menu folder wasn't Capri and Uninstall DesktopNeon with the loose shortcut gone: " + menuMade);
+                if (menuMade != null || !File.Exists(Path.Combine(menu, AppLink)) || !File.Exists(Path.Combine(menu, UninstallLink)) || File.Exists(Path.Combine(start, OldAppLink)) || Directory.Exists(Path.Combine(start, OldMenuFolder)))
+                    wrong.Add("her Start menu folder wasn't DesktopNeon and Uninstall DesktopNeon with the loose shortcut and old Capri folder gone: " + menuMade);
                 if (!Inside(LinkTarget(Path.Combine(menu, UninstallLink)), real)) wrong.Add("Uninstall DesktopNeon doesn't lead to her Uninstall.exe");
                 List<string> left = RemoveShortcuts(real);
                 if (left.Count > 0 || Directory.Exists(menu) || File.Exists(Path.Combine(desk, "Capri (2).lnk")) || !File.Exists(Path.Combine(desk, "Other.lnk")))
@@ -1694,7 +1700,7 @@ namespace CapriSetup
                 }
                 string notGone = left.Count == 0 ? "" : "\n\nThese couldn't be removed:\n" + string.Join("\n", left.ToArray());
                 if (silent && left.Count > 0) Console.Error.WriteLine(notGone.Trim());
-                string kept = (also ?? "").Contains("everything") ? "Capri and all her files have been removed." : string.IsNullOrEmpty(also) ? "DesktopNeon has been removed.\n\nYour position and size settings were kept in " + (Directory.Exists(DataFolder()) && !Same(DataFolder(), destination) ? DataFolder() : destination) + "." : "DesktopNeon has been removed, with her " + also.Replace("md", ".md files").Replace(",", ", ") + ".";
+                string kept = (also ?? "").Contains("everything") ? "DesktopNeon and all its files have been removed." : string.IsNullOrEmpty(also) ? "DesktopNeon has been removed.\n\nYour position and size settings were kept in " + (Directory.Exists(DataFolder()) && !Same(DataFolder(), destination) ? DataFolder() : destination) + "." : "DesktopNeon has been removed, with her " + also.Replace("md", ".md files").Replace(",", ", ") + ".";
                 if (!silent) return Finish(destination, kept + notGone, left.Count > 0, 0);
                 return 0;
             }
@@ -1703,7 +1709,7 @@ namespace CapriSetup
 
         // Her last word: with anything left and not yet as administrator, one key tries again as administrator, for this
         // same folder only. Checks stand in for both.
-        internal static Func<string, bool> AskAdmin = delegate(string message) { return Question.Ask(null, message, "Capri", "Try as administrator", "Close"); };
+        internal static Func<string, bool> AskAdmin = delegate(string message) { return Question.Ask(null, message, "DesktopNeon", "Try as administrator", "Close"); };
         private static string elevatingAlso = "";
         internal static Func<string, bool> Elevate = delegate(string folder)
         {
@@ -1994,16 +2000,24 @@ namespace CapriSetup
         // Her Start menu folder, and where the loose shortcut of older installs sat. Checks point them elsewhere.
         internal static Func<string> StartFolder = delegate { return Environment.GetFolderPath(Environment.SpecialFolder.Programs, Environment.SpecialFolderOption.Create); };
         internal static Func<string> Desktop = delegate { return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolderOption.Create); };
-        internal const string MenuFolder = "Capri", UninstallLink = "Uninstall DesktopNeon.lnk";
+        internal const string MenuFolder = "DesktopNeon", UninstallLink = "Uninstall DesktopNeon.lnk", AppLink = "DesktopNeon.lnk";
+        // The names before the rename, moved over at the next install and swept by the uninstall.
+        internal const string OldMenuFolder = "Capri", OldAppLink = "Capri.lnk";
 
-        // A Start menu folder "Capri" with Capri and Uninstall DesktopNeon; a loose Capri.lnk of an older install goes into it.
+        // A Start menu folder "DesktopNeon" with DesktopNeon and Uninstall DesktopNeon; a loose Capri.lnk of an older
+        // install and the old Capri folder go.
         internal static string StartMenu(string destination)
         {
             string menu = Path.Combine(StartFolder(), MenuFolder);
             Directory.CreateDirectory(menu);
-            string made = Shortcut(Path.Combine(menu, "Capri.lnk"), Path.Combine(destination, AppFile)) ?? Shortcut(Path.Combine(menu, UninstallLink), Path.Combine(destination, "Uninstall.exe"), "--uninstall");
-            if (made == null) DeleteShortcut(Path.Combine(StartFolder(), "Capri.lnk"), destination);
-            return made;
+            string made = Shortcut(Path.Combine(menu, AppLink), Path.Combine(destination, AppFile)) ?? Shortcut(Path.Combine(menu, UninstallLink), Path.Combine(destination, "Uninstall.exe"), "--uninstall");
+            if (made != null) return made;
+            string old = Path.Combine(StartFolder(), OldMenuFolder);
+            foreach (string path in new[] { Path.Combine(StartFolder(), OldAppLink), Path.Combine(old, OldAppLink), Path.Combine(old, UninstallLink) })
+                DeleteShortcut(path, destination);
+            try { if (Directory.Exists(old) && Directory.GetFileSystemEntries(old).Length == 0) Directory.Delete(old); }
+            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            return null;
         }
 
         // Every shortcut of hers that leads into her folder, by either path, in the Start menu, her folder there and on
@@ -2013,7 +2027,7 @@ namespace CapriSetup
         internal static int LinksTo(string destination)
         {
             int count = 0;
-            foreach (string folder in new[] { StartFolder(), Path.Combine(StartFolder(), MenuFolder), Desktop() })
+            foreach (string folder in new[] { StartFolder(), Path.Combine(StartFolder(), MenuFolder), Path.Combine(StartFolder(), OldMenuFolder), Desktop() })
                 if (Directory.Exists(folder))
                     foreach (string link in Directory.GetFiles(folder, "*.lnk"))
                         try { if (Inside(LinkTarget(link), destination)) count++; } catch (Exception) { }
@@ -2024,8 +2038,8 @@ namespace CapriSetup
         internal static List<string> RemoveShortcuts(string destination)
         {
             List<string> left = new List<string>();
-            string menu = Path.Combine(StartFolder(), MenuFolder);
-            foreach (string folder in new[] { StartFolder(), menu, Desktop() })
+            string menu = Path.Combine(StartFolder(), MenuFolder), old = Path.Combine(StartFolder(), OldMenuFolder);
+            foreach (string folder in new[] { StartFolder(), menu, old, Desktop() })
             {
                 if (!Directory.Exists(folder)) continue;
                 foreach (string link in Directory.GetFiles(folder, "*.lnk"))
@@ -2036,8 +2050,11 @@ namespace CapriSetup
                     try { File.Delete(link); } catch (Exception) { left.Add(link); }
                 }
             }
-            try { if (Directory.Exists(menu) && Directory.GetFileSystemEntries(menu).Length == 0) Directory.Delete(menu); }
-            catch (Exception) { left.Add(menu); }
+            foreach (string folder in new[] { menu, old })
+            {
+                try { if (Directory.Exists(folder) && Directory.GetFileSystemEntries(folder).Length == 0) Directory.Delete(folder); }
+                catch (Exception) { left.Add(folder); }
+            }
             return left;
         }
     }
@@ -2353,11 +2370,11 @@ namespace CapriSetup
                     string into = Program.Aside(out keptBack);
                     if (into != null) status.Text = "Your files are in " + Path.GetFileName(into) + (keptBack > 0 ? ", and " + keptBack + " could not be moved" : "");
                 }
-                status.Text = "Fetching Capri...";
+                status.Text = "Fetching DesktopNeon...";
                 Thread fetch = new Thread(delegate() { Program.PairNow(); }) { IsBackground = true };
                 fetch.Start();
                 while (fetch.IsAlive) { Application.DoEvents(); Thread.Sleep(15); }
-                status.Text = "Making a little room for Capri...";
+                status.Text = "Making a little room for DesktopNeon...";
                 noShortcut = Program.Install(desktop.Checked);
                 try { if (Program.CanWrite(Program.InstallPath)) SetupFiles.Mark(Program.InstallPath, "manual"); }
                 catch (Exception error) { Notice.Tell(this, "DesktopNeon is installed, but the package marker couldn't be cleared. Delete " + SetupFiles.Marker + " in " + Program.InstallPath + " to let her update herself. " + error.Message, "DesktopNeon", true); }

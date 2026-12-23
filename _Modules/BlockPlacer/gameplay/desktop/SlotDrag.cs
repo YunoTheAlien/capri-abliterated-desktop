@@ -30,12 +30,29 @@ public sealed partial class WorkshopWindow
         _=>null
     };
     SlotDrag? drag;
-    SlotDrag Slots=>drag??=new(this,root,BuildArt);
+    SlotDrag Slots=>drag??=new(this,root,BuildArt){Outside=DragOut,StackOf=StackOf};
+    // A bag or hotbar stack let go outside the open screen and the hotbar lands on the ground in front, as Q drops it.
+    Action? DragOut(object value,Point point){
+        if(value is not SlotItem {Carried:true} item || Walker.Creative || !Walker.Bag.ContainsKey(item.Kind) || OverScreen(point))return null;
+        return ()=>{
+            if(!Walker.DropOut(Land,item.Kind,Math.Min(Held,Walker.Bag.GetValueOrDefault(item.Kind)))){Notice("No room to drop it");return;}
+            Changed();DrawBelt();Rebuild();
+        };
+    }
+    bool OverScreen(Point point){
+        foreach(var part in new FrameworkElement?[]{panelFrame,belt})
+            if(part!=null && root.IsAncestorOf(part) && part.ActualWidth>0 && part.TransformToAncestor(root).TransformBounds(new Rect(part.RenderSize)).Contains(point))return true;
+        return false;
+    }
     Button? dragSource=>Slots.dragSource;
     void ConnectSlotDrag()=>Slots.ConnectSlotDrag();
     void DropOn(FrameworkElement target,Func<object,Action?> accept)=>Slots.DropOn(target,accept);
     void DragFrom(Button button,object value)=>Slots.DragFrom(button,value);
-    internal void StartSlotDrag(Button source)=>Slots.StartSlotDrag(source);
+    internal void StartSlotDrag(Button source)=>StartSlotDrag(source,false);
+    // A drag begun as ctrl and a press begins it (a split), and a wheel turned while it is held; for the window checks.
+    internal void StartSlotDrag(Button source,bool split){Slots.Split=split;Slots.StartSlotDrag(source);}
+    internal void WheelSlotDrag(int delta)=>Slots.Wheel(delta);
+    internal int SlotDragAmount=>Slots.Amount;
     internal void CancelSlotDrag()=>Slots.CancelSlotDrag();
     internal Point SlotCentre(FrameworkElement element)=>Slots.SlotCentre(element);
     internal Action? MoveSlotDrag(Point point)=>Slots.MoveSlotDrag(point);
@@ -51,11 +68,22 @@ public sealed partial class WorkshopWindow
         readonly Border dragOutline=new(){BorderBrush=gold,BorderThickness=new Thickness(2),CornerRadius=new CornerRadius(5)};
         readonly Border dragImage=new(){Opacity=.86};
         internal Button? dragSource;
+        // What a drag released over no slot does with its payload at that point, if anything: a carried stack let go
+        // outside the open screen drops to the ground.
+        internal Func<object,Point,Action?>? Outside;
+        // How many of a stack the drag holds: the stack, half of it when ctrl was down at the press (a split), then up
+        // or down one a wheel notch. Zero for a drag that carries no amount; kept after release for the drop to read.
+        internal Func<object,int>? StackOf;
+        internal int Amount;
+        int most;
+        internal bool Split;
+        readonly TextBlock count=new(){Foreground=Brushes.White,FontWeight=FontWeights.Bold,FontSize=13,Padding=new Thickness(3,0,3,0),
+            Background=earth,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom};
         internal void DropOn(FrameworkElement target,Func<object,Action?> accept)=>slotTargets.Add(target,accept);
         internal void DragFrom(Button button,object value){
             slotSources.Add(button,value);
             Point press=default;
-            button.PreviewMouseLeftButtonDown+=(_,e)=>press=e.GetPosition(root);
+            button.PreviewMouseLeftButtonDown+=(_,e)=>{press=e.GetPosition(root);Split=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);};
             button.PreviewMouseMove+=(_,e)=>{
                 if(!button.IsMouseCaptured || e.LeftButton!=MouseButtonState.Pressed)return;
                 var point=e.GetPosition(root);
@@ -80,15 +108,27 @@ public sealed partial class WorkshopWindow
                 if(dragSource==null)return;
                 e.Handled=true;FinishSlotDrag(e.GetPosition(root));
             };
-            root.PreviewMouseWheel+=(_,e)=>{if(dragSource!=null)e.Handled=true;};
+            root.PreviewMouseWheel+=(_,e)=>{
+                if(dragSource==null)return;
+                e.Handled=true;Wheel(e.Delta);
+            };
             window.Deactivated+=(_,_)=>CancelSlotDrag();
+        }
+        internal void Wheel(int delta){
+            if(dragSource==null || most<2 || delta==0)return;
+            Amount=Math.Clamp(Amount+Math.Sign(delta),1,most);count.Text=Amount.ToString();
         }
         internal void StartSlotDrag(Button source){
             if(!source.IsEnabled || !slotSources.TryGetValue(source,out var value))throw new InvalidOperationException("No item to drag");
             dragSource=source;
+            most=StackOf?.Invoke(value)??0;
+            Amount=most<1?0:Split?Math.Max(1,(most+1)/2):most;
             if(value is SlotItem item){
                 dragImage.Width=dragImage.Height=44;
-                dragImage.Child=art(item.Kind,42);
+                (count.Parent as Panel)?.Children.Remove(count);
+                var held=new Grid();held.Children.Add(art(item.Kind,42));
+                if(Amount>0){count.Text=Amount.ToString();held.Children.Add(count);}
+                dragImage.Child=held;
             }else{
                 double scale=Math.Min(1,130/Math.Max(1,source.ActualWidth));
                 dragImage.Width=source.ActualWidth*scale;dragImage.Height=source.ActualHeight*scale;
@@ -129,6 +169,7 @@ public sealed partial class WorkshopWindow
         }
         internal bool FinishSlotDrag(Point point){
             var drop=MoveSlotDrag(point);
+            if(drop==null && dragSource!=null && slotSources.TryGetValue(dragSource,out var value))drop=Outside?.Invoke(value,point);
             CancelSlotDrag();
             drop?.Invoke();
             return drop!=null;

@@ -53,7 +53,9 @@ namespace CapriDesktop
                     if (key == null || key.AccessibleName != name) continue;
                     if (key.CanSelect) throw new Exception("Caption takes gameplay keys");
                     key.PressCaption();
-                    Application.DoEvents();
+                    // Its own paint only: a game window on a 12 ms frame clock that paints slower than that, maximized on a big
+                    // screen, keeps the queue full, so pumping every message never returned (SmokeNeoniHouse stuck 180 s).
+                    Update();
                     return;
                 }
                 throw new Exception("Missing caption " + name);

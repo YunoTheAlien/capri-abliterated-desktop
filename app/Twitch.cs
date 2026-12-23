@@ -459,6 +459,23 @@ namespace CapriDesktop
         // count they changed is left alone.
         internal static void NotesInLanguage(string path) { NotesInLanguage(path, Brain.Language == null); }
 
+        // The heading from before the program's rename takes the new one, once at her start; nothing else is touched.
+        internal static void Renamed(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+                string had = Notes.ReadAll(path);
+                string newline = had.Contains("\r\n") ? "\r\n" : "\n";
+                string[] rows = had.Replace("\r\n", "\n").Split('\n');
+                if (rows.Length == 0 || rows[0].Trim() != "# Capri on Twitch") return;
+                rows[0] = "# " + FileHeading;
+                Notes.Put(path, string.Join(newline, rows));
+            }
+            catch (IOException caughtOne) { Brain.Caught(caughtOne); }
+            catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
+        }
+
         // English puts the stock notes back and takes the example lines out, as twitch.md itself keeps them; otherwise
         // they go in their language, as its copy has them.
         internal static void NotesInLanguage(string path, bool inEnglish)
@@ -469,6 +486,9 @@ namespace CapriDesktop
                 string had = Notes.ReadAll(path);
                 string newline = had.Contains("\r\n") ? "\r\n" : "\n";
                 string[] rows = had.Replace("\r\n", "\n").Split('\n');
+                // The heading from before the program's rename takes the new one, so its notes still match the stock ones.
+                bool renamed = rows.Length > 0 && rows[0].Trim() == "# Capri on Twitch";
+                if (renamed) rows[0] = "# " + FileHeading;
                 Dictionary<string, List<string>> stock = NotesBySection(Default.Replace("\r\n", "\n").Split('\n'));
                 Dictionary<string, List<int>> theirs = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
                 string under = "";
@@ -480,7 +500,7 @@ namespace CapriDesktop
                     if (!theirs.ContainsKey(under)) theirs[under] = new List<int>();
                     theirs[under].Add(at);
                 }
-                bool changed = false;
+                bool changed = renamed;
                 foreach (KeyValuePair<string, List<int>> section in theirs)
                 {
                     List<string> ours;
@@ -550,13 +570,15 @@ namespace CapriDesktop
             return found;
         }
 
+        internal const string FileHeading = "DesktopNeon on Twitch";
+
         internal static string Default
         {
             get
             {
                 return string.Join(Environment.NewLine, new[]
                 {
-                    "# Capri on Twitch",
+                    "# " + FileHeading,
                     "",
                     ">! Read fresh every message, so edit it while she runs.",
                     ">! On Twitch she is a chatbot only: no apps, no keys, no files, no moderating, and she never posts back.",

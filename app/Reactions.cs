@@ -272,6 +272,8 @@ namespace CapriDesktop
         internal const int VoiceGap = 8000;
         // Her brain's line has to land this soon after the moment or it's dropped. The smoke test shortens it.
         internal static int BrainLate = 2500;
+        // Her voice for a line already on screen may follow it by this long: her HD voice takes 3 to 4 s to make one.
+        internal const int VoiceLate = 6000;
         // A brain whose last three lines all came too late only gets asked this often, to see if it's quick again.
         internal const int SlowAsk = 30000;
         // Her last lines over the game, which her brain sees so a new one never repeats one, and how many examples it sees.
@@ -1327,16 +1329,17 @@ namespace CapriDesktop
             ReactionVoice(line);
         }
 
-        // Out loud only now and then: one every 8 s at most, never over her voice or theirs. Mute, quiet, hidden, voice
-        // off, ElevenLabs chat or a call keep reactions as text, and a late voice stays unsaid.
+        // Out loud one every 8 s at most, never over her voice or theirs; mute, hidden, voice off, ElevenLabs chat or a call keep
+        // them as text. Her voice is picked as for her replies: HD, or her free voice while HD wakes, rests or steps aside.
         private void ReactionVoice(string line)
         {
-            if (!ReactionVoiceFree() || !Reactions.Voice(Reactions.Clock())) return;
+            if (!ReactionVoiceFree()) return;
             Action<string> test = reactVoiceTest;
-            if (test != null) { test(line); return; }
+            if (test != null) { if (Reactions.Voice(Reactions.Clock())) test(line); return; }
             Func<string, byte[]> free;
-            Func<string, byte[]> speak = PickVoice(false, out free, false);
-            if (speak == null) return;
+            Func<string, byte[]> speak = PickVoice(false, out free);
+            if (speak == null) { if (Reactions.Voice(Reactions.Clock())) Unvoiced(line, "no voice of hers is set up for her game reactions"); return; }
+            if (!Reactions.Voice(Reactions.Clock())) return;
             string words = Voice.Spoken(line);
             Rectangle game = ReactionGame;
             Stopwatch took = Stopwatch.StartNew();
@@ -1348,7 +1351,9 @@ namespace CapriDesktop
                 if (wav == null) { if (problem != null) Brain.Log("reaction voice", -1, problem); return; }
                 Post(delegate
                 {
-                    if (turn != reactTurn || took.ElapsedMilliseconds > Reactions.BrainLate || !ReactionVoiceFree()) return;
+                    if (turn != reactTurn) return;
+                    if (took.ElapsedMilliseconds > Reactions.VoiceLate) { Unvoiced(line, "her voice came " + took.ElapsedMilliseconds + " ms after the line, too late for the moment"); return; }
+                    if (!ReactionVoiceFree()) return;
                     if (preferences.NoReactions || !Reactions.Running || ReactionGame != game) return;
                     double now = clock.Elapsed.TotalSeconds;
                     voiceUntil = now + Voice.Seconds(wav) + 0.6;

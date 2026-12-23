@@ -77,6 +77,10 @@ namespace CapriDesktop
             }
 
             void ICapriDive.OpenDive() { PrepareDive(true); }
+#if CHECKS
+            // Her Dive for its checks, with no tile to open it since Neoni House.
+            internal void OpenDiveChecked(Func<Bitmap> sheet) { walking = sheet; PrepareDive(true); }
+#endif
             void ICapriDive.HeadFor(string place)
             {
                 if (!over && id=="neoni" && dive!=null && dive.World.S.Look>=0) dive.World.HeadFor(place);

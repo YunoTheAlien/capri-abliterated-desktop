@@ -117,6 +117,7 @@ namespace CapriDesktop
                 Sized("Personality settings", PersonalitySheet.Wide, PersonalitySheet.Tall, delegate(float z) { return new PersonalitySheet(this, z); }),
                 Sized("Custom colours", ColourSheet.Wide, ColourSheet.Tall, delegate(float z) { return new ColourSheet(this, z); }),
                 Sized("Toggles", ToggleSheet.Wide, ToggleSheet.Tall, delegate(float z) { return new ToggleSheet(this, z, capri.TogglesMenu); }),
+                Sized("Pranks", PrankSheet.Wide, PrankSheet.Tall, delegate(float z) { return new PrankSheet(this, z); }),
                 Sized("Make a mod", ModHelperSheet.Wide, ModHelperSheet.Tall, delegate(float z) { return new ModHelperSheet(this, z); }),
                 new KeyValuePair<string, Func<Form>>("Streaming", delegate { return MakeStreaming(null); }),
                 Sized("Her GIFs", GifSheet.Wide, GifSheet.Tall, delegate(float z) { return new GifSheet(this, z); }),
